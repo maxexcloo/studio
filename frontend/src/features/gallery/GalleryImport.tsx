@@ -5,16 +5,16 @@ import { useMutation } from "@tanstack/react-query";
 import { Suspense, useState } from "react";
 import { api } from "studio-web";
 
-import { mediaMimes } from "../../../shared/media";
-import { plural } from "../../../shared/plural";
 import { menuWidth } from "../../theme";
 import { icons } from "../../ui/icons";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { failure } from "../../ui/notify";
+import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { chipProps } from "../generation/chip";
 import { useRedditLink } from "../reddit/useRedditLink";
+import { mediaMimes } from "./mediaMimes";
 
 /** Every file a drop holds, walking into dropped folders; call it inside the drop handler. */
 export async function droppedFiles(data: DataTransfer): Promise<File[]> {

@@ -1,8 +1,8 @@
 import { ActionIcon, Group, Slider } from "@mantine/core";
 import { useState } from "react";
 
-import { plural } from "../../../shared/plural";
 import { icons } from "../../ui/icons";
+import { plural } from "../../ui/plural";
 
 import classes from "./GalleryFilters.module.css";
 

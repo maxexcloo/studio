@@ -4,8 +4,8 @@ import { Circle } from "lucide-react";
 import { queries } from "studio-web";
 import type { HttpapiServiceDiagnostic } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { EmptyState } from "../../ui/EmptyState";
+import { plural } from "../../ui/plural";
 
 type Service = HttpapiServiceDiagnostic;
 const kinds = ["images", "videos", "text"];

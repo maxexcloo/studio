@@ -5,7 +5,6 @@ import { api } from "studio-web";
 import { tasteQueries } from "studio-web/taste";
 import type { TasteMarks } from "studio-web/types";
 
-import { shapeName } from "../../../shared/taste";
 import { compareNames } from "../../ui/compareNames";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { LoadFailed } from "../../ui/LoadFailed";
@@ -14,6 +13,7 @@ import { PreviewList } from "../../ui/PreviewList";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { useProfiles } from "../generation/composer/models";
+import { shapeName } from "./shapeName";
 import { type MarkKind, markKinds, marks, useTasteEdit } from "./tasteEdit";
 import { type Editing, TasteEditors, areas } from "./TasteEditors";
 

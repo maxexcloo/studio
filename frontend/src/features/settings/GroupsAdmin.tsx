@@ -4,13 +4,13 @@ import { type ReactNode, useState } from "react";
 import { api, keys, queries } from "studio-web";
 import type { StoreAdminState, StoreGroup } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { PhoneModal } from "../../ui/PhoneModal";
+import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TableRecord } from "../../ui/TableRecord";

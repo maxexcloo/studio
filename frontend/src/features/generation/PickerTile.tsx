@@ -2,9 +2,9 @@ import { ActionIcon, FileButton, Group, Image, Text, UnstyledButton } from "@man
 import { Check, type LucideIcon } from "lucide-react";
 import { type DragEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
 
-import { mediaMimes } from "../../../shared/media";
 import { icons } from "../../ui/icons";
 import { useTouch } from "../../ui/usePhone";
+import { mediaMimes } from "../gallery/mediaMimes";
 import { FloatingContext } from "./PickerGrid";
 
 import classes from "./Picker.module.css";

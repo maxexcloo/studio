@@ -1,4 +1,4 @@
-import type { MediaKind } from "../../../shared/media";
+import type { Kind as MediaKind } from "../generation/composer/models";
 import type { Thread } from "./galleryState";
 
 /** Generated outputs use their permanent account number; uploads already have short IDs. */

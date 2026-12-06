@@ -12,9 +12,9 @@ import {
 import type { Ref } from "react";
 import type { StoreGallerySet } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
+import { plural } from "../../ui/plural";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { CollectionCard } from "./CollectionCard";
 import { OriginChip, ThreadAnchor } from "./OriginChip";

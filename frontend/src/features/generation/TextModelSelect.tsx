@@ -1,5 +1,5 @@
-import { titleCase } from "../../../shared/titles";
 import { compareNames } from "../../ui/compareNames";
+import { titleCase } from "../../ui/titleCase";
 import { ChipOption, ChipSelect } from "./ChipSelect";
 
 const brands: Record<string, string> = { deepseek: "DeepSeek", glm: "GLM", mimo: "MiMo" };

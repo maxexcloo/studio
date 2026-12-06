@@ -10,8 +10,8 @@ export default defineConfig(({ command }) => {
     plugins: [react()],
     server: {
       host: "127.0.0.1",
-      // Whole path segments only, so `/shared/` source files stay with Vite. Studio accepts
-      // changes only from its own origin, which the proxy stands in for.
+      // Whole path segments only, so a source file whose path merely starts with one stays with
+      // Vite. Studio accepts changes only from its own origin, which the proxy stands in for.
       proxy: Object.fromEntries(
         ["api", "mcp", "share"].map((path) => [
           `^/${path}(?:/|$)`,

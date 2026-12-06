@@ -5,8 +5,8 @@ import { api, keys, queries, settingsKeys, settingsQueries } from "studio-web";
 import { cloudKeys } from "studio-web/cloud";
 import type { StoreQueueState } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { icons } from "../../ui/icons";
+import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";

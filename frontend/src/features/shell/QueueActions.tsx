@@ -5,9 +5,9 @@ import { useState } from "react";
 import { queries } from "studio-web";
 import type { StoreQueueState } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { plural } from "../../ui/plural";
 import { useIsAdmin, useMultiUser } from "../auth/AccountGate";
 import { isActive, isDream, isFailed, isWaiting } from "./queueModel";
 import { type QueueControls, useQueueControls } from "./useQueueControls";

@@ -1,12 +1,12 @@
 import { Alert, Button, Menu, Stack, Text } from "@mantine/core";
 import { type ReactNode, useState } from "react";
 
-import { plural } from "../../../shared/plural";
 import { compareNames } from "../../ui/compareNames";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
+import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SelectionBar } from "../../ui/SelectionBar";
 import { SelectToggle } from "../../ui/SelectToggle";

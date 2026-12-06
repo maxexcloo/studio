@@ -14,7 +14,6 @@ import {
 import { useLocation } from "react-router";
 import { queries } from "studio-web";
 
-import type { MediaKind } from "../../../shared/media";
 import { useMotionDuration } from "../../ui/Appearance";
 import { TextEntrySheet } from "../../ui/TextEntrySheet";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
@@ -22,6 +21,7 @@ import { usePhone, useTouch } from "../../ui/usePhone";
 import { galleryKind } from "../gallery/viewerLink";
 import { ComposerForm } from "./composer/ComposerForm";
 import { loadDrafts, showKind } from "./composer/draft";
+import type { Kind } from "./composer/models";
 import { useDockDismiss } from "./composer/useDockDismiss";
 import { useDockInput } from "./composer/useDockInput";
 
@@ -48,7 +48,7 @@ export const ComposerDock = memo(function ComposerDock({
   opening: string;
   onBack?: () => void;
   onDropState: (name: "compose" | "shared") => void;
-  onKindChange: (kind: MediaKind) => void;
+  onKindChange: (kind: Kind) => void;
   onCompared: (comparisonId: string) => void;
 }) {
   // Each account keeps its own drafts in this browser; the gallery's page sets the output.

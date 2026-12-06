@@ -13,10 +13,10 @@ import {
 } from "@mantine/core";
 import { type ReactNode, useState } from "react";
 
-import { plural } from "../../../shared/plural";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
+import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { useListFilters } from "../../ui/useListFilters";

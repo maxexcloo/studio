@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 
-import { plural } from "../../../shared/plural";
+import { plural } from "../../ui/plural";
 import { dateDensity } from "./dateDensity";
 import type { GridSection } from "./gridLayout";
 import { dayHeading } from "./mediaLabels";

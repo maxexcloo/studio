@@ -4,11 +4,11 @@ import { useMemo, useState } from "react";
 import { type DreamState, api, dreamQueries, queries } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
+import { plural } from "../../ui/plural";
 import { useUpscaleShown } from "../gallery/upscale";
 import { type DreamKind, mediaOf } from "./cards";
 import { type DeckCard, dreamDeckCard } from "./deck";

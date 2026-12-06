@@ -4,7 +4,6 @@ import { type ReactNode, useState } from "react";
 import { api, keys, queries, settingsQueries } from "studio-web";
 import type { StoreAdminAccount, StoreAdminState, StoreOwnerStats } from "studio-web/types";
 
-import { plural } from "../../../shared/plural";
 import { formatBytes } from "../../ui/bytes";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
@@ -12,6 +11,7 @@ import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { PhoneModal } from "../../ui/PhoneModal";
+import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { TableRecord } from "../../ui/TableRecord";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";

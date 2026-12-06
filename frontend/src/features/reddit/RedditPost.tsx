@@ -5,11 +5,11 @@ import { useNavigate } from "react-router";
 import { api } from "studio-web";
 import { type RedditPost as Post, redditQueries } from "studio-web/reddit";
 
-import { plural } from "../../../shared/plural";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
+import { plural } from "../../ui/plural";
 import { galleryPath } from "../gallery/viewerLink";
 import { useStageDraft } from "../generation/openComposer";
 import { useWriteRecreation } from "../generation/writeRecreation";
