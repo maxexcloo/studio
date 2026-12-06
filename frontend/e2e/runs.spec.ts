@@ -8,9 +8,13 @@ test("Runs fold a chat's runs under its heading, which links to the chat", async
   const title = `Lantern Ideas ${word}`;
   const prompts = [`A paper lantern ${word}`, `A glass lantern ${word}`];
   const created = await request.post("/api/plugins/chat/conversations", {
-    data: { title, model: "fixture-chat" },
+    data: { title: "New Chat", model: "fixture-chat" },
   });
   const { id } = (await created.json()) as { id: string };
+  // Renamed, the chat keeps its title rather than taking one from its first reply.
+  await request.put(`/api/plugins/chat/conversations/${id}`, {
+    data: { title, model: "fixture-chat" },
+  });
   for (const prompt of prompts) {
     const arguments_ = JSON.stringify({ prompt, models: ["fixture-image"] });
     const sent = await request.post(`/api/plugins/chat/conversations/${id}/messages`, {
