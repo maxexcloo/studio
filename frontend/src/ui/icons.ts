@@ -134,7 +134,6 @@ import {
   WandSparkles,
   Waves,
   X,
-  Zap,
 } from "lucide-react";
 import { createElement, forwardRef } from "react";
 
@@ -188,8 +187,6 @@ export const icons = {
   compareSideBySide: Columns2,
   /** Two versions one above the other (Compare Upscale on phones). */
   compareStacked: Rows2,
-  /** Converting a profile to another backend, such as Convert to Radiance. */
-  convert: Zap,
   copy: Copy,
   /** Copying an item's settings as text (Copy Details). */
   copyDetails: ListChecks,
