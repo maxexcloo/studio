@@ -26,19 +26,19 @@ test("A selection becomes a new collection the view menu opens", async ({ page, 
   await expect(tile(page, left)).toBeVisible();
 });
 
-test("Sets lists each request's results as a set that opens in the gallery", async ({
+test("Runs lists each request's results as a run that opens in the gallery", async ({
   page,
   request,
 }) => {
-  const prompt = unique("A set of bells");
+  const prompt = unique("A run of bells");
   await generate(request, { prompt });
   await page.goto("/images");
-  await chooseView(page, "Sets");
-  await expect(page).toHaveURL(/\/images\/sets$/);
-  const search = page.getByRole("textbox", { name: "Search Sets", exact: true });
-  if (isPhone(page)) await page.getByRole("button", { name: "Search Sets", exact: true }).click();
+  await chooseView(page, "Runs");
+  await expect(page).toHaveURL(/\/images\/runs$/);
+  const search = page.getByRole("textbox", { name: "Search Runs", exact: true });
+  if (isPhone(page)) await page.getByRole("button", { name: "Search Runs", exact: true }).click();
   await search.fill(prompt);
-  // A set is named by its prompt until renamed.
+  // A run is named by its prompt until renamed.
   await page.getByRole("button", { name: prompt, exact: true }).click();
   await expect(tile(page, prompt)).toBeVisible();
 });

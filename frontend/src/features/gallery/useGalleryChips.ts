@@ -11,10 +11,12 @@ import { itemTitle } from "./itemLabels";
 import { similarChipLabels, similarStrictnessOptions } from "./similarStrictness";
 import type { GalleryChoiceState } from "./useGalleryChoice";
 import type { GalleryListing } from "./useGalleryListing";
+import { useOriginThread } from "./useOriginThread";
 
 /**
- * The toolbar's chips: each filter value, then Similar with its strictness, a set or collection
- * shown alone and the date jump; and Clear, which keeps the view, search and order.
+ * The toolbar's chips: each filter value, then Similar with its strictness, a run, a thread's
+ * results or a collection shown alone and the date jump; and Clear, which keeps the view, search
+ * and order.
  */
 export function useGalleryChips(
   gallery: GalleryChoiceState,
@@ -39,6 +41,11 @@ export function useGalleryChips(
     ...queries.collections(),
     enabled: Boolean(transient.collection),
   }).data;
+  // "Chat · Fox Ideas" for one thread's results.
+  const thread = useOriginThread({
+    origin: transient.thread?.origin ?? "composer",
+    originRef: transient.thread?.ref,
+  });
   const extra: FilterChip[] = [];
   if (transient.similar)
     extra.push({
@@ -55,8 +62,14 @@ export function useGalleryChips(
   if (transient.set)
     extra.push({
       key: "set",
-      label: "This Set",
+      label: "This Run",
       remove: () => setTransient({ set: undefined }, true),
+    });
+  if (transient.thread)
+    extra.push({
+      key: "thread",
+      label: thread.label,
+      remove: () => setTransient({ thread: undefined }, true),
     });
   if (transient.collection)
     extra.push({
@@ -76,7 +89,13 @@ export function useGalleryChips(
     labels: chips.map((chip) => chip.label),
     clear: () => {
       setFilters(emptyFilters);
-      setTransient({ collection: undefined, set: undefined, similar: undefined, until: undefined });
+      setTransient({
+        collection: undefined,
+        set: undefined,
+        similar: undefined,
+        thread: undefined,
+        until: undefined,
+      });
     },
     facets,
     compare,

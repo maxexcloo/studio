@@ -104,7 +104,7 @@ export function useGalleryViews({
         [
           ...(comparing ? [{ value: "comparisons" as const, label: "Comparisons" }] : []),
           { value: "review", label: "Review", disabled: selecting, count: counts.review },
-          { value: "sets", label: "Sets" },
+          { value: "runs", label: "Runs" },
         ],
         ...(saved.choices.length ? [saved.choices] : []),
         ...(collections.length

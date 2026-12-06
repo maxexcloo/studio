@@ -1,5 +1,6 @@
 import type { GalleryFilterValues } from "../../../shared/gallery-filters";
 import type { MediaKind } from "../../../shared/media";
+import type { Thread } from "./galleryState";
 
 /** Generated outputs use their permanent account number; uploads already have short IDs. */
 export const viewerItemId = (item: { id: string; number?: number }) =>
@@ -10,10 +11,10 @@ export const isResultNumber = (id: string) => /^[1-9]\d{0,8}$/.test(id);
 export const galleryPath = (kind: MediaKind) => (kind === "video" ? "/videos" : "/images");
 
 /** The gallery's views with their own address. Comparisons hold images only. */
-const galleryRouteViews = ["chats", "comparisons", "review", "sets"] as const;
+const galleryRouteViews = ["chats", "comparisons", "review", "runs"] as const;
 export type GalleryRouteView = (typeof galleryRouteViews)[number];
-export const isCollectionView = (view: string | undefined): view is "chats" | "sets" =>
-  view === "chats" || view === "sets";
+export const isCollectionView = (view: string | undefined): view is "chats" | "runs" =>
+  view === "chats" || view === "runs";
 
 export const galleryViewPath = (kind: MediaKind, view: GalleryRouteView) =>
   `${galleryPath(view === "comparisons" ? "image" : kind)}/${view}`;
@@ -57,18 +58,16 @@ export const viewerPath = (item: { id: string; number?: number; type: MediaKind 
   `${galleryPath(item.type)}/${encodeURIComponent(viewerItemId(item))}`;
 
 /**
- * The gallery's transient state, held in history rather than the address: a result set or
- * Similar ranking shown alone, a search from a caption tag, an image shared to the installed app,
- * or an MCP chat's results: one turn, or the whole chat with `show` "chat".
+ * The gallery's transient state, held in history rather than the address: a run or Similar
+ * ranking shown alone, a search from a caption tag, an image shared to the installed app, or one
+ * thread's results, such as a chat's.
  */
 export interface GalleryState {
-  chat?: string;
   collection?: string;
   collectionFilters?: GalleryFilterValues;
   q?: string;
   set?: string;
   shared?: string;
-  show?: string;
   similar?: string;
-  turn?: string;
+  thread?: Thread;
 }

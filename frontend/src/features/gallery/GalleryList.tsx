@@ -22,7 +22,7 @@ import { useDifferences } from "./differences";
 import { FilterPanel } from "./FilterPanel";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GalleryReview } from "./GalleryReview";
-import { filtered } from "./galleryState";
+import { narrows } from "./galleryState";
 import { GalleryMediaToolbar } from "./GalleryToolbar";
 import { endOfDay } from "./itemLabels";
 import { MediaGrid } from "./MediaGrid";
@@ -107,8 +107,7 @@ export function GalleryList({
     setMenu(null);
     requestAnimationFrame(() => selectButton.current?.focus());
   };
-  const narrowed =
-    filtered(choice.filters) || Boolean(transient.similar || transient.set || transient.collection);
+  const narrowed = narrows(choice);
   const count =
     typeof timeline.total !== "number"
       ? undefined

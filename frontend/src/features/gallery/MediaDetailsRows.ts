@@ -57,7 +57,7 @@ function elapsed(ms: number) {
 }
 
 /** The model's Library name, else its ID. */
-export const modelName = (item: StoreMedia, profiles: Profile[]) =>
+export const modelName = (item: Pick<StoreMedia, "model">, profiles: Profile[]) =>
   profiles.find((profile) => profile.id === item.model)?.name ?? item.model;
 
 /** Details › Model: its name, with Cloud for a model that runs there ("Grok Imagine · Cloud"). */

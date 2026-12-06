@@ -4,7 +4,7 @@ import { chooseView, expect, test, tile, unique } from "./fixtures";
 
 const browser = (page: Page) => page.getByRole("dialog", { name: "Reddit", exact: true });
 
-test("Reddit opens from Import and a gallery post imports as a set", async ({ page }) => {
+test("Reddit opens from Import and a gallery post imports as a run", async ({ page }) => {
   await page.goto("/images");
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "Reddit…", exact: true }).click();
@@ -13,9 +13,9 @@ test("Reddit opens from Import and a gallery post imports as a set", async ({ pa
   await expect(browser(page).getByRole("heading", { name: "A flock over the bay" })).toBeVisible();
   await expect(browser(page).getByText("2 Images", { exact: true })).toBeVisible();
   await browser(page).getByRole("button", { name: "Import", exact: true }).click();
-  await browser(page).getByRole("button", { name: "Open Set", exact: true }).click();
+  await browser(page).getByRole("button", { name: "Open Run", exact: true }).click();
   await expect(browser(page)).toHaveCount(0);
-  await expect(page.getByText("This Set", { exact: true })).toBeVisible();
+  await expect(page.getByText("This Run", { exact: true })).toBeVisible();
 });
 
 test("Reddit's pages are history entries that Back, Forward and Close move through", async ({

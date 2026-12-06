@@ -96,6 +96,7 @@ export function MediaDetails({
   const loras = lorasOf(params);
   const references = referencesOf(params);
   const negative = typeof params.negative_prompt === "string" ? params.negative_prompt : "";
+  const chat = item.origin === "chat" && Boolean(item.originRef);
   const flow = Boolean(item.parentId || versions.some(({ parentId }) => parentId === item.id));
   return (
     <Stack gap="lg" fz="sm">
@@ -119,7 +120,17 @@ export function MediaDetails({
               state={{ set: item.setId } satisfies GalleryState}
               size="sm"
             >
-              Open Result Set
+              {chat && item.setId.startsWith("chat:") ? "Results From This Turn" : "Show Run"}
+            </Anchor>
+          )}
+          {chat && (
+            <Anchor
+              component={Link}
+              to={galleryPath(mediaKind(item))}
+              state={{ thread: { origin: "chat", ref: item.originRef! } } satisfies GalleryState}
+              size="sm"
+            >
+              Results From This Chat
             </Anchor>
           )}
         </Stack>

@@ -23,14 +23,14 @@ import classes from "./Queue.module.css";
 
 const stops = {
   cancel: {
-    title: "Stop Set",
+    title: "Stop Run",
     action: "Stop",
-    text: "Cancel waiting generations and stop running generations in this set.",
+    text: "Cancel waiting generations and stop running generations in this run.",
   },
   "cancel-waiting": {
     title: "Cancel Waiting",
     action: "Cancel Waiting",
-    text: "Cancel the waiting generations in this set. Running generations will finish.",
+    text: "Cancel the waiting generations in this run. Running generations will finish.",
   },
 } as const;
 
@@ -121,9 +121,9 @@ export function QueueGroupRow({
         </UnstyledButton>
         {group !== undefined && (unfinished || held) && (
           <Menu position="bottom-end">
-            <PopupTooltip label="Set Actions">
+            <PopupTooltip label="Run Actions">
               <Menu.Target>
-                <ActionIcon aria-label="Set Actions" variant="subtle" color="gray" disabled={busy}>
+                <ActionIcon aria-label="Run Actions" variant="subtle" color="gray" disabled={busy}>
                   <icons.more size={16} />
                 </ActionIcon>
               </Menu.Target>
@@ -153,7 +153,7 @@ export function QueueGroupRow({
                   leftSection={<icons.stop size={16} />}
                   onClick={() => setConfirming("cancel")}
                 >
-                  Stop Set
+                  Stop Run
                 </Menu.Item>
               )}
             </Menu.Dropdown>

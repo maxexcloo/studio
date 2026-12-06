@@ -24,8 +24,8 @@ import {
   viewerPathId,
 } from "./viewerLink";
 
-const [GallerySets] = lazyLoaded(() =>
-  import("./GallerySets").then((module) => module.GallerySets),
+const [GalleryRuns] = lazyLoaded(() =>
+  import("./GalleryRuns").then((module) => module.GalleryRuns),
 );
 const [ComparisonList] = lazyLoaded(() =>
   import("../compare/ComparisonList").then((module) => module.ComparisonList),
@@ -83,7 +83,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const { choice, setTransient } = gallery;
   const kind = choice.kind;
   const itemId = Number(viewerPathId(location.pathname)) || 0;
-  const listing = useGalleryListing(choice, listRoute, route !== "sets" && route !== "comparisons");
+  const listing = useGalleryListing(choice, listRoute, route !== "runs" && route !== "comparisons");
   const latest = useRef({ location, activeRouteKey });
   latest.current = { location, activeRouteKey };
   const viewButton = useRef<HTMLButtonElement>(null);
@@ -100,11 +100,12 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           ...(route ? {} : state),
           similar: undefined,
           set: undefined,
+          thread: undefined,
           until: undefined,
           ...change,
         },
       });
-    if (view === "review" || view === "sets" || view === "comparisons") {
+    if (view === "review" || view === "runs" || view === "comparisons") {
       void navigate(galleryViewPath(kind, view), { replace: Boolean(route) });
       return;
     }
@@ -236,9 +237,9 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   );
   return (
     <OpenMediaProvider value={viewed ? String(viewed.id) : null}>
-      {route === "sets" ? (
+      {route === "runs" ? (
         <Suspense fallback={null}>
-          <GallerySets
+          <GalleryRuns
             kind={kind}
             view={views.menu}
             onOpen={(set) =>
