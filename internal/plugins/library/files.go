@@ -38,7 +38,7 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		slog.Warn("Studio could not read Radiance's fleet to match model files", "error", err)
 	}
 	byFile := map[string]string{}
-	for _, m := range fleet {
+	for _, m := range fleet.Models {
 		if !m.Adapter && m.File != "" {
 			byFile[m.File] = m.ID
 		}

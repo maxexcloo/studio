@@ -83,10 +83,10 @@ func (w Window) open(now time.Time) bool {
 // Background paces Studio's background AI work so it yields to people on a shared Radiance: one
 // request at a time, only to a model the fleet shows resident while no model is loading or waiting
 // for room (vision also only while no model runs anything, and inside the window), at most the rate
-// cap, and backing off while Radiance is busy. It never makes Radiance load, park or evict a model,
-// and waits while the fleet can't be read.
+// cap, and backing off while Radiance is busy. It never makes Radiance park or evict a model: only an
+// embedding model may load, and only while that evicts nothing. It waits while the fleet can't be read.
 type Background struct {
-	load    func(context.Context) ([]FleetModel, error)
+	load    func(context.Context) (Fleet, error)
 	window  Window
 	spacing time.Duration
 	backoff Backoff
@@ -103,7 +103,7 @@ type Background struct {
 	held map[string]string
 }
 
-func NewBackground(load func(context.Context) ([]FleetModel, error), window Window, perMinute int) *Background {
+func NewBackground(load func(context.Context) (Fleet, error), window Window, perMinute int) *Background {
 	return &Background{
 		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
 		backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64},
@@ -175,10 +175,8 @@ func (b *Background) wait(work Work) (time.Duration, string) {
 }
 
 // check asks the fleet whether work for model may go now, returning how long to wait if not and why.
-// Only requests waiting for model itself hold it: another model's waiters may wait for room that
-// never comes.
 func (b *Background) check(ctx context.Context, work Work, model string) (time.Duration, string) {
-	models, err := b.load(ctx)
+	fleet, err := b.load(ctx)
 	b.mu.Lock()
 	switch {
 	case err != nil && ctx.Err() == nil && !b.blind:
@@ -196,12 +194,12 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 		return max(b.poll, b.spacing), "Radiance's fleet can't be read"
 	}
 	found := false
-	for _, m := range models {
+	for _, m := range fleet.Models {
 		switch {
 		case m.Adapter:
 		case m.ID == model || slices.Contains(m.Aliases, model):
 			found = true
-			if m.State != "resident" {
+			if m.State != "resident" && (work != Embedding || !fleet.room(m)) {
 				return b.poll, m.ID + " is " + m.State
 			}
 			if m.Waiting > 0 {
@@ -217,6 +215,24 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 		return b.poll, model + " is not in Radiance's fleet"
 	}
 	return 0, ""
+}
+
+// embeddingRoom is the free memory a card needs before background work loads an embedding model.
+const embeddingRoom = 5 << 29 // 2.5 GiB
+
+// room reports whether loading m would evict nothing: m is cold or parked, no model runs or waits,
+// no two-card model is resident, and a card has room for it. Only embedding models, which are
+// small, load this way; production parks or evicts them as usual when it needs the room.
+func (f Fleet) room(m FleetModel) bool {
+	if m.State != "cold" && m.State != "parked" {
+		return false
+	}
+	for _, other := range f.Models {
+		if !other.Adapter && (other.InFlight > 0 || other.Waiting > 0 || other.State == "resident" && other.TP >= 2) {
+			return false
+		}
+	}
+	return slices.ContainsFunc(f.Cards, func(c FleetCard) bool { return c.FreeBytes >= embeddingRoom })
 }
 
 func (b *Background) finish(err error) {

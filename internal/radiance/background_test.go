@@ -119,6 +119,47 @@ func TestBackgroundUsesOnlyResidentModelsWhileNothingWaits(t *testing.T) {
 	}
 }
 
+func TestBackgroundLoadsAnEmbeddingModelOnlyWhenThatEvictsNothing(t *testing.T) {
+	fleet := &radiancefake.Fleet{}
+	b, client := fastBackground(t, fleet)
+	sent := func(work Work, model string) bool {
+		t.Helper()
+		before, _ := fleet.Served()
+		waited, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		err := b.Do(waited, work, model, embed(client))
+		after, _ := fleet.Served()
+		if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		return after > before
+	}
+	// A parked embedding model loads when everything is idle and a card has room for it.
+	fleet.Room("parked", 3<<30, false)
+	if !sent(Embedding, radiancefake.EmbedModel) {
+		t.Fatal("an idle fleet with room didn't load the embedding model")
+	}
+	// A resident two-card model, a card without room or work in flight would be disturbed.
+	fleet.Room("parked", 3<<30, true)
+	if sent(Embedding, radiancefake.EmbedModel) {
+		t.Fatal("loaded the embedding model beside a two-card model")
+	}
+	fleet.Room("cold", 2<<30, false)
+	if sent(Embedding, radiancefake.EmbedModel) {
+		t.Fatal("loaded the embedding model without room on a card")
+	}
+	fleet.Room("parked", 3<<30, false)
+	fleet.Busy(1, 0)
+	if sent(Embedding, radiancefake.EmbedModel) {
+		t.Fatal("loaded the embedding model while another model was running")
+	}
+	// Only embeddings load this way; captions and other work stay with resident models.
+	fleet.Busy(0, 0)
+	if sent(Vision, "fixture-parked") || sent(Text, "fixture-parked") {
+		t.Fatal("background work other than embeddings loaded a model")
+	}
+}
+
 func TestBackgroundBacksOffWhileRadianceIsFull(t *testing.T) {
 	fleet := &radiancefake.Fleet{}
 	b, client := fastBackground(t, fleet)
@@ -146,7 +187,7 @@ func TestBackgroundBacksOffWhileRadianceIsFull(t *testing.T) {
 }
 
 func TestBackgroundWaitsForTheFleet(t *testing.T) {
-	b := NewBackground(func(context.Context) ([]FleetModel, error) { return nil, errors.New("403") }, Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}, 6)
+	b := NewBackground(func(context.Context) (Fleet, error) { return Fleet{}, errors.New("403") }, Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}, 6)
 	b.now = func() time.Time { return time.Date(2026, 12, 6, 0, 30, 0, 0, time.UTC) }
 	if wait, _ := b.wait(Vision); wait == 0 {
 		t.Fatal("the window should hold vision work")

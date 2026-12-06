@@ -294,7 +294,7 @@ func (s *service) localModel(ctx context.Context, a store.Account, preferred str
 		return "", errUnavailable
 	}
 	fleet, err := s.Radiance.FleetLoad(ctx)
-	if err != nil || slices.ContainsFunc(fleet, func(m radiance.FleetModel) bool { return !m.Adapter && m.InFlight > 0 }) {
+	if err != nil || slices.ContainsFunc(fleet.Models, func(m radiance.FleetModel) bool { return !m.Adapter && m.InFlight > 0 }) {
 		return "", errUnavailable
 	}
 	return model, nil
