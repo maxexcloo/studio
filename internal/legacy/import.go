@@ -101,6 +101,8 @@ type importer struct {
 	deleted map[itemRef]bool
 	keys    map[itemRef]int64
 	known   map[string]store.LegacyMedia
+	// models maps legacy profile IDs to the Radiance models they ran.
+	models map[string]string
 	// hashes holds what Studio last applied of each other legacy row, and hashed what this pass applies.
 	hashes, hashed map[hashKey]string
 	// unknown lists Library kinds and ID prefixes whose legacy source is missing.
@@ -192,7 +194,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
 		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, outputs: map[outputRef]int64{},
-		keys: map[itemRef]int64{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{},
+		keys: map[itemRef]int64{}, models: map[string]string{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{},
 		failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
 	if o.failed != nil {
 		defer func() {
@@ -260,6 +262,11 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	scan := time.Now()
 	fmt.Fprintf(i.progress, "Read %d legacy accounts, %d groups and %d Studio media in %s\n", i.stats.Accounts, i.stats.Groups, len(i.known),
 		scan.Sub(start.Add(snapshot)).Round(time.Millisecond))
+	// Gallery rows name their legacy profile, which the Library files map to a Studio model.
+	files, err := i.fileEntries()
+	if err != nil {
+		return i.stats, fmt.Errorf("read legacy Library files: %w", err)
+	}
 	if err := i.gallery(ctx); err != nil {
 		return i.stats, fmt.Errorf("read legacy gallery: %w", err)
 	}
@@ -277,7 +284,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 		return i.stats, err
 	}
 	library := time.Now()
-	records, err := i.library(ctx, hasPresets)
+	records, err := i.library(ctx, hasPresets, files)
 	if err != nil {
 		return i.stats, err
 	}
@@ -401,6 +408,7 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 	}
 	p := pendingItem{ref: store.LegacyRef{Key: key, ItemID: item.ID, Hash: rowHash(owner, value)}, item: item, name: name,
 		record: item.record(owner, mediaMIME(item.Type, name))}
+	p.record.Model = i.model(item.Model)
 	if !i.copy {
 		p.record.Path = media.LegacyPrefix + name
 	}
@@ -422,8 +430,8 @@ func (i *importer) remap(ctx context.Context) error {
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE media SET legacy_hash=?1, origin=?2,
 			caption=iif(described='' AND ?3<>'', ?3, caption), tags=iif(described='' AND ?3<>'', ?4, tags),
-			described=iif(described='' AND ?3<>'', ?5, described) WHERE id=?6`,
-			p.ref.Hash, p.record.Origin, p.record.Caption, string(tags), store.LegacyDescribed, p.record.ID)
+			described=iif(described='' AND ?3<>'', ?5, described), model=?6, params=?7 WHERE id=?8`,
+			p.ref.Hash, p.record.Origin, p.record.Caption, string(tags), store.LegacyDescribed, p.record.Model, string(p.record.Params), p.record.ID)
 		if err == nil {
 			i.synced[p.record.AccountID] = append(i.synced[p.record.AccountID], p.record.ID)
 		}
@@ -630,11 +638,31 @@ func (item legacyItem) record(owner int64, mime string) store.Media {
 	if item.OriginalPrompt != "" {
 		params["originalPrompt"], _ = json.Marshal(item.OriginalPrompt)
 	}
-	raw, _ := json.Marshal(params)
+	// Details and Recreate read a run's settings by their Radiance names.
+	var settings struct{ Steps, CFG, Width, Height float64 }
+	_ = json.Unmarshal(item.Settings, &settings)
+	named := func(key string, ok bool, value any) {
+		if _, set := params[key]; ok && !set {
+			params[key], _ = json.Marshal(value)
+		}
+	}
+	named("num_inference_steps", settings.Steps > 0, int(settings.Steps))
+	named("guidance_scale", settings.CFG > 0, settings.CFG)
+	named("size", settings.Width > 0 && settings.Height > 0, fmt.Sprintf("%dx%d", int(settings.Width), int(settings.Height)))
 	var at int64
 	if parsed, err := time.Parse(time.RFC3339, first(item.CreatedAt, item.GalleryAt)); err == nil {
 		at = parsed.UnixMilli()
 	}
+	// Legacy timed a run from its job's creation, which is the item's.
+	if run := int64(item.Timing.RunMS); run > 0 && at > 0 {
+		timing := store.Timing{QueuedAt: at, FinishedAt: at + run}
+		if item.Timing.QueueMS != nil {
+			started := at + int64(*item.Timing.QueueMS)
+			timing.StartedAt, timing.FinishedAt = &started, started+run
+		}
+		params["timing"], _ = json.Marshal(timing)
+	}
+	raw, _ := json.Marshal(params)
 	set := ""
 	if item.ResultSet.ID != "" {
 		set = "legacy:set:" + item.ResultSet.ID
@@ -671,6 +699,15 @@ func (item legacyItem) record(owner int64, mime string) store.Media {
 	return store.Media{AccountID: owner, Kind: item.Type, Source: source, Width: item.Width, Height: item.Height, Duration: duration / 1000, MIME: mime,
 		Prompt: item.Prompt, Model: item.Model, Params: raw, SetID: set, CreatedAt: at, Verdict: verdict, Origin: origin, Caption: caption, Tags: tags,
 		Title: first(item.ResultMetadata.Title, item.Title, item.ResultSet.Title), Notes: first(item.ResultMetadata.Notes, item.Notes, item.ResultSet.Context.Notes, item.ResultSet.Caption)}
+}
+
+// model names the Radiance model a legacy profile ("custom:<id>") ran, as Studio's media do,
+// or returns id when no Library file maps it.
+func (i *importer) model(id string) string {
+	if profile, ok := strings.CutPrefix(id, "custom:"); ok && i.models[profile] != "" {
+		return i.models[profile]
+	}
+	return id
 }
 
 func (i *importer) mismatch(reason string) {

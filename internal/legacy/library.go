@@ -16,31 +16,15 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/library"
 )
 
-func (i *importer) library(ctx context.Context, hasPresets bool) ([]library.Entry, error) {
-	records, err := i.fileEntries()
-	if err != nil {
-		return nil, fmt.Errorf("read legacy Library files: %w", err)
-	}
+// library imports the Library records of legacy's files, its people and its presets.
+func (i *importer) library(ctx context.Context, hasPresets bool, files []library.Entry) ([]library.Entry, error) {
 	more, err := i.people(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read legacy people: %w", err)
 	}
-	records = append(records, more...)
-	aliases := map[string]string{}
-	for _, e := range records {
-		if e.Kind != "models" {
-			continue
-		}
-		var model struct {
-			LegacyProfile string `json:"legacyProfile"`
-		}
-		_ = json.Unmarshal(e.Data, &model)
-		if model.LegacyProfile != "" {
-			aliases[model.LegacyProfile] = e.ID
-		}
-	}
+	records := append(files, more...)
 	if hasPresets {
-		more, err = i.presets(ctx, aliases)
+		more, err = i.presets(ctx, i.models)
 		if err != nil {
 			return nil, fmt.Errorf("read legacy presets: %w", err)
 		}
@@ -242,6 +226,9 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 			continue
 		}
 		records = append(records, profile)
+		if model.ID != "" {
+			i.models[strings.TrimPrefix(profile.ID, "legacy:")] = model.ID
+		}
 		if model.ID == "" || drafts == nil || drafts[strings.TrimPrefix(profile.ID, "legacy:")].AIDrafted {
 			continue
 		}

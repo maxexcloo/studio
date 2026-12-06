@@ -504,7 +504,7 @@ func TestSyncRemapKeepsStudioEdits(t *testing.T) {
 	if got := h.next(`SELECT g.name||' '||v.name FROM account_groups g, gallery_views v WHERE g.id='user'`); got != "Next Users Next View" {
 		t.Fatalf("remap replaced Studio's edits: %s", got)
 	}
-	if got := h.next(`SELECT count(*) FROM media WHERE legacy_hash NOT LIKE 'v2:%'`) + h.next(`SELECT count(*) FROM legacy_hashes WHERE hash NOT LIKE 'v2:%'`); got != "00" {
+	if got := h.next(`SELECT count(*) FROM media WHERE legacy_hash NOT LIKE '`+mapping+`%'`) + h.next(`SELECT count(*) FROM legacy_hashes WHERE hash NOT LIKE '`+mapping+`%'`); got != "00" {
 		t.Fatalf("hashes left on the older mapping: %s", got)
 	}
 
@@ -512,6 +512,38 @@ func TestSyncRemapKeepsStudioEdits(t *testing.T) {
 	h.sync()
 	if got := h.next(`SELECT caption||'|'||described FROM media WHERE legacy_key='redescribed'`); got != `A grey hare.|legacy` {
 		t.Fatalf("changed legacy caption: %s", got)
+	}
+}
+
+func TestSyncNamesModelsAndKeepsRunDetails(t *testing.T) {
+	h := newHarness(t)
+	h.file("workflows/image-moss-fast.json", `{"studio":{"id":"image-moss-fast","name":"Moss · 8 Steps","kind":"image"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"moss"}}}}`)
+	h.item("run", `"model":"custom:image-moss-fast","createdAt":"2026-11-29T08:15:00Z",
+		"settings":{"steps":8,"cfg":1.5,"width":1024,"height":1024,"seed":5},"timing":{"runMs":4000,"queueMs":1000}`)
+	h.legacy(`UPDATE studio_documents SET value='{"galleryViews":[{"id":"moss","name":"Moss","filters":{"model":["custom:image-moss-fast","custom:gone"]}}]}'
+		WHERE name='preferences:owner'`)
+	h.sync()
+	if got := h.next(`SELECT filters->>'models' FROM gallery_views WHERE id='legacy:moss'`); got != `["moss","custom:gone"]` {
+		t.Fatalf("view models: %s", got)
+	}
+	run := `SELECT model||' '||(params->>'num_inference_steps')||' '||(params->>'guidance_scale')||' '||(params->>'size')||' '||title FROM media WHERE legacy_key='run'`
+	if got := h.next(run); got != "moss 8 1.5 1024x1024 " {
+		t.Fatalf("first sync: %s", got)
+	}
+	// As the previous mapping left it, retitled in Studio since.
+	h.edit(`UPDATE media SET legacy_hash='v2:'||substr(legacy_hash,4),model='custom:image-moss-fast',params='{}',title='Next Title';
+		UPDATE legacy_hashes SET hash='v2:'||substr(hash,4)`)
+	h.syncer.fingerprint = ""
+	h.sync()
+	if got := h.next(run); got != "moss 8 1.5 1024x1024 Next Title" {
+		t.Fatalf("remapped row: %s", got)
+	}
+	owner, _ := strconv.ParseInt(h.next(`SELECT id FROM accounts WHERE legacy_id='owner'`), 10, 64)
+	id, _ := strconv.ParseInt(h.next(`SELECT id FROM media WHERE legacy_key='run'`), 10, 64)
+	timing, err := h.db.MediaTiming(t.Context(), owner, id)
+	if err != nil || timing == nil || timing.StartedAt == nil || *timing.StartedAt-timing.QueuedAt != 1000 || timing.FinishedAt-*timing.StartedAt != 4000 {
+		t.Fatalf("timing: %+v %v", timing, err)
 	}
 }
 
