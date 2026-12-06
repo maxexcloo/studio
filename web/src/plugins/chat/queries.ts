@@ -4,6 +4,7 @@ import { api } from "../../api/client.ts";
 import type {
   ChatConversation,
   ChatNextStepsWritten,
+  ChatRecreation,
   StudioResponse,
 } from "../../api/types.gen.ts";
 
@@ -14,6 +15,8 @@ export type ConversationPage = StudioResponse<"GET /api/plugins/chat/conversatio
 export type NextSteps =
   | StudioResponse<"GET /api/plugins/chat/next-steps/{id}">
   | ChatNextStepsWritten;
+/** A prompt recreating an item on a model: written, still being written (202), or why it wasn't. */
+export type Recreation = StudioResponse<"GET /api/plugins/chat/recreate/{id}"> | ChatRecreation;
 /** Assistant text streaming in for a running turn, by conversation ID. */
 export type Drafts = Record<string, { text: string; turn: string }>;
 
@@ -23,6 +26,7 @@ export const chatKeys = {
   drafts: ["plugin", "chat", "drafts"],
   models: ["plugin", "chat", "models"],
   nextSteps: (id: number, mode: string) => ["plugin", "chat", "next-steps", id, mode],
+  recreation: (id: number, model: string) => ["plugin", "chat", "recreation", id, model],
 } as const;
 
 export const chatQueries = {

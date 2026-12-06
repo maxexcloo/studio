@@ -556,6 +556,14 @@ export interface StudioRoutes {
     response: ChatAssistantDraft | { "status": string; };
     transport: "json";
   };
+  "GET /api/plugins/chat/recreate/{id}": {
+    params: { "id": string; };
+    query: { "model"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: ChatRecreation | { "status": string; };
+    transport: "json";
+  };
   "GET /api/plugins/chat/tools": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2277,6 +2285,7 @@ export interface StudioEventMap {
   "chat.delta": { "conversationId": string; "text": string; "turn": string; };
   "chat.message": { "conversationId": string; "message": ChatMessage; };
   "chat.next-steps": ChatNextStepsWritten;
+  "chat.recreation": ChatRecreation;
   "chat.turn": { "conversationId": string; "error": string; "status": string; "turn": string; };
   "civitai.bookmark.changed": { "action": string; "id": number; "kind": string; };
   "civitai.imported": { "id": string; "kind": string; };
@@ -2383,6 +2392,8 @@ export type ChatNextStep = { "brief"?: string; "label": string; "request": strin
 export type ChatNextStepsWritten = { "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<ChatNextStep>; "steps"?: Array<ChatNextStep>; };
 
 export type ChatPromptIdea = { "brief"?: string; "label": string; "prompt": string; };
+
+export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "size"?: string; };
 
 export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number; };
 
