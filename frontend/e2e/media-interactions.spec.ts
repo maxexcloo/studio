@@ -1,13 +1,20 @@
 import { expect, generate, openDetails, test, tile, unique, viewer } from "./fixtures";
 
-test("Download saves the shown file", async ({ page, request }) => {
+test("The viewer shows a display copy and Download saves the original", async ({
+  page,
+  request,
+}) => {
   const prompt = unique("A saved compass");
   const [media] = (await generate(request, { prompt })).results;
   await page.goto(`/images/${media}`);
+  await expect(
+    viewer(page).getByRole("button", { name: "Change Image Zoom", exact: true }).locator("img"),
+  ).toHaveAttribute("src", `/api/media/${media}/file?size=display`);
   const download = page.waitForEvent("download");
   await viewer(page).getByRole("button", { name: "Share", exact: true }).click();
   await page.getByRole("menuitem", { name: "Download", exact: true }).click();
   expect((await download).suggestedFilename()).toBe(`studio-${media}.png`);
+  expect((await download).url()).toMatch(new RegExp(`/api/media/${media}/file$`));
 });
 
 test("A title and notes set in Details rename the item in the gallery", async ({
