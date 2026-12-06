@@ -48,7 +48,7 @@ func (i *importer) comparisons(ctx context.Context) error {
 		i.compared = append(i.compared, c.ID)
 		account, ok := i.owners[c.OwnerID]
 		if !ok {
-			i.mismatch("comparison owner missing from accounts")
+			i.mismatch("comparison owner missing from accounts", c.ID)
 			continue
 		}
 		imported := compare.Imported{Key: c.ID, Account: account, Rating: "neutral"}
@@ -74,7 +74,7 @@ func (i *importer) comparisons(ctx context.Context) error {
 				id = cmp.Or(i.outputs[outputRef{itemRef{c.OwnerID, job}, 0}], i.jobs[itemRef{c.OwnerID, job}])
 			}
 			if id == 0 {
-				i.mismatch("unresolved comparison variant")
+				i.mismatch("unresolved comparison variant", c.ID+": job "+job+", item "+item)
 				continue
 			}
 			label := ""
@@ -87,7 +87,7 @@ func (i *importer) comparisons(ctx context.Context) error {
 			}
 		}
 		if len(imported.MediaIDs) < 2 {
-			i.mismatch("comparison without two imported variants")
+			i.mismatch("comparison without two imported variants", c.ID)
 			continue
 		}
 		if !i.dry && i.changed("comparison", c.ID, rowHash(imported)) {
@@ -117,7 +117,7 @@ func (i *importer) comparisonRatings(ctx context.Context) (map[string]map[string
 		owner, ok := owners[strings.TrimPrefix(name, "comparison-ratings:")]
 		var ratings map[string]string
 		if !ok || json.Unmarshal([]byte(value), &ratings) != nil {
-			i.mismatch("invalid comparison ratings")
+			i.mismatch("invalid comparison ratings", name)
 			continue
 		}
 		out[owner] = ratings

@@ -32,7 +32,7 @@ func (i *importer) documents(ctx context.Context) error {
 		kind, id, _ := strings.Cut(name, ":")
 		owner, known := i.owners[id]
 		if !known {
-			i.mismatch("document owner missing from accounts")
+			i.mismatch("document owner missing from accounts", name)
 		}
 		if kind != "preferences" {
 			i.stats.History++
@@ -85,7 +85,7 @@ func (i *importer) documents(ctx context.Context) error {
 		}
 		own := store.Preferences{GalleryWork: preferences.GalleryWork, TileCaptions: preferences.TileCaptions}
 		if !own.Valid() {
-			i.mismatch("invalid gallery work preference")
+			i.mismatch("invalid gallery work preference", name)
 			own.GalleryWork = nil
 		}
 		if !i.dry && own != (store.Preferences{}) &&
@@ -99,7 +99,7 @@ func (i *importer) documents(ctx context.Context) error {
 			appearance := store.Appearance{Accent: legacy.Colour, ColourScheme: legacy.ColourScheme, Corners: legacy.Rounding,
 				Layout: legacy.Layout, Motion: legacy.Motion, Theme: legacy.Background}
 			if !appearance.Valid() {
-				i.mismatch("invalid appearance preference")
+				i.mismatch("invalid appearance preference", name)
 			} else if !i.dry && appearance != (store.Appearance{}) &&
 				i.changed("account-appearance", strconv.FormatInt(owner, 10), rowHash(appearance)) {
 				if _, err := i.db.PatchPreferences(ctx, owner, store.Preferences{Appearance: &appearance}); err != nil {
@@ -109,7 +109,7 @@ func (i *importer) documents(ctx context.Context) error {
 		}
 		for _, view := range preferences.GalleryViews {
 			if view.ID == "" || strings.TrimSpace(view.Name) == "" {
-				i.mismatch("invalid saved view")
+				i.mismatch("invalid saved view", name)
 				continue
 			}
 			i.stats.Views++

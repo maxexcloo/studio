@@ -23,7 +23,7 @@ func pruneAllowed(held, removing int) bool {
 // withhold reports removals a pass refused, which an administrator resolves in legacy.
 func (i *importer) withhold(records string, held, removing int) {
 	slog.Warn("Withhold legacy removals", "records", records, "removing", removing, "held", held)
-	i.mismatch("removals withheld: " + records)
+	i.mismatch("removals withheld: "+records, "")
 }
 
 // prune mirrors deletions: records Studio imported from legacy rows that are gone are
