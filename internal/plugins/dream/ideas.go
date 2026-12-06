@@ -81,6 +81,22 @@ var motions = []string{
 
 func (b builder) motion() string { return motions[b.kindCount%len(motions)] }
 
+// themeMotion is an Animate theme's video line, for a project that stores the theme by its ID or
+// its writer instruction. The instruction itself speaks to a writer, never to a video model, so a
+// theme without a video line takes the usual turn.
+func (b builder) themeMotion(theme string) (string, error) {
+	themes, err := library.Styles(b.ctx, b.s.Store, b.account, "animate")
+	if err != nil {
+		return "", err
+	}
+	for _, style := range themes {
+		if (style.ID == theme || style.Instruction == theme) && style.Video != "" {
+			return style.Video, nil
+		}
+	}
+	return b.motion(), nil
+}
+
 // category is the deck mix group a card's source belongs to.
 func category(source string) string {
 	switch source {
@@ -623,7 +639,9 @@ func (b builder) animate() (card, error) {
 				continue
 			}
 			if p.AnimationTheme != "" {
-				motion = sentence(p.AnimationTheme)
+				if motion, err = b.themeMotion(p.AnimationTheme); err != nil {
+					return card{}, err
+				}
 			}
 		}
 		c := card{Source: "animate", SourceID: &source.id, Reason: "Animating an image you liked",

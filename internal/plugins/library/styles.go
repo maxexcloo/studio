@@ -15,13 +15,16 @@ import (
 // Style is a Library style that shapes a prompt writer: an Improve Prompt style (kind improve), an
 // Animate theme or modifier, or an Edit & Recreate change template.
 type Style struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Kind        string   `json:"kind"`
-	Instruction string   `json:"instruction"`
-	Modifier    bool     `json:"modifier,omitempty"`
-	Actions     []string `json:"actions,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Kind        string `json:"kind"`
+	Instruction string `json:"instruction"`
+	// Video is an Animate theme's direction in the video models' own terms, for clips no writer
+	// prepares, such as Dream's.
+	Video    string   `json:"video,omitempty"`
+	Modifier bool     `json:"modifier,omitempty"`
+	Actions  []string `json:"actions,omitempty"`
 	// Group is the menu a change template sits under; an ungrouped one sits under General.
 	Group StyleGroup `json:"group,omitempty"`
 	// System marks a built-in style, which can't be edited in place.
@@ -52,12 +55,12 @@ var ErrStyle = errors.New("choose a known Library style")
 
 func styleOf(e Entry) (Style, bool) {
 	var data struct {
-		Kind, Instruction string
-		Label             string
-		Modifier          bool
-		Enabled           *bool
-		Actions           []string
-		Group             StyleGroup
+		Kind, Instruction, Video string
+		Label                    string
+		Modifier                 bool
+		Enabled                  *bool
+		Actions                  []string
+		Group                    StyleGroup
 	}
 	if json.Unmarshal(e.Data, &data) != nil || data.Instruction == "" || data.Enabled != nil && !*data.Enabled {
 		return Style{}, false
@@ -66,7 +69,7 @@ func styleOf(e Entry) (Style, bool) {
 	if name == "" {
 		name = data.Label
 	}
-	return Style{ID: e.ID, Name: name, Description: e.Description, Kind: data.Kind, Instruction: data.Instruction,
+	return Style{ID: e.ID, Name: name, Description: e.Description, Kind: data.Kind, Instruction: data.Instruction, Video: data.Video,
 		Modifier: data.Modifier, Actions: data.Actions, Group: data.Group}, true
 }
 
