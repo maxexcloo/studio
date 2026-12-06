@@ -115,10 +115,12 @@ type importer struct {
 	// sets holds each legacy result set's first non-empty title, keyed by account and Studio set ID.
 	sets map[setRef]string
 	// links holds the IDs of the shares legacy result links map to.
-	links   []string
-	lineage []lineage
-	history []rawRecord
-	pending []pendingItem
+	links []string
+	// compared holds the IDs of legacy's comparisons.
+	compared []string
+	lineage  []lineage
+	history  []rawRecord
+	pending  []pendingItem
 	// remapped holds the rows waiting for fields a newer mapping adds.
 	remapped []pendingItem
 	// synced holds the media each account's batch created or changed.
@@ -194,7 +196,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
 		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, outputs: map[outputRef]int64{},
-		keys: map[itemRef]int64{}, models: map[string]string{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{},
+		keys: map[itemRef]int64{}, models: map[string]string{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{}, compared: []string{},
 		failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
 	if o.failed != nil {
 		defer func() {
@@ -275,6 +277,9 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	}
 	if err := i.shares(ctx); err != nil {
 		return i.stats, fmt.Errorf("read legacy result links: %w", err)
+	}
+	if err := i.comparisons(ctx); err != nil {
+		return i.stats, fmt.Errorf("read legacy comparisons: %w", err)
 	}
 	finish := time.Now()
 	scanTime := finish.Sub(scan) - i.thumbnailTime - i.writeTime

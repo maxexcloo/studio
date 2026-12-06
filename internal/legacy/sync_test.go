@@ -3,6 +3,7 @@ package legacy
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -570,6 +571,35 @@ func TestSyncBindsModelsToGuides(t *testing.T) {
 	}
 	if got := h.next(`SELECT group_concat(id) FROM (SELECT id FROM library_items WHERE kind='guides' ORDER BY id)`); got != "legacy:krea2,legacy:other" {
 		t.Fatalf("guides: %s", got)
+	}
+}
+
+func TestSyncImportsComparisons(t *testing.T) {
+	h := newHarness(t)
+	h.item("g1", `"jobId":"j1","index":0,"title":"Greenhouse"`)
+	h.item("g2", `"jobId":"j2","index":0`)
+	h.item("g3a", `"jobId":"j3","index":0`)
+	h.item("g3b", `"jobId":"j3","index":1`)
+	h.legacy(fmt.Sprintf(`INSERT INTO studio_documents VALUES ('comparisons','[
+		{"id":"c1","ownerId":"owner","createdAt":"2026-11-01T00:00:00Z","title":"Compare","seed":"","jobIds":["j1","j2"],"labels":["Krea","Flux"],"vote":"j2"},
+		{"id":"c2","ownerId":"owner","title":"Red Fox","seed":"1","jobIds":["j1","j3"],"itemIds":["g1","g3b"],"vote":null}]'),
+		('comparison-ratings:%x','{"c2":"liked"}')`, sha256.Sum256([]byte("owner"))))
+	h.sync()
+	comparisons := `SELECT group_concat(c.legacy_key||' '||c.title||' '||c.rating||' '||coalesce(w.legacy_key,'-')||' '||
+		(SELECT group_concat(v.label||':'||m.legacy_key) FROM comparison_variants v JOIN media m ON m.id=v.media_id WHERE v.comparison_id=c.id),
+		' | ') FROM (SELECT * FROM comparisons ORDER BY legacy_key) c LEFT JOIN media w ON w.id=c.winner_id`
+	if got := h.next(comparisons); got != "c1 Greenhouse neutral g2 Krea:g1,Flux:g2 | c2 Red Fox like - :g1,:g3b" {
+		t.Fatalf("comparisons: %s", got)
+	}
+	if got := h.next(`SELECT group_concat(legacy_key) FROM (SELECT legacy_key FROM media WHERE id IN (SELECT media_id FROM compared_media) ORDER BY legacy_key)`); got != "g1,g2,g3b" {
+		t.Fatalf("compared media: %s", got)
+	}
+
+	h.edit(`UPDATE comparisons SET title='Next Title' WHERE legacy_key='c1'`)
+	h.legacy(`UPDATE studio_documents SET value=json_remove(value,'$[1]') WHERE name='comparisons'`)
+	h.sync()
+	if got := h.next(`SELECT group_concat(legacy_key||' '||title) FROM comparisons`); got != "c1 Next Title" {
+		t.Fatalf("after legacy removed one: %s", got)
 	}
 }
 

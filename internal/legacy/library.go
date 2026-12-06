@@ -53,12 +53,19 @@ func (i *importer) library(ctx context.Context, hasPresets bool, files []library
 // libraryKey matches the hash key prune derives from library_items.
 func libraryKey(owner int64, kind, id string) string { return fmt.Sprintf("%d:%s:%s", owner, kind, id) }
 
-func (i *importer) people(ctx context.Context) ([]library.Entry, error) {
+// hashedOwners maps the keys of legacy's per-account documents, the SHA-256 of each account's ID
+// or nothing in single-user mode, to the account.
+func (i *importer) hashedOwners() map[string]string {
 	hashed := map[string]string{"": ""}
 	for id := range i.owners {
 		hash := sha256.Sum256([]byte(id))
 		hashed[hex.EncodeToString(hash[:])] = id
 	}
+	return hashed
+}
+
+func (i *importer) people(ctx context.Context) ([]library.Entry, error) {
+	hashed := i.hashedOwners()
 	rows, err := i.source.db.QueryContext(ctx, "SELECT name,value FROM studio_documents WHERE name LIKE 'characters:%' ORDER BY name")
 	if err != nil {
 		return nil, err
