@@ -1,20 +1,25 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -301,4 +306,82 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	}
 	next("", 404)
 	ask(`{"action":"next-steps","model":"fixture-chat","mediaId":999999}`, 404)
+}
+
+func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
+	fakeFFmpeg(t)
+	fake := radiancefake.New()
+	var mu sync.Mutex
+	var asked []string
+	chatState := "resident"
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/v1/models":
+			fmt.Fprintf(w, `{"data":[{"id":"fixture-large","state":"parked","capabilities":{"chat":true}},{"id":%q,"state":%q,"capabilities":{"chat":true}}]}`, radiancefake.ChatModel, chatState)
+			return
+		case r.URL.Path == "/v1/chat/completions":
+			var body struct{ Model string }
+			data, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(data, &body)
+			asked = append(asked, body.Model)
+			r.Body = io.NopCloser(bytes.NewReader(data))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	calls := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(asked)
+	}
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
+	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","request":"Add light rain."}]}`)
+	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=recreate", item.ID)
+
+	first := readJSON[struct{ Steps []struct{ Label string } }](t, request(t, f, "GET", saved, "", nil, 200))
+	again := readJSON[struct{ Steps []struct{ Label string } }](t, request(t, f, "GET", saved, "", nil, 200))
+	if models := calls(); len(first.Steps) != 1 || !slices.Equal(models, []string{radiancefake.ChatModel}) || !reflect.DeepEqual(first, again) {
+		t.Fatalf("next steps %+v then %+v asked %v, want the resident model once", first, again, models)
+	}
+
+	mu.Lock()
+	chatState = "cold"
+	mu.Unlock()
+	request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":"fixture-large","mediaId":%d,"mode":"edit"}`, item.ID), nil, 503).Body.Close()
+	if models := calls(); len(models) != 1 {
+		t.Fatalf("next steps loaded a model: %v", models)
+	}
+}
+
+func TestNextStepsWriteWithACloudAssistantModel(t *testing.T) {
+	fakeFFmpeg(t)
+	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	fake := radiancefake.New()
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			t.Error("next steps asked Radiance, not the cloud assistant model")
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(local.Close)
+	var asked []string
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Model string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		asked = append(asked, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization")+" "+body.Model)
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"{\"steps\":[{\"label\":\"Add Rain\",\"request\":\"Add light rain.\"}]}"}}]}`)
+	}))
+	t.Cleanup(gateway.Close)
+	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+		"chat": {Enabled: true},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
+			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
+	}, func(s *plugin.Services) { s.AssistantModel = "cloud/fixture-text" })
+	item := generated(t, f, "a lantern-lit crossing")
+	steps := readJSON[struct{ Steps []struct{ Label string } }](t, request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/next-steps/%d", item.ID), "", nil, 200))
+	if len(steps.Steps) != 1 || !slices.Equal(asked, []string{"POST /v1/chat/completions Bearer fixture cloud/fixture-text"}) {
+		t.Fatalf("next steps %+v asked the gateway %v, want the cloud model once", steps, asked)
+	}
 }

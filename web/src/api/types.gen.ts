@@ -548,6 +548,14 @@ export interface StudioRoutes {
     response: { "data": Array<JSONValue> | null; };
     transport: "json";
   };
+  "GET /api/plugins/chat/next-steps/{id}": {
+    params: { "id": string; };
+    query: { "mode"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: ChatAssistantDraft;
+    transport: "json";
+  };
   "GET /api/plugins/chat/tools": {
     params: Record<string, never>;
     query: Record<string, never>;
