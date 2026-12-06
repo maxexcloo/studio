@@ -136,7 +136,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "quota_reached")
-	cards := depthCards(t, f, "/cards")
+	cards := depthCards(t, f, "/comparisons")
 	if len(cards) != 1 || cards[0].Members != 2 || cards[0].Source != "comparison" || cards[0].Question == "" ||
 		cards[0].Inputs["axis"] != "model" || cards[0].SourceID == nil || *cards[0].SourceID != liked {
 		t.Fatalf("expected a two-way model comparison with its Why: %+v", cards)
