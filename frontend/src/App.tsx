@@ -13,7 +13,6 @@ import { lazyLoaded } from "./ui/lazyLoaded";
 import { LoadingState } from "./ui/LoadingState";
 import { PhoneModal } from "./ui/PhoneModal";
 import { closeWhenTop } from "./ui/popupClicks";
-import { PortingDialog } from "./ui/Porting";
 import { useHeldWhile } from "./ui/useHeldWhile";
 import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
@@ -34,6 +33,12 @@ const [DreamPage] = lazyLoaded(() =>
 const [LibraryTitle] = lazyLoaded(() =>
   import("./features/library/LibraryNavigation").then((module) => module.LibraryTitle),
 );
+const [CivitaiBrowser] = lazyLoaded(() =>
+  import("./features/civitai/CivitaiBrowser").then((module) => module.CivitaiBrowser),
+);
+const [RedditBrowser] = lazyLoaded(() =>
+  import("./features/reddit/RedditBrowser").then((module) => module.RedditBrowser),
+);
 const [SettingsPage] = lazyLoaded(() =>
   import("./features/settings/SettingsPage").then((module) => module.SettingsPage),
 );
@@ -44,11 +49,14 @@ const noSections: Partial<Record<"library" | "settings", string>> = {};
 function Workspace() {
   const { appearance } = useAppearance();
   const chat = usePlugin("chat");
+  const civitai = usePlugin("civitai");
+  const reddit = usePlugin("reddit");
   const compare = usePlugin("compare");
   const dream = usePlugin("dream");
   const location = useLocation();
   const navigate = useNavigate();
   const phone = usePhone();
+  const params = new URLSearchParams(location.search);
   const overlay =
     location.pathname === "/library"
       ? "library"
@@ -194,9 +202,16 @@ function Workspace() {
           )
         )}
       </PhoneModal>
-      {/* Browse Civitai opens over any page, Library included, from its link. */}
-      {new URLSearchParams(location.search).has("civitai") && (
-        <PortingDialog name="Civitai" onClose={() => navigate({ search: "" }, { replace: true })} />
+      {/* Civitai and Reddit open over any page, Library included, from their links. */}
+      {civitai && params.has("civitai") && (
+        <Suspense fallback={null}>
+          <CivitaiBrowser />
+        </Suspense>
+      )}
+      {reddit && params.has("reddit") && (
+        <Suspense fallback={null}>
+          <RedditBrowser />
+        </Suspense>
       )}
     </AppShell>
   );

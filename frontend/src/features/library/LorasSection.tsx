@@ -115,12 +115,14 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
           versionColumn,
         ]}
         actions={
-          <ToolbarAction
-            label="Civitai"
-            icon={icons.browse}
-            variant="default"
-            onClick={() => civitai.open("models", ["LORA"])}
-          />
+          civitai.available && (
+            <ToolbarAction
+              label="Civitai"
+              icon={icons.browse}
+              variant="default"
+              onClick={() => civitai.open("models", ["lora"])}
+            />
+          )
         }
         onOpen={records.open}
         menu={(row) =>

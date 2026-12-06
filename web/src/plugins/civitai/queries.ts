@@ -1,0 +1,111 @@
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+
+import { api } from "../../api/client.ts";
+import type {
+  CivitaiItem,
+  CivitaiMediaPage,
+  CivitaiModel,
+  CivitaiModelVersion,
+  StudioRoutes,
+} from "../../api/types.gen.ts";
+
+export type { CivitaiItem, CivitaiModel, CivitaiModelVersion };
+export type CivitaiModelQuery = Omit<
+  StudioRoutes["GET /api/plugins/civitai/models"]["query"],
+  "cursor" | "page"
+>;
+export type CivitaiMediaQuery = Omit<
+  StudioRoutes["GET /api/plugins/civitai/media"]["query"],
+  "cursor" | "page"
+>;
+
+type Listing = { hasNext: boolean; nextCursor: string };
+type Cursor = { cursor?: string; page?: string };
+
+/** Civitai pages by cursor where it gives one, else by page number. */
+const nextPage = (last: Listing, pages: Listing[]): Cursor | undefined =>
+  !last.hasNext
+    ? undefined
+    : last.nextCursor
+      ? { cursor: last.nextCursor }
+      : { page: String(pages.length + 1) };
+
+/** Every Civitai query sits under one root; Civitai's answers stay fresh for a few minutes. */
+export const civitaiKeys = {
+  all: ["plugin", "civitai"],
+  bookmarks: ["plugin", "civitai", "bookmarks"],
+  enums: ["plugin", "civitai", "enums"],
+  media: (query: CivitaiMediaQuery) => ["plugin", "civitai", "media", query],
+  mediaItem: (id: number) => ["plugin", "civitai", "media-item", id],
+  model: (id: number) => ["plugin", "civitai", "model", id],
+  models: (query: CivitaiModelQuery) => ["plugin", "civitai", "models", query],
+  version: (id: number) => ["plugin", "civitai", "version", id],
+} as const;
+
+const fresh = 5 * 60_000;
+
+export const civitaiQueries = {
+  /** The account's saved models and media, newest first. */
+  bookmarks: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/civitai/bookmarks", { signal }),
+      queryKey: civitaiKeys.bookmarks,
+    }),
+  /** Civitai's base models, for the filters. */
+  enums: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/civitai/enums", { signal }),
+      queryKey: civitaiKeys.enums,
+      staleTime: Infinity,
+    }),
+  media: (query: CivitaiMediaQuery) =>
+    infiniteQueryOptions({
+      getNextPageParam: nextPage,
+      initialPageParam: {} as Cursor,
+      queryFn: ({ pageParam, signal }): Promise<CivitaiMediaPage> =>
+        api.request("GET /api/plugins/civitai/media", {
+          query: { ...query, ...pageParam },
+          signal,
+        }),
+      queryKey: civitaiKeys.media(query),
+      staleTime: fresh,
+    }),
+  mediaItem: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/civitai/media/{id}", { params: { id: String(id) }, signal }),
+      queryKey: civitaiKeys.mediaItem(id),
+      staleTime: fresh,
+    }),
+  model: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/civitai/models/{id}", { params: { id: String(id) }, signal }),
+      queryKey: civitaiKeys.model(id),
+      staleTime: fresh,
+    }),
+  models: (query: CivitaiModelQuery) =>
+    infiniteQueryOptions({
+      getNextPageParam: nextPage,
+      initialPageParam: {} as Cursor,
+      queryFn: ({ pageParam, signal }) =>
+        api.request("GET /api/plugins/civitai/models", {
+          query: { ...query, ...pageParam },
+          signal,
+        }),
+      queryKey: civitaiKeys.models(query),
+      staleTime: fresh,
+    }),
+  /** One model version with its model's name and type, as an image's resources name them. */
+  version: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/civitai/model-versions/{id}", {
+          params: { id: String(id) },
+          signal,
+        }),
+      queryKey: civitaiKeys.version(id),
+      retry: false,
+      staleTime: fresh,
+    }),
+};

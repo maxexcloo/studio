@@ -47,7 +47,7 @@ function cleanLocation({ pathname, search, state }: Location) {
   const params = new URLSearchParams(search);
   // Browsers opened over the gallery keep their pages.
   const kept = new URLSearchParams(
-    [...params].filter(([name]) => name === "civitai" || name === "redlib"),
+    [...params].filter(([name]) => name === "civitai" || name === "reddit"),
   );
   const next: PageState = { ...(state as PageState | null) };
   for (const name of ["q", "set", "shared", "similar"] as const) {

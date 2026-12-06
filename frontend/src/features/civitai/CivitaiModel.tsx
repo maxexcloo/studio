@@ -1,12 +1,13 @@
 import { Anchor, Button, Group, Select, Stack, Text, Title } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { api } from "studio-web";
+import { civitaiQueries } from "studio-web/civitai";
 
 import {
-  type CivitaiModelPage,
+  type CivitaiItemPage,
   type CivitaiPage,
   civitaiCreator,
-  civitaiRating,
   civitaiSearch,
   civitaiSiteUrl,
 } from "../../../shared/civitai";
@@ -16,12 +17,10 @@ import { DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
-import { useImportLink } from "../library/importMutations";
-import { LibraryImportReview } from "../library/LibraryImportReview";
-import { CivitaiThumbnail } from "./CivitaiGrid";
-import { civitaiModelQuery } from "./queries";
+import { BrowserThumbnail } from "../gallery/BrowserGrid";
+import { picture, plainText, text } from "./items";
 
-import classes from "./Civitai.module.css";
+import classes from "../gallery/Browser.module.css";
 
 const count = new Intl.NumberFormat("en-AU");
 const rating = new Intl.NumberFormat("en-AU", { maximumFractionDigits: 2 });
@@ -29,32 +28,40 @@ const permission = (value?: boolean) =>
   value === undefined ? undefined : value ? "Allowed" : "Restricted";
 
 /**
- * One model: what it is, its tags and versions, and the chosen version's sample images. Install
- * starts a Library import of that version, reviewed where Library › Imports reviews it.
+ * One model: what it is, its tags and versions, and the chosen version's sample images.
+ * Administrators add a version to Library as a Civitai reference.
  */
 export function CivitaiModel({
   page,
   admin,
   onPage,
 }: {
-  page: CivitaiModelPage;
+  page: CivitaiItemPage;
   admin: boolean;
   onPage: (page: CivitaiPage) => void;
 }) {
-  const query = useQuery(civitaiModelQuery(page));
+  const query = useQuery(civitaiQueries.model(page.id));
   const [versionId, setVersionId] = useState<number>();
-  const [reviewId, setReviewId] = useState<string | null>(null);
-  const install = useImportLink(setReviewId);
+  const add = useMutation({
+    meta: { inlineError: true },
+    mutationFn: (id: number) =>
+      api.request("POST /api/plugins/civitai/model-versions/{id}/import", {
+        params: { id: String(id) },
+      }),
+  });
   if (query.isPending) return <LoadingState fill label="Loading Model" />;
   if (query.error)
     return <LoadFailed error={query.error}>The model couldn't be loaded.</LoadFailed>;
-  const { model } = query.data;
+  const model = query.data;
+  const versions = model.modelVersions ?? [];
   const version =
-    model.versions.find((entry) => entry.id === versionId) ??
-    model.versions.find((entry) => entry.installed) ??
-    model.versions[0];
+    versions.find((entry) => entry.id === versionId) ??
+    versions.find((entry) => entry.imported) ??
+    versions[0];
   const path = `/models/${model.id}${version ? `?modelVersionId=${version.id}` : ""}`;
-  const link = civitaiSiteUrl(path);
+  const files = version?.files ?? [];
+  const commercial = model.allowCommercialUse;
+  const description = plainText(model.description);
   return (
     <div className={classes.scroller} data-scroll-owner>
       <Stack maw={1100} mx="auto">
@@ -68,14 +75,14 @@ export function CivitaiModel({
               <Anchor
                 component="button"
                 size="sm"
-                onClick={() => onPage(civitaiCreator("models", model.creator))}
+                onClick={() => onPage(civitaiCreator("models", model.creator!.username))}
               >
-                {model.creator}
+                {model.creator.username}
               </Anchor>
             )}
           </Group>
         </Stack>
-        {model.tags.length > 0 && (
+        {!!model.tags?.length && (
           <Group gap={6} role="list" aria-label="Tags">
             {model.tags.map((tag) => (
               <Button
@@ -93,12 +100,12 @@ export function CivitaiModel({
         )}
         {version && (
           <Group gap="xs" align="flex-end">
-            {model.versions.length > 1 && (
+            {versions.length > 1 && (
               <Select
                 label="Version"
-                data={model.versions.map((entry) => ({
+                data={versions.map((entry) => ({
                   value: String(entry.id),
-                  label: [entry.name, entry.baseModel, entry.installed && "Installed"]
+                  label: [entry.name, entry.baseModel, entry.imported && "In Library"]
                     .filter(Boolean)
                     .join(" · "),
                 }))}
@@ -108,13 +115,13 @@ export function CivitaiModel({
                 w={{ base: "100%", sm: 320 }}
               />
             )}
-            {admin && !version.installed && (
+            {admin && (
               <Button
-                leftSection={<icons.download size={16} />}
-                disabled={!version.installable || install.isPending}
-                onClick={() => install.mutate(link)}
+                leftSection={<icons.library size={16} />}
+                disabled={version.imported || add.isPending}
+                onClick={() => add.mutate(version.id)}
               >
-                Install{version.bytes ? ` (${formatBytes(version.bytes)})` : ""}
+                {version.imported ? "In Library" : "Add to Library"}
               </Button>
             )}
             <Button
@@ -127,7 +134,7 @@ export function CivitaiModel({
             <Button
               variant="default"
               component="a"
-              href={civitaiSiteUrl(path, model.mature)}
+              href={civitaiSiteUrl(path, model.nsfw)}
               target="_blank"
               rel="noreferrer"
               leftSection={<icons.external size={16} />}
@@ -136,25 +143,22 @@ export function CivitaiModel({
             </Button>
           </Group>
         )}
-        {install.error && (
+        {add.error && (
           <Text c="red" size="sm">
-            {install.error.message}
+            {add.error.message}
           </Text>
         )}
         <DetailTable
           title="Model Details"
           rows={[
-            ["Base Model", version ? version.baseModel : model.baseModel],
-            [
-              "Downloads",
-              model.downloads === undefined ? undefined : count.format(model.downloads),
-            ],
-            ["Likes", model.likes === undefined ? undefined : count.format(model.likes)],
-            ["NSFW Rating", civitaiRating(model.browsingLevel)],
-            ["Rating", model.rating === undefined ? undefined : rating.format(model.rating)],
+            ["Base Model", version?.baseModel],
+            ["Downloads", model.stats && count.format(model.stats.downloadCount)],
+            ["Likes", model.stats && count.format(model.stats.thumbsUpCount)],
+            ["Mature", model.nsfw ? "Yes" : undefined],
+            ["Rating", model.stats?.ratingCount ? rating.format(model.stats.rating) : undefined],
             [
               "Ratings",
-              model.ratingCount === undefined ? undefined : count.format(model.ratingCount),
+              model.stats?.ratingCount ? count.format(model.stats.ratingCount) : undefined,
             ],
             ["Type", model.type],
           ]}
@@ -166,11 +170,7 @@ export function CivitaiModel({
               [
                 "Version",
                 version.name && (
-                  <Anchor
-                    href={civitaiSiteUrl(path, model.mature)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
+                  <Anchor href={civitaiSiteUrl(path, model.nsfw)} target="_blank" rel="noreferrer">
                     {version.name}
                   </Anchor>
                 ),
@@ -183,62 +183,51 @@ export function CivitaiModel({
               ],
               [
                 "Files",
-                version.files?.length ? (
+                files.length ? (
                   <Stack gap={4}>
-                    {version.files.map(({ name, bytes }) => (
+                    {files.map(({ name, sizeKB }) => (
                       <Text size="sm" key={name}>
-                        {name} · {formatBytes(bytes)}
+                        {name} · {formatBytes(sizeKB * 1024)}
                       </Text>
                     ))}
                   </Stack>
-                ) : version.bytes ? (
-                  formatBytes(version.bytes)
                 ) : undefined,
               ],
             ]}
           />
         )}
-        {Boolean(version?.trainedWords.length) && version && (
+        {!!version?.trainedWords?.length && (
           <DetailSection title="Trigger Words" copy={version.trainedWords.join(", ")}>
             <DetailText>{version.trainedWords.join(", ")}</DetailText>
           </DetailSection>
         )}
-        {model.permissions && (
-          <DetailTable
-            title="Licence & Permissions"
-            rows={[
-              ["Commercial Use", model.permissions.commercialUse.join(", ")],
-              ["Derivatives", permission(model.permissions.derivatives)],
-              ["Different Licence", permission(model.permissions.differentLicence)],
-              ["Licence", model.permissions.license],
-              ["Without Credit", permission(model.permissions.withoutCredit)],
-            ]}
-          />
-        )}
-        {version?.images.length ? (
+        <DetailTable
+          title="Licence & Permissions"
+          rows={[
+            [
+              "Commercial Use",
+              Array.isArray(commercial) ? commercial.map(text).join(", ") : text(commercial),
+            ],
+            ["Derivatives", permission(model.allowDerivatives)],
+            ["Different Licence", permission(model.allowDifferentLicense)],
+            ["Without Credit", permission(model.allowNoCredit)],
+          ]}
+        />
+        {version?.images?.length ? (
           <div className={classes.samples} role="list" aria-label="Sample Images">
-            {version.images.map((picture) => (
-              <div key={picture.url} role="listitem">
-                <CivitaiThumbnail picture={picture} />
+            {version.images.map((image) => (
+              <div key={image.url} role="listitem">
+                <BrowserThumbnail picture={picture(image)} />
               </div>
             ))}
           </div>
         ) : null}
-        {model.description && (
+        {description && (
           <Text size="sm" style={{ whiteSpace: "pre-line" }}>
-            {model.description}
+            {description}
           </Text>
         )}
       </Stack>
-      {reviewId && (
-        <LibraryImportReview
-          id={reviewId}
-          active
-          admin={admin}
-          onClose={() => setReviewId(null)}
-          onOpen={setReviewId}
-        />
-      )}
     </div>
   );
 }

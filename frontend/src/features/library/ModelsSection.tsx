@@ -169,12 +169,14 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
               variant="default"
               href="/api/plugins/library/export/models"
             />
-            <ToolbarAction
-              label="Civitai"
-              icon={icons.browse}
-              variant="default"
-              onClick={() => civitai.open("models", ["Checkpoint"])}
-            />
+            {civitai.available && (
+              <ToolbarAction
+                label="Civitai"
+                icon={icons.browse}
+                variant="default"
+                onClick={() => civitai.open("models", ["model"])}
+              />
+            )}
           </>
         }
         below={<ProfilesGroup />}

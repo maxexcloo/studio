@@ -1,23 +1,19 @@
-import { ActionIcon, Alert, Button, Group, Stack, Tooltip } from "@mantine/core";
-import { useMutation } from "@tanstack/react-query";
+import { ActionIcon, Alert, Button, Stack, Tooltip } from "@mantine/core";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { api } from "studio-web";
+import { type CivitaiItem, civitaiQueries } from "studio-web/civitai";
 
-import {
-  type CivitaiPage,
-  civitaiCreator,
-  civitaiSearch,
-  civitaiSiteUrl,
-} from "../../../shared/civitai";
-import { post } from "../../api";
+import { type CivitaiPage, civitaiCreator } from "../../../shared/civitai";
 import { BrowserFrame } from "../../ui/BrowserFrame";
+import { LoadFailed } from "../../ui/LoadFailed";
+import { LoadingState } from "../../ui/LoadingState";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { useFlash } from "../../ui/useFlash";
 import { usePhone } from "../../ui/usePhone";
 import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
 import { type SwipeDirection, useSwipe } from "../../ui/useSwipe";
-import { useGroupFeature } from "../auth/AccountGate";
-import { useGalleryUpload } from "../gallery/GalleryImport";
 import { ZoomImage } from "../gallery/lazyMedia";
 import {
   NeighbourFrame,
@@ -25,33 +21,31 @@ import {
   useStrip,
   useViewerWheel,
 } from "../gallery/ViewerMediaStrip";
-import { useGeneration } from "../generation/GenerationProvider";
-import { useLoadInspiration } from "../library/InspirationPreset";
+import { useRecreate } from "../generation/useRecreate";
+import { CivitaiBookmarkToggle } from "./CivitaiBookmarks";
 import { CivitaiMediaDetails } from "./CivitaiMediaDetails";
-import type { CivitaiImage } from "./queries";
+import { civitaiThumb, recipeOf } from "./items";
 
+import classes from "../gallery/Browser.module.css";
 import viewerClasses from "../gallery/MediaViewer.module.css";
-import classes from "./Civitai.module.css";
 
 /**
- * One Civitai image or video, played here rather than on its tile: Recreate loads its prompt and
- * settings into the composer on the model chosen there, and administrators Import it into the
- * gallery and Library as Civitai inspiration.
+ * One Civitai image or video, played here rather than on its tile: Recreate loads its prompt
+ * into the composer on the model chosen there, or describes a promptless image first, and Import
+ * saves it to the account's Uploads.
  */
 export function CivitaiMedia({
   item,
-  admin,
   onPage,
   previous,
   next,
   onMove,
   onClose,
 }: {
-  item: CivitaiImage;
-  admin: boolean;
+  item: CivitaiItem;
   onPage: (page: CivitaiPage) => void;
-  previous?: CivitaiImage;
-  next?: CivitaiImage;
+  previous?: CivitaiItem;
+  next?: CivitaiItem;
   onMove: (id: number) => void;
   onClose: () => void;
 }) {
@@ -59,27 +53,27 @@ export function CivitaiMedia({
   const viewer = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const [shortcuts, setShortcuts] = useState(false);
-  const kind = item.type;
+  const kind = item.kind === "video" ? "video" : "image";
   const name = kind === "video" ? "Video" : "Image";
-  const path = `/images/${item.id}`;
-  const link = civitaiSiteUrl(path);
-  const { draftForKind, profiles } = useGeneration();
-  const inspiration = useLoadInspiration();
-  const upload = useGalleryUpload(() => {});
+  const recipe = recipeOf(item);
+  const { recreate, confirm } = useRecreate();
+  const upload = useMutation({
+    meta: { inlineError: true },
+    mutationFn: () => api.request("POST /api/media/import/url", { body: { url: item.url } }),
+  });
   const [imported, flash] = useFlash<number>();
-  const canDescribe = useGroupFeature("promptAssistant") && kind === "image" && !item.recipe;
+  const canDescribe = kind === "image" && !recipe;
   const request = useRef<AbortController>(null);
   useEffect(() => () => request.current?.abort(), [item.id]);
   const describe = useMutation({
     mutationFn: (signal: AbortSignal) =>
-      post<{ prompt: string; negative: string }>(
-        `/api/civitai/images/${item.id}/describe`,
-        {},
+      api.request("POST /api/plugins/civitai/media/{id}/describe", {
+        params: { id: String(item.id) },
         signal,
-      ),
+      }),
     meta: { inlineError: true },
   });
-  const moving = !describe.isPending && !upload.link.isPending;
+  const moving = !describe.isPending && !upload.isPending;
   const move = (direction: SwipeDirection) => {
     if (!moving) return false;
     if (direction === "down") {
@@ -89,7 +83,7 @@ export function CivitaiMedia({
     const neighbour = direction === "left" ? next : direction === "right" ? previous : undefined;
     if (!neighbour) return false;
     describe.reset();
-    upload.link.reset();
+    upload.reset();
     onMove(neighbour.id);
     return true;
   };
@@ -107,17 +101,9 @@ export function CivitaiMedia({
       }
     },
   });
-  const recreate = (recipe: NonNullable<CivitaiImage["recipe"]>) => {
-    const profileId = draftForKind(kind).input.profileId;
-    inspiration.load(
-      { id: `civitai:${item.id}`, name: `Civitai ${item.id}`, type: kind, ...recipe },
-      profiles.find((profile) => profile.id === profileId && profile.kind === kind),
-      false,
-    );
-  };
   return (
     <BrowserFrame
-      title={item.creator ? `${name} by ${item.creator}` : `Civitai ${name}`}
+      title={item.username ? `${name} by ${item.username}` : `Civitai ${name}`}
       onClose={onClose}
       headerActions={
         <>
@@ -139,6 +125,9 @@ export function CivitaiMedia({
               </ActionIcon>
             </Tooltip>
           ))}
+          <CivitaiBookmarkToggle
+            target={{ kind: "media", id: item.id, name: `${name} ${item.id}` }}
+          />
           {!phone && (
             <ShortcutsPopover
               id={shortcutsId}
@@ -152,25 +141,23 @@ export function CivitaiMedia({
       }
       actions={
         <>
-          {admin && (
-            <Button
-              size="compact-sm"
-              variant="default"
-              disabled={imported === item.id || upload.link.isPending}
-              onClick={() => upload.link.mutate(link, { onSuccess: () => flash(item.id) })}
-            >
-              {imported === item.id ? "Imported" : "Import"}
-            </Button>
-          )}
           <Button
             size="compact-sm"
-            disabled={describe.isPending || (!item.recipe && !canDescribe)}
+            variant="default"
+            disabled={imported === item.id || upload.isPending}
+            onClick={() => upload.mutate(undefined, { onSuccess: () => flash(item.id) })}
+          >
+            {imported === item.id ? "Imported" : "Import"}
+          </Button>
+          <Button
+            size="compact-sm"
+            disabled={describe.isPending}
             onClick={() => {
-              if (item.recipe) return recreate(item.recipe);
+              if (recipe) return recreate(kind, recipe);
               const controller = new AbortController();
               request.current = controller;
               describe.mutate(controller.signal, {
-                onSuccess: (recipe) => recreate({ ...recipe, settings: {}, warnings: [] }),
+                onSuccess: (described) => recreate(kind, described),
               });
             }}
           >
@@ -178,7 +165,7 @@ export function CivitaiMedia({
           </Button>
         </>
       }
-      busy={upload.link.isPending}
+      busy={upload.isPending}
     >
       <div className={classes.viewer} ref={viewer}>
         <div className={classes.stage} ref={setStage}>
@@ -194,7 +181,7 @@ export function CivitaiMedia({
                   <NeighbourFrame
                     key={side}
                     side={side}
-                    src={neighbour.type === "video" ? neighbour.thumbnailUrl : neighbour.url}
+                    src={neighbour.kind === "video" ? civitaiThumb(neighbour.url) : neighbour.url}
                     width={neighbour.width}
                     height={neighbour.height}
                     referrerPolicy="no-referrer"
@@ -205,7 +192,7 @@ export function CivitaiMedia({
               <video
                 className={classes.media}
                 src={item.url}
-                poster={item.thumbnailUrl}
+                poster={civitaiThumb(item.url)}
                 controls
                 autoPlay
                 loop
@@ -217,7 +204,7 @@ export function CivitaiMedia({
                 <ZoomImage
                   mediaId={String(item.id)}
                   src={item.url}
-                  placeholder={item.thumbnailUrl}
+                  placeholder={civitaiThumb(item.url)}
                   width={item.width}
                   height={item.height}
                   alt=""
@@ -233,30 +220,34 @@ export function CivitaiMedia({
           <Stack className={classes.metadata}>
             <CivitaiMediaDetails
               item={item}
-              onCreator={() => onPage(civitaiCreator(`${kind}s`, item.creator))}
+              onCreator={() => onPage(civitaiCreator(`${kind}s`, item.username))}
             />
-            {!!item.tags?.length && (
-              <Group gap={6} role="list" aria-label="Tags">
-                {item.tags.map(({ id, name }) => (
-                  <div key={id} role="listitem">
-                    <Button
-                      size="compact-xs"
-                      radius="xl"
-                      variant="light"
-                      onClick={() => onPage(civitaiSearch(`${kind}s`, { tag: name, tagId: id }))}
-                    >
-                      {name}
-                    </Button>
-                  </div>
-                ))}
-              </Group>
-            )}
-            {upload.link.error && <Alert color="red">{upload.link.error.message}</Alert>}
+            {upload.error && <Alert color="red">{upload.error.message}</Alert>}
             {describe.error && <Alert color="red">{describe.error.message}</Alert>}
           </Stack>
         </Stack>
       </div>
-      {inspiration.confirm}
+      {confirm}
     </BrowserFrame>
+  );
+}
+
+/** A saved image or video, opened alone from Lists. */
+export function CivitaiMediaPage({
+  id,
+  onPage,
+  onClose,
+}: {
+  id: number;
+  onPage: (page: CivitaiPage) => void;
+  onClose: () => void;
+}) {
+  const item = useQuery(civitaiQueries.mediaItem(id));
+  if (item.data)
+    return <CivitaiMedia item={item.data} onMove={() => {}} onPage={onPage} onClose={onClose} />;
+  return item.error ? (
+    <LoadFailed error={item.error}>The media couldn't be loaded.</LoadFailed>
+  ) : (
+    <LoadingState fill label="Loading Media" />
   );
 }

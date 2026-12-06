@@ -8,6 +8,7 @@ import {
   civitaiPath,
   civitaiSearch,
 } from "../../../shared/civitai";
+import { usePlugin } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
 
 /** The account's view for each kind of Civitai listing, which each opens in. */
@@ -32,6 +33,8 @@ export function useCivitaiLink() {
     );
   };
   return {
+    /** Studio runs the Civitai plugin for this account. */
+    available: usePlugin("civitai"),
     page: civitaiPage(params.get("civitai")),
     show,
     open: (view: CivitaiSearch["view"], types: string[] = []) =>

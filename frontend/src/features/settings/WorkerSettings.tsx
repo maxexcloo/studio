@@ -2,6 +2,7 @@ import { Stack, Switch, Text } from "@mantine/core";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { api, keys, queries, settingsKeys, settingsQueries } from "studio-web";
+import { cloudKeys } from "studio-web/cloud";
 import type { StoreQueueState } from "studio-web/types";
 
 import { plural } from "../../../shared/plural";
@@ -19,7 +20,7 @@ const workerKeys = [
   keys.queue,
   keys.services,
   settingsKeys.maintenance,
-  ["plugin", "cloud", "text-credits"],
+  cloudKeys.credits,
 ];
 
 /**
