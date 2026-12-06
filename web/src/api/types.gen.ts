@@ -2015,7 +2015,7 @@ export interface StudioRoutes {
   "POST /mcp": {
     params: Record<string, never>;
     query: Record<string, never>;
-    headers: { "Accept"?: string; "Authorization"?: string; "MCP-Protocol-Version"?: string; "Origin"?: string; };
+    headers: { "Accept"?: string; "Authorization"?: string; "MCP-Protocol-Version"?: string; "Origin"?: string; "X-Studio-Conversation-Id"?: string; "X-Studio-Turn-Id"?: string; };
     request: StudioRPCRequest;
     response: StudioRPCResponse | void;
     transport: "json-rpc";

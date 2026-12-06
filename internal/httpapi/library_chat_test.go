@@ -268,7 +268,11 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	}
 	// Replay from before generation so a fast job completion is visible even if it arrived first.
 	replay := stream(t, f, checkpoint)
-	eventOf(t, replay, "job.done")
+	done := readJSONBytes[store.Job](t, eventOf(t, replay, "job.done").data)
+	if made, err := f.db.Media(t.Context(), 1, done.ResultIDs[0]); err != nil || made.Origin != "chat" || made.OriginRef != conversation.ID ||
+		!strings.HasPrefix(made.SetID, "chat:"+conversation.ID+":") {
+		t.Fatalf("a chat's result should name its conversation and turn: %+v %v", made, err)
+	}
 	tools := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", base+"/tools", "", nil, 200))
 	for _, name := range []string{"generate", "status", "search", "result", "gallery", "queue", "queue_control", "reuse", "library",
 		"presets", "save_preset", "rewrite_prompt", "suggest_prompt", "animate", "edit_image", "more_like_this", "preferences"} {
