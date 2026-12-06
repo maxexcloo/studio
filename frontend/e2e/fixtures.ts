@@ -75,15 +75,18 @@ export function solidPng(width: number, height: number, [red, green, blue]: numb
 
 /**
  * Queues a generation on the fake Radiance and returns its results once it finishes; the prompt
- * `fixture:fail` makes it fail.
+ * `fixture:fail` makes it fail. `version` makes it from a parent by an action, such as an edit.
  */
 export async function generate(
   api: APIRequestContext,
   request: Record<string, unknown>,
   expected = "done",
+  version: { action: string; parentId: number } | Record<string, never> = {},
 ) {
   const job = await json<{ id: number }>(
-    api.post("/api/jobs", { data: { kind: "image", model: "fixture-image", request } }),
+    api.post("/api/jobs", {
+      data: { kind: "image", model: "fixture-image", request, ...version },
+    }),
   );
   const done = await until(
     () => json<{ resultIds?: number[]; status: string }>(api.get(`/api/jobs/${job.id}`)),

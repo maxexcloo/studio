@@ -20,15 +20,25 @@ test("Upload Files adds each file to Uploads and reports skipped ones", async ({
   await expect(tile(page, second)).toBeVisible();
 });
 
-test("Uploads shows uploads without generations @shared", async ({ page, request }) => {
+test("Uploads shows uploads and shares without generations @shared", async ({ page, request }) => {
   const name = `${unique("uploaded")}.png`;
+  const shared = `${unique("shared")}.png`;
   const prompt = unique("A generated gate");
   await upload(request, name, [90, 120, 150]);
+  const share = await request.post("/share", {
+    maxRedirects: 0,
+    multipart: {
+      file: { buffer: solidPng(4, 4, [91, 33, 170]), mimeType: "image/png", name: shared },
+    },
+  });
+  expect(share.status()).toBe(303);
   await generate(request, { prompt });
   await page.goto("/images");
   await expect(tile(page, prompt)).toBeVisible();
+  await expect(tile(page, shared)).toBeHidden();
   await chooseView(page, "Uploads");
-  await expect(tile(page, name)).toBeVisible();
+  await expect(tile(page, name)).toHaveAccessibleDescription("Upload");
+  await expect(tile(page, shared)).toHaveAccessibleDescription("Share");
   await expect(tile(page, prompt)).toBeHidden();
 });
 
