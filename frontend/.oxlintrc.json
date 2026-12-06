@@ -21,18 +21,6 @@
       "rules": {
         "eslint/no-console": "off"
       }
-    },
-    {
-      "files": ["shared/dream.ts"],
-      "rules": {
-        "eslint/max-lines": "off"
-      }
-    },
-    {
-      "files": ["src/features/gallery/GalleryPage.tsx"],
-      "rules": {
-        "eslint/no-restricted-globals": "off"
-      }
     }
   ]
 }
