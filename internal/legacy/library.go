@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/plugins/library"
 )
@@ -207,8 +208,16 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 	if err := i.read(err, "profiles", "legacy:"); err != nil {
 		return nil, err
 	}
+	versions, ran, err := i.historyEntries(source)
+	if err != nil {
+		return nil, err
+	}
+	i.versions = versions
 	const meta = "workflows/.studio-meta.json"
-	drafts := map[string]struct{ AIDrafted bool }{}
+	drafts := map[string]struct {
+		AIDrafted bool
+		EditedAt  string
+	}{}
 	if raw, err := fs.ReadFile(source, meta); err == nil {
 		if json.Unmarshal(raw, &drafts) != nil {
 			// Without it any profile may be an AI draft, so none makes a model this pass.
@@ -236,10 +245,20 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 			continue
 		}
 		records = append(records, profile)
-		if model.ID != "" {
-			i.models[strings.TrimPrefix(profile.ID, "legacy:")] = model.ID
+		id := strings.TrimPrefix(profile.ID, "legacy:")
+		// A profile legacy kept no versions of dates from its last edit.
+		at, err := time.Parse(time.RFC3339Nano, drafts[id].EditedAt)
+		key := libraryKey(profile.Owner, profile.Kind, profile.ID)
+		if err == nil && len(i.versions[key]) == 0 {
+			i.versions[key] = []legacyVersion{{profile, at.UnixMilli()}}
+			if model.ID != "" {
+				ran[id] = []legacyVersion{{model, at.UnixMilli()}}
+			}
 		}
-		if model.ID == "" || drafts == nil || drafts[strings.TrimPrefix(profile.ID, "legacy:")].AIDrafted {
+		if model.ID != "" {
+			i.models[id] = model.ID
+		}
+		if model.ID == "" || drafts == nil || drafts[id].AIDrafted {
 			continue
 		}
 		models = append(models, model)
@@ -248,6 +267,10 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 		} else {
 			seen[model.ID] = len(records)
 			records = append(records, model)
+			// The model's versions are those of the profile that defines it.
+			if len(ran[id]) > 0 {
+				i.versions[libraryKey(model.Owner, model.Kind, model.ID)] = ran[id]
+			}
 		}
 	}
 	more, err := i.guideEntries(source, models)

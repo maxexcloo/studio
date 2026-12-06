@@ -905,3 +905,31 @@ func TestSyncImportsGuideVersions(t *testing.T) {
 		t.Fatalf("later edit: %s", got)
 	}
 }
+
+func TestSyncDatesModelsFromTheirProfiles(t *testing.T) {
+	h := newHarness(t)
+	profile := func(name string, steps int) string {
+		return fmt.Sprintf(`{"studio":{"id":"moss","name":%q,"kind":"image","defaults":{"steps":%d}},
+			"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"moss"}}}}`, name, steps)
+	}
+	h.file("workflows/moss.json", profile("Moss · 8 Steps", 8))
+	h.file("workflows/flux.json", `{"studio":{"id":"flux","name":"Flux","kind":"image"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"flux"}}}}`)
+	h.file("workflows/.studio-meta.json", `{"flux":{"editedAt":"2026-02-01T00:00:00.000Z"}}`)
+	for n, steps := range []int{4, 8} {
+		text, _ := json.Marshal(profile(fmt.Sprintf("Moss · %d Steps", steps), steps))
+		h.file(fmt.Sprintf("history/profiles/moss/%d.json", n+1), fmt.Sprintf(`{"id":"moss","version":%d,"at":"2026-01-0%dT00:00:00.000Z","text":%s}`, n+1, n+1, text))
+	}
+	day := func(month, n int) string {
+		return strconv.FormatInt(time.Date(2026, time.Month(month), n, 0, 0, 0, 0, time.UTC).UnixMilli(), 10)
+	}
+	versions := `SELECT group_concat(id||' '||version||'='||coalesce(data->>'$.defaults.num_inference_steps','')||'@'||saved_at,', ') FROM
+		(SELECT * FROM library_item_versions WHERE kind='models' ORDER BY id,version)`
+	for range 2 {
+		h.syncer.fingerprint = ""
+		h.sync()
+		if got, want := h.next(versions), "flux 1=@"+day(2, 1)+", moss 1=4@"+day(1, 1)+", moss 2=8@"+day(1, 2); got != want {
+			t.Fatalf("model versions: %s, want %s", got, want)
+		}
+	}
+}

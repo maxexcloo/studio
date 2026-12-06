@@ -128,6 +128,8 @@ type importer struct {
 	compared []string
 	lineage  []lineage
 	history  []rawRecord
+	// versions holds the versions legacy kept of Library records, oldest first, by record key.
+	versions map[string][]legacyVersion
 	pending  []pendingItem
 	upscales []upscale
 	// remapped holds the rows waiting for fields a newer mapping adds.
