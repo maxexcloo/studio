@@ -354,9 +354,6 @@ test("The viewer's prompt field runs an edited prompt with the item's settings a
   });
   // Submitting keeps the viewer open on every viewport and shows the new run in the strip.
   await expect(viewer).toBeVisible();
-  // The shown version's verdicts wait for the new one.
-  for (const verdict of ["Like", "Dislike"])
-    await expect(viewer.getByRole("button", { name: verdict, exact: true })).toBeDisabled();
   if (page.viewportSize()!.width >= 768) {
     await showViewerThumbnails(viewer);
     await expect(
@@ -375,6 +372,27 @@ test("The viewer's prompt field runs an edited prompt with the item's settings a
     await page.getByRole("menuitem", { name: "Edit in Composer", exact: true }).click();
     await expect(viewer).toBeHidden();
   }
+});
+
+test("A version on its way holds the shown version's Like and Dislike @shared", async ({
+  page,
+}) => {
+  const { viewer } = await seed(page, {}, async (_page, state) => {
+    const [source] = state.jobs;
+    state.jobs.push({
+      ...source,
+      id: "job-dusk",
+      jobId: "job-dusk",
+      status: "running",
+      input: { ...source.input, prompt: "An amber bird at dusk" },
+      parentJobId: source.id,
+      parentItemId: "hub",
+      items: [],
+      outputs: [],
+    });
+  });
+  for (const verdict of ["Like", "Dislike"])
+    await expect(viewer.getByRole("button", { name: verdict, exact: true })).toBeDisabled();
 });
 
 test("A video's prompt field runs its edited prompt again as a video", async ({ page }) => {
