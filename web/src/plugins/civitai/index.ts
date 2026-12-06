@@ -19,6 +19,11 @@ export default {
     "civitai.model.linked": (payload, client) => {
       for (const key of [models, listings]) refresh(key)(payload, client);
     },
+    // A finished update check marks outdated LoRAs in Library.
+    "civitai.updates.checked": (payload, client) => {
+      client.setQueryData(["plugin", "civitai", "checking"], false);
+      refresh(["plugin", "library"])(payload, client);
+    },
   },
   id: "civitai",
   title: "Civitai",
