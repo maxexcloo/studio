@@ -30,6 +30,7 @@ export function GalleryMediaToolbar({
   view,
   count,
   actions,
+  review = false,
 }: {
   query: string;
   onQueryChange: (value: string) => void;
@@ -42,6 +43,8 @@ export function GalleryMediaToolbar({
   view: ReactNode;
   count?: string;
   actions: ReactNode;
+  /** Review's deck: no tile size or actions, and no verdict orders, as it holds only unrated items. */
+  review?: boolean;
 }) {
   return (
     <GalleryToolbar
@@ -50,10 +53,15 @@ export function GalleryMediaToolbar({
       onQueryChange={onQueryChange}
       results={count}
       sort={
-        sort && { label: "Sort Gallery", groups: sortGroups, value: sort, onChange: onSortChange }
+        sort && {
+          label: review ? "Sort Review" : "Sort Gallery",
+          groups: review ? sortGroups.filter((group) => !("liked" in group)) : sortGroups,
+          value: sort,
+          onChange: onSortChange,
+        }
       }
-      tileSize
-      actions={actions}
+      tileSize={!review}
+      actions={!review && actions}
       filters={{ label: "Gallery Filters", chips, clear: onClear, panel }}
     />
   );
