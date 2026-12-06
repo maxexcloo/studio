@@ -59,13 +59,17 @@ function elapsed(ms: number) {
 export const modelName = (item: StoreMedia, profiles: Profile[]) =>
   profiles.find((profile) => profile.id === item.model)?.name ?? item.model;
 
-/** "Krea 2 · 30 Steps · 1024 × 1536 · 0:05", under the viewer's title. */
+/** "1024 × 1536" */
+const dimensions = (width: number, height: number) => `${width} × ${height}`;
+
+/** "Krea 2 · 30 Steps · 1024 × 1536 · 0:05", under the viewer's title; a name with steps keeps its own. */
 export function metaLine(item: StoreMedia, profiles: Profile[]) {
   const steps = Number(paramsOf(item).num_inference_steps);
+  const model = modelName(item, profiles);
   return [
-    modelName(item, profiles),
-    steps > 0 ? `${steps} Steps` : "",
-    item.width && item.height ? `${item.width} × ${item.height}` : "",
+    model,
+    steps > 0 && !/\b\d+\s+steps?\b/i.test(model) ? `${steps} Steps` : "",
+    item.width && item.height ? dimensions(item.width, item.height) : "",
     item.kind === "video" && item.duration ? durationLabel(item.duration) : "",
   ]
     .filter(Boolean)
@@ -103,22 +107,27 @@ export function changesFrom(source: StoreMedia, item: StoreMedia, profiles: Prof
 
 export const settingRows = (item: StoreMedia): [string, string][] => {
   const params = paramsOf(item);
-  return settings.map(([key, label]) => [label, params[key] == null ? "" : String(params[key])]);
+  return settings.map(([key, label]) => {
+    const value = params[key] == null ? "" : String(params[key]);
+    const size = key === "size" && /^(\d+)x(\d+)$/.exec(value);
+    return [label, size ? dimensions(Number(size[1]), Number(size[2])) : value];
+  });
 };
 
 export const outputRows = (item: StoreMedia): [string, string][] => [
-  ["Dimensions", item.width && item.height ? `${item.width} × ${item.height}` : ""],
+  ["Dimensions", item.width && item.height ? dimensions(item.width, item.height) : ""],
   ["Length", item.kind === "video" && item.duration ? durationLabel(item.duration) : ""],
   ["Type", item.mime],
   ["Made", formatDateTime(item.createdAt)],
 ];
 
-/** How long the run waited, then ran on its worker. */
+/** How long the run waited, ran on its worker, and took in all, as legacy named them. */
 export function timingRows({ timing }: StoreMedia): [string, string][] {
   if (!timing) return [];
   return [
-    ["Queue Wait", timing.startedAt ? elapsed(timing.startedAt - timing.queuedAt) : ""],
-    ["Run Time", elapsed(timing.finishedAt - (timing.startedAt ?? timing.queuedAt))],
+    ["Queue", timing.startedAt ? elapsed(timing.startedAt - timing.queuedAt) : ""],
+    ["Active", timing.startedAt ? elapsed(timing.finishedAt - timing.startedAt) : ""],
+    ["Total", elapsed(timing.finishedAt - timing.queuedAt)],
   ];
 }
 

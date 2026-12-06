@@ -29,3 +29,17 @@ test("A title and notes set in Details rename the item in the gallery", async ({
   await expect(tile(page, title)).toBeVisible();
   await expect(tile(page, prompt)).toHaveCount(0);
 });
+
+test("Details formats a result's size once and shows its timing", async ({ page, request }) => {
+  const prompt = unique("A timed kettle");
+  await generate(request, { prompt, size: "1024x768" });
+  await page.goto("/images");
+  await tile(page, prompt).click();
+  const details = await openDetails(page, prompt);
+  const row = (label: string) =>
+    details
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader", { name: label, exact: true }) });
+  await expect(row("Size")).toContainText("1024 × 768");
+  await expect(row("Total")).toBeVisible();
+});
