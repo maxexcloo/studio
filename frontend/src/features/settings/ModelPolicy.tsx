@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, keys, queries } from "studio-web";
 import type { StoreAdminState } from "studio-web/types";
 
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
 import { EmptyState } from "../../ui/EmptyState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useProfiles } from "../generation/composer/models";

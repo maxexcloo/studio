@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { plural } from "../../../shared/plural";
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
 import { useAllEntries, useDrafts, textOf, dataOf } from "./entries";
 import { InstructionFields } from "./fields";
 import type { KindSpec } from "./RecordEditor";

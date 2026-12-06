@@ -3,9 +3,10 @@ import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } fr
 import { Link } from "react-router";
 import type { StoreMedia } from "studio-web/types";
 
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
 import { DetailSection } from "../../ui/DetailSection";
 import { mediaThumb } from "../generation/composer/referenceMedia";
+import { actions } from "./origins";
 import { followed, galleryPath, type GalleryState, viewerPath } from "./viewerLink";
 import { mediaKind, mediaTitle } from "./ViewerPicture";
 
@@ -146,8 +147,8 @@ function RelatedLink({
 }
 
 /**
- * Lineage as a flow down a rail: the original, the result it was made from, this result, then
- * the versions made from it. A dotted stretch stands for the steps between.
+ * Lineage as a flow down a rail: the original, the result it was made from (named by its action),
+ * this result, then the versions made from it. A dotted stretch stands for the steps between.
  */
 export function LineageFlow({
   item,
@@ -166,6 +167,7 @@ export function LineageFlow({
     versions[0]?.id !== item.id && versions[0]?.id !== source?.id ? versions[0] : undefined;
   const children = versions.filter(({ parentId }) => parentId === item.id);
   const changed = source ? changes(source) : [];
+  const madeFrom = (item.action && actions[item.action]?.of) || "Made From";
   return (
     <ol className={classes.flow}>
       {original && (
@@ -182,14 +184,14 @@ export function LineageFlow({
       )}
       {source ? (
         <li>
-          <RelatedLink item={source} label="Made From" open={open} />
+          <RelatedLink item={source} label={madeFrom} open={open} />
         </li>
       ) : (
         item.parentId && (
           <li className={classes.step}>
             <span className={classes.marker} />
             <span>
-              <PartLabel>Made From</PartLabel>
+              <PartLabel>{madeFrom}</PartLabel>
               <Text size="sm" c="dimmed">
                 Source Result Unavailable
               </Text>

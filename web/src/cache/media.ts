@@ -25,7 +25,6 @@ const SERVER_ONLY = [
   "review",
   "similar",
   "size",
-  "source",
   "tag",
   "viewed",
 ] as const;

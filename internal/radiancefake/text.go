@@ -152,6 +152,10 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	var content string
 	isText := json.Unmarshal(last.Content, &content) == nil
 	parts := []string{"A deterministic ", "Studio fixture reply."}
+	// Recreate with AI's writer replies with a prompt for the picture it was told of.
+	if strings.Contains(string(input.Messages[0].Content), "prompt that recreates a picture") {
+		parts = []string{`{"prompt":"A small synthetic landscape with a bright foreground, soft daylight","negative":"blurry"}`}
+	}
 	// A test chooses the reply by sending it after this prefix.
 	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {
 		parts = []string{reply}

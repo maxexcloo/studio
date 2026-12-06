@@ -91,11 +91,13 @@ export function runDraft(
 
 /**
  * A draft that makes a new version of a gallery item: its model, prompt, settings, LoRAs and
- * references, as Recreate in Composer stages it. `change` adjusts it (Edit in Composer).
+ * references, as Recreate in Composer stages it. `change` adjusts it and its action (Edit in
+ * Composer).
  */
 export const itemDraft = (item: StoreMedia, change: Partial<Draft> = {}): Draft =>
   runDraft(item.kind === "video" ? "video" : "image", item.model, item.prompt, item.params, {
     parentId: item.id,
+    action: "recreate",
     ...change,
   });
 

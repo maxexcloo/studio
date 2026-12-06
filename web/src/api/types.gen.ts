@@ -382,7 +382,7 @@ export interface StudioRoutes {
   };
   "GET /api/gallery/filters": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "originals"?: string; "owner"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "source"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "owner"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: StoreGalleryFacets;
@@ -398,7 +398,7 @@ export interface StudioRoutes {
   };
   "GET /api/gallery/timeline": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "originals"?: string; "owner"?: string; "period"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "source"?: string; "tag"?: string | string[]; "timeZone"?: string; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "owner"?: string; "period"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "timeZone"?: string; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: Array<StoreGalleryPeriod> | null;
@@ -454,7 +454,7 @@ export interface StudioRoutes {
   };
   "GET /api/media": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "cursor"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "originals"?: string; "owner"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string; "size"?: string | string[]; "sort"?: string; "source"?: string; "strictness"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "cursor"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "owner"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "items": Array<StoreMedia> | null; "nextCursor"?: string; "pending"?: boolean; };
@@ -556,12 +556,20 @@ export interface StudioRoutes {
     response: ChatAssistantDraft | { "status": string; };
     transport: "json";
   };
+  "GET /api/plugins/chat/recreate/{id}": {
+    params: { "id": string; };
+    query: { "model"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: ChatRecreation | { "status": string; };
+    transport: "json";
+  };
   "GET /api/plugins/chat/tools": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Record<string, RadianceToolDefinition> | null;
+    response: Record<string, ChatListedTool> | null;
     transport: "json";
   };
   "GET /api/plugins/civitai/bookmarks": {
@@ -1110,7 +1118,7 @@ export interface StudioRoutes {
   };
   "GET /api/sets": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "cursor"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "source"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "cursor"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "items": Array<StoreGallerySet> | null; "nextCursor"?: string; };
@@ -1118,7 +1126,7 @@ export interface StudioRoutes {
   };
   "GET /api/sets/{set}/media": {
     params: { "set": string; };
-    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "cursor"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "originals"?: string; "owner"?: string; "q"?: string; "review"?: string; "seed"?: string; "similar"?: string; "size"?: string | string[]; "sort"?: string; "source"?: string; "strictness"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "cursor"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "owner"?: string; "q"?: string; "review"?: string; "seed"?: string; "similar"?: string; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "items": Array<StoreMedia> | null; "nextCursor"?: string; "pending"?: boolean; };
@@ -1360,7 +1368,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "kind": string; "model": string; "parentId"?: number | null; "request": JSONValue; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "request": JSONValue; };
     response: StoreJob;
     transport: "json";
   };
@@ -1368,7 +1376,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "kind": string; "model": string; "parentId"?: number | null; "request": JSONValue; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "request": JSONValue; };
     response: { "problems": Array<HttpapiSubmitProblem> | null; };
     transport: "json";
   };
@@ -1522,14 +1530,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: JSONValue;
     response: JSONValue;
-    transport: "json";
-  };
-  "POST /api/plugins/civitai/media/{id}/describe": {
-    params: { "id": string; };
-    query: { "type"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "negative": string; "prompt": string; };
     transport: "json";
   };
   "POST /api/plugins/civitai/model-versions/{id}/import": {
@@ -1836,14 +1836,6 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
-  "POST /api/plugins/reddit/posts/{id}/recreate": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "prompt": string; "source": string; };
-    transport: "json";
-  };
   "POST /api/plugins/taste/accounts/{id}/reset": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2023,7 +2015,7 @@ export interface StudioRoutes {
   "POST /mcp": {
     params: Record<string, never>;
     query: Record<string, never>;
-    headers: { "Accept"?: string; "Authorization"?: string; "MCP-Protocol-Version"?: string; "Origin"?: string; };
+    headers: { "Accept"?: string; "Authorization"?: string; "MCP-Protocol-Version"?: string; "Origin"?: string; "X-Studio-Conversation-Id"?: string; "X-Studio-Turn-Id"?: string; };
     request: StudioRPCRequest;
     response: StudioRPCResponse | void;
     transport: "json-rpc";
@@ -2277,6 +2269,7 @@ export interface StudioEventMap {
   "chat.delta": { "conversationId": string; "text": string; "turn": string; };
   "chat.message": { "conversationId": string; "message": ChatMessage; };
   "chat.next-steps": ChatNextStepsWritten;
+  "chat.recreation": ChatRecreation;
   "chat.turn": { "conversationId": string; "error": string; "status": string; "turn": string; };
   "civitai.bookmark.changed": { "action": string; "id": number; "kind": string; };
   "civitai.imported": { "id": string; "kind": string; };
@@ -2370,6 +2363,8 @@ export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string;
 
 export type ChatInspection = { "issue"?: string; "reason"?: string; "status": string; };
 
+export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "title": string; };
+
 export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
 
 export type ChatMessage = { "content"?: string; "id": number; "role": string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
@@ -2383,6 +2378,8 @@ export type ChatNextStep = { "brief"?: string; "label": string; "request": strin
 export type ChatNextStepsWritten = { "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<ChatNextStep>; "steps"?: Array<ChatNextStep>; };
 
 export type ChatPromptIdea = { "brief"?: string; "label": string; "prompt": string; };
+
+export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "size"?: string; };
 
 export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number; };
 
@@ -2590,8 +2587,6 @@ export type RadianceChatCall = { "function": RadianceChatFunction; "id": string;
 
 export type RadianceChatFunction = { "arguments": string; "name": string; };
 
-export type RadianceToolDefinition = { "description": string; "name": string; "parameters": JSONValue; };
-
 export type RedditAsset = { "height"?: number; "kind": string; "url": string; "width"?: number; };
 
 export type RedditAvailability = { "similar": string; "status": RedditSubredditState; "subreddit": string; };
@@ -2638,11 +2633,11 @@ export type StoreFacetValue = { "count": number; "value": string; };
 
 export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "origins": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; };
 
-export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "collection"?: string; "comparison"?: string; "excludeDisliked"?: boolean; "favourite"?: boolean | null; "from"?: number | null; "hasVideo"?: boolean | null; "kind"?: string; "loras"?: Array<string> | null; "models"?: Array<string> | null; "originals"?: boolean; "origins"?: Array<string> | null; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "sizes"?: Array<string> | null; "sort"?: string; "source"?: string; "tags"?: Array<string> | null; "trash"?: boolean; "until"?: number | null; "verdict"?: string; "viewed"?: boolean | null; };
+export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "collection"?: string; "comparison"?: string; "excludeDisliked"?: boolean; "favourite"?: boolean | null; "from"?: number | null; "hasVideo"?: boolean | null; "kind"?: string; "loras"?: Array<string> | null; "models"?: Array<string> | null; "originRef"?: string; "originals"?: boolean; "origins"?: Array<string> | null; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "sizes"?: Array<string> | null; "sort"?: string; "tags"?: Array<string> | null; "trash"?: boolean; "until"?: number | null; "verdict"?: string; "viewed"?: boolean | null; };
 
 export type StoreGalleryPeriod = { "items": number; "period": string; };
 
-export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": string; "latest": number; "members": number; "name": string; "title"?: string; };
+export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": string; "latest": number; "members": number; "model": string; "name": string; "origin": string; "originDetail"?: string; "originRef"?: string; "title"?: string; };
 
 export type StoreGalleryWork = "none" | "queued" | "running";
 
@@ -2650,13 +2645,13 @@ export type StoreGroup = { "allModels": boolean; "features": Record<string, bool
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
-export type StoreJob = { "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin"?: string; "originDetail"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retried"?: boolean; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
+export type StoreJob = { "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retried"?: boolean; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
 
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
 export type StoreLayout = "fixed" | "full";
 
-export type StoreMedia = { "caption": string; "compared"?: boolean; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "fileName"?: string; "fileSize"?: number; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "action"?: string; "caption": string; "compared"?: boolean; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "fileName"?: string; "fileSize"?: number; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { TasteProfile } from "studio-web/taste";
 
 import { menuWidth } from "../../theme";
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
 import { icons } from "../../ui/icons";
 import { PreviewList } from "../../ui/PreviewList";
 import { type MarkKind, markAs, useTasteEdit } from "./tasteEdit";

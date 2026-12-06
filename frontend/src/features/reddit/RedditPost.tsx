@@ -11,7 +11,8 @@ import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { galleryPath } from "../gallery/viewerLink";
-import { useRecreate } from "../generation/useRecreate";
+import { useStageDraft } from "../generation/openComposer";
+import { useWriteRecreation } from "../generation/writeRecreation";
 import type { RedditPage } from "./pages";
 import { mediaCount } from "./RedditPosts";
 
@@ -19,11 +20,12 @@ import classes from "../gallery/Browser.module.css";
 
 /**
  * A post's actions: Import saves every image and video to the account's Uploads as one set, which
- * Open Set then shows; Recreate describes a single-image post as a prompt for the composer.
+ * Open Set then shows; Recreate with AI imports a single-image post's image and writes a prompt
+ * for it in the composer.
  */
 export function useRedditPostActions(post?: Post) {
   const navigate = useNavigate();
-  const { recreate, confirm } = useRecreate();
+  const ai = useWriteRecreation(useStageDraft());
   const [imported, setImported] = useState<string>();
   const media = post?.media ?? [];
   const upload = useMutation({
@@ -47,12 +49,6 @@ export function useRedditPostActions(post?: Post) {
         );
     },
     onSuccess: (_, id) => setImported(id),
-  });
-  const describe = useMutation({
-    meta: { inlineError: true },
-    mutationFn: (id: string) =>
-      api.request("POST /api/plugins/reddit/posts/{id}/recreate", { params: { id } }),
-    onSuccess: ({ prompt }) => recreate("image", { prompt, negative: "" }),
   });
   const single = media.length === 1 && media[0]!.kind === "image";
   const done = post && imported === post.id;
@@ -83,20 +79,28 @@ export function useRedditPostActions(post?: Post) {
       {single && (
         <Button
           size="compact-sm"
-          disabled={describe.isPending}
-          onClick={() => describe.mutate(post.id)}
+          disabled={!ai.profile || ai.write.isPending}
+          onClick={() =>
+            ai.write.mutate({
+              image: false,
+              media: async () =>
+                (
+                  await api.request("POST /api/plugins/reddit/posts/{id}/import", {
+                    params: { id: post.id },
+                    body: { index: 0 },
+                  })
+                ).id,
+              model: ai.profile!.id,
+            })
+          }
         >
           Recreate with AI
         </Button>
       )}
     </>
   );
-  const errors = [upload.error, describe.error].filter(Boolean).map((error) => (
-    <Alert key={error!.message} color="red">
-      {error!.message}
-    </Alert>
-  ));
-  return { actions, busy: upload.isPending, errors, confirm };
+  const errors = upload.error && <Alert color="red">{upload.error.message}</Alert>;
+  return { actions, busy: upload.isPending, errors };
 }
 
 /** One post: its title, where and who it is from, and its images and videos. */

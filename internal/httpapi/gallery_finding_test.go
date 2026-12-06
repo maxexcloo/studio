@@ -88,7 +88,7 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 		{"image", "Undated scan", "", `{}`, 0, 0, 0},
 	})
 	exec(t, f, "UPDATE media SET origin = 'dream' WHERE id = ?", items[1])
-	exec(t, f, "UPDATE media SET origin = 'chat', parent_id = ? WHERE id = ?", items[0], items[2])
+	exec(t, f, "UPDATE media SET origin = 'chat', origin_ref = 'c1', parent_id = ? WHERE id = ?", items[0], items[2])
 	exec(t, f, `UPDATE media SET tags = '["coast","night"]', caption = 'Lights over a calm harbour' WHERE id = ?`, items[1])
 	exec(t, f, "UPDATE media SET verdict = 'like' WHERE id IN (?, ?)", items[2], items[3])
 	exec(t, f, "UPDATE media SET verdict = 'dislike' WHERE id = ?", items[0])
@@ -105,7 +105,9 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 		"aspect=square":                    {items[0]},
 		"aspect=landscape&kind=image":      {items[3], items[1]},
 		"origin=dream&origin=chat":         {items[2], items[1]},
-		"origin=other":                     {items[3], items[0], items[4]},
+		"origin=composer":                  {items[3], items[0], items[4]},
+		"origin=chat&origin-ref=c1":        {items[2]},
+		"origin-ref=c2":                    {},
 		"originals=true&set=set-b":         {},
 		"sort=liked":                       {items[3], items[2], items[1], items[0], items[4]},
 		"sort=disliked&limit=1":            {items[0]},
@@ -144,7 +146,8 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 	}
 
 	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=most", "", nil, 200))
-	if len(sets.Items) != 2 || sets.Items[0].ID != "set-a" || sets.Items[0].Members != 2 || sets.Items[0].Name != "Harbour lights" {
+	if len(sets.Items) != 2 || sets.Items[0].ID != "set-a" || sets.Items[0].Members != 2 || sets.Items[0].Name != "Gum trees at dusk" ||
+		sets.Items[1].Origin != "chat" || sets.Items[1].OriginRef != "c1" {
 		t.Fatalf("sets by size: %+v", sets)
 	}
 	byName := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=nameReverse&kind=video", "", nil, 200))
@@ -168,7 +171,7 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 		!slices.Equal(facets.Tags, []store.FacetValue{{Value: "coast", Count: 1}, {Value: "night", Count: 1}}) ||
 		!slices.Equal(facets.Sizes, []store.FacetValue{{Value: "up-to-1k", Count: 1}, {Value: "1k-1.5k", Count: 2}, {Value: "over-2k", Count: 1}}) ||
 		!slices.Equal(facets.Aspects, []store.FacetValue{{Value: "landscape", Count: 2}, {Value: "portrait", Count: 1}, {Value: "square", Count: 1}}) ||
-		!slices.Equal(facets.Origins, []store.FacetValue{{Value: "chat", Count: 1}, {Value: "dream", Count: 1}, {Value: "other", Count: 3}}) {
+		!slices.Equal(facets.Origins, []store.FacetValue{{Value: "chat", Count: 1}, {Value: "composer", Count: 3}, {Value: "dream", Count: 1}}) {
 		t.Fatalf("facets: %+v", facets)
 	}
 
@@ -516,7 +519,7 @@ func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {
 	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "", "{}", 64, 64, 1000}, {"image", "Creek", "", "{}", 64, 64, 2000},
 		{"video", "Surf", "", "{}", 64, 64, 3000}, {"image", "Upload", "", "{}", 64, 64, 4000}, {"image", "Binned upload", "", "{}", 64, 64, 5000},
 		{"image", "Binned", "", "{}", 64, 64, 6000}, {"image", "Hidden", "", "{}", 64, 64, 7000}})
-	exec(t, f, "UPDATE media SET source = 'upload' WHERE id IN (?, ?)", items[3], items[4])
+	exec(t, f, "UPDATE media SET origin = 'upload' WHERE id IN (?, ?)", items[3], items[4])
 	exec(t, f, "UPDATE media SET deleted_at = 1 WHERE id IN (?, ?)", items[4], items[5])
 	exec(t, f, "UPDATE media SET hidden = 1 WHERE id = ?", items[6])
 	request(t, f, "POST", "/api/gallery/views", `{"name":"Images","filters":{"kind":"image"}}`, nil, 201).Body.Close()
@@ -525,7 +528,7 @@ func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {
 	if got := ids(t, f, "/api/media?kind=image"); !slices.Equal(got, []int64{items[1], items[0]}) || views[0].Count != 2 || len(months) != 1 || months[0].Items != 2 {
 		t.Fatalf("gallery %v, view %+v, timeline %+v", got, views, months)
 	}
-	for path, want := range map[string][]int64{"source=upload": {items[3]}, "trash=true": {items[5], items[4]}} {
+	for path, want := range map[string][]int64{"origin=upload": {items[3]}, "trash=true": {items[5], items[4]}} {
 		if got := ids(t, f, "/api/media?"+path); !slices.Equal(got, want) {
 			t.Errorf("%s: got %v, want %v", path, got, want)
 		}

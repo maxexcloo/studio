@@ -58,7 +58,8 @@ func (s *service) uploadBase64(ctx context.Context, a store.Account, raw json.Ra
 	if err != nil || len(data) == 0 || len(data) > maxBase64Upload {
 		return nil, plugin.ToolError{Message: "Send the file as base64 of at most 20 MB"}
 	}
-	input, err := media.Upload(io.NopCloser(bytes.NewReader(data)), a.ID, args.Filename, "upload")
+	p, _ := ctx.Value(authKey{}).(principal)
+	input, err := media.Upload(io.NopCloser(bytes.NewReader(data)), a.ID, args.Filename, store.Origin{Kind: "upload", Detail: p.client})
 	if err != nil {
 		return nil, plugin.ToolError{Message: "Upload an image or video"}
 	}

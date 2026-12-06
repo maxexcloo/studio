@@ -12,7 +12,8 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
-// chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant-model may name.
+// chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant-model and
+// assistant-vision-model may name.
 type chatGateway struct {
 	URL string `yaml:"url"`
 	Key string `yaml:"api-key-env"`
@@ -30,7 +31,7 @@ func (g chatGateway) chat() (func(context.Context, string, []radiance.ChatMessag
 	}
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 		// Studio asks the cloud only for short structured replies, which need no reasoning first.
-		request := map[string]any{"model": model, "messages": messages, "reasoning_effort": "none"}
+		request := map[string]any{"model": model, "messages": radiance.Wire(messages), "reasoning_effort": "none"}
 		if tokens := radiance.MaxTokens(ctx); tokens > 0 {
 			request["max_tokens"] = tokens
 		}

@@ -75,7 +75,14 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 		}
 	}
 	raw, err := json.Marshal(params)
-	return store.Job{Kind: kind, Model: model, Request: raw, ParentID: &item.ID}, err
+	action := "recreate"
+	switch {
+	case kind == "video" && item.Kind == "image":
+		action = "animate"
+	case r.Reference:
+		action = "edit"
+	}
+	return store.Job{Kind: kind, Model: model, Request: raw, ParentID: &item.ID, Action: action}, err
 }
 
 // Recreate queues reuse runs of the account's items in one batch. A video run, or a cloud run,

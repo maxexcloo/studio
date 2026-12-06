@@ -18,6 +18,7 @@ import { ViewerActionGroups } from "./MediaViewerActions";
 import { MediaViewerDock, useViewerShow } from "./MediaViewerDock";
 import { MediaViewerPrompt } from "./MediaViewerPrompt";
 import { usePrefetchNextSteps } from "./nextSteps";
+import { OriginChip } from "./OriginChip";
 import { useUpscaleShown } from "./upscale";
 import { ViewerFrame } from "./ViewerFrame";
 import type { PageRetry } from "./ViewerMoveButton";
@@ -186,6 +187,7 @@ export function MediaViewer({
           title: mediaTitle(item),
           at: item.createdAt,
           meta: metaLine(item, profiles),
+          origin: item.origin !== "composer" && <OriginChip item={item} />,
           duration: picture.duration,
         }}
         details={

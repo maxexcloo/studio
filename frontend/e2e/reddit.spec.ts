@@ -18,6 +18,33 @@ test("Reddit opens from Import and a gallery post imports as a set", async ({ pa
   await expect(page.getByText("This Set", { exact: true })).toBeVisible();
 });
 
+test("Reddit's pages are history entries that Back, Forward and Close move through", async ({
+  page,
+}) => {
+  const heron = browser(page).getByRole("button", { name: "A heron at dawn" });
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reddit…", exact: true }).click();
+  await heron.click();
+  await browser(page).getByRole("button", { name: "u/heronwatcher", exact: true }).click();
+  await expect(page).toHaveURL(/reddit=%2Fu%2Fheronwatcher/);
+  await page.goBack();
+  await expect(page).toHaveURL(/reddit=%2Fcomments%2Fheron1/);
+  await browser(page).getByRole("button", { name: "Back", exact: true }).click();
+  await expect(heron).toBeVisible();
+  await expect(browser(page).getByRole("button", { name: "Back", exact: true })).toBeDisabled();
+  await browser(page).getByRole("button", { name: "Forward", exact: true }).click();
+  await expect(page).toHaveURL(/reddit=%2Fcomments%2Fheron1/);
+  await page.goForward();
+  await expect(page).toHaveURL(/reddit=%2Fu%2Fheronwatcher/);
+  await expect(browser(page).getByRole("button", { name: "Forward", exact: true })).toBeDisabled();
+  await browser(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(browser(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/images$/);
+  await page.goForward();
+  await expect(page).toHaveURL(/reddit=%2F/);
+});
+
 test("Reddit's subreddits and users open from a post, and search lists matches @shared", async ({
   page,
 }) => {
@@ -67,4 +94,17 @@ test("Import From URL saves a Reddit post's media", async ({ page }) => {
   // Imports join the gallery, not Uploads, which holds files uploaded from this device.
   await chooseView(page, "Gallery");
   await expect(tile(page, "A heron at dawn").first()).toBeVisible();
+});
+
+test("Recreate with AI imports a single-image post and opens the composer with a written prompt @shared", async ({
+  page,
+}) => {
+  await page.goto(`/images?${new URLSearchParams({ reddit: "/" })}`);
+  await browser(page).getByRole("button", { name: "A heron at dawn" }).click();
+  await browser(page).getByRole("button", { name: "Recreate with AI", exact: true }).click();
+  // The fake Radiance reads the imported image and writes a fixed prompt for it.
+  await expect(browser(page)).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    "A small synthetic landscape with a bright foreground, soft daylight",
+  );
 });

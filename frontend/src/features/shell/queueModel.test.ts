@@ -9,6 +9,7 @@ const job = (id: number, extra: Partial<StoreJob> = {}): StoreJob => ({
   id,
   kind: "image",
   model: "fixture",
+  origin: "composer",
   progress: 0,
   queuePosition: 0,
   resultIds: null,

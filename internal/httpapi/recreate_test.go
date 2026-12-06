@@ -1,0 +1,174 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/cloud"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// Recreate with AI describes an image without a prompt once with a chat model that reads images,
+// writes the prompt for the chosen model with its prompting guide in the background, sizes it
+// within the model's limits, and keeps both so asking again is instant.
+func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
+	fakeFFmpeg(t)
+	fake := radiancefake.New()
+	var mu sync.Mutex
+	var described, wrote int
+	var instruction, description string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			data, _ := io.ReadAll(r.Body)
+			var body map[string]any
+			_ = json.Unmarshal(data, &body)
+			messages := body["messages"].([]any)
+			mu.Lock()
+			if bytes.Contains(data, []byte(`"image_url"`)) {
+				described++
+			} else {
+				wrote++
+				last := messages[len(messages)-1].(map[string]any)
+				instruction, description = messages[0].(map[string]any)["content"].(string), last["content"].(string)
+				last["content"] = `fixture:reply {"prompt":"A lone gum tree at dusk, low angle, 35mm","negative":"blurry, watermark"}`
+				data, _ = json.Marshal(body)
+			}
+			mu.Unlock()
+			r.Body = io.NopCloser(bytes.NewReader(data))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	f := libraryStudio(t, upstream.URL)
+	calls := func() (int, int, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		return described, wrote, instruction + "\n" + description
+	}
+	library := "/api/plugins/library/items/"
+	request(t, f, "PUT", library+"guides/painterly", `{"name":"Painterly","data":{"instruction":"Lead with the medium."}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", library+"guide-bindings/painterly", fmt.Sprintf(`{"name":"Painterly Binding","data":{"guide":"painterly","model":%q}}`, radiancefake.InpaintModel), nil, 201).Body.Close()
+	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1200, Height: 800, Params: json.RawMessage(`{}`)},
+		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := func(model string) string {
+		return fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, model)
+	}
+	type written struct {
+		MediaID                       int64
+		Model, Prompt, Negative, Size string
+		Error                         string
+	}
+	events := stream(t, f, "")
+	ask := func(model string) written {
+		request(t, f, "GET", path(model), "", nil, 202).Body.Close()
+		var out written
+		if err := json.Unmarshal(eventOf(t, events, "chat.recreation").data, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	first := ask(radiancefake.InpaintModel)
+	var width, height int
+	if _, err := fmt.Sscanf(first.Size, "%dx%d", &width, &height); err != nil {
+		t.Fatal(err)
+	}
+	if first.MediaID != upload.ID || first.Model != radiancefake.InpaintModel || first.Prompt != "A lone gum tree at dusk, low angle, 35mm" || first.Negative != "blurry, watermark" || first.Error != "" {
+		t.Fatalf("recreation: %+v", first)
+	}
+	if width%16 != 0 || height%16 != 0 || width*height > 256*256 || width <= height {
+		t.Fatalf("size %q is not the upload's landscape shape within the model's limits", first.Size)
+	}
+	if d, w, text := calls(); d != 1 || w != 1 || !strings.Contains(text, "Lead with the medium.") || !strings.Contains(text, "A small synthetic landscape") {
+		t.Fatalf("described %d and wrote %d times; instruction %q", d, w, text)
+	}
+	again := readJSON[written](t, request(t, f, "GET", path(radiancefake.InpaintModel), "", nil, 200))
+	if d, w, _ := calls(); again != first || d != 1 || w != 1 {
+		t.Fatalf("asking again: %+v, described %d and wrote %d times", again, d, w)
+	}
+	other := ask(radiancefake.ImageModel)
+	if d, w, _ := calls(); other.Model != radiancefake.ImageModel || other.Prompt == "" || d != 1 || w != 2 {
+		t.Fatalf("another model: %+v, described %d and wrote %d times", other, d, w)
+	}
+
+	generated := generated(t, f, "a gum tree")
+	request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", generated.ID, radiancefake.ImageModel), "", nil, 400).Body.Close()
+	request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
+}
+
+// A cloud assistant-vision-model reads the image through the Cloud plugin's chat gateway, as
+// content parts, in place of Radiance's.
+func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
+	fakeFFmpeg(t)
+	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	var mu sync.Mutex
+	var cloudModels []string
+	localVision := 0
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		var body struct{ Model string }
+		_ = json.Unmarshal(data, &body)
+		reply := `{"prompt":"A red barn at noon","negative":""}`
+		if bytes.Contains(data, []byte(`"image_url"`)) {
+			body.Model, reply = body.Model+" with the image", "A red barn under a noon sun."
+		}
+		mu.Lock()
+		cloudModels = append(cloudModels, body.Model)
+		mu.Unlock()
+		content, _ := json.Marshal(reply)
+		fmt.Fprintf(w, `{"choices":[{"message":{"content":%s}}]}`, content)
+	}))
+	t.Cleanup(gateway.Close)
+	fake := radiancefake.New()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		if bytes.Contains(data, []byte(`"image_url"`)) {
+			mu.Lock()
+			localVision++
+			mu.Unlock()
+		}
+		r.Body = io.NopCloser(bytes.NewReader(data))
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+		"chat": {Enabled: true},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
+			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
+	}, func(s *plugin.Services) {
+		s.Assistant.Model, s.Assistant.Vision = "cloud/fixture-text", "cloud/fixture-vision"
+	})
+	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Params: json.RawMessage(`{}`)},
+		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := stream(t, f, "")
+	request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ImageModel), "", nil, 202).Body.Close()
+	var out struct{ Prompt string }
+	if err := json.Unmarshal(eventOf(t, events, "chat.recreation").data, &out); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if out.Prompt != "A red barn at noon" || !slices.Equal(cloudModels, []string{"cloud/fixture-vision with the image", "cloud/fixture-text"}) || localVision != 0 {
+		t.Fatalf("prompt %q; cloud asked %v; Radiance read the image %d times", out.Prompt, cloudModels, localVision)
+	}
+}

@@ -1,0 +1,20 @@
+package store
+
+// Origins are who asked for an item: Studio's composer and item actions, its chat, an MCP client,
+// Dream, Compare, or a file brought in by upload, the share sheet, a URL, Civitai or Reddit.
+var Origins = []string{"composer", "chat", "mcp", "dream", "compare", "upload", "share", "import", "civitai", "reddit"}
+
+// OriginComposer is the origin of work Studio's own screens start.
+const OriginComposer = "composer"
+
+// uploadOrigins list only when asked for, as legacy's uploads did.
+var uploadOrigins = []string{"upload", "share"}
+
+// Actions are what made an item from its parent; empty for none.
+var Actions = []string{"", "edit", "recreate", "animate", "extend", "upscale", "frame", "video-edit"}
+
+// Origin names who asked for work: the origin, a reference within it (a conversation, a project, a
+// comparison or a URL) and a name from outside Studio (an MCP client, a site or a subreddit).
+type Origin struct {
+	Kind, Ref, Detail string
+}

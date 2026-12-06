@@ -30,11 +30,10 @@ var contents embed.FS
 type Plugin struct{}
 type service struct {
 	plugin.Services
-	client      *remote.Client
-	hosts       []string
-	redlib      redlib
-	visionModel string
-	statuses    *statusCache
+	client   *remote.Client
+	hosts    []string
+	redlib   redlib
+	statuses *statusCache
 }
 
 // redlib names the Redlib site Import embeds and the address it links to, as origins.
@@ -52,7 +51,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		URL         string   `yaml:"url"`
 		Token       string   `yaml:"api-token-env"`
 		Hosts       []string `yaml:"media-hosts"`
-		VisionModel string   `yaml:"vision-model"`
 		RedlibEmbed string   `yaml:"redlib-embed-url"`
 		Redlib      string   `yaml:"redlib-url"`
 	}
@@ -84,7 +82,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if deps.Media == nil {
 		return plugin.Contribution{}, fmt.Errorf("Reddit requires the media store")
 	}
-	s := &service{Services: deps, client: client, redlib: redlib{cfg.RedlibEmbed, cfg.Redlib}, visionModel: cfg.VisionModel, statuses: &statusCache{entries: map[string]statusEntry{}},
+	s := &service{Services: deps, client: client, redlib: redlib{cfg.RedlibEmbed, cfg.Redlib}, statuses: &statusCache{entries: map[string]statusEntry{}},
 		hosts: append([]string{"i.redd.it", "v.redd.it", "preview.redd.it", "external-preview.redd.it"}, cfg.Hosts...)}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"}, Routes: []plugin.Route{
@@ -99,7 +97,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		{Method: "GET", Path: "/posts/{id}", Handler: s.postDetail},
 		{Method: "GET", Path: "/resolve", Handler: s.resolve},
 		{Method: "POST", Path: "/posts/{id}/import", Handler: s.importMedia},
-		{Method: "POST", Path: "/posts/{id}/recreate", Handler: s.recreate},
 		{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
 		{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
 		{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
@@ -298,7 +295,8 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	key := "reddit:" + strconv.FormatInt(a.ID, 10) + ":" + id + ":" + strconv.Itoa(input.Index)
 	item, err := s.Media.Ingest(ctx, key, media.Input{Record: store.Media{
 		AccountID: a.ID, Kind: entry.Kind, Title: post.Title, Width: entry.Width, Height: entry.Height,
-		MIME: mime, Params: metadata, SetID: "reddit:" + id, Source: "import",
+		MIME: mime, Params: metadata, SetID: "reddit:" + id,
+		Origin: "reddit", OriginRef: post.URL, OriginDetail: "r/" + post.Subreddit,
 	}, Body: struct {
 		io.Reader
 		io.Closer

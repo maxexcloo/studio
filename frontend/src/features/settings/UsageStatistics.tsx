@@ -5,10 +5,12 @@ import { queries, settingsKeys, settingsQueries } from "studio-web";
 import type { StoreUsageRecord } from "studio-web/types";
 
 import { plural } from "../../../shared/plural";
-import { compareNames, DataTable, TableRecord } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
+import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { TableRecord } from "../../ui/TableRecord";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount, useMultiUser } from "../auth/AccountGate";
 import { modelName } from "../generation/composer/models";

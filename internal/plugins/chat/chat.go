@@ -31,6 +31,8 @@ type service struct {
 	mu       sync.Mutex
 	stopping bool
 	wg       sync.WaitGroup
+	// recreating holds the recreations being written, by item and model.
+	recreating map[string]bool
 }
 
 var errInput = errors.New("invalid Chat input")
@@ -45,17 +47,18 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if deps.Store == nil || deps.Radiance == nil || deps.Queue == nil {
 		return plugin.Contribution{}, errors.New("Chat requires storage, Radiance and the generation queue")
 	}
-	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}}
+	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Init: s.initial, Tools: s.tools(),
-		Events: []string{"conversation.changed", "conversation.deleted", "message", "delta", "turn", "next-steps"},
+		Events: []string{"conversation.changed", "conversation.deleted", "message", "delta", "turn", "next-steps", "recreation"},
 		Tasks:  []func(context.Context){s.shutdown},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},
 			{Method: "POST", Path: "/assistant", Handler: s.assistant},
 			{Method: "POST", Path: "/assistant/inspect", Handler: s.inspect},
 			{Method: "GET", Path: "/next-steps/{id}", Handler: s.savedNextSteps},
+			{Method: "GET", Path: "/recreate/{id}", Handler: s.recreate},
 			{Method: "POST", Path: "/animate", Handler: s.animate(true)},
 			{Method: "POST", Path: "/animate/prompts", Handler: s.animate(false)},
 			{Method: "POST", Path: "/edit", Handler: s.edit},
@@ -180,6 +183,9 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 		s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
 	}
 	s.Publish(a.ID, "turn", map[string]string{"conversationId": c.ID, "turn": c.Turn, "status": status, "error": message})
+	if failure == nil && last != nil {
+		s.title(ctx, a.ID, c, last.Content)
+	}
 }
 
 func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration bool) bool {

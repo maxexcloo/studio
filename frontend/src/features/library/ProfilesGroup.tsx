@@ -1,9 +1,10 @@
 import { Alert, Button, Menu } from "@mantine/core";
 import { useState } from "react";
 
-import { DataTable, TableRecord } from "../../ui/DataTable";
+import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { SettingGroup } from "../../ui/SettingRows";
+import { TableRecord } from "../../ui/TableRecord";
 import { DuplicatesDialog, useDuplicates } from "./DuplicatesDialog";
 import { type LibraryEntry, useAllEntries } from "./entries";
 import { DraftModelDialog } from "./ModelDialogs";

@@ -41,6 +41,8 @@ func dreamUpstream(t *testing.T, review string) string {
 	t.Helper()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
+		case "GET /admin/fleet":
+			io.WriteString(w, `{"models":[{"id":"fixture-embed","state":"resident"},{"id":"fixture-chat","state":"resident"}]}`)
 		case "GET /v1/models":
 			dreamModels(w)
 		case "POST /v1/images/generations":

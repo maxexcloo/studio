@@ -35,7 +35,7 @@ func (f *Files) SaveFrame(ctx context.Context, item store.Media, seconds float64
 		return store.Media{}, ErrFrame
 	}
 	return f.Ingest(ctx, rand.Text(), Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
-		AccountID: item.AccountID, Kind: "image", MIME: "image/webp", Source: "frame", Title: item.Title,
+		AccountID: item.AccountID, Kind: "image", MIME: "image/webp", Action: "frame", Title: item.Title,
 		Prompt: item.Prompt, Model: item.Model, Params: item.Params, ParentID: &item.ID,
 	}})
 }

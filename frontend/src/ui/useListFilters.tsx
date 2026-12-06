@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { compareNames } from "./DataTable";
-import { FilterChoices } from "./SectionToolbar";
+import { compareNames } from "./compareNames";
+import { FilterChoices } from "./FilterChoices";
 
 type Choice = string | { value: string; label: string };
 type Column<T> = (row: T) => Choice | Choice[] | undefined;

@@ -402,7 +402,7 @@ func TestSyncMapsOriginsCaptionsAndViews(t *testing.T) {
 	h.sync()
 
 	origins := h.next(`SELECT group_concat(legacy_key||'='||origin, ' ') FROM (SELECT * FROM media WHERE legacy_key IN ('dream','dream-set','chat','r0') ORDER BY legacy_key)`)
-	if origins != "chat=chat dream=dream dream-set=dream r0=" {
+	if origins != "chat=mcp dream=dream dream-set=dream r0=composer" {
 		t.Fatalf("origins: %s", origins)
 	}
 	if got := h.next(`SELECT caption||'|'||tags||'|'||described FROM media WHERE legacy_key='captioned'`); got != `A fox in snow.|["fox","snow"]|legacy` {
@@ -426,7 +426,7 @@ func TestSyncMapsOriginsCaptionsAndViews(t *testing.T) {
 	}
 	unviewed := false
 	want := store.GalleryFilter{Search: "fox", Sort: "liked", Models: []string{"m"}, LoRAs: []string{"l"}, Tags: []string{"fox"},
-		Sizes: []string{"over-2k"}, Aspects: []string{"square"}, Origins: []string{"dream", "other"}, Comparison: "compared",
+		Sizes: []string{"over-2k"}, Aspects: []string{"square"}, Origins: []string{"dream", "composer"}, Comparison: "compared",
 		Viewed: &unviewed, Verdict: "neutral", ExcludeDisliked: true}
 	if !reflect.DeepEqual(view, want) {
 		t.Fatalf("view filters: %+v", view)
@@ -487,7 +487,7 @@ func TestSyncRemapKeepsStudioEdits(t *testing.T) {
 	h.item("redescribed", `"caption":{"text":"A hare.","tags":["hare"]}`)
 	h.sync()
 	// As an older mapping left them: legacy unchanged, without the fields it lacked, and edited in Studio since.
-	h.edit(`UPDATE media SET legacy_hash='v1:'||substr(legacy_hash,4),origin='',caption='',tags='[]',described='';
+	h.edit(`UPDATE media SET legacy_hash='v1:'||substr(legacy_hash,4),origin='composer',caption='',tags='[]',described='';
 		UPDATE legacy_hashes SET hash='v1:'||substr(hash,4);
 		UPDATE media SET title='Next Title' WHERE legacy_key='fresh';
 		UPDATE media SET caption='A rabbit.',tags='["rabbit"]',described='current' WHERE legacy_key='redescribed';

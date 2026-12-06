@@ -13,6 +13,7 @@ import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
 import { allows } from "./MediaActionsWrites";
 import { useNextSteps } from "./nextSteps";
+import { useRecreateWithAI } from "./recreateWithAI";
 import { useReviewFirst } from "./viewerReview";
 
 const counts = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -99,7 +100,9 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
         ]
       : []),
   ];
+  const withAI = useRecreateWithAI(item, context);
   const composer: Action[] = [
+    ...withAI,
     ...(access.compare && item.kind === "image"
       ? [
           {

@@ -2,7 +2,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { vi } from "vitest";
 
-import type { StoreJob, StoreMedia } from "./api/types.gen.ts";
+import type { StoreGallerySet, StoreJob, StoreMedia } from "./api/types.gen.ts";
 import type { Pages } from "./cache/lists.ts";
 
 export const media = (id: number, extra: Partial<StoreMedia> = {}): StoreMedia => ({
@@ -16,16 +16,26 @@ export const media = (id: number, extra: Partial<StoreMedia> = {}): StoreMedia =
   mime: "image/png",
   model: "fixture",
   notes: "",
-  origin: "",
+  origin: "composer",
   params: null,
   prompt: "",
   review: "pending",
   setId: "",
-  source: "generation",
   tags: [],
   title: "",
   verdict: "neutral",
   width: 1,
+  ...extra,
+});
+
+export const gallerySet = (id: string, extra: Partial<StoreGallerySet> = {}): StoreGallerySet => ({
+  hasVideo: false,
+  id,
+  latest: 0,
+  members: 1,
+  model: "fixture",
+  name: id,
+  origin: "composer",
   ...extra,
 });
 
@@ -35,6 +45,7 @@ export const job = (id: number, extra: Partial<StoreJob> = {}): StoreJob => ({
   id,
   kind: "image",
   model: "fixture",
+  origin: "composer",
   progress: 0,
   queuePosition: 0,
   resultIds: null,

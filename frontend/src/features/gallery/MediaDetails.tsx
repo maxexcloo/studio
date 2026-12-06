@@ -12,13 +12,14 @@ import { Caption, LineageFlow, PartLabel, ReferenceLink } from "./MediaDetailsPa
 import {
   changesFrom,
   lorasOf,
-  modelName,
+  modelLabel,
   outputRows,
   paramsOf,
   referencesOf,
   settingRows,
   timingRows,
 } from "./MediaDetailsRows";
+import { OriginRow } from "./OriginChip";
 import { galleryPath, type GalleryState } from "./viewerLink";
 import { mediaKind } from "./ViewerPicture";
 
@@ -76,7 +77,7 @@ function ReferencedPeople({ ids }: { ids: number[] }) {
 }
 
 /**
- * Details › Title & Notes, Caption, Lineage, Model, LoRAs, Prompt, Negative Prompt, References,
+ * Details › Title & Notes, Caption, Origin, Model, LoRAs, Prompt, Negative Prompt, References,
  * Settings, Output and Timing for one result. `open` shows a related result in the viewer.
  */
 export function MediaDetails({
@@ -100,44 +101,39 @@ export function MediaDetails({
     <Stack gap="lg" fz="sm">
       <TitleNotes item={item} edit={item.deletedAt ? undefined : editNotes} />
       <Caption item={item} />
-      {(flow || item.setId || item.originDetail) && (
-        <DetailSection title="Lineage">
-          <Stack gap="sm">
-            {flow && (
-              <LineageFlow
-                item={item}
-                versions={versions}
-                changes={(source) => changesFrom(source, item, profiles)}
-                open={open}
-              />
-            )}
-            {item.setId && (
-              <Anchor
-                component={Link}
-                to={galleryPath(mediaKind(item))}
-                state={{ set: item.setId } satisfies GalleryState}
-                size="sm"
-              >
-                Open Result Set
-              </Anchor>
-            )}
-            {item.originDetail && (
-              <Stack gap={4}>
-                <PartLabel>Made By</PartLabel>
-                <Text size="sm">{item.originDetail}</Text>
-              </Stack>
-            )}
-          </Stack>
+      <DetailSection title="Origin">
+        <Stack gap="sm">
+          <OriginRow item={item} />
+          {flow && (
+            <LineageFlow
+              item={item}
+              versions={versions}
+              changes={(source) => changesFrom(source, item, profiles)}
+              open={open}
+            />
+          )}
+          {item.setId && (
+            <Anchor
+              component={Link}
+              to={galleryPath(mediaKind(item))}
+              state={{ set: item.setId } satisfies GalleryState}
+              size="sm"
+            >
+              Open Result Set
+            </Anchor>
+          )}
+        </Stack>
+      </DetailSection>
+      {item.model && (
+        <DetailSection title="Model">
+          <Text size="sm">{modelLabel(item, profiles)}</Text>
+          {item.fallback && (
+            <Text size="xs" c="dimmed">
+              Ran on {item.fallback} instead
+            </Text>
+          )}
         </DetailSection>
       )}
-      <DetailSection title="Model">
-        <Text size="sm">{modelName(item, profiles)}</Text>
-        {item.fallback && (
-          <Text size="xs" c="dimmed">
-            Ran on {item.fallback} instead
-          </Text>
-        )}
-      </DetailSection>
       {!!loras.length && (
         <DetailSection title="LoRAs">
           {loras.map((lora) => (

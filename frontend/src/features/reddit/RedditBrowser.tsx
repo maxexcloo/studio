@@ -11,7 +11,6 @@ import {
   type RedditPage,
   placeName,
   redditListing,
-  redditPath,
   redditPeriods,
   redditSorts,
   viewKind,
@@ -27,20 +26,19 @@ const sortLabel = (sort: string) => sort[0]!.toUpperCase() + sort.slice(1);
 
 /** Browse Reddit, over the page its `?reddit=` link opened it on. */
 export function RedditBrowser() {
-  const { page, show, close } = useRedditLink();
-  if (!page) return null;
-  return <Browser page={page} onPage={show} onClose={close} />;
+  const link = useRedditLink();
+  if (!link.page) return null;
+  return <Browser {...link} page={link.page} />;
 }
 
 function Browser({
   page,
-  onPage,
-  onClose,
-}: {
-  page: RedditPage;
-  onPage: (page: RedditPage) => void;
-  onClose: () => void;
-}) {
+  follow,
+  show,
+  back,
+  forward,
+  close,
+}: ReturnType<typeof useRedditLink> & { page: RedditPage }) {
   const client = useQueryClient();
   const [views, setViews] = useRedditViews();
   const { place } = page;
@@ -49,26 +47,8 @@ function Browser({
   const listing = view && redditListing(place, view);
   const feeds = useQuery(redditQueries.feeds()).data?.items ?? [];
   const feed = place.kind === "feed" ? feeds.find(({ id }) => id === place.id) : undefined;
-  const [trail, setTrail] = useState<RedditPage[]>([]);
-  const [ahead, setAhead] = useState<RedditPage[]>([]);
   const positions = useRef(new Map<string, number>());
   const zoom = useGalleryColumns("reddit");
-  const follow = (next: RedditPage) => {
-    if (redditPath(next) === redditPath(page)) return;
-    setTrail((pages) => [...pages, page]);
-    setAhead([]);
-    onPage(next);
-  };
-  const back = () => {
-    onPage(trail.at(-1)!);
-    setTrail((pages) => pages.slice(0, -1));
-    setAhead((pages) => [page, ...pages]);
-  };
-  const forward = () => {
-    onPage(ahead[0]!);
-    setTrail((pages) => [...pages, page]);
-    setAhead((pages) => pages.slice(1));
-  };
   const [query, setQuery] = useState("");
   const search = () => {
     const q = query.trim();
@@ -91,8 +71,8 @@ function Browser({
     <BrowserFrame
       title="Reddit"
       history
-      onBack={trail.length ? back : undefined}
-      onForward={ahead.length ? forward : undefined}
+      onBack={back}
+      onForward={forward}
       onHome={place.kind === "front" ? undefined : () => follow({ place: { kind: "front" } })}
       where={
         <Text fw={500} truncate>
@@ -118,7 +98,7 @@ function Browser({
               value={view}
               onChange={(chosen) => {
                 setViews({ ...views, [kind]: chosen });
-                onPage({ place });
+                show({ place });
               }}
             />
           )}
@@ -130,7 +110,7 @@ function Browser({
       busy={postActions.busy}
       onRefresh={() => void client.refetchQueries({ queryKey: shown })}
       refreshing={refreshing}
-      onClose={onClose}
+      onClose={close}
     >
       {listing ? (
         <RedditPosts
@@ -142,7 +122,6 @@ function Browser({
       ) : (
         <RedditPost post={post} errors={postActions.errors} onPage={follow} />
       )}
-      {postActions.confirm}
     </BrowserFrame>
   );
 }

@@ -1,8 +1,7 @@
-// How the gallery names Studio's media: titles, days, times, durations and origin badges.
+// How the gallery names Studio's media: titles, days, times and durations.
 import type { StoreMedia } from "studio-web/types";
 
 import { formatDate, formatShortDate, formatTime } from "../../ui/dates";
-import { icons } from "../../ui/icons";
 
 /** Its title, else the prompt's first phrase, else Untitled. */
 export const itemTitle = (item: Pick<StoreMedia, "prompt" | "title">) =>
@@ -39,22 +38,4 @@ export function durationLabel(item: Pick<StoreMedia, "duration" | "kind">) {
   if (rounded < 60) return `${rounded} s`;
   const whole = Math.round(rounded);
   return `${Math.floor(whole / 60)}:${pad(whole % 60)}`;
-}
-
-const badges = {
-  chat: { icon: icons.chat, label: "From Chat" },
-  compared: { icon: icons.compare, label: "In Comparison" },
-  dream: { icon: icons.dream, label: "From Dream" },
-  edit: { icon: icons.recreate, label: "From Edit or Recreate" },
-  import: { icon: icons.import, label: "From Import" },
-  upload: { icon: icons.uploads, label: "From Upload" },
-};
-
-/** Where a finished item came from, when not a plain generation. */
-export function originBadge(item: Pick<StoreMedia, "compared" | "origin" | "parentId" | "source">) {
-  if (item.compared) return badges.compared;
-  if (item.source === "upload") return badges.upload;
-  if (item.source === "import") return badges.import;
-  if (item.origin === "dream" || item.origin === "chat") return badges[item.origin];
-  if (item.source === "edit" || item.source === "frame" || item.parentId) return badges.edit;
 }

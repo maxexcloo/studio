@@ -8,10 +8,11 @@ import { useTouch } from "../../ui/usePhone";
 import { galleryReferenceType } from "../generation/composer/referenceInput";
 import { mediaDisplay, mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
 import { lineHeight } from "./gridLayout";
-import { durationLabel, itemTitle, originBadge, timestamp } from "./itemLabels";
+import { durationLabel, itemTitle, timestamp } from "./itemLabels";
 import { preloadViewer } from "./lazyMedia";
 import type { TileSlot } from "./MediaGrid";
 import { preloadMediaActions } from "./MediaTileActions";
+import { originMarks } from "./origins";
 import { TileUpscale } from "./TileUpscale";
 import { useShownId } from "./upscale";
 import { useTilePicture } from "./useTilePicture";
@@ -83,7 +84,7 @@ export const GalleryTile = memo(function GalleryTile({
     retryLabel: selecting ? undefined : `Retry Preview: ${title}`,
   });
   const time = timestamp(item.createdAt);
-  const badge = originBadge(item);
+  const marks = originMarks(item);
   const duration = durationLabel(item);
   return (
     <div
@@ -114,7 +115,7 @@ export const GalleryTile = memo(function GalleryTile({
         data-media-id={`m${item.id}`}
         data-fit={fit || undefined}
         aria-label={label ?? `${selecting ? "Select" : "Open"} ${item.kind}: ${title}`}
-        aria-description={badge?.label}
+        aria-description={marks.map((mark) => mark.label).join(", ") || undefined}
         aria-pressed={selecting ? selected : pressed}
         draggable={!touch}
         onKeyDown={(event) => {
@@ -168,11 +169,11 @@ export const GalleryTile = memo(function GalleryTile({
         )}
         <span className={classes.metadata}>
           <VideoDurationBadge duration={duration} inline />
-          {badge && (
-            <span className={classes.sourceBadge} title={badge.label} aria-hidden>
-              <badge.icon size={12} />
+          {marks.map((mark) => (
+            <span key={mark.label} className={classes.sourceBadge} title={mark.label} aria-hidden>
+              <mark.icon size={12} />
             </span>
-          )}
+          ))}
           {item.favourite && (
             <span className={classes.sourceBadge} title="Favourite" aria-hidden>
               <icons.favourite size={12} fill="currentColor" />

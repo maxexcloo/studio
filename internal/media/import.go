@@ -28,8 +28,8 @@ type readCloser struct {
 	io.Closer
 }
 
-// Upload sniffs an uploaded image or video and titles it after filename.
-func Upload(input io.ReadCloser, owner int64, filename, source string) (Input, error) {
+// Upload sniffs an uploaded image or video, titles it after filename and records where it came from.
+func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin) (Input, error) {
 	body := bufio.NewReaderSize(input, 65536)
 	head, _ := body.Peek(512)
 	format := strings.Split(http.DetectContentType(head), ";")[0]
@@ -66,13 +66,13 @@ func Upload(input io.ReadCloser, owner int64, filename, source string) (Input, e
 		params, _ = json.Marshal(map[string]string{"fileName": name})
 	}
 	record := store.Media{AccountID: owner, Kind: kind, MIME: format, Params: params, Title: title,
-		Width: width, Height: height, Source: source}
+		Width: width, Height: height, Origin: from.Kind, OriginRef: from.Ref, OriginDetail: from.Detail}
 	return Input{Record: record, Body: readCloser{Reader: body, Closer: input}}, nil
 }
 
 // Receive adds an uploaded or fetched image or video to the account's gallery.
-func (f *Files) Receive(ctx context.Context, body io.ReadCloser, account int64, filename, source string) (store.Media, error) {
-	input, err := Upload(body, account, filename, source)
+func (f *Files) Receive(ctx context.Context, body io.ReadCloser, account int64, filename string, from store.Origin) (store.Media, error) {
+	input, err := Upload(body, account, filename, from)
 	if err != nil {
 		return store.Media{}, err
 	}

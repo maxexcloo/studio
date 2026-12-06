@@ -92,6 +92,7 @@ export function useNextSteps(
       error: waiting ? "Not available yet." : (failed ?? query.error?.message),
       onPick,
       onRefresh: () => fetch(true),
+      surface: mode === "motion" ? "animate" : "viewer",
     }),
   };
 }

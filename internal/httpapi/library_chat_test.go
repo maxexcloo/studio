@@ -188,6 +188,8 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 			case last.Role == "tool" && strings.Contains(last.Content, `"jobs":[{"id":`):
 				writeChunk(`{"choices":[{"delta":{"content":"Queued the image."},"finish_reason":null}]}`)
 				writeChunk(`{"choices":[{"delta":{},"finish_reason":"stop"}]}`)
+			case strings.HasPrefix(last.Content, "User: hello\n"):
+				writeChunk(`{"choices":[{"delta":{"content":"\"Friendly Greeting\""},"finish_reason":"stop"}]}`)
 			case last.Content == "rewrite this":
 				writeChunk(`{"choices":[{"delta":{"content":"A clear prompt."},"finish_reason":"stop"}]}`)
 			case last.Content == "make an image":
@@ -252,6 +254,10 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	if !strings.Contains(string(turn.data), `"status":"idle"`) {
 		t.Fatalf("turn failed: %s", turn.data)
 	}
+	// The model titles a new conversation after its first reply, once.
+	until(t, ev, func(e event) bool {
+		return e.kind == "chat.conversation.changed" && strings.Contains(string(e.data), `"title":"Friendly Greeting"`)
+	})
 	request(t, f, "POST", path+"/messages", `{"content":"make an image","allowGeneration":true}`, nil, 202).Body.Close()
 	delta := eventOf(t, ev, "chat.delta")
 	if !strings.Contains(string(delta.data), "Queued the image.") {
@@ -268,7 +274,11 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	}
 	// Replay from before generation so a fast job completion is visible even if it arrived first.
 	replay := stream(t, f, checkpoint)
-	eventOf(t, replay, "job.done")
+	done := readJSONBytes[store.Job](t, eventOf(t, replay, "job.done").data)
+	if made, err := f.db.Media(t.Context(), 1, done.ResultIDs[0]); err != nil || made.Origin != "chat" || made.OriginRef != conversation.ID ||
+		!strings.HasPrefix(made.SetID, "chat:"+conversation.ID+":") {
+		t.Fatalf("a chat's result should name its conversation and turn: %+v %v", made, err)
+	}
 	tools := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", base+"/tools", "", nil, 200))
 	for _, name := range []string{"generate", "status", "search", "result", "gallery", "queue", "queue_control", "reuse", "library",
 		"presets", "save_preset", "rewrite_prompt", "suggest_prompt", "animate", "edit_image", "more_like_this", "preferences"} {

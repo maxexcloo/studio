@@ -1,10 +1,12 @@
 import { Alert, Badge, Stack, Text } from "@mantine/core";
 import { type ReactNode, useState } from "react";
 
-import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
+import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { AiFlag } from "../../ui/NameWithFlags";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
+import { TableRecord } from "../../ui/TableRecord";
 import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import type { Row } from "./useRecords";

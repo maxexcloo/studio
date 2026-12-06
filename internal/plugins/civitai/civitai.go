@@ -23,11 +23,9 @@ var contents embed.FS
 type Plugin struct{}
 type service struct {
 	plugin.Services
-	client      *remote.Client
-	cache       *answers
-	hosts       []string
-	visionModel string
-	checking    atomic.Bool
+	client   *remote.Client
+	cache    *answers
+	checking atomic.Bool
 }
 
 type model struct {
@@ -95,10 +93,8 @@ type modelFile struct {
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
 	var cfg struct {
-		URL         string   `yaml:"url"`
-		Token       string   `yaml:"api-token-env"`
-		Hosts       []string `yaml:"media-hosts"`
-		VisionModel string   `yaml:"vision-model"`
+		URL   string `yaml:"url"`
+		Token string `yaml:"api-token-env"`
 	}
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
@@ -111,8 +107,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}},
-		hosts: append([]string{"image.civitai.com"}, cfg.Hosts...), visionModel: cfg.VisionModel}
+	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
@@ -122,7 +117,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
 			{Method: "GET", Path: "/media/{id}", Handler: s.mediaDetail},
-			{Method: "POST", Path: "/media/{id}/describe", Handler: s.describe},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
 			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},
 			{Method: "POST", Path: "/models/{id}/link", Handler: s.link},
