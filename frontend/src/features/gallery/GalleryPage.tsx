@@ -12,7 +12,7 @@ import type { OpenComposerState } from "../generation/openComposer";
 import { GalleryList } from "./GalleryList";
 import { type Kind, type ShownChoice, type Transient, homeChoice } from "./galleryState";
 import { preloadOpening } from "./GalleryTile";
-import { MediaViewer } from "./lazyMedia";
+import { TransitionViewer } from "./lazyMedia";
 import { useGalleryChoice } from "./useGalleryChoice";
 import { type ListRoute, useGalleryListing } from "./useGalleryListing";
 import { type GalleryView, useGalleryViews } from "./useGalleryViews";
@@ -186,7 +186,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const shown = listed ?? (itemId ? linked.data : undefined);
   // The viewer opens in a transition that moves the tile's media into it, and gives it back as it
   // closes, so its first frame already holds the picture; paging shows the next item at once.
-  const opened = useDeferredValue(shown);
+  const opened = useDeferredValue(shown, undefined);
   const viewed = opened && (shown ?? opened);
   const openItem = useCallback(
     (item: StoreMedia) => {
@@ -267,7 +267,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       )}
       {views.dialogs}
       {viewed && (
-        <MediaViewer
+        <TransitionViewer
           quiet
           item={viewed}
           items={listing.items}
