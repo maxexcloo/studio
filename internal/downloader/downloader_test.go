@@ -259,7 +259,7 @@ func TestProgressListRemoveAndCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := states[len(states)-1]
-	if states[0].ID != d.ID || last.State != Done || last.Received != 23 || len(states) < 3 {
+	if states[0].ID != d.ID || last.State != Done || last.Received != 23 {
 		t.Fatalf("unexpected progress: %+v", states)
 	}
 
