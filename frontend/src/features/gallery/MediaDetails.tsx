@@ -124,14 +124,16 @@ export function MediaDetails({
           )}
         </Stack>
       </DetailSection>
-      <DetailSection title="Model">
-        <Text size="sm">{modelLabel(item, profiles)}</Text>
-        {item.fallback && (
-          <Text size="xs" c="dimmed">
-            Ran on {item.fallback} instead
-          </Text>
-        )}
-      </DetailSection>
+      {item.model && (
+        <DetailSection title="Model">
+          <Text size="sm">{modelLabel(item, profiles)}</Text>
+          {item.fallback && (
+            <Text size="xs" c="dimmed">
+              Ran on {item.fallback} instead
+            </Text>
+          )}
+        </DetailSection>
+      )}
       {!!loras.length && (
         <DetailSection title="LoRAs">
           {loras.map((lora) => (
