@@ -206,7 +206,11 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 				return b.poll, fmt.Sprintf("%d requests wait for %s, %s", m.Waiting, m.ID, cmp.Or(m.WaitingFor, m.State))
 			}
 		case m.State == "loading" || m.State == "waiting" || m.Waiting > 0:
-			return b.poll, m.ID + " is " + m.State + cmp.Or(" for "+m.WaitingFor, "")
+			why := m.ID + " is " + m.State
+			if m.WaitingFor != "" {
+				why += " for " + m.WaitingFor
+			}
+			return b.poll, why
 		case work == Vision && m.InFlight > 0:
 			return b.poll, m.ID + " is running"
 		}
