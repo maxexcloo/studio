@@ -6,13 +6,14 @@ import { type McpToken, mcpKeys, mcpQueries } from "studio-web/mcp";
 
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { CopyButton } from "../../ui/CopyButton";
-import { DataTable, TableRecord } from "../../ui/DataTable";
+import { DataTable } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { TableRecord } from "../../ui/TableRecord";
 import { useSave } from "./useSave";
 
 /**

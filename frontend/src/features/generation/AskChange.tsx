@@ -22,7 +22,7 @@ import {
 import type { SuggestionUsageSurface } from "../../../shared/usage-statistics";
 import { api } from "../../api";
 import { type Action, type ActionGroups } from "../../ui/ActionBar";
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
 import { icons } from "../../ui/icons";
 import { keepFocus } from "../../ui/keepFocus";
 import { keepResultMenus } from "../taste/suggestions";

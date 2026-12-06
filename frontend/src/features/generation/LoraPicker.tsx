@@ -37,12 +37,12 @@ import {
 } from "../../../shared/profiles";
 import { api, post } from "../../api";
 import { ChipPopup, PopupHeading } from "../../ui/ChipPopup";
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
 import { EmptyState } from "../../ui/EmptyState";
+import { FilterChoices } from "../../ui/FilterChoices";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { OrderedItems } from "../../ui/OrderedItems";
-import { FilterChoices } from "../../ui/SectionToolbar";
 import { SortMenu, nameSortLabels } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
 import { usePlugin } from "../auth/AccountGate";

@@ -3,7 +3,7 @@ import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } fr
 import { Link } from "react-router";
 import type { StoreMedia } from "studio-web/types";
 
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
 import { DetailSection } from "../../ui/DetailSection";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { followed, galleryPath, type GalleryState, viewerPath } from "./viewerLink";

@@ -12,12 +12,13 @@ import {
 
 import { formatBytes } from "../../ui/bytes";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { DataTable, TableRecord } from "../../ui/DataTable";
+import { DataTable } from "../../ui/DataTable";
 import { formatDate } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
+import { TableRecord } from "../../ui/TableRecord";
 import { useListFilters } from "../../ui/useListFilters";
 import { familyLabel } from "../generation/composer/models";
 import { AddFileDialog, folders } from "./AddFileDialog";

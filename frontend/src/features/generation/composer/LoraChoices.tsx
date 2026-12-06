@@ -1,10 +1,10 @@
 import { ActionIcon, Alert, Group, ScrollArea, Stack, Tooltip } from "@mantine/core";
 
-import { compareNames } from "../../../ui/DataTable";
+import { compareNames } from "../../../ui/compareNames";
 import { EmptyState } from "../../../ui/EmptyState";
+import { FilterChoices } from "../../../ui/FilterChoices";
 import { icons } from "../../../ui/icons";
 import { LoadingState } from "../../../ui/LoadingState";
-import { FilterChoices } from "../../../ui/SectionToolbar";
 import { nameSortLabels, SortMenu } from "../../../ui/SortMenu";
 import { PickerGrid, PickerHeader, PickerTile } from "../Picker";
 import { setDraft, useDraft } from "./draft";

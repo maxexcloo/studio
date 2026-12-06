@@ -6,13 +6,14 @@ import type { StoreAdminState, StoreGroup } from "studio-web/types";
 
 import { plural } from "../../../shared/plural";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { DataTable, TableRecord } from "../../ui/DataTable";
+import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { TableRecord } from "../../ui/TableRecord";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { useListFilters } from "../../ui/useListFilters";
 import { GroupEditor, groupFeatures } from "./GroupEditor";

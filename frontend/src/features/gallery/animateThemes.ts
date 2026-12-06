@@ -1,5 +1,5 @@
 import type { Action } from "../../ui/ActionBar";
-import { compareNames } from "../../ui/DataTable";
+import { compareNames } from "../../ui/compareNames";
 import { icons } from "../../ui/icons";
 import type { AssistantOption } from "../generation/PromptAssistant";
 

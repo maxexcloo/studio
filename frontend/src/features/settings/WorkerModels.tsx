@@ -3,9 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { queries } from "studio-web";
 import type { JSONValue } from "studio-web/types";
 
-import { DataTable, TableRecord } from "../../ui/DataTable";
+import { DataTable } from "../../ui/DataTable";
 import { SectionToolbar } from "../../ui/SectionToolbar";
 import { SettingGroup } from "../../ui/SettingRows";
+import { TableRecord } from "../../ui/TableRecord";
 import { useListFilters } from "../../ui/useListFilters";
 import { modelName, object } from "../generation/composer/models";
 
