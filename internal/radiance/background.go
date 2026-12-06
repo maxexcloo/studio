@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 )
@@ -80,9 +81,10 @@ func (w Window) open(now time.Time) bool {
 }
 
 // Background paces Studio's background AI work so it yields to people on a shared Radiance: one
-// request at a time, only while nothing waits for its model (vision also only while no model runs
-// anything, and inside the window), at most the rate cap, and backing off while Radiance is busy.
-// When the fleet can't be read, it keeps to a quarter of the rate cap instead.
+// request at a time, only to a model the fleet shows resident while no model is loading or waiting
+// for room (vision also only while no model runs anything, and inside the window), at most the rate
+// cap, and backing off while Radiance is busy. It never makes Radiance load, park or evict a model,
+// and waits while the fleet can't be read.
 type Background struct {
 	load    func(context.Context) ([]FleetModel, error)
 	window  Window
@@ -165,11 +167,7 @@ func (b *Background) wait(work Work) (time.Duration, string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
-	spacing := b.spacing
-	if b.blind {
-		spacing *= 4
-	}
-	wait := max(b.until.Sub(now), b.last.Add(spacing).Sub(now), 0)
+	wait := max(b.until.Sub(now), b.last.Add(b.spacing).Sub(now), 0)
 	if work == Vision && !b.window.open(now) {
 		return max(wait, b.poll), "outside the window"
 	}
@@ -184,7 +182,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 	b.mu.Lock()
 	switch {
 	case err != nil && ctx.Err() == nil && !b.blind:
-		slog.Warn("Studio can't read Radiance's fleet; background AI work slows down", "error", err)
+		slog.Warn("Studio can't read Radiance's fleet; background AI work waits for it", "error", err)
 		b.blind = true
 	case err == nil && b.blind:
 		slog.Info("Studio reads Radiance's fleet again")
@@ -195,16 +193,28 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 	case ctx.Err() != nil:
 		return b.poll, ""
 	case err != nil:
-		return b.wait(work)
+		return max(b.poll, b.spacing), "Radiance's fleet can't be read"
 	}
+	found := false
 	for _, m := range models {
 		switch {
 		case m.Adapter:
-		case m.ID == model && m.Waiting > 0:
-			return b.poll, fmt.Sprintf("%d requests wait for %s, %s", m.Waiting, m.ID, cmp.Or(m.WaitingFor, m.State))
+		case m.ID == model || slices.Contains(m.Aliases, model):
+			found = true
+			if m.State != "resident" {
+				return b.poll, m.ID + " is " + m.State
+			}
+			if m.Waiting > 0 {
+				return b.poll, fmt.Sprintf("%d requests wait for %s, %s", m.Waiting, m.ID, cmp.Or(m.WaitingFor, m.State))
+			}
+		case m.State == "loading" || m.State == "waiting" || m.Waiting > 0:
+			return b.poll, m.ID + " is " + m.State + cmp.Or(" for "+m.WaitingFor, "")
 		case work == Vision && m.InFlight > 0:
 			return b.poll, m.ID + " is running"
 		}
+	}
+	if !found {
+		return b.poll, model + " is not in Radiance's fleet"
 	}
 	return 0, ""
 }

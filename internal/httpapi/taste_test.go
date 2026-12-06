@@ -30,6 +30,8 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	defer unblock.Do(func() { close(release) })
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/admin/fleet":
+			io.WriteString(w, `{"models":[{"id":"fixture-embed","state":"resident"},{"id":"fixture-chat","state":"resident"}]}`)
 		case "/v1/embeddings":
 			if embeddingCalls.Add(1) == 1 {
 				close(started)
