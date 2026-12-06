@@ -2,7 +2,7 @@
 // of reference pictures and other surfaces' items already have its shape.
 import type { StoreMedia } from "studio-web/types";
 
-import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
+import { mediaDisplay, mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
 import { shownId } from "./mediaSource";
 
 export type Picture = {
@@ -10,6 +10,8 @@ export type Picture = {
   type: "image" | "video";
   /** The full file; work still running has none. */
   url?: string;
+  /** A smaller copy of a picture's file to show until zoom passes its pixels. */
+  displayUrl?: string;
   thumbnailUrl?: string;
   width?: number;
   height?: number;
@@ -20,6 +22,10 @@ export type Picture = {
 
 /** A gallery item as the viewer shows it, keeping the record its actions and Details read. */
 export type MediaPicture = Picture & { media: StoreMedia };
+
+/** What the viewer shows of an item: a video's still, or a picture's display copy. */
+export const shownPicture = (item: Picture) =>
+  item.type === "video" ? item.thumbnailUrl : (item.displayUrl ?? item.url);
 
 /** "0:05" */
 export function durationLabel(seconds: number) {
@@ -35,6 +41,7 @@ export const mediaPicture = (media: StoreMedia, upscaleShown: boolean): MediaPic
   id: String(media.id),
   type: mediaKind(media),
   url: mediaFile(shownId(media, upscaleShown)),
+  displayUrl: media.kind === "image" ? mediaDisplay(shownId(media, upscaleShown)) : undefined,
   thumbnailUrl: mediaThumb(shownId(media, upscaleShown)),
   width: media.width || undefined,
   height: media.height || undefined,

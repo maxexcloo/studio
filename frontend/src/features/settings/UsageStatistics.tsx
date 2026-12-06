@@ -4,10 +4,12 @@ import { type ReactNode, useState } from "react";
 import { queries, settingsKeys, settingsQueries } from "studio-web";
 import type { StoreUsageRecord } from "studio-web/types";
 
+import { plural } from "../../../shared/plural";
 import { compareNames, DataTable, TableRecord } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { usePhone } from "../../ui/usePhone";
 import { useAccount, useMultiUser } from "../auth/AccountGate";
 import { modelName } from "../generation/composer/models";
 import { InterfaceUsage } from "./InterfaceUsage";
@@ -46,6 +48,7 @@ export function UsageStatistics({ heading }: { heading: ReactNode }) {
   const client = useQueryClient();
   const self = useAccount().data?.id ?? 0;
   const multiUser = useMultiUser();
+  const phone = usePhone();
   const accounts = useQuery({ ...queries.admin(), enabled: multiUser }).data?.accounts ?? [];
   const [owner, setOwner] = useState<number>();
   const [days, setDays] = useState(30);
@@ -112,24 +115,40 @@ export function UsageStatistics({ heading }: { heading: ReactNode }) {
               main: true,
               sortValue: (row) => modelName(row.model),
               cell: (row) => (
-                <TableRecord name={modelName(row.model)} detail={kinds[row.kind] ?? row.kind} />
+                <TableRecord
+                  name={modelName(row.model)}
+                  detail={[
+                    kinds[row.kind] ?? row.kind,
+                    // Phones drop the count columns, so the detail names each count.
+                    ...(phone
+                      ? [
+                          plural(row.outputs, "Result"),
+                          `${row.failed.toLocaleString()} Failed`,
+                          `${duration(row.milliseconds)} GPU`,
+                        ]
+                      : []),
+                  ].join(" · ")}
+                />
               ),
             },
             {
               key: "outputs",
               header: "Results",
+              hideOnPhone: true,
               sortValue: (row) => row.outputs,
               cell: (row) => row.outputs.toLocaleString(),
             },
             {
               key: "failed",
               header: "Failed",
+              hideOnPhone: true,
               sortValue: (row) => row.failed,
               cell: (row) => row.failed.toLocaleString(),
             },
             {
               key: "time",
               header: "GPU Time",
+              hideOnPhone: true,
               sortValue: (row) => row.milliseconds,
               cell: (row) => duration(row.milliseconds),
             },

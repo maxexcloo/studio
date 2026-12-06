@@ -20,7 +20,7 @@ const screens: Record<string, Open> = {
   gallery: async (page, seeded) => {
     await page.goto("/images");
     await expect(page.getByRole("button", { name: /^Open image: / })).toHaveCount(
-      seeded.media.length,
+      seeded.media.length - seeded.uploads.length,
     );
     return page.getByRole("heading", { name: "Images", level: 1 });
   },

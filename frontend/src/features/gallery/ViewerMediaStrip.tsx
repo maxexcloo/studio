@@ -11,7 +11,7 @@ import { easing } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
 import type { SwipeDirection, SwipeGesture } from "../../ui/useSwipe";
 import { VideoDurationBadge } from "./VideoDurationBadge";
-import type { Picture } from "./ViewerPicture";
+import { type Picture, shownPicture } from "./ViewerPicture";
 
 import classes from "./MediaViewer.module.css";
 
@@ -220,7 +220,7 @@ export function Neighbour({ item, side }: { item?: Picture; side: "previous" | "
   if (!item?.url) return null;
   return (
     <NeighbourFrame
-      src={item.type === "video" ? item.thumbnailUrl : item.url}
+      src={shownPicture(item)}
       width={item.width}
       height={item.height}
       duration={item.duration}

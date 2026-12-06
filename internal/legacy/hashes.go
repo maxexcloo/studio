@@ -14,7 +14,7 @@ import (
 // mapping prefixes every row hash. A hash with another prefix but the same digest is a row legacy
 // has not changed under an older mapping: gallery rows then take only the fields the mapping
 // added, keeping Studio's edits, and other rows, whose digest covers what they map to, keep them all.
-const mapping = "v2:"
+const mapping = "v3:"
 
 func rowHash(values ...any) string {
 	data, _ := json.Marshal(values)

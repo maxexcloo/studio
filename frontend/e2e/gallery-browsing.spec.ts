@@ -107,3 +107,21 @@ test("New results at the top of the gallery land in view", async ({ page, reques
   await expect(tile(page, prompt).first()).toBeInViewport();
   await expect(page.getByRole("button", { name: "New Results", exact: true })).toBeHidden();
 });
+
+test("The filter names LoRAs by their catalogue entry @shared", async ({ page, request }) => {
+  const file = `${unique("qa-lora").replace(" ", "-")}.safetensors`;
+  const name = unique("Canon UltraReal");
+  await request.put(`/api/plugins/library/items/loras/${encodeURIComponent(file)}`, {
+    data: { name, data: {} },
+  });
+  // The fake Radiance offers one adapter, so the facet stands in for a result made with this one.
+  await page.route("**/api/gallery/filters*", async (route) => {
+    const facets = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...facets, loras: [{ count: 1, value: file }] } });
+  });
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
+  const filter = page.getByRole("dialog", { name: "Filter", exact: true });
+  await expect(filter.getByText(name)).toBeVisible();
+  await expect(filter.getByText(file)).toHaveCount(0);
+});

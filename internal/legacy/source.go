@@ -344,9 +344,18 @@ type legacyItem struct {
 		Tags []any
 	}
 	DurationMS, PlaybackDurationMS float64
-	Settings, Dream                json.RawMessage
-	ResultMetadata                 struct{ Title, Notes string }
-	ResultSet                      struct {
+	Upscale                        struct {
+		Status, URL, Engine, Quality string
+		Width, Height                int
+		Scale                        float64
+	}
+	Timing struct {
+		RunMS   float64
+		QueueMS *float64
+	}
+	Settings, Dream json.RawMessage
+	ResultMetadata  struct{ Title, Notes string }
+	ResultSet       struct {
 		ID, Title, Caption, Source string
 		Context                    struct{ Notes string }
 	}
