@@ -92,6 +92,8 @@ func (i *importer) modelNames(ctx context.Context, files []library.Entry) ([]lib
 	if err != nil {
 		return nil, err
 	}
+	// These records only name what rows ran; access comes from live model records and policy, so
+	// they never carry a profile's uncensored flag.
 	var out []library.Entry
 	for _, model := range slices.Sorted(maps.Keys(i.ran)) {
 		r := i.ran[model]
@@ -102,7 +104,7 @@ func (i *importer) modelNames(ctx context.Context, files []library.Entry) ([]lib
 				data["legacyProfile"] = r.profile
 			}
 			body, _ := json.Marshal(data)
-			out = append(out, library.Entry{Kind: "models", ID: model, Name: name, Description: profile.Description, Data: body, Uncensored: profile.Uncensored})
+			out = append(out, library.Entry{Kind: "models", ID: model, Name: name, Description: profile.Description, Data: body})
 		}
 	}
 	return out, nil

@@ -554,7 +554,7 @@ func TestSyncNamesEveryModelItsRowsRan(t *testing.T) {
 		return fmt.Sprintf(`{"studio":{"id":%q,"name":%q,"kind":"image"},"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":%q}}}}`, id, name, model)
 	}
 	h.file("workflows/moss.json", radiance("moss", "Moss", "moss"))
-	h.file("workflows/draft.json", radiance("draft", "Draft", "draft-model"))
+	h.file("workflows/draft.json", strings.Replace(radiance("draft", "Draft", "draft-model"), `"kind"`, `"uncensored":true,"kind"`, 1))
 	h.file("workflows/.studio-meta.json", `{"draft":{"aiDrafted":true}}`)
 	h.file("workflows/comfy.json", `{"studio":{"id":"comfy","name":"Comfy SDXL","kind":"image"},"graph":{"1":{"class_type":"UNETLoader","inputs":{}}}}`)
 	for _, gone := range []struct{ id, name, model string }{{"gone", "Gone · 4 Steps", "gone-model"}, {"mine", "Theirs", "studio-model"}} {
@@ -577,6 +577,10 @@ func TestSyncNamesEveryModelItsRowsRan(t *testing.T) {
 	if got := h.next(`SELECT group_concat(id||'='||name||' '||(data->>'kind'),', ') FROM (SELECT * FROM library_items WHERE kind='models' ORDER BY id)`); got !=
 		"custom:comfy=Comfy SDXL image, draft-model=Draft image, gone-model=Gone · 4 Steps image, grok-imagine-video=Grok Imagine image, moss=Moss image, studio-model=Mine image" {
 		t.Fatalf("model names: %s", got)
+	}
+	// Name records only name: an uncensored drafted profile restricts nothing through them.
+	if got := h.next(`SELECT uncensored FROM library_items WHERE kind='models' AND id='draft-model'`); got != "0" {
+		t.Fatalf("a name record restricts its model: %s", got)
 	}
 }
 
