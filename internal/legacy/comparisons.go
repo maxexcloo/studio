@@ -100,8 +100,13 @@ func (i *importer) comparisons(ctx context.Context) error {
 				imported.WinnerID = &id
 			}
 		}
+		// A comparison of fewer than two results means nothing, so it is left out.
 		if listed == 0 {
 			i.note("comparison with no variant left")
+			continue
+		}
+		if listed == 1 {
+			i.note("comparison with one variant left")
 			continue
 		}
 		// Studio compares at least two media.

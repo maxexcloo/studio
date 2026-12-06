@@ -584,18 +584,19 @@ func TestSyncImportsComparisons(t *testing.T) {
 	h.legacy(`INSERT INTO studio_gallery VALUES ('lost','{"id":"lost","ownerId":"owner","jobId":"j5","type":"image","status":"done",
 		"url":"/comfy/view?type=media&filename=lost.png"}')`)
 	// c3's variants were deleted or failed in legacy, which hides it; c4's second is a finished
-	// result Studio lacks.
+	// result Studio lacks; c5 has one result left.
 	h.legacy(fmt.Sprintf(`INSERT INTO studio_documents VALUES ('comparisons','[
 		{"id":"c1","ownerId":"owner","createdAt":"2026-11-01T00:00:00Z","title":"Compare","seed":"","jobIds":["j1","j2"],"labels":["Krea","Flux"],"vote":"j2"},
 		{"id":"c2","ownerId":"owner","title":"Red Fox","seed":"1","jobIds":["j1","j3"],"itemIds":["g1","g3b"],"vote":null},
 		{"id":"c3","ownerId":"owner","seed":"","jobIds":["j0","j4"],"vote":null},
-		{"id":"c4","ownerId":"owner","seed":"","jobIds":["j1","j5"],"vote":null}]'),
+		{"id":"c4","ownerId":"owner","seed":"","jobIds":["j1","j5"],"vote":null},
+		{"id":"c5","ownerId":"owner","seed":"","jobIds":["j1","j0"],"vote":null}]'),
 		('comparison-ratings:%x','{"c2":"liked"}')`, sha256.Sum256([]byte("owner"))))
 	stats := h.sync().Stats
 	mismatches := map[string][]string{"comparison without two imported variants": {"c4"}, "media file missing": {"lost"},
 		"unresolved comparison variant": {"c4: job j5, item "}}
-	if !reflect.DeepEqual(stats.MismatchKeys, mismatches) || stats.MismatchCount() != 3 || stats.Info["comparison variant gone from legacy"] != 2 ||
-		stats.Info["comparison with no variant left"] != 1 {
+	if !reflect.DeepEqual(stats.MismatchKeys, mismatches) || stats.MismatchCount() != 3 || stats.Info["comparison variant gone from legacy"] != 3 ||
+		stats.Info["comparison with no variant left"] != 1 || stats.Info["comparison with one variant left"] != 1 {
 		t.Fatalf("comparison mismatches: %+v", stats)
 	}
 	comparisons := `SELECT group_concat(c.legacy_key||' '||c.title||' '||c.rating||' '||coalesce(w.legacy_key,'-')||' '||
