@@ -127,6 +127,7 @@ type snapshot struct {
 	rules      policy
 	pending    []card
 	ready      int
+	comparing  int
 	generating int
 	problem    string
 	allowance  map[string]quota
@@ -145,10 +146,11 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 			return err
 		}
 		// Only generation failures stop the account; a card that could not be made failed on its own.
-		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready'),0),coalesce(sum(status='generating'),0),
+		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source!='comparison'),0),
+		    coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
 		    coalesce(max(CASE WHEN status='failed' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=dream_cards.id AND d.active) THEN error END),''),
 		    coalesce((SELECT max(created_at) FROM jobs WHERE account_id=?1 AND staged_set NOT LIKE 'dream:%'),0)
-		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.generating, &v.problem, &v.ownJob); err != nil {
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.comparing, &v.generating, &v.problem, &v.ownJob); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
@@ -212,6 +214,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err := s.reconcile(ctx, id); err != nil {
 		return err
 	}
+	if err := s.screen(ctx, id); err != nil {
+		return err
+	}
 	a, err := s.Store.EnabledAccount(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -248,9 +253,21 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err := s.withdraw(ctx, id, stale); err != nil {
 		return err
 	}
+	// The feed's cards and comparisons each stop at their own unseen limit.
 	limit := state.Effective.unseen(v.rules)
-	if limit > 0 && v.ready >= limit {
-		return s.transition(ctx, id, state.Version, waiting, fmt.Sprintf("Dream waits while %d cards are unseen; judge some to continue", limit))
+	feedFull, comparisonsFull := limit > 0 && v.ready >= limit, v.comparing >= comparisonUnseen
+	full := func(source string) bool {
+		if source == "comparison" {
+			return comparisonsFull
+		}
+		return feedFull
+	}
+	unseen := fmt.Sprintf("Dream waits while %d cards are unseen; judge some to continue", limit)
+	if !feedFull {
+		unseen = fmt.Sprintf("Dream waits while %d comparisons are unseen; judge some to continue", comparisonUnseen)
+	}
+	if feedFull && (comparisonsFull || state.Effective.MixComparisons == 0) {
+		return s.transition(ctx, id, state.Version, waiting, unseen)
 	}
 	if len(v.pending) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
 		return s.transition(ctx, id, state.Version, waiting, "All Dream Mix sources are off")
@@ -320,12 +337,15 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	allowance := v.allowance[kind]
 	// A pending card too large for what today allows waits for tomorrow while smaller cards go ahead.
-	i := slices.IndexFunc(v.pending, func(c card) bool { return c.Kind == kind && c.Members <= allowance.available() })
+	i := slices.IndexFunc(v.pending, func(c card) bool { return c.Kind == kind && c.Members <= allowance.available() && !full(c.Source) })
 	var pending card
 	if i >= 0 {
 		pending = v.pending[i]
 	} else {
-		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, jobKind(kind, provider), selected))
+		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, jobKind(kind, provider), selected), full)
+		if errors.Is(err, errNothing) && (feedFull || comparisonsFull) {
+			return s.transition(ctx, id, state.Version, waiting, unseen)
+		}
 		if errors.Is(err, errNothing) {
 			return s.limited(ctx, id, state.Version, "Today’s Dream allowance cannot fit another card")
 		}
@@ -347,6 +367,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return s.wait(ctx, id, state.Version, due, "Dream waits for Studio to be idle before changing the model")
 		}
 	}
+	comparison, lane := pending.Source == "comparison", limit
+	if comparison {
+		lane = comparisonUnseen
+	}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		stateNow, err := s.readState(ctx, tx, a)
 		if err != nil {
@@ -363,9 +387,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return errQuota
 		}
 		var actual int64
-		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='',inputs=json_patch(inputs,?) WHERE id=? AND account_id=?
-		    AND status='pending' AND (?=0 OR (SELECT count(*) FROM dream_cards WHERE account_id=? AND status IN ('generating','ready')) < ?)
-		    RETURNING id`, inputs, pending.ID, id, limit, id, limit).Scan(&actual)
+		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='',inputs=json_patch(inputs,?1) WHERE id=?2 AND account_id=?3
+		    AND status='pending' AND (?4=0 OR (SELECT count(*) FROM dream_cards WHERE account_id=?3 AND status IN ('generating','ready')
+		    AND (source='comparison')=?5) < ?4) RETURNING id`, inputs, pending.ID, id, lane, comparison).Scan(&actual)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errConflict
 		}

@@ -692,6 +692,14 @@ export interface StudioRoutes {
     response: DreamCardPage;
     transport: "json";
   };
+  "GET /api/plugins/dream/comparisons": {
+    params: Record<string, never>;
+    query: { "cursor"?: string; "kind"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: DreamCardPage;
+    transport: "json";
+  };
   "GET /api/plugins/dream/count": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2308,6 +2316,7 @@ export interface StudioEventMap {
   "mcp.token.changed": McpToken | { "id": string; };
   "media.created": StoreMedia;
   "media.deleted": StoreMedia;
+  "media.embedded": { "ids": Array<number> | null; };
   "media.marked": StoreMedia;
   "media.purged": { "id": number; };
   "media.restored": StoreMedia;
@@ -2464,7 +2473,7 @@ export type DreamFeedbackInput = { "action": string; "members"?: Record<string, 
 
 export type DreamKeepRate = { "decided": number; "kept": number; "name": string; };
 
-export type DreamKindCount = { "failed": number; "pending": number; "ready": number; };
+export type DreamKindCount = { "comparisons": number; "failed": number; "pending": number; "ready": number; };
 
 export type DreamMemberState = { "choice"?: string; "mediaId": number; "reviewNote"?: string; "reviewScore"?: number; };
 
@@ -2644,7 +2653,7 @@ export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number;
 
 export type StoreLayout = "fixed" | "full";
 
-export type StoreMedia = { "caption": string; "compared"?: boolean; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "caption": string; "compared"?: boolean; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "fileName"?: string; "fileSize"?: number; "height": number; "hidden"?: boolean; "id": number; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "source": string; "tags": Array<string> | null; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 

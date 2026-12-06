@@ -187,7 +187,7 @@ export function DreamDeck({
     phone,
     setSide: deck.setSide,
     togglePick: deck.togglePick,
-    pickAll: deck.canPickAll ? deck.pickAll : undefined,
+    pickAll: deck.multi ? deck.pickAll : undefined,
     toggleLike: deck.toggleLike,
     setSolo: (index: number) => deck.update({ side: index, solo: true }),
     toggleBare: deck.toggleBare,

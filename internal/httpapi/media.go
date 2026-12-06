@@ -20,6 +20,7 @@ func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	item, err := a.DB.Media(r.Context(), session.Account.ID, n)
 	if err == nil {
 		item.Timing, err = a.DB.MediaTiming(r.Context(), session.Account.ID, n)
+		item.FileName, item.FileSize = media.FileName(item), a.Media.OriginalSize(item)
 	}
 	if lookup(w, err) {
 		send(w, http.StatusOK, item)

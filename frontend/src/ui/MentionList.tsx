@@ -1,15 +1,17 @@
-import { Avatar, Group, Popover, Text, UnstyledButton, usePopoverContext } from "@mantine/core";
+import { Popover } from "@mantine/core";
 import {
   type KeyboardEvent,
   type ReactElement,
+  Suspense,
   type SyntheticEvent,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 
-import { keepFocus } from "./keepFocus";
+import { lazyLoaded } from "./lazyLoaded";
 import { useVisibleRect } from "./useKeyboard";
 import { usePhone } from "./usePhone";
 
@@ -20,72 +22,16 @@ export interface MentionOption {
   image?: string;
 }
 
+// The list and its caret anchor load once a box offers names, before anyone types `@`.
+const [MentionOptions, preloadOptions] = lazyLoaded(() =>
+  import("./MentionOptions").then((module) => module.MentionOptions),
+);
+const [CaretAnchor, preloadAnchor] = lazyLoaded(() =>
+  import("./MentionOptions").then((module) => module.CaretAnchor),
+);
+
 // What follows the `@` before the caret: a name's start, which may hold spaces ("Anna Lee").
 const token = /(?:^|[\s("'])@([\p{L}\p{N}_][\p{L}\p{N}_ .'-]{0,59})?$/u;
-
-const mirrored = [
-  "boxSizing",
-  "width",
-  "paddingTop",
-  "paddingRight",
-  "paddingBottom",
-  "paddingLeft",
-  "borderTopWidth",
-  "borderRightWidth",
-  "borderBottomWidth",
-  "borderLeftWidth",
-  "fontFamily",
-  "fontSize",
-  "fontStyle",
-  "fontWeight",
-  "letterSpacing",
-  "lineHeight",
-  "tabSize",
-  "textTransform",
-  "wordSpacing",
-] as const;
-
-/** The line box at `at` in `field`, in viewport coordinates, measured on a hidden copy of its text. */
-function caretRect(field: HTMLTextAreaElement, at: number) {
-  const style = getComputedStyle(field);
-  const copy = document.createElement("div");
-  for (const name of mirrored) copy.style[name] = style[name];
-  Object.assign(copy.style, {
-    position: "absolute",
-    top: "0",
-    left: "-9999px",
-    visibility: "hidden",
-    overflow: "hidden",
-    whiteSpace: "pre-wrap",
-    overflowWrap: "break-word",
-  });
-  copy.textContent = field.value.slice(0, at);
-  const marker = copy.appendChild(document.createElement("span"));
-  marker.textContent = "\u200b";
-  document.body.append(copy);
-  const box = field.getBoundingClientRect();
-  const rect = new DOMRect(
-    box.left + field.clientLeft + marker.offsetLeft - field.scrollLeft,
-    box.top + field.clientTop + marker.offsetTop - field.scrollTop,
-    0,
-    marker.offsetHeight,
-  );
-  copy.remove();
-  return rect;
-}
-
-/** Anchors the list to the line of the typed `@` in place of a target. */
-function CaretAnchor({ field, at }: { field: HTMLTextAreaElement; at: number }) {
-  const { reference } = usePopoverContext();
-  useLayoutEffect(() => {
-    // Floating UI takes a virtual element; Mantine's type names only HTML elements.
-    reference({
-      getBoundingClientRect: () => caretRect(field, at),
-      contextElement: field,
-    } as never);
-  }, [reference, field, at]);
-  return null;
-}
 
 /**
  * `@` mentions for a text box: typing `@` and a name's start at the caret lists the matching
@@ -103,6 +49,12 @@ export function useMentions({
   onChange: (value: string) => void;
 }) {
   const id = useId();
+  const offered = options.length > 0;
+  useEffect(() => {
+    if (!offered) return;
+    void preloadOptions();
+    void preloadAnchor();
+  }, [offered]);
   const [open, setOpen] = useState<{
     field: HTMLTextAreaElement;
     start: number;
@@ -186,43 +138,22 @@ export function useMentions({
               preventPositionChangeWhenVisible: false,
             })}
         >
-          {phone && shown && <CaretAnchor field={shown.field} at={shown.start} />}
+          {phone && shown && (
+            <Suspense>
+              <CaretAnchor field={shown.field} at={shown.start} />
+            </Suspense>
+          )}
           {phone ? field : <Popover.Target>{field}</Popover.Target>}
           <Popover.Dropdown p={4} style={{ overflowY: "auto" }}>
-            <div role="listbox" id={id} aria-label="People">
-              {open?.matches.map((option, index) => (
-                <UnstyledButton
-                  key={option.name}
-                  id={`${id}-${index}`}
-                  role="option"
-                  aria-selected={index === active}
-                  tabIndex={-1}
-                  w="100%"
-                  p={6}
-                  style={{
-                    borderRadius: "var(--mantine-radius-sm)",
-                    background: index === active ? "var(--mantine-color-default-hover)" : undefined,
-                  }}
-                  onMouseDown={keepFocus}
-                  onMouseEnter={() => setActive(index)}
-                  onClick={() => pick(option)}
-                >
-                  <Group gap="sm" wrap="nowrap">
-                    <Avatar src={option.image} alt="" size={32} />
-                    <div style={{ minWidth: 0 }}>
-                      <Text size="sm" fw={500} truncate>
-                        {option.name}
-                      </Text>
-                      {option.description && (
-                        <Text size="xs" c="dimmed" truncate>
-                          {option.description}
-                        </Text>
-                      )}
-                    </div>
-                  </Group>
-                </UnstyledButton>
-              ))}
-            </div>
+            <Suspense>
+              <MentionOptions
+                id={id}
+                options={open?.matches ?? []}
+                active={active}
+                onActive={setActive}
+                onPick={pick}
+              />
+            </Suspense>
           </Popover.Dropdown>
         </Popover>
       );

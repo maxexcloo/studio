@@ -96,6 +96,18 @@ test("Select Items deletes a selection to Trash", async ({ page, request }) => {
   await expect(tile(page, second)).toBeHidden();
 });
 
+test("New results at the top of the gallery land in view", async ({ page, request }) => {
+  const prompt = unique("An arriving kite");
+  await page.goto("/images");
+  // Without days between them, a row of new results moves every tile below it.
+  await page.getByRole("button", { name: "Sort Gallery", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Disliked First", exact: true }).click();
+  await expect(page.locator("[data-gallery-view] [data-media-id]").first()).toBeVisible();
+  await generate(request, { prompt, n: 6 });
+  await expect(tile(page, prompt).first()).toBeInViewport();
+  await expect(page.getByRole("button", { name: "New Results", exact: true })).toBeHidden();
+});
+
 test("The filter names LoRAs by their catalogue entry @shared", async ({ page, request }) => {
   const file = `${unique("qa-lora").replace(" ", "-")}.safetensors`;
   const name = unique("Canon UltraReal");

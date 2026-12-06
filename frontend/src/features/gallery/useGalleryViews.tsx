@@ -62,7 +62,9 @@ export function useGalleryViews({
   const counts = useCounts(choice.kind, wanted);
   const saved = useSavedViews(choice, chipLabels);
   const collections = useQuery(queries.collections()).data ?? [];
-  const compare = Boolean(useAccount().data?.enabledPlugins?.includes("compare"));
+  const plugins = useAccount().data?.enabledPlugins;
+  // Comparisons holds the Compare plugin's and Dream's.
+  const comparing = Boolean(plugins?.includes("compare") || plugins?.includes("dream"));
   const { transient } = choice;
   const value: GalleryView =
     route && route !== "chats"
@@ -89,7 +91,7 @@ export function useGalleryViews({
           { value: "trash", label: "Trash", count: counts.trash },
         ],
         [
-          ...(compare ? [{ value: "comparisons" as const, label: "Comparisons" }] : []),
+          ...(comparing ? [{ value: "comparisons" as const, label: "Comparisons" }] : []),
           { value: "review", label: "Review", disabled: selecting, count: counts.review },
           { value: "sets", label: "Sets" },
         ],

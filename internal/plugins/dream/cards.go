@@ -64,8 +64,13 @@ type cardPage struct {
 	NextCursor string `json:"nextCursor,omitempty"`
 }
 
+// cards is the Dream feed: every active card but comparisons, which wait in their own queue.
 func (s *service) cards(w http.ResponseWriter, r *http.Request, a store.Account) {
 	s.cardsView(w, r, a, "active", 0)
+}
+
+func (s *service) comparisons(w http.ResponseWriter, r *http.Request, a store.Account) {
+	s.cardsView(w, r, a, "comparisons", 0)
 }
 
 func (s *service) discarded(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -91,7 +96,7 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	cursor := int64(math.MaxInt64)
-	if view == "active" {
+	if view == "active" || view == "comparisons" {
 		cursor = 0
 	}
 	if text := query.Get("cursor"); text != "" {
@@ -131,13 +136,14 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'reviewScore',m.review_score,'reviewNote',m.review_note) ORDER BY m.media_id)
 		FROM dream_members m WHERE m.card_id=c.id)
 		FROM dream_cards c WHERE c.account_id=?1 AND (?2='' OR c.kind=?2)
-		AND (CASE ?3 WHEN 'active' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5
+		AND (CASE ?3 WHEN 'active' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source!='comparison'
+			WHEN 'comparisons' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source='comparison'
 			WHEN 'discarded' THEN c.status='decided' AND c.id<?5
 				AND EXISTS(SELECT 1 FROM dream_members dm JOIN media m ON m.id=dm.media_id
 					WHERE dm.card_id=c.id AND dm.choice='pass' AND m.hidden AND m.deleted_at IS NULL)
 			WHEN 'review' THEN c.status IN ('ready','decided','failed') AND c.id<?5
 			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
-		ORDER BY CASE WHEN ?3='active' THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
+		ORDER BY CASE WHEN ?3 IN ('active','comparisons') THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
 	if err != nil {
 		return nil, err
 	}

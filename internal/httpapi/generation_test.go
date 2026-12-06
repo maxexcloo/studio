@@ -116,10 +116,13 @@ func TestImageWorkflowAndTrash(t *testing.T) {
 		t.Fatalf("unexpected media metadata: %+v", item)
 	}
 	path := fmt.Sprintf("/api/media/%d", item.ID)
+	want, _ := base64.StdEncoding.DecodeString(png)
+	if described := readJSON[store.Media](t, request(t, f, "GET", path, "", nil, 200)); described.FileName != fmt.Sprintf("studio-%d.png", item.ID) || described.FileSize != int64(len(want)) {
+		t.Fatalf("generated file described as %q, %d bytes", described.FileName, described.FileSize)
+	}
 	file := request(t, f, "GET", path+"/file", "", map[string]string{"Range": "bytes=0-7"}, 206)
 	data, _ := io.ReadAll(file.Body)
 	file.Body.Close()
-	want, _ := base64.StdEncoding.DecodeString(png)
 	if string(data) != string(want[:8]) || !strings.Contains(file.Header.Get("Cache-Control"), "immutable") || file.Header.Get("Vary") != "Cookie" {
 		t.Fatalf("unexpected ranged response: %x %v", data, file.Header)
 	}

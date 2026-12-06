@@ -17,7 +17,8 @@ import classes from "./ComparePage.module.css";
 
 /**
  * Side by Side's grid (a click selects a side) or Scroll's one side per screen with its filmstrip
- * (a click opens the viewer). Each tile keeps the gallery's Like, Dislike and ⋯ menu.
+ * (a click opens the viewer). With `tileActions` each tile keeps the gallery's Like, Dislike and
+ * ⋯ menu.
  */
 export function CompareStage({
   sides,
@@ -25,6 +26,7 @@ export function CompareStage({
   track,
   choose,
   onOpen,
+  tileActions,
 }: {
   sides: Sides;
   winnerId?: number;
@@ -33,6 +35,7 @@ export function CompareStage({
   /** Selects a side, scrolling to it. */
   choose: (index: number) => void;
   onOpen: (item: StoreMedia) => void;
+  tileActions: boolean;
 }) {
   const { layout, active } = sides;
   const scroll = layout === "scroll";
@@ -65,15 +68,19 @@ export function CompareStage({
           eager={active === side.index}
           label={`${scroll ? "Open" : "Show"} ${side.label}`}
           pressed={scroll ? undefined : active === side.index}
-          menu={{
-            opened: menu === side.key,
-            onOpenedChange: (opened) => {
-              if (opened && !scroll) sides.select(side.index);
-              showMenu(opened ? side.key : null);
-            },
-          }}
-          dialogs={dialogs}
-          rate={rate}
+          actions={
+            tileActions
+              ? {
+                  opened: menu === side.key,
+                  onOpenedChange: (opened) => {
+                    if (opened && !scroll) sides.select(side.index);
+                    showMenu(opened ? side.key : null);
+                  },
+                  dialogs,
+                  rate,
+                }
+              : undefined
+          }
           onActivate={activate}
         />
         {!scroll && (

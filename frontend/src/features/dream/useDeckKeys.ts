@@ -8,8 +8,8 @@ import type { DeckVerdict } from "./verdicts";
 const keyVerdicts: Record<string, DeckVerdict> = { x: "pass", f: "like", a: "accept" };
 
 /**
- * The deck's keys: X, F and A judge, U undoes, C shows the media alone, D Details; a comparison
- * or set steps sides with the arrows, picks with 1–9 or Space and shows one side with Z. Escape
+ * The deck's keys: X, F and A judge, U undoes, C shows the media alone, D Details; a set steps
+ * members with the arrows, picks with 1–9 or Space and shows one side with Z. Escape
  * steps back from media alone, Details and one side at a time. Returns the shortcuts popover's id.
  */
 export function useDeckKeys({
@@ -63,7 +63,7 @@ export function useDeckKeys({
   return useSurfaceKeys(top ? root : null, {
     shortcuts:
       !phone && top && !bare ? { opened: deck.shortcuts, setOpened: deck.setShortcuts } : undefined,
-    onSelectAll: deck.canPickAll ? deck.pickAll : undefined,
+    onSelectAll: deck.multi ? deck.pickAll : undefined,
     onEscape: (event) => {
       if (stepBack()) event.preventDefault();
     },
