@@ -31,9 +31,16 @@ type Entry struct {
 	// Latest is the newest Civitai version of a LoRA's model, and Outdated says the record's is older.
 	Latest   *LatestVersion `json:"latest,omitempty"`
 	Outdated bool           `json:"outdated,omitempty"`
+	// SavedAt is when this version was saved, in Unix milliseconds, where a read includes it.
+	SavedAt int64 `json:"savedAt,omitempty"`
 }
 
 const fields = "owner_id,kind,id,name,description,data,uncensored,version"
+
+// saved adds when a library_items row's current version was saved, for scanSaved.
+const saved = fields + `,(SELECT saved_at FROM library_item_versions v WHERE v.owner_id=library_items.owner_id
+	AND v.kind=library_items.kind AND v.id=library_items.id AND v.version=library_items.version)`
+
 const createItem = `INSERT INTO library_items VALUES (?1,?2,?3,?4,?5,?6,?7,
 	coalesce((SELECT max(version)+1 FROM library_item_versions WHERE owner_id=?1 AND kind=?2 AND id=?3),1))`
 
@@ -62,6 +69,15 @@ func scan(row interface{ Scan(...any) error }) (Entry, error) {
 	return e, err
 }
 
+// scanSaved reads a record followed by its saved time.
+func scanSaved(row interface{ Scan(...any) error }) (Entry, error) {
+	var e Entry
+	var raw string
+	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &raw, &e.Uncensored, &e.Version, &e.SavedAt)
+	e.Data = json.RawMessage(raw)
+	return e, err
+}
+
 func entries(ctx context.Context, db *store.Store, owner int64, kind, query, after string, account store.Account, limit int) ([]Entry, error) {
 	allowed, err := json.Marshal(account.Access.Models)
 	if err != nil {
@@ -70,7 +86,7 @@ func entries(ctx context.Context, db *store.Store, owner int64, kind, query, aft
 	uncensored := account.Access.Features["uncensoredModels"]
 	items := []Entry{}
 	err = db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM library_items WHERE owner_id=? AND kind=? AND id>?
+		rows, err := tx.QueryContext(ctx, "SELECT "+saved+` FROM library_items WHERE owner_id=? AND kind=? AND id>?
 			AND (uncensored=0 OR ?) AND (?='' OR instr(lower(name || ' ' || description || ' ' || data),lower(?))>0)
 			AND (kind<>'models' OR ((? OR id IN (SELECT value FROM json_each(?))) AND
 				(? OR NOT EXISTS(SELECT 1 FROM restricted_models WHERE model=library_items.id))))
@@ -80,7 +96,7 @@ func entries(ctx context.Context, db *store.Store, owner int64, kind, query, aft
 		}
 		defer rows.Close()
 		for rows.Next() {
-			e, err := scan(rows)
+			e, err := scanSaved(rows)
 			if err != nil {
 				return err
 			}
@@ -95,7 +111,7 @@ func get(ctx context.Context, db *store.Store, owner int64, kind, id string) (En
 	var e Entry
 	err := db.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		e, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=? AND kind=? AND id=?", owner, kind, id))
+		e, err = scanSaved(tx.QueryRowContext(ctx, "SELECT "+saved+" FROM library_items WHERE owner_id=? AND kind=? AND id=?", owner, kind, id))
 		return err
 	})
 	return e, err

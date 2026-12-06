@@ -152,6 +152,21 @@ func TestLoRAsCarryTheirCatalogueFamily(t *testing.T) {
 	}
 }
 
+func TestLibraryListsWhenEachRecordWasSaved(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := libraryStudio(t, upstream.URL)
+	request(t, f, "PUT", "/api/plugins/library/items/models/"+radiancefake.ImageModel, `{"name":"Fixture Image","data":{"kind":"image"}}`, nil, 201).Body.Close()
+	exec(t, f, "UPDATE library_item_versions SET saved_at = 1700000000000 WHERE id = ?", radiancefake.ImageModel)
+	models := readJSON[struct {
+		Data []struct{ Preset *struct{ SavedAt int64 } }
+	}](t, request(t, f, "GET", "/api/plugins/library/models", "", nil, 200))
+	items := readJSON[struct{ Items []struct{ SavedAt int64 } }](t, request(t, f, "GET", "/api/plugins/library/items/models", "", nil, 200))
+	if models.Data[0].Preset == nil || models.Data[0].Preset.SavedAt != 1700000000000 || items.Items[0].SavedAt != 1700000000000 {
+		t.Fatalf("saved times: %+v %+v", models.Data, items.Items)
+	}
+}
+
 func TestEstimateScalesRecentJobs(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
