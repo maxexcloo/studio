@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // library imports the Library records of legacy's files, its people and its presets.
@@ -428,7 +429,7 @@ func (i *importer) loraEntries(source fs.FS) ([]library.Entry, error) {
 		if err != nil {
 			return nil, err
 		}
-		records = append(records, library.Entry{Kind: "loras", ID: id, Name: first(lora.Title, library.AdapterName(id)),
+		records = append(records, library.Entry{Kind: "loras", ID: id, Name: first(lora.Title, radiance.ModelName(id)),
 			Description: lora.Description, Data: body, Uncensored: lora.Uncensored})
 	}
 	return records, nil

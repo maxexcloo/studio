@@ -11,7 +11,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -26,10 +28,24 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		Card         json.RawMessage    `json:"card"`
 		Capabilities queue.Capabilities `json:"capabilities"`
 		Family       string             `json:"family,omitempty"`
+		FamilyName   string             `json:"familyName,omitempty"`
+	}
+	// Some video models run without a lora-dir (FastH3), so a video model takes LoRAs only where the
+	// Library has LoRAs for its family, until Radiance's cards say.
+	families := map[string]bool{}
+	if _, ok := a.Plugins["library"]; ok {
+		if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {
+			problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
+			return
+		}
 	}
 	entries := make([]entry, 0, len(models))
 	for _, model := range models {
-		entries = append(entries, entry{model.ID, model.Card, queue.ModelCapabilities(model), model.Family})
+		capabilities := queue.ModelCapabilities(model)
+		if capabilities.Kind == "video" && !families[strings.ToLower(model.Family)] {
+			capabilities.LoRAs = false
+		}
+		entries = append(entries, entry{model.ID, model.Card, capabilities, model.Family, radiance.FamilyName(model.Family)})
 	}
 	send(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }

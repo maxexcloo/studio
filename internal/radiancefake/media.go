@@ -49,7 +49,7 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 			return
 		}
 	}
-	if input.Model != ImageModel {
+	if input.Model != ImageModel && input.Model != InpaintModel {
 		problem(w, http.StatusNotFound, "unknown image model")
 		return
 	}

@@ -610,27 +610,24 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion bool) stri
 	case motion:
 		// The motion ideas below are the whole reply.
 	case item.Kind == "video":
-		add("Suggest up to four useful, distinct changes to the clip, from angles such as a different beat, reaction, camera motivation, time or pacing. Anchor each in the clip's subject, props, setting or action, and name the change and its effect. Avoid generic slow motion or camera moves without a purpose. Each changes one part of the clip and preserves its other details.")
+		add("Suggest up to four distinct, bold changes to the clip, each of a different kind: a line of dialogue or a reply, a different action or consequence, a cut to a reaction, a detail or a reverse angle, a stronger camera move (an orbit, a whip pan, a crane, a rack focus), or a twist the scene makes plausible. Anchor each in the clip's subject, props, setting or action, and name the change and its effect. Avoid slow motion or camera moves without a purpose. Keep the clip's people, outfits and place.")
 	default:
 		add("Suggest up to four useful, distinct changes. Keep the subject's identity. " + specificChanges)
 		switch mode {
 		case actionEdit:
-			add("Every idea is an edit of this image. Name the part to alter and the visible result. Prioritize changes that preserve the viewpoint, geometry, subject and setting: a targeted correction, a material change, a specific replacement, a purposeful removal or a different local treatment. Leave major reframing, restaging and scene changes to Recreate.")
+			add("Every idea is an edit of this image that keeps its viewpoint, geometry, subject and setting. Name the part to alter and the visible result. Mix one precise fix with bolder edits that change how the picture reads: a striking new prop or accessory, a different expression, a dramatic light or weather change, a costume piece, a removal that changes the story. Leave reframing and restaging to Recreate.")
 		case actionRecreate:
-			add("Each idea is a new version of the source that can be described as a complete result. Keep its recognizable subject and premise. Prefer alternatives that change the visual story through a viewpoint, a different moment in the action, a changed subject-setting relationship, or a distinctly different medium.")
+			add("Each idea is a new version of the source that can be described as a complete result. Keep its recognizable subject. Make them bold and different in kind: a dramatic viewpoint (low angle, overhead, through a foreground object), the moment just before or after the action, the subject interacting with someone or something in the scene, a new time, weather or season, or a distinctly different medium. At least two of the four should change the picture's story, not just its polish.")
 		default:
 			add("Provide both small edits that retain the source composition and fuller alternatives that are worth recreating, from different scales.")
 		}
 	}
-	add(menuItems + " Write each request as one short sentence of at most 24 words naming the change and its visible result; Studio writes the full prompt when the person chooses one.")
 	format := `{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`
 	if motion {
-		add(`Under "motion", suggest three ideas for what could happen when the image becomes one continuous shot of about 5 to 10 seconds, treating it as the opening frame. First note its main subject, setting and composition from the details below. Give one idea of each approach, each anchored to a different specific detail in the frame:
-- "subtle": one small, precise action of the main subject (a hand, the eyes, an object it holds) with a steady or static camera, ending on a quiet visible result.
-- "expressive": one committed physical action of the main subject with follow-through, ending on a clearly changed pose or object.
-- "camera": one named camera move (push in, pull back, pan, tilt, track, arc or crane) with a reason, while the subject continues what the frame shows, ending on a new framing that reveals or isolates a detail.
-The three differ in action and detail, never just wording. Start each in the first second, with the last frame showing what changed. Skip idle breathing, swaying or drifting, and stock beats such as smiling at the camera or touching hair. Keep one subject acting; never add a new person, outfit or setting, and keep the light, weather and time of day as they are. Its request is one short present-tense sentence of at most 24 words naming who or what moves, how, and what the last frame shows.`)
-		format = `{"motion": [{"approach": "subtle|expressive|camera", "label": "<label>", "brief": "<short brief>", "request": "<what happens>"}]}`
+		add(menuItems + " " + motionIdeasInstruction)
+		format = `{"motion": [{"approach": "` + strings.Join(motionApproaches, "|") + `", "label": "<label>", "brief": "<short brief>", "request": "<the clip>"}]}`
+	} else {
+		add(menuItems + " Write each request as one short sentence of at most 24 words naming the change and its visible result; Studio writes the full prompt when the person chooses one.")
 	}
 	add("Reply with JSON only: " + format + ".")
 	details := []string{"Model: " + cmp.Or(item.Model, "unknown")}

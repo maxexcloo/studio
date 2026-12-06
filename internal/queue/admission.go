@@ -206,6 +206,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if err := q.validateMask(ctx, a.ID, job.Kind, job.Model, params); err != nil {
 		return job, FieldError{"request.mask", err}
 	}
+	if err := q.fitSize(ctx, job, params); err != nil {
+		return job, FieldError{"request.size", err}
+	}
 	if !a.Access.Features["loras"] {
 		var prompt string
 		_ = json.Unmarshal(params["prompt"], &prompt)
