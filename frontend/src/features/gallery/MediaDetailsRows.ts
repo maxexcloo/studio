@@ -59,17 +59,23 @@ function elapsed(ms: number) {
 export const modelName = (item: StoreMedia, profiles: Profile[]) =>
   profiles.find((profile) => profile.id === item.model)?.name ?? item.model;
 
-/** "1024 × 1536" */
-const dimensions = (width: number, height: number) => `${width} × ${height}`;
+/** "30 Steps", unless the model's name already says its steps (Turbo 8 Steps). */
+export function stepsLabel(model: string, value: JSONValue | undefined) {
+  const steps = Number(value);
+  return steps > 0 && !/\b\d+\s+steps?\b/i.test(model) ? `${steps} Steps` : "";
+}
 
-/** "Krea 2 · 30 Steps · 1024 × 1536 · 0:05", under the viewer's title; a name with steps keeps its own. */
+/** "1024 × 1536" */
+export const sizeLabel = ({ width, height }: Pick<StoreMedia, "height" | "width">) =>
+  width && height ? `${width} × ${height}` : "";
+
+/** "Krea 2 · 30 Steps · 1024 × 1536 · 0:05", under the viewer's title. */
 export function metaLine(item: StoreMedia, profiles: Profile[]) {
-  const steps = Number(paramsOf(item).num_inference_steps);
   const model = modelName(item, profiles);
   return [
     model,
-    steps > 0 && !/\b\d+\s+steps?\b/i.test(model) ? `${steps} Steps` : "",
-    item.width && item.height ? dimensions(item.width, item.height) : "",
+    stepsLabel(model, paramsOf(item).num_inference_steps),
+    sizeLabel(item),
     item.kind === "video" && item.duration ? durationLabel(item.duration) : "",
   ]
     .filter(Boolean)
@@ -110,12 +116,12 @@ export const settingRows = (item: StoreMedia): [string, string][] => {
   return settings.map(([key, label]) => {
     const value = params[key] == null ? "" : String(params[key]);
     const size = key === "size" && /^(\d+)x(\d+)$/.exec(value);
-    return [label, size ? dimensions(Number(size[1]), Number(size[2])) : value];
+    return [label, size ? sizeLabel({ width: Number(size[1]), height: Number(size[2]) }) : value];
   });
 };
 
 export const outputRows = (item: StoreMedia): [string, string][] => [
-  ["Dimensions", item.width && item.height ? dimensions(item.width, item.height) : ""],
+  ["Dimensions", sizeLabel(item)],
   ["Length", item.kind === "video" && item.duration ? durationLabel(item.duration) : ""],
   ["Type", item.mime],
   ["Made", formatDateTime(item.createdAt)],
