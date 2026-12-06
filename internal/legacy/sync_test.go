@@ -547,6 +547,32 @@ func TestSyncNamesModelsAndKeepsRunDetails(t *testing.T) {
 	}
 }
 
+func TestSyncBindsModelsToGuides(t *testing.T) {
+	h := newHarness(t)
+	h.file("workflows/a-krea.json", `{"studio":{"id":"a-krea","kind":"image","family":"krea2"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"krea"}}}}`)
+	h.file("workflows/b-krea-turbo.json", `{"studio":{"id":"b-krea-turbo","kind":"image","family":"krea2"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"krea-turbo"}}}}`)
+	h.file("workflows/c-own.json", `{"studio":{"id":"c-own","kind":"image","family":"krea2"},
+		"graph":{"1":{"class_type":"RadianceImageGenerate","inputs":{"model":"own"}}}}`)
+	h.file("workflows/d-unbound.json", `{"studio":{"id":"d-unbound","kind":"video"},
+		"graph":{"1":{"class_type":"RadianceVideoGenerate","inputs":{"model":"unbound"}}}}`)
+	h.file("guides/prompting.json", `{"reviewed_on":"2026-11-01","packs":{"krea2":{"name":"Krea 2"},"other":{"name":"Other"}},
+		"families":{"krea2":{"image":"krea2"}},"profiles":{"custom:c-own":{"pack":"other"}},"negatives":{},"variants":{},"meta":{}}`)
+	h.sync()
+	// As an earlier mapping left legacy's bindings, as a guide.
+	h.edit(`INSERT INTO library_items VALUES (0,'guides','legacy:_bindings','Legacy Guide Bindings','','{}',1,1)`)
+	h.syncer.fingerprint = ""
+	h.sync()
+	bindings := `SELECT group_concat(id||'='||(data->>'guide'),' ') FROM (SELECT * FROM library_items WHERE kind='guide-bindings' AND data->>'model'=id ORDER BY id)`
+	if got := h.next(bindings); got != "krea=legacy:krea2 krea-turbo=legacy:krea2 own=legacy:other" {
+		t.Fatalf("guide bindings: %s", got)
+	}
+	if got := h.next(`SELECT group_concat(id) FROM (SELECT id FROM library_items WHERE kind='guides' ORDER BY id)`); got != "legacy:krea2,legacy:other" {
+		t.Fatalf("guides: %s", got)
+	}
+}
+
 func TestLegacyChangeStylesTakeTheirGroups(t *testing.T) {
 	source := fstest.MapFS{"prompt-styles.json": {Data: []byte(`{"styles":[
 		{"id":"relight","kind":"change","label":"Relight"},

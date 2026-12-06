@@ -211,6 +211,7 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 	}
 	// A model takes its first profile's settings; any uncensored profile of it restricts it.
 	seen := map[string]int{}
+	var models []library.Entry
 	for _, file := range folders {
 		if file.IsDir() || !strings.HasSuffix(file.Name(), ".json") || strings.HasPrefix(file.Name(), ".") {
 			continue
@@ -232,6 +233,7 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 		if model.ID == "" || drafts == nil || drafts[strings.TrimPrefix(profile.ID, "legacy:")].AIDrafted {
 			continue
 		}
+		models = append(models, model)
 		if n, ok := seen[model.ID]; ok {
 			records[n].Uncensored = records[n].Uncensored || model.Uncensored
 		} else {
@@ -239,7 +241,7 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 			records = append(records, model)
 		}
 	}
-	more, err := i.guideEntries(source)
+	more, err := i.guideEntries(source, models)
 	if err != nil {
 		return nil, err
 	}
@@ -262,20 +264,29 @@ func (i *importer) fileEntries() ([]library.Entry, error) {
 	return append(records, more...), nil
 }
 
-func (i *importer) guideEntries(source fs.FS) ([]library.Entry, error) {
+// guideEntries maps legacy's guide packs to guides, and binds each model to the pack its first bound
+// profile resolves as legacy did: the profile's own binding, else its family's pack for its kind.
+func (i *importer) guideEntries(source fs.FS, models []library.Entry) ([]library.Entry, error) {
 	const name = "guides/prompting.json"
 	body, err := fs.ReadFile(source, name)
 	if err != nil {
 		return nil, i.read(err, "guides", "legacy:")
 	}
-	var doc map[string]json.RawMessage
-	var packs map[string]json.RawMessage
-	if json.Unmarshal(body, &doc) != nil || (len(doc["packs"]) > 0 && json.Unmarshal(doc["packs"], &packs) != nil) {
+	var doc struct {
+		Packs    map[string]json.RawMessage
+		Families map[string]map[string]string
+		Profiles map[string]json.RawMessage
+	}
+	var whole map[string]json.RawMessage
+	if json.Unmarshal(body, &whole) != nil || (len(whole["packs"]) > 0 && json.Unmarshal(whole["packs"], &doc.Packs) != nil) {
 		i.unreadable("file: "+name, "guides", "legacy:")
 		return nil, nil
 	}
+	// A binding of another shape binds nothing.
+	_ = json.Unmarshal(whole["families"], &doc.Families)
+	_ = json.Unmarshal(whole["profiles"], &doc.Profiles)
 	var records []library.Entry
-	for id, raw := range packs {
+	for id, raw := range doc.Packs {
 		e, err := entry("guides", legacyID(id), id, raw)
 		if err != nil {
 			i.unreadable("record: guides", "guides", legacyID(id))
@@ -285,14 +296,19 @@ func (i *importer) guideEntries(source fs.FS) ([]library.Entry, error) {
 		e.Uncensored = true
 		records = append(records, e)
 	}
-	delete(doc, "packs")
-	delete(doc, "meta")
-	if len(doc) > 0 {
-		raw, err := json.Marshal(doc)
-		if err != nil {
-			return nil, err
+	bound := map[string]bool{}
+	for _, model := range models {
+		var profile struct{ Kind, Family, LegacyProfile string }
+		var binding struct{ Pack string }
+		_ = json.Unmarshal(model.Data, &profile)
+		_ = json.Unmarshal(doc.Profiles["custom:"+profile.LegacyProfile], &binding)
+		pack := first(binding.Pack, doc.Families[first(profile.Family, "custom")][profile.Kind])
+		if pack == "" || doc.Packs[pack] == nil || bound[model.ID] {
+			continue
 		}
-		records = append(records, library.Entry{Kind: "guides", ID: "legacy:_bindings", Name: "Legacy Guide Bindings", Data: raw, Uncensored: true})
+		bound[model.ID] = true
+		data, _ := json.Marshal(map[string]string{"guide": legacyID(pack), "model": model.ID})
+		records = append(records, library.Entry{Kind: "guide-bindings", ID: model.ID, Name: model.Name, Data: data, Uncensored: true})
 	}
 	return records, nil
 }
