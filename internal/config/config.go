@@ -74,10 +74,6 @@ type Radiance struct {
 	URL       string `yaml:"url"`
 	APIKeyEnv string `yaml:"api-key-env"`
 	APIKey    string `yaml:"-"`
-	// UpscaleTokenEnv names the worker token of the upscale sidecar served at Radiance's address;
-	// upscaling is unavailable without it.
-	UpscaleTokenEnv string `yaml:"upscale-token-env"`
-	UpscaleToken    string `yaml:"-"`
 }
 
 // Downloader is the sidecar beside Radiance that fetches model and LoRA files; downloads are
@@ -201,9 +197,6 @@ func Load(path string) (Config, error) {
 	c.Radiance.APIKey, err = secret(c.Radiance.APIKeyEnv)
 	if err != nil {
 		return c, err
-	}
-	if c.Radiance.UpscaleTokenEnv != "" {
-		c.Radiance.UpscaleToken, err = secret(c.Radiance.UpscaleTokenEnv)
 	}
 	if err == nil && c.Auth.Mode == "oidc" {
 		c.Auth.ClientSecret, err = secret(c.Auth.ClientSecretEnv)

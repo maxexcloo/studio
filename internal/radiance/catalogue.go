@@ -45,6 +45,8 @@ type Model struct {
 		Tools      bool `json:"tools"`
 		Embedding  bool `json:"embedding"`
 		Rerank     bool `json:"rerank"`
+		// Restoration is a model that upscales on /v1/upscales.
+		Restoration *Restoration `json:"restoration"`
 	} `json:"capabilities"`
 	Card json.RawMessage `json:"-"`
 	// Family is the model family its Library entry names; Radiance's card states none.
