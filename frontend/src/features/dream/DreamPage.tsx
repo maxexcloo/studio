@@ -73,7 +73,7 @@ function useVisit(skip: boolean) {
   }, [skip, sent]);
 }
 
-/** Dream's deck of unseen results and comparisons, and the views around it. */
+/** Dream's deck of unseen results, and the views around it. */
 export function DreamPage() {
   const phone = usePhone();
   const location = useLocation();
