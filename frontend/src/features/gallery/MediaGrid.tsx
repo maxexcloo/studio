@@ -12,7 +12,6 @@ import {
   useRef,
 } from "react";
 
-import { DateScrubber, type TimelineDay } from "./DateScrubber";
 import {
   type Placeable,
   firstAt,
@@ -21,6 +20,7 @@ import {
   lineMinWidth,
   useWindowSpan,
 } from "./gridLayout";
+import { DateScrubber, type TimelineDay } from "./lazyMedia";
 import { dayHeading } from "./mediaLabels";
 import { useGalleryLayout, useScrollAnchor } from "./useGalleryLayout";
 
