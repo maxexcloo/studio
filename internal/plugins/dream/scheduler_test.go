@@ -40,7 +40,7 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 	}
 	err = db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings)
-			VALUES (?,0,'exploring','{"pauseAfterUnseen":3}')`, a.ID); err != nil {
+			VALUES (?,0,'exploring','{"pauseAfterUnseen":3,"mixComparisons":0}')`, a.ID); err != nil {
 			return err
 		}
 		for range 3 {

@@ -24,16 +24,16 @@ test("a single result passes with its reason, likes as love and accepts as keep"
   expect(judged(card, "accept")).toEqual({ action: "keep" });
 });
 
-test("a comparison passes as neither and likes only the side shown", () => {
-  const card = deck("pair", [1, 2]);
-  expect(judged(card, "pass")).toEqual({ action: "neither" });
+test("a set with nothing picked keeps every member and likes the one shown", () => {
+  const card = deck("set", [1, 2]);
+  expect(judged(card, "pass")).toEqual({ action: "pass" });
   expect(judged(card, "like", { side: 1 })).toEqual({
     action: "members",
-    members: { 1: "pass", 2: "like" },
+    members: { 1: "keep", 2: "like" },
   });
   expect(verdictNames(card, 1, [])).toEqual({
     pass: "Pass Both",
-    like: "Like B",
+    like: "Like 2",
     accept: "Accept Both",
   });
 });

@@ -33,8 +33,6 @@ export function useDeckView(
   const side = Math.min(cardView.side, Math.max(0, count - 1));
   const { picked, liked } = cardView;
   const multi = Boolean(top && isMulti(top));
-  // A two-way comparison keeps one pick, so only sets and three-way comparisons pick every side.
-  const canPickAll = multi && count > 2;
   const update = (change: Partial<CardView>) => {
     if (top) setView({ ...cardView, side, ...change, key: top.key });
   };
@@ -45,7 +43,6 @@ export function useDeckView(
     picked,
     liked,
     multi,
-    canPickAll,
     bare,
     details,
     setDetails,
@@ -55,18 +52,15 @@ export function useDeckView(
     setSide: (next: number) => update({ side: Math.max(0, Math.min(count - 1, next)) }),
     togglePick(index: number) {
       if (!multi || busy.current) return;
-      const has = picked.includes(index);
-      // A two-way comparison keeps one pick; picking the other side moves it.
-      const next = has
-        ? picked.filter((entry) => entry !== index)
-        : count === 2
-          ? [index]
-          : [...picked, index];
-      update({ picked: next });
+      update({
+        picked: picked.includes(index)
+          ? picked.filter((entry) => entry !== index)
+          : [...picked, index],
+      });
     },
     /** Picks every side, or none once all are picked. */
     pickAll() {
-      if (!canPickAll || busy.current) return;
+      if (!multi || busy.current) return;
       update({ picked: picked.length === count ? [] : top!.members.map((_, index) => index) });
     },
     /** Likes a side on its own, keeping the card until its verdict; again takes the Like back. */
