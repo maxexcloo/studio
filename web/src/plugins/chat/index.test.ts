@@ -64,3 +64,14 @@ test("next steps written in the background fill the item's menu for their mode",
   >[1]);
   expect(client.getQueryData(chatKeys.nextSteps(4, ""))).toEqual(written);
 });
+
+test("a recreation written in the background fills its item and model", () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const written = { mediaId: 4, model: "krea", prompt: "A red barn at noon." };
+  client.setQueryData(chatKeys.recreation(4, "krea"), { status: "writing" });
+  registry.handle(client, { payload: written, type: "chat.recreation" } as Parameters<
+    typeof registry.handle
+  >[1]);
+  expect(client.getQueryData(chatKeys.recreation(4, "krea"))).toEqual(written);
+});

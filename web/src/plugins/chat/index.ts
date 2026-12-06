@@ -1,4 +1,5 @@
-// Chat's events keep the conversation list, open threads, streaming replies and next steps current.
+// Chat's events keep the conversation list, open threads, streaming replies, next steps and
+// recreations current.
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 
 import type { StudioPlugin } from "../define.ts";
@@ -8,6 +9,7 @@ import {
   type ConversationPage,
   type Drafts,
   type NextSteps,
+  type Recreation,
   type Thread,
 } from "./queries.ts";
 
@@ -65,6 +67,9 @@ export default {
     // Next steps written in the background fill the viewer's menus, or say why they can't.
     "chat.next-steps": (written, client) =>
       client.setQueryData<NextSteps>(chatKeys.nextSteps(written.mediaId, written.mode), written),
+    // A prompt written in the background to recreate an item, or why it couldn't be.
+    "chat.recreation": (written, client) =>
+      client.setQueryData<Recreation>(chatKeys.recreation(written.mediaId, written.model), written),
     "chat.turn": ({ conversationId, error, status, turn }, client) => {
       if (status !== "running") setDraft(client, conversationId);
       // A finished turn changes only the conversation's status and error.
