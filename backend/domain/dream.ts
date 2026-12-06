@@ -966,6 +966,8 @@ export function createDream(options: {
   loraStrengths(name: string, current: number): number[];
   /** A LoRA's readable name, as the Library shows it. */
   loraName(name: string): string;
+  /** A LoRA's coarse job (shared/profiles.ts loraJob); a stack holds one LoRA per job. */
+  loraJob(name: string): string | undefined;
   matchVideoLoras(profile: DreamProfile, prompt: string, avoid: string, names: string[]): string[];
   /** What a LoRA does, from its catalogue description. */
   loraDescription(name: string): string | undefined;
@@ -2062,9 +2064,15 @@ export function createDream(options: {
         enabled: true,
         ...(keepTriggers && keptTriggers(lora.triggers)),
       }));
+  /** A stack without any LoRA whose job an earlier one already does, such as a second realism LoRA. */
+  const oneEachJob = <T extends { name: string }>(stack: T[]) =>
+    stack.filter((lora, index) => {
+      const job = options.loraJob(lora.name);
+      return !job || stack.findIndex(({ name }) => options.loraJob(name) === job) === index;
+    });
   /** The enabled LoRAs of a seed's input that the profile can still load. */
   const lorasOf = (profile: DreamProfile, input: GenerationInput) =>
-    fit(profile, requestedLoras(input));
+    oneEachJob(fit(profile, requestedLoras(input)));
   /** One verdict has the same Elo weight with two or three variants. */
   function rate(record: DreamRecord, ids: string[], kept: boolean[]) {
     const ratings = (record.ratings ||= {});
@@ -2915,11 +2923,13 @@ export function createDream(options: {
           ) || profile;
         const ratings = options.loraLibrary(ownerId)?.ratings;
         loras = ratings
-          ? fit(
-              profile,
-              inspiration.loras
-                .filter((lora) => ratings[lora.name] !== "disliked")
-                .map((lora) => ({ ...lora, enabled: true as const })),
+          ? oneEachJob(
+              fit(
+                profile,
+                inspiration.loras
+                  .filter((lora) => ratings[lora.name] !== "disliked")
+                  .map((lora) => ({ ...lora, enabled: true as const })),
+              ),
             )
           : [];
         modelWhy = "the model and LoRAs of the import it adapts";
@@ -3119,6 +3129,7 @@ export function createDream(options: {
     const fitted = fit(profile, stack);
     return (
       fitted.length === stack.length &&
+      oneEachJob(stack).length === stack.length &&
       stack.every(
         (lora, index) =>
           fitted[index].name === lora.name && fitted[index].strength === lora.strength,
@@ -3705,19 +3716,24 @@ export function createDream(options: {
     )
       return { stack: [] };
     const allowed = (name: string) => permitted(name) && library.ratings[name] !== "disliked";
-    const stack = fit(
-      profile,
-      prior.filter(
-        ({ name }) => allowed(name) && (item.type === "video" || !options.loraTargeted(name)),
-      ),
-    )
-      .filter(activeLora)
-      .slice(0, limit);
+    const stack = oneEachJob(
+      fit(
+        profile,
+        prior.filter(
+          ({ name }) => allowed(name) && (item.type === "video" || !options.loraTargeted(name)),
+        ),
+      ).filter(activeLora),
+    ).slice(0, limit);
     if (stack.length >= limit) return { stack };
     const candidates = fit(
       profile,
       profile.options.loras
-        .filter((name) => allowed(name) && !stack.some((lora) => lora.name === name))
+        .filter(
+          (name) =>
+            allowed(name) &&
+            !stack.some((lora) => lora.name === name) &&
+            oneEachJob([...stack, { name }]).length > stack.length,
+        )
         .map((name) => ({ name, enabled: true as const })),
     ).filter(activeLora);
     if (!candidates.length) return { stack };
@@ -4298,18 +4314,26 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         : [];
     });
     if (canvas && others.length) {
-      const other = others[random(others.length)];
+      const picked = others[random(others.length)];
+      // Only the model differs: where the other can't load the stack, neither side loads one.
+      const stack = fittingStack(picked.profile, loras) ? loras : [];
+      const other = { ...picked, loras: stack };
       const baseline = same(profile.label || modelKeyName(profile.id), profile.id, {
+        loras: stack,
         settings: { ...settings, ...canvas },
       });
       const third = others.find(
-        (entry) => entry !== other && entry.label !== baseline.label && entry.label !== other.label,
+        (entry) =>
+          entry !== picked &&
+          entry.label !== baseline.label &&
+          entry.label !== other.label &&
+          fittingStack(entry.profile, stack),
       );
       choices.push({
         question: "Which Model?",
         axis: "profile",
         sides: [baseline, other],
-        third: baseline.label !== other.label ? third : undefined,
+        third: baseline.label !== other.label && third ? { ...third, loras: stack } : undefined,
       });
     }
     const active = new Set(loras.map(({ name }) => name));
@@ -4387,6 +4411,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         }
       }
       for (const lora of trials) {
+        // An enhancer is compared on against off, never one strength against another.
+        if (options.loraJob(lora.name) === "enhancer") continue;
         const strengths = new Set([lora.strength]);
         const [changed, third] = options
           .loraStrengths(lora.name, lora.strength)
