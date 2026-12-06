@@ -10,7 +10,10 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 	"unicode"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -126,7 +129,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		}
 	}
 	if input.Action == "next-steps" {
-		return s.nextSteps(ctx, a, input)
+		return s.nextSteps(ctx, a, input, true)
 	}
 	text := input.Prompt
 	if input.Action == "ask-change" {
@@ -391,9 +394,9 @@ Current settings, as data: `+string(current), input.Change)
 }
 
 // nextSteps suggests changes to a visible gallery item and, for an image without a mode, what
-// animating it could show.
-func (s *service) nextSteps(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
-	if input.MediaID < 1 || input.Mode == actionAnimate {
+// animating it could show. It keeps the latest for the viewer's menus, returned unless fresh.
+func (s *service) nextSteps(ctx context.Context, a store.Account, input assistantInput, fresh bool) (assistantDraft, error) {
+	if input.MediaID < 1 || input.Mode != "" && input.Mode != actionEdit && input.Mode != actionRecreate {
 		return assistantDraft{}, plugin.ErrToolArguments
 	}
 	item, err := s.Store.Media(ctx, a.ID, input.MediaID)
@@ -406,8 +409,17 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	if item.Kind == "video" && input.Mode != "" {
 		return assistantDraft{}, plugin.ErrToolArguments
 	}
-	if _, err := s.model(ctx, a, input.Model); err != nil {
+	key := savedKey{account: a.ID, media: item.ID, mode: input.Mode}
+	if draft, ok := s.saved.get(key); ok && !fresh {
+		return draft, nil
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
 		return assistantDraft{}, err
+	}
+	model, ok := radiance.ResidentChat(models, input.Model)
+	if !ok {
+		return assistantDraft{}, errNotLoaded
 	}
 	steering, err := s.taste(ctx, a.ID, "suggestions")
 	if err != nil {
@@ -419,7 +431,7 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	if text == "" {
 		text = "(none recorded: work from what it shows)"
 	}
-	reply, err := s.write(ctx, input.Model, nextStepsInstruction(item, input.Mode, motion)+steering, text)
+	reply, err := s.write(ctx, model, nextStepsInstruction(item, input.Mode, motion)+steering, text)
 	if err != nil {
 		return assistantDraft{}, err
 	}
@@ -434,7 +446,26 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	if len(draft.Steps) == 0 {
 		return assistantDraft{}, errReply
 	}
+	s.saved.put(key, draft)
 	return draft, nil
+}
+
+// savedNextSteps answers the viewer's menus for an item with the saved next steps, writing them
+// first when there are none, so the viewer can ask ahead as it opens the item.
+func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		plugin.Problem(w, 400, "invalid media id")
+		return
+	}
+	if !a.Access.Features["promptAssistant"] {
+		respond(w, store.ErrForbidden)
+		return
+	}
+	draft, err := s.nextSteps(r.Context(), a, assistantInput{Action: "next-steps", MediaID: id, Mode: changeAction(r.URL.Query().Get("mode"))}, false)
+	if respond(w, err) {
+		plugin.JSON(w, 200, draft)
+	}
 }
 
 func nextStepsInstruction(item store.Media, mode changeAction, motion bool) string {
@@ -514,4 +545,35 @@ func (s *service) style(ctx context.Context, a store.Account, kind, id string) (
 		db = nil
 	}
 	return library.FindStyle(ctx, db, a, kind, id)
+}
+
+// savedSteps keeps each account's latest next steps per item and mode for a day.
+type savedSteps struct {
+	mu    sync.Mutex
+	items map[savedKey]saved
+}
+
+type savedKey struct {
+	account, media int64
+	mode           changeAction
+}
+
+type saved struct {
+	draft assistantDraft
+	until time.Time
+}
+
+func (c *savedSteps) get(key savedKey) (assistantDraft, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry, ok := c.items[key]
+	return entry.draft, ok && time.Now().Before(entry.until)
+}
+
+func (c *savedSteps) put(key savedKey, draft assistantDraft) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now()
+	maps.DeleteFunc(c.items, func(_ savedKey, entry saved) bool { return now.After(entry.until) })
+	c.items[key] = saved{draft: draft, until: now.Add(24 * time.Hour)}
 }
