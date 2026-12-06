@@ -53,3 +53,14 @@ test("a finished turn settles its conversation in the list and the open thread",
   );
   expect(list?.pages[0]?.items[0]?.status).toBe("failed");
 });
+
+test("next steps written in the background fill the item's menu for their mode", () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const written = { mediaId: 4, mode: "", steps: [{ label: "Add Rain", request: "Add rain." }] };
+  client.setQueryData(chatKeys.nextSteps(4, ""), { status: "writing" });
+  registry.handle(client, { payload: written, type: "chat.next-steps" } as Parameters<
+    typeof registry.handle
+  >[1]);
+  expect(client.getQueryData(chatKeys.nextSteps(4, ""))).toEqual(written);
+});

@@ -577,11 +577,12 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 
 // nextStepsWritten is an item's next steps for a mode, or why Studio could not write them.
 type nextStepsWritten struct {
-	MediaID int64        `json:"mediaId"`
-	Mode    changeAction `json:"mode"`
-	Steps   []nextStep   `json:"steps,omitempty"`
-	Motion  []nextStep   `json:"motion,omitempty"`
-	Error   string       `json:"error,omitempty"`
+	MediaID int64 `json:"mediaId"`
+	// Mode is the mode the viewer asked with: "" when none narrows them.
+	Mode   string     `json:"mode"`
+	Steps  []nextStep `json:"steps,omitempty"`
+	Motion []nextStep `json:"motion,omitempty"`
+	Error  string     `json:"error,omitempty"`
 }
 
 // backgroundNextSteps writes an item's next steps apart from the request that asked for them, and
@@ -591,7 +592,7 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 	defer cancel()
 	draft, err := s.writeNextSteps(ctx, a, item, key, "")
 	s.saved.finish(key)
-	event := nextStepsWritten{MediaID: item.ID, Mode: key.mode, Steps: draft.Steps, Motion: draft.Motion}
+	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Steps: draft.Steps, Motion: draft.Motion}
 	switch {
 	case errors.Is(err, errUnavailable):
 		event.Error = err.Error()

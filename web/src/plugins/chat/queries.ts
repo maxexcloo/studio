@@ -1,11 +1,19 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../../api/client.ts";
-import type { ChatConversation, StudioResponse } from "../../api/types.gen.ts";
+import type {
+  ChatConversation,
+  ChatNextStepsWritten,
+  StudioResponse,
+} from "../../api/types.gen.ts";
 
 export type Conversation = ChatConversation;
 export type Thread = StudioResponse<"GET /api/plugins/chat/conversations/{id}">;
 export type ConversationPage = StudioResponse<"GET /api/plugins/chat/conversations">;
+/** An item's next steps for a mode: written, still being written (202), or why they weren't. */
+export type NextSteps =
+  | StudioResponse<"GET /api/plugins/chat/next-steps/{id}">
+  | ChatNextStepsWritten;
 /** Assistant text streaming in for a running turn, by conversation ID. */
 export type Drafts = Record<string, { text: string; turn: string }>;
 
@@ -14,6 +22,7 @@ export const chatKeys = {
   conversations: ["plugin", "chat", "conversations"],
   drafts: ["plugin", "chat", "drafts"],
   models: ["plugin", "chat", "models"],
+  nextSteps: (id: number, mode: string) => ["plugin", "chat", "next-steps", id, mode],
 } as const;
 
 export const chatQueries = {
