@@ -3,6 +3,15 @@ import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { civitaiKeys, civitaiQueries } from "studio-web/civitai";
 
+import { BrowserFrame } from "../../ui/BrowserFrame";
+import { type BrowserView, BrowserViewMenu } from "../../ui/BrowserViewMenu";
+import { icons } from "../../ui/icons";
+import { ScrollingSegments } from "../../ui/ScrollingSegments";
+import { usePhone } from "../../ui/usePhone";
+import { ViewMenu } from "../../ui/ViewMenu";
+import { useIsAdmin } from "../auth/AccountGate";
+import { useGalleryColumns } from "../gallery/useGalleryLayout";
+import { ZoomSlider } from "../gallery/ZoomSlider";
 import {
   type CivitaiPage,
   type CivitaiSearch,
@@ -15,16 +24,7 @@ import {
   civitaiViewKind,
   civitaiViews,
   isCivitaiItem,
-} from "../../../shared/civitai";
-import { BrowserFrame } from "../../ui/BrowserFrame";
-import { type BrowserView, BrowserViewMenu } from "../../ui/BrowserViewMenu";
-import { icons } from "../../ui/icons";
-import { ScrollingSegments } from "../../ui/ScrollingSegments";
-import { usePhone } from "../../ui/usePhone";
-import { ViewMenu } from "../../ui/ViewMenu";
-import { useIsAdmin } from "../auth/AccountGate";
-import { useGalleryColumns } from "../gallery/useGalleryLayout";
-import { ZoomSlider } from "../gallery/ZoomSlider";
+} from "./civitai";
 import { CivitaiBookmarks, CivitaiBookmarkToggle } from "./CivitaiBookmarks";
 import { CivitaiFilters } from "./CivitaiFilters";
 import { CivitaiMediaListing, CivitaiModels, useCivitaiMedia } from "./CivitaiListings";

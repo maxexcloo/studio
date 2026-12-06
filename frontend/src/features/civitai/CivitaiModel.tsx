@@ -4,13 +4,6 @@ import { useState } from "react";
 import { api } from "studio-web";
 import { civitaiQueries } from "studio-web/civitai";
 
-import {
-  type CivitaiItemPage,
-  type CivitaiPage,
-  civitaiCreator,
-  civitaiSearch,
-  civitaiSiteUrl,
-} from "../../../shared/civitai";
 import { formatBytes } from "../../ui/bytes";
 import { formatDate } from "../../ui/dates";
 import { DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
@@ -18,6 +11,13 @@ import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { BrowserThumbnail } from "../gallery/BrowserGrid";
+import {
+  type CivitaiItemPage,
+  type CivitaiPage,
+  civitaiCreator,
+  civitaiSearch,
+  civitaiSiteUrl,
+} from "./civitai";
 import { picture, plainText, text } from "./items";
 
 import classes from "../gallery/Browser.module.css";

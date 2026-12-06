@@ -3,9 +3,9 @@ import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "studio-web";
 import { civitaiQueries } from "studio-web/civitai";
 
-import type { CivitaiPage } from "../../../shared/civitai";
 import { BrowserLists } from "../../ui/BrowserLists";
 import { icons } from "../../ui/icons";
+import type { CivitaiPage } from "./civitai";
 
 type Kind = "media" | "model";
 export type CivitaiBookmarkTarget = { kind: Kind; id: number; name: string };

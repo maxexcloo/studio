@@ -5,7 +5,6 @@ import { Suspense, useLayoutEffect, useRef, useState } from "react";
 import { api } from "studio-web";
 import { type CivitaiItem, civitaiQueries } from "studio-web/civitai";
 
-import { type CivitaiPage, civitaiCreator } from "../../../shared/civitai";
 import { BrowserFrame } from "../../ui/BrowserFrame";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
@@ -24,6 +23,7 @@ import {
 import { useStageDraft } from "../generation/openComposer";
 import { useRecreate } from "../generation/useRecreate";
 import { useWriteRecreation } from "../generation/writeRecreation";
+import { type CivitaiPage, civitaiCreator } from "./civitai";
 import { CivitaiBookmarkToggle } from "./CivitaiBookmarks";
 import { CivitaiMediaDetails } from "./CivitaiMediaDetails";
 import { civitaiThumb, recipeOf } from "./items";

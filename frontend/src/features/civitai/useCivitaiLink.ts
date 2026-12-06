@@ -1,5 +1,7 @@
 import { useLocation, useNavigate } from "react-router";
 
+import { usePlugin } from "../auth/AccountGate";
+import { useRemembered } from "../auth/useRemembered";
 import {
   type CivitaiPage,
   type CivitaiSearch,
@@ -7,9 +9,7 @@ import {
   civitaiPage,
   civitaiPath,
   civitaiSearch,
-} from "../../../shared/civitai";
-import { usePlugin } from "../auth/AccountGate";
-import { useRemembered } from "../auth/useRemembered";
+} from "./civitai";
 
 /** The account's view for each kind of Civitai listing, which each opens in. */
 export const useCivitaiViews = () => useRemembered("civitaiViews", civitaiDefaultViews);
