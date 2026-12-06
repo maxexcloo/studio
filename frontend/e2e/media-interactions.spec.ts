@@ -96,6 +96,8 @@ test("The tile's picture morphs into the viewer as it opens and back as it close
     };
   });
   const morphs = () => page.evaluate(() => (window as unknown as { morphs: number }).morphs);
+  // The browser specs reduce motion, which skips the morph.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/images");
   await tile(page, prompt).click();
   await expect(viewer(page)).toBeVisible();
