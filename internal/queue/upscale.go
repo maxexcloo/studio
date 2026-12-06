@@ -112,15 +112,28 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 	}
 	restoration := models[i].Capabilities.Restoration
 	width, height := upscaleSize(source, request.Target)
+	scale := upscaleScale(source, width, height)
 	switch {
 	case request.Target != 0 && request.Target <= max(source.Width, source.Height):
 		return FieldError{"request.target", fmt.Errorf("%w: the image is already %d px on its long side", ErrInvalidJob, max(source.Width, source.Height))}
-	case !slices.ContainsFunc(restoration.Scales, func(s int) bool { return s*source.Width >= width && s*source.Height >= height }):
+	case !slices.Contains(restoration.Scales, scale):
 		return FieldError{"request.target", fmt.Errorf("%w: %s can't enlarge this image to %dx%d", ErrInvalidJob, job.Model, width, height)}
-	case width*height > restoration.MaxOutputPixels:
+	case source.Width*source.Height*scale*scale > restoration.MaxOutputPixels:
 		return FieldError{"request.target", fmt.Errorf("%w: %dx%d is more than %s makes", ErrInvalidJob, width, height, job.Model)}
 	}
 	return nil
+}
+
+// upscaleScale is the factor Radiance restores at before resizing to width x height: the smallest of
+// 1, 2 and 4 that covers it, or 0 when none does. Its output pixel limit applies to the source at
+// that factor.
+func upscaleScale(source store.Media, width, height int) int {
+	for _, scale := range []int{1, 2, 4} {
+		if scale*source.Width >= width && scale*source.Height >= height {
+			return scale
+		}
+	}
+	return 0
 }
 
 func upscaleRequest(params map[string]json.RawMessage) (upscaleInput, error) {
