@@ -119,7 +119,7 @@ export function MediaDetails({
               state={{ set: item.setId } satisfies GalleryState}
               size="sm"
             >
-              Open Result Set
+              Show Run
             </Anchor>
           )}
         </Stack>

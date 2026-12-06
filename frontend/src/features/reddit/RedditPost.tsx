@@ -19,8 +19,8 @@ import { mediaCount } from "./RedditPosts";
 import classes from "../gallery/Browser.module.css";
 
 /**
- * A post's actions: Import saves every image and video to the account's Uploads as one set, which
- * Open Set then shows; Recreate with AI imports a single-image post's image and writes a prompt
+ * A post's actions: Import saves every image and video to the account's Uploads as one run, which
+ * Open Run then shows; Recreate with AI imports a single-image post's image and writes a prompt
  * for it in the composer.
  */
 export function useRedditPostActions(post?: Post) {
@@ -64,7 +64,7 @@ export function useRedditPostActions(post?: Post) {
             })
           }
         >
-          Open Set
+          Open Run
         </Button>
       ) : (
         <Button
