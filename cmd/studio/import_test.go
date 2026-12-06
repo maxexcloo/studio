@@ -297,7 +297,7 @@ legacy: {source: %q, interval: 1h}
 	// Display copies are made in the background, so only thumbnails count.
 	ffmpegCalls := func() int {
 		data, _ := os.ReadFile(calls)
-		return bytes.Count(data, []byte("\n")) - bytes.Count(data, []byte(".display.webp\n"))
+		return bytes.Count(data, []byte("\n")) - bytes.Count(data, []byte("display.webp\n"))
 	}
 	call("GET", "/api/me", 200)
 
