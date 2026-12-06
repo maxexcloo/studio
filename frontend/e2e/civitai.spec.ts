@@ -90,19 +90,6 @@ test("Civitai's videos open in a player and Recreate loads the prompt into the c
   );
 });
 
-test("Civitai offers Recreate with AI for an image without a prompt @shared", async ({ page }) => {
-  await civitaiPictures(page);
-  await page.goto(`/images?${new URLSearchParams({ civitai: "/images" })}`);
-  await browser(page).getByRole("button", { name: "Image by painter" }).nth(1).click();
-  const viewer = page.getByRole("dialog", { name: "Image by painter" });
-  await expect(viewer.getByText("Civitai has no prompt for this image.")).toBeVisible();
-  await viewer.getByRole("button", { name: "Recreate with AI", exact: true }).click();
-  // The fixture Studio names no vision model, so describing reports why it can't.
-  await expect(
-    viewer.getByRole("alert").filter({ hasText: "Image descriptions are unavailable" }),
-  ).toBeVisible();
-});
-
 test("Civitai bookmarks a model and opens it from Lists @shared", async ({ page }) => {
   await civitaiPictures(page);
   await page.goto(`/images?${new URLSearchParams({ civitai: "/models/7" })}`);

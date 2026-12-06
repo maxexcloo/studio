@@ -1532,14 +1532,6 @@ export interface StudioRoutes {
     response: JSONValue;
     transport: "json";
   };
-  "POST /api/plugins/civitai/media/{id}/describe": {
-    params: { "id": string; };
-    query: { "type"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "negative": string; "prompt": string; };
-    transport: "json";
-  };
   "POST /api/plugins/civitai/model-versions/{id}/import": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1842,14 +1834,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "index": number; };
     response: StoreMedia;
-    transport: "json";
-  };
-  "POST /api/plugins/reddit/posts/{id}/recreate": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "prompt": string; "source": string; };
     transport: "json";
   };
   "POST /api/plugins/taste/accounts/{id}/reset": {

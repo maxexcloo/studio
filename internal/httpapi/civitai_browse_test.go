@@ -78,5 +78,4 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 	if images.Load() != 2 {
 		t.Fatalf("Studio kept asking Civitai while it was limiting requests: %d", images.Load())
 	}
-	request(t, f, "POST", c+"/media/1/describe", "", nil, 503).Body.Close()
 }

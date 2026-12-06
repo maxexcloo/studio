@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -176,34 +175,4 @@ func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (
 			Source: fmt.Sprintf("https://civitai.com/images/%d", raw.ID)})
 	}
 	return result, nil
-}
-
-// describe writes a prompt that recreates a Civitai image with the configured vision model,
-// keeping the image's own negative prompt.
-func (s *service) describe(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Choose a Civitai media ID")
-		return
-	}
-	levels, _ := ratingLevels("", a)
-	page, err := s.readMedia(r.Context(), url.Values{"imageId": {strconv.FormatInt(id, 10)}, "limit": {"1"}}, levels)
-	if err != nil {
-		failed(w, err, "Could not load Civitai media")
-		return
-	}
-	index := slices.IndexFunc(page.Items, func(i item) bool { return i.ID == id && i.Kind == "image" })
-	if index < 0 {
-		plugin.Problem(w, 404, "Civitai image not found")
-		return
-	}
-	prompt, ok := s.DescribeRemoteImage(w, r, a, s.client, s.hosts, s.visionModel, page.Items[index].URL)
-	if !ok {
-		return
-	}
-	var meta struct {
-		Negative string `json:"negativePrompt"`
-	}
-	_ = json.Unmarshal(page.Items[index].Meta, &meta)
-	plugin.JSON(w, 200, map[string]string{"prompt": prompt, "negative": meta.Negative})
 }

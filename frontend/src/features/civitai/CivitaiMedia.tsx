@@ -1,7 +1,7 @@
 import { ActionIcon, Alert, Button, Stack, Tooltip } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useLayoutEffect, useRef, useState } from "react";
 import { api } from "studio-web";
 import { type CivitaiItem, civitaiQueries } from "studio-web/civitai";
 
@@ -21,7 +21,9 @@ import {
   useStrip,
   useViewerWheel,
 } from "../gallery/ViewerMediaStrip";
+import { useStageDraft } from "../generation/openComposer";
 import { useRecreate } from "../generation/useRecreate";
+import { useWriteRecreation } from "../generation/writeRecreation";
 import { CivitaiBookmarkToggle } from "./CivitaiBookmarks";
 import { CivitaiMediaDetails } from "./CivitaiMediaDetails";
 import { civitaiThumb, recipeOf } from "./items";
@@ -31,8 +33,8 @@ import viewerClasses from "../gallery/MediaViewer.module.css";
 
 /**
  * One Civitai image or video, played here rather than on its tile: Recreate loads its prompt
- * into the composer on the model chosen there, or describes a promptless image first, and Import
- * saves it to the account's Uploads.
+ * into the composer on the model chosen there, Recreate with AI imports a promptless image and
+ * writes one, and Import saves it to the account's Uploads.
  */
 export function CivitaiMedia({
   item,
@@ -62,18 +64,8 @@ export function CivitaiMedia({
     mutationFn: () => api.request("POST /api/media/import/url", { body: { url: item.url } }),
   });
   const [imported, flash] = useFlash<number>();
-  const canDescribe = kind === "image" && !recipe;
-  const request = useRef<AbortController>(null);
-  useEffect(() => () => request.current?.abort(), [item.id]);
-  const describe = useMutation({
-    mutationFn: (signal: AbortSignal) =>
-      api.request("POST /api/plugins/civitai/media/{id}/describe", {
-        params: { id: String(item.id) },
-        signal,
-      }),
-    meta: { inlineError: true },
-  });
-  const moving = !describe.isPending && !upload.isPending;
+  const ai = useWriteRecreation(useStageDraft());
+  const moving = !ai.write.isPending && !upload.isPending;
   const move = (direction: SwipeDirection) => {
     if (!moving) return false;
     if (direction === "down") {
@@ -82,7 +74,6 @@ export function CivitaiMedia({
     }
     const neighbour = direction === "left" ? next : direction === "right" ? previous : undefined;
     if (!neighbour) return false;
-    describe.reset();
     upload.reset();
     onMove(neighbour.id);
     return true;
@@ -149,20 +140,25 @@ export function CivitaiMedia({
           >
             {imported === item.id ? "Imported" : "Import"}
           </Button>
-          <Button
-            size="compact-sm"
-            disabled={describe.isPending}
-            onClick={() => {
-              if (recipe) return recreate(kind, recipe);
-              const controller = new AbortController();
-              request.current = controller;
-              describe.mutate(controller.signal, {
-                onSuccess: (described) => recreate(kind, described),
-              });
-            }}
-          >
-            {canDescribe ? "Recreate with AI" : "Recreate"}
-          </Button>
+          {recipe ? (
+            <Button size="compact-sm" onClick={() => recreate(kind, recipe)}>
+              Recreate
+            </Button>
+          ) : (
+            <Button
+              size="compact-sm"
+              disabled={kind !== "image" || !ai.profile || !moving}
+              onClick={() =>
+                ai.write.mutate({
+                  image: false,
+                  media: async () => (upload.data ?? (await upload.mutateAsync())).id,
+                  model: ai.profile!.id,
+                })
+              }
+            >
+              Recreate with AI
+            </Button>
+          )}
         </>
       }
       busy={upload.isPending}
@@ -223,7 +219,6 @@ export function CivitaiMedia({
               onCreator={() => onPage(civitaiCreator(`${kind}s`, item.username))}
             />
             {upload.error && <Alert color="red">{upload.error.message}</Alert>}
-            {describe.error && <Alert color="red">{describe.error.message}</Alert>}
           </Stack>
         </Stack>
       </div>
