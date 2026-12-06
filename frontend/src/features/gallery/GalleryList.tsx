@@ -18,6 +18,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { SelectToggle } from "../../ui/SelectToggle";
 import { usePhone } from "../../ui/usePhone";
 import { chipProps, iconChipProps } from "../generation/chip";
+import { useDifferences } from "./differences";
 import { FilterPanel } from "./FilterPanel";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GalleryReview } from "./GalleryReview";
@@ -70,6 +71,7 @@ export function GalleryList({
   const { transient } = choice;
   const { entries, list, timeline } = listing;
   const { older, newer } = list;
+  const shown = useDifferences(entries);
   const selection = useGallerySelection(entries, listing.scope, listing.loadAll);
   useEffect(() => onSelecting(selection.selecting), [selection.selecting]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -107,13 +109,12 @@ export function GalleryList({
   };
   const narrowed =
     filtered(choice.filters) || Boolean(transient.similar || transient.set || transient.collection);
-  const total = transient.similar ? undefined : timeline.total;
   const count =
-    typeof total !== "number"
+    typeof timeline.total !== "number"
       ? undefined
       : route === "review"
-        ? `${total.toLocaleString()} Left`
-        : plural(total, choice.kind === "video" ? "Video" : "Image");
+        ? `${timeline.total.toLocaleString()} Left`
+        : plural(timeline.total, choice.kind === "video" ? "Video" : "Image");
   const title = route
     ? "Review"
     : transient.trash
@@ -254,7 +255,7 @@ export function GalleryList({
           )}
           {newer && <MorePages above listing={newer} results={listing.scope} paused={viewer} />}
           <MediaGrid
-            entries={entries}
+            entries={shown}
             results={listing.scope}
             leading={entries[0]?.key}
             focusKey={focusKey}
