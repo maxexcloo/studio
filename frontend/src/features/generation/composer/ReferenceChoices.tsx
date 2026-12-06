@@ -5,7 +5,6 @@ import { type ReactNode, type RefObject, memo, useLayoutEffect, useRef, useState
 import { composerQueries, useMediaList } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
-import { type GallerySort, gallerySortGroups } from "../../../../shared/gallery-sort";
 import { EmptyState } from "../../../ui/EmptyState";
 import { LoadingState } from "../../../ui/LoadingState";
 import { SortMenu } from "../../../ui/SortMenu";
@@ -18,6 +17,13 @@ import { PickerGrid } from "../PickerGrid";
 import { PickerTile } from "../PickerTile";
 import { galleryReferenceType } from "./referenceInput";
 import { mediaFile, mediaThumb } from "./referenceMedia";
+
+/** The picker's gallery orders: by time, then by rating. */
+const sortGroups = [
+  { newest: "Newest First", oldest: "Oldest First" },
+  { liked: "Liked First", disliked: "Disliked First" },
+];
+type GallerySort = "newest" | "oldest" | "liked" | "disliked";
 
 export type ReferenceTab = "gallery" | "uploads";
 
@@ -137,7 +143,7 @@ export function ReferenceChoices({
           !uploads && (
             <SortMenu
               label="Sort References"
-              groups={gallerySortGroups}
+              groups={sortGroups}
               value={sort}
               onChange={(value) => {
                 browsing.scroll.current = 0;

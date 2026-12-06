@@ -3,9 +3,9 @@
 import type { CivitaiItem, CivitaiModel } from "studio-web/civitai";
 import type { JSONValue } from "studio-web/types";
 
-import type { CivitaiSearch } from "../../../shared/civitai";
-import { civitaiRatings } from "../../../shared/civitai";
 import type { BrowserPicture } from "../gallery/BrowserGrid";
+import type { CivitaiSearch } from "./civitai";
+import { civitaiRatings } from "./civitai";
 
 type Meta = Record<string, JSONValue>;
 

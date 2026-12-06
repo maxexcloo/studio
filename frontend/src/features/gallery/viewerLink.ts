@@ -1,4 +1,3 @@
-import type { GalleryFilterValues } from "../../../shared/gallery-filters";
 import type { MediaKind } from "../../../shared/media";
 import type { Thread } from "./galleryState";
 
@@ -64,7 +63,6 @@ export const viewerPath = (item: { id: string; number?: number; type: MediaKind 
  */
 export interface GalleryState {
   collection?: string;
-  collectionFilters?: GalleryFilterValues;
   q?: string;
   set?: string;
   shared?: string;

@@ -2,9 +2,9 @@ import { Anchor, Badge, Group, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { type CivitaiItem, civitaiQueries } from "studio-web/civitai";
 
-import { civitaiRating, civitaiSiteUrl } from "../../../shared/civitai";
 import { formatDateTime } from "../../ui/dates";
 import { DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
+import { civitaiRating, civitaiSiteUrl } from "./civitai";
 import { type CivitaiResource, mature, metaOf, ratingBits, resourcesOf, text } from "./items";
 
 function Resource({ item }: { item: CivitaiResource }) {

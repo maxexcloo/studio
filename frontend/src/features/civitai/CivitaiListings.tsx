@@ -2,14 +2,14 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type CivitaiItem, civitaiQueries } from "studio-web/civitai";
 
+import { BrowserGrid } from "../gallery/BrowserGrid";
 import {
   type CivitaiPage,
   type CivitaiSearch,
   civitaiFilterCount,
   civitaiModelTypes,
   civitaiPath,
-} from "../../../shared/civitai";
-import { BrowserGrid } from "../gallery/BrowserGrid";
+} from "./civitai";
 import { CivitaiMedia } from "./CivitaiMedia";
 import { coverOf, metaOf, mediaQuery, modelsQuery, picture, recipeOf, text } from "./items";
 

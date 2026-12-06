@@ -3,6 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { civitaiQueries } from "studio-web/civitai";
 
+import { compareNames } from "../../ui/compareNames";
+import { FilterChoices, FilterPopover } from "../../ui/FilterChoices";
+import { SearchInput } from "../../ui/SearchInput";
+import { useAccount } from "../auth/AccountGate";
 import {
   type CivitaiSearch,
   civitaiFilterCount,
@@ -10,11 +14,7 @@ import {
   civitaiRatings,
   civitaiSearch,
   maxCivitaiBaseModels,
-} from "../../../shared/civitai";
-import { compareNames } from "../../ui/compareNames";
-import { FilterChoices, FilterPopover } from "../../ui/FilterChoices";
-import { SearchInput } from "../../ui/SearchInput";
-import { useAccount } from "../auth/AccountGate";
+} from "./civitai";
 
 /** A text filter that applies once typing pauses or on Enter. */
 function ListingSearch({
