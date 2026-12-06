@@ -2,6 +2,7 @@ package radiance
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -106,6 +107,22 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		}
 	}
 	return models, nil
+}
+
+// ResidentChat is a chat model already open on Radiance: preferred when it is, else the first.
+// Work that must answer quickly uses it, so it never waits for a model to load.
+func ResidentChat(models []Model, preferred string) (string, bool) {
+	first := ""
+	for _, m := range models {
+		if !m.Capabilities.Chat || m.State != "resident" {
+			continue
+		}
+		if m.ID == preferred {
+			return m.ID, true
+		}
+		first = cmp.Or(first, m.ID)
+	}
+	return first, first != ""
 }
 
 var kindCapabilities = map[string]string{"chat": "chat", "image": "image_generation", "video": "video_generation"}

@@ -1,6 +1,7 @@
 // Package gallery describes and embeds gallery media in the background, so search, tags, titles
 // and Similar can find it. Captions and vectors are separate passes, so cheap vectors never wait
-// for captions. Work follows media events and known retry times, paced by Radiance's Background;
+// for captions. A finished job's results are outlined from their prompt at once, until the vision
+// pass describes them. Work follows media events and known retry times, paced by Radiance's Background;
 // no request waits on Radiance.
 package gallery
 
@@ -13,6 +14,7 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +29,8 @@ import (
 type Radiance interface {
 	VisionReply(ctx context.Context, model, instruction string, images []string, tokens int) (string, error)
 	EmbedImages(ctx context.Context, model string, images []string) ([][]float64, error)
+	Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]radiance.Model, error)
+	Chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error)
 }
 
 type Service struct {
@@ -40,8 +44,10 @@ type Service struct {
 	// Version names the caption instructions and model; a pass redoes captions from others.
 	Version string
 	// wakes holds the caption and vector passes' wake channels.
-	wakes   [2]chan struct{}
-	vectors *vectorCache
+	wakes [2]chan struct{}
+	// finished holds jobs whose results wait to be outlined.
+	finished chan store.Job
+	vectors  *vectorCache
 	// reported is when a pass last told administrators what is left; unreported marks work since.
 	mu         sync.Mutex
 	reported   time.Time
@@ -54,6 +60,12 @@ caption: one or two plain sentences on what the image shows: subject, setting, c
 tags: up to 15 short lowercase tags of one or two words each, for what is visible.
 Describe only what the image shows.`
 
+const outlineInstruction = `You title and describe a finished picture or video for a searchable media library from the prompt it was made from (the user message). Reply with JSON only, in this shape: {"title": "...", "caption": "...", "tags": ["..."]}.
+title: a Title Case title of two to five words naming the concrete subject and a distinguishing action, setting or detail, without generation settings or batch labels.
+caption: one or two plain sentences on what it shows: subject, setting, composition, lighting and style.
+tags: up to 15 short lowercase tags of one or two words each, for what it shows.
+Leave out weights, model names and generation settings. Use American English spelling.`
+
 // New returns nil when neither model is set: the gallery then has no captions, tags or Similar.
 func New(db *store.Store, files *media.Files, client Radiance, background *radiance.Background, hub *events.Hub, vision, embedding string) *Service {
 	if vision == "" && embedding == "" {
@@ -61,11 +73,20 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 	}
 	sum := sha256.Sum256([]byte(vision + "\x00" + instruction))
 	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding,
-		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, vectors: newVectorCache(4)}
+		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, finished: make(chan store.Job, 64), vectors: newVectorCache(4)}
 	// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
 	for _, event := range []string{"media.created", "media.restored", "legacy.imported", "dream.card", "job.done", "job.failed", "job.cancelled"} {
 		hub.Observe(event, func(int64, any) { s.signal() })
 	}
+	// A full queue leaves the rest to the vision pass.
+	hub.Observe("job.done", func(_ int64, value any) {
+		if job, ok := value.(store.Job); ok {
+			select {
+			case s.finished <- job:
+			default:
+			}
+		}
+	})
 	return s
 }
 
@@ -81,6 +102,18 @@ func (s *Service) signal() {
 // Run describes and embeds new media until ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	var passes sync.WaitGroup
+	passes.Go(func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case job := <-s.finished:
+				if err := s.outline(ctx, job); err != nil && ctx.Err() == nil {
+					slog.Warn("Gallery outline", "error", err)
+				}
+			}
+		}
+	})
 	if s.vision != "" {
 		passes.Go(func() { s.pass(ctx, "captions", s.wakes[0], s.caption) })
 	}
@@ -211,6 +244,78 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 		s.hub.Publish(saved.AccountID, "media.updated", saved)
 	}
 	return err
+}
+
+// outline gives a finished job's visible results a title, caption and tags from their prompt with
+// a chat model already open on Radiance, never the vision model. Without one they wait for the
+// vision pass.
+func (s *Service) outline(ctx context.Context, job store.Job) error {
+	var items []store.Media
+	for _, id := range job.ResultIDs {
+		item, err := s.db.Media(ctx, job.AccountID, id)
+		if err != nil {
+			return err
+		}
+		if item.Prompt != "" && !item.Hidden && (item.Caption == "" || item.Title == "") {
+			items = append(items, item)
+		}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	account, err := s.db.EnabledAccount(ctx, job.AccountID)
+	if err != nil {
+		return err
+	}
+	models, err := s.radiance.Catalogue(ctx, s.db, account)
+	if err != nil {
+		return err
+	}
+	model, ok := radiance.ResidentChat(slices.DeleteFunc(models, func(m radiance.Model) bool { return m.ID == s.vision }), "")
+	if !ok {
+		return nil
+	}
+	outlines := map[string]store.Description{}
+	for _, item := range items {
+		d, ok := outlines[item.Prompt]
+		if !ok {
+			if d, ok, err = s.write(ctx, model, item.Prompt); err != nil || !ok {
+				return err
+			}
+			outlines[item.Prompt] = d
+		}
+		saved, err := s.db.Outline(ctx, item.ID, d)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		s.hub.Publish(saved.AccountID, "media.updated", saved)
+	}
+	return nil
+}
+
+// write asks model for a title, caption and tags from prompt, as Background paces it; ok is false
+// when Radiance was busy or the reply was unusable.
+func (s *Service) write(ctx context.Context, model, prompt string) (d store.Description, ok bool, err error) {
+	var reply radiance.ChatMessage
+	err = s.background.Do(ctx, radiance.Text, model, func(ctx context.Context) (err error) {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		reply, err = s.radiance.Chat(ctx, model, []radiance.ChatMessage{
+			{Role: "system", Content: outlineInstruction}, {Role: "user", Content: truncate(prompt, 1000)},
+		}, nil, nil)
+		return err
+	})
+	if radiance.Busy(err) || ctx.Err() != nil {
+		return d, false, nil
+	}
+	if err != nil {
+		return d, false, err
+	}
+	d, ok = parse(reply.Content)
+	return d, ok, nil
 }
 
 func parse(reply string) (store.Description, bool) {

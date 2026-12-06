@@ -50,12 +50,14 @@ func (b *Backoff) Reset() bool {
 	return backing
 }
 
-// Work is the kind of background request: an embedding is cheap, a vision reply is not.
+// Work is the kind of background request: an embedding or a short text reply is cheap, a vision
+// reply is not.
 type Work int
 
 const (
 	Embedding Work = iota
 	Vision
+	Text
 )
 
 // Window is a daily span of local time from From to To after midnight, crossing midnight when To
