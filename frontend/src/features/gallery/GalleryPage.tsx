@@ -33,6 +33,7 @@ import { comparisonMemberIds } from "../../../../shared/compare";
 import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import type { GallerySort } from "../../../../shared/gallery-sort";
 import type { MediaItem, MediaKind } from "../../../../shared/media";
+import { loraName } from "../../../../shared/profiles";
 import { terminalStatuses } from "../../../../shared/queue";
 import { failure } from "../../api";
 import type { QueueJob } from "../../types";
@@ -52,6 +53,7 @@ import { comparisonMembersQuery } from "../compare/queries";
 import { chipProps, iconChipProps } from "../generation/chip";
 import { ComposerDock } from "../generation/ComposerDock";
 import { useGenerationActions } from "../generation/GenerationProvider";
+import { loraInfoQuery } from "../generation/LoraPicker";
 import type { OpenComposerState } from "../generation/openComposer";
 import { queueQuery } from "../generation/Queue";
 import { preferencesQuery } from "../settings/accountPreferences";
@@ -63,7 +65,7 @@ import { GallerySelectionBar } from "./GallerySelectionBar";
 import { GalleryMediaToolbar } from "./GalleryToolbar";
 import { MediaViewer } from "./lazyMedia";
 import { MediaGrid } from "./MediaGrid";
-import { mediaDay, mediaProfileName, mediaTitle } from "./mediaLabels";
+import { mediaDay, mediaProfileName, mediaTitle, variantDifferences } from "./mediaLabels";
 import { currentMedia, mediaIdentity, reconcileViewerItems } from "./mediaSource";
 import { MediaTileActions } from "./MediaTileActions";
 import { MorePages } from "./MorePages";
@@ -842,6 +844,11 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     if (filters.viewed) void client.invalidateQueries({ queryKey: listingKey, exact: true });
   }, [location.key, state, base, routerNavigate, filters.viewed, client, listingKey]);
   const detail = useCallback((item: MediaItem) => mediaProfileName(item, profiles), [profiles]);
+  const loraInfo = useQuery(loraInfoQuery).data?.loras;
+  const differences = useMemo(
+    () => variantDifferences(loaded, profiles, (file) => loraName(file, loraInfo?.[file])),
+    [loaded, profiles, loraInfo],
+  );
   // Phones without captions hold a tile for its menu instead of showing More.
   const hideMore = phone && !captions;
   const { toggle } = selection;
@@ -1385,6 +1392,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
             selection={selection}
             caption={phone ? (captions ? "pinned" : "none") : "hover"}
             detail={detail}
+            differences={differences}
             onSelectionMenu={openSelectionMenu}
             onTryAgain={tryAgainItem}
             renderActions={renderTileActions}

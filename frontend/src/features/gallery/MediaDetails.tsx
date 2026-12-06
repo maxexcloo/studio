@@ -44,7 +44,13 @@ import { WritingThinking } from "../generation/PromptWriting";
 import { queueQuery } from "../generation/Queue";
 import { referenceAssetQuery } from "../generation/references";
 import { enabledLoras } from "./editProfile";
-import { mediaProfileName, mediaTitle, modelSummary, videoDuration } from "./mediaLabels";
+import {
+  actualSeed,
+  mediaProfileName,
+  mediaTitle,
+  modelSummary,
+  videoDuration,
+} from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
 import { galleryItemQuery } from "./queries";
 import { derivations } from "./versions";
@@ -91,11 +97,6 @@ interface Details {
   settings: Row[];
   output: Row[];
   timing: Row[];
-}
-
-function actualSeed(value: unknown) {
-  const seed = typeof value === "number" || typeof value === "string" ? String(value).trim() : "";
-  return /^\d+$/.test(seed) ? seed.replace(/^0+(?=\d)/, "") : "";
 }
 
 function lineageChanges(

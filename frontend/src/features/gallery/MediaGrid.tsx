@@ -1,4 +1,4 @@
-import { Title } from "@mantine/core";
+import { Text, Title } from "@mantine/core";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -36,6 +36,8 @@ interface GalleryViewProps {
   focusItem: string | null;
   caption: "hover" | "pinned" | "none";
   detail: (item: MediaItem) => string;
+  /** By item ID, what sets it apart from the related items beside it, shown under its tile. */
+  differences?: ReadonlyMap<string, string>;
   renderActions: (
     item: MediaItem,
     opened: boolean,
@@ -65,6 +67,9 @@ interface GridLayout {
 // A day heading's height, and the space above each day after the first.
 const headingHeight = 36;
 const sectionSpace = 12;
+// The line under a tile that names how it differs, and the narrowest tile that shows it.
+const differenceHeight = 20;
+const differenceMinWidth = 150;
 
 /** A layout being built, with each lane's next free top. */
 type Building = GridLayout & { lanes: number[] };
@@ -80,6 +85,7 @@ function place(
   cell: number,
   gap: number,
   byDay: boolean,
+  differences?: ReadonlyMap<string, string>,
 ) {
   for (const item of items) {
     const index = layout.tiles.length;
@@ -92,7 +98,7 @@ function place(
     const lane = layout.lanes.indexOf(Math.min(...layout.lanes));
     const height = (cell * (item.height || 1024)) / (item.width || 1024);
     layout.tiles.push({ top: layout.lanes[lane], left: lane * (cell + gap), height });
-    layout.lanes[lane] += height + gap;
+    layout.lanes[lane] += height + gap + (differences?.has(item.id) ? differenceHeight : 0);
     layout.tallest = Math.max(layout.tallest, height);
   }
   layout.height = layout.tiles.length ? Math.max(...layout.lanes) - gap : 0;
@@ -105,6 +111,7 @@ const layOut = (
   cell: number,
   gap: number,
   byDay: boolean,
+  differences?: ReadonlyMap<string, string>,
 ): Building =>
   place(
     { tiles: [], sections: [], height: 0, tallest: 0, lanes: [] },
@@ -113,6 +120,7 @@ const layOut = (
     cell,
     gap,
     byDay,
+    differences,
   );
 
 /**
@@ -248,6 +256,7 @@ export const MediaGrid = memo(function MediaGrid({
   focusItem,
   caption,
   detail,
+  differences: allDifferences,
   renderActions,
   onSelectionMenu,
   onTryAgain,
@@ -264,9 +273,11 @@ export const MediaGrid = memo(function MediaGrid({
   const pendingFocus = useRef<{ id: string; reveal: boolean } | null>(null);
   const [menuItem, setMenuItem] = useState<string | null>(null);
   const hold = useHoldToSelect(items, selection, setMenuItem);
+  // Dense grids leave the differences out.
+  const differences = cell >= differenceMinWidth ? allDifferences : undefined;
   const layout = useMemo(
-    () => (width ? layOut(items, columns, cell, gap, byDay) : null),
-    [items, columns, cell, gap, byDay, width],
+    () => (width ? layOut(items, columns, cell, gap, byDay, differences) : null),
+    [items, columns, cell, gap, byDay, width, differences],
   );
   const overscan = 2;
   const span = useWindowSpan(host, layout?.height || 0, null, overscan, measureWindow);
@@ -434,6 +445,7 @@ export const MediaGrid = memo(function MediaGrid({
               width={cell}
               height={tile.height}
               eager={tile.top < visibleBottom && tile.top + tile.height > visibleTop}
+              difference={differences?.get(item.id)}
               menuOpen={menuItem === item.id}
               setMenuItem={setMenuItem}
               onArrow={onArrow}
@@ -484,6 +496,7 @@ const GridCell = memo(function GridCell({
   onArrow,
   open,
   detail,
+  difference,
   renderActions,
   ...tile
 }: Pick<
@@ -497,6 +510,7 @@ const GridCell = memo(function GridCell({
   top: number;
   width: number;
   height: number;
+  difference?: string;
   menuOpen: boolean;
   setMenuItem: (id: string | null) => void;
   onArrow: (index: number, event: KeyboardEvent<HTMLButtonElement>) => void;
@@ -507,25 +521,45 @@ const GridCell = memo(function GridCell({
   select: SelectionActions;
 }) {
   return (
-    <MediaTile
-      {...tile}
-      item={item}
-      galleryTile
-      // Past what the 512 px thumbnail covers, a tile shows the display copy instead.
-      large={width * window.devicePixelRatio > 640}
-      detail={detail(item)}
-      style={{
-        position: "absolute",
-        top: 0,
-        left,
-        width,
-        height,
-        transform: `translateY(${top}px)`,
-      }}
-      onOpen={() => open(item)}
-      onMenu={() => setMenuItem(item.id)}
-      actions={renderActions(item, menuOpen, (opened) => setMenuItem(opened ? item.id : null))}
-      onKeyDown={(event) => onArrow(index, event)}
-    />
+    <>
+      <MediaTile
+        {...tile}
+        item={item}
+        galleryTile
+        // Past what the 512 px thumbnail covers, a tile shows the display copy instead.
+        large={width * window.devicePixelRatio > 640}
+        detail={detail(item)}
+        style={{
+          position: "absolute",
+          top: 0,
+          left,
+          width,
+          height,
+          transform: `translateY(${top}px)`,
+        }}
+        onOpen={() => open(item)}
+        onMenu={() => setMenuItem(item.id)}
+        actions={renderActions(item, menuOpen, (opened) => setMenuItem(opened ? item.id : null))}
+        onKeyDown={(event) => onArrow(index, event)}
+      />
+      {difference && (
+        <Text
+          size="xs"
+          c="dimmed"
+          lh={`${differenceHeight}px`}
+          truncate
+          title={difference}
+          style={{
+            position: "absolute",
+            top: 0,
+            left,
+            width,
+            transform: `translateY(${top + height}px)`,
+          }}
+        >
+          {difference}
+        </Text>
+      )}
+    </>
   );
 });

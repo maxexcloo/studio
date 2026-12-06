@@ -3,6 +3,7 @@ import type { MediaItem } from "../../../../shared/media";
 import type { Profile } from "../../../../shared/profiles";
 import { dateFormat, formatDate, formatShortDate, formatTime } from "../../ui/dates";
 import { isProfile, profileName, shownProfileName } from "../generation/payload";
+import { enabledLoras } from "./editProfile";
 
 /** The label of the compare variant an item is ("Seed 583061750"), which names what sets it apart. */
 export const comparisonVariant = ({ resultSet }: Pick<MediaItem, "resultSet">) =>
@@ -54,13 +55,95 @@ export function mediaProfileName(item: MediaItem, profiles: Profile[]) {
   return names.size === 1 ? [...names][0] : "";
 }
 
+/** "8 Steps", unless the model's name already says its steps (Turbo 8 Steps). */
+const stepsLabel = (model: string, value: unknown) => {
+  const steps = Number(value);
+  return steps > 0 && !/\b\d+\s+steps?\b/i.test(model) ? `${steps} Steps` : "";
+};
+
 /** Its model and steps, as the viewer header and Details › Model name them. */
 export function modelSummary(item: MediaItem, profiles: Profile[]) {
   const model = mediaProfileName(item, profiles);
-  const steps = Number(item.settings?.steps);
-  // Some profile names already say their steps (Turbo 8 Steps).
-  const stepLabel = steps > 0 && !/\b\d+\s+steps?\b/i.test(model) ? `${steps} Steps` : "";
-  return [model, stepLabel].filter(Boolean).join(" · ");
+  return [model, stepsLabel(model, item.settings?.steps)].filter(Boolean).join(" · ");
+}
+
+/** A recorded seed as digits, or "" when the run chose one it didn't record. */
+export function actualSeed(value: unknown) {
+  const seed = typeof value === "number" || typeof value === "string" ? String(value).trim() : "";
+  return /^\d+$/.test(seed) ? seed.replace(/^0+(?=\d)/, "") : "";
+}
+
+/** The settings a variant can differ in, labelled in the order the line lists them. */
+function variantSettings(
+  item: MediaItem,
+  profiles: Profile[],
+  loraTitle: (file: string) => string,
+) {
+  const settings = item.settings ?? {};
+  const model = mediaProfileName(item, profiles);
+  const loras = enabledLoras(settings) ?? [];
+  const cfg = Number(settings.cfg);
+  const seed = actualSeed(settings.seed);
+  return new Map(
+    (
+      [
+        ["lora", loras.length ? "" : "No LoRA"],
+        ...loras.map(({ name, strength }): [string, string] => [
+          `lora:${name}`,
+          `${loraTitle(String(name))} ${Number(Number(strength ?? 1).toFixed(2))}`,
+        ]),
+        ["model", model],
+        ["steps", stepsLabel(model, settings.steps)],
+        ["cfg", cfg > 0 ? `CFG ${cfg}` : ""],
+        ["size", item.width && item.height ? `${item.width} × ${item.height}` : ""],
+        ["seed", seed && `Seed ${seed}`],
+      ] as [string, string][]
+    ).filter(([, label]) => label),
+  );
+}
+
+/** Finished neighbours of one kind from the same prompt, chat turn or source. */
+const related = (a: MediaItem, b: MediaItem) =>
+  a.type === b.type &&
+  a.status === "done" &&
+  b.status === "done" &&
+  ((Boolean(a.prompt?.trim()) && a.prompt?.trim() === b.prompt?.trim()) ||
+    (Boolean(a.chat?.turnId) && a.chat?.turnId === b.chat?.turnId) ||
+    (Boolean(a.parentItemId) && a.parentItemId === b.parentItemId));
+
+/**
+ * By item ID, what sets each item apart from the related items beside it ("Realism 0.8 · 8 Steps"):
+ * only the settings that differ within its run. Runs that differ in nothing but the seed, as a
+ * batch does, get none.
+ */
+export function variantDifferences(
+  items: MediaItem[],
+  profiles: Profile[],
+  loraTitle: (file: string) => string,
+) {
+  const differences = new Map<string, string>();
+  let start = 0;
+  for (let end = 1; end <= items.length; end++) {
+    if (end < items.length && related(items[end - 1], items[end])) continue;
+    const run = items.slice(start, end);
+    start = end;
+    if (run.length < 2) continue;
+    const settings = run.map((item) => variantSettings(item, profiles, loraTitle));
+    const keys = [...new Set(settings.flatMap((labels) => [...labels.keys()]))];
+    const varied = keys.filter(
+      (key) => new Set(settings.map((labels) => labels.get(key))).size > 1,
+    );
+    if (varied.every((key) => key === "seed")) continue;
+    run.forEach((item, index) => {
+      // Each item's labels keep the line's order; `varied` gathers keys across items.
+      const line = [...settings[index]]
+        .filter(([key]) => varied.includes(key))
+        .map(([, label]) => label)
+        .join(" · ");
+      if (line) differences.set(item.id, line);
+    });
+  }
+  return differences;
 }
 
 /** The saved clip's playback length, falling back to its generation settings. */
