@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { libraryQueries } from "studio-web/library";
 
 import { useAccess } from "../generation/composer/access";
@@ -25,8 +25,11 @@ export function useFacetNames(loras: boolean) {
     }
     return names;
   }, [profiles, records]);
-  return (facet: string, value: string) =>
-    facet === "models"
-      ? (models.get(value) ?? modelName(file(value)))
-      : ((catalogue.get(value) ?? catalogue.get(file(value)))?.name ?? modelName(file(value)));
+  return useCallback(
+    (facet: string, value: string) =>
+      facet === "models"
+        ? (models.get(value) ?? modelName(file(value)))
+        : ((catalogue.get(value) ?? catalogue.get(file(value)))?.name ?? modelName(file(value))),
+    [models, catalogue],
+  );
 }
