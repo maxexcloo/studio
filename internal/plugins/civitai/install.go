@@ -2,7 +2,6 @@ package civitai
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -23,17 +22,11 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if !ok {
 		return
 	}
-	if !strings.EqualFold(v.Model.Type, "lora") && !strings.EqualFold(v.Model.Type, "locon") {
+	if !isLora(v.Model.Type) {
 		plugin.Problem(w, 400, "Studio installs LoRAs from Civitai")
 		return
 	}
-	var file *modelFile
-	for i := range v.Files {
-		f := &v.Files[i]
-		if f.Type == "Model" && (file == nil || f.Primary) {
-			file = f
-		}
-	}
+	file := weights(v.modelVersion)
 	if file == nil || file.DownloadURL == "" {
 		plugin.Problem(w, 404, "Civitai lists no file for this version")
 		return
