@@ -692,6 +692,14 @@ export interface StudioRoutes {
     response: DreamCardPage;
     transport: "json";
   };
+  "GET /api/plugins/dream/comparisons": {
+    params: Record<string, never>;
+    query: { "cursor"?: string; "kind"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: DreamCardPage;
+    transport: "json";
+  };
   "GET /api/plugins/dream/count": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2308,6 +2316,7 @@ export interface StudioEventMap {
   "mcp.token.changed": McpToken | { "id": string; };
   "media.created": StoreMedia;
   "media.deleted": StoreMedia;
+  "media.embedded": { "ids": Array<number> | null; };
   "media.marked": StoreMedia;
   "media.purged": { "id": number; };
   "media.restored": StoreMedia;
@@ -2464,7 +2473,7 @@ export type DreamFeedbackInput = { "action": string; "members"?: Record<string, 
 
 export type DreamKeepRate = { "decided": number; "kept": number; "name": string; };
 
-export type DreamKindCount = { "failed": number; "pending": number; "ready": number; };
+export type DreamKindCount = { "comparisons": number; "failed": number; "pending": number; "ready": number; };
 
 export type DreamMemberState = { "choice"?: string; "mediaId": number; "reviewNote"?: string; "reviewScore"?: number; };
 

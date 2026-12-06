@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -31,6 +32,7 @@ type inputs struct {
 	Styles     string   `json:"styles,omitempty"`
 	Person     string   `json:"person,omitempty"`
 	Axis       string   `json:"axis,omitempty"`
+	Subject    string   `json:"subject,omitempty"`
 	Sides      []side   `json:"sides,omitempty"`
 	Prompts    []string `json:"prompts,omitempty"`
 	Model      string   `json:"model,omitempty"`
@@ -148,12 +150,16 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 }
 
 func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Backend, models []string,
-	available int, catalogue map[string][]string, shapes map[string]shape) (card, error) {
+	available int, catalogue map[string][]string, shapes map[string]shape, full func(source string) bool) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
 	if err != nil {
 		return card{}, err
 	}
 	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
+	if err != nil {
+		return card{}, err
+	}
+	families, err := s.families(ctx)
 	if err != nil {
 		return card{}, err
 	}
@@ -167,16 +173,27 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return errConflict
 		}
 		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: steering}
+			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: steering,
+			learnt: learnt{families: families}}
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
 			Scan(&b.count, &b.kindCount); err != nil {
 			return err
 		}
-		if b.scores, err = axisScores(ctx, tx, a.ID); err != nil {
+		if b.learnt.scores, err = axisScores(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		// More Like This, series and remasters take their turns before the mix, as legacy's did.
+		if b.learnt.subjects, err = subjectRecords(ctx, tx, a.ID); err != nil {
+			return err
+		}
+		if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
+			return err
+		}
+		// More Like This, series and remasters take their turns before the mix, as legacy's did, while
+		// the feed has room. A mix category with no room is skipped.
 		for _, first := range []func() (card, error){b.steered, b.series, b.remaster} {
+			if full("") {
+				break
+			}
 			if c, err = first(); err != nil {
 				return err
 			}
@@ -199,6 +216,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		}
 		rows.Close()
 		for _, group := range deckOrder(counts, current.Effective) {
+			if full(group) {
+				continue
+			}
 			switch group {
 			case "new":
 				c, err = b.idea()
@@ -233,7 +253,7 @@ type builder struct {
 	prompts   []string
 	catalogue map[string][]string
 	shapes    map[string]shape
-	scores    map[string]float64
+	learnt    learnt
 	steering  taste.Steering
 	count     int
 	kindCount int
@@ -388,7 +408,7 @@ func (b builder) comparison() (card, error) {
 		if err != nil {
 			return card{}, err
 		}
-		axes := comparisonAxes(source, b.models, b.catalogue, p, b.scores)
+		axes := comparisonAxes(source, b.models, b.catalogue, p, b.learnt)
 		if len(axes) == 0 {
 			continue
 		}
@@ -398,7 +418,7 @@ func (b builder) comparison() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "comparison", Axis: x.name, Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}), nil
+		return withInputs(c, inputs{Idea: "comparison", Axis: x.name, Subject: x.subject, Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}), nil
 	}
 	return card{}, nil
 }
@@ -687,8 +707,16 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	}
 	var p *project
 	var scores map[string]float64
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+	var loras library.LoRAs
+	families, err := s.families(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
+		if loras, err = s.readLoRAs(ctx, tx); err != nil {
+			return err
+		}
 		if scores, err = axisScores(ctx, tx, a.ID); err != nil || c.ProjectID == nil {
 			return err
 		}
@@ -759,6 +787,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if learnt && c.Kind == "image" {
 			prefer(params, memberModel, scores, catalogue[memberModel], rand.Float64())
 		}
+		fitLoRAs(params, loras, prompt, families[memberModel])
 		params["prompt"], params["seed"] = prompt, memberSeed
 		if c.Kind == "video" && seconds > 0 {
 			params["seconds"] = strconv.Itoa(seconds)

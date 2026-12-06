@@ -175,13 +175,13 @@ func TestComparisonAxesKeepToProjectLimits(t *testing.T) {
 		}
 		return out
 	}
-	all := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}}, nil, nil)
+	all := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}, "b": {"ink"}}, nil, learnt{})
 	if got := strings.Join(names(all), ","); got != "model,lora,strength,steps,cfg" {
 		t.Fatalf("every axis should be offered without limits: %s", got)
 	}
 	limited := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}}, &project{Constraints: constraints{
 		Models: []string{"a"}, NoLoRAs: true, Ranges: map[string]span{"steps": {Min: f(30), Max: f(30)}, "cfg": {Max: f(4)}},
-	}}, nil)
+	}}, learnt{})
 	if got := strings.Join(names(limited), ","); got != "cfg" {
 		t.Fatalf("limits should drop the model, LoRA and fixed steps axes: %s", got)
 	}
@@ -190,7 +190,7 @@ func TestComparisonAxesKeepToProjectLimits(t *testing.T) {
 			t.Fatalf("a side broke the guidance limit: %+v", s)
 		}
 	}
-	if comparisonAxes(source, []string{"b"}, nil, nil, nil) != nil {
+	if comparisonAxes(source, []string{"b"}, nil, nil, learnt{}) != nil {
 		t.Fatal("a base whose model is not allowed cannot be compared")
 	}
 }

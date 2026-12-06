@@ -229,7 +229,7 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 		var kept, judged int
 		if err := tx.QueryRowContext(ctx, `SELECT count(CASE WHEN choice IN ('keep','like') THEN 1 END),count(*) FROM (
 			SELECT m.choice FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-			WHERE c.account_id=? AND c.project_id=? AND m.choice!='' ORDER BY c.decided_at DESC LIMIT 80)`, account, p.ID).Scan(&kept, &judged); err != nil {
+			WHERE c.account_id=? AND c.project_id=? AND m.choice!='' AND c.decided_by='you' ORDER BY c.decided_at DESC LIMIT 80)`, account, p.ID).Scan(&kept, &judged); err != nil {
 			return nil, err
 		}
 		id := p.ID

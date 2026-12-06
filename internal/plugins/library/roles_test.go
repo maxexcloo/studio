@@ -1,0 +1,59 @@
+package library
+
+import (
+	"bytes"
+	"database/sql"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	err = Import(ctx, db, []Entry{
+		{Kind: "loras", ID: "mira", Name: "Mira", Data: []byte(`{"tags":["realistic","detailed"],"triggers":["realistic skin"],"civitai":{"tags":["realistic","character"]}}`)},
+		{Kind: "loras", ID: "civitai:1", Name: "Pony Realism Slider", Data: []byte(`{}`)},
+		{Kind: "loras", ID: "civitai:2", Name: "Glow", Data: []byte(`{"role":"style","compareOnOff":true}`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var k LoRAs
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if k.Of("mira").Role != RoleCharacter || k.Of("civitai:1").Role != RoleEnhancer || !k.Of("civitai:1").OnOff {
+		t.Fatalf("a LoRA tagged realistic is no enhancer but Civitai's character tag marks a character, and one named Realism is an enhancer: %+v", k)
+	}
+	if k.Of("civitai:2").Role != RoleStyle || !k.Of("civitai:2").OnOff || k.Of("sdxl_lightning_4step").Role != RoleSpeed {
+		t.Fatalf("a record's role and Compare As On/Off should decide, and a name should say speed: %+v", k)
+	}
+}
+
+func TestTwoLoRAsDoingOneJobNeverStack(t *testing.T) {
+	var logs bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	k := LoRAs{"ana": {Role: RoleCharacter, names: []string{"ana", "Ana"}}, "pony_xl": {Family: "pony"}}
+	got := k.Combine([]string{"skin_realism", "ink", "photorealistic_v2", "ana", "pony_xl"}, "a woman in fog", "sdxl")
+	if !slices.Equal(got, []string{"skin_realism", "ink"}) {
+		t.Fatalf("one realism LoRA, no unasked character and no other family should stay: %v", got)
+	}
+	for _, reason := range []string{"skin_realism already does its job (enhancer)", "a character the prompt doesn't ask for", "made for pony models"} {
+		if !strings.Contains(logs.String(), reason) {
+			t.Errorf("the skip should be logged with its reason %q: %s", reason, logs.String())
+		}
+	}
+	if got := k.Combine([]string{"ana"}, "ana in fog", "sdxl"); len(got) != 1 {
+		t.Fatalf("a character the prompt names should stay: %v", got)
+	}
+}
