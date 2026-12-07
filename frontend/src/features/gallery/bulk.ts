@@ -4,6 +4,7 @@ import { api } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { failure } from "../../ui/notify";
+import { mediaFile } from "../generation/composer/referenceMedia";
 import { shownId } from "./mediaSource";
 
 export type BulkAction = "dislike" | "like" | "neutral" | "purge" | "restore" | "trash";
@@ -42,7 +43,7 @@ export async function exportZip(items: StoreMedia[], upscaled: boolean) {
 export async function shareFiles(items: StoreMedia[], upscaleShown: boolean) {
   const files = await Promise.all(
     items.map(async (item) => {
-      const blob = await (await fetch(`/api/media/${shownId(item, upscaleShown)}/file`)).blob();
+      const blob = await (await fetch(mediaFile(shownId(item, upscaleShown)))).blob();
       return new File([blob], `Studio ${item.id}.${blob.type.split("/")[1] ?? "bin"}`, {
         type: blob.type,
       });

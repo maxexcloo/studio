@@ -12,6 +12,7 @@ import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
 import { usePlugin } from "../auth/AccountGate";
 import { useChatAbout } from "../chat/links";
+import { mediaFile } from "../generation/composer/referenceMedia";
 import { issues } from "./IssueDialog";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
@@ -219,7 +220,7 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const extension = item.mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
   // An upscale is always a PNG (internal/queue/upscale.go).
   const name = shown === item.id ? (original ?? `${stem}.${extension}`) : `${stem}.png`;
-  const file = api.url("GET /api/media/{id}/file", { params: { id: String(shown) } });
+  const file = mediaFile(shown);
   const native = useShareFile(file, name, shown === item.id ? item.mime : "image/png");
   const link = async () => {
     const existing = await client.fetchQuery(queries.shares(shown));
