@@ -111,13 +111,8 @@ type videoInputs struct {
 
 func videoInputsOf(m radiance.Model) videoInputs {
 	c := m.Capabilities
-	// Cards from before video_keyframes: a model that takes reference images has the encoder that
-	// keyframes need.
-	keyframes := c.VideoMaxRefs > 0
-	if c.VideoKeyframes != nil {
-		keyframes = *c.VideoKeyframes
-	}
-	return videoInputs{images: c.VideoMaxRefs, keyframes: keyframes, noPicture: c.VideoImageCond != nil && !*c.VideoImageCond}
+	return videoInputs{images: c.VideoMaxRefs, keyframes: c.VideoKeyframes != nil && *c.VideoKeyframes,
+		noPicture: c.VideoImageCond != nil && !*c.VideoImageCond}
 }
 
 // referenceFields names the Radiance field each reference fills, from its role and the model's

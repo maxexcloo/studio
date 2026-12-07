@@ -29,11 +29,9 @@ func TestVideoReferencesFollowTheCard(t *testing.T) {
 		card, want string
 		roles      []string
 	}{
-		// Today's cards say neither: keyframes are inferred from reference images.
+		// A card that doesn't say otherwise takes a start picture, and keyframes only once it says.
 		{`{}`, "input_reference", []string{"start"}},
-		{`{"video_max_ref_images":2}`, "first_frame last_frame", []string{"start", "end"}},
 		{`{"video_max_ref_images":2}`, "ref_image_1 ref_image_2", []string{"reference", "reference"}},
-		// Cards that say so.
 		{`{"video_keyframes":true}`, "first_frame last_frame", []string{"start", "end"}},
 		{`{"video_keyframes":false,"video_max_ref_images":2,"video_image_cond":true}`, "input_reference", []string{"start"}},
 		{`{"video_keyframes":false,"video_max_ref_images":2}`, "ref_image_1", []string{"reference"}},
