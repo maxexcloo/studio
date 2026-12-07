@@ -94,7 +94,7 @@ export function ReportDialog({
       : [];
   const issue = [picked.join(", "), details.trim()].filter(Boolean).join(": ");
   return (
-    <PhoneModal id={id} opened title="Report Issue" onClose={closeWhenTop(id, close)} size="sm">
+    <PhoneModal id={id} opened title="Other Issue" onClose={closeWhenTop(id, close)} size="sm">
       <Stack
         component="form"
         onSubmit={(event) => {
