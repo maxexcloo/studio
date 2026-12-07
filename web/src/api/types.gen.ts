@@ -484,6 +484,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/media/{id}/gif": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
   "GET /api/media/{id}/shares": {
     params: { "id": string; };
     query: Record<string, never>;

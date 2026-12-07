@@ -37,6 +37,7 @@ func (a API) mountParity(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/media/import", a.authenticated(a.uploadMedia))
 	mux.HandleFunc("POST /api/media/import/url", a.authenticated(a.importURL))
 	mux.HandleFunc("GET /api/media/{id}/frame", a.authenticated(a.frame))
+	mux.HandleFunc("GET /api/media/{id}/gif", a.authenticated(a.gif))
 	mux.HandleFunc("POST /api/media/{id}/frames", a.authenticated(a.keepFrame))
 	mux.HandleFunc("POST /api/media/{id}/video-edit", a.authenticated(a.videoEdit))
 	mux.HandleFunc("GET /api/reference-assets", a.authenticated(a.listReferences))
