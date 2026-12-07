@@ -58,8 +58,8 @@
 #   # caption. (app)
 #   vision-model: cloud/vision-model
 
-# # The downloader beside Radiance (studio-downloader), which fetches model and LoRA files for
-# # administrators. Downloads are unavailable without it.
+# # The downloader service beside Radiance's models (cmd/studio-downloader), which fetches model and
+# # LoRA files for administrators. Downloads are unavailable without it.
 # downloader:
 #   # The downloader's address.
 #   url: http://radiance:8790

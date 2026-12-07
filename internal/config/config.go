@@ -26,7 +26,7 @@ type Config struct {
 	Auth       Auth              `yaml:"auth" doc:"How people sign in."`
 	Radiance   Radiance          `yaml:"radiance" doc:"The Radiance server that runs local models."`
 	Assistant  Assistant         `yaml:"assistant" doc:"The chat models that write for Studio itself; each is optional."`
-	Downloader *Downloader       `yaml:"downloader" doc:"The downloader beside Radiance (studio-downloader), which fetches model and LoRA files for administrators. Downloads are unavailable without it."`
+	Downloader *Downloader       `yaml:"downloader" doc:"The downloader service beside Radiance's models (cmd/studio-downloader), which fetches model and LoRA files for administrators. Downloads are unavailable without it."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is already resident."`
 	Shares     *Shares           `yaml:"shares" doc:"Signs share links so owners can copy an existing link again; without it each link shows only when it is made."`
