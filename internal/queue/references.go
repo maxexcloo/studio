@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var ErrReference = errors.New("choose available image references owned by this account")
+var ErrReference = errors.New("Choose available image references owned by this account")
 
 // MaxReferences is how many reference images an image job takes when its model's card doesn't say.
 const MaxReferences = 4
