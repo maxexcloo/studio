@@ -46,11 +46,6 @@ function DeckActionMenu({ action }: { action: Action }) {
   );
 }
 
-/** The gallery's item actions for the result shown, with the dialogs they open. */
-function useDeckContext(item: StoreMedia) {
-  return useItemContext({ dialogs: useItemDialogs(item) });
-}
-
 /** Dislike's issues for the result shown, as the gallery's Dislike ▾ offers them, with their dialog. */
 export function useDeckIssues(item: StoreMedia | undefined) {
   const context = useItemContext({ dialogs: useItemDialogs(item) });
@@ -60,7 +55,7 @@ export function useDeckIssues(item: StoreMedia | undefined) {
 
 /** Animate stays on this result, so the deck's verdicts, Undo and order are kept. */
 export function DeckAnimate({ item }: { item: StoreMedia }) {
-  const context = useDeckContext(item);
+  const context = useItemContext({ dialogs: useItemDialogs(item) });
   const animate = useAnimateAction(item, context);
   return (
     animate && (
@@ -74,10 +69,19 @@ export function DeckAnimate({ item }: { item: StoreMedia }) {
 
 /**
  * The AI control: the result's Edit and Recreate as the gallery offers them, then what Dream
- * itself can do with the card (`dream`), such as More Like This and Ask.
+ * itself can do with the card (`dream`), such as More Like This and Ask. Taking the result to the
+ * composer runs `onLeave`.
  */
-export function DeckAssistant({ item, dream }: { item: StoreMedia; dream: Action[] }) {
-  const context = useDeckContext(item);
+export function DeckAssistant({
+  item,
+  dream,
+  onLeave,
+}: {
+  item: StoreMedia;
+  dream: Action[];
+  onLeave?: () => void;
+}) {
+  const context = useItemContext({ dialogs: useItemDialogs(item), onLeave });
   const edit = useEditAction(item, context);
   const recreate = useRecreateAction(item, context);
   const menu: ActionGroups = [[edit, recreate], dream];
