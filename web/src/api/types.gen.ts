@@ -1804,6 +1804,14 @@ export interface StudioRoutes {
     response: LibraryEntry;
     transport: "json";
   };
+  "POST /api/plugins/library/people/describe": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "mediaId": number; };
+    response: { "description": string; };
+    transport: "json";
+  };
   "POST /api/plugins/library/people/ideas": {
     params: Record<string, never>;
     query: Record<string, never>;
