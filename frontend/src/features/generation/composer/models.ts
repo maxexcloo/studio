@@ -196,6 +196,16 @@ export function useChatModel() {
   return models.find(({ card }) => object(object(card).capabilities).chat === true)?.id;
 }
 
+/**
+ * Whether a run reads a negative prompt: Radiance applies one only with guidance above 1, set on
+ * the draft or as the model's Library default; unknown reads as no.
+ */
+export function readsNegative(profile: Profile | undefined, settings: { guidance_scale?: number }) {
+  if (!profile || profile.cloud) return false;
+  const { guidance_scale, true_cfg_scale } = profile.defaults;
+  return Number(settings.guidance_scale ?? guidance_scale ?? true_cfg_scale) > 1;
+}
+
 /** Whether the model takes reference pictures in any of its ways. */
 export const takesReferences = (profile: Profile | undefined) =>
   Boolean(

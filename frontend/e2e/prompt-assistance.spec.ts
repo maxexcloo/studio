@@ -8,7 +8,14 @@ test("Write Negative fills the negative prompt and its Undo takes it back", asyn
   const prompt = composer.getByRole("textbox", { name: "Prompt", exact: true });
   await prompt.fill("A lighthouse at dawn");
   await finishTyping(page);
+  // The model reads a negative prompt only with guidance above 1.
   const negative = composer.getByRole("textbox", { name: "Negative Prompt", exact: true });
+  await expect(negative).toBeHidden();
+  await composer.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await settings.getByRole("textbox", { name: "Guidance", exact: true }).fill("4");
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
   await composer.getByRole("button", { name: "Write Negative", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "Negative prompt written" }),

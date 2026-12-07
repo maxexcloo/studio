@@ -69,3 +69,18 @@ test("a run sends the typed prompt and each LoRA's chosen trigger words, which R
   });
   expect(runDraft("image", "kroma", "An apple", request!).loras).toEqual(draft.loras);
 });
+
+test("a negative prompt is sent only when guidance makes the model read it", () => {
+  const draft = { ...emptyDraft("image"), prompt: "An apple" };
+  const negative = (settings: object, defaults: Profile["defaults"] = {}) =>
+    (
+      jobBody(
+        { ...draft, settings: { negative_prompt: "blurry", ...settings } },
+        { ...profile, defaults },
+      ).request as Record<string, unknown>
+    ).negative_prompt;
+  expect(negative({})).toBeUndefined();
+  expect(negative({ guidance_scale: 4 })).toBe("blurry");
+  expect(negative({}, { true_cfg_scale: 4 })).toBe("blurry");
+  expect(negative({ guidance_scale: 1 }, { guidance_scale: 4 })).toBeUndefined();
+});
