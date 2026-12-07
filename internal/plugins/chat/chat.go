@@ -36,10 +36,16 @@ type service struct {
 	// libreChat is nil unless studio.yaml names LibreChat's database to import from.
 	libreChat      libreChat
 	libreChatEvery time.Duration
+	// running stops each conversation's running turn, by conversation.
+	running map[string]context.CancelCauseFunc
 }
 
 var errInput = errors.New("invalid Chat input")
 var errModel = errors.New("choose an available chat model")
+var errImages = errors.New("choose up to 8 of your own images")
+var errBlind = errors.New("this chat model cannot read images")
+var errIdle = errors.New("no reply is running in this conversation")
+var errStopped = errors.New("stopped by the user")
 var errRunning = errors.New("a reply is already running in this conversation")
 var errUnavailable = errors.New("not available yet: no chat model can write suggestions without holding up other work")
 
@@ -56,7 +62,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if deps.Store == nil || deps.Radiance == nil || deps.Queue == nil {
 		return plugin.Contribution{}, errors.New("Chat requires storage, Radiance and the generation queue")
 	}
-	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}}
+	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}}
 	tasks := []func(context.Context){s.shutdown}
 	if cfg.LibreChat != nil {
 		url, err := plugin.Env("librechat.mongo-url-env", cfg.LibreChat.MongoURLEnv)
@@ -75,7 +81,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Init: s.initial, Tools: s.tools(),
-		Events: []string{"conversation.changed", "conversation.deleted", "message", "delta", "turn", "next-steps", "recreation"},
+		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.removed", "delta", "turn", "next-steps", "recreation"},
 		Tasks:  tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},
@@ -93,6 +99,9 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "PUT", Path: "/conversations/{id}", Handler: s.conversation},
 			{Method: "DELETE", Path: "/conversations/{id}", Handler: s.conversation},
 			{Method: "POST", Path: "/conversations/{id}/messages", Handler: s.start},
+			{Method: "PUT", Path: "/conversations/{id}/messages/{messageId}", Handler: s.resend},
+			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: s.regenerate},
+			{Method: "POST", Path: "/conversations/{id}/stop", Handler: s.stop},
 			{Method: "GET", Path: "/tools", Handler: s.listTools},
 			{Method: "POST", Path: "/tools/{tool}", Handler: s.callTool},
 		},
@@ -179,6 +188,8 @@ func respond(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, plugin.ErrToolArguments),
 		errors.Is(err, library.ErrStyle), errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference), errors.Is(err, queue.ErrUnknownKind):
 		plugin.Problem(w, 400, err.Error())
+	case errors.Is(err, errImages), errors.Is(err, errBlind):
+		plugin.JSON(w, 400, map[string]string{"error": err.Error(), "field": "images"})
 	case errors.Is(err, queue.ErrDailyLimit):
 		plugin.Problem(w, 429, err.Error())
 	case errors.As(err, new(plugin.ToolError)):
@@ -187,7 +198,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 502, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		plugin.Problem(w, 504, "The chat model took too long to answer")
-	case errors.Is(err, errRunning):
+	case errors.Is(err, errRunning), errors.Is(err, errIdle):
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errUnavailable):
 		plugin.Problem(w, 503, err.Error())
@@ -225,12 +236,14 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	plugin.JSON(w, 200, map[string]any{"data": list})
 }
 
-func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *radiance.ChatMessage, failure error) {
+func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {
+	// A stopped turn leaves the conversation idle, its partial reply saved.
+	stopped := failure != nil && errors.Is(context.Cause(ctx), errStopped)
 	if ctx.Err() != nil {
 		ctx = context.WithoutCancel(ctx)
 	}
 	status, message := "idle", ""
-	if failure != nil {
+	if failure != nil && !stopped {
 		status, message = "failed", "Studio could not finish this reply"
 		if errors.Is(failure, context.Canceled) {
 			message = "Studio stopped during this reply"
@@ -256,6 +269,9 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 	}
 	for _, m := range records {
 		s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
+	}
+	if stopped {
+		status = "stopped"
 	}
 	s.Publish(a.ID, "turn", map[string]string{"conversationId": c.ID, "turn": c.Turn, "status": status, "error": message})
 	if failure == nil && last != nil {

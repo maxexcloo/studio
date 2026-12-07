@@ -23,6 +23,8 @@ type Message struct {
 	ID   int64  `json:"id"`
 	Turn string `json:"turn"`
 	radiance.ChatMessage
+	// Images are the media IDs of the images a user message carries.
+	Images []int64 `json:"images,omitempty"`
 }
 
 const fields = "id,title,model,status,error,turn,updated_at"
@@ -88,7 +90,7 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 			if err := rows.Scan(&m.ID, &m.Turn, &raw); err != nil {
 				return err
 			}
-			if err := json.Unmarshal([]byte(raw), &m.ChatMessage); err != nil {
+			if err := json.Unmarshal([]byte(raw), &m); err != nil {
 				return err
 			}
 			out = append(out, m)
@@ -98,16 +100,19 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 	return out, err
 }
 
-func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...radiance.ChatMessage) ([]Message, error) {
+func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Message) ([]Message, error) {
 	out := make([]Message, 0, len(items))
-	for _, item := range items {
-		data, err := json.Marshal(item)
+	for _, m := range items {
+		data, err := json.Marshal(struct {
+			radiance.ChatMessage
+			Images []int64 `json:"images,omitempty"`
+		}{m.ChatMessage, m.Images})
 		if err != nil {
 			return nil, err
 		}
-		m := Message{Turn: c.Turn, ChatMessage: item}
+		m.Turn = c.Turn
 		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,value) VALUES (?,?,?,?)
-			RETURNING id`, c.ID, c.Turn, item.Role, string(data)).Scan(&m.ID)
+			RETURNING id`, c.ID, c.Turn, m.Role, string(data)).Scan(&m.ID)
 		if err != nil {
 			return nil, err
 		}
