@@ -1,0 +1,65 @@
+package reddit
+
+import (
+	"os"
+	"testing"
+)
+
+func TestFeedPathsFollowRedlibsRoutes(t *testing.T) {
+	for path, want := range map[string]string{
+		"/":                                   "/.rss",
+		"/top?t=week":                         "/top.rss?t=week",
+		"/r/pics":                             "/r/pics.rss",
+		"/r/pics+EarthPorn/top?t=week&x=1":    "/r/pics+EarthPorn/top.rss?t=week",
+		"/user/spez/submitted?sort=new":       "/user/spez/submitted.rss?sort=new",
+		"/u/spez":                             "/user/spez/submitted.rss",
+		"/search?q=lake+view&sort=top&t=week": "/search.rss?q=lake+view&sort=top&t=week",
+		"/r/pics/search?q=fox&restrict_sr=on": "/r/pics/search.rss?q=fox&restrict_sr=on",
+	} {
+		if got, ok := feedPath(path, ""); !ok || got != want {
+			t.Errorf("feedPath(%q) = %q, %v; want %q", path, got, ok, want)
+		}
+	}
+	if got, _ := feedPath("/r/pics/new", "t3_abc123"); got != "/r/pics/new.rss?after=t3_abc123" {
+		t.Errorf("after = %q", got)
+	}
+	for _, path := range []string{"/r/pics/comments/abc", "/settings", "/search", "https://reddit.com/r/pics", "/r/pics/about"} {
+		if _, ok := feedPath(path, ""); ok {
+			t.Errorf("feedPath(%q) was accepted", path)
+		}
+	}
+	if _, ok := feedPath("/r/pics", "abc"); ok {
+		t.Error("a malformed after was accepted")
+	}
+}
+
+func TestFeedsListPostsWithTheirMedia(t *testing.T) {
+	file, err := os.Open("testdata/listing.rss")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	page, err := readFeed(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 3 || page.Next != "" {
+		t.Fatalf("posts = %d, next = %q; want three posts with media on a last page", len(page.Items), page.Next)
+	}
+	image, gallery, video := page.Items[0], page.Items[1], page.Items[2]
+	if image.ID != "1yeqa2g" || image.Subreddit != "EarthPorn" || image.Author != "jwoeste" || image.Created == 0 ||
+		len(image.Media) != 1 || image.Media[0].Path != "/img/df4kcustg16i1.jpeg" ||
+		image.Media[0].File != "/api/plugins/reddit/file/img/df4kcustg16i1.jpeg" ||
+		image.Media[0].Thumbnail != "/api/plugins/reddit/thumb?path=%2Fimg%2Fdf4kcustg16i1.jpeg" {
+		t.Errorf("image post = %+v", image)
+	}
+	if len(gallery.Media) != 2 || gallery.Media[1].Kind != "image" ||
+		gallery.Media[1].Path != "/preview/pre/g4iwfhiewb5i1.jpeg?width=3021&format=pjpg&auto=webp&s=652356f212cb0eaa7d3e9fec1a990735a0c5b553" {
+		t.Errorf("gallery post = %+v", gallery.Media)
+	}
+	clip := video.Media[0]
+	if len(video.Media) != 1 || clip.Kind != "video" || clip.Stream == "" || clip.Thumbnail == "" ||
+		clip.File != "/api/plugins/reddit/file"+clip.Path {
+		t.Errorf("video post = %+v", video.Media)
+	}
+}
