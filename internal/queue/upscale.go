@@ -271,10 +271,9 @@ func (p *Upscale) save(ctx context.Context, job store.Job, id string, request up
 		AccountID: job.AccountID, Kind: "image", MIME: "image/png", Width: size.Width, Height: size.Height,
 		Prompt: source.Prompt, Model: source.Model, Params: params,
 	}})
-	if err == nil {
-		// Radiance keeps a finished upscale for an hour, among a few dozen.
-		_ = p.client.DeleteUpscale(context.WithoutCancel(ctx), id)
-	}
+	// Radiance keeps a finished upscale for an hour, among a few dozen; Studio removes it only
+	// once its copy is saved.
+	reporter.AfterCommit(func() { _ = p.client.DeleteUpscale(context.WithoutCancel(ctx), id) })
 	return err
 }
 
