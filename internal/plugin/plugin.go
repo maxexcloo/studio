@@ -69,6 +69,8 @@ type Cloud struct {
 type Library struct {
 	// Models lists the default size and steps of each model Library defines, of a kind or all.
 	Models func(ctx context.Context, kind string) (map[string]ModelDefaults, error)
+	// Guides lists the prompting guides for writing a model's prompts.
+	Guides func(ctx context.Context, a store.Account, model string) ([]string, error)
 	// People lists the names of the account's saved people.
 	People func(ctx context.Context, a store.Account) ([]string, error)
 	// Download starts a file download and tells administrators how it goes.

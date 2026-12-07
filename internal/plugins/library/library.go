@@ -47,7 +47,10 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 		return plugin.Contribution{}, fmt.Errorf("Library requires storage and Radiance")
 	}
 	l := library{Services: services, adapterPaths: cfg.AdapterPaths, visionModel: cfg.VisionModel}
-	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames}
+	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames,
+		Guides: func(ctx context.Context, a store.Account, model string) ([]string, error) {
+			return GuideTexts(ctx, l.Store, a, model, "rewrite")
+		}}
 	var tasks []func(context.Context)
 	if l.Downloader != nil {
 		shared.Download = l.download

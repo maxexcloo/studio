@@ -652,15 +652,7 @@ func (s *service) guides(ctx context.Context, a store.Account, model, task strin
 	if !s.Enabled("library") {
 		return nil, nil
 	}
-	entries, err := library.BoundGuides(ctx, s.Store, a, model, task)
-	var guides []string
-	for _, guide := range entries {
-		var data struct{ Instruction string }
-		if json.Unmarshal(guide.Data, &data) == nil && data.Instruction != "" {
-			guides = append(guides, data.Instruction)
-		}
-	}
-	return guides, err
+	return library.GuideTexts(ctx, s.Store, a, model, task)
 }
 
 // replyJSON reads the JSON object in a reply, which chat models sometimes fence as Markdown or

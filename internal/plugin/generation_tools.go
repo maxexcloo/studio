@@ -90,7 +90,7 @@ func (s Services) generationTools() map[string]Tool {
 "settings":{"type":"object","description":"Radiance request fields to change."}`, `"ids"`),
 			Description: "Run gallery items again: with a new seed, the same seed, a revised prompt, on another model, or as a reference image."},
 		"models": {Title: "Models", Call: s.models, InputSchema: Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
-			Description: "List the Radiance models this account may use, with what each accepts and its speed tier."},
+			Description: "List the Radiance models this account may use, with what each accepts, its speed tier and the prompting guides to follow when writing its prompts."},
 	}
 }
 
@@ -340,6 +340,8 @@ type modelEntry struct {
 	Capabilities queue.Capabilities `json:"capabilities"`
 	Edits        bool               `json:"editsImages,omitempty"`
 	Chat         bool               `json:"chat,omitempty"`
+	// Guides are Library's prompting guides for the model, which models adds.
+	Guides []string `json:"guides,omitempty"`
 }
 
 func (s Services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
@@ -399,7 +401,16 @@ func (s Services) models(ctx context.Context, a store.Account, raw json.RawMessa
 	if err := Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	return s.catalogue(ctx, a, args.Kind)
+	models, err := s.catalogue(ctx, a, args.Kind)
+	if err != nil || s.Library == nil || s.Library.Guides == nil {
+		return models, err
+	}
+	for i, m := range models {
+		if models[i].Guides, err = s.Library.Guides(ctx, a, m.ID); err != nil {
+			return nil, err
+		}
+	}
+	return models, nil
 }
 
 type queuedJob struct {
