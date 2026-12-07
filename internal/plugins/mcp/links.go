@@ -20,9 +20,10 @@ func (s *service) signature(token, id, kind, expires string) string {
 	return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 }
 
+// signed links a result for as long as its token lasts: deleting the token, or trashing the media,
+// revokes it.
 func (s *service) signed(p principal, id, kind string) string {
-	exp := strconv.FormatInt(time.Now().Add(15*time.Minute).Unix(), 10)
-	query := url.Values{"token": {p.tokenID}, "expires": {exp}, "sig": {s.signature(p.tokenID, id, kind, exp)}}
+	query := url.Values{"token": {p.tokenID}, "sig": {s.signature(p.tokenID, id, kind, "")}}
 	return strings.TrimRight(s.PublicURL, "/") + "/mcp/media/" + id + "/" + kind + "?" + query.Encode()
 }
 
@@ -75,7 +76,8 @@ func (s *service) asset(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	account, _, ok := s.verifyTransfer(w, r, kind, id)
+	// Links issued before results stopped expiring carry an expiry, which no longer applies.
+	account, ok := s.verifyLink(w, r, kind, id, r.URL.Query().Get("expires"))
 	if !ok {
 		return
 	}

@@ -281,3 +281,51 @@ func TestCollectionMembersChangeAtomically(t *testing.T) {
 	}
 	request(t, f, "DELETE", "/api/gallery/collections/theirs/media", fmt.Sprintf(`{"ids":[%d]}`, items[2]), nil, 404).Body.Close()
 }
+
+// Files shared into the installed app open the composer with the first, or cue the gallery that the share failed.
+func TestShareTargetOpensTheComposer(t *testing.T) {
+	fakeFFmpeg(t)
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	client := *f.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	share := func(name string, content io.Reader) string {
+		t.Helper()
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		part, err := form.CreateFormFile("files", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = io.Copy(part, content); err != nil {
+			t.Fatal(err)
+		}
+		if err = form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequest("POST", f.url+"/share", &body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("share of %s returned %d", name, res.StatusCode)
+		}
+		return res.Header.Get("Location")
+	}
+	shared := share("gum.png", base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))
+	id, ok := strings.CutPrefix(shared, "/images?compose=1&shared=")
+	if !ok {
+		t.Fatalf("share went to %q", shared)
+	}
+	if item := readJSON[store.Media](t, request(t, f, "GET", "/api/media/"+id, "", nil, 200)); item.Origin != "share" {
+		t.Fatalf("shared file not kept as a share: %+v", item)
+	}
+	if failed := share("notes.txt", strings.NewReader("not media")); failed != "/images?shareFailed=1" {
+		t.Fatalf("failed share went to %q", failed)
+	}
+}
