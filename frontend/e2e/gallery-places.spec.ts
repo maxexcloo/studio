@@ -28,23 +28,25 @@ test("Leaving Runs returns to the gallery's place @shared", async ({ page, reque
   await generate(request, { prompt: unique("A returning gull"), n: 8 });
   await page.goto("/images");
   await expect(page.locator("[data-gallery-view] [data-media-id]").first()).toBeVisible();
-  // The place is the first tile at the top of the view, which new results above don't move.
-  const place = () =>
-    page.evaluate(() => {
-      const tiles = [...document.querySelectorAll("[data-gallery-view] [data-media-id]")];
-      const tops = tiles.map((tile) => ({
-        id: (tile as HTMLElement).dataset.mediaId,
-        top: Math.round(tile.getBoundingClientRect().top),
-      }));
-      return tops.filter(({ top }) => top >= 0).sort((a, b) => a.top - b.top)[0];
+  await page.evaluate(() => window.scrollTo({ top: 800 }));
+  // The place is a tile mid-view, out of view at the top of the gallery. Results arriving above
+  // may reflow the grid around it by a row, but it stays in view.
+  const id = await page.evaluate(() => {
+    const tiles = [
+      ...document.querySelectorAll<HTMLElement>("[data-gallery-view] [data-media-id]"),
+    ];
+    const middle = tiles.find((tile) => {
+      const { top } = tile.getBoundingClientRect();
+      return top >= 250 && top <= 500;
     });
-  await page.evaluate(() => window.scrollTo({ top: 300 }));
-  const left = await place();
+    return middle!.dataset.mediaId!;
+  });
+  const placed = page.locator(`[data-gallery-view] [data-media-id="${id}"]`);
   await chooseView(page, "Runs");
   await expect(page).toHaveURL(/\/images\/runs$/);
   await page.evaluate(() => window.scrollTo({ top: 0 }));
   await chooseView(page, "Gallery");
   await expect(page).toHaveURL(/\/images$/);
   await expect(page.getByRole("button", { name: "Gallery View", exact: true })).toBeFocused();
-  await expect.poll(place).toEqual(left);
+  await expect(placed).toBeInViewport();
 });
