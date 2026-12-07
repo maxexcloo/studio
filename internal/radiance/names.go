@@ -1,6 +1,7 @@
 package radiance
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -14,6 +15,10 @@ func ModelName(id string) string {
 		switch brand, known := modelBrands[strings.ToLower(word)]; {
 		case known:
 			out = append(out, brand)
+		case qwenVersion.MatchString(word):
+			out = append(out, "Qwen "+word[len("qwen"):])
+		case quantisation.MatchString(word):
+			out = append(out, "("+strings.ToUpper(word)+")")
 		case strings.EqualFold(word, "step") && n > 0 && isNumber(words[n-1]):
 			// "8-step" reads as one word, "8-Step".
 			out[len(out)-1] += "-Step"
@@ -25,6 +30,13 @@ func ModelName(id string) string {
 	}
 	return strings.Join(out, " ")
 }
+
+// qwenVersion is a Qwen generation run into its name, "qwen3.5"; quantisation is a weight format
+// such as "iq8r", shown apart from the name.
+var (
+	qwenVersion  = regexp.MustCompile(`(?i)^qwen\d+(\.\d+)*$`)
+	quantisation = regexp.MustCompile(`(?i)^iq\d+[a-z]*$`)
+)
 
 // modelBrands are names in model IDs that capitalising can't spell.
 var modelBrands = map[string]string{"fasth3": "FastH3", "kromafine": "KromaFine"}
