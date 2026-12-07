@@ -80,7 +80,7 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		radiancefake.FramesVideoModel:      `{"kind":"video","references":1,"promptTokens":512,"length":{"minFrames":9,"maxFrames":241,"frameStep":8,"fps":23.976023976023978}}`,
 		radiancefake.ChatModel:             `{"kind":"chat"}`,
 		radiancefake.EmbedModel:            `{"kind":"embedding"}`,
-		radiancefake.ColdModel:             `{"kind":"unknown"}`,
+		radiancefake.ColdModel:             `{"kind":"image"}`,
 		radiancefake.RestorationModel:      `{"kind":"unknown"}`,
 		radiancefake.VideoRestorationModel: `{"kind":"unknown"}`,
 	}
@@ -98,12 +98,13 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 	job(`10.0625`, 202).Body.Close()
 }
 
-func TestColdModelsKeepTheirKindAndFamily(t *testing.T) {
+func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 	fake := radiancefake.New()
 	var cold atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" && cold.Load() {
-			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold"},{"id":"fixture-video-frames","state":"cold"},{"id":"library-video","state":"cold"},{"id":"fixture-cold","state":"cold"}]}`)
+			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold","capabilities":{"image_generation":true,"image_edit":true,"image_max_output_pixels":65536}},
+				{"id":"library-video","state":"cold","capabilities":{"video_generation":true,"video_max_ref_images":1}},{"id":"fixture-cold","state":"cold"}]}`)
 			return
 		}
 		fake.ServeHTTP(w, r)
@@ -134,22 +135,24 @@ func TestColdModelsKeepTheirKindAndFamily(t *testing.T) {
 		return strings.Join(got, ", ")
 	}
 	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
-	if got := kinds(); !strings.HasPrefix(got, "fixture-image image 0 true true sdxl SDXL, ") {
-		t.Fatalf("a resident model lost its Library family: %s", got)
-	}
 	request(t, f, "PUT", "/api/plugins/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
 	cold.Store(true)
-	want := "fixture-image image 0 true true sdxl SDXL, fixture-video-frames video 1 false false, library-video video 0 false false, fixture-cold unknown 0 false false"
+	// A cold card without capabilities stays unknown, whatever Studio saw of it before.
+	want := "fixture-image image 0 true true sdxl SDXL, library-video video 1 false false, fixture-cold unknown 0 false false"
 	if got := kinds(); got != want {
 		t.Fatalf("cold models: %s", got)
 	}
+	job := `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","size":"512x512"}}`
+	if body := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", job, nil, 400)); body["field"] != "request.size" {
+		t.Fatalf("a cold card's limits did not shape its jobs: %v", body)
+	}
 	// A video model of a family takes LoRAs only once the Library has LoRAs for that family.
 	request(t, f, "PUT", "/api/plugins/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video","family":"ltx"},"version":1}`, nil, 200).Body.Close()
-	if got := kinds(); !strings.Contains(got, "library-video video 0 false false ltx LTX") {
+	if got := kinds(); !strings.Contains(got, "library-video video 1 false false ltx LTX") {
 		t.Fatalf("a video family without LoRAs: %s", got)
 	}
 	request(t, f, "PUT", "/api/plugins/library/items/loras/grain", `{"name":"Grain","data":{"family":"ltx"}}`, nil, 201).Body.Close()
-	if got := kinds(); !strings.Contains(got, "library-video video 0 false true ltx LTX") {
+	if got := kinds(); !strings.Contains(got, "library-video video 1 false true ltx LTX") {
 		t.Fatalf("a video family with LoRAs: %s", got)
 	}
 }
