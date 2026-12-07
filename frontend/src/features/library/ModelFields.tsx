@@ -7,7 +7,7 @@ import { dataOf, textOf } from "./entries";
 import { NumberField, TextField, withValue } from "./fields";
 import type { FieldsProps, KindSpec } from "./RecordEditor";
 
-export const makes = [
+const makes = [
   { value: "image", label: "Image" },
   { value: "video", label: "Video" },
   { value: "chat", label: "Chat" },
@@ -102,6 +102,3 @@ export const modelSpec: KindSpec = {
   kind: "models",
   noun: "Model",
 };
-
-/** Legacy profiles keep their ComfyUI graph as data, edited in Advanced JSON. */
-export const profileSpec: KindSpec = { kind: "profiles", noun: "Legacy Profile" };

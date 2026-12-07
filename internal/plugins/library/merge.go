@@ -15,7 +15,7 @@ import (
 func (l library) duplicates(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind := r.PathValue("kind")
 	owner, ok := scope(kind, a)
-	if !ok || (kind != modelKind && kind != "profiles") {
+	if !ok || kind != modelKind {
 		respond(w, store.ErrForbidden)
 		return
 	}
@@ -43,7 +43,7 @@ type mergeEntry struct {
 
 func (l library) merge(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind := r.PathValue("kind")
-	if a.Role != store.Administrator || (kind != modelKind && kind != "profiles") {
+	if a.Role != store.Administrator || kind != modelKind {
 		respond(w, store.ErrForbidden)
 		return
 	}
