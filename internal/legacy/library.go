@@ -554,7 +554,6 @@ func guideEntry(id string, raw []byte) (library.Entry, error) {
 		add("", []string{strings.TrimSpace(name + " mode. " + strings.Join(texts(m["summary"]), " "))})
 		guidance(name, m)
 	}
-	add("Settings", settings(pack["sampling"]))
 	e, err := entry("guides", legacyID(id), id, raw)
 	if err != nil {
 		return e, err
@@ -590,19 +589,6 @@ func asText(raw json.RawMessage) string {
 	var b bytes.Buffer
 	_ = json.Compact(&b, raw)
 	return b.String()
-}
-
-// settings reads a legacy guide's sampling: a list of notes, or the settings an AI draft gave by name.
-func settings(raw json.RawMessage) []string {
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil {
-		return texts(raw)
-	}
-	var lines []string
-	for _, key := range slices.Sorted(maps.Keys(fields)) {
-		lines = append(lines, key+": "+asText(fields[key]))
-	}
-	return lines
 }
 
 func (i *importer) collectionFile(source fs.FS, kind, name, key string) ([]library.Entry, error) {

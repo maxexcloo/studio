@@ -921,7 +921,7 @@ func TestGuidePacksBecomeInstructions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "Timeline prompts.\n\nRules:\n- Write in English.\n\nText mode. From text.\n\nText rules:\n- Use sections.\n\nText pitfalls:\n- No shot lists." +
-		"\n\nExample:\n[Shot 1] A cat.\n\nExample from a pinned frame:\n[Shot 1] The cat in <Picture 1>.\n\nReferences mode.\n\nReferences rules:\n- Cite each reference.\n\nSettings:\n- 24 fps."
+		"\n\nExample:\n[Shot 1] A cat.\n\nExample from a pinned frame:\n[Shot 1] The cat in <Picture 1>.\n\nReferences mode.\n\nReferences rules:\n- Cite each reference."
 	var data struct{ Instruction string }
 	if json.Unmarshal(e.Data, &data) != nil || data.Instruction != want || e.Name != "H3" || !e.Uncensored {
 		t.Fatalf("guide %s: %q", e.Name, data.Instruction)
@@ -951,12 +951,12 @@ func TestSyncImportsGuidePacksOfEveryLegacyShape(t *testing.T) {
 	versions := `SELECT group_concat(version||'='||(data->>'instruction'),' | ') FROM
 		(SELECT * FROM library_item_versions WHERE id='legacy:moss' ORDER BY version)`
 	if got := h.next(versions); got != "1=Plain scenes.\n\nPatterns:\n- Subject, then setting.\n\nRules:\n- Name the light.\n\nPitfalls:\n- Tag lists."+
-		"\n\nExample:\nA fern at dawn.\n\nSettings:\n- cfg: 1\n- steps: 8 | 2=Plain scenes.\n\nRules:\n- Name the light.\n\nExample:\n{\"prompt\":\"A fern.\"}" {
+		"\n\nExample:\nA fern at dawn. | 2=Plain scenes.\n\nRules:\n- Name the light.\n\nExample:\n{\"prompt\":\"A fern.\"}" {
 		t.Fatalf("versions: %q", got)
 	}
 	if got := h.next(`SELECT data->>'instruction' FROM library_items WHERE id='legacy:minimax-h3-image'`); got != "Timeline prompts."+
 		"\n\nText mode.\n\nText rules:\n- Use sections.\n\nExample:\n{\"shots\":[\"[Shot 1] A cat.\"]}"+
-		"\n\nFrame mode.\n\nFrame rules:\n- Keep the pinned frame.\n\nExample from a pinned frame:\n[Shot 1] <Picture 1> turns.\n\nSettings:\n- fps: 24" {
+		"\n\nFrame mode.\n\nFrame rules:\n- Keep the pinned frame.\n\nExample from a pinned frame:\n[Shot 1] <Picture 1> turns." {
 		t.Fatalf("minimax-h3-image: %q", got)
 	}
 	if got := h.next(`SELECT count(*) FROM library_items WHERE id='legacy:blank'`); got != "0" {
