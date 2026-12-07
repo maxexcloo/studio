@@ -18,7 +18,7 @@ import (
 //go:embed migrations/*.sql seeds.json
 var contents embed.FS
 
-// The built-ins cover the Radiance profile and censored instructions from the legacy seeds.
+// The seeds cover the Radiance model profile.
 func migrations() fs.FS {
 	files, _ := fs.Sub(contents, "migrations")
 	return files
