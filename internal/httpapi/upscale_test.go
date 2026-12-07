@@ -160,6 +160,23 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 			t.Fatalf("after %v starts and polls: %s", asked, failed)
 		}
 	}
+
+	// A job queued for a model that no longer restores images, as across a release, fails when it
+	// runs rather than asking Radiance.
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
+	exec(t, f, "UPDATE jobs SET model = ? WHERE kind = 'upscale' AND status = 'queued'", radiancefake.ImageModel)
+	mu.Lock()
+	starts = 0
+	mu.Unlock()
+	request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
+	failed := string(eventOf(t, events, "job.failed").data)
+	mu.Lock()
+	sent = starts
+	mu.Unlock()
+	if !strings.Contains(failed, "choose a model that upscales") || sent != 0 {
+		t.Fatalf("a stale upscale reached Radiance %d times: %s", sent, failed)
+	}
 }
 
 func TestUpscaleIsOffWhileNoModelUpscales(t *testing.T) {
