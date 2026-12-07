@@ -320,7 +320,9 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			projects = append(projects, p)
 			names = append(names, strings.ToLower(p.Name))
 		}
-		rows.Close()
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
 		for _, p := range projects {
 			if !p.Enabled {
 				continue
@@ -340,7 +342,9 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 				}
 				m.ids, m.notes = append(m.ids, id), append(m.notes, note)
 			}
-			notes.Close()
+			if err := errors.Join(notes.Err(), notes.Close()); err != nil {
+				return err
+			}
 			if len(m.ids) >= missLeast {
 				misses = append(misses, m)
 			}
