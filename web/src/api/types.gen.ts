@@ -964,6 +964,22 @@ export interface StudioRoutes {
     response: { "items": Array<RedditFeed> | null; };
     transport: "json";
   };
+  "GET /api/plugins/reddit/file/{path...}": {
+    params: { "path": string; };
+    query: Record<string, never>;
+    headers: { "Content-Type"?: string; "Range"?: string; };
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
+  "GET /api/plugins/reddit/listing": {
+    params: Record<string, never>;
+    query: { "after"?: string; "path"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: RedditListingPage;
+    transport: "json";
+  };
   "GET /api/plugins/reddit/redlib": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -971,6 +987,14 @@ export interface StudioRoutes {
     request: void;
     response: { "redlibEmbedUrl": string; };
     transport: "json";
+  };
+  "GET /api/plugins/reddit/thumb": {
+    params: Record<string, never>;
+    query: { "path"?: string; };
+    headers: { "Range"?: string; };
+    request: void;
+    response: Blob;
+    transport: "binary";
   };
   "GET /api/plugins/taste/discover": {
     params: Record<string, never>;
@@ -2558,6 +2582,12 @@ export type RedditBookmark = { "id": string; "kind": string; "list": string; "sa
 export type RedditFeed = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
 export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
+
+export type RedditListingPage = { "items": Array<RedditPost> | null; "next": string; };
+
+export type RedditPost = { "author": string; "created": number; "id": string; "media": Array<RedditPostMedia> | null; "subreddit": string; "title": string; };
+
+export type RedditPostMedia = { "file": string; "kind": string; "path": string; "stream"?: string; "thumbnail": string; };
 
 export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink" | "red" | "studio" | "teal" | "violet";
 
