@@ -2,9 +2,7 @@ package plugin
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -61,14 +59,14 @@ const generateSchema = `"prompt":{"type":"string","description":"A finished prom
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"Results per prompt and model."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
-"people":{"type":"array","items":{"type":"string"},"maxItems":2,"description":"Saved people (cards) to include, as if mentioned with @Name."},
+"people":{"type":"array","items":{"type":"string"},"maxItems":2,"description":"Saved people, as people lists them, to include as if mentioned with @Name."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Non-zero strength; omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
-"resolution":{"enum":["1K","2K","4K","480p","720p","1080p"],"description":"Output scale; images use 1K to 4K and videos 480p to 1080p."},
-"size":{"type":"string","description":"Exact WIDTHxHEIGHT; overrides aspect and resolution."},
-"seconds":{"type":"number","description":"Video length in seconds."},
+"resolution":{"enum":["480p","720p","1080p"],"description":"A video's scale; an image keeps its model's default canvas."},
+"size":{"type":"string","description":"Exact WIDTHxHEIGHT; overrides aspect and resolution. An image stays within its model's maxPixels and sizeMultiple from models."},
+"seconds":{"type":"number","minimum":0,"description":"Video length in seconds, within the clip lengths models lists for the model."},
 "seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
-"steps":{"type":"integer","minimum":1,"maximum":200,"description":"Sampling steps; leave at the model's default unless asked."},
+"steps":{"type":"integer","minimum":1,"description":"Sampling steps; leave at the model's default unless asked. A model with fixedSteps in models takes only that many."},
 "guidance":{"type":"number","description":"Guidance scale; leave at the model's default unless asked."},
 "sampler":{"type":"string","description":"A sampler the model lists."},
 "scheduler":{"type":"string","description":"A scheduler the model lists."},
@@ -79,8 +77,6 @@ func (s Services) generationTools() map[string]Tool {
 	return map[string]Tool{
 		"generate": {Title: "Generate", Generates: true, Mutates: true, InputSchema: Schema(generateSchema, ""), Call: s.generate,
 			Description: "Queue images or videos from finished prompts on one or more models, with references, saved people, LoRAs and a speed tier. Returns the queued jobs; results arrive in the background."},
-		"status": {Title: "Job Status", InputSchema: Schema(`"id":{"type":"integer","description":"The job ID generate or reuse returned."}`, `"id"`), Call: s.jobStatus,
-			Description: "Read one job's progress and, once done, its result links. Only when the user asks: never poll."},
 		"reuse": {Title: "Reuse Result", Generates: true, Mutates: true, Call: s.reuse, InputSchema: Schema(ids+`,
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
 "prompt":{"type":"string","description":"A revised finished prompt."},
@@ -127,11 +123,21 @@ func (s Services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		models = []string{model}
 	}
+	cards := map[string]queue.Capabilities{}
+	if args.Aspect != "" || args.Resolution != "" {
+		entries, err := s.catalogue(ctx, a, args.Kind)
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range entries {
+			cards[entry.ID] = entry.Capabilities
+		}
+	}
 	count := max(1, args.Count)
 	jobs := []store.Job{}
 	results := 0
 	for _, model := range models {
-		settings, err := s.requestSettings(ctx, args, model)
+		settings, err := s.requestSettings(ctx, args, model, cards[model])
 		if err != nil {
 			return nil, err
 		}
@@ -204,7 +210,7 @@ func (s Services) people(ctx context.Context, a store.Account, names []string) (
 }
 
 // requestSettings turns the tool's named controls into a Radiance request for one model.
-func (s Services) requestSettings(ctx context.Context, args generateArgs, model string) (map[string]json.RawMessage, error) {
+func (s Services) requestSettings(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (map[string]json.RawMessage, error) {
 	settings := map[string]json.RawMessage{}
 	for key, value := range args.Settings {
 		settings[key] = value
@@ -233,8 +239,8 @@ func (s Services) requestSettings(ctx context.Context, args generateArgs, model 
 		}
 		set("loras", loras)
 	}
-	if args.Seconds < 0 || args.Seconds > 60 {
-		return nil, invalid("choose a video length up to 60 seconds")
+	if args.Seconds < 0 {
+		return nil, invalid("choose a positive video length")
 	}
 	if args.Seconds > 0 {
 		set("seconds", strconv.FormatFloat(args.Seconds, 'f', -1, 64))
@@ -261,7 +267,7 @@ func (s Services) requestSettings(ctx context.Context, args generateArgs, model 
 		}
 		set("size", args.Size)
 	case args.Aspect != "" || args.Resolution != "":
-		size, err := s.sizeFor(ctx, args, model)
+		size, err := s.sizeFor(ctx, args, model, card)
 		if err != nil {
 			return nil, err
 		}
@@ -270,8 +276,9 @@ func (s Services) requestSettings(ctx context.Context, args generateArgs, model 
 	return settings, nil
 }
 
-// sizeFor scales the model's default canvas, or the named resolution, to the requested aspect.
-func (s Services) sizeFor(ctx context.Context, args generateArgs, model string) (string, error) {
+// sizeFor scales the model's default canvas, or a video's named resolution, to the requested
+// aspect, within the pixels and multiple of side the model's card states.
+func (s Services) sizeFor(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (string, error) {
 	ratio := 1.0
 	if args.Kind == "video" {
 		ratio = 16.0 / 9
@@ -287,12 +294,6 @@ func (s Services) sizeFor(ctx context.Context, args generateArgs, model string) 
 	}
 	var area float64
 	switch args.Resolution {
-	case "1K":
-		area = 1024 * 1024
-	case "2K":
-		area = 2048 * 2048
-	case "4K":
-		area = 4096 * 4096
 	case "480p", "720p", "1080p":
 		short, _ := strconv.ParseFloat(strings.TrimSuffix(args.Resolution, "p"), 64)
 		area = short * short * max(ratio, 1/ratio)
@@ -306,10 +307,18 @@ func (s Services) sizeFor(ctx context.Context, args generateArgs, model string) 
 			area = float64(w * h)
 		}
 	default:
-		return "", invalid("choose a resolution of 1K, 2K, 4K, 480p, 720p or 1080p")
+		return "", invalid("choose a video resolution of 480p, 720p or 1080p")
 	}
-	round := func(v float64) int { return max(16, int(math.Round(v/16))*16) }
-	return fmt.Sprintf("%dx%d", round(math.Sqrt(area*ratio)), round(math.Sqrt(area/ratio))), nil
+	if card.MaxPixels > 0 {
+		area = min(area, float64(card.MaxPixels))
+	}
+	multiple := 16
+	if card.SizeMultiple > 0 {
+		multiple = card.SizeMultiple
+	}
+	// Each side rounds down, so the canvas never grows past the area.
+	side := func(v float64) int { return max(multiple, int(v)/multiple*multiple) }
+	return fmt.Sprintf("%dx%d", side(math.Sqrt(area*ratio)), side(math.Sqrt(area/ratio))), nil
 }
 
 // modelDefaults reads Library's model defaults, or none when Library is off.
@@ -415,32 +424,7 @@ func queuedJobs(jobs []store.Job) map[string]any {
 	for _, job := range jobs {
 		out = append(out, queuedJob{job.ID, job.Kind, job.Model, job.Status, job.Prompt})
 	}
-	return map[string]any{"jobs": out, "note": "Queued: results arrive in the user's Studio gallery. Don't poll; read status only when asked."}
-}
-
-func (s Services) jobStatus(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args struct{ ID int64 }
-	if err := Arguments(raw, &args); err != nil || args.ID <= 0 {
-		return nil, invalid("give a job id")
-	}
-	job, err := s.Store.Job(ctx, a.ID, args.ID)
-	if err != nil {
-		return nil, err
-	}
-	results := []any{}
-	for _, mediaID := range job.ResultIDs {
-		m, err := s.Store.Media(ctx, a.ID, mediaID)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if m.DeletedAt == nil {
-			results = append(results, MediaLinks(m))
-		}
-	}
-	return map[string]any{"job": job, "results": results}, nil
+	return map[string]any{"jobs": out, "note": "Queued: results arrive in the user's Studio gallery. Don't poll; read a job with queue only when asked."}
 }
 
 func (s Services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
