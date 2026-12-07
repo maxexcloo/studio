@@ -1700,14 +1700,6 @@ export interface StudioRoutes {
     response: { "description": string; };
     transport: "json";
   };
-  "POST /api/plugins/library/imports/profiles/{id}/draft": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "kind": string; "model": string; };
-    response: LibraryProposal;
-    transport: "json";
-  };
   "POST /api/plugins/library/loras/activation": {
     params: Record<string, never>;
     query: Record<string, never>;

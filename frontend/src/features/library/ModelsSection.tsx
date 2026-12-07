@@ -11,13 +11,12 @@ import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts } from "./e
 import { useGuideUsers } from "./GuidesSection";
 import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
-import { ProfilesGroup } from "./ProfilesGroup";
 import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
 import { useLibraryModels } from "./useModelNames";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
 const kindLabels: Record<string, string> = { chat: "Chat", image: "Image", video: "Video" };
-/** Library › Models: Radiance's models with their Library records, and legacy profiles below. */
+/** Library › Models: Radiance's models with their Library records. */
 export function ModelsSection({ heading }: { heading: ReactNode }) {
   const familyLabel = useFamilyLabel();
   const civitai = useCivitaiLink();
@@ -174,7 +173,6 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
             )}
           </>
         }
-        below={<ProfilesGroup />}
         onOpen={recordSet.open}
         menu={(row) =>
           recordSet.menu(

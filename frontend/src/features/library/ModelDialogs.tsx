@@ -1,7 +1,5 @@
-import { Alert, Button, Input, Modal, SegmentedControl, Select, Stack, Text } from "@mantine/core";
-import { useMutation } from "@tanstack/react-query";
+import { Alert, Button, Modal, Select, Stack } from "@mantine/core";
 import { useState } from "react";
-import { api } from "studio-web";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import {
@@ -12,8 +10,7 @@ import {
   useDeleteEntry,
   useSaveEntry,
 } from "./entries";
-import { makes } from "./ModelFields";
-import { useLibraryModels, useModelNames } from "./useModelNames";
+import { useModelNames } from "./useModelNames";
 
 /** A model's guide: its guide binding for every task, saved under the model's ID. */
 export function GuideDialog({
@@ -69,54 +66,6 @@ export function GuideDialog({
         <DialogFooter pending={pending} onCancel={close}>
           <Button disabled={pending || (guide ?? "") === current} onClick={submit}>
             Save
-          </Button>
-        </DialogFooter>
-      </Stack>
-    </Modal>
-  );
-}
-
-/** Drafts a Radiance model record from a legacy profile, for an administrator to approve. */
-export function DraftModelDialog({ profile, close }: { profile: LibraryEntry; close: () => void }) {
-  const { rows } = useLibraryModels();
-  const [model, setModel] = useState<string | null>(null);
-  const [kind, setKind] = useState("image");
-  const draft = useMutation({
-    meta: { inlineError: true },
-    mutationFn: () =>
-      api.request("POST /api/plugins/library/imports/profiles/{id}/draft", {
-        body: { kind, model: model ?? "" },
-        params: { id: profile.id },
-      }),
-    onSuccess: close,
-  });
-  return (
-    <Modal opened onClose={close} title="Draft Model">
-      <Stack gap="md">
-        <Text size="sm" c="dimmed">
-          Drafts {profile.name || profile.id}'s name and description onto a Radiance model. The
-          draft waits in Models for approval.
-        </Text>
-        {draft.error && <Alert color="red">{draft.error.message}</Alert>}
-        <Select
-          label="Radiance Model"
-          searchable
-          data={rows.map(({ id }) => id)}
-          value={model}
-          onChange={setModel}
-        />
-        <Input.Wrapper label="Makes">
-          <SegmentedControl
-            fullWidth
-            aria-label="Makes"
-            data={makes}
-            value={kind}
-            onChange={setKind}
-          />
-        </Input.Wrapper>
-        <DialogFooter pending={draft.isPending} onCancel={close}>
-          <Button disabled={!model || draft.isPending} onClick={() => draft.mutate()}>
-            Draft
           </Button>
         </DialogFooter>
       </Stack>
