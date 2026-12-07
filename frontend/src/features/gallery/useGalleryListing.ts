@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { type MediaFilter, queries } from "studio-web";
+import type { MediaFilter } from "studio-web";
 
 import { type GalleryEntry, entriesOf, useGalleryList, useTimeline, useWork } from "./galleryData";
 import { type GalleryChoice, byDate, filterOf, filtered } from "./galleryState";
@@ -26,8 +25,7 @@ export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabl
   const list = useGalleryList(filter, transient.until, enabled);
   const dated = byDate(choice);
   const timeline = useTimeline(filter, enabled && !transient.similar);
-  const preferences = useQuery(queries.preferences()).data;
-  // Work shows in the plain gallery, unsearched and unfiltered; a set shows its queued work too.
+  // Work shows in the plain gallery, unsearched and unfiltered.
   const plain =
     !route &&
     !choice.uploads &&
@@ -37,11 +35,7 @@ export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabl
     !choice.query &&
     !filtered(choice.filters) &&
     dated;
-  const work = useWork(
-    choice.kind,
-    transient.set ? "queued" : (preferences?.galleryWork ?? "none"),
-    enabled && plain,
-  );
+  const work = useWork(choice.kind, enabled && plain);
   const older = list.older;
   const items = list.items;
   const entries: GalleryEntry[] = useMemo(

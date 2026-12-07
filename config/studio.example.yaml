@@ -103,6 +103,12 @@ plugins:
     #     url: https://api.deepseek.com/user/balance
     #     api-key-env: DEEPSEEK_API_KEY
     #     dashboard-url: https://platform.deepseek.com/usage
+    # Read each Grok account's weekly credits through CLIProxyAPI's management API for
+    # administrators. Once every account has used 80%, cloud work Studio starts for an account
+    # (Dream, chats, MCP) runs on its fallback model until the week resets.
+    # grok-usage:
+    #   url: https://cloud-gateway.example.org
+    #   management-key-env: STUDIO_CLIPROXY_MANAGEMENT_KEY
     # dashboards:
     #   - { label: Cloud Gateway, url: https://cloud-gateway.example.org/management.html }
   compare: { enabled: false }

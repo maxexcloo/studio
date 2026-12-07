@@ -23,7 +23,7 @@ const (
 "data":{"type":"object","description":"Its settings, as library returns them."},
 ` + recordVersion
 	queryField = `"query":{"type":"string","description":"Words to search for."}`
-	userKinds  = `"models","styles","guides","guide-bindings","instructions","templates","shared-presets","loras"`
+	userKinds  = `"models","styles","guides","guide-bindings","shared-presets","loras"`
 )
 
 func readAction(actions, about string) string {
@@ -38,7 +38,7 @@ func (l library) tools() map[string]plugin.Tool {
 	}
 	return map[string]plugin.Tool{
 		"library": {Title: "Library", Call: l.tool(nil, l.lookup), InputSchema: lookup(userKinds), AdminSchema: lookup(userKinds + `,"profiles"`),
-			Description: "Search Studio Library or read one record with its history: model definitions, Animate themes, change templates, guides, instructions, shared presets and LoRAs."},
+			Description: "Search Studio Library or read one record with its history: model definitions, Animate themes, change templates, guides, shared presets and LoRAs."},
 		"library_edit": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(nil, l.edit),
 			InputSchema: plugin.Schema(readAction(`"save","delete","revert","proposals","accept","decline"`, "save or delete a record at the version you read, restore an older version, or list, accept or decline AI drafts.")+`,
 "kind":{"enum":[`+userKinds+`,"profiles"],"description":"The collection."},
@@ -208,11 +208,7 @@ func (l library) describePerson(ctx context.Context, a store.Account, id int64) 
 	if err != nil {
 		return nil, err
 	}
-	instruction, err := Instruction(ctx, l.Services, a, "describe-person")
-	if err != nil {
-		return nil, err
-	}
-	text, err := l.Radiance.Vision(ctx, l.visionModel, instruction, []string{image})
+	text, err := l.Radiance.Vision(ctx, l.visionModel, "Describe the main person's lasting appearance in one short phrase for an image prompt: apparent age range, build, skin tone, face, and hair color and style. Leave out clothing, pose, expression and setting. Use American English. Reply with only the phrase.", []string{image})
 	if err != nil {
 		return nil, err
 	}

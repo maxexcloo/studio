@@ -86,3 +86,8 @@ func (f *Files) Writable() error {
 	}
 	return errors.Join(file.Close(), os.Remove(file.Name()))
 }
+
+// Scratch makes a folder in Studio's storage for files on their way in; the caller removes it.
+func (f *Files) Scratch() (string, error) {
+	return os.MkdirTemp(f.root, ".staging-upload-")
+}

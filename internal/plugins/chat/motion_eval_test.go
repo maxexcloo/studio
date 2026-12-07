@@ -106,14 +106,14 @@ func TestMotionEval(t *testing.T) {
 			theme = style.Instruction
 		}
 		item := store.Media{Kind: "image", Caption: c.Caption, Prompt: c.Prompt}
-		brief := builtinBrief(t, animateBrief{theme: theme, seconds: c.Seconds, family: c.Family, video: queue.Capabilities{Kind: "video", Audio: true}})
+		brief := animateBrief{theme: theme, seconds: c.Seconds, family: c.Family, video: queue.Capabilities{Kind: "video", Audio: true}}
 		prompt := brief.finish(strings.Trim(chat(brief.instruction(c.Name, item), motionSource(item)), `"`))
 		failed := checkMotion(c, prompt)
 		if len(failed) == 0 {
 			passed++
 		}
 		var parsed struct{ Motion []motionIdea }
-		reply := chat(nextStepsInstruction(item, builtin(t, "motion-ideas"), true)+"\n"+plugin.AmericanEnglish, c.Prompt)
+		reply := chat(nextStepsInstruction(item, "", true)+"\n"+plugin.AmericanEnglish, c.Prompt)
 		if err := replyJSON(reply, &parsed); err != nil || len(parsed.Motion) == 0 {
 			t.Errorf("%s: unreadable ideas %v: %s", c.Name, err, reply)
 		}

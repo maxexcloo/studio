@@ -1,10 +1,11 @@
-import { ActionIcon, Button, Group, Image, Input, Modal, Stack, Text } from "@mantine/core";
+import { ActionIcon, Button, Group, Image, Input, Stack, Text } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { api } from "studio-web";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { type ReferenceBrowsing, ReferenceChoices } from "../generation/composer/ReferenceChoices";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { UploadTile } from "../generation/PickerTile";
@@ -91,7 +92,7 @@ function ChooseImages({
     },
   });
   return (
-    <Modal opened onClose={close} title="Choose Images" size="xl">
+    <PhoneModal opened onClose={close} title="Choose Images" size="xl">
       <Stack gap="sm" h="min(70dvh, 640px)">
         <Text size="xs" c="dimmed">
           {full
@@ -126,6 +127,6 @@ function ChooseImages({
       <DialogFooter>
         <Button onClick={close}>Done</Button>
       </DialogFooter>
-    </Modal>
+    </PhoneModal>
   );
 }

@@ -6,7 +6,8 @@ import { CopyButton } from "../../ui/CopyButton";
 import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { StudioLogo } from "../../ui/StudioLogo";
-import { useAccount } from "../auth/AccountGate";
+import { useAccount, useIsAdmin } from "../auth/AccountGate";
+import { UsageStatistics } from "./UsageStatistics";
 
 const repository = "https://github.com/maxexcloo/studio";
 
@@ -70,9 +71,10 @@ function Help({ version }: { version?: string }) {
   );
 }
 
-/** Settings › About: the running release and commit, licences, help and credits. */
+/** Settings › About: the running release and commit, licences, help and credits, then usage statistics for administrators. */
 export function AboutStudio() {
   const version = useAccount().data?.version;
+  const admin = useIsAdmin();
   const { commit, tag } = release(version);
   return (
     <Stack gap="lg">
@@ -118,6 +120,7 @@ export function AboutStudio() {
           {link(repository, "GitHub")}
         </SettingRow>
       </SettingGroup>
+      {admin && <UsageStatistics />}
     </Stack>
   );
 }

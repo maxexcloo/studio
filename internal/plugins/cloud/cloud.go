@@ -29,6 +29,7 @@ type cloud struct {
 	limit    int
 	hosts    []string
 	fallback map[string]string
+	grok     *grokUsage
 }
 type provider struct {
 	*cloud
@@ -37,14 +38,15 @@ type provider struct {
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	var cfg struct {
-		URL        string         `yaml:"url"`
-		Key        string         `yaml:"api-key-env"`
-		Limit      int            `yaml:"daily-limit"`
-		Hosts      []string       `yaml:"media-hosts"`
-		Credits    []creditSource `yaml:"text-credits"`
-		Dashboards []dashboard    `yaml:"dashboards"`
-		// Fallback names the local model per kind that takes cloud work Grok refuses or the
-		// account's daily limit leaves no room for.
+		URL        string           `yaml:"url"`
+		Key        string           `yaml:"api-key-env"`
+		Limit      int              `yaml:"daily-limit"`
+		Hosts      []string         `yaml:"media-hosts"`
+		Credits    []creditSource   `yaml:"text-credits"`
+		Dashboards []dashboard      `yaml:"dashboards"`
+		GrokUsage  *grokUsageSource `yaml:"grok-usage"`
+		// Fallback names the local model per kind that takes cloud work Grok refuses, the
+		// account's daily limit leaves no room for or Grok's weekly credits hold back.
 		Fallback map[string]string `yaml:"fallback"`
 		Chat     *chatGateway      `yaml:"chat"`
 	}
@@ -62,7 +64,11 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	credits, err := newCreditCache(cfg.Credits, cfg.Dashboards)
+	grok, err := newGrokUsage(cfg.GrokUsage)
+	if err != nil {
+		return plugin.Contribution{}, err
+	}
+	credits, err := newCreditCache(cfg.Credits, cfg.Dashboards, grok)
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
@@ -77,7 +83,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			return plugin.Contribution{}, err
 		}
 	}
-	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts, cfg.Fallback}
+	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts, cfg.Fallback, grok}
 	migrations, _ := fs.Sub(migration, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"}, Cloud: shared,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},

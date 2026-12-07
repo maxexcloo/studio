@@ -6,6 +6,7 @@ import {
   type MantineTheme,
   alpha,
   defaultCssVariablesResolver,
+  rem,
 } from "@mantine/core";
 import type { CSSProperties } from "react";
 
@@ -117,7 +118,31 @@ export const typography = {
     },
   },
 };
-export const spacing = { xs: ".625rem", sm: ".75rem", md: "1rem", lg: "1.25rem", xl: "1.5rem" };
+/**
+ * The one spacing scale, on a 4 px grid with a 2 px step for nudges: Mantine's spacing props
+ * (`gap="2xs"`) and `--mantine-spacing-*` carry it.
+ */
+export const spacing = {
+  "3xs": ".125rem",
+  "2xs": ".25rem",
+  xs: ".5rem",
+  sm: ".75rem",
+  md: "1rem",
+  lg: "1.25rem",
+  xl: "1.5rem",
+};
+declare module "@mantine/core" {
+  export interface MantineThemeSizesOverride {
+    spacing: Record<keyof typeof spacing, string>;
+  }
+}
+/**
+ * Icon sizes in px: beside small text, in compact buttons, in buttons and menus, in bar icons, and
+ * in the header. Touch screens raise bar icons to `xl`.
+ */
+export const iconSizes = { xs: 12, sm: 14, md: 16, lg: 18, xl: 20 } as const;
+/** Square thumbnails in px: in chips and strips, list rows, and cards. */
+export const thumbSizes = { sm: 36, md: 48, lg: 64 } as const;
 export const shadows = {
   xs: "0 1px 2px rgb(0 0 0 / .05)",
   sm: "0 1px 3px rgb(0 0 0 / .1), 0 1px 2px rgb(0 0 0 / .06)",
@@ -125,7 +150,7 @@ export const shadows = {
   lg: "0 12px 32px rgb(0 0 0 / .18), 0 2px 6px rgb(0 0 0 / .08)",
   xl: "0 24px 64px rgb(0 0 0 / .28), 0 4px 12px rgb(0 0 0 / .1)",
 };
-/** Every action and row menu's width; their icons are 16px. */
+/** Every action and row menu's width; their icons are `iconSizes.md`. */
 export const menuWidth = 220;
 
 // Glass mixes the theme's surface so it keeps its tint; opacity stays high enough for body text
@@ -151,8 +176,10 @@ const glassTokens = (scheme: "light" | "dark", transparency: boolean) => {
 
 /** The theme's values as CSS variables, for CSS modules and inline styles. */
 export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
-  const { appearance, motionDuration, transparency } = theme.other as {
+  const { appearance, bar, form, motionDuration, transparency } = theme.other as {
     appearance: Appearance;
+    bar: number;
+    form: string;
     motionDuration: number;
     transparency: boolean;
   };
@@ -165,6 +192,16 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
       "--studio-popup-width": "25rem",
       "--studio-popup-wide-width": "56rem",
       "--studio-picker-height": "clamp(18rem, calc(100dvh - 440px), 620px)",
+      // Bars (toolbars, action rows) take the bar height and list rows at least the form height,
+      // both following Density and raised to the touch target on touch screens.
+      "--studio-bar-height": rem(bar),
+      "--studio-form-height": form,
+      ...Object.fromEntries(
+        Object.entries(iconSizes).map(([size, px]) => [`--studio-icon-${size}`, rem(px)]),
+      ),
+      ...Object.fromEntries(
+        Object.entries(thumbSizes).map(([size, px]) => [`--studio-thumb-${size}`, rem(px)]),
+      ),
       "--studio-motion-duration": `${motionDuration}ms`,
       "--studio-motion-exit": `${exitDuration(motionDuration)}ms`,
       "--studio-ease-enter": easing.enter,

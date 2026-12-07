@@ -1,7 +1,7 @@
-import { Button, SegmentedControl, Stack, Switch } from "@mantine/core";
+import { Button, Stack, Switch } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { api, keys, queries } from "studio-web";
-import type { StoreGalleryWork, StorePreferences, StudioResponse } from "studio-web/types";
+import type { StorePreferences, StudioResponse } from "studio-web/types";
 
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
@@ -9,12 +9,6 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useAccount } from "../auth/AccountGate";
 import { useKeepRecent } from "../generation/composer/recentData";
 import { useSave } from "./useSave";
-
-const galleryWorkChoices: { value: StoreGalleryWork; label: string }[] = [
-  { value: "none", label: "None" },
-  { value: "running", label: "In Progress" },
-  { value: "queued", label: "Queued" },
-];
 
 /** What the account may turn off for itself of what its group grants. */
 const modelChoices = [
@@ -83,19 +77,6 @@ export function Preferences() {
             aria-label="Tile Captions"
             checked={!!data.tileCaptions}
             onChange={(event) => save.mutate({ tileCaptions: event.currentTarget.checked })}
-          />
-        </SettingRow>
-        <SettingRow
-          wide
-          label="Unfinished Work"
-          description="Choose which generations appear in the gallery before they finish."
-        >
-          <SegmentedControl
-            aria-label="Unfinished Work"
-            fullWidth
-            data={galleryWorkChoices}
-            value={data.galleryWork ?? "none"}
-            onChange={(choice) => save.mutate({ galleryWork: choice as StoreGalleryWork })}
           />
         </SettingRow>
         <SettingRow

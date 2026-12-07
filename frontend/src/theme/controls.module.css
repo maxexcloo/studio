@@ -46,14 +46,14 @@
     :global(.lucide-chevron-down),
     :global(.mantine-Button-section[data-position="right"] *)
   ) {
-  width: 20px;
-  height: 20px;
+  width: var(--studio-icon-xl);
+  height: var(--studio-icon-xl);
 }
 
 /* Touch targets (44 px, the theme's touch bar size) for small controls on touch screens. A sort
    header's button fills its header cell's height. */
 .touchHeader > button {
-  min-height: 44px;
+  min-height: var(--studio-bar-height);
   margin-block: calc(-1 * var(--table-vertical-spacing));
 }
 

@@ -13,22 +13,11 @@ import (
 type Preferences struct {
 	// Appearance holds the header's Appearance settings; a patch changes only the settings it sets.
 	Appearance *Appearance `json:"appearance,omitempty"`
-	// GalleryWork is which unfinished work the gallery shows; unset means none.
-	GalleryWork *GalleryWork `json:"galleryWork,omitempty"`
 	// PromptHistory records submitted prompts for Recent; unset means on.
 	PromptHistory *bool `json:"promptHistory,omitempty"`
 	// TileCaptions shows captions on gallery tiles; unset means off.
 	TileCaptions *bool `json:"tileCaptions,omitempty"`
 }
-
-// GalleryWork is the gallery's Unfinished Work choice: none, work in progress, or queued work too.
-type GalleryWork string
-
-const (
-	GalleryWorkNone    GalleryWork = "none"
-	GalleryWorkRunning GalleryWork = "running"
-	GalleryWorkQueued  GalleryWork = "queued"
-)
 
 // Appearance is how the app looks for the account; each unset setting takes its default.
 type Appearance struct {
@@ -117,8 +106,7 @@ var ErrPreferences = errors.New("Set each preference to one of its choices")
 
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
-	return choice(p.GalleryWork, GalleryWorkNone, GalleryWorkRunning, GalleryWorkQueued) &&
-		(p.Appearance == nil || p.Appearance.Valid())
+	return p.Appearance == nil || p.Appearance.Valid()
 }
 
 // Valid reports whether every set Appearance setting holds one of its choices.
