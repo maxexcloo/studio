@@ -1,4 +1,13 @@
-import { expandComposer, expect, finishTyping, generate, test, unique, viewer } from "./fixtures";
+import {
+  expandComposer,
+  expect,
+  finishTyping,
+  generate,
+  test,
+  tile,
+  unique,
+  viewer,
+} from "./fixtures";
 
 // The assistant writes through the fake Radiance's chat model, which always gives the same reply.
 
@@ -46,4 +55,20 @@ test("The assistant sees the draft's references @shared", async ({ page, request
   await expect(composer.getByRole("textbox", { name: "Negative Prompt", exact: true })).toHaveValue(
     /^I see 1 image\./,
   );
+});
+
+test("With Review Prompt off, an improved prompt runs at once @shared", async ({ page }) => {
+  await page.goto("/images");
+  const composer = await expandComposer(page);
+  await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A tidal pool"));
+  await finishTyping(page);
+  await composer.getByRole("button", { name: "AI for Prompt", exact: true }).click();
+  const review = page.getByRole("menuitemcheckbox", { name: "Review Prompt", exact: true });
+  await expect(review).toHaveAttribute("aria-checked", "true");
+  await review.click();
+  await expect(review).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("menuitem", { name: "General", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Enhance/ }).click();
+  // The fake chat model's reply becomes the prompt, which runs without a second step.
+  await expect(tile(page, "A deterministic Studio fixture reply.").first()).toBeVisible();
 });

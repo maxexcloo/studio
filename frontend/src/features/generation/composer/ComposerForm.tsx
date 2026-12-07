@@ -1,6 +1,6 @@
 import { ActionIcon, Box, Group, Text, Tooltip } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
 import { ClearButton } from "../../../ui/ClearButton";
 import { usePhone } from "../../../ui/usePhone";
@@ -69,7 +69,9 @@ export function ComposerForm({
   onSubmitted: (result: { comparison?: number; job?: number }) => void;
 }) {
   const phone = usePhone();
-  const assist = usePromptAssist();
+  // The assistant sends a change it wrote at once while Review Prompt is off.
+  const send = useRef(() => {});
+  const assist = usePromptAssist(() => send.current());
   const state = useSubmitState();
   const submit = useSubmit((result) => {
     assist.done();
@@ -78,6 +80,9 @@ export function ComposerForm({
   const clear = useClear();
   const { blockedReason, label } = state;
   const blocked = !!blockedReason || submit.isPending;
+  send.current = () => {
+    if (!blocked) submit.submit();
+  };
   if (compact)
     return (
       <form
