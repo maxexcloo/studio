@@ -168,7 +168,10 @@ test("Dream's views are Dream, Projects and Past, and Past filters and accepts a
   const past = page.getByLabel("Past", { exact: true });
   await expect(past.getByRole("img", { name: prompts[0] })).toBeVisible();
   await expect(past.getByRole("img", { name: prompts[1] })).toBeVisible();
-  await page.getByText("Discarded", { exact: true }).click();
+  await page
+    .getByRole("radiogroup", { name: "Past Verdicts", exact: true })
+    .getByText("Discarded", { exact: true })
+    .click();
   await expect(past.getByRole("img", { name: prompts[0] })).toBeHidden();
   await past.getByRole("button", { name: `Accept ${prompts[1]}`, exact: true }).click();
   await kept;
