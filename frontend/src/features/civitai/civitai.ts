@@ -56,8 +56,10 @@ export interface CivitaiSearch {
   view: (typeof civitaiViews)[number]["value"];
   /** Words a model's name or description has; images and videos can't be searched by text. */
   query: string;
-  /** A tag the models carry. */
+  /** A tag the models carry, or the name of a media tag. */
   tag: string;
+  /** Media tags filter by Civitai's numeric IDs. */
+  tagId?: number;
   /** A search of the pages already loaded. */
   prompt: string;
   ratings: string[];
@@ -142,13 +144,24 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
   const allowed =
     view === "models"
       ? ["baseModels", "period", "query", "rating", "sort", "tag", "types", "username"]
-      : ["baseModels", "modelVersionId", "period", "prompt", "rating", "sort", "username"];
+      : [
+          "baseModels",
+          "modelVersionId",
+          "period",
+          "prompt",
+          "rating",
+          "sort",
+          "tag",
+          "tagId",
+          "username",
+        ];
   if ([...params.keys()].some((key) => !allowed.includes(key))) return;
   const search = civitaiSearch(view, {
     query: params.get("query")?.trim() ?? "",
     tag: params.get("tag")?.trim() ?? "",
     prompt: params.get("prompt")?.trim() ?? "",
     ratings,
+    ...(params.has("tagId") && { tagId: id(params.get("tagId")) }),
     types: params.getAll("types"),
     baseModels: params.getAll("baseModels"),
     sort: params.get("sort") ?? defaults[view].sort,
@@ -160,7 +173,8 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
     search.query.length > 200 ||
     search.prompt.length > 200 ||
     search.tag.length > 60 ||
-    (view !== "models" && search.tag) ||
+    (params.has("tagId") && !search.tagId) ||
+    (view !== "models" && search.tag && !search.tagId) ||
     search.types.length > civitaiModelTypes.length ||
     !search.types.every((type) => civitaiModelTypes.some(({ value }) => value === type)) ||
     search.baseModels.length > maxCivitaiBaseModels ||
@@ -190,6 +204,7 @@ export function civitaiPath(page: CivitaiPage) {
   const search = new URLSearchParams();
   if (page.query) search.set("query", page.query);
   if (page.tag) search.set("tag", page.tag);
+  if (page.tagId) search.set("tagId", String(page.tagId));
   if (page.prompt) search.set("prompt", page.prompt);
   for (const [key, value] of params) search.append(key, value);
   for (const type of page.types) search.append("types", type);
@@ -205,7 +220,7 @@ export function civitaiPath(page: CivitaiPage) {
 export const civitaiFilterCount = (page: CivitaiSearch) =>
   page.types.length +
   page.baseModels.length +
-  Number(Boolean(page.tag)) +
+  Number(Boolean(page.tag || page.tagId)) +
   Number(Boolean(page.prompt)) +
   Number(Boolean(page.ratings.length)) +
   Number(Boolean(page.modelVersionId));

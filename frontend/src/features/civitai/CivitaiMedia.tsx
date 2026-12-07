@@ -1,4 +1,4 @@
-import { ActionIcon, Alert, Button, Stack, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Button, Group, Stack, Tooltip } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Suspense, useLayoutEffect, useRef, useState } from "react";
@@ -23,7 +23,7 @@ import {
 import { useStageDraft } from "../generation/openComposer";
 import { useRecreate } from "../generation/useRecreate";
 import { useWriteRecreation } from "../generation/writeRecreation";
-import { type CivitaiPage, civitaiCreator } from "./civitai";
+import { type CivitaiPage, civitaiCreator, civitaiSearch } from "./civitai";
 import { CivitaiBookmarkToggle } from "./CivitaiBookmarks";
 import { CivitaiMediaDetails } from "./CivitaiMediaDetails";
 import { civitaiThumb, recipeOf } from "./items";
@@ -218,6 +218,22 @@ export function CivitaiMedia({
               item={item}
               onCreator={() => onPage(civitaiCreator(`${kind}s`, item.username))}
             />
+            {!!item.tags?.length && (
+              <Group gap={6} role="list" aria-label="Tags">
+                {item.tags.map(({ id, name }) => (
+                  <div key={id} role="listitem">
+                    <Button
+                      size="compact-xs"
+                      radius="xl"
+                      variant="light"
+                      onClick={() => onPage(civitaiSearch(`${kind}s`, { tag: name, tagId: id }))}
+                    >
+                      {name}
+                    </Button>
+                  </div>
+                ))}
+              </Group>
+            )}
             {upload.error && <Alert color="red">{upload.error.message}</Alert>}
           </Stack>
         </Stack>

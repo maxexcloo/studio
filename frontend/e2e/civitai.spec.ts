@@ -61,6 +61,21 @@ test("Civitai's filters narrow the listing by type and rating @shared", async ({
   await expect(page).toHaveURL(/types%3Dlora/);
 });
 
+test("Civitai opens a media listing filtered by a tag @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  const asked: URL[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/plugins/civitai/media") asked.push(url);
+  });
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/images?tag=moss&tagId=77" })}`);
+  await expect.poll(() => asked.at(-1)?.searchParams.get("tagId")).toBe("77");
+  await browser(page).getByRole("button", { name: "Filter Civitai" }).click();
+  await expect(
+    page.getByRole("radiogroup", { name: "Tag" }).getByRole("radio", { name: "moss" }),
+  ).toBeChecked();
+});
+
 test("Civitai adds a model version to Library for administrators @shared", async ({ page }) => {
   await civitaiPictures(page);
   await page.goto(`/images?${new URLSearchParams({ civitai: "/models/7" })}`);

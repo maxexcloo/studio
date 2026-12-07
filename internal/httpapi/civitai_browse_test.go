@@ -33,6 +33,14 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 				w.WriteHeader(http.StatusTooManyRequests)
 				return
 			}
+			if q.Has("tags") {
+				if q.Get("tags") != "77" || q.Get("withTags") != "true" {
+					http.Error(w, "unexpected tag filter "+r.URL.RawQuery, 400)
+					return
+				}
+				io.WriteString(w, `{"items":[{"id":3,"url":"https://image.civitai.com/c.png","nsfwLevel":1,"tags":[{"id":77,"name":"moss"},{"id":0,"name":"broken"}]}]}`)
+				return
+			}
 			io.WriteString(w, `{"items":[{"id":1,"url":"https://image.civitai.com/a.png","nsfwLevel":1},{"id":2,"url":"https://image.civitai.com/b.png","nsfwLevel":8}]}`)
 		case "/enums":
 			io.WriteString(w, `{"ActiveBaseModel":["SDXL 1.0","Flux.1 D"]}`)
@@ -69,13 +77,26 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 	if len(safe.Items) != 1 || safe.Items[0].ID != 1 {
 		t.Fatalf("rating levels were not applied: %+v", safe)
 	}
+	tagged := readJSON[struct {
+		Items []struct {
+			ID   int
+			Tags []struct {
+				ID   int
+				Name string
+			}
+		}
+	}](t, request(t, f, "GET", c+"/media?rating=1&tagId=77", "", nil, 200))
+	if len(tagged.Items) != 1 || len(tagged.Items[0].Tags) != 1 || tagged.Items[0].Tags[0].Name != "moss" {
+		t.Fatalf("tag filter: %+v", tagged)
+	}
+	request(t, f, "GET", c+"/media?tagId=moss", "", nil, 400).Body.Close()
 	enums := readJSON[struct{ BaseModels []string }](t, request(t, f, "GET", c+"/enums", "", nil, 200))
 	if len(enums.BaseModels) != 2 {
 		t.Fatalf("base models: %+v", enums)
 	}
 	request(t, f, "GET", c+"/media", "", nil, 503).Body.Close()
 	request(t, f, "GET", c+"/media?rating=2", "", nil, 503).Body.Close()
-	if images.Load() != 2 {
+	if images.Load() != 3 {
 		t.Fatalf("Studio kept asking Civitai while it was limiting requests: %d", images.Load())
 	}
 }
