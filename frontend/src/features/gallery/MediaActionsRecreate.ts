@@ -150,6 +150,7 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
   const changes = templates.filter((style) => allows(style, "recreate"));
   return itemAction("recreate", {
     loading: busy,
+    working: writes.edit.isPending ? "Writing Change…" : "Recreating…",
     onOpen: writing && image ? steps.load : undefined,
     menu: writing
       ? assistMenu({

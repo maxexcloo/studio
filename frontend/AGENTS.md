@@ -35,7 +35,7 @@ Use Mantine for standard controls, forms, dialogs, menus, notifications and focu
 - A primary is its bare verb (Save, Compare, Create), adding a noun only where ambiguous. A record's toolbar action New X opens a dialog titled New X with Create; editing is Edit X with Save. Clearing a form is `ClearButton` ✕ just before the primary (the composer's Recent sits between Clear and Generate). Whole-list actions (Clear All, Retry All, Stop All) sit in the dialog header beside Close. Consequential actions sit in a final Danger Zone or row menu and confirm through `ConfirmDialog`, titled with the action, no question mark.
 - A single-field dialog's title names the field; the field keeps its accessible name and description but no visible label.
 - A segmented control or radio group picks exactly one choice, a Switch changes one setting, and toggle chips or MultiSelect combine options. All and Any are choices, not deselection.
-- `EmptyState` is one short subdued line and at most the action that fills the view; `LoadingState` centres in the content with the shell mounted. Empty, loading and failure stay distinct. Loading disables a control rather than spinning or relabelling it. Popups and dialogs share a minimum height with empty text centred.
+- `EmptyState` is one short subdued line and at most the action that fills the view; `LoadingState` centres in the content with the shell mounted. Empty, loading and failure stay distinct. Loading disables a control rather than spinning or relabelling it; an item action whose work takes seconds also swaps its icon for a spinner and names the work (`working`). Popups and dialogs share a minimum height with empty text centred.
 
 ### Actions & Menus
 
