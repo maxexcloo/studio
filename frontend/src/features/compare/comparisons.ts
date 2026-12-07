@@ -70,11 +70,17 @@ const params = (id: number) => ({ id: String(id) });
 
 /**
  * Shows a rating or winner at once wherever the comparison is cached; Compare's event then
- * refetches it, and a failure puts it back.
+ * refetches it, and a failure puts back the fields it replaced.
  */
 function patch(client: QueryClient, id: number, change: Partial<Comparison>) {
-  const apply = (comparison: Comparison) =>
-    comparison.id === id ? { ...comparison, ...change } : comparison;
+  let previous: Partial<Comparison> = {};
+  const apply = (comparison: Comparison) => {
+    if (comparison.id !== id) return comparison;
+    previous = Object.fromEntries(
+      Object.keys(change).map((field) => [field, comparison[field as keyof Comparison]]),
+    );
+    return { ...comparison, ...change };
+  };
   client.setQueriesData<Comparison | InfiniteData<ComparisonPage>>(
     { queryKey: compareKeys.all },
     (data) =>
@@ -92,12 +98,14 @@ function patch(client: QueryClient, id: number, change: Partial<Comparison>) {
             ? apply(data)
             : data,
   );
+  return previous;
 }
 
 /** Rating, renaming, archiving, Again, the winner and new variants; their events refresh the views. */
 export function useCompareActions() {
   const client = useQueryClient();
-  const restore = () => void client.invalidateQueries({ queryKey: compareKeys.all });
+  const restore = (_error: unknown, { id }: { id: number }, previous?: Partial<Comparison>) =>
+    previous && patch(client, id, previous);
   const edit = useMutation({
     mutationFn: ({ id, rating }: { id: number; rating: ComparisonRating }) =>
       api.request("PATCH /api/plugins/compare/comparisons/{id}", {
