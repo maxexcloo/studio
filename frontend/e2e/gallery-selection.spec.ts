@@ -3,9 +3,10 @@ import { chooseView, expect, generate, test, tile, unique, upload } from "./fixt
 test("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
   const prompt = unique("A selected cairn");
   await generate(request, { prompt, n: 3 });
-  // Pages of two, so the gallery has loaded fewer items than match.
-  await page.route(/\/api\/media\?/, (route) => {
+  // One page of two that never continues, so the gallery has loaded fewer items than match.
+  await page.route(/\/api\/media\?/, async (route) => {
     const url = new URL(route.request().url());
+    if (url.searchParams.has("cursor")) return new Promise<void>(() => {});
     url.searchParams.set("limit", "2");
     return route.continue({ url: url.toString() });
   });
