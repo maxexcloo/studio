@@ -56,6 +56,7 @@ func open(ctx context.Context, driver, dsn string) (*Store, error) {
 	}
 	write.SetMaxOpenConns(1)
 	read.SetMaxOpenConns(4)
+	read.SetMaxIdleConns(4)
 	s := &Store{read: read, write: write, variety: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32)}
 	if err := s.migrate(ctx); err != nil {
 		s.Close()
