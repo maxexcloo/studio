@@ -181,6 +181,15 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 	}
 	id := job.RadianceID
 	if id == "" {
+		// A job queued before a release, or before Radiance changed its fleet, is checked again, so
+		// only a model that restores images is ever asked.
+		account, err := p.db.EnabledAccount(ctx, job.AccountID)
+		if err != nil {
+			return err
+		}
+		if err := p.check(ctx, account, job, requestParams(job.Request)); err != nil {
+			return err
+		}
 		png, err := p.files.PNG(ctx, source)
 		if err != nil {
 			return fmt.Errorf("Studio could not read the image to upscale: %w", err)
@@ -217,7 +226,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 		case errors.As(err, &response) && response.Status == http.StatusNotFound:
 			return errors.New("Radiance no longer has the upscale, which a restart or an hour's wait does")
 		case err != nil && !radiance.Temporary(err):
-			return err
+			return fmt.Errorf("Upscale failed: %w", err)
 		case err != nil:
 		case upscale.Status == "completed":
 			return p.save(ctx, job, id, request, source, reporter)

@@ -6,6 +6,7 @@ import (
 	"image"
 	pngcodec "image/png"
 	"net/http"
+	"slices"
 	"sync"
 )
 
@@ -63,7 +64,12 @@ func (u *upscaleJobs) start(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "expected a multipart form")
 		return
 	}
-	if model := r.FormValue("model"); model != RestorationModel && model != VideoRestorationModel {
+	switch model := r.FormValue("model"); {
+	case model == RestorationModel || model == VideoRestorationModel:
+	case slices.ContainsFunc(models, func(c card) bool { return c.ID == model }):
+		problem(w, http.StatusNotImplemented, "this model cannot restore images")
+		return
+	default:
 		problem(w, http.StatusNotFound, "no such restoration model")
 		return
 	}

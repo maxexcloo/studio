@@ -66,9 +66,11 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("Radiance returned HTTP %d: %s", e.Status, e.Message)
 }
 
+// Temporary is an error a retry may not meet again: no answer, 429 or a 5xx other than 501, which
+// says the model will never serve the request.
 func Temporary(err error) bool {
 	var response *HTTPError
-	return !errors.As(err, &response) || response.Status == 429 || response.Status >= 500
+	return !errors.As(err, &response) || response.Status == 429 || response.Status >= 500 && response.Status != http.StatusNotImplemented
 }
 
 type errorBody struct {
