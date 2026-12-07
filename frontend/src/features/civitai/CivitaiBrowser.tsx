@@ -25,7 +25,7 @@ import {
   civitaiViews,
   isCivitaiItem,
 } from "./civitai";
-import { CivitaiBookmarks, CivitaiBookmarkToggle } from "./CivitaiBookmarks";
+import { CivitaiBookmarks, CivitaiBookmarkToggle, CivitaiPageToggle } from "./CivitaiBookmarks";
 import { CivitaiFilters } from "./CivitaiFilters";
 import { CivitaiMediaListing, CivitaiModels, useCivitaiMedia } from "./CivitaiListings";
 import { CivitaiMediaPage } from "./CivitaiMedia";
@@ -176,6 +176,7 @@ function Browser({
           {model && (
             <CivitaiBookmarkToggle target={{ kind: "model", id: model.id, name: model.name }} />
           )}
+          {!item && <CivitaiPageToggle page={search} />}
           <CivitaiBookmarks current={page} onPage={follow} />
           {!item && (
             <>

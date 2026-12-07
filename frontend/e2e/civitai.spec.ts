@@ -90,6 +90,28 @@ test("Civitai's videos open in a player and Recreate loads the prompt into the c
   );
 });
 
+test("Civitai saves a creator's page and opens it from Lists @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  const creator = new URLSearchParams({ username: "painter", sort: "Newest", period: "AllTime" });
+  await page.goto(`/images?${new URLSearchParams({ civitai: `/videos?${creator}` })}`);
+  const bookmark = browser(page).getByRole("button", {
+    name: "Bookmark painter's Videos",
+    exact: true,
+  });
+  if ((await bookmark.getAttribute("aria-pressed")) !== "true") await bookmark.click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/models" })}`);
+  await browser(page).getByRole("button", { name: "Lists", exact: true }).click();
+  await page.getByRole("button", { name: "Creators", exact: true }).click();
+  await page
+    .getByRole("row", { name: "painter's Videos" })
+    .getByRole("button", { name: "painter's Videos", exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    /civitai=%2Fvideos%3Fsort%3DNewest%26period%3DAllTime%26username%3Dpainter/,
+  );
+});
+
 test("Civitai bookmarks a model and opens it from Lists @shared", async ({ page }) => {
   await civitaiPictures(page);
   await page.goto(`/images?${new URLSearchParams({ civitai: "/models/7" })}`);

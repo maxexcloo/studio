@@ -209,3 +209,36 @@ export const civitaiFilterCount = (page: CivitaiSearch) =>
   Number(Boolean(page.prompt)) +
   Number(Boolean(page.ratings.length)) +
   Number(Boolean(page.modelVersionId));
+
+/**
+ * What the listing shown can be saved as: a creator's models or media, or a search that narrows
+ * it. A listing with nothing chosen has nothing to save.
+ */
+export function civitaiSavedPage(page: CivitaiSearch) {
+  const view = civitaiViews.find(({ value }) => value === page.view)!.label;
+  if (page.username)
+    return {
+      name: `${page.username}'s ${view}`,
+      path: civitaiPath(civitaiCreator(page.view, page.username)),
+      creator: true,
+    };
+  const path = civitaiPath(page);
+  if (path === `/${page.view}`) return;
+  const type = (value: string) => civitaiModelTypes.find((entry) => entry.value === value)?.label;
+  const period = civitaiPeriods.find(({ value }) => value === page.period)?.label;
+  const name = [
+    view,
+    page.query && `"${page.query}"`,
+    page.tag && `#${page.tag}`,
+    page.prompt && `"${page.prompt}"`,
+    ...civitaiRatings.filter(({ value }) => page.ratings.includes(value)).map(({ label }) => label),
+    ...page.types.map(type),
+    ...page.baseModels,
+    page.modelVersionId && `Version ${page.modelVersionId}`,
+    page.sort !== defaults[page.view].sort && page.sort,
+    page.period !== defaults[page.view].period && period,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { name: name.slice(0, 80), path, creator: false };
+}

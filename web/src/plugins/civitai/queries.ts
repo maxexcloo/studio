@@ -6,10 +6,11 @@ import type {
   CivitaiMediaPage,
   CivitaiModel,
   CivitaiModelVersion,
+  CivitaiSavedPage,
   StudioRoutes,
 } from "../../api/types.gen.ts";
 
-export type { CivitaiItem, CivitaiModel, CivitaiModelVersion };
+export type { CivitaiItem, CivitaiModel, CivitaiModelVersion, CivitaiSavedPage };
 export type CivitaiModelQuery = Omit<
   StudioRoutes["GET /api/plugins/civitai/models"]["query"],
   "cursor" | "page"
@@ -41,6 +42,7 @@ export const civitaiKeys = {
   mediaItem: (id: number) => ["plugin", "civitai", "media-item", id],
   model: (id: number) => ["plugin", "civitai", "model", id],
   models: (query: CivitaiModelQuery) => ["plugin", "civitai", "models", query],
+  pages: ["plugin", "civitai", "pages"],
   version: (id: number) => ["plugin", "civitai", "version", id],
 } as const;
 
@@ -97,6 +99,12 @@ export const civitaiQueries = {
         }),
       queryKey: civitaiKeys.models(query),
       staleTime: fresh,
+    }),
+  /** The account's saved creators and searches. */
+  pages: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/civitai/pages", { signal }),
+      queryKey: civitaiKeys.pages,
     }),
   /** One model version with its model's name and type, as an image's resources name them. */
   version: (id: number) =>

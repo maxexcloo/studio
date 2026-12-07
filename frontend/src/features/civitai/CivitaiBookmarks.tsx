@@ -1,11 +1,21 @@
 import { ActionIcon, Tooltip } from "@mantine/core";
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "studio-web";
-import { civitaiQueries } from "studio-web/civitai";
+import { civitaiKeys, civitaiQueries } from "studio-web/civitai";
 
 import { BrowserLists } from "../../ui/BrowserLists";
 import { icons } from "../../ui/icons";
-import type { CivitaiPage } from "./civitai";
+import {
+  type CivitaiPage,
+  type CivitaiSearch,
+  civitaiPage,
+  civitaiPath,
+  civitaiSavedPage,
+  isCivitaiItem,
+} from "./civitai";
+
+/** Most pages an account keeps (internal/plugins/civitai/pages.go). */
+const maxPages = 100;
 
 type Kind = "media" | "model";
 export type CivitaiBookmarkTarget = { kind: Kind; id: number; name: string };
@@ -48,7 +58,63 @@ export function CivitaiBookmarkToggle({ target }: { target: CivitaiBookmarkTarge
   );
 }
 
-/** The account's saved models and media as Lists, models by name. */
+/** The account's saved creators and searches, each with the listing its path opens. */
+function useCivitaiPages() {
+  const client = useQueryClient();
+  const pages = useQuery(civitaiQueries.pages());
+  const items = (pages.data?.items ?? []).flatMap((saved) => {
+    const page = civitaiPage(saved.path);
+    return page && !isCivitaiItem(page) ? [{ ...saved, page, path: civitaiPath(page) }] : [];
+  });
+  const save = useMutation({
+    mutationFn: (body: { name: string; path: string }) =>
+      api.request("PUT /api/plugins/civitai/pages/{id}", {
+        params: { id: crypto.randomUUID() },
+        body,
+      }),
+    onSuccess: (saved) => client.setQueryData(civitaiKeys.pages, saved),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      api.request("DELETE /api/plugins/civitai/pages/{id}", { params: { id } }),
+  });
+  return { pages, items, save, remove };
+}
+
+/** The toggle that saves or removes the creator or search the listing shows. */
+export function CivitaiPageToggle({ page }: { page: CivitaiSearch }) {
+  const { pages, items, save, remove } = useCivitaiPages();
+  const target = civitaiSavedPage(page);
+  if (!target) return null;
+  const saved = items.find(({ path }) => path === target.path);
+  const Icon = target.creator
+    ? saved
+      ? icons.bookmarkedUser
+      : icons.bookmarkUser
+    : saved
+      ? icons.bookmarkedFeed
+      : icons.bookmarkFeed;
+  return (
+    <Tooltip label={saved ? `Remove ${saved.name}` : `Bookmark ${target.name}`}>
+      <ActionIcon
+        variant={saved ? "light" : "subtle"}
+        color={saved ? undefined : "gray"}
+        aria-label={`Bookmark ${target.name}`}
+        aria-pressed={Boolean(saved)}
+        disabled={
+          !pages.data || save.isPending || remove.isPending || (!saved && items.length >= maxPages)
+        }
+        onClick={() =>
+          saved ? remove.mutate(saved.id) : save.mutate({ name: target.name, path: target.path })
+        }
+      >
+        <Icon size={18} />
+      </ActionIcon>
+    </Tooltip>
+  );
+}
+
+/** The account's saved models, media, creators and searches as Lists, by name. */
 export function CivitaiBookmarks({
   current,
   onPage,
@@ -58,6 +124,7 @@ export function CivitaiBookmarks({
   onPage: (page: CivitaiPage) => void;
 }) {
   const bookmarks = useQuery(civitaiQueries.bookmarks());
+  const pages = useCivitaiPages();
   const remove = useMutation({
     mutationFn: ({ kind, id }: { kind: Kind; id: number }) =>
       api.request("DELETE /api/plugins/civitai/bookmarks/{kind}/{id}", {
@@ -92,5 +159,28 @@ export function CivitaiBookmarks({
       .sort((a, b) => a.name.localeCompare(b.name));
     return { id: kind, name: title, entries, current: entries.some((entry) => entry.current) };
   });
-  return <BrowserLists lists={lists} pending={remove.isPending} />;
+  const shown = current && !isCivitaiItem(current) ? civitaiPath(current) : undefined;
+  const saved = (
+    [
+      ["creators", "Creators", true],
+      ["searches", "Searches", false],
+    ] as const
+  ).map(([id, name, creator]) => {
+    const entries = pages.items
+      .filter(({ page }) => Boolean(page.username) === creator)
+      .map((saved) => ({
+        id: saved.id,
+        name: saved.name,
+        current: saved.path === shown,
+        onOpen: () => onPage(saved.page),
+        onRemove: () => pages.remove.mutate(saved.id),
+      }));
+    return { id, name, entries, current: entries.some((entry) => entry.current) };
+  });
+  return (
+    <BrowserLists
+      lists={[...lists, ...saved]}
+      pending={remove.isPending || pages.remove.isPending}
+    />
+  );
 }
