@@ -49,14 +49,18 @@ export function MorePages({
     if (!element) return;
     const observer = new IntersectionObserver(
       (entries) => setNear(entries[entries.length - 1].isIntersecting),
-      { root, rootMargin: `${pageMargin}px` },
+      // A scrolling listing asks two of its screens ahead, so a page arrives before it shows.
+      {
+        root,
+        rootMargin: `${above ? pageMargin : Math.max(pageMargin, 2 * (root?.clientHeight ?? 0))}px`,
+      },
     );
     observer.observe(element);
     return () => {
       observer.disconnect();
       setNear(false);
     };
-  }, [hasPage, pageMargin, root]);
+  }, [above, hasPage, pageMargin, root]);
   // Each loaded page checks again: a quick page's fetching and fetched states can reach one render.
   useEffect(() => {
     if (!near || !hasPage || isFetching || failed || fetchError || paused) return;

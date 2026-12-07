@@ -1,6 +1,6 @@
 import { Badge, Button, Center, Checkbox, Text, UnstyledButton } from "@mantine/core";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
@@ -90,6 +90,21 @@ export function BrowserGrid({
       scroller.scrollTo({ top: positions.get(results) ?? 0, behavior: "instant" });
   }, [measured, positions, results, scroller]);
   const start = first * columns;
+  // Thumbnails three screens past the rendered rows load before their tiles mount, so tiles
+  // scrolled to already have them.
+  const warmed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!pitch || !scroller) return;
+    const rows = Math.ceil((3 * scroller.clientHeight) / pitch);
+    for (const tile of tiles.slice(last * columns, (last + rows) * columns)) {
+      const url = tile.picture?.thumbnailUrl;
+      if (!url || warmed.current.has(url)) continue;
+      warmed.current.add(url);
+      const image = new Image();
+      image.referrerPolicy = "no-referrer";
+      image.src = url;
+    }
+  }, [columns, last, pitch, scroller, tiles]);
   const morePages =
     manualPaging && listing.hasNextPage && !listing.isFetchNextPageError ? (
       <Center>
