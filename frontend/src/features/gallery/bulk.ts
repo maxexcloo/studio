@@ -4,6 +4,7 @@ import { api } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { failure } from "../../ui/notify";
+import { saveBlob } from "../../ui/saveBlob";
 import { mediaFile } from "../generation/composer/referenceMedia";
 import { shownId } from "./mediaSource";
 
@@ -34,9 +35,7 @@ export async function exportZip(items: StoreMedia[], upscaled: boolean) {
   const zip = await api.request("POST /api/gallery/export", {
     body: { ids: items.map((item) => item.id), upscaled },
   });
-  const href = URL.createObjectURL(zip);
-  Object.assign(document.createElement("a"), { href, download: "Studio Export.zip" }).click();
-  setTimeout(() => URL.revokeObjectURL(href), 60_000);
+  saveBlob(zip, "Studio Export.zip");
 }
 
 /** Shares the files, each an upscale while Show Upscale is on. */

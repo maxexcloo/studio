@@ -6,6 +6,8 @@ import { api } from "studio-web";
 import { type LibraryEntry, type LibraryProposal, libraryQueries } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
+import { saveBlob } from "../../ui/saveBlob";
+
 export type { LibraryEntry, LibraryProposal };
 export type Data = Record<string, JSONValue>;
 
@@ -138,12 +140,10 @@ export function copyId(id: string, taken: Set<string>) {
 
 /** Downloads a record as the JSON the Library stores. */
 export function downloadEntry(entry: LibraryEntry) {
-  const blob = new Blob([`${JSON.stringify(entry, null, 2)}\n`], { type: "application/json" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `${entry.id.replace(/[^\w.-]+/g, "-")}.json`;
-  link.click();
-  URL.revokeObjectURL(link.href);
+  saveBlob(
+    new Blob([`${JSON.stringify(entry, null, 2)}\n`], { type: "application/json" }),
+    `${entry.id.replace(/[^\w.-]+/g, "-")}.json`,
+  );
 }
 
 /** A value as JSON with its keys sorted, so equal forms compare equal however they were built. */
