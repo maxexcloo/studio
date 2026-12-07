@@ -163,7 +163,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 		t.Fatalf("love variation should wait for quota: %+v, jobs %d", cards, jobs.Load())
 	}
 	variationID := cards[0].ID
-	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 3 {
+	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 3 {
 		t.Fatalf("love did not contribute feedback: %+v", e)
 	}
 	if q := readJSON[struct{ Limit, Used int }](t, request(t, f, "POST", dreamAPI+"/accounts/1/quota", `{"kind":"image","additional":2}`, nil, 200)); q.Limit != 4 || q.Used != 2 {
@@ -180,7 +180,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	if len(cards) != 1 || cards[0].ID != c.ID || cards[0].Status != "ready" {
 		t.Fatalf("undo did not withdraw the variations: %+v", cards)
 	}
-	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 1 {
+	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 1 {
 		t.Fatalf("undo retained feedback: %+v", e)
 	}
 	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
