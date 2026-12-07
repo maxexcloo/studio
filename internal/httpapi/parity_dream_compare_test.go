@@ -254,7 +254,7 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 			t.Fatalf("an enabled project took over the deck: %+v", c)
 		}
 	}
-	request(t, f, "PUT", card+"/verdict", `{"action":"pass"}`, nil, 204).Body.Close()
+	request(t, f, "PUT", card+"/verdict", `{"action":"dislike"}`, nil, 204).Body.Close()
 	discards := readJSON[struct{ Cards []dreamCard }](t, request(t, f, "GET", dreamAPI+"/discarded", "", nil, 200))
 	if len(discards.Cards) != 1 || discards.Cards[0].ID != items[0].ID {
 		t.Fatalf("discard view did not include the passed card: %+v", discards)

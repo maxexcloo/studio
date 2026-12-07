@@ -104,8 +104,6 @@ export const icons = {
   invert: Lucide.Contrast,
   /** Keeping something: Dream's Accept. */
   keep: Lucide.CircleCheck,
-  /** Keeping every side of a comparison: its Accept or Accept All. */
-  keepAll: Lucide.CopyCheck,
   /** Prefer Less in Settings › Taste: a soft down-weight. */
   less: Lucide.CircleMinus,
   library: Lucide.Library,
@@ -127,8 +125,6 @@ export const icons = {
   next: Lucide.ChevronRight,
   /** A Dream project's pacing: its share of turns, pausing it or varying its results. */
   pacing: Lucide.Activity,
-  /** Passing every side of a comparison: its Pass or Pass All. */
-  passAll: Lucide.CopyX,
   /** Setting or resetting a password. */
   password: Lucide.KeyRound,
   paste: Lucide.ClipboardPaste,
@@ -161,8 +157,6 @@ export const icons = {
   reorderFixed: Lucide.LockKeyhole,
   /** Putting another record in a record's place, such as a reference in its slot. */
   replace: Lucide.Replace,
-  /** Report Issue…: saying what is wrong with a result so Studio fixes it. */
-  report: Lucide.Flag,
   /** Returning a text to where it started, such as the viewer's prompt. */
   reset: Lucide.RotateCcw,
   /** Starting or resuming work, beside Pause or Stop. */
@@ -197,6 +191,8 @@ export const icons = {
   signOut: Lucide.LogOut,
   /** Image discovery and the gallery ranked by likeness to an image (Similar). */
   similar: Lucide.ScanSearch,
+  /** Moving on without rating: Gallery Review's Skip. */
+  skip: Lucide.SkipForward,
   slowMotion: Lucide.Snail,
   smoothMotion: Lucide.Waves,
   sort: Lucide.ArrowDownUp,

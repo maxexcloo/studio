@@ -5,10 +5,18 @@ import type { DeckCard } from "./deck";
 import type { DeckView } from "./useDeckView";
 import type { DeckVerdict } from "./verdicts";
 
-const keyVerdicts: Record<string, DeckVerdict> = { x: "pass", f: "like", a: "accept" };
+/** D and F rate as the viewer does; the third answer's key is its initial, Accept or Skip. */
+const keyVerdict = (key: string, card: DeckCard): DeckVerdict | undefined =>
+  key === "d"
+    ? "dislike"
+    : key === "f"
+      ? "like"
+      : key === (card.kind === "library" ? "s" : "a")
+        ? "keep"
+        : undefined;
 
 /**
- * The deck's keys: X, F and A judge, U undoes, C shows the media alone, D Details; a set steps
+ * The deck's keys: D, F and A or S judge, U undoes, C shows the media alone, ↑ Details; a set steps
  * members with the arrows, picks with 1–9 or Space and shows one side with Z. Escape
  * steps back from media alone, Details and one side at a time. Returns the shortcuts popover's id.
  */
@@ -41,9 +49,12 @@ export function useDeckKeys({
     if (event.shiftKey) return;
     if (key === "u") return undo();
     if (key === "c") return deck.toggleBare();
-    if (key === "d") return deck.setDetails(!details);
+    if (key === "arrowup") {
+      event.preventDefault();
+      return deck.setDetails(!details);
+    }
     if (!top) return;
-    const verdict = keyVerdicts[key];
+    const verdict = keyVerdict(key, top);
     if (verdict) {
       event.preventDefault();
       if (!event.repeat) void act(verdict);

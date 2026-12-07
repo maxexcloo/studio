@@ -77,7 +77,7 @@ func (s *service) screen(ctx context.Context, account int64) error {
 		}
 		var outcome decision
 		err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
-			if outcome, err = s.decide(ctx, tx, account, id, feedback{Action: "pass", Reason: "similar"}); err != nil {
+			if outcome, err = s.decide(ctx, tx, account, id, feedback{Action: "dislike", Reason: "similar"}); err != nil {
 				return err
 			}
 			_, err = tx.ExecContext(ctx, "UPDATE dream_cards SET decided_by='dream' WHERE id=?", id)
@@ -91,7 +91,7 @@ func (s *service) screen(ctx context.Context, account int64) error {
 			continue
 		}
 		slog.Info("Dream skipped a comparison as too similar", "account", account, "card", id, "likeness", alike, "threshold", threshold)
-		s.decided(account, id, "pass", outcome)
+		s.decided(account, id, "dislike", outcome)
 	}
 	return nil
 }

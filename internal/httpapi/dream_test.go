@@ -159,7 +159,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 		t.Fatal("undecided Dream results entered the gallery")
 	}
 	verdict := fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, c.ID)
-	request(t, f, "PUT", verdict, `{"action":"love"}`, nil, 204).Body.Close()
+	request(t, f, "PUT", verdict, `{"action":"like"}`, nil, 204).Body.Close()
 	waitDream(t, events, "dream.card", "decided")
 	cards = dreamCards(t, f)
 	if len(cards) != 1 || cards[0].Status != "pending" || cards[0].ParentCardID == nil || *cards[0].ParentCardID != c.ID || jobs.Load() != 3 {

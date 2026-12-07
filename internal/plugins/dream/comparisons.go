@@ -714,7 +714,7 @@ func (r subjectRecord) priority() float64 {
 }
 
 // subjectRecords reads how the account's recent comparisons of each subject ended. Accept All,
-// Love, Pass All and a tie judge every side alike, as does a comparison Dream skipped as too
+// Like, Dislike All and a tie judge every side alike, as does a comparison Dream skipped as too
 // similar; judging one side differently shows a preference.
 func subjectRecords(ctx context.Context, tx *sql.Tx, account int64) (map[string]subjectRecord, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.inputs->>'subject',(SELECT count(DISTINCT m.choice) FROM dream_members m WHERE m.card_id=c.id)>1

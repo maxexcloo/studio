@@ -13,7 +13,7 @@ import { inputsOf, isMulti, memberName, sourceLabels } from "./cards";
 import { CardThumbnails } from "./CardThumbnails";
 import type { DeckCard } from "./deck";
 import { resultHeading } from "./heading";
-import { dreamShortcuts } from "./shortcuts";
+import { deckShortcuts } from "./shortcuts";
 import type { useDreamCardMotion } from "./useDreamCardMotion";
 import type { useDreamPlayback } from "./useDreamPlayback";
 import type { DeckVerdict } from "./verdicts";
@@ -161,10 +161,10 @@ export function DreamCard({
         {top && (
           <>
             <span className={classes.stamp} data-stamp="left" aria-hidden>
-              {names.pass}
+              {names.dislike}
             </span>
             <span className={classes.stamp} data-stamp="right" aria-hidden>
-              {names.accept}
+              {names.keep}
             </span>
             <span className={classes.stamp} data-stamp="up" aria-hidden>
               {names.like}
@@ -224,11 +224,14 @@ export function DreamCard({
 
 /** The desktop caption row's own controls: the shortcuts and media alone. */
 export function CardExtras({
+  keep,
   toggleBare,
   shortcutsId,
   shortcuts,
   setShortcuts,
 }: {
+  /** The deck's third answer, whose key the shortcuts list. */
+  keep: "Accept" | "Skip";
   toggleBare: () => void;
   shortcutsId: string;
   shortcuts: boolean;
@@ -238,7 +241,7 @@ export function CardExtras({
     <Group gap={2} wrap="nowrap" data-no-swipe>
       <ShortcutsPopover
         id={shortcutsId}
-        shortcuts={dreamShortcuts}
+        shortcuts={deckShortcuts(keep)}
         opened={shortcuts}
         setOpened={setShortcuts}
         position="top-end"
