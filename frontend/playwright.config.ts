@@ -25,6 +25,8 @@ export default defineConfig({
   testDir: "./e2e",
   // Compared runs report differences without failing; `--update-snapshots=all` writes the baseline.
   updateSnapshots: "none",
+  // CI runners have four cores; Playwright uses half by default.
+  workers: process.env.CI ? 4 : undefined,
   projects: [
     {
       name: "screenshots-desktop",
