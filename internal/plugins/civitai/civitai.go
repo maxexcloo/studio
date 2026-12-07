@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -73,6 +74,7 @@ type modelVersion struct {
 
 type versionImage struct {
 	URL       string          `json:"url"`
+	Thumbnail string          `json:"thumbnail"`
 	Type      string          `json:"type,omitempty"`
 	NSFWLevel json.RawMessage `json:"nsfwLevel,omitempty"`
 	Width     int             `json:"width"`
@@ -117,6 +119,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
 			{Method: "GET", Path: "/media/{id}", Handler: s.mediaDetail},
+			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
 			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},
 			{Method: "POST", Path: "/models/{id}/link", Handler: s.link},
@@ -239,9 +242,18 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		plugin.Internal(w, err)
 		return
 	}
+	covers := []string{}
 	for i := range items {
 		items[i] = listed(items[i])
+		for _, version := range items[i].Versions {
+			for _, cover := range version.Images {
+				if strings.HasPrefix(cover.URL, imageHost) {
+					covers = append(covers, cover.URL)
+				}
+			}
+		}
 	}
+	s.Media.WarmRemoteThumbs(s.Context, covers, fetchRendition)
 	plugin.JSON(w, 200, map[string]any{"items": items, "hasNext": list.Metadata.NextPage != "" || list.Metadata.NextCursor != "",
 		"nextCursor": list.Metadata.NextCursor})
 }

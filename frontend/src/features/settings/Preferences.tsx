@@ -1,4 +1,4 @@
-import { Button, Stack, Switch } from "@mantine/core";
+import { Stack, Switch } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { api, keys, queries } from "studio-web";
 import type { StorePreferences, StudioResponse } from "studio-web/types";
@@ -10,20 +10,6 @@ import { useAccount } from "../auth/AccountGate";
 import { useKeepRecent } from "../generation/composer/recentData";
 import { useSave } from "./useSave";
 
-/** What the account may turn off for itself of what its group grants. */
-const modelChoices = [
-  {
-    key: "loras",
-    label: "LoRAs",
-    description: "Offer the LoRAs your group allows, including in Dream.",
-  },
-  {
-    key: "uncensoredModels",
-    label: "Uncensored",
-    description: "Offer uncensored models and allow explicit prompt ideas and Dream themes.",
-  },
-] as const;
-type ModelChoice = (typeof modelChoices)[number]["key"];
 type Me = StudioResponse<"GET /api/me">;
 
 function usePreference() {
@@ -34,19 +20,20 @@ function usePreference() {
   });
 }
 
-/** Turning a choice off narrows the account's features; Studio stores the whole set it turned off. */
-function useModelAccess() {
-  return useSave<Me, Record<ModelChoice, boolean>>({
+/** Uncensored is the one feature a person turns off for themselves; groups decide the rest. */
+function useUncensored() {
+  return useSave<Me, boolean>({
     queryKey: keys.me,
     // Studio answers with the account alone, so /api/me refetches for its plugins and version.
     run: async (on) => {
-      await api.request("PUT /api/me/features", {
-        body: { loras: !on.loras, uncensoredModels: !on.uncensoredModels },
-      });
+      await api.request("PUT /api/me/features", { body: { uncensoredModels: !on } });
     },
     apply: (account, on) => ({
       ...account,
-      access: { ...account.access, features: { ...account.access.features, ...on } },
+      access: {
+        ...account.access,
+        features: { ...account.access.features, uncensoredModels: on },
+      },
     }),
   });
 }
@@ -56,7 +43,7 @@ export function Preferences() {
   const preferences = useQuery(queries.preferences());
   const features = useAccount().data?.access.features ?? {};
   const save = usePreference();
-  const access = useModelAccess();
+  const uncensored = useUncensored();
   const recent = useKeepRecent();
   const data = preferences.data;
   if (!data)
@@ -65,7 +52,6 @@ export function Preferences() {
     ) : (
       <LoadingState fill label="Loading Preferences" />
     );
-  const on = { loras: !!features.loras, uncensoredModels: !!features.uncensoredModels };
   return (
     <Stack gap="lg">
       <SettingGroup title="Gallery">
@@ -79,31 +65,18 @@ export function Preferences() {
             onChange={(event) => save.mutate({ tileCaptions: event.currentTarget.checked })}
           />
         </SettingRow>
-        <SettingRow
-          label="Export Gallery"
-          description="Download every finished image and video as one ZIP."
-        >
-          <Button
-            component="a"
-            href="/api/gallery/export"
-            download
-            size="compact-sm"
-            variant="default"
-          >
-            Export
-          </Button>
-        </SettingRow>
       </SettingGroup>
       <SettingGroup title="Model Access">
-        {modelChoices.map(({ key, label, description }) => (
-          <SettingRow key={key} label={label} description={description}>
-            <Switch
-              aria-label={label}
-              checked={on[key]}
-              onChange={(event) => access.mutate({ ...on, [key]: event.currentTarget.checked })}
-            />
-          </SettingRow>
-        ))}
+        <SettingRow
+          label="Uncensored"
+          description="Offer uncensored models and allow explicit prompt ideas and Dream themes."
+        >
+          <Switch
+            aria-label="Uncensored"
+            checked={!!features.uncensoredModels}
+            onChange={(event) => uncensored.mutate(event.currentTarget.checked)}
+          />
+        </SettingRow>
       </SettingGroup>
       <SettingGroup title="Prompts">
         <SettingRow

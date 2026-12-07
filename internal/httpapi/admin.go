@@ -178,17 +178,14 @@ func (a API) adminDefault(w http.ResponseWriter, r *http.Request, session auth.S
 }
 
 func (a API) personalFeatures(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var off map[string]bool
+	// Uncensored is the one feature a person turns off for themselves; groups decide the rest.
+	var off struct {
+		UncensoredModels bool `json:"uncensoredModels"`
+	}
 	if !decode(w, r, &off) {
 		return
 	}
-	for key := range off {
-		if key != "loras" && key != "uncensoredModels" {
-			problem(w, http.StatusBadRequest, "Unknown personal feature")
-			return
-		}
-	}
-	account, err := a.DB.SetPersonalFeatures(r.Context(), session.Account.ID, off)
+	account, err := a.DB.SetPersonalFeatures(r.Context(), session.Account.ID, map[string]bool{"uncensoredModels": off.UncensoredModels})
 	if lookup(w, err) {
 		a.Events.Publish(account.ID, "account.changed", map[string]int64{"accountId": account.ID})
 		send(w, http.StatusOK, account)

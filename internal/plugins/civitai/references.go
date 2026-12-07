@@ -118,6 +118,9 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 			v.Images = slices.DeleteFunc(v.Images, func(image versionImage) bool {
 				return levelBits(strings.Trim(string(image.NSFWLevel), `"`))&levels == 0
 			})
+			for k := range v.Images {
+				v.Images[k].Thumbnail = thumbnail(v.Images[k].URL)
+			}
 		}
 	}
 	if s.Enabled("library") {

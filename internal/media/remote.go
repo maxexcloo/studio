@@ -1,0 +1,163 @@
+package media
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+)
+
+// Thumbnails of other sites' pictures (Civitai, Reddit) are made once, shared by every account
+// and kept up to remoteKeep of them, the least recently made going first.
+const (
+	remoteDir  = ".remote-thumbs"
+	remoteKeep = 20000
+)
+
+type remoteThumbs struct {
+	mu     sync.Mutex
+	making map[string]chan struct{}
+	made   int
+	// warming holds a place for each thumbnail made ahead of its request, four at a time.
+	warming chan struct{}
+}
+
+// RemoteThumb answers with a WebP thumbnail of the picture fetch reads, made on first request and
+// cached under key. The answer never changes for a key, so browsers keep it.
+func (f *Files) RemoteThumb(w http.ResponseWriter, r *http.Request, key string, fetch func(context.Context) (io.ReadCloser, error)) {
+	path, err := f.WarmRemoteThumb(r.Context(), key, fetch)
+	if err != nil {
+		slog.Warn("Studio could not make a remote thumbnail", "key", key, "error", err)
+		http.Error(w, ErrThumbnail.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Content-Type", "image/webp")
+	http.ServeFile(w, r, path)
+}
+
+// WarmRemoteThumbs makes the thumbnails of a listing just answered in the background, a few at a
+// time, so they are ready when its tiles ask; a later listing waits for room.
+func (f *Files) WarmRemoteThumbs(ctx context.Context, keys []string, fetch func(key string) func(context.Context) (io.ReadCloser, error)) {
+	go func() {
+		for _, key := range keys {
+			select {
+			case f.remote.warming <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
+			go func() {
+				defer func() { <-f.remote.warming }()
+				if _, err := f.WarmRemoteThumb(ctx, key, fetch(key)); err != nil {
+					slog.Warn("Studio could not make a remote thumbnail", "key", key, "error", err)
+				}
+			}()
+		}
+	}()
+}
+
+// WarmRemoteThumb makes the thumbnail RemoteThumb serves for key, unless it is made already, and
+// names its file. Requests for one key wait for the first to make it.
+func (f *Files) WarmRemoteThumb(ctx context.Context, key string, fetch func(context.Context) (io.ReadCloser, error)) (string, error) {
+	sum := sha256.Sum256([]byte(key))
+	name := hex.EncodeToString(sum[:])
+	dir := filepath.Join(f.root, remoteDir)
+	path := filepath.Join(dir, name+".webp")
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
+		}
+		f.remote.mu.Lock()
+		if f.remote.making == nil {
+			f.remote.making = map[string]chan struct{}{}
+		}
+		done, busy := f.remote.making[name]
+		if !busy {
+			done = make(chan struct{})
+			f.remote.making[name] = done
+		}
+		f.remote.mu.Unlock()
+		if !busy {
+			break
+		}
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+		if _, err := os.Stat(path); err != nil {
+			return "", ErrThumbnail
+		}
+		return path, nil
+	}
+	defer func() {
+		f.remote.mu.Lock()
+		close(f.remote.making[name])
+		delete(f.remote.making, name)
+		f.remote.made++
+		prune := f.remote.made%256 == 0
+		f.remote.mu.Unlock()
+		if prune {
+			pruneRemote(dir)
+		}
+	}()
+	// Another request may have made it between the first look and taking its place.
+	if _, err := os.Stat(path); err == nil {
+		return path, nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	body, err := fetch(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer body.Close()
+	source, err := os.CreateTemp(dir, ".source-")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(source.Name())
+	_, err = io.Copy(source, body)
+	if closeErr := source.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return "", err
+	}
+	made := filepath.Join(dir, ".made-"+name+".webp")
+	defer os.Remove(made)
+	if err := f.thumbnail(ctx, source.Name(), made); err != nil {
+		return "", err
+	}
+	return path, os.Rename(made, path)
+}
+
+// pruneRemote removes the oldest thumbnails beyond remoteKeep.
+func pruneRemote(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) <= remoteKeep {
+		return
+	}
+	type made struct {
+		name string
+		at   time.Time
+	}
+	files := make([]made, 0, len(entries))
+	for _, entry := range entries {
+		if info, err := entry.Info(); err == nil && info.Mode().IsRegular() {
+			files = append(files, made{entry.Name(), info.ModTime()})
+		}
+	}
+	slices.SortFunc(files, func(a, b made) int { return a.at.Compare(b.at) })
+	for _, file := range files[:max(len(files)-remoteKeep, 0)] {
+		os.Remove(filepath.Join(dir, file.name))
+	}
+}

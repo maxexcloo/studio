@@ -28,9 +28,10 @@ export async function bulkMedia(action: BulkAction, ids: number[]) {
   return refused;
 }
 
-export async function exportZip(items: StoreMedia[]) {
+/** Packs the files, each an upscale while Show Upscale is on. */
+export async function exportZip(items: StoreMedia[], upscaled: boolean) {
   const zip = await api.request("POST /api/gallery/export", {
-    body: { ids: items.map((item) => item.id) },
+    body: { ids: items.map((item) => item.id), upscaled },
   });
   const href = URL.createObjectURL(zip);
   Object.assign(document.createElement("a"), { href, download: "Studio Export.zip" }).click();

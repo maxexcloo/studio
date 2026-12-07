@@ -644,6 +644,14 @@ export interface StudioRoutes {
     response: { "items": Array<CivitaiSavedPage> | null; };
     transport: "json";
   };
+  "GET /api/plugins/civitai/thumb": {
+    params: Record<string, never>;
+    query: { "src"?: string; };
+    headers: { "Range"?: string; };
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
   "GET /api/plugins/cloud/fallbacks": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -956,6 +964,22 @@ export interface StudioRoutes {
     response: { "items": Array<RedditFeed> | null; };
     transport: "json";
   };
+  "GET /api/plugins/reddit/file/{path...}": {
+    params: { "path": string; };
+    query: Record<string, never>;
+    headers: { "Content-Type"?: string; "Range"?: string; };
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
+  "GET /api/plugins/reddit/listing": {
+    params: Record<string, never>;
+    query: { "after"?: string; "path"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: RedditListingPage;
+    transport: "json";
+  };
   "GET /api/plugins/reddit/redlib": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -963,6 +987,14 @@ export interface StudioRoutes {
     request: void;
     response: { "redlibEmbedUrl": string; };
     transport: "json";
+  };
+  "GET /api/plugins/reddit/thumb": {
+    params: Record<string, never>;
+    query: { "path"?: string; };
+    headers: { "Range"?: string; };
+    request: void;
+    response: Blob;
+    transport: "binary";
   };
   "GET /api/plugins/taste/discover": {
     params: Record<string, never>;
@@ -1240,7 +1272,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "scope": string; };
+    request: void;
     response: GalleryStatus;
     transport: "json";
   };
@@ -2040,7 +2072,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: Record<string, boolean> | null;
+    request: { "uncensoredModels": boolean; };
     response: StoreAccount;
     transport: "json";
   };
@@ -2339,7 +2371,7 @@ export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number;
 
 export type CivitaiCreator = { "image"?: string; "username": string; };
 
-export type CivitaiItem = { "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "tags"?: Array<CivitaiMediaTag>; "url": string; "username": string; "width": number; };
+export type CivitaiItem = { "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
 
 export type CivitaiMediaPage = { "hasNext": boolean; "items": Array<CivitaiItem> | null; "nextCursor": string; };
 
@@ -2359,7 +2391,7 @@ export type CivitaiSavedPage = { "id": string; "name": string; "path": string; }
 
 export type CivitaiVersionDetail = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "model": { "name": string; "nsfw": boolean | null; "type": string; }; "modelId": number; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
-export type CivitaiVersionImage = { "height": number; "nsfwLevel"?: JSONValue; "type"?: string; "url": string; "width": number; };
+export type CivitaiVersionImage = { "height": number; "nsfwLevel"?: JSONValue; "thumbnail": string; "type"?: string; "url": string; "width": number; };
 
 export type CloudCreditAmount = { "available": number; "balance"?: number; "currency": string; "granted"?: number; "keyLimit"?: number; "keySpent"?: number; "reserved"?: number; "toppedUp"?: number; };
 
@@ -2471,7 +2503,7 @@ export type DreamWeekResult = { "cardId": number; "kind": string; "mediaId": num
 
 export type DreamWeeklyCount = { "created": number; "decided": number; "kept": number; "kind": string; };
 
-export type GalleryStatus = { "captions": StoreDescriptionCounts; "captionsOn": boolean; "failed": number; "vectors": StoreDescriptionCounts; "vectorsOn": boolean; };
+export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "vectors": number; "vectorsOn": boolean; };
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
@@ -2545,6 +2577,12 @@ export type RedditFeed = { "id": string; "name": string; "subreddits": Array<str
 
 export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
+export type RedditListingPage = { "items": Array<RedditPost> | null; "next": string; };
+
+export type RedditPost = { "author": string; "created": number; "id": string; "media": Array<RedditPostMedia> | null; "subreddit": string; "title": string; };
+
+export type RedditPostMedia = { "file": string; "kind": string; "path": string; "stream"?: string; "thumbnail": string; };
+
 export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink" | "red" | "studio" | "teal" | "violet";
 
 export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; };
@@ -2568,8 +2606,6 @@ export type StoreColourScheme = "auto" | "dark" | "light";
 export type StoreCorners = "round" | "soft" | "square";
 
 export type StoreDensity = "comfortable" | "compact" | "standard";
-
-export type StoreDescriptionCounts = { "all": number; "missing": number; "outdated": number; };
 
 export type StoreFacetValue = { "count": number; "value": string; };
 

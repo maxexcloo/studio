@@ -51,3 +51,12 @@ test("A video's Ask for a Change waits in the prompt field, and Run makes it a n
     )
     .toBe(true);
 });
+
+test("Share › Download GIF saves a video as a GIF @shared", async ({ page, request }) => {
+  const media = await video(request, unique("A clip of a gull"));
+  await page.goto(`/videos/${media}`);
+  await viewer(page).getByRole("button", { name: "Share", exact: true }).click();
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Download GIF", exact: true }).click();
+  expect((await downloaded).suggestedFilename()).toMatch(/\.gif$/);
+});

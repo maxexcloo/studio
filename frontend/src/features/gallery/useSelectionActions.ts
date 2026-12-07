@@ -121,7 +121,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     notifications.show({ message: `Choose up to ${limit} items at a time.` });
     return true;
   };
-  const download = () => !tooMany(exportLimit) && run.mutate(() => exportZip(items));
+  const download = () => !tooMany(exportLimit) && run.mutate(() => exportZip(items, upscaleShown));
   const share = () => !tooMany(shareLimit) && run.mutate(() => shareFiles(items, upscaleShown));
   const rate = (rating: "dislike" | "like") => {
     const all = items.every((item) => item.verdict === rating);

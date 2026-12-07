@@ -41,6 +41,7 @@ type Files struct {
 	failed   map[string]bool
 	queued   []string
 	requests int
+	remote   remoteThumbs
 }
 
 func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
@@ -59,7 +60,8 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 		}
 	}
 	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, display: display,
-		making: map[string]chan struct{}{}, failed: map[string]bool{}, wake: make(chan struct{}, 1)}
+		making: map[string]chan struct{}{}, failed: map[string]bool{}, wake: make(chan struct{}, 1),
+		remote: remoteThumbs{warming: make(chan struct{}, 4)}}
 	return f, nil
 }
 
