@@ -27,8 +27,8 @@ func (s *Store) Undescribed(ctx context.Context) (Media, error) {
 // Unembedded lists the newest visible or staged items without a vector: staged results awaiting a
 // verdict are compared by their vectors before they are shown.
 func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE (hidden = 0 OR set_id <> '') AND deleted_at IS NULL"+
-		" AND NOT EXISTS (SELECT 1 FROM media_vectors v WHERE v.media_id = media.id)"+notRetrying("embed")+
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE embedded = 0 AND deleted_at IS NULL AND (hidden = 0 OR set_id <> '')"+
+		notRetrying("embed")+
 		" ORDER BY id DESC LIMIT ?", time.Now().UnixMilli(), limit)
 }
 
