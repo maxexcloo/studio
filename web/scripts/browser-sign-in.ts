@@ -65,8 +65,8 @@ const config = run("kubectl", [
   "get",
   "configmap",
   "-n",
-  "studio-next",
-  "studio-next",
+  "studio",
+  "studio",
   "-o",
   "jsonpath={.data.studio\\.yaml}",
 ]);
