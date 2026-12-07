@@ -358,10 +358,6 @@ jobs:
           GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo "::notice::KUBELAB_TOKEN isn't set, so Renovate deploys $VERSION."
-            exit 0
-          fi
           repo=$KUBELAB_REPOSITORY
           gh auth setup-git
           git clone --depth 1 --quiet "https://github.com/$repo.git" kubelab
