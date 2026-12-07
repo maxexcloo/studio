@@ -170,7 +170,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
-      # Candidates carry sha- tags, which Renovate ignores; Release adds the version tag once checks pass.
       - name: Build Candidate
         id: build
         uses: docker/build-push-action@v7
