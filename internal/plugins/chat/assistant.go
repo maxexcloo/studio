@@ -11,7 +11,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -53,8 +52,8 @@ var assistantInstructions = map[string]string{
 	"song":     "This video model makes sound with the picture. Write the soundtrack direction for the supplied video prompt in one or two sentences to add to it: the music's genre, tempo, instruments and mood, and the sounds the action makes. Return only that text.",
 }
 
-var errReply = errors.New("the chat model returned an unusable reply")
-var errGeneration = errors.New("choose a Radiance generation model that supports this action")
+var errReply = errors.New("The chat model returned an unusable reply")
+var errGeneration = errors.New("Choose a Radiance generation model that supports this action")
 
 type assistantInput struct {
 	Action          string `json:"action"`
@@ -117,7 +116,7 @@ type assistantDraft struct {
 
 func (s *service) assist(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
 	if !a.Access.Features["promptAssistant"] {
-		return assistantDraft{}, store.ErrForbidden
+		return assistantDraft{}, store.FeatureError("promptAssistant")
 	}
 	extra := ""
 	if input.TemplateID != "" {
@@ -208,7 +207,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	switch input.Action {
 	case "ideas":
 		var parsed struct{ Ideas []promptIdea }
-		if replyJSON(reply, &parsed) == nil {
+		if radiance.ReplyJSON(reply, &parsed) == nil {
 			draft.Ideas = menu(parsed.Ideas, func(idea promptIdea) (promptIdea, string) {
 				idea = promptIdea{Label: menuText(idea.Label, 40), Brief: menuText(idea.Brief, 60), Prompt: strings.TrimSpace(idea.Prompt)}
 				if idea.Prompt == "" || len(idea.Prompt) > 16384 {
@@ -222,7 +221,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		}
 	case "suggest":
 		var parsed struct{ Steps []nextStep }
-		if replyJSON(reply, &parsed) == nil {
+		if radiance.ReplyJSON(reply, &parsed) == nil {
 			draft.Steps = steps(parsed.Steps)
 		}
 		if len(draft.Steps) == 0 {
@@ -316,7 +315,7 @@ func generation(models []radiance.Model, id string) (queue.Capabilities, error) 
 
 func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
 	if !a.Access.Features["loras"] {
-		return assistantDraft{}, store.ErrForbidden
+		return assistantDraft{}, store.FeatureError("loras")
 	}
 	raw, err := s.Radiance.LoRAs(ctx, input.GenerationModel)
 	if err != nil {
@@ -341,7 +340,7 @@ Candidates: `+string(candidates), input.Prompt)
 		return assistantDraft{}, err
 	}
 	var picked struct{ LoRAs []loraPick }
-	if replyJSON(reply, &picked) != nil {
+	if radiance.ReplyJSON(reply, &picked) != nil {
 		return assistantDraft{}, errReply
 	}
 	draft := assistantDraft{LoRAs: []loraPick{}}
@@ -421,7 +420,7 @@ Current settings, as data: `+string(current), input.Change)
 		return assistantDraft{}, err
 	}
 	var patch map[string]json.RawMessage
-	if replyJSON(answer, &patch) != nil {
+	if radiance.ReplyJSON(answer, &patch) != nil {
 		return assistantDraft{}, errReply
 	}
 	draft := assistantDraft{Action: offered[0]}
@@ -527,7 +526,7 @@ func menuSteps(reply string, motion bool) ([]nextStep, error) {
 		Steps  []nextStep
 		Motion []motionIdea
 	}
-	if replyJSON(reply, &parsed) != nil {
+	if radiance.ReplyJSON(reply, &parsed) != nil {
 		return nil, errReply
 	}
 	list := steps(parsed.Steps)
@@ -541,13 +540,12 @@ func menuSteps(reply string, motion bool) ([]nextStep, error) {
 // starts writing them and answers 202 at once, and a "next-steps" event brings them, so the viewer
 // can ask ahead as it opens the item without waiting on the model.
 func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		plugin.Problem(w, 400, "invalid media id")
+	id, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	item, key, err := s.nextStepsItem(r.Context(), a, assistantInput{MediaID: id, Mode: changeAction(r.URL.Query().Get("mode"))})
@@ -661,16 +659,6 @@ func (s *service) guides(ctx context.Context, a store.Account, model, task strin
 		}
 	}
 	return guides, err
-}
-
-// replyJSON reads the JSON object in a reply, which chat models sometimes fence as Markdown or
-// set in prose.
-func replyJSON(reply string, target any) error {
-	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
-	if start < 0 || end < start {
-		return errReply
-	}
-	return json.Unmarshal([]byte(reply[start:end+1]), target)
 }
 
 func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Account) {

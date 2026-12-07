@@ -18,9 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// axisWeights are how often each kind of comparison is drawn where the base offers it, in
-// percent, as legacy's pairWeights. Legacy's wording comparison (5) needs a prompt writer and
-// caption tags to read its answers, so it is not offered.
+// axisWeights are how often each kind of comparison is drawn where the base offers it, in percent.
 var axisWeights = map[string]float64{"model": 35, "lora": 30, "strength": 25, "steps": 3, "cfg": 2}
 
 // tripleEvery: one comparison in this many compares three sides, where the base and allowance allow.
@@ -456,10 +454,10 @@ func attributes(model string, params map[string]any) []string {
 	return out
 }
 
-// halfLife is how long a comparison answer takes to count half as much, as legacy's taste scores.
+// halfLife is how long a comparison answer takes to count half as much.
 const halfLife = 60 * 24 * time.Hour
 
-// axisScores learns from the account's answered comparisons, as legacy's taste scores did: the
+// axisScores learns from the account's answered comparisons: the
 // things that differed between sides gain where the kept sides had them and lose where the passed
 // ones did; keeping every side (or none) moves them together. Dream reads the scores to choose
 // models, LoRAs, strengths, steps and guidance. A comparison Dream's screen passed teaches nothing.
@@ -638,8 +636,7 @@ func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string) {
 	}
 }
 
-// loraShare is how often a learnt idea loads a LoRA the account's comparisons favour, as legacy's
-// share of exploited ideas that load one.
+// loraShare is how often a learnt idea loads a LoRA the account's comparisons favour.
 const loraShare = .4
 
 // prefer steers a new idea's request by what comparisons taught: a favoured LoRA at its favoured

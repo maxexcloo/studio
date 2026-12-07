@@ -272,9 +272,8 @@ func listed(m model) model {
 
 func (s *service) load(w http.ResponseWriter, r *http.Request, a store.Account) (model, bool) {
 	var m model
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Choose a Civitai model ID")
+	id, ok := plugin.PathID(w, r, "id", "Civitai model")
+	if !ok {
 		return m, false
 	}
 	if err := s.get(r.Context(), "/models/"+strconv.FormatInt(id, 10), &m); err != nil {

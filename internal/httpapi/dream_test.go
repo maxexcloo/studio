@@ -86,6 +86,17 @@ func dreamImage(w http.ResponseWriter) {
 	fmt.Fprintf(w, "data: {\"type\":\"image_generation.completed\",\"index\":0,\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\"}\n\n", png)
 }
 
+func TestDreamNamesTheMissingFeature(t *testing.T) {
+	f := dreamFixture(t, "http://127.0.0.1:1", 1)
+	if _, err := f.db.SetPersonalFeatures(t.Context(), 1, map[string]bool{"dream": true}); err != nil {
+		t.Fatal(err)
+	}
+	refusal := readJSON[struct{ Error string }](t, request(t, f, "GET", dreamAPI+"/cards", "", nil, 403))
+	if refusal.Error != "Your account does not have access to Dream" {
+		t.Fatalf("Dream refused with %q", refusal.Error)
+	}
+}
+
 func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	fakeFFmpeg(t)
 	var jobs atomic.Int64

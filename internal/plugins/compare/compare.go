@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
-	"strconv"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -56,8 +55,8 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	}, nil
 }
 
-var errInput = errors.New("invalid comparison input")
-var errConflict = errors.New("comparison is archived or has too many variants")
+var errInput = errors.New("Invalid comparison input")
+var errConflict = errors.New("Comparison is archived or has too many variants")
 
 func respond(w http.ResponseWriter, err error) bool {
 	switch {
@@ -71,21 +70,12 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, queue.ErrDailyLimit):
 		plugin.Problem(w, http.StatusTooManyRequests, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		plugin.Problem(w, http.StatusForbidden, err.Error())
 	default:
 		plugin.Internal(w, err)
 	}
 	return false
-}
-
-func parseID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid comparison ID")
-		return 0, false
-	}
-	return id, true
 }
 
 type change struct {

@@ -37,7 +37,7 @@ const (
 	recreateBudget = 4 * time.Minute
 )
 
-var errNoVision = errors.New("not available yet: no chat model can read this image")
+var errNoVision = errors.New("Not available yet: no chat model can read this image")
 
 // recreation is a prompt written to recreate an item on a generation model, or why Studio could not
 // write it.
@@ -55,13 +55,12 @@ type recreation struct {
 // recreate answers with the item's recreation for a model when Studio has written it. Otherwise it
 // starts writing it and answers 202 at once, and a "recreation" event brings it.
 func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		plugin.Problem(w, 400, "invalid media id")
+	id, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	ctx, model := r.Context(), r.URL.Query().Get("model")
@@ -74,7 +73,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		respond(w, sql.ErrNoRows)
 		return
 	case strings.TrimSpace(item.Prompt) != "":
-		plugin.Problem(w, 400, "this image has its own prompt")
+		plugin.Problem(w, 400, "This image has its own prompt")
 		return
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
@@ -288,7 +287,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 		Prompt, Negative string
 		LoRAs            []loraPick
 	}
-	if replyJSON(reply, &parsed) != nil || strings.TrimSpace(parsed.Prompt) == "" || len(parsed.Prompt) > 16384 {
+	if radiance.ReplyJSON(reply, &parsed) != nil || strings.TrimSpace(parsed.Prompt) == "" || len(parsed.Prompt) > 16384 {
 		return recreation{}, errReply
 	}
 	out := recreation{Prompt: strings.TrimSpace(parsed.Prompt), Negative: menuText(parsed.Negative, 600),

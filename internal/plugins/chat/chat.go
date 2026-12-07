@@ -40,14 +40,14 @@ type service struct {
 	running map[string]context.CancelCauseFunc
 }
 
-var errInput = errors.New("invalid Chat input")
-var errModel = errors.New("choose an available chat model")
-var errImages = errors.New("choose up to 8 of your own images")
-var errBlind = errors.New("this chat model cannot read images")
-var errIdle = errors.New("no reply is running in this conversation")
+var errInput = errors.New("Invalid Chat input")
+var errModel = errors.New("Choose an available chat model")
+var errImages = errors.New("Choose up to 8 of your own images")
+var errBlind = errors.New("This chat model cannot read images")
+var errIdle = errors.New("No reply is running in this conversation")
 var errStopped = errors.New("stopped by the user")
-var errRunning = errors.New("a reply is already running in this conversation")
-var errUnavailable = errors.New("not available yet: no chat model can write suggestions without holding up other work")
+var errRunning = errors.New("A reply is already running in this conversation")
+var errUnavailable = errors.New("Not available yet: no chat model can write suggestions without holding up other work")
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	var cfg struct {
@@ -207,7 +207,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errUnavailable):
 		plugin.Problem(w, 503, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		plugin.Problem(w, 403, err.Error())
 	default:
 		if errors.As(err, new(*radiance.HTTPError)) {

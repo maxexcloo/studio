@@ -135,7 +135,7 @@ func (s *Store) SetDefaultGroup(ctx context.Context, actor int64, id string) err
 }
 
 // ErrInvalidAccount reports an account edit without a name of up to 128 characters or a known role.
-var ErrInvalidAccount = errors.New("provide a name and a valid role")
+var ErrInvalidAccount = errors.New("Provide a name and a valid role")
 
 // AccountPatch changes only the fields it carries, so a partial edit can never re-enable or
 // demote an account.

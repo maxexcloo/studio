@@ -20,10 +20,10 @@ import (
 func (a API) ready(w http.ResponseWriter, r *http.Request) {
 	if err := a.Media.Writable(); err != nil {
 		slog.Warn("Studio's data folder is not writable", "error", err)
-		problem(w, http.StatusServiceUnavailable, "Studio cannot write to its data folder")
+		plugin.Problem(w, http.StatusServiceUnavailable, "Studio cannot write to its data folder")
 		return
 	}
-	send(w, 200, map[string]bool{"ready": true})
+	plugin.JSON(w, 200, map[string]bool{"ready": true})
 }
 
 type serviceDiagnostic struct {
@@ -85,7 +85,7 @@ func (a API) servicesStatus(w http.ResponseWriter, r *http.Request, session auth
 		rows[3].State = "configured"
 		rows[3].Usage = cloudUsageOf(r, cloud, session.Account)
 	}
-	send(w, 200, rows)
+	plugin.JSON(w, 200, rows)
 }
 
 func (a API) diagnostics(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -99,7 +99,7 @@ func (a API) diagnostics(w http.ResponseWriter, r *http.Request, session auth.Se
 		runtime.ReadMemStats(&stats)
 		heap = stats.HeapAlloc
 	}
-	send(w, 200, struct {
+	plugin.JSON(w, 200, struct {
 		Queue     store.QueueState `json:"queue"`
 		Plugins   []string         `json:"plugins"`
 		HeapBytes uint64           `json:"heapBytes,omitempty"`
@@ -112,7 +112,7 @@ func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session)
 		var err error
 		days, err = strconv.Atoi(raw)
 		if err != nil || days < 1 || days > 90 {
-			problem(w, 400, "Choose a usage period from 1 to 90 days")
+			plugin.Problem(w, 400, "Choose a usage period from 1 to 90 days")
 			return
 		}
 	}
@@ -122,7 +122,7 @@ func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session)
 	}
 	rows, err := a.DB.Usage(r.Context(), owner, days)
 	if lookup(w, err) {
-		send(w, 200, rows)
+		plugin.JSON(w, 200, rows)
 	}
 }
 
@@ -132,11 +132,11 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		Model   string          `json:"model"`
 		Request json.RawMessage `json:"request"`
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	if strings.TrimSpace(form.Model) == "" || len(form.Request) == 0 || form.Request[0] != '{' {
-		problem(w, 400, "Provide a job kind, model and request object")
+		plugin.Problem(w, 400, "Provide a job kind, model and request object")
 		return
 	}
 	job, err := a.Queue.Prepare(r.Context(), session.Account, store.Job{Kind: form.Kind, Model: form.Model, Request: form.Request})
@@ -155,7 +155,7 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if seconds, ok := expectedSeconds(job.Request, history); ok {
 		result.Seconds = &seconds
 	}
-	send(w, 200, result)
+	plugin.JSON(w, 200, result)
 }
 
 // expectedSeconds averages recent run times, each scaled by how many more steps and seconds of
@@ -199,7 +199,7 @@ func workload(raw json.RawMessage) map[string]float64 {
 
 func (a API) maintenance(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if session.Account.Role != store.Administrator {
-		problem(w, 403, "Administrator access required")
+		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
 	version, err := a.DB.SchemaVersions(r.Context())
@@ -210,7 +210,7 @@ func (a API) maintenance(w http.ResponseWriter, r *http.Request, session auth.Se
 	if !lookup(w, err) {
 		return
 	}
-	send(w, 200, map[string]any{"schema": version, "unfinished": waiting})
+	plugin.JSON(w, 200, map[string]any{"schema": version, "unfinished": waiting})
 }
 
 type cloudUsage struct {
@@ -244,11 +244,11 @@ func usageOwner(w http.ResponseWriter, r *http.Request, session auth.Session) (i
 	if raw := r.URL.Query().Get("owner"); raw != "" {
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || id <= 0 {
-			problem(w, 400, "Invalid usage owner")
+			plugin.Problem(w, 400, "Invalid usage owner")
 			return 0, false
 		}
 		if id != owner && session.Account.Role != store.Administrator {
-			problem(w, 403, "Administrator access required")
+			plugin.Problem(w, 403, "Administrator access required")
 			return 0, false
 		}
 		owner = id

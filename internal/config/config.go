@@ -111,14 +111,6 @@ func read(path string) (Config, error) {
 	return c, nil
 }
 
-func DataDirectory(path string) (string, error) {
-	c, err := read(path)
-	if err == nil && c.DataDir == "" {
-		err = fmt.Errorf("data-dir is required")
-	}
-	return c.DataDir, err
-}
-
 func Load(path string) (Config, error) {
 	c, err := read(path)
 	if err != nil {
