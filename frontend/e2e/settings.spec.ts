@@ -214,3 +214,24 @@ test("Usage Statistics counts each model's results, named on phones", async ({ p
     ]);
   await expect(usage.getByRole("region", { name: "Danger Zone", exact: true })).toBeVisible();
 });
+
+test("Usage Statistics names upscales and cloud runs as their kind", async ({ page }) => {
+  const day = new Date().toISOString().slice(0, 10);
+  const counts = { completed: 1, failed: 0, milliseconds: 1000, outputs: 1 };
+  await page.route("**/api/usage-statistics?*", (route) =>
+    route.fulfill({
+      json: [
+        { ...counts, day, kind: "upscale", model: "fixture-upscale" },
+        { ...counts, day, kind: "cloud.video", model: "cloud/fixture" },
+      ],
+    }),
+  );
+  await page.goto("/settings#usage-statistics");
+  const table = section(page, "Usage Statistics").getByRole("table", {
+    name: "Generation Usage",
+    exact: true,
+  });
+  await expect(table).toContainText("Upscales");
+  await expect(table).toContainText("Videos");
+  await expect(table).not.toContainText("cloud.video");
+});
