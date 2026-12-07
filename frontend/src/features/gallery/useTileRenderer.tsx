@@ -100,9 +100,22 @@ export function useTileRenderer({
   const onRetry = useCallback((job: StoreJob) => retryJob(job.id), [retryJob]);
   const selecting = selection.selecting;
   const selected = selection.selected;
+  const retrying = retry.isPending ? retry.variables : undefined;
+  /** What each tile shows of the selection, open menu, upscales and retries. */
+  const state = useCallback(
+    (entry: GalleryEntry) =>
+      entry.type === "work"
+        ? [selected.has(entry.key), retrying === entry.job.id]
+        : [selected.has(entry.key), menuKey === entry.key, upscales.get(entry.item.id)],
+    [selected, menuKey, upscales, retrying],
+  );
+  const shown = useRef({ selected, menuKey, upscales, retrying });
+  shown.current = { selected, menuKey, upscales, retrying };
+  // Reads the state `state` names from `shown`, so it keeps one identity while that state changes.
   const render = useCallback(
-    (entry: GalleryEntry, slot: TileSlot) =>
-      entry.type === "work" ? (
+    (entry: GalleryEntry, slot: TileSlot) => {
+      const { selected, menuKey, upscales, retrying } = shown.current;
+      return entry.type === "work" ? (
         <WorkTile
           entryKey={entry.key}
           job={entry.job}
@@ -111,7 +124,7 @@ export function useTileRenderer({
           slot={slot}
           selecting={selecting}
           selected={selected.has(entry.key)}
-          retrying={retry.isPending && retry.variables === entry.job.id}
+          retrying={retrying === entry.job.id}
           onActivate={onWork}
           onRetry={onRetry}
           onToggle={onToggleWork}
@@ -143,16 +156,12 @@ export function useTileRenderer({
             />
           }
         />
-      ),
+      );
+    },
     [
       selecting,
-      selected,
       caption,
-      menuKey,
       phone,
-      retry.isPending,
-      retry.variables,
-      upscales,
       onActivate,
       onMenu,
       onRetry,
@@ -163,5 +172,9 @@ export function useTileRenderer({
       showMenu,
     ],
   );
-  return { render, handlers: hold.handlers, dialogs: dialogs.dialogs };
+  return {
+    /** The grid's renderer, tile state and pointer handlers. */
+    grid: { renderTile: render, tileState: state, handlers: hold.handlers },
+    dialogs: dialogs.dialogs,
+  };
 }

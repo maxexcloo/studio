@@ -262,8 +262,7 @@ export function GalleryList({
             timeline={listing.byDay ? timeline.days : undefined}
             onDate={jumpTo}
             jumpDay={undefined}
-            renderTile={tiles.render}
-            handlers={tiles.handlers}
+            {...tiles.grid}
           />
         </div>
       ) : (
