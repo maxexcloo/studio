@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -90,7 +91,24 @@ func (s *service) uploadLink(ctx context.Context, a store.Account, _ json.RawMes
 	if !ok || p.account.ID != a.ID {
 		return nil, store.ErrForbidden
 	}
-	return map[string]string{"method": "POST", "url": s.transferLink(p, "upload", rand.Text(), 5*time.Minute)}, nil
+	return map[string]string{"url": s.transferLink(p, "upload", rand.Text(), 15*time.Minute),
+		"note": "Give the user this link: it opens a page to pick a file, or takes the file as a POST body."}, nil
+}
+
+// uploadPage is the upload link opened in a browser: a form, without script, that posts the
+// chosen file back to the same link.
+const uploadPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upload to Studio</title></head><body><h1>Upload to Studio</h1>
+<form method="post" enctype="multipart/form-data"><p><input type="file" name="file" accept="image/*,video/*" required></p>
+<p><button type="submit">Upload</button></p></form></body></html>`
+
+func (s *service) uploadForm(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := s.verifyTransfer(w, r, "upload", r.URL.Query().Get("object")); !ok {
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'self'")
+	_, _ = io.WriteString(w, uploadPage)
 }
 
 func (s *service) upload(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +117,17 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	input, err := media.Upload(http.MaxBytesReader(w, r.Body, media.MaxUpload), account, "", store.Origin{Kind: "upload"})
+	r.Body = http.MaxBytesReader(w, r.Body, media.MaxUpload)
+	body, filename, page := r.Body, "", false
+	if form, err := r.MultipartReader(); err == nil {
+		part, err := form.NextPart()
+		if err != nil {
+			plugin.Problem(w, 422, "Upload an image or video")
+			return
+		}
+		body, filename, page = part, part.FileName(), true
+	}
+	input, err := media.Upload(body, account, filename, store.Origin{Kind: "upload"})
 	if err != nil {
 		plugin.Problem(w, 422, "Upload an image or video")
 		return
@@ -123,6 +151,13 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 	item, err := s.Media.Ingest(ctx, "mcp:"+nonce, input)
 	if err != nil {
 		plugin.Problem(w, 422, "Studio could not import this file")
+		return
+	}
+	if page {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(201)
+		_, _ = io.WriteString(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uploaded to Studio</title></head><body><p>Uploaded to your Studio gallery. You can close this page.</p></body></html>`)
 		return
 	}
 	plugin.JSON(w, 201, item)

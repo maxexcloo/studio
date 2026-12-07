@@ -96,7 +96,7 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 	case path == "/api/events":
 		w.media = "event-stream"
 		w.output = map[string]bool{"StudioEvent": true}
-	case path == "/mcp":
+	case path == "/mcp" || path == "/mcp/{token}":
 		w.media = "json-rpc"
 		w.output = map[string]bool{"StudioRPCResponse | void": true}
 		if method == "POST" {
@@ -109,8 +109,11 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 		w.media = "redirect"
 		w.input = map[string]bool{"FormData": true}
 		w.output = map[string]bool{"void": true}
-	case path == "/mcp/upload":
+	case path == "/mcp/upload" && method == "POST":
 		w.input = map[string]bool{"Blob": true}
+	case path == "/mcp/upload":
+		w.media = "html"
+		w.output = map[string]bool{"string": true}
 	case path == "/api/gallery/export" || path == "/mcp/export" || strings.HasSuffix(path, "/frame") || strings.HasSuffix(path, "/gif"):
 		w.media = "binary"
 		w.output = map[string]bool{"Blob": true}

@@ -132,14 +132,18 @@ func (s *service) authenticate(next http.Handler) http.Handler {
 		}
 		p := principal{conversation: r.Header.Get("X-Studio-Conversation-Id"), turn: r.Header.Get("X-Studio-Turn-Id")}
 		var id int64
-		header := strings.Fields(r.Header.Get("Authorization"))
-		if len(header) != 2 || !strings.EqualFold(header[0], "Bearer") || !strings.HasPrefix(header[1], "studio_mcp_") {
+		// A client that takes only a URL sends the token as its last path segment.
+		secret := r.PathValue("token")
+		if header := strings.Fields(r.Header.Get("Authorization")); len(header) == 2 && strings.EqualFold(header[0], "Bearer") {
+			secret = header[1]
+		}
+		if !strings.HasPrefix(secret, "studio_mcp_") {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			plugin.Problem(w, 401, "Studio MCP bearer token required")
 			return
 		}
 		err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-			return tx.QueryRowContext(r.Context(), "SELECT id,account_id,client FROM mcp_tokens WHERE token_hash=?", digest(header[1])).Scan(&p.tokenID, &id, &p.client)
+			return tx.QueryRowContext(r.Context(), "SELECT id,account_id,client FROM mcp_tokens WHERE token_hash=?", digest(secret)).Scan(&p.tokenID, &id, &p.client)
 		})
 		if err == nil {
 			p.account, err = s.Store.EnabledAccount(r.Context(), id)

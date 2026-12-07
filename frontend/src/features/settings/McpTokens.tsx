@@ -20,7 +20,7 @@ import { useSave } from "./useSave";
  * A token as it is issued: shown once, in the dialog that issued it, hidden until Show. It never
  * enters a query or mutation cache.
  */
-function NewToken({ onClose }: { onClose: () => void }) {
+function NewToken({ endpoint, onClose }: { endpoint: string; onClose: () => void }) {
   const [label, setLabel] = useState("");
   const [token, setToken] = useState("");
   const [shown, setShown] = useState(false);
@@ -46,7 +46,16 @@ function NewToken({ onClose }: { onClose: () => void }) {
             {shown ? "Hide" : "Show"}
           </Button>
           <CopyButton size="compact-sm" text={token} aria-label="Copy Token" />
+          <CopyButton
+            size="compact-sm"
+            label="Copy URL"
+            text={`${endpoint}/${token}`}
+            aria-label="Copy URL with Token"
+          />
         </Group>
+        <Text size="xs" c="dimmed">
+          Copy URL gives the endpoint with the token, for clients that take only a URL.
+        </Text>
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>
         </DialogFooter>
@@ -147,7 +156,7 @@ export function McpTokens() {
         )}
       />
       <PhoneModal opened={creating} onClose={() => setCreating(false)} title="New Token">
-        {creating && <NewToken onClose={() => setCreating(false)} />}
+        {creating && <NewToken endpoint={endpoint} onClose={() => setCreating(false)} />}
       </PhoneModal>
       <ConfirmDialog
         opened={!!revoking}

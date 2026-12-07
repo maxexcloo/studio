@@ -1164,6 +1164,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /mcp/upload": {
+    params: Record<string, never>;
+    query: { "expires"?: string; "object"?: string; "sig"?: string; "token"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: string;
+    transport: "html";
+  };
   "GET /share/{token}": {
     params: { "token": string; };
     query: Record<string, never>;
@@ -1971,6 +1979,14 @@ export interface StudioRoutes {
     request: Blob;
     response: StoreMedia;
     transport: "json";
+  };
+  "POST /mcp/{token}": {
+    params: { "token": string; };
+    query: Record<string, never>;
+    headers: { "Accept"?: string; "Authorization"?: string; "MCP-Protocol-Version"?: string; "Origin"?: string; "X-Studio-Conversation-Id"?: string; "X-Studio-Turn-Id"?: string; };
+    request: StudioRPCRequest;
+    response: StudioRPCResponse | void;
+    transport: "json-rpc";
   };
   "POST /share": {
     params: Record<string, never>;
