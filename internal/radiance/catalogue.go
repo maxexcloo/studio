@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -173,5 +174,11 @@ func (c *Client) ValidateLoRAs(ctx context.Context, body []byte) (json.RawMessag
 	defer cancel()
 	var out json.RawMessage
 	err := c.json(ctx, http.MethodPost, "/v1/loras/validate", body, &out)
+	// Radiance checks adapters only against a loaded model (409 model_not_open); the job checks
+	// them when it runs, so a model not loaded yet leaves them unchecked.
+	var refused *HTTPError
+	if errors.As(err, &refused) && refused.Status == http.StatusConflict {
+		return json.RawMessage(`{"compatibility":"unchecked"}`), nil
+	}
 	return out, err
 }

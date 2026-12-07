@@ -212,6 +212,13 @@ func TestLoRAPreviewUsesValidatedAdapterAndQueue(t *testing.T) {
 	if !strings.Contains(string(item.Params), `"weight":0.4`) {
 		t.Fatalf("the request lost the adapter: %s", item.Params)
 	}
+	// Radiance checks adapters only against a loaded model; for a cold one they stay unchecked and
+	// the job checks them when it runs.
+	unchecked := readJSON[struct{ Compatibility string }](t, request(t, f, "POST", "/api/plugins/library/loras/validate",
+		`{"model":"fixture-cold","loras":["fixture-adapter"]}`, nil, 200))
+	if unchecked.Compatibility != "unchecked" {
+		t.Fatalf("a cold model's adapters: %+v", unchecked)
+	}
 	fix := readJSON[struct{ Text string }](t, request(t, f, "POST", "/api/plugins/chat/assistant",
 		`{"action":"fix","model":"fixture-chat","prompt":"a gum tree","issue":"The branches are cut off"}`, nil, 200))
 	if fix.Text == "" {
