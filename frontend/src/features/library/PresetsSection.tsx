@@ -13,6 +13,7 @@ import { SelectToggle } from "../../ui/SelectToggle";
 import { TableRecord } from "../../ui/TableRecord";
 import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
+import { NameDialog } from "../gallery/NameDialog";
 import { draftFor, emptyDraft, setDraft } from "../generation/composer/draft";
 import { useFamilyLabel } from "../generation/composer/models";
 import {
@@ -25,7 +26,6 @@ import {
   usePresets,
 } from "../generation/composer/presetData";
 import { useOpenComposer } from "../generation/openComposer";
-import { RenamePreset } from "./RenamePreset";
 import { useModelNames } from "./useModelNames";
 
 const kindLabels = { image: "Image", video: "Video" };
@@ -41,7 +41,7 @@ export function PresetsSection({ heading }: { heading: ReactNode }) {
   const familyLabel = useFamilyLabel();
   const phone = usePhone();
   const presets = usePresets(true);
-  const { remove } = usePresetChanges();
+  const { put, remove } = usePresetChanges();
   const openComposer = useOpenComposer();
   const modelName = useModelNames();
   const [query, setQuery] = useState("");
@@ -231,9 +231,29 @@ export function PresetsSection({ heading }: { heading: ReactNode }) {
           }
         />
       )}
-      {renaming && (
-        <RenamePreset preset={renaming} presets={presets.records} close={() => setRenaming(null)} />
-      )}
+      <NameDialog
+        key={renaming?.id ?? ""}
+        opened={renaming !== null}
+        title="Rename Preset"
+        noun="preset"
+        initial={renaming?.name ?? ""}
+        pending={put.isPending}
+        error={put.error?.message}
+        taken={(name) =>
+          presets.records.some(
+            (each) =>
+              each.id !== renaming?.id &&
+              each.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+          )
+        }
+        onSave={(name) =>
+          renaming && put.mutate({ ...renaming, name }, { onSuccess: () => setRenaming(null) })
+        }
+        onClose={() => {
+          setRenaming(null);
+          put.reset();
+        }}
+      />
       <ConfirmDialog
         opened={Boolean(replacing)}
         title="Load Preset"
