@@ -20,8 +20,9 @@ import { WorkTile } from "./WorkTile";
 /**
  * The grid's tiles: media with Like, Dislike and ⋯, or unfinished work. A click selects while
  * selecting (or with Ctrl, Cmd or Shift) and otherwise opens; a hold, right-click, the Menu key
- * or Shift+F10 opens the tile's menu, or the selection's menu while selecting. The renderer keeps
- * one identity while only the selection or open menu changes, so placed tiles render alone.
+ * or Shift+F10 opens the tile's menu, or the selection's menu while selecting. Work has no menu
+ * of its own, so there they start selecting with it. The renderer keeps one identity while only
+ * the selection or open menu changes, so placed tiles render alone.
  */
 export function useTileRenderer({
   entries,
@@ -56,10 +57,13 @@ export function useTileRenderer({
     (item: StoreMedia, rating: Rating) => latest.current.rate(item, rating),
     [],
   );
+  const isWork = (key: string) =>
+    latest.current.entries.find((entry) => entry.key === key)?.type === "work";
   const hold = useHoldToSelect((key) => {
     const { selection } = latest.current;
-    if (selection.selecting) selection.toggle([key]);
-    else showMenu(key);
+    if (!selection.selecting && !isWork(key)) return showMenu(key);
+    selection.start();
+    selection.toggle([key]);
   });
   const activate = useCallback(
     (key: string, event: MouseEvent, open?: () => void) => {
@@ -76,6 +80,18 @@ export function useTileRenderer({
     [activate],
   );
   const onWork = useCallback((key: string, event: MouseEvent) => activate(key, event), [activate]);
+  const onWorkMenu = useCallback(
+    (key: string, x: number, y: number) => {
+      const { selection, onSelectionMenu } = latest.current;
+      if (hold.held.current === key) return;
+      if (!selection.selected.has(key)) {
+        selection.start();
+        selection.toggle([key]);
+      }
+      if (selection.selecting) onSelectionMenu(x, y);
+    },
+    [hold],
+  );
   const onMenu = useCallback(
     (item: StoreMedia, x: number, y: number) => {
       const key = `m${item.id}`;
@@ -113,6 +129,7 @@ export function useTileRenderer({
           selected={selected.has(entry.key)}
           retrying={retry.isPending && retry.variables === entry.job.id}
           onActivate={onWork}
+          onMenu={onWorkMenu}
           onRetry={onRetry}
           onToggle={onToggleWork}
         />
@@ -159,6 +176,7 @@ export function useTileRenderer({
       onToggle,
       onToggleWork,
       onWork,
+      onWorkMenu,
       rateItem,
       showMenu,
     ],
