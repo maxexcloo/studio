@@ -139,6 +139,11 @@ func TestFakeRadianceTextProtocol(t *testing.T) {
 	if err != nil || !strings.Contains(caption, "synthetic landscape") {
 		t.Fatalf("caption: %s %v", caption, err)
 	}
+	image := "data:image/png;base64,aW1hZ2U="
+	reply, err = client.Chat(ctx, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "Look", Images: []string{image, image}}}, nil, nil)
+	if err != nil || !strings.HasPrefix(reply.Content, "I see 2 images.") {
+		t.Fatalf("reply to images: %+v %v", reply, err)
+	}
 
 	vectors, err := client.Embed(ctx, radiancefake.EmbedModel, []string{"a flowering gum", "a flowering gum", "rail tunnel"})
 	if err != nil || len(vectors) != 3 || !slices.Equal(vectors[0], vectors[1]) || slices.Equal(vectors[0], vectors[2]) {
