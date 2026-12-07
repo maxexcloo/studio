@@ -1,7 +1,15 @@
 import { Alert, ScrollArea } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { type ReactNode, type RefObject, memo, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  memo,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { composerQueries, useMediaList } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
@@ -87,13 +95,15 @@ export function ReferenceChoices({
   onLayer: (open: boolean) => void;
 }) {
   const [sort, setSort] = useRemembered<GallerySort>("reference-media-sort", "newest");
+  const scrollRef = browsing.scroll;
   const [query, setQuery] = useState(browsing.query);
   const [search] = useDebouncedValue(query, 250);
-  useLayoutEffect(() => {
-    if (search === browsing.query) return;
-    browsing.scroll.current = 0;
-    onBrowse({ query: search });
-  }, [search]);
+  const searched = useEffectEvent((query: string) => {
+    if (query === browsing.query) return;
+    scrollRef.current = 0;
+    onBrowse({ query });
+  });
+  useLayoutEffect(() => searched(search), [search]);
   const uploads = browsing.tab === "uploads";
   const { items, listing } = useChoices(browsing.tab, search, sort, enabled);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
@@ -110,12 +120,13 @@ export function ReferenceChoices({
   useLayoutEffect(() => {
     if (!viewport) restore.current = true;
     else if (restore.current && items.length && pitch) {
-      viewport.scrollTop = browsing.scroll.current;
+      viewport.scrollTo({ top: scrollRef.current, behavior: "instant" });
       restore.current = false;
     }
-  }, [viewport, items.length, pitch]);
+  }, [viewport, items.length, pitch, scrollRef]);
   const preview = useMediaPreview();
-  useLayoutEffect(() => onLayer(preview.opened), [preview.opened]);
+  const layer = useEffectEvent(onLayer);
+  useLayoutEffect(() => layer(preview.opened), [preview.opened]);
   const latest = useRef({ items, preview, tile });
   latest.current = { items, preview, tile };
   const kind = uploads ? "Uploads" : "Gallery";
@@ -133,7 +144,7 @@ export function ReferenceChoices({
         tabs={[tabs]}
         tab={browsing.tab}
         onTabChange={(tab) => {
-          browsing.scroll.current = 0;
+          scrollRef.current = 0;
           onBrowse({ tab });
         }}
         searched={kind}
@@ -146,7 +157,7 @@ export function ReferenceChoices({
               groups={sortGroups}
               value={sort}
               onChange={(value) => {
-                browsing.scroll.current = 0;
+                scrollRef.current = 0;
                 viewport?.scrollTo({ top: 0 });
                 setSort(value);
               }}
@@ -168,7 +179,7 @@ export function ReferenceChoices({
           style={{ flex: 1, minHeight: 0 }}
           viewportRef={setViewport}
           onScrollPositionChange={({ y }) => {
-            if (!restore.current) browsing.scroll.current = y;
+            if (!restore.current) scrollRef.current = y;
           }}
         >
           <PickerGrid label="References Choices" ref={grid} style={style}>

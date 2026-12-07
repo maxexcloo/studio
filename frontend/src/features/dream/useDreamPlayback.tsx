@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { useVideoSound } from "../gallery/useVideoSound";
 import { VideoControls } from "../gallery/VideoPlayButton";
@@ -6,6 +6,9 @@ import { VideoProgress } from "../gallery/VideoProgress";
 import type { Slots } from "./DreamVideo";
 
 import classes from "./Deck.module.css";
+
+/** The ids a group joins, so effects run only when they change. */
+const grouped = (group: string) => (group ? group.split("\n") : []);
 
 /**
  * Starts the shown videos together once their metadata is ready, without waiting for
@@ -25,7 +28,7 @@ export function useDreamPlayback(
   const [progressVideo, setProgressVideo] = useState<HTMLVideoElement>();
   const group = ids.join("\n");
   const playing = Boolean(ids.length);
-  useLayoutEffect(() => slots.show(ids), [slots, group]);
+  useLayoutEffect(() => slots.show(grouped(group)), [slots, group]);
   const [fallback, setFallback] = useState<{ itemId?: string }>();
   const autoplayMuted = fallback !== undefined && fallback.itemId === itemId;
   const [retry, setRetry] = useState<{ itemId?: string; play: () => void }>();
@@ -39,15 +42,16 @@ export function useDreamPlayback(
     setFallback(undefined);
   }, [itemId, bare]);
   useLayoutEffect(() => {
-    const videos = ids.flatMap((id) => slots.video(id) ?? []);
+    const videos = grouped(group).flatMap((id) => slots.video(id) ?? []);
     const audible = audioId ? slots.video(audioId) : videos[0];
     for (const video of videos) if (video !== audible) video.muted = true;
     if (audible) audible.muted = muted || autoplayMuted;
     audibleVideo.current = audible;
     setProgressVideo(audible);
   }, [slots, group, audioId, itemId, muted, autoplayMuted]);
+  const heldOn = useEffectEvent((itemId?: string) => held !== undefined && held.itemId === itemId);
   useEffect(() => {
-    const videos = ids.flatMap((id) => slots.video(id) ?? []);
+    const videos = grouped(group).flatMap((id) => slots.video(id) ?? []);
     const earlier = previous.current?.itemId === itemId ? (previous.current?.videos ?? []) : [];
     previous.current = { itemId, videos };
     const retained = videos.find((video) => earlier.includes(video));
@@ -61,7 +65,7 @@ export function useDreamPlayback(
     let blocked = false;
     let starting = false;
     let attempt = 0;
-    let paused = held !== undefined && held.itemId === itemId;
+    let paused = heldOn(itemId);
     control.current = {
       seek(time: number) {
         for (const video of playable())
@@ -215,7 +219,7 @@ export function useDreamPlayback(
         video.removeEventListener("pause", pause);
       }
     };
-  }, [slots, group, itemId]);
+  }, [slots, group, itemId, playing]);
   const silent = muted || autoplayMuted;
   const toggle = () => {
     const video = audibleVideo.current;

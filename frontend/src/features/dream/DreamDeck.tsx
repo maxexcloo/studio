@@ -1,12 +1,5 @@
 import { useMantineTheme } from "@mantine/core";
-import {
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, useRef, useState } from "react";
 
 import { darkScheme } from "../../theme";
 import { ActionBarSurface } from "../../ui/ActionBar";
@@ -120,8 +113,9 @@ export function DreamDeck({
   usePrefetchVideos(prefetch.videos, 3);
   const swipe = useDreamCardMotion({
     enabled: Boolean(top),
+    topKey: top?.key,
     bare,
-    fly,
+    flyRef: fly,
     onSwipe: (direction) => void act(swipeVerdicts[direction]),
     // With the media alone, down brings the card back and up opens Details, which desktop docks
     // beside the card.
@@ -130,8 +124,6 @@ export function DreamDeck({
       if (!bare || direction === "up") deck.setDetails(true);
     },
   });
-  // A new top card starts still, the next one hidden behind it.
-  useLayoutEffect(() => swipe.reset(), [top?.key]);
 
   /** Takes back the top card's last side Like, or else puts the last judged card back on top. */
   function undo() {

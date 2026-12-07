@@ -1,7 +1,7 @@
 import { ActionIcon, Alert, Button, Group, Stack, Tooltip } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Suspense, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { api } from "studio-web";
 import { type CivitaiItem, civitaiQueries } from "studio-web/civitai";
 
@@ -79,7 +79,8 @@ export function CivitaiMedia({
     return true;
   };
   const strip = useStrip({ previous: moving && !!previous, next: moving && !!next }, move);
-  useLayoutEffect(() => strip.arrived(), [item.id]);
+  const arrived = useEffectEvent(() => strip.arrived());
+  useLayoutEffect(() => arrived(), [item.id]);
   useStageRecenter(stage, strip.ref);
   useViewerWheel(stage, moving, (direction) => move(direction > 0 ? "left" : "right"));
   const videoSwipe = useSwipe({ gesture: strip.gesture }).handlers;
