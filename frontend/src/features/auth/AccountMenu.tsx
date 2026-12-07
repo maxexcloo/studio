@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { useSignOut } from "studio-web";
 
+import { iconSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 
 /** The account heading and Account (multi-user), then workspace links and the final Sign Out action. */
@@ -26,7 +27,7 @@ export function AccountMenuContent({
           component={Link}
           to="/settings#account"
           state={{ backgroundLocation: location }}
-          leftSection={<icons.account size={16} />}
+          leftSection={<icons.account size={iconSizes.md} />}
         >
           Account
         </Menu.Item>
@@ -36,7 +37,7 @@ export function AccountMenuContent({
         <>
           <Menu.Divider />
           <Menu.Item
-            leftSection={<icons.signOut size={16} />}
+            leftSection={<icons.signOut size={iconSizes.md} />}
             disabled={signOut.isPending}
             onClick={() => signOut.mutate()}
           >

@@ -1,6 +1,5 @@
 {
   "features/auth/AccountGate.tsx": 1,
-  "features/auth/AccountMenu.tsx": 2,
   "features/chat/Chat.module.css": 3,
   "features/chat/ChatActions.tsx": 4,
   "features/chat/ChatComposer.tsx": 4,
@@ -111,8 +110,6 @@
   "features/library/PresetsSection.tsx": 3,
   "features/library/Versions.tsx": 1,
   "features/library/useRecords.tsx": 6,
-  "features/reddit/RedditLists.tsx": 4,
-  "features/runtime/ServiceHealth.tsx": 2,
   "features/settings/AboutStudio.tsx": 3,
   "features/settings/GroupsAdmin.tsx": 3,
   "features/settings/McpTokens.tsx": 3,
