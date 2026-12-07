@@ -223,6 +223,27 @@ func TestSyncAccountPreferences(t *testing.T) {
 	}
 }
 
+func TestSyncImportsRedlibFeeds(t *testing.T) {
+	h := newHarness(t)
+	h.legacy(`UPDATE studio_documents SET value=json_set(value,'$.redlibFeeds',json('[
+		{"id":"a1","name":"Birds","path":"/r/Parrots+corvids"},{"id":"a2","name":"u/Spez","path":"/user/Spez/submitted"},
+		{"id":"a3","name":"Broken","path":"/r/a"}]')) WHERE name='preferences:owner'`)
+	feeds := `SELECT group_concat(id||' '||name||' '||subreddits||' '||user,' | ') FROM (SELECT * FROM reddit_feeds ORDER BY id)`
+	for range 2 {
+		if stats := h.sync().Stats; !reflect.DeepEqual(stats.MismatchKeys["invalid Redlib feed"], []string{"preferences:owner: a3"}) {
+			t.Fatalf("invalid feed: %+v", stats)
+		}
+		if got := h.next(feeds); got != `a1 Birds ["corvids","parrots"]  | a2 u/Spez [] Spez` {
+			t.Fatalf("feeds: %s", got)
+		}
+	}
+	h.edit(`UPDATE reddit_feeds SET name='Corvids' WHERE id='a1'`)
+	h.sync()
+	if got := h.next(`SELECT name FROM reddit_feeds WHERE id='a1'`); got != "Corvids" {
+		t.Fatalf("unchanged legacy overwrote Studio's edit: %s", got)
+	}
+}
+
 func TestSyncSafeguards(t *testing.T) {
 	h := newHarness(t)
 	h.row("broken", "broken.png", "")
