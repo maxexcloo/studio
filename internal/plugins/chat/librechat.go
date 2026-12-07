@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -42,9 +43,29 @@ type libreChatPart struct {
 	Text     string `bson:"text"`
 	ToolCall struct {
 		Name   string `bson:"name"`
+		Server string `bson:"mcpServerName"`
 		Args   string `bson:"args"`
 		Output string `bson:"output"`
 	} `bson:"tool_call"`
+}
+
+// studioTool reads a LibreChat tool call's Studio tool name, and whether legacy Studio ran it, or
+// false for another server's tool. LibreChat names an MCP tool <tool>_mcp_<server> and records its
+// server; Bifrost's gateway to legacy Studio prefixed every tool "studio-" (and some arrive
+// capitalised or without the suffix), while Studio Next, as server "studio" or "studio-next", is
+// reached directly.
+func studioTool(name, server string) (string, bool, bool) {
+	if cut := strings.LastIndex(name, "_mcp_"); cut >= 0 {
+		name, server = name[:cut], cmp.Or(server, name[cut+len("_mcp_"):])
+	}
+	tool, legacy := strings.CutPrefix(name, "studio-")
+	if server == "" && legacy {
+		server = "studio"
+	}
+	if server != "studio" && server != "studio-next" {
+		return "", false, false
+	}
+	return strings.ToLower(tool), legacy, true
 }
 
 // legacyResult stands in for a legacy Studio tool's output, whose IDs name legacy records.
@@ -175,19 +196,13 @@ func libreChatThread(c libreChatConversation) ([]Message, bool) {
 				}
 				reply.Content += part.Text
 			case "tool_call":
-				// LibreChat names an MCP tool <tool>_mcp_<server>: studio is legacy Studio, studio-next this one.
-				cut := strings.LastIndex(part.ToolCall.Name, "_mcp_")
-				if cut < 0 {
+				name, legacy, ok := studioTool(part.ToolCall.Name, part.ToolCall.Server)
+				if !ok {
 					continue
 				}
-				name, server := part.ToolCall.Name[:cut], part.ToolCall.Name[cut+len("_mcp_"):]
 				output := part.ToolCall.Output
-				switch server {
-				case "studio":
+				if legacy {
 					output = legacyResult
-				case "studio-next":
-				default:
-					continue
 				}
 				studio = true
 				id := m.ID + ":" + strconv.Itoa(i)

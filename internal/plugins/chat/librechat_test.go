@@ -90,7 +90,7 @@ func TestImportLibreChat(t *testing.T) {
 	// The next turn's results are Studio's MCP run mcp:fox:a1, as LibreChat sent its user message's parent.
 	studio.UpdatedAt = start.Add(time.Minute)
 	studio.Messages = append(slices.Clone(studio.Messages), libreChatMessage{ID: "u2", Parent: "a1", Mine: true, Text: "Now edit it"},
-		libreChatMessage{ID: "a2", Parent: "u2", Content: []libreChatPart{toolPart("edit_image_mcp_studio", `{"id":"legacy-1"}`, `{"jobs":[{"id":3}]}`)}})
+		libreChatMessage{ID: "a2", Parent: "u2", Content: []libreChatPart{toolPart("studio-Edit_image_mcp_studio", `{"id":"legacy-1"}`, `{"jobs":[{"id":3}]}`)}})
 	fixture[0] = studio
 	if _, err := s.importLibreChat(ctx, since); err != nil {
 		t.Fatal(err)
@@ -104,5 +104,25 @@ func TestImportLibreChat(t *testing.T) {
 	}
 	if len(messages) != 7 || messages[5].Turn != "a1" || messages[5].Calls[0].Function.Name != "edit_image" || messages[6].Content != legacyResult {
 		t.Fatalf("messages = %+v", messages)
+	}
+}
+
+func TestStudioToolNamesAsLibreChatRecordsThem(t *testing.T) {
+	for _, c := range []struct {
+		name, server, tool string
+		legacy, studio     bool
+	}{
+		{"studio-generate_mcp_studio", "studio", "generate", true, true},
+		{"studio-Generate_mcp_studio", "", "generate", true, true},
+		{"studio-Models", "", "models", true, true},
+		{"generate_mcp_studio", "studio", "generate", false, true},
+		{"review_mcp_studio-next", "", "review", false, true},
+		{"executeToolCode_mcp_kubernetes", "kubernetes", "", false, false},
+		{"web_search", "", "", false, false},
+	} {
+		tool, legacy, studio := studioTool(c.name, c.server)
+		if tool != c.tool || legacy != c.legacy || studio != c.studio {
+			t.Errorf("%s (%s): %q %v %v", c.name, c.server, tool, legacy, studio)
+		}
 	}
 }
