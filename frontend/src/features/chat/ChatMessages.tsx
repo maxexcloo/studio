@@ -6,6 +6,7 @@ import { queries } from "studio-web";
 import type { ChatMessage, StoreGallerySet } from "studio-web/types";
 
 import { type GalleryState, galleryPath } from "../gallery/viewerLink";
+import { ChatImageStrip } from "./ChatImages";
 import { ChatMessageActions, ChatMessageEditor } from "./ChatMessageActions";
 import { type OpenMedia, ChatTool } from "./ChatTool";
 import type { Conversation } from "./data";
@@ -76,14 +77,17 @@ export function ChatMessages({
               }}
               onSend={(content) =>
                 edit.mutate(
-                  { content, id: conversation.id, message: message.id },
+                  { content, id: conversation.id, images: message.images, message: message.id },
                   { onSuccess: () => setEditing(undefined) },
                 )
               }
             />
           ) : (
             <Fragment key={message.id}>
-              <div className={classes.mine}>{message.content}</div>
+              {message.images?.length ? (
+                <ChatImageStrip ids={message.images} label="Your Images" mine />
+              ) : null}
+              {message.content && <div className={classes.mine}>{message.content}</div>}
               <ChatMessageActions
                 label="Actions for Your Message"
                 text={message.content ?? ""}

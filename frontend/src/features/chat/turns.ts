@@ -21,9 +21,19 @@ export const useRegenerate = () =>
 export const useEditMessage = () =>
   useMutation({
     meta: { inlineError: true },
-    mutationFn: ({ content, id, message }: { content: string; id: string; message: number }) =>
+    mutationFn: ({
+      content,
+      id,
+      images,
+      message,
+    }: {
+      content: string;
+      id: string;
+      images?: number[];
+      message: number;
+    }) =>
       api.request("PUT /api/plugins/chat/conversations/{id}/messages/{messageId}", {
-        body: { allowGeneration: true, content },
+        body: { allowGeneration: true, content, images },
         params: { id, messageId: String(message) },
       }),
   });
