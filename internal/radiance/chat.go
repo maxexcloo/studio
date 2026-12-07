@@ -132,6 +132,27 @@ func WithoutThinking(reply string) string {
 	return strings.TrimSpace(thinkEdge.ReplaceAllString(thinkBlock.ReplaceAllString(reply, ""), ""))
 }
 
+// ReplyJSON reads the JSON object in a chat reply, which models sometimes fence as Markdown or
+// set in prose.
+func ReplyJSON(reply string, target any) error {
+	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
+	if start < 0 || end < start {
+		return errors.New("the reply holds no JSON object")
+	}
+	return json.Unmarshal([]byte(reply[start:end+1]), target)
+}
+
+// Truncate is text cut to at most length runes.
+func Truncate(text string, length int) string {
+	for i := range text {
+		if length == 0 {
+			return text[:i]
+		}
+		length--
+	}
+	return text
+}
+
 var errSilent = errors.New("Radiance stopped answering")
 
 // stream posts a streamed chat completion and reads its reply. Radiance answers a stream for a

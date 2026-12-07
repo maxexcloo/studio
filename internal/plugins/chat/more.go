@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -70,7 +71,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, err
 	}
 	var written struct{ Prompts []string }
-	if replyJSON(reply, &written) != nil {
+	if radiance.ReplyJSON(reply, &written) != nil {
 		return nil, errReply
 	}
 	jobs := []store.Job{}

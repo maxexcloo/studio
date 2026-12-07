@@ -4,13 +4,11 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"math"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -392,11 +390,6 @@ func meanAndSpread(values []float64) (float64, float64) {
 	return mean, math.Sqrt(squares / float64(len(values)))
 }
 
-var jsonObject = regexp.MustCompile(`(?s)\{.*\}`)
-
-func parseObject(text string, target any) error {
-	return json.Unmarshal([]byte(jsonObject.FindString(text)), target)
-}
 
 // drafts are the proposals the account's text model writes: brief edits for projects whose
 // reviewed results keep missing, and new projects from themes recurring in liked results.
@@ -489,7 +482,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		if err != nil {
 			return out, err
 		}
-		if parseObject(text, &reply) != nil || reply.Text == "" || len(reply.Text) > 2048 {
+		if radiance.ReplyJSON(text, &reply) != nil || reply.Text == "" || len(reply.Text) > 2048 {
 			continue
 		}
 		draft := m.project.input()
@@ -529,7 +522,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	if err != nil {
 		return out, err
 	}
-	if parseObject(text, &reply) != nil {
+	if radiance.ReplyJSON(text, &reply) != nil {
 		return out, nil
 	}
 	for _, idea := range reply.Projects {
@@ -554,17 +547,7 @@ func truncateWhy(text, fallback string) string {
 	if text == "" {
 		return fallback
 	}
-	return truncate(text, 160)
-}
-
-func truncate(text string, length int) string {
-	for i := range text {
-		if length == 0 {
-			return text[:i]
-		}
-		length--
-	}
-	return text
+	return radiance.Truncate(text, 160)
 }
 
 func (s *service) chat(ctx context.Context, instruction string) (string, error) {
@@ -674,13 +657,13 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 		Score int
 		Note  string
 	}
-	if err != nil || parseObject(text, &reply) != nil || reply.Score < 1 || reply.Score > 10 {
+	if err != nil || radiance.ReplyJSON(text, &reply) != nil || reply.Score < 1 || reply.Score > 10 {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		return s.reviewFailed(ctx, account, cardID, item.ID)
 	}
-	note := truncate(strings.TrimSpace(reply.Note), 300)
+	note := radiance.Truncate(strings.TrimSpace(reply.Note), 300)
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,review_score,review_note,reviewed_at) VALUES (?,?,?,?,?)
 			ON CONFLICT(card_id,media_id) DO UPDATE SET review_score=excluded.review_score,review_note=excluded.review_note,reviewed_at=excluded.reviewed_at`,

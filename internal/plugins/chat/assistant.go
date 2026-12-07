@@ -207,7 +207,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	switch input.Action {
 	case "ideas":
 		var parsed struct{ Ideas []promptIdea }
-		if replyJSON(reply, &parsed) == nil {
+		if radiance.ReplyJSON(reply, &parsed) == nil {
 			draft.Ideas = menu(parsed.Ideas, func(idea promptIdea) (promptIdea, string) {
 				idea = promptIdea{Label: menuText(idea.Label, 40), Brief: menuText(idea.Brief, 60), Prompt: strings.TrimSpace(idea.Prompt)}
 				if idea.Prompt == "" || len(idea.Prompt) > 16384 {
@@ -221,7 +221,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		}
 	case "suggest":
 		var parsed struct{ Steps []nextStep }
-		if replyJSON(reply, &parsed) == nil {
+		if radiance.ReplyJSON(reply, &parsed) == nil {
 			draft.Steps = steps(parsed.Steps)
 		}
 		if len(draft.Steps) == 0 {
@@ -340,7 +340,7 @@ Candidates: `+string(candidates), input.Prompt)
 		return assistantDraft{}, err
 	}
 	var picked struct{ LoRAs []loraPick }
-	if replyJSON(reply, &picked) != nil {
+	if radiance.ReplyJSON(reply, &picked) != nil {
 		return assistantDraft{}, errReply
 	}
 	draft := assistantDraft{LoRAs: []loraPick{}}
@@ -420,7 +420,7 @@ Current settings, as data: `+string(current), input.Change)
 		return assistantDraft{}, err
 	}
 	var patch map[string]json.RawMessage
-	if replyJSON(answer, &patch) != nil {
+	if radiance.ReplyJSON(answer, &patch) != nil {
 		return assistantDraft{}, errReply
 	}
 	draft := assistantDraft{Action: offered[0]}
@@ -526,7 +526,7 @@ func menuSteps(reply string, motion bool) ([]nextStep, error) {
 		Steps  []nextStep
 		Motion []motionIdea
 	}
-	if replyJSON(reply, &parsed) != nil {
+	if radiance.ReplyJSON(reply, &parsed) != nil {
 		return nil, errReply
 	}
 	list := steps(parsed.Steps)
@@ -659,16 +659,6 @@ func (s *service) guides(ctx context.Context, a store.Account, model, task strin
 		}
 	}
 	return guides, err
-}
-
-// replyJSON reads the JSON object in a reply, which chat models sometimes fence as Markdown or
-// set in prose.
-func replyJSON(reply string, target any) error {
-	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
-	if start < 0 || end < start {
-		return errReply
-	}
-	return json.Unmarshal([]byte(reply[start:end+1]), target)
 }
 
 func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Account) {

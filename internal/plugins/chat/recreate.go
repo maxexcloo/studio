@@ -287,7 +287,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 		Prompt, Negative string
 		LoRAs            []loraPick
 	}
-	if replyJSON(reply, &parsed) != nil || strings.TrimSpace(parsed.Prompt) == "" || len(parsed.Prompt) > 16384 {
+	if radiance.ReplyJSON(reply, &parsed) != nil || strings.TrimSpace(parsed.Prompt) == "" || len(parsed.Prompt) > 16384 {
 		return recreation{}, errReply
 	}
 	out := recreation{Prompt: strings.TrimSpace(parsed.Prompt), Negative: menuText(parsed.Negative, 600),
