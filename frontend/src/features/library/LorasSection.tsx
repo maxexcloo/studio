@@ -229,6 +229,7 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
         <LoraTestDialog
           name={testing.id}
           prompt={wordsOf(dataOf(testing).triggers).join(", ") || testing.name}
+          range={dataOf(testing).strengthRange}
           close={() => setTesting(null)}
         />
       )}

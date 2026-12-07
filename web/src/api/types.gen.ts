@@ -1804,14 +1804,6 @@ export interface StudioRoutes {
     response: RadianceAdapterAction;
     transport: "json";
   };
-  "POST /api/plugins/library/loras/previews": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "id": string; "model": string; "prompt": string; "weight"?: number | null; };
-    response: StoreJob;
-    transport: "json";
-  };
   "POST /api/plugins/library/loras/validate": {
     params: Record<string, never>;
     query: Record<string, never>;
