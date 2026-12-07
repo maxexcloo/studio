@@ -1,5 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { type Location, Navigate, useLocation, useNavigate } from "react-router";
 import { queries } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
@@ -58,6 +66,14 @@ function cleanLocation({ pathname, search, state }: Location) {
   if (params.get("compose") === "1") next.compose = true;
   if (params.get("shareFailed") === "1") next.shareFailed = true;
   return { pathname, search: kept.size ? `?${kept}` : "", state: next };
+}
+
+/** Acts once on a cue the route state carries, such as `home` or `q`. */
+function useCue<T>(cue: T | undefined, act: (cue: T) => void) {
+  const run = useEffectEvent(act);
+  useEffect(() => {
+    if (cue !== undefined && cue !== false) run(cue);
+  }, [cue]);
 }
 
 export function GalleryPage({ activeRouteKey }: { activeRouteKey: string }) {
@@ -133,33 +149,29 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     const handle = idle(preloadOpening);
     return () => cancel(handle);
   }, []);
-  useEffect(() => {
-    if (!state.home) return;
+  useCue(state.home, () => {
     gallery.show(homeChoice(choice.sort));
     setTransient({ home: undefined });
-  }, [state.home]);
+  });
   // Similar ranks from the top.
   useEffect(() => {
     if (state.similar) window.scrollTo({ top: 0 });
   }, [state.similar]);
   // A caption tag in Details links here with `q`: it becomes the search.
-  useEffect(() => {
-    if (state.q === undefined) return;
-    gallery.setQuery(state.q);
+  useCue(state.q, (q) => {
+    gallery.setQuery(q);
     setTransient({ q: undefined });
-  }, [state.q]);
-  useEffect(() => {
-    if (!state.shareFailed) return;
+  });
+  useCue(state.shareFailed, () => {
     failure("Studio couldn't add the shared file.");
     setTransient({ shareFailed: undefined } as Partial<Transient>);
-  }, [state.shareFailed]);
+  });
   // `useOpenComposer` asks once; `compose` keeps the composer open through a reload.
   const [opening, setOpening] = useState("");
-  useEffect(() => {
-    if (!state.openComposer) return;
+  useCue(state.openComposer, () => {
     setOpening(location.key);
     setTransient({ openComposer: undefined } as Partial<Transient>);
-  }, [state.openComposer]);
+  });
   const source = state.returnToSource;
   const backToSource = useCallback(() => {
     // A run may finish after the person has already left its composer.
@@ -215,6 +227,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   // The viewer nearing the last loaded item loads the next page, so navigation carries on.
   const { older } = listing.list;
   const shownIndex = shown ? listing.items.indexOf(shown) : -1;
+  const loadOlder = useEffectEvent(() => void older.fetchNextPage());
   useEffect(() => {
     if (
       shownIndex >= 0 &&
@@ -222,7 +235,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       older.hasNextPage &&
       !older.isFetching
     )
-      void older.fetchNextPage();
+      loadOlder();
   }, [shownIndex, listing.items.length, older.hasNextPage, older.isFetching]);
   const dock = !selecting && !route && (
     <ComposerDock

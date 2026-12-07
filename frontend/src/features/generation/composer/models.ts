@@ -2,6 +2,7 @@
 // cards joined with their Library records, then the cloud plugin's models. Account and model
 // events refresh the lists; nothing refetches on a timer.
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { queries } from "studio-web";
 import { cloudQueries } from "studio-web/cloud";
 import { libraryQueries } from "studio-web/library";
@@ -89,28 +90,32 @@ export function useCloudFallbacks(enabled: boolean) {
 
 function useCloudModels(enabled: boolean): Profile[] {
   const list = useQuery({ ...cloudQueries.models(), enabled }).data?.data;
-  return (list ?? []).flatMap((model) => {
-    const kind = model?.kind?.replace("cloud.", "");
-    if (!model?.id || (kind !== "image" && kind !== "video")) return [];
-    return [
-      {
-        audio: false,
-        cloud: true,
-        color: "green",
-        defaults: {},
-        frames: { end: false, start: false },
-        group: "Cloud",
-        id: model.id,
-        inpaint: false,
-        kind,
-        name: modelName(model.id),
-        references: 0,
-        samplers: [],
-        status: "Cloud",
-        videoReferences: 0,
-      },
-    ];
-  });
+  return useMemo(
+    () =>
+      (list ?? []).flatMap((model) => {
+        const kind = model?.kind?.replace("cloud.", "");
+        if (!model?.id || (kind !== "image" && kind !== "video")) return [];
+        return [
+          {
+            audio: false,
+            cloud: true,
+            color: "green",
+            defaults: {},
+            frames: { end: false, start: false },
+            group: "Cloud",
+            id: model.id,
+            inpaint: false,
+            kind,
+            name: modelName(model.id),
+            references: 0,
+            samplers: [],
+            status: "Cloud",
+            videoReferences: 0,
+          },
+        ];
+      }),
+    [list],
+  );
 }
 
 /** What a video model's card says it reads (internal/queue/references.go). */
@@ -131,54 +136,57 @@ export function useProfiles() {
   // The Library plugin's events refresh its records.
   const records = useQuery({ ...libraryQueries.models(), enabled: access.library });
   const clouds = useCloudModels(access.cloud);
-  const rows = new Map(
-    (records.data?.data ?? []).map((row) => [String(object(row.model).id), row] as const),
-  );
-  const local: Profile[] = (models.data?.data ?? []).flatMap(
-    ({ capabilities, card, family, familyName, id }) => {
-      const raw = object(card);
-      // Adapters (base:adapter cards) are LoRAs, not models.
-      if (raw.parent || (capabilities.kind !== "image" && capabilities.kind !== "video")) return [];
-      const record = rows.get(id)?.preset;
-      const data = object(record?.data);
-      const [status, group, color] = modelState(raw.state);
-      const video = capabilities.kind === "video" ? videoInputs(raw) : undefined;
-      const recordFamily = typeof data.family === "string" ? data.family : undefined;
-      return [
-        {
-          audio: Boolean(capabilities.audio),
-          cloud: false,
-          color,
-          defaults: object(data.defaults),
-          ...((family || recordFamily) && {
-            family: family || recordFamily,
-            familyName: familyName || spelt(family || recordFamily!),
-          }),
-          loras: Boolean(capabilities.loras),
-          maxPixels: capabilities.maxPixels,
-          sizeMultiple: capabilities.sizeMultiple,
-          frames: video?.frames ?? { end: false, start: false },
-          group,
-          id,
-          inpaint: Boolean(capabilities.inpaint),
-          kind: capabilities.kind,
-          name: record?.name || modelName(id),
-          // Studio's queue sends an editing model up to four pictures.
-          references:
-            capabilities.kind !== "image"
-              ? 0
-              : capabilities.references || (object(raw.capabilities).image_edit === true ? 4 : 0),
-          samplers: capabilities.samplers ?? [],
-          status,
-          videoReferences: video?.videoReferences ?? 0,
-        },
-      ];
-    },
-  );
-  const order = (profile: Profile) => modelGroups.indexOf(profile.group);
-  const profiles = [...local, ...clouds].sort(
-    (a, b) => order(a) - order(b) || a.name.localeCompare(b.name),
-  );
+  const profiles = useMemo(() => {
+    const rows = new Map(
+      (records.data?.data ?? []).map((row) => [String(object(row.model).id), row] as const),
+    );
+    const local: Profile[] = (models.data?.data ?? []).flatMap(
+      ({ capabilities, card, family, familyName, id }) => {
+        const raw = object(card);
+        // Adapters (base:adapter cards) are LoRAs, not models.
+        if (raw.parent || (capabilities.kind !== "image" && capabilities.kind !== "video"))
+          return [];
+        const record = rows.get(id)?.preset;
+        const data = object(record?.data);
+        const [status, group, color] = modelState(raw.state);
+        const video = capabilities.kind === "video" ? videoInputs(raw) : undefined;
+        const recordFamily = typeof data.family === "string" ? data.family : undefined;
+        return [
+          {
+            audio: Boolean(capabilities.audio),
+            cloud: false,
+            color,
+            defaults: object(data.defaults),
+            ...((family || recordFamily) && {
+              family: family || recordFamily,
+              familyName: familyName || spelt(family || recordFamily!),
+            }),
+            loras: Boolean(capabilities.loras),
+            maxPixels: capabilities.maxPixels,
+            sizeMultiple: capabilities.sizeMultiple,
+            frames: video?.frames ?? { end: false, start: false },
+            group,
+            id,
+            inpaint: Boolean(capabilities.inpaint),
+            kind: capabilities.kind,
+            name: record?.name || modelName(id),
+            // Studio's queue sends an editing model up to four pictures.
+            references:
+              capabilities.kind !== "image"
+                ? 0
+                : capabilities.references || (object(raw.capabilities).image_edit === true ? 4 : 0),
+            samplers: capabilities.samplers ?? [],
+            status,
+            videoReferences: video?.videoReferences ?? 0,
+          },
+        ];
+      },
+    );
+    const order = (profile: Profile) => modelGroups.indexOf(profile.group);
+    return [...local, ...clouds].sort(
+      (a, b) => order(a) - order(b) || a.name.localeCompare(b.name),
+    );
+  }, [models.data, records.data, clouds]);
   return { error: models.error, isPending: models.isPending, profiles };
 }
 

@@ -9,6 +9,25 @@ const workingSide = 1024;
 /** Undo keeps about this many bytes of pixels. */
 const historyBytes = 48 * 1024 * 1024;
 
+type Alpha = (data: Uint8ClampedArray, index: number) => number;
+
+/** The painted colour, which only shows: the saved mask is white wherever there is paint. */
+const colour = (canvas: HTMLCanvasElement) =>
+  getComputedStyle(canvas).getPropertyValue("--mantine-primary-color-filled");
+
+/** Rewrites every pixel's alpha with `alpha`, in the painted colour. */
+function repaintCanvas(canvas: HTMLCanvasElement, alpha: Alpha) {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const { data } = image;
+  for (let i = 0; i < data.length; i += 4) data[i + 3] = alpha(data, i);
+  ctx.putImageData(image, 0, 0);
+  ctx.globalCompositeOperation = "source-in";
+  ctx.fillStyle = colour(canvas);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = "source-over";
+}
+
 export function useMaskCanvas({
   width,
   height,
@@ -54,21 +73,7 @@ export function useMaskCanvas({
     context().putImageData(saved, 0, 0);
     changed();
   }
-  /** The painted colour, which only shows: the saved mask is white wherever there is paint. */
-  const colour = () =>
-    getComputedStyle(canvas.current!).getPropertyValue("--mantine-primary-color-filled");
-  /** Rewrites every pixel's alpha with `alpha`, in the painted colour. */
-  function repaint(alpha: (data: Uint8ClampedArray, index: number) => number) {
-    const image = pixels();
-    const { data } = image;
-    for (let i = 0; i < data.length; i += 4) data[i + 3] = alpha(data, i);
-    const ctx = context();
-    ctx.putImageData(image, 0, 0);
-    ctx.globalCompositeOperation = "source-in";
-    ctx.fillStyle = colour();
-    ctx.fillRect(0, 0, size.width, size.height);
-    ctx.globalCompositeOperation = "source-over";
-  }
+  const repaint = (alpha: Alpha) => repaintCanvas(canvas.current!, alpha);
   // The canvas starts from the saved mask once it is attached.
   const attach = useCallback(
     (node: HTMLCanvasElement | null) => {
@@ -78,7 +83,7 @@ export function useMaskCanvas({
       image.onload = () => {
         if (canvas.current !== node) return;
         context().drawImage(image, 0, 0, size.width, size.height);
-        repaint((data, i) => (data[i]! * data[i + 3]!) / 255);
+        repaintCanvas(node, (data, i) => (data[i]! * data[i + 3]!) / 255);
       };
       image.src = initial;
     },
@@ -90,7 +95,7 @@ export function useMaskCanvas({
     const box = event.currentTarget.getBoundingClientRect();
     const ctx = context();
     ctx.globalCompositeOperation = tool === "erase" ? "destination-out" : "source-over";
-    ctx.strokeStyle = ctx.fillStyle = colour();
+    ctx.strokeStyle = ctx.fillStyle = colour(canvas.current!);
     ctx.lineWidth = lineWidth;
     ctx.lineCap = ctx.lineJoin = "round";
     const samples = event.nativeEvent.getCoalescedEvents?.() ?? [];

@@ -81,21 +81,28 @@ export function ReferenceSlots({
     [next[from], next[to]] = [next[to]!, next[from]!];
     onChange(next);
   }
-  let number = 0;
+  // Cells, placed and empty, number on from the slots before them.
+  const starts: number[] = [];
+  let numbered = 0;
+  for (const slot of slots) {
+    starts.push(numbered);
+    const placed = references.filter((reference) => reference.role === slot.role).length;
+    numbered += placed + (placed < slot.max ? 1 : 0);
+  }
   return (
     <div
       className={`${classes.slots} ${pickerClasses.thumbnailSize}`}
       role="group"
       aria-label="Reference Slots"
     >
-      {slots.map((slot) => {
+      {slots.map((slot, index) => {
         const peers = references.filter((reference) => reference.role === slot.role);
         const empty = peers.length < slot.max;
         return (
           <div key={slot.role} className={classes.group} data-many={slot.max > 1 || undefined}>
             <div className={classes.cells}>
               {peers.map((reference, position) => {
-                number += 1;
+                const number = starts[index]! + position + 1;
                 const key = cellKey(reference);
                 const label = referenceName(reference, references);
                 const remove = () => onChange(references.filter((each) => each !== reference));
@@ -231,7 +238,7 @@ export function ReferenceSlots({
               })}
               {empty &&
                 (() => {
-                  number += 1;
+                  const number = starts[index]! + peers.length + 1;
                   const active = !!target && !target.replace && target.role === slot.role;
                   return (
                     <UnstyledButton

@@ -324,14 +324,6 @@ export interface StudioRoutes {
     response: GalleryStatus;
     transport: "json";
   };
-  "GET /api/admin/legacy-sync": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: LegacySyncStatus;
-    transport: "json";
-  };
   "GET /api/admin/usage-events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -350,7 +342,7 @@ export interface StudioRoutes {
   };
   "GET /api/auth/login": {
     params: Record<string, never>;
-    query: { "code_challenge"?: string; "code_challenge_method"?: string; "redirect_uri"?: string; };
+    query: Record<string, never>;
     headers: { "Authorization"?: string; };
     request: void;
     response: void;
@@ -1017,7 +1009,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "apnsEnabled": boolean; "devices": Array<StorePushDevice> | null; };
+    response: { "devices": Array<StorePushDevice> | null; };
     transport: "json";
   };
   "GET /api/queue": {
@@ -1260,28 +1252,12 @@ export interface StudioRoutes {
     response: StoreGroup;
     transport: "json";
   };
-  "POST /api/admin/legacy-sync": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: LegacySyncStatus;
-    transport: "json";
-  };
   "POST /api/auth/logout": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: void;
-    transport: "json";
-  };
-  "POST /api/auth/token": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "code": string; "codeVerifier": string; };
-    response: { "token": string; };
     transport: "json";
   };
   "POST /api/estimate": {
@@ -1860,14 +1836,6 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "POST /api/push/apns": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: PushAPNSSubscribeRequestInput;
-    response: StorePushDevice;
-    transport: "json";
-  };
   "POST /api/push/seen": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2310,7 +2278,6 @@ export interface StudioEventMap {
   "media.restored": StoreMedia;
   "media.share.created": { "id": string; "mediaId": number; };
   "media.share.revoked": { "id": string; "mediaId": number; };
-  "media.synced": { "ids": Array<number> | null; };
   "media.updated": StoreMedia;
   "media.verdict": StoreMedia;
   "model.loading": { "model": string; };
@@ -2529,12 +2496,6 @@ export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "nam
 
 export type HttpapiUsageSettingInput = { "enabled": boolean; };
 
-export type LegacyStats = { "accounts": number; "copied": number; "copiedBytes": number; "galleryRows": number; "groups": number; "history": number; "info"?: Record<string, number>; "library": number; "lineage": number; "media": number; "mismatchKeys"?: Record<string, Array<string> | null>; "mismatches"?: Record<string, number>; "removed": number; "shares": number; "skipped": number; "unfinished": number; "verdicts": number; "views": number; };
-
-export type LegacySyncResult = { "error"?: string; "finishedAt": number; "outcome": string; "startedAt": number; "stats": LegacyStats; };
-
-export type LegacySyncStatus = { "last"?: LegacySyncResult; "running": boolean; "startedAt"?: number; };
-
 export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
 
 export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
@@ -2558,8 +2519,6 @@ export type LibraryStyle = { "actions"?: Array<string>; "description": string; "
 export type LibraryStyleGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style";
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
-
-export type PushAPNSSubscribeRequestInput = { "deviceId": string; "environment": string; "label": string; "token": string; };
 
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
@@ -2653,7 +2612,7 @@ export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 
-export type StorePushDevice = { "environment"?: string; "id": string; "label": string; "provider": string; "subscribedAt": number; };
+export type StorePushDevice = { "id": string; "label": string; "subscribedAt": number; };
 
 export type StorePushPreferences = { "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 

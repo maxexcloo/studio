@@ -1,7 +1,7 @@
 import { Alert, Button, SimpleGrid, Stack, Title, VisuallyHidden } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { dreamQueries } from "studio-web";
 import { type ComparisonFilter, compareQueries } from "studio-web/compare";
@@ -55,9 +55,10 @@ export function ComparisonList({ view }: { view: ReactNode }) {
   };
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [search] = useDebouncedValue(query.trim(), 250);
-  useLayoutEffect(() => {
+  const searched = useEffectEvent((search: string) => {
     if (search !== (params.get("q") ?? "")) update("q", search);
-  }, [search]);
+  });
+  useLayoutEffect(() => searched(search), [search]);
   const [sort, setSort] = useRemembered<Sort>("gallery-comparisons-sort", "newest");
   const rating = ratings.find(({ value }) => value === params.get("rating"));
   const archived = params.get("archived") === "true";

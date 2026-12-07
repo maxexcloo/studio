@@ -1,7 +1,7 @@
 // Web sign-in is a full-page OpenID Connect redirect that ends with Studio's session cookie.
 import { mutationOptions, useMutation } from "@tanstack/react-query";
 
-import { api } from "../api/client.ts";
+import { api } from "./api/client.ts";
 import { disablePush } from "./push.ts";
 
 export function useSignIn() {

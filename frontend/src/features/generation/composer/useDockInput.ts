@@ -1,4 +1,4 @@
-import { type ClipboardEvent, type DragEvent, useEffect, useState } from "react";
+import { type ClipboardEvent, type DragEvent, useEffect, useEffectEvent, useState } from "react";
 
 import { useComposerProfile } from "./profile";
 import { galleryReferenceType, useReferenceInput } from "./referenceInput";
@@ -14,11 +14,13 @@ export function useDockInput(shared: string, onShared: () => void) {
   const [shareError, setShareError] = useState("");
   const [attempt, setAttempt] = useState(0);
   // The shared picture stays in the route until it reaches the draft.
+  const place = useEffectEvent((id: number) => {
+    if (input.place(id)) onShared();
+    else setShareError("Choose a model with a free image reference slot, then retry.");
+  });
   useEffect(() => {
     setShareError("");
-    if (!shared || isPending) return;
-    if (input.place(Number(shared))) onShared();
-    else setShareError("Choose a model with a free image reference slot, then retry.");
+    if (shared && !isPending) place(Number(shared));
   }, [shared, attempt, isPending]);
   const accepts = (event: DragEvent<HTMLElement>) =>
     event.dataTransfer.types.includes(galleryReferenceType) ||

@@ -75,17 +75,6 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       upsertMedia(client, event.payload);
       refreshSummaries(client);
       break;
-    case "media.synced":
-      // A legacy sync changed media in a batch; lists and the changed items refetch.
-      for (const queryKey of [
-        keys.mediaLists,
-        keys.sets,
-        ...(event.payload.ids ?? []).map(keys.item),
-        settingsKeys.legacySync,
-      ])
-        void client.invalidateQueries({ queryKey });
-      refreshSummaries(client);
-      break;
     case "media.purged": {
       const setId = cachedMedia(client, event.payload.id)?.setId;
       purgeMedia(client, event.payload.id);

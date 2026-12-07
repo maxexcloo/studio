@@ -115,6 +115,7 @@ export function ZoomImage({
         pendingTap.current = window.setTimeout(onTap, doubleTap);
     },
   });
+  const draggedRef = input.dragged;
   return (
     <div
       ref={zoom.viewport}
@@ -163,7 +164,7 @@ export function ZoomImage({
         onWheelStart={zoom.manualZoom}
         onWheel={zoom.revealControls}
         onPinchStart={() => {
-          input.dragged.current = true;
+          draggedRef.current = true;
           zoom.manualZoom();
         }}
         onPinch={zoom.revealControls}

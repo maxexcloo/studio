@@ -86,7 +86,8 @@ export function BrowserGrid({
   const { columns, pitch, first, last, style } = useGridRows(grid, tiles.length, scroller);
   const measured = pitch > 0;
   useLayoutEffect(() => {
-    if (measured && scroller) scroller.scrollTop = positions.get(results) ?? 0;
+    if (measured && scroller)
+      scroller.scrollTo({ top: positions.get(results) ?? 0, behavior: "instant" });
   }, [measured, positions, results, scroller]);
   const start = first * columns;
   const morePages =

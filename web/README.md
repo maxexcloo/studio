@@ -20,36 +20,6 @@ Run `go generate ./cmd/studiocontract` from the repository root after changing a
 
 `startSync` opens one authenticated stream on `/api/events` over `fetch`, so every reconnect sends `Last-Event-ID` and the server replays what was missed. `StudioEventMap` maps each event name to its JSON payload. A `reset` event means the server could not replay the gap, so every active query refetches. The opening `heartbeat` follows any replay, so its cursor never skips pending events. Later heartbeats are SSE comments.
 
-## Web Push
-
-When the user opts in, read `GET /api/push/key` and use its public key with `PushManager.subscribe` as the application server key. Send the browser's subscription JSON, a stable device ID and a label to `POST /api/push/subscriptions`. Use `PUT /api/settings/notifications` to opt into individual notification kinds. To remove a device, call `DELETE /api/push/subscriptions/{id}` and unsubscribe it in the browser.
-
-In the service worker's `push` handler, read the `PushNotification` payload. The deep link and optional thumbnail URL are relative to the Studio origin. Use `notificationclick` to open the deep link in the installed app. Studio attempts Push delivery only when the account has no active SSE stream.
-
-## Legacy Import
-
-Check a stopped legacy Studio, or a snapshot that keeps `studio.sqlite` and its WAL together, without writing. The check copies the database into `TMPDIR`; an import copies it into the data directory.
-
-```sh
-studio import-legacy --from <legacy data dir> --dry-run --fail-on-mismatch
-```
-
-Import it into the data directory, copying its media into Studio's storage:
-
-```sh
-studio --config studio.yaml import-legacy --from <legacy data dir>
-```
-
-Until cutover, sync a live legacy Studio by mounting its data folder read-only and setting the `legacy` block shown in `config/studio.example.yaml`. `GET /api/admin/legacy-sync` reports the last sync and `POST /api/admin/legacy-sync` starts one. At cutover, stop the legacy Studio and Studio, run the import against the mount, which also copies every original Studio still reads from the mount, check the copy, then remove the `legacy` block and the mount:
-
-```sh
-studio --config studio.yaml verify-legacy-copy --from <legacy data dir> --samples 50
-```
-
 ## Radiance Fixtures
 
 Run `go run ./cmd/fake-radiance` and point `radiance.url` at `http://127.0.0.1:8090` for images, videos, chat and embeddings without a model or GPU.
-
-## Native Clients
-
-Studio also signs in native clients with PKCE (`auth.native-redirect-uris`) and sends them APNs notifications (`push.apns`), as [`config/studio.example.yaml`](../config/studio.example.yaml) shows. The parked iPhone app on the `expo` branch is their client.

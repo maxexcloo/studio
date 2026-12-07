@@ -29,9 +29,6 @@ func HasDisplay(item store.Media) bool { return item.Kind == "image" && item.MIM
 // made it already; otherwise the request makes it, or waits for the copy being made.
 func (f *Files) Display(ctx context.Context, record store.Media) (*os.File, error) {
 	cached := f.derivedPath(record.Path, displaySuffix)
-	if cached == "" {
-		return nil, os.ErrNotExist
-	}
 	if file, err := os.Open(cached); !errors.Is(err, os.ErrNotExist) {
 		return file, err
 	}
@@ -132,9 +129,6 @@ func (f *Files) queueDisplays(records ...store.Media) {
 	}
 }
 
-// YieldDisplays makes MakeDisplays wait while busy reports other heavy work, such as a legacy sync.
-func (f *Files) YieldDisplays(busy func() bool) { f.busy = busy }
-
 // MakeDisplays makes display copies ahead of the viewer: those of new images first, then,
 // newest first, any stored image's that is missing. It makes one at a time, rests as long as
 // each took, and waits while a request makes one or other heavy work runs.
@@ -210,7 +204,7 @@ func (f *Files) displaysBusy() bool {
 	f.displayMu.Lock()
 	requests := f.requests
 	f.displayMu.Unlock()
-	return requests > 0 || f.busy != nil && f.busy()
+	return requests > 0
 }
 
 // rest waits for d and reports false if ctx ends first.

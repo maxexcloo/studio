@@ -38,17 +38,9 @@ func (f *Files) DeleteGallery(ctx context.Context, actor, account int64) (int64,
 	}
 }
 
-// OriginalSize is the bytes an original takes, in Studio's storage or the legacy media folder;
-// 0 when it can't be read.
+// OriginalSize is the bytes an original takes, or 0 when it can't be read.
 func (f *Files) OriginalSize(record store.Media) int64 {
-	var info os.FileInfo
-	ok, err := f.inLegacy(record.Path, func(root *os.Root, name string) (err error) {
-		info, err = root.Stat(name)
-		return err
-	})
-	if !ok {
-		info, err = os.Stat(filepath.Join(f.root, record.Path))
-	}
+	info, err := os.Stat(filepath.Join(f.root, record.Path))
 	if err != nil {
 		return 0
 	}

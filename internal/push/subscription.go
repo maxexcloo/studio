@@ -3,7 +3,6 @@ package push
 import (
 	"crypto/ecdh"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"net/url"
 	"strings"
@@ -49,7 +48,7 @@ func (in SubscribeRequest) Record() (store.PushSubscription, error) {
 	if _, err = ecdh.P256().NewPublicKey(key); err != nil {
 		return store.PushSubscription{}, ErrInput
 	}
-	return store.PushSubscription{PushDevice: store.PushDevice{ID: in.DeviceID, Label: label, Provider: store.PushWeb}, Endpoint: s.Endpoint,
+	return store.PushSubscription{PushDevice: store.PushDevice{ID: in.DeviceID, Label: label}, Endpoint: s.Endpoint,
 		Auth: base64.RawURLEncoding.EncodeToString(auth), P256DH: base64.RawURLEncoding.EncodeToString(key)}, nil
 }
 
@@ -80,29 +79,3 @@ func validEndpoint(endpoint string) bool {
 		strings.HasSuffix(host, ".push.apple.com") || strings.HasSuffix(host, ".notify.windows.com") ||
 		strings.HasSuffix(host, ".wns.windows.com")
 }
-
-// APNSSubscribeRequest's Environment is sandbox for development builds and production for TestFlight and App Store builds.
-type APNSSubscribeRequest struct {
-	DeviceID    string `json:"deviceId"`
-	Environment string `json:"environment"`
-	Label       string `json:"label"`
-	Token       string `json:"token"`
-}
-
-func (in APNSSubscribeRequest) Record() (store.PushSubscription, error) {
-	label := strings.TrimSpace(in.Label)
-	// Apple device tokens are opaque and can vary in length.
-	if !ValidDeviceID(in.DeviceID) || label == "" || utf8.RuneCountInString(label) > 80 ||
-		len(in.Token) == 0 || len(in.Token) > 1024 || apnsHosts[in.Environment] == "" {
-		return store.PushSubscription{}, errAPNSInput
-	}
-	if _, err := hex.DecodeString(in.Token); err != nil {
-		return store.PushSubscription{}, errAPNSInput
-	}
-	return store.PushSubscription{
-		PushDevice: store.PushDevice{ID: in.DeviceID, Environment: in.Environment, Label: label, Provider: store.PushAPNS},
-		Endpoint:   strings.ToLower(in.Token),
-	}, nil
-}
-
-var errAPNSInput = errors.New("provide a device ID, label, sandbox or production environment and hexadecimal APNs device token")

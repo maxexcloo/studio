@@ -51,14 +51,13 @@ type Service struct {
 	db         *store.Store
 	hub        *events.Hub
 	send       Sender
-	apns       Sender
 	pending    chan pending
 	dreamMu    sync.Mutex
 	dreamState map[int64]string
 }
 
-// New delivers Web Push with keys kept in dir, and APNs when apns is set.
-func New(dir, publicURL string, apns *APNS, db *store.Store, hub *events.Hub) (*Service, error) {
+// New delivers Web Push with keys kept in dir.
+func New(dir, publicURL string, db *store.Store, hub *events.Hub) (*Service, error) {
 	keys, err := loadKeys(dir)
 	if err != nil {
 		return nil, err
@@ -69,19 +68,12 @@ func New(dir, publicURL string, apns *APNS, db *store.Store, hub *events.Hub) (*
 	}
 	s := &Service{Key: PublicKey{PublicKey: keys.Public}, db: db, hub: hub, send: transport(keys, contact, client),
 		pending: make(chan pending, 128), dreamState: make(map[int64]string)}
-	if apns != nil {
-		if s.apns, err = apnsTransport(*apns, client.Do, time.Now); err != nil {
-			return nil, err
-		}
-	}
 	for _, kind := range []string{"job.done", "job.failed"} {
 		hub.Observe(kind, func(account int64, value any) { s.job(account, kind, value) })
 	}
 	hub.Observe("dream.state", s.dream)
 	return s, nil
 }
-
-func (s *Service) APNSEnabled() bool { return s.apns != nil }
 
 func transport(keys keys, subject string, httpClient webpush.HTTPClient) Sender {
 	return func(ctx context.Context, sub store.PushSubscription, message Notification) (Result, error) {
@@ -143,6 +135,7 @@ func (s *Service) dream(account int64, value any) {
 	}
 }
 
+// enqueue skips accounts with an open event stream: an open app shows the event itself.
 func (s *Service) enqueue(item pending) {
 	if s.hub.HasConnections(item.account) {
 		return
@@ -199,22 +192,15 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 		if ctx.Err() != nil || s.hub.HasConnections(item.account) {
 			return
 		}
-		sender := s.send
-		if device.Provider == store.PushAPNS {
-			sender = s.apns
-		}
-		if sender == nil {
-			continue
-		}
 		request, cancel := context.WithTimeout(ctx, 8*time.Second)
-		result, err := sender(request, device, item.message)
+		result, err := s.send(request, device, item.message)
 		cancel()
 		if err == nil && result.Expired {
 			if err = s.db.ExpirePushSubscription(ctx, item.account, device); err != nil && ctx.Err() == nil {
 				slog.Warn("Studio could not remove an expired Push subscription")
 			}
 		} else if ctx.Err() == nil && (err != nil || result.Status < 200 || result.Status >= 300) {
-			slog.Warn("Studio Push delivery failed", "provider", device.Provider, "status", result.Status, "reason", result.Reason)
+			slog.Warn("Studio Push delivery failed", "status", result.Status, "reason", result.Reason)
 		}
 	}
 }

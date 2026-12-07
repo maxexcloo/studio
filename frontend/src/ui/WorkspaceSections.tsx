@@ -17,6 +17,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -140,13 +141,14 @@ export function WorkspaceSections({
   const phone = usePhone();
   const client = useQueryClient();
   const { location, active } = useWorkspaceSection(sections);
-  useEffect(() => {
-    // Only what isn't loaded yet; a section refreshes its own as it opens.
-    const at = sections.findIndex((section) => section.value === active);
+  // Only what isn't loaded yet; a section refreshes its own as it opens.
+  const prefetch = useEffectEvent((open: string) => {
+    const at = sections.findIndex((section) => section.value === open);
     for (const { value } of sections.slice(Math.max(at - 1, 0), at + 2))
       for (const query of queries[value] ?? [])
         void client.prefetchQuery({ ...query, staleTime: Infinity });
-  }, [active]);
+  });
+  useEffect(() => prefetch(active), [active]);
   const [visited, setVisited] = useState(() => new Set([active]));
   if (!visited.has(active)) setVisited(new Set([...visited, active]));
   // Sections share the workspace modal's scrolling body (the grid's parent), so each keeps its own
@@ -174,7 +176,7 @@ export function WorkspaceSections({
     const body = grid.current?.parentElement;
     if (!body || shown.current === active) return;
     shown.current = active;
-    body.scrollTop = places.current.get(active) ?? 0;
+    body.scrollTo({ top: places.current.get(active) ?? 0, behavior: "instant" });
   }, [active]);
   const link = (section: WorkspaceSection) => (
     <NavLink

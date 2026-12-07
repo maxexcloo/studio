@@ -3,6 +3,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -148,7 +149,8 @@ export function ViewerFrame<T extends Picture>({
   const retryNext = !next && Boolean(pageRetry?.next);
   const showNavigation = canNavigate || retryPrevious || retryNext;
   useViewerWheel(stageNode, showNavigation && !panel.sheet && !blocked, move);
-  useLayoutEffect(() => strip.arrived(), [item.id, showTogether]);
+  const arrived = useEffectEvent(() => strip.arrived());
+  useLayoutEffect(() => arrived(), [item.id, showTogether]);
   useStageRecenter(stageNode, strip.ref);
   const position =
     canNavigate && itemLabel
@@ -211,7 +213,7 @@ export function ViewerFrame<T extends Picture>({
       item={item}
       onReturnFocus={onReturnFocus}
       close={close}
-      gesture={gestureClick}
+      gestureRef={gestureClick}
       restore={restoreFocus}
       after={phone && detailsSurface}
     >

@@ -25,7 +25,6 @@ export function useComposerProfile() {
   const work = useWork();
   const kind = useDraft((draft) => draft.kind);
   const model = useDraft((draft) => draft.model);
-  const listed = JSON.stringify(profiles);
   return useMemo(() => {
     const ofKind = profiles.filter((profile) => profile.kind === kind);
     const picked = ofKind.find((profile) => profile.id === model);
@@ -38,7 +37,7 @@ export function useComposerProfile() {
       profiles,
       work,
     };
-  }, [listed, kind, model, work, isPending, error]);
+  }, [profiles, kind, model, work, isPending, error]);
 }
 
 /**

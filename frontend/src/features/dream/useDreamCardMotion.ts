@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 
 import { easing } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
@@ -25,21 +25,24 @@ const releaseTimes = { min: 80, max: 200 };
  * flick, it flies out and `onSwipe` judges it; short of that it springs back. A pull down, or up
  * with the media alone, calls `onPull`. Presses on controls, the thumbnail strip, a zoomed picture
  * or a second finger (a pinch) are left alone. The stage under the card reveals the next one as the drag goes. Buttons and keys
- * fly it out the same way through `fly`. With motion off it decides without animating.
+ * fly it out the same way through `flyRef`. With motion off it decides without animating.
  */
 export function useDreamCardMotion({
   enabled,
+  topKey,
   bare,
   onSwipe,
   onPull,
-  fly,
+  flyRef,
 }: {
   enabled: boolean;
+  /** The top card, which starts still, the next one hidden behind it. */
+  topKey?: string;
   /** Media alone, where up pulls as down does instead of giving a verdict. */
   bare: boolean;
   onSwipe: (direction: Direction) => void;
   onPull: (direction: "up" | "down") => void;
-  fly: RefObject<Fly | null>;
+  flyRef: RefObject<Fly | null>;
 }) {
   const card = useRef<HTMLDivElement>(null);
   const duration = useMotionDuration();
@@ -124,9 +127,9 @@ export function useDreamCardMotion({
   }
   useEffect(() => {
     if (!enabled) return;
-    fly.current = out;
+    flyRef.current = out;
     return () => {
-      if (fly.current === out) fly.current = null;
+      if (flyRef.current === out) flyRef.current = null;
     };
   });
 
@@ -177,14 +180,12 @@ export function useDreamCardMotion({
     onCancel: settle,
   });
 
-  return {
-    ref: card,
-    handlers: swipe.handlers,
-    /** Readies the swipe for a new top card. */
-    reset() {
-      leaving.current = false;
-      swipe.reset();
-      card.current?.parentElement?.style.setProperty("--dream-reveal", "0");
-    },
-  };
+  const resetSwipe = useEffectEvent(swipe.reset);
+  useLayoutEffect(() => {
+    leaving.current = false;
+    resetSwipe();
+    card.current?.parentElement?.style.setProperty("--dream-reveal", "0");
+  }, [topKey]);
+
+  return { ref: card, handlers: swipe.handlers };
 }

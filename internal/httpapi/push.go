@@ -27,9 +27,8 @@ func (a API) pushDevices(w http.ResponseWriter, r *http.Request, session auth.Se
 			devices = append(devices, record.PushDevice)
 		}
 		send(w, 200, struct {
-			Devices     []store.PushDevice `json:"devices"`
-			APNSEnabled bool               `json:"apnsEnabled"`
-		}{devices, a.Push.APNSEnabled()})
+			Devices []store.PushDevice `json:"devices"`
+		}{devices})
 	case "POST":
 		var form push.SubscribeRequest
 		if !decode(w, r, &form) {
@@ -75,23 +74,6 @@ func (a API) pushSeen(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if lookup(w, a.DB.ClearPushUnread(r.Context(), session.Account.ID)) {
 		w.WriteHeader(http.StatusNoContent)
 	}
-}
-
-func (a API) registerAPNS(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !a.Push.APNSEnabled() {
-		problem(w, 503, "Apple Push is unavailable")
-		return
-	}
-	var form push.APNSSubscribeRequest
-	if !decode(w, r, &form) {
-		return
-	}
-	record, err := form.Record()
-	if err != nil {
-		problem(w, 400, err.Error())
-		return
-	}
-	a.savePush(w, r, session.Account.ID, record)
 }
 
 func (a API) savePush(w http.ResponseWriter, r *http.Request, account int64, record store.PushSubscription) {

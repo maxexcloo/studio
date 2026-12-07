@@ -25,8 +25,6 @@ export { settingsKeys, settingsQueries } from "./cache/settings.ts";
 export type { StreamState } from "./events/stream.ts";
 export { useCancelJob, useFeed, useJob, usePreviews, useSubmitJob } from "./jobs/hooks.ts";
 export type { FeedEntry, JobPhase } from "./jobs/lifecycle.ts";
-export { origin } from "./platform/http";
-export { useSignIn, useSignOut } from "./platform/session";
 export { catalogue } from "./plugins/catalogue.ts";
 export {
   dreamKeys,
@@ -54,4 +52,5 @@ export {
   useStudioEvent,
 } from "./provider.tsx";
 export { useDisablePush, useEnablePush, usePushStatus, type PushStatus } from "./push.ts";
+export { useSignIn, useSignOut } from "./session.ts";
 export { createQueryClient, startSync, type Sync } from "./sync.ts";

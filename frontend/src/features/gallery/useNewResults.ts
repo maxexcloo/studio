@@ -10,20 +10,21 @@ const gridTop = () => document.querySelector("[data-gallery-view]")?.getBounding
  */
 export function useNewResults(entries: GalleryEntry[], scope: string) {
   const [arrived, setArrived] = useState(false);
-  const first = useRef({ key: entries[0]?.key, scope });
+  const firstKey = entries[0]?.key;
+  const first = useRef({ key: firstKey, scope });
   useEffect(() => {
     const before = first.current;
-    first.current = { key: entries[0]?.key, scope };
+    first.current = { key: firstKey, scope };
     const top = gridTop();
     if (
       before.scope === scope &&
       before.key &&
-      before.key !== entries[0]?.key &&
+      before.key !== firstKey &&
       top !== undefined &&
       top < 0
     )
       setArrived(true);
-  }, [entries[0]?.key, scope]);
+  }, [firstKey, scope]);
   useEffect(() => {
     if (!arrived) return;
     const seen = () => (gridTop() ?? 0) >= 0 && setArrived(false);

@@ -16,7 +16,6 @@ import (
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
-	"github.com/maxexcloo/studio/internal/legacy"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/push"
@@ -36,7 +35,6 @@ type API struct {
 	PublicURL string
 	Plugins   map[string]plugin.Contribution
 	Push      *push.Service
-	Legacy    *legacy.Syncer
 	// ShareKey signs share links so they can be listed again; without it each link is shown once.
 	ShareKey    []byte
 	Version     string
@@ -55,7 +53,6 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/auth/login", a.Auth.Login)
 	mux.HandleFunc("GET /api/auth/callback", a.Auth.Callback)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
-	mux.HandleFunc("POST /api/auth/token", a.token)
 	mux.HandleFunc("GET /api/me", a.authenticated(a.me))
 	mux.HandleFunc("GET /api/models", a.authenticated(a.models))
 	mux.HandleFunc("POST /api/jobs", a.authenticated(a.createJob))
@@ -103,17 +100,12 @@ func (a API) Handler() http.Handler {
 	a.mountParity(mux)
 	if a.Push != nil {
 		mux.HandleFunc("GET /api/push/key", a.authenticated(a.pushKey))
-		mux.HandleFunc("POST /api/push/apns", a.authenticated(a.registerAPNS))
 		mux.HandleFunc("POST /api/push/seen", a.authenticated(a.pushSeen))
 		mux.HandleFunc("GET /api/push/subscriptions", a.authenticated(a.pushDevices))
 		mux.HandleFunc("POST /api/push/subscriptions", a.authenticated(a.pushDevices))
 		mux.HandleFunc("DELETE /api/push/subscriptions/{id}", a.authenticated(a.pushDevices))
 		mux.HandleFunc("GET /api/settings/notifications", a.authenticated(a.pushPreferences))
 		mux.HandleFunc("PUT /api/settings/notifications", a.authenticated(a.pushPreferences))
-	}
-	if a.Legacy != nil {
-		mux.HandleFunc("GET /api/admin/legacy-sync", a.authenticated(a.legacySync))
-		mux.HandleFunc("POST /api/admin/legacy-sync", a.authenticated(a.legacySync))
 	}
 
 	for id, part := range a.Plugins {
@@ -187,28 +179,6 @@ func (a API) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Events.Disconnect(key)
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a API) token(w http.ResponseWriter, r *http.Request) {
-	var input struct {
-		Code         string `json:"code"`
-		CodeVerifier string `json:"codeVerifier"`
-	}
-	if !decode(w, r, &input) {
-		return
-	}
-	token, err := a.Auth.Redeem(r.Context(), input.Code, input.CodeVerifier)
-	if errors.Is(err, auth.ErrCode) {
-		problem(w, http.StatusBadRequest, "Sign-in code is invalid or expired")
-		return
-	}
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	send(w, http.StatusOK, struct {
-		Token string `json:"token"`
-	}{token})
 }
 
 func send(w http.ResponseWriter, status int, value any) {

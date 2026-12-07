@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useState } from "react";
 
 import { usePhone } from "./usePhone";
 
@@ -32,7 +32,7 @@ export function useKeyboard(active: boolean, surface?: RefObject<HTMLElement | n
       setKeyboard({ top: 0, inset: 0 });
       if (window.scrollY !== scrolled) window.scrollTo({ top: scrolled });
     };
-  }, [active]);
+  }, [active, surface]);
   return keyboard;
 }
 
@@ -43,8 +43,7 @@ export function useKeyboard(active: boolean, surface?: RefObject<HTMLElement | n
  * iOS scrolling to the text changes the gap far less, so neither reads as the keyboard dropping.
  */
 export function useKeyboardDrop(active: boolean, onDrop: () => void) {
-  const drop = useRef(onDrop);
-  drop.current = onDrop;
+  const drop = useEffectEvent(onDrop);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!active || !viewport) return;
@@ -53,8 +52,7 @@ export function useKeyboardDrop(active: boolean, onDrop: () => void) {
       const gap = window.innerHeight - viewport.height;
       if (gap > 200) risen = true;
       // A keyboard dropping because its text lost focus, such as to a tool's menu, is not Back.
-      else if (risen && gap < 100 && document.activeElement?.matches("input, textarea"))
-        drop.current();
+      else if (risen && gap < 100 && document.activeElement?.matches("input, textarea")) drop();
     };
     viewport.addEventListener("resize", resize);
     return () => viewport.removeEventListener("resize", resize);
@@ -68,9 +66,10 @@ export function useKeyboardDrop(active: boolean, onDrop: () => void) {
  */
 export function useVisibleRect(active: boolean, pans = true) {
   const [rect, setRect] = useState<{ x: number; y: number; width: number; height: number }>();
+  if (!active && rect) setRect(undefined);
   useEffect(() => {
     const viewport = window.visualViewport;
-    if (!active || !viewport) return setRect(undefined);
+    if (!active || !viewport) return;
     const resize = () =>
       setRect({
         x: viewport.offsetLeft,
@@ -92,12 +91,14 @@ export function useVisibleRect(active: boolean, pans = true) {
 /** While `active`, the owner of the focused field, or false for a field it does not own. */
 export function useTypingIn<T>(active: boolean, ownerOf: (field: Element) => T | false) {
   const [typing, setTyping] = useState<T | false>(false);
+  if (!active && typing !== false) setTyping(false);
+  const owner = useEffectEvent(ownerOf);
   useEffect(() => {
-    if (!active) return setTyping(false);
+    if (!active) return;
     let frame = 0;
     const check = () => {
       const field = document.activeElement;
-      setTyping(field?.matches("input, textarea") ? ownerOf(field) : false);
+      setTyping(field?.matches("input, textarea") ? owner(field) : false);
     };
     // Moving between fields blurs one before focusing the next; check once focus has settled.
     const settled = () => {

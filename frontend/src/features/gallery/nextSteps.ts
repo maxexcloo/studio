@@ -4,7 +4,7 @@
 // writes them in the background and its `chat.next-steps` event fills them in. Refresh asks for
 // others.
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { StudioError, api } from "studio-web";
 import { type NextSteps, chatKeys } from "studio-web/chat";
 import type { ChatNextStep, StoreMedia } from "studio-web/types";
@@ -48,14 +48,15 @@ const nextStepsQuery = (item: StoreMedia, mode: Mode) =>
 export function usePrefetchNextSteps(item: StoreMedia) {
   const client = useQueryClient();
   const chat = useChatModel();
-  useEffect(() => {
+  const schedule = useEffectEvent(() => {
     if (!chat || item.deletedAt) return;
     const modes: Mode[] = item.kind === "image" ? ["recreate", "motion"] : ["recreate"];
     const timer = setTimeout(() => {
       for (const mode of modes) void client.prefetchQuery(nextStepsQuery(item, mode));
     }, 800);
     return () => clearTimeout(timer);
-  }, [item.id, chat]);
+  });
+  useEffect(() => schedule(), [item.id, chat]);
 }
 
 /** The item's suggestions for one menu, as menu items with Refresh, and `load` for its opening. */
