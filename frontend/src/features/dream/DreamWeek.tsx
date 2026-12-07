@@ -8,6 +8,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { SettingGroup } from "../../ui/SettingRows";
+import { useModelName } from "../generation/composer/models";
 import { passReasonLabels } from "./cards";
 import { ResultGrid } from "./ResultGrid";
 import type { Result } from "./results";
@@ -24,6 +25,7 @@ const list = (names: string[]) => names.join(", ");
  */
 export function DreamWeek() {
   const week = useQuery(dreamViews.week());
+  const modelName = useModelName();
   if (week.isPending) return <LoadingState fill label="Loading This Week" />;
   if (week.isError)
     return (
@@ -38,14 +40,18 @@ export function DreamWeek() {
     key: `${result.cardId}:${result.mediaId}`,
     media: result.mediaId,
     kind: result.kind === "video" ? "video" : "image",
-    title: result.model,
+    title: modelName(result.model),
     at: week.data.from,
   }));
   const rows = Object.entries(best ?? {}).flatMap(([kind, group]) =>
-    (group ?? []).map((row) => ({ ...row, kind: kindLabels[kind] ?? kind })),
+    (group ?? []).map((row) => ({
+      ...row,
+      kind: kindLabels[kind] ?? kind,
+      name: kind === "models" ? modelName(row.name) : row.name,
+    })),
   );
   const leaning = [
-    next.models?.length && `Models: ${list(next.models)}`,
+    next.models?.length && `Models: ${list(next.models.map(modelName))}`,
     next.projects?.length && `Projects: ${list(next.projects)}`,
     `Explores ${Math.round(next.explore * 100)}% of new ideas`,
   ].filter(Boolean) as string[];

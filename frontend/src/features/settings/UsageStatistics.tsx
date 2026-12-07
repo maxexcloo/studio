@@ -13,7 +13,7 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TableRecord } from "../../ui/TableRecord";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount, useMultiUser } from "../auth/AccountGate";
-import { modelName } from "../generation/composer/models";
+import { useModelName } from "../generation/composer/models";
 import { InterfaceUsage } from "./InterfaceUsage";
 
 type ModelUsage = Omit<StoreUsageRecord, "day">;
@@ -51,6 +51,7 @@ export function UsageStatistics({ heading }: { heading: ReactNode }) {
   const self = useAccount().data?.id ?? 0;
   const multiUser = useMultiUser();
   const phone = usePhone();
+  const modelName = useModelName();
   const accounts = useQuery({ ...queries.admin(), enabled: multiUser }).data?.accounts ?? [];
   const [owner, setOwner] = useState<number>();
   const [days, setDays] = useState(30);

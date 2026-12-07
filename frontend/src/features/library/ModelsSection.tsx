@@ -13,7 +13,7 @@ import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
 import { ProfilesGroup } from "./ProfilesGroup";
 import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
-import { useLibraryModels } from "./useModelNames";
+import { useLibraryModels } from "./useLibraryModels";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
 const kindLabels: Record<string, string> = { chat: "Chat", image: "Image", video: "Video" };

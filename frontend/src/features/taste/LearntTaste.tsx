@@ -14,7 +14,7 @@ import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
-import { modelName } from "../generation/composer/models";
+import { useModelName } from "../generation/composer/models";
 import { type Learnt, LearntValues, MarkItems } from "./LearntValues";
 import { shapeName } from "./shapeName";
 import type { MarkKind } from "./tasteEdit";
@@ -22,7 +22,10 @@ import type { MarkKind } from "./tasteEdit";
 /** A keep rate shows once this many judged images back it. */
 const keepRateMinimum = 10;
 
-const learnt = (traits: TasteTrait[] | null | undefined): Learnt[] =>
+const learnt = (
+  traits: TasteTrait[] | null | undefined,
+  modelName: (id: string) => string,
+): Learnt[] =>
   (traits ?? []).map(({ kind, name, score }) => ({
     score: Math.abs(score),
     kind: kind as MarkKind,
@@ -42,6 +45,7 @@ function KeepRates({
   rates: DreamKeepRate[];
   taste: NonNullable<ReturnType<typeof useTaste>["data"]>;
 }) {
+  const modelName = useModelName();
   const name = (rate: DreamKeepRate) => (kind === "models" ? modelName(rate.name) : rate.name);
   if (!rates.length) return null;
   return (
@@ -85,6 +89,7 @@ export function LearntTaste({ heading }: { heading: ReactNode }) {
   const dream = usePlugin("dream");
   const explain = useQuery(tasteQueries.explain());
   const taste = useTaste();
+  const modelName = useModelName();
   const rates = useQuery({ ...dreamQueries.keepRates(), enabled: dream });
   // Taste's events refresh what it learnt once the refresh finishes.
   const refresh = useMutation({
@@ -92,8 +97,8 @@ export function LearntTaste({ heading }: { heading: ReactNode }) {
   });
   const data = explain.data;
   const samples = data?.samples ?? 0;
-  const liked = learnt(data?.liked);
-  const disliked = learnt(data?.disliked);
+  const liked = learnt(data?.liked, modelName);
+  const disliked = learnt(data?.disliked, modelName);
   const body =
     !data || !taste.data ? (
       (explain.error ?? taste.error) ? (

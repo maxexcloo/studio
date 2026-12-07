@@ -8,7 +8,7 @@ import { SectionToolbar } from "../../ui/SectionToolbar";
 import { SettingGroup } from "../../ui/SettingRows";
 import { TableRecord } from "../../ui/TableRecord";
 import { useListFilters } from "../../ui/useListFilters";
-import { modelName, object } from "../generation/composer/models";
+import { object, useModelName } from "../generation/composer/models";
 
 /** Radiance's model states; a parked model was stopped on purpose, so it reads Stopped. */
 const states: Record<string, [label: string, colour: string]> = {
@@ -32,6 +32,7 @@ const kinds: Record<string, string> = {
  */
 export function WorkerModels() {
   const models = useQuery(queries.models());
+  const modelName = useModelName();
   const rows = (models.data?.data ?? []).filter(({ card }) => !object(card).parent);
   const stateOf = (card: JSONValue) => states[String(object(card).state)] ?? ["Offline", "red"];
   const kindOf = (kind?: string) => kinds[kind ?? ""] ?? "Other";

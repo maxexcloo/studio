@@ -4,7 +4,7 @@ import { libraryQueries } from "studio-web/library";
 
 import { useAccess } from "../generation/composer/access";
 import { useLoraCatalogue } from "../generation/composer/loraData";
-import { modelName, object, useProfiles } from "../generation/composer/models";
+import { modelName as idName, object, useModelName } from "../generation/composer/models";
 
 const file = (value: string) => value.replace(/^custom:/, "").replace(/\.safetensors$/, "");
 
@@ -14,22 +14,26 @@ const file = (value: string) => value.replace(/^custom:/, "").replace(/\.safeten
  */
 export function useFacetNames(loras: boolean) {
   const access = useAccess();
-  const { profiles } = useProfiles();
+  const modelName = useModelName();
   const records = useQuery({ ...libraryQueries.models(), enabled: access.library }).data?.data;
   const catalogue = useLoraCatalogue(loras);
-  const models = useMemo(() => {
-    const names = new Map(profiles.map((profile) => [profile.id, profile.name]));
-    for (const { preset } of records ?? []) {
-      const legacy = object(preset?.data).legacyProfile;
-      if (preset?.name && typeof legacy === "string") names.set(`custom:${legacy}`, preset.name);
-    }
-    return names;
-  }, [profiles, records]);
+  const legacy = useMemo(
+    () =>
+      new Map<string, string>(
+        (records ?? []).flatMap(({ preset }) => {
+          const profile = object(preset?.data).legacyProfile;
+          return preset?.name && typeof profile === "string"
+            ? [[`custom:${profile}`, preset.name] as const]
+            : [];
+        }),
+      ),
+    [records],
+  );
   return useCallback(
     (facet: string, value: string) =>
       facet === "models"
-        ? (models.get(value) ?? modelName(file(value)))
-        : ((catalogue.get(value) ?? catalogue.get(file(value)))?.name ?? modelName(file(value))),
-    [models, catalogue],
+        ? (legacy.get(value) ?? modelName(file(value)))
+        : ((catalogue.get(value) ?? catalogue.get(file(value)))?.name ?? idName(file(value))),
+    [legacy, modelName, catalogue],
   );
 }

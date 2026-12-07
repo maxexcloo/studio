@@ -6,6 +6,7 @@ import type { StoreJob } from "studio-web/types";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
+import { useModelName } from "../generation/composer/models";
 import {
   type QueueEntry,
   groupSummary,
@@ -56,6 +57,7 @@ export function QueueGroupRow({
   sortable?: boolean;
   fixed?: boolean;
 }) {
+  const modelName = useModelName();
   const [opened, setOpened] = useState(false);
   const [confirming, setConfirming] = useState<keyof typeof stops>();
   const jobsId = useId();
@@ -102,7 +104,7 @@ export function QueueGroupRow({
               </Text>
               {lead && (
                 <Text size="xs" c="dimmed" lineClamp={2}>
-                  {jobStatus(lead)}
+                  {jobStatus(lead, modelName)}
                 </Text>
               )}
               {reason && (

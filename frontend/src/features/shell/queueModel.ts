@@ -112,13 +112,18 @@ const labels: Record<string, string> = {
 };
 
 /** The row's status: what it is doing, its model, then its place in line or how far it got. */
-export function jobStatus(job: StoreJob, place?: number, held = false) {
+export function jobStatus(
+  job: StoreJob,
+  modelName: (id: string) => string,
+  place?: number,
+  held = false,
+) {
   // A run with no progress yet is still loading its model or handing over to Radiance.
   const label =
     job.status === "running" && job.progress === 0 ? "Starting" : (labels[job.status] ?? "Queued");
   return [
     label,
-    job.model,
+    modelName(job.model),
     held && "Paused",
     !held && place && `#${place} in Queue`,
     job.status === "running" && job.progress > 0 && `${job.progress}%`,
@@ -148,12 +153,12 @@ export function groupSummary(jobs: StoreJob[], held: boolean) {
 }
 
 /** What a run asked for in short: model, size, length, steps, seed and outputs. */
-export function settingChips(job: StoreJob) {
+export function settingChips(job: StoreJob, modelName: (id: string) => string) {
   const summary = job.requestSummary ?? {};
-  const steps =
-    summary.steps && !new RegExp(`\\b${summary.steps}\\s*steps?\\b`, "i").test(job.model);
+  const model = modelName(job.model);
+  const steps = summary.steps && !new RegExp(`\\b${summary.steps}\\s*steps?\\b`, "i").test(model);
   return [
-    job.model,
+    model,
     summary.size?.replace("x", " × ") || summary.aspectRatio,
     job.kind === "video" && summary.seconds && `${summary.seconds} s`,
     steps && plural(summary.steps!, "Step"),

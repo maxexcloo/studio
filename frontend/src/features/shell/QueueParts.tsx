@@ -4,6 +4,7 @@ import type { StoreJob } from "studio-web/types";
 
 import { useMotionDuration } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
+import { useModelName } from "../generation/composer/models";
 import { jobStatus } from "./queueModel";
 import type { QueueRowDrag } from "./SortableQueue";
 
@@ -98,6 +99,7 @@ export const kindIcon = (job: StoreJob, failed: boolean) =>
 /** A running job's progress; striped while it starts or stops. */
 export function JobProgressBar({ job }: { job: StoreJob }) {
   const duration = useMotionDuration();
+  const modelName = useModelName();
   if (job.status !== "running" && job.status !== "cancelling") return null;
   const known = job.status === "running" && job.progress > 0;
   return (
@@ -105,7 +107,7 @@ export function JobProgressBar({ job }: { job: StoreJob }) {
       role="progressbar"
       aria-label="Generation Progress"
       aria-valuenow={known ? job.progress : undefined}
-      aria-valuetext={jobStatus(job)}
+      aria-valuetext={jobStatus(job, modelName)}
       size="xs"
       w="100%"
       transitionDuration={duration}

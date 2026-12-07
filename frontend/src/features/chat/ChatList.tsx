@@ -11,7 +11,7 @@ import { SearchInput } from "../../ui/SearchInput";
 import { usePhone } from "../../ui/usePhone";
 import { MorePages } from "../gallery/MorePages";
 import { useChatActions } from "./ChatActions";
-import { type Conversation, running, useConversations } from "./data";
+import { type Conversation, running, useChatModelName, useConversations } from "./data";
 
 import classes from "./Chat.module.css";
 
@@ -25,6 +25,7 @@ export function ChatList({ current }: { current?: string }) {
   const phone = usePhone();
   const { list, items } = useConversations();
   const actions = useChatActions();
+  const modelName = useChatModelName();
   const [query, setQuery] = useState("");
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const text = query.trim().toLowerCase();
@@ -48,7 +49,7 @@ export function ChatList({ current }: { current?: string }) {
         </Text>
         <Group gap="xs" wrap="nowrap" justify="space-between">
           <Text size="xs" c="dimmed" truncate>
-            {running(conversation) ? "Replying…" : conversation.model}
+            {running(conversation) ? "Replying…" : modelName(conversation.model)}
           </Text>
           <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
             {when(conversation.updatedAt)}

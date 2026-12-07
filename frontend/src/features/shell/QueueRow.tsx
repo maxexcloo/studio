@@ -17,6 +17,7 @@ import { icons } from "../../ui/icons";
 import { NameWithFlags } from "../../ui/NameWithFlags";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { originMarks } from "../gallery/origins";
+import { useModelName } from "../generation/composer/models";
 import {
   isDream,
   isFailed,
@@ -54,6 +55,7 @@ function LivePreviews({ job }: { job: StoreJob }) {
 
 /** What a run asked for, shown under its row once opened; the title shows its whole prompt. */
 function JobDetails({ job, reason }: { job: StoreJob; reason: string }) {
+  const modelName = useModelName();
   return (
     <Stack gap={6} pb="xs" className={classes.details}>
       {reason && (
@@ -62,7 +64,7 @@ function JobDetails({ job, reason }: { job: StoreJob; reason: string }) {
         </Text>
       )}
       <Text size="xs" c="dimmed">
-        {settingChips(job).join(" · ")}
+        {settingChips(job, modelName).join(" · ")}
       </Text>
     </Stack>
   );
@@ -93,6 +95,7 @@ export function QueueRow({
   sortable?: boolean;
   fixed?: boolean;
 }) {
+  const modelName = useModelName();
   const [opened, setOpened] = useState(false);
   const detailsId = useId();
   const stop = useCancelJob();
@@ -203,7 +206,7 @@ export function QueueRow({
               }
             />
             <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2}>
-              {jobStatus(job, place, held)}
+              {jobStatus(job, modelName, place, held)}
             </Text>
             {/* Studio ran it elsewhere, such as locally once the cloud limit was reached. */}
             {job.fallback && (
