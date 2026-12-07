@@ -28,6 +28,8 @@ export type Profile = {
   negative: boolean;
   /** The only step count a distilled model takes, so neither Steps nor Quality applies. */
   fixedSteps?: number;
+  /** A cloud model's quality choices, where it offers any. */
+  qualities?: string[];
   /** The largest image it makes, as width × height, and the number each side divides by. */
   maxPixels?: number;
   sizeMultiple?: number;
@@ -114,6 +116,7 @@ function useCloudModels(enabled: boolean): Profile[] {
             kind,
             name: modelName(model.id),
             negative: false,
+            ...(model.qualities?.length && { qualities: model.qualities }),
             references: 0,
             samplers: [],
             status: "Cloud",

@@ -665,7 +665,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<Record<string, string> | null> | null; };
+    response: { "data": Array<CloudGenerationModel> | null; };
     transport: "json";
   };
   "GET /api/plugins/cloud/text-credits": {
@@ -2414,6 +2414,8 @@ export type CloudCreditAmount = { "available": number; "balance"?: number; "curr
 export type CloudDashboard = { "label": string; "url": string; };
 
 export type CloudFallbackModel = { "kind": string; "model": string; };
+
+export type CloudGenerationModel = { "id": string; "kind": string; "qualities"?: Array<string>; };
 
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
 
