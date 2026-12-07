@@ -72,8 +72,8 @@ type Timing struct {
 // its params, or nil for media without either.
 func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, error) {
 	var t Timing
-	err := s.read.QueryRowContext(ctx, `SELECT * FROM (SELECT j.created_at, j.started_at, j.updated_at FROM jobs j, json_each(j.result_ids) r
-		WHERE j.account_id = ?1 AND j.status = 'done' AND r.value = ?2 ORDER BY j.id DESC LIMIT 1)
+	err := s.read.QueryRowContext(ctx, `SELECT j.created_at, j.started_at, j.updated_at FROM media m JOIN jobs j ON j.id = m.job_id
+		WHERE m.account_id = ?1 AND m.id = ?2 AND j.status = 'done'
 		UNION ALL SELECT params->>'$.timing.queuedAt', params->>'$.timing.startedAt', params->>'$.timing.finishedAt' FROM media
 		WHERE account_id = ?1 AND id = ?2 AND params->>'$.timing.finishedAt' IS NOT NULL LIMIT 1`, account, id).
 		Scan(&t.QueuedAt, &t.StartedAt, &t.FinishedAt)
