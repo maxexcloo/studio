@@ -138,25 +138,25 @@ test("Configuration locks what studio.yaml sets and saves the rest for a restart
     0,
   );
 
-  // The file leaves the gallery's vision model to the app.
-  const gallery = configuration.getByRole("region", { name: "Gallery", exact: true });
+  // The file leaves the vision model to the app.
+  const models = configuration.getByRole("region", { name: "Models", exact: true });
   const model = unique("vision").replace(" ", "-");
-  await gallery.getByRole("button", { name: "Edit Vision Model", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "Vision Model", exact: true });
-  await editor.getByRole("textbox", { name: "Vision Model", exact: true }).fill(model);
+  await models.getByRole("button", { name: "Edit Vision", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Vision", exact: true });
+  await editor.getByRole("textbox", { name: "Vision", exact: true }).fill(model);
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toBeHidden();
-  await expect(gallery).toContainText(model);
-  await expect(gallery).toContainText("Applies once Studio restarts.");
+  await expect(models).toContainText(model);
+  await expect(models).toContainText("Applies once Studio restarts.");
   await expect(configuration.getByRole("button", { name: "Restart", exact: true })).toBeVisible();
   await page.reload();
-  await expect(gallery).toContainText(model);
+  await expect(models).toContainText(model);
 
   // Other specs share this Studio, so the setting goes back to unset, which Studio runs with.
-  await gallery.getByRole("button", { name: "Edit Vision Model", exact: true }).click();
+  await models.getByRole("button", { name: "Edit Vision", exact: true }).click();
   await editor.getByRole("button", { name: "Use Default", exact: true }).click();
   await expect(editor).toBeHidden();
-  await expect(gallery).not.toContainText(model);
+  await expect(models).not.toContainText(model);
   await expect(configuration.getByRole("button", { name: "Restart", exact: true })).toHaveCount(0);
 });
 

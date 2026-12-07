@@ -1129,7 +1129,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "plugins": Array<string> | null; "publicUrl": string; "singleUser": boolean; };
+    response: { "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/notifications": {

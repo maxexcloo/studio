@@ -103,10 +103,21 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
+	// A new Studio asks for Radiance's address until the file or the app sets it.
+	connect := false
+	if a.Settings != nil && !a.Settings.File.Has("radiance.url") {
+		stored, err := a.DB.Settings(r.Context())
+		if !lookup(w, err) {
+			return
+		}
+		_, set := stored["radiance.url"]
+		connect = !set
+	}
 	plugin.JSON(w, 200, struct {
-		URL        string   `json:"publicUrl"`
-		Plugins    []string `json:"plugins"`
-		SingleUser bool     `json:"singleUser"`
+		URL             string   `json:"publicUrl"`
+		Plugins         []string `json:"plugins"`
+		SingleUser      bool     `json:"singleUser"`
+		ConnectRadiance bool     `json:"connectRadiance"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local})
+		a.PublicURL, a.pluginNames, session.Account.Local, connect})
 }
