@@ -89,14 +89,15 @@ export function useTileRenderer({
       onSelectionMenu(x, y);
       return true;
     },
-    [hold],
+    [hold, showMenu],
   );
   const onToggle = useCallback(
     (item: StoreMedia) => latest.current.selection.toggle([`m${item.id}`]),
     [],
   );
   const onToggleWork = useCallback((key: string) => latest.current.selection.toggle([key]), []);
-  const onRetry = useCallback((job: StoreJob) => retry.mutate(job.id), [retry.mutate]);
+  const retryJob = retry.mutate;
+  const onRetry = useCallback((job: StoreJob) => retryJob(job.id), [retryJob]);
   const selecting = selection.selecting;
   const selected = selection.selected;
   const render = useCallback(
@@ -151,8 +152,15 @@ export function useTileRenderer({
       phone,
       retry.isPending,
       retry.variables,
-      menuItem,
       upscales,
+      onActivate,
+      onMenu,
+      onRetry,
+      onToggle,
+      onToggleWork,
+      onWork,
+      rateItem,
+      showMenu,
     ],
   );
   return { render, handlers: hold.handlers, dialogs: dialogs.dialogs };

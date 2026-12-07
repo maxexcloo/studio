@@ -44,6 +44,7 @@ export function MediaComparison({
   const zoom = useMediaZoom(size);
   const allowScroll = inPage && zoom.mode === "Fit";
   const swipe = useSwipe({ mouse: true, slop: 5 });
+  const draggedRef = swipe.dragged;
   const dividing = useRef<number | null>(null);
   const moveDivider = (event: PointerEvent<HTMLDivElement>) => {
     const bounds = zoom.picture.current?.getBoundingClientRect();
@@ -100,7 +101,7 @@ export function MediaComparison({
             event.preventDefault();
             event.stopPropagation();
             dividing.current = event.pointerId;
-            swipe.dragged.current = true;
+            draggedRef.current = true;
             event.currentTarget.setPointerCapture(event.pointerId);
             return;
           }
@@ -138,7 +139,7 @@ export function MediaComparison({
           onWheelStart={zoom.manualZoom}
           onWheel={zoom.revealControls}
           onPinchStart={() => {
-            swipe.dragged.current = true;
+            draggedRef.current = true;
             zoom.manualZoom();
           }}
           onPinch={zoom.revealControls}

@@ -73,7 +73,7 @@ export function GalleryList({
   const { older, newer } = list;
   const shown = useDifferences(entries);
   const selection = useGallerySelection(entries, listing.scope, listing.loadAll);
-  useEffect(() => onSelecting(selection.selecting), [selection.selecting]);
+  useEffect(() => onSelecting(selection.selecting), [selection.selecting, onSelecting]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const tiles = useTileRenderer({
     entries,
@@ -83,7 +83,8 @@ export function GalleryList({
   });
   const facetsWanted = useState(false);
   const chips = useGalleryChips(gallery, listing, facetsWanted[0]);
-  useEffect(() => onChips(chips.labels), [chips.labels.join("\n")]);
+  const labels = chips.labels.join("\n");
+  useEffect(() => onChips(labels ? labels.split("\n") : []), [labels, onChips]);
   const upload = useGalleryUpload(() => {
     gallery.setUploads(true);
     gallery.setTransient({ collection: undefined, trash: undefined });
@@ -293,7 +294,7 @@ function FacetsOpen({
   onOpen: (open: boolean) => void;
   children: ReactNode;
 }) {
-  useEffect(() => onOpen(true), []);
-  useEffect(() => () => onOpen(false), []);
+  useEffect(() => onOpen(true), [onOpen]);
+  useEffect(() => () => onOpen(false), [onOpen]);
   return children;
 }
