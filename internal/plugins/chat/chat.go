@@ -81,7 +81,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Init: s.initial, Tools: s.tools(),
-		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.removed", "delta", "turn", "next-steps", "recreation"},
+		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation"},
 		Tasks:  tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},

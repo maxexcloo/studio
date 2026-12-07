@@ -239,8 +239,23 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		plugin.Internal(w, err)
 		return
 	}
+	for i := range items {
+		items[i] = listed(items[i])
+	}
 	plugin.JSON(w, 200, map[string]any{"items": items, "hasNext": list.Metadata.NextPage != "" || list.Metadata.NextCursor != "",
 		"nextCursor": list.Metadata.NextCursor})
+}
+
+// listed keeps what a listing tile shows: the latest version's base model and first image. The
+// model page loads the rest, which runs to megabytes a page.
+func listed(m model) model {
+	tile := model{ID: m.ID, Name: m.Name, Type: m.Type, NSFW: m.NSFW, Creator: m.Creator, Stats: m.Stats,
+		Source: m.Source, Imported: m.Imported, Installed: m.Installed, Versions: []modelVersion{}}
+	if len(m.Versions) > 0 {
+		v := m.Versions[0]
+		tile.Versions = []modelVersion{{ID: v.ID, Name: v.Name, BaseModel: v.BaseModel, Imported: v.Imported, Images: v.Images[:min(len(v.Images), 1)]}}
+	}
+	return tile
 }
 
 func (s *service) load(w http.ResponseWriter, r *http.Request, a store.Account) (model, bool) {

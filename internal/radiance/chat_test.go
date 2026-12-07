@@ -58,3 +58,18 @@ func TestLocalVisionChoosesAChatModelThatReadsImages(t *testing.T) {
 		}
 	}
 }
+
+func TestChatPassesReasoningToThinking(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	var thought []string
+	ctx, cancel := context.WithCancel(WithThinking(context.Background(), func(text string) {
+		thought = append(thought, text)
+	}))
+	time.AfterFunc(200*time.Millisecond, cancel)
+	reply, _ := New(upstream.URL, "fixture-key").Chat(ctx, radiancefake.ChatModel,
+		[]ChatMessage{{Role: "user", Content: "fixture:think Weighing the light."}}, nil, nil)
+	if len(thought) != 1 || thought[0] != "Weighing the light." || reply.Content != "" {
+		t.Fatalf("thinking %q, reply %q", thought, reply.Content)
+	}
+}

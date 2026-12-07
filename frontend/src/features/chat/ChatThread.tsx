@@ -72,9 +72,12 @@ export function ChatThread({ id }: { id?: string }) {
   }, [draftKey, handed, location.pathname, navigate, setDraft]);
   const [chosen, setChosen] = useRemembered<string | null>("chat-model", null);
   const available = models.data ?? [];
+  const fallback = available.find(({ id }) => id === chosen)?.id ?? available[0]?.id;
+  // A conversation whose model is gone answers on the remembered or first available one.
   const model =
-    conversation?.model ??
-    (chosen && available.some(({ id }) => id === chosen) ? chosen : available[0]?.id);
+    conversation && (!models.isSuccess || available.some(({ id }) => id === conversation.model))
+      ? conversation.model
+      : fallback;
   const readsImages = useReadsImages(model);
   const [viewing, setViewing] = useState<{ id: number; items: StoreMedia[] }>();
   // New text keeps the end in view while it was in view; opening a conversation starts there.
@@ -114,7 +117,7 @@ export function ChatThread({ id }: { id?: string }) {
         });
         void navigate(`/chat/${target}`, { replace: phone });
       }
-      await send.mutateAsync({ content, id: target, images });
+      await send.mutateAsync({ content, id: target, images, model });
     } catch {
       // The failure notice comes from the mutation; the message returns to its box.
       setDraft(target ?? draftKey, content);
@@ -164,6 +167,7 @@ export function ChatThread({ id }: { id?: string }) {
         ) : (
           <ChatMessages
             conversation={conversation}
+            model={model}
             messages={messages}
             streaming={streaming}
             open={(item, items) => setViewing({ id: item.id, items })}
