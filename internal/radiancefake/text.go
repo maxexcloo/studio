@@ -161,6 +161,11 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {
 		parts = []string{reply}
 	}
+	// "fixture:hold <text>" streams the text, then holds the reply open until the request ends.
+	held, hold := strings.CutPrefix(content, "fixture:hold ")
+	if hold {
+		parts = []string{held}
+	}
 	if !isText {
 		// A reply to images says how many the last message carried.
 		var content []struct{ Type string }
@@ -234,6 +239,10 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			if err := chunk(map[string]any{"content": part}, nil); err != nil {
 				return
 			}
+		}
+		if hold {
+			<-r.Context().Done()
+			return
 		}
 	}
 	if chunk(map[string]any{}, finish) == nil {
