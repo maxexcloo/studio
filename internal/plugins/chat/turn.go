@@ -21,10 +21,13 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// start answers a new message, on another model when the form names one, such as when the
+// conversation's model is gone.
 func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
 		Content         string
 		Images          []int64 `json:"images,omitempty"`
+		Model           string  `json:"model,omitempty"`
 		AllowGeneration bool
 	}
 	if !plugin.Decode(w, r, &form) {
@@ -32,13 +35,14 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 	user, err := s.userMessage(r.Context(), a.ID, form.Content, form.Images)
 	if respond(w, err) {
-		s.run(w, r, a, "", form.AllowGeneration, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+		s.run(w, r, a, form.Model, form.AllowGeneration, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 			return nil, []Message{user}, nil
 		})
 	}
 }
 
-// resend replaces a user message and everything after it with the edited message, and answers it.
+// resend replaces a user message and everything after it with the edited message, and answers it,
+// on another model when the form names one.
 func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, err := strconv.ParseInt(r.PathValue("messageId"), 10, 64)
 	if err != nil {
@@ -48,6 +52,7 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 	var form struct {
 		Content         string
 		Images          []int64 `json:"images,omitempty"`
+		Model           string  `json:"model,omitempty"`
 		AllowGeneration bool    `json:"allowGeneration,omitempty"`
 	}
 	if !plugin.Decode(w, r, &form) {
@@ -57,7 +62,7 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 	if !respond(w, err) {
 		return
 	}
-	s.run(w, r, a, "", form.AllowGeneration, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
+	s.run(w, r, a, form.Model, form.AllowGeneration, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var role string
 		var before int64
 		err := tx.QueryRowContext(ctx, `SELECT role,(SELECT COALESCE(MAX(id),0) FROM chat_messages WHERE conversation_id=?1 AND id<?2)

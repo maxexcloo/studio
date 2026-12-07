@@ -106,8 +106,11 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 			respond(w, errInput)
 			return
 		}
-		if _, err := s.model(ctx, a, form.Model); !respond(w, err) {
-			return
+		// Renaming keeps a model that has since gone.
+		if form.Model != c.Model {
+			if _, err := s.model(ctx, a, form.Model); !respond(w, err) {
+				return
+			}
 		}
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
