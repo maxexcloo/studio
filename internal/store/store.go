@@ -4,8 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"fmt"
+	"log/slog"
 	"net/url"
 	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -95,7 +100,22 @@ func (s *Store) Read(ctx context.Context, use func(*sql.Tx) error) error {
 
 // Write serialises plugin writes with Studio's other SQLite transactions.
 func (s *Store) Write(ctx context.Context, use func(*sql.Tx) error) error {
-	return transact(ctx, s.write, nil, use)
+	var start time.Time
+	err := transact(ctx, s.write, nil, func(tx *sql.Tx) error {
+		start = time.Now()
+		return use(tx)
+	})
+	// Studio writes through one connection, so a long transaction stalls every other write.
+	if held := time.Since(start); !start.IsZero() && held > time.Second {
+		var callers []string
+		for skip := 1; skip <= 2; skip++ {
+			if _, file, line, ok := runtime.Caller(skip); ok {
+				callers = append(callers, fmt.Sprintf("%s:%d", filepath.Base(file), line))
+			}
+		}
+		slog.Warn("A write transaction held the database", "for", held.Round(time.Millisecond), "callers", strings.Join(callers, " < "))
+	}
+	return err
 }
 
 // DryRun runs writes to see whether they would succeed, then rolls them back.
