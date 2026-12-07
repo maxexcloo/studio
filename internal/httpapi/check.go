@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -38,5 +39,5 @@ func (a API) checkJob(w http.ResponseWriter, r *http.Request, session auth.Sessi
 			return
 		}
 	}
-	send(w, http.StatusOK, map[string][]submitProblem{"problems": problems})
+	plugin.JSON(w, http.StatusOK, map[string][]submitProblem{"problems": problems})
 }

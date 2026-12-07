@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -17,7 +18,7 @@ import (
 func (a API) owners(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	owners, err := a.DB.OwnerStats(r.Context(), session.Account.ID)
 	if adminResult(w, err) {
-		send(w, http.StatusOK, owners)
+		plugin.JSON(w, http.StatusOK, owners)
 	}
 }
 
@@ -29,7 +30,7 @@ func (a API) deleteGallery(w http.ResponseWriter, r *http.Request, session auth.
 	}
 	n, err := a.Media.DeleteGallery(r.Context(), session.Account.ID, account)
 	if adminResult(w, err) {
-		send(w, http.StatusOK, map[string]int64{"removed": n})
+		plugin.JSON(w, http.StatusOK, map[string]int64{"removed": n})
 	}
 }
 
@@ -56,13 +57,13 @@ func (a API) usageEvents(w http.ResponseWriter, r *http.Request, session auth.Se
 	switch r.Method {
 	case http.MethodPost:
 		var event store.UsageEvent
-		if !decode(w, r, &event) {
+		if !plugin.Decode(w, r, &event) {
 			return
 		}
 		choice, known := usageChoices[event.Action]
 		if !known || !slices.Contains(choice.surfaces, event.Surface) || !slices.Contains(choice.outcomes, event.Outcome) ||
 			!slices.Contains(choice.waits, event.Wait) {
-			problem(w, http.StatusBadRequest, "Invalid usage event")
+			plugin.Problem(w, http.StatusBadRequest, "Invalid usage event")
 			return
 		}
 		if setting.Enabled && !lookup(w, a.DB.RecordUsage(ctx, event, time.Now())) {
@@ -71,7 +72,7 @@ func (a API) usageEvents(w http.ResponseWriter, r *http.Request, session auth.Se
 		w.WriteHeader(http.StatusNoContent)
 		return
 	case http.MethodPut:
-		if !decode(w, r, &setting) || !adminResult(w, a.DB.SaveSetting(ctx, session.Account.ID, "usage-events", setting, nil)) {
+		if !plugin.Decode(w, r, &setting) || !adminResult(w, a.DB.SaveSetting(ctx, session.Account.ID, "usage-events", setting, nil)) {
 			return
 		}
 	case http.MethodDelete:
@@ -81,7 +82,7 @@ func (a API) usageEvents(w http.ResponseWriter, r *http.Request, session auth.Se
 	}
 	totals, err := a.DB.UsageTotals(ctx, session.Account.ID, time.Now())
 	if adminResult(w, err) {
-		send(w, http.StatusOK, struct {
+		plugin.JSON(w, http.StatusOK, struct {
 			Enabled bool               `json:"enabled"`
 			Days    int                `json:"days"`
 			Totals  []store.UsageTotal `json:"totals"`
@@ -92,11 +93,11 @@ func (a API) usageEvents(w http.ResponseWriter, r *http.Request, session auth.Se
 func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if r.Method == http.MethodPut {
 		work := store.DefaultWork()
-		if !decode(w, r, &work) {
+		if !plugin.Decode(w, r, &work) {
 			return
 		}
 		if !work.Valid() {
-			problem(w, http.StatusBadRequest, store.ErrWorkDefaults.Error())
+			plugin.Problem(w, http.StatusBadRequest, store.ErrWorkDefaults.Error())
 			return
 		}
 		if !adminResult(w, a.DB.SaveSetting(r.Context(), session.Account.ID, "work", work, nil)) {
@@ -117,7 +118,7 @@ func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.S
 			a.Events.Publish(id, "settings.work", store.SavedWork{Work: work, Version: version})
 		}
 	}
-	send(w, http.StatusOK, work)
+	plugin.JSON(w, http.StatusOK, work)
 }
 
 // failedItems is Settings › Studio › Delete Failed Items: failed and cancelled work by account,
@@ -129,7 +130,7 @@ func (a API) failedItems(w http.ResponseWriter, r *http.Request, session auth.Se
 		if raw := r.URL.Query().Get("owner"); raw != "" {
 			n, err := strconv.ParseInt(raw, 10, 64)
 			if err != nil || n <= 0 {
-				problem(w, http.StatusBadRequest, "Invalid account")
+				plugin.Problem(w, http.StatusBadRequest, "Invalid account")
 				return
 			}
 			owner = &n
@@ -159,5 +160,5 @@ func (a API) failedItems(w http.ResponseWriter, r *http.Request, session auth.Se
 		result.Owners = append(result.Owners, owner{account, n})
 	}
 	slices.SortFunc(result.Owners, func(x, y owner) int { return cmp.Compare(x.AccountID, y.AccountID) })
-	send(w, http.StatusOK, result)
+	plugin.JSON(w, http.StatusOK, result)
 }

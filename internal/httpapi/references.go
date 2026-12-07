@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -30,7 +31,7 @@ func (a API) getReference(w http.ResponseWriter, r *http.Request, session auth.S
 	}
 	item, err := a.DB.Reference(r.Context(), session.Account.ID, n)
 	if lookup(w, err) {
-		send(w, 200, item)
+		plugin.JSON(w, 200, item)
 	}
 }
 
@@ -42,7 +43,7 @@ func (a API) referenceRoutes(w http.ResponseWriter, r *http.Request, session aut
 			MediaID int64    `json:"mediaId"`
 			At      *float64 `json:"at,omitempty"`
 		}
-		if !decode(w, r, &form) {
+		if !plugin.Decode(w, r, &form) {
 			return
 		}
 		if form.At != nil {
@@ -65,7 +66,7 @@ func (a API) referenceRoutes(w http.ResponseWriter, r *http.Request, session aut
 func (a API) uploadReference(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	results, failed := a.receiveUploads(w, r, session.Account.ID, "upload")
 	if failed != nil {
-		problem(w, failed.status, failed.message)
+		plugin.Problem(w, failed.status, failed.message)
 		return
 	}
 	items := []store.Media{}
@@ -81,21 +82,21 @@ func (a API) uploadReference(w http.ResponseWriter, r *http.Request, session aut
 		items = append(items, item)
 	}
 	if len(items) == 0 {
-		problem(w, 422, "Studio could not import the references")
+		plugin.Problem(w, 422, "Studio could not import the references")
 		return
 	}
-	send(w, 201, items)
+	plugin.JSON(w, 201, items)
 }
 
 func (a API) saveReference(w http.ResponseWriter, r *http.Request, account, n int64) {
 	item, err := a.DB.AddReference(r.Context(), account, n)
 	if errors.Is(err, store.ErrNotImage) {
-		problem(w, 422, "Choose an image as a reference")
+		plugin.Problem(w, 422, "Choose an image as a reference")
 		return
 	}
 	if lookup(w, err) {
 		a.Events.Publish(account, "reference.saved", item)
-		send(w, 201, item)
+		plugin.JSON(w, 201, item)
 	}
 }
 
@@ -117,7 +118,7 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, session auth.Session)
 	}
 	at, err := strconv.ParseFloat(r.URL.Query().Get("at"), 64)
 	if err != nil {
-		problem(w, 400, "Provide a frame position in seconds")
+		plugin.Problem(w, 400, "Provide a frame position in seconds")
 		return
 	}
 	data, ok := a.videoFrame(w, r, session.Account.ID, n, at)
@@ -134,7 +135,7 @@ func (a API) videoFrame(w http.ResponseWriter, r *http.Request, account, n int64
 	}
 	data, err := a.Media.Frame(r.Context(), item, at)
 	if err != nil || len(data) == 0 {
-		problem(w, 422, media.ErrFrame.Error())
+		plugin.Problem(w, 422, media.ErrFrame.Error())
 		return nil, false
 	}
 	return data, true
@@ -142,7 +143,7 @@ func (a API) videoFrame(w http.ResponseWriter, r *http.Request, account, n int64
 
 func (a API) frameSource(w http.ResponseWriter, r *http.Request, account, n int64, at float64) (store.Media, bool) {
 	if errors.Is(media.CheckFrame(store.Media{Kind: "video"}, at), media.ErrFramePosition) {
-		problem(w, 400, media.ErrFramePosition.Error())
+		plugin.Problem(w, 400, media.ErrFramePosition.Error())
 		return store.Media{}, false
 	}
 	item, err := a.DB.Media(r.Context(), account, n)
@@ -150,7 +151,7 @@ func (a API) frameSource(w http.ResponseWriter, r *http.Request, account, n int6
 		return store.Media{}, false
 	}
 	if err := media.CheckFrame(item, at); err != nil {
-		problem(w, 422, err.Error())
+		plugin.Problem(w, 422, err.Error())
 		return store.Media{}, false
 	}
 	return item, true
@@ -163,7 +164,7 @@ func (a API) saveFrame(w http.ResponseWriter, r *http.Request, account, n int64,
 	}
 	saved, err := a.Media.SaveFrame(r.Context(), item, at)
 	if errors.Is(err, media.ErrFrame) {
-		problem(w, 422, err.Error())
+		plugin.Problem(w, 422, err.Error())
 		return saved, false
 	}
 	return saved, lookup(w, err)
@@ -178,10 +179,10 @@ func (a API) keepFrame(w http.ResponseWriter, r *http.Request, session auth.Sess
 	var form struct {
 		At float64 `json:"at"`
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	if item, ok := a.saveFrame(w, r, session.Account.ID, n, form.At); ok {
-		send(w, 201, item)
+		plugin.JSON(w, 201, item)
 	}
 }

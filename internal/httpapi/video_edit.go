@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/maxexcloo/studio/internal/plugin"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -19,13 +20,13 @@ func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Sess
 	var form struct {
 		Edit string `json:"edit"`
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	switch form.Edit {
 	case "reverse", "loop", "smooth", "slow":
 	default:
-		problem(w, 400, "Unknown video edit")
+		plugin.Problem(w, 400, "Unknown video edit")
 		return
 	}
 	item, err := a.DB.Media(r.Context(), session.Account.ID, n)
@@ -33,15 +34,15 @@ func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Sess
 		return
 	}
 	if item.Kind != "video" || item.DeletedAt != nil {
-		problem(w, 422, "Select an available video")
+		plugin.Problem(w, 422, "Select an available video")
 		return
 	}
 	result, err := a.Media.EditVideo(r.Context(), item, form.Edit)
 	if err != nil {
-		problem(w, 422, err.Error())
+		plugin.Problem(w, 422, err.Error())
 		return
 	}
-	send(w, 201, result)
+	plugin.JSON(w, 201, result)
 }
 
 // gif downloads one of the account's videos as a looping GIF.
@@ -56,12 +57,12 @@ func (a API) gif(w http.ResponseWriter, r *http.Request, session auth.Session) {
 		return
 	}
 	if item.Kind != "video" || item.DeletedAt != nil {
-		problem(w, 422, "Only an available video downloads as a GIF")
+		plugin.Problem(w, 422, "Only an available video downloads as a GIF")
 		return
 	}
 	file, err := a.Media.GIF(r.Context(), item)
 	if err != nil {
-		problem(w, 422, err.Error())
+		plugin.Problem(w, 422, err.Error())
 		return
 	}
 	defer file.Close()

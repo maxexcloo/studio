@@ -24,7 +24,7 @@ func Problem(w http.ResponseWriter, status int, message string) {
 }
 
 func Internal(w http.ResponseWriter, err error) {
-	slog.Error("Studio plugin request", "error", err)
+	slog.Error("Studio HTTP request", "error", err)
 	Problem(w, http.StatusInternalServerError, "Studio could not complete the request")
 }
 

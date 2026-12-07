@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -20,7 +21,7 @@ func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session)
 	case http.MethodGet, http.MethodHead:
 		views, err := a.DB.Views(r.Context(), owner)
 		if lookup(w, err) {
-			send(w, http.StatusOK, views)
+			plugin.JSON(w, http.StatusOK, views)
 		}
 	case http.MethodDelete:
 		id := r.PathValue("view")
@@ -33,12 +34,12 @@ func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session)
 			Name    string
 			Filters store.GalleryFilter
 		}
-		if !decode(w, r, &form) {
+		if !plugin.Decode(w, r, &form) {
 			return
 		}
 		form.Name = strings.TrimSpace(form.Name)
 		if form.Name == "" || len(form.Name) > 80 || !a.filterValid(form.Filters) {
-			problem(w, http.StatusBadRequest, "Provide a view name and valid filters")
+			plugin.Problem(w, http.StatusBadRequest, "Provide a view name and valid filters")
 			return
 		}
 		id := r.PathValue("view")
@@ -48,12 +49,12 @@ func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session)
 			status = http.StatusCreated
 		}
 		if len(id) > 128 {
-			problem(w, http.StatusBadRequest, "Invalid view ID")
+			plugin.Problem(w, http.StatusBadRequest, "Invalid view ID")
 			return
 		}
 		raw, err := json.Marshal(form.Filters)
 		if err != nil {
-			internal(w, err)
+			plugin.Internal(w, err)
 			return
 		}
 		view := store.View{ID: id, Name: form.Name, Filters: raw}
@@ -62,7 +63,7 @@ func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session)
 				return
 			}
 			a.Events.Publish(owner, "gallery.view.saved", view)
-			send(w, status, view)
+			plugin.JSON(w, status, view)
 		}
 	}
 }
@@ -90,7 +91,7 @@ func (a API) shares(w http.ResponseWriter, r *http.Request, session auth.Session
 					out[i].URL = a.shareURL(a.shareToken(link))
 				}
 			}
-			send(w, http.StatusOK, out)
+			plugin.JSON(w, http.StatusOK, out)
 		}
 	case http.MethodPost:
 		link := store.Share{ID: rand.Text(), CreatedAt: time.Now().UnixMilli()}
@@ -101,7 +102,7 @@ func (a API) shares(w http.ResponseWriter, r *http.Request, session auth.Session
 		}
 		if lookup(w, a.DB.CreateShare(r.Context(), owner, item, link, token)) {
 			a.Events.Publish(owner, "media.share.created", map[string]any{"id": link.ID, "mediaId": item})
-			send(w, http.StatusCreated, struct {
+			plugin.JSON(w, http.StatusCreated, struct {
 				store.Share
 				URL string `json:"url"`
 			}{link, a.shareURL(token)})
@@ -142,11 +143,11 @@ func (a API) publicShare(w http.ResponseWriter, r *http.Request) {
 		a.serveMedia(w, r, item, size, true)
 	case "":
 		base := "/api/shares/" + token
-		send(w, http.StatusOK, map[string]any{
+		plugin.JSON(w, http.StatusOK, map[string]any{
 			"title": item.Title, "kind": item.Kind, "width": item.Width, "height": item.Height, "duration": item.Duration,
 			"mime": item.MIME, "file": base + "/file", "thumbnail": base + "/thumb",
 		})
 	default:
-		problem(w, http.StatusNotFound, "Share route not found")
+		plugin.Problem(w, http.StatusNotFound, "Share route not found")
 	}
 }

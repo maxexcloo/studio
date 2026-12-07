@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -13,7 +14,7 @@ import (
 func (a API) queueState(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	state, err := a.DB.QueueState(r.Context(), session.Account.ID)
 	if lookup(w, err) {
-		send(w, 200, state)
+		plugin.JSON(w, 200, state)
 	}
 }
 
@@ -21,19 +22,19 @@ func (a API) pauseQueue(w http.ResponseWriter, r *http.Request, session auth.Ses
 	var form struct {
 		Paused bool `json:"paused"`
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	state, err := a.Queue.Pause(r.Context(), session.Account.ID, form.Paused)
 	if lookup(w, err) {
-		send(w, 200, state)
+		plugin.JSON(w, 200, state)
 	}
 }
 
 func (a API) cancelWaiting(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	jobs, err := a.Queue.CancelWaiting(r.Context(), session.Account.ID)
 	if lookup(w, err) {
-		send(w, 200, jobs)
+		plugin.JSON(w, 200, jobs)
 	}
 }
 
@@ -46,14 +47,14 @@ func (a API) archiveFailed(w http.ResponseWriter, r *http.Request, account, grou
 	if lookup(w, err) {
 		data := map[string]int64{"cleared": n}
 		a.Events.Publish(account, "queue.cleared", data)
-		send(w, 200, data)
+		plugin.JSON(w, 200, data)
 	}
 }
 
 func groupID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	n, err := positive(r.PathValue("group"))
 	if err != nil {
-		problem(w, http.StatusNotFound, "Job group not found")
+		plugin.Problem(w, http.StatusNotFound, "Job group not found")
 	}
 	return n, err == nil
 }
@@ -73,7 +74,7 @@ func (a API) holdGroup(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	state, err := a.Queue.PauseGroup(r.Context(), session.Account.ID, group, paused)
 	if lookup(w, err) {
-		send(w, 200, state)
+		plugin.JSON(w, 200, state)
 	}
 }
 
@@ -92,7 +93,7 @@ func (a API) stopGroup(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	jobs, err := a.Queue.CancelGroup(r.Context(), session.Account.ID, group, waitingOnly)
 	if lookup(w, err) {
-		send(w, 200, jobs)
+		plugin.JSON(w, 200, jobs)
 	}
 }
 
@@ -103,7 +104,7 @@ func (a API) retryFailedGroup(w http.ResponseWriter, r *http.Request, session au
 	}
 	outcomes, err := a.Queue.RetryFailed(r.Context(), session.Account, group)
 	if lookup(w, err) {
-		send(w, 202, outcomes)
+		plugin.JSON(w, 202, outcomes)
 	}
 }
 
@@ -120,11 +121,11 @@ type jobSelection struct {
 
 func (a API) selectedJobs(w http.ResponseWriter, r *http.Request) ([]int64, bool) {
 	var form jobSelection
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return nil, false
 	}
 	if !store.ValidSelection(form.IDs) {
-		problem(w, 400, "Choose up to 100 unique job IDs")
+		plugin.Problem(w, 400, "Choose up to 100 unique job IDs")
 		return nil, false
 	}
 	return form.IDs, true
@@ -137,14 +138,14 @@ func (a API) retryJobs(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	outcomes, err := a.Queue.RetryEach(r.Context(), session.Account, ids)
 	if lookup(w, err) {
-		send(w, 202, outcomes)
+		plugin.JSON(w, 202, outcomes)
 	}
 }
 
 func (a API) retryFailed(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	outcomes, err := a.Queue.RetryFailed(r.Context(), session.Account, 0)
 	if lookup(w, err) {
-		send(w, 202, outcomes)
+		plugin.JSON(w, 202, outcomes)
 	}
 }
 
@@ -155,7 +156,7 @@ func (a API) cancelJobs(w http.ResponseWriter, r *http.Request, session auth.Ses
 	}
 	jobs, err := a.Queue.CancelEach(r.Context(), session.Account.ID, ids)
 	if lookup(w, err) {
-		send(w, 200, jobs)
+		plugin.JSON(w, 200, jobs)
 	}
 }
 
@@ -167,7 +168,7 @@ func (a API) holdQueue(w http.ResponseWriter, r *http.Request, session auth.Sess
 	var form struct {
 		Paused bool `json:"paused"`
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	if !lookup(w, a.Queue.Hold(r.Context(), form.Paused)) {
@@ -175,7 +176,7 @@ func (a API) holdQueue(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	state, err := a.DB.QueueState(r.Context(), session.Account.ID)
 	if lookup(w, err) {
-		send(w, 200, state)
+		plugin.JSON(w, 200, state)
 	}
 }
 
@@ -186,7 +187,7 @@ func (a API) retryJob(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 	job, err := a.Queue.Retry(r.Context(), session.Account, n)
 	if jobResult(w, err) {
-		send(w, 202, job)
+		plugin.JSON(w, 202, job)
 	}
 }
 
@@ -198,12 +199,12 @@ func (a API) moveJob(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	var form struct {
 		Position int `json:"position"`
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	job, err := a.Queue.Move(r.Context(), session.Account.ID, n, form.Position)
 	if jobResult(w, err) {
-		send(w, 200, job)
+		plugin.JSON(w, 200, job)
 	}
 }
 
@@ -229,7 +230,7 @@ func jobResult(w http.ResponseWriter, err error) bool {
 	if errors.As(err, &field) {
 		body["field"] = field.Field
 	}
-	send(w, status, body)
+	plugin.JSON(w, status, body)
 	return false
 }
 
@@ -238,12 +239,12 @@ func (a API) recreateMedia(w http.ResponseWriter, r *http.Request, session auth.
 		mediaSelection
 		queue.Reuse
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	jobs, err := a.Queue.Recreate(r.Context(), session.Account, form.IDs, form.Reuse)
 	if jobResult(w, err) {
-		send(w, 202, jobs)
+		plugin.JSON(w, 202, jobs)
 	}
 }
 
@@ -252,11 +253,11 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 		Count  int     `json:"count"`
 		Prompt *string `json:"prompt,omitempty"`
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	if form.Count < 1 || form.Count > 4 || form.Prompt != nil && (strings.TrimSpace(*form.Prompt) == "" || len(*form.Prompt) > 16384) {
-		problem(w, 400, "Choose between one and four results and a valid prompt")
+		plugin.Problem(w, 400, "Choose between one and four results and a valid prompt")
 		return
 	}
 	ctx, account := r.Context(), session.Account.ID
@@ -266,7 +267,7 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 		return
 	}
 	if len(items) == 0 {
-		problem(w, 404, "Set not found")
+		plugin.Problem(w, 404, "Set not found")
 		return
 	}
 	job, err := queue.ReuseJob(items[0], queue.Reuse{Prompt: form.Prompt, Count: form.Count})
@@ -281,6 +282,6 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 		}
 	}
 	if jobResult(w, a.Queue.AdmitBatch(ctx, session.Account, jobs, nil)) {
-		send(w, 202, jobs)
+		plugin.JSON(w, 202, jobs)
 	}
 }

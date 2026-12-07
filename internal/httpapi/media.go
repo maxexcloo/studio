@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -23,7 +24,7 @@ func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		item.FileName, item.FileSize = media.FileName(item), a.Media.OriginalSize(item)
 	}
 	if lookup(w, err) {
-		send(w, http.StatusOK, item)
+		plugin.JSON(w, http.StatusOK, item)
 	}
 }
 
@@ -40,7 +41,7 @@ func (a API) restoreMedia(w http.ResponseWriter, r *http.Request, session auth.S
 	}
 	item, err := a.Media.Restore(r.Context(), session.Account.ID, n)
 	if lookup(w, err) {
-		send(w, http.StatusOK, item)
+		plugin.JSON(w, http.StatusOK, item)
 	}
 }
 
@@ -91,11 +92,11 @@ func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media
 		file, err = a.Media.Open(item, false)
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		problem(w, http.StatusNotFound, "Media file not found")
+		plugin.Problem(w, http.StatusNotFound, "Media file not found")
 		return
 	}
 	if err != nil {
-		internal(w, err)
+		plugin.Internal(w, err)
 		return
 	}
 	defer file.Close()
