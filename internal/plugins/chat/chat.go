@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,32 +33,56 @@ type service struct {
 	wg       sync.WaitGroup
 	// recreating holds the recreations being written, by item and model.
 	recreating map[string]bool
+	// libreChat is nil unless studio.yaml names LibreChat's database to import from.
+	libreChat      libreChat
+	libreChatEvery time.Duration
 	// running stops each conversation's running turn, by conversation.
 	running map[string]context.CancelCauseFunc
 }
 
 var errInput = errors.New("invalid Chat input")
+var errModel = errors.New("choose an available chat model")
 var errImages = errors.New("choose up to 8 of your own images")
 var errBlind = errors.New("this chat model cannot read images")
 var errIdle = errors.New("no reply is running in this conversation")
 var errStopped = errors.New("stopped by the user")
-var errModel = errors.New("choose an available Radiance chat model")
 var errRunning = errors.New("a reply is already running in this conversation")
 var errUnavailable = errors.New("not available yet: no chat model can write suggestions without holding up other work")
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	if len(settings) != 0 {
-		return plugin.Contribution{}, errors.New("unknown Chat settings")
+	var cfg struct {
+		LibreChat *struct {
+			MongoURLEnv string        `yaml:"mongo-url-env"`
+			Interval    time.Duration `yaml:"interval"`
+		} `yaml:"librechat"`
+	}
+	if err := plugin.Settings(settings, &cfg); err != nil {
+		return plugin.Contribution{}, err
 	}
 	if deps.Store == nil || deps.Radiance == nil || deps.Queue == nil {
 		return plugin.Contribution{}, errors.New("Chat requires storage, Radiance and the generation queue")
 	}
 	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}}
+	tasks := []func(context.Context){s.shutdown}
+	if cfg.LibreChat != nil {
+		url, err := plugin.Env("librechat.mongo-url-env", cfg.LibreChat.MongoURLEnv)
+		if err != nil {
+			return plugin.Contribution{}, err
+		}
+		if cfg.LibreChat.Interval <= 0 {
+			return plugin.Contribution{}, errors.New("librechat.interval is required")
+		}
+		if s.libreChat, err = openLibreChat(url); err != nil {
+			return plugin.Contribution{}, err
+		}
+		s.libreChatEvery = cfg.LibreChat.Interval
+		tasks = append(tasks, s.syncLibreChat)
+	}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Init: s.initial, Tools: s.tools(),
 		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.removed", "delta", "turn", "next-steps", "recreation"},
-		Tasks:  []func(context.Context){s.shutdown},
+		Tasks:  tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},
 			{Method: "POST", Path: "/assistant", Handler: s.assistant},
@@ -96,11 +120,54 @@ func (s *service) model(ctx context.Context, a store.Account, id string) (radian
 	if id == "" {
 		return radiance.Model{}, errModel
 	}
+	if radiance.CloudModel(id) {
+		var m radiance.Model
+		m.ID, m.Capabilities.Chat, m.Capabilities.Tools = id, true, true
+		return m, s.mayUse(ctx, a, id)
+	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return radiance.Model{}, err
 	}
 	return chatModel(models, id)
+}
+
+// cloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
+// access, and uncensored ones only with uncensored model access.
+func (s *service) cloudModels(ctx context.Context, a store.Account) ([]string, error) {
+	if s.Cloud.Models == nil || !a.Access.Features["cloudModels"] {
+		return nil, nil
+	}
+	ids, err := s.Cloud.Models(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+		return strings.HasSuffix(id, "-uncensored") && !a.Access.Features["uncensoredModels"]
+	}), nil
+}
+
+// mayUse checks that the account may still chat with a model.
+func (s *service) mayUse(ctx context.Context, a store.Account, id string) error {
+	if !radiance.CloudModel(id) {
+		return s.Store.CheckModel(ctx, a, id)
+	}
+	ids, err := s.cloudModels(ctx, a)
+	if err == nil && !slices.Contains(ids, id) {
+		err = errModel
+	}
+	return err
+}
+
+// chat answers with a cloud model through the Cloud plugin's gateway, else with Radiance.
+func (s *service) chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
+	if !radiance.CloudModel(model) {
+		return s.Radiance.Chat(ctx, model, messages, tools, delta)
+	}
+	if s.Cloud.Converse == nil {
+		return radiance.ChatMessage{}, errModel
+	}
+	return s.Cloud.Converse(ctx, model, messages, tools, delta)
 }
 
 func chatModel(models []radiance.Model, id string) (radiance.Model, error) {
@@ -152,11 +219,19 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	if !respond(w, err) {
 		return
 	}
-	list := []json.RawMessage{}
+	list := []any{}
 	for _, m := range models {
 		if m.Capabilities.Chat {
 			list = append(list, m.Card)
 		}
+	}
+	clouds, err := s.cloudModels(r.Context(), a)
+	if err != nil {
+		// Radiance's models still chat while the gateway is out.
+		slog.Warn("Studio could not list the cloud chat models", "error", err)
+	}
+	for _, id := range clouds {
+		list = append(list, map[string]any{"id": id, "name": radiance.CloudModelName(id), "cloud": true})
 	}
 	plugin.JSON(w, 200, map[string]any{"data": list})
 }

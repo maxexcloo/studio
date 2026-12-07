@@ -7,9 +7,9 @@ import { TextBox, TextToolsBar } from "../../ui/TextBox";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
-import { modelTitle } from "../generation/TextModelSelect";
 import { type Attachments, maxImages } from "./attachments";
 import { AttachImages, ChatImageStrip } from "./ChatImages";
+import type { ChatModel } from "./data";
 
 import classes from "./Chat.module.css";
 
@@ -36,7 +36,7 @@ export function ChatComposer({
   draft: string;
   onDraft: (draft: string) => void;
   model: string | undefined;
-  models: string[];
+  models: ChatModel[];
   onModel: (model: string) => void;
   /** The model can't change now, such as while a reply runs. */
   modelLocked: boolean;
@@ -109,9 +109,14 @@ export function ChatComposer({
         <Group gap="xs" wrap="nowrap" justify="space-between">
           <ChipSelect
             name="Model"
-            label={model ? modelTitle(model) : "No Model"}
+            label={model ? (models.find(({ id }) => id === model)?.name ?? model) : "No Model"}
             disabled={modelLocked || models.length === 0}
-            data={models.map((id) => ({ value: id, label: modelTitle(id) }))}
+            data={[false, true].flatMap((cloud) => {
+              const items = models
+                .filter((each) => each.cloud === cloud)
+                .map(({ id, name }) => ({ value: id, label: name }));
+              return items.length ? [{ group: cloud ? "Cloud" : "Local", items }] : [];
+            })}
             value={model ?? null}
             renderOption={({ option, checked }) => (
               <ChipOption label={option.label} checked={checked} />

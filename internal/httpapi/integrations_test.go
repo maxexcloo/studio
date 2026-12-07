@@ -159,6 +159,61 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 	request(t, f, "POST", "/api/jobs", `{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 429).Body.Close()
 }
 
+func TestChatOnCloudModels(t *testing.T) {
+	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	var asked atomic.Value
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			io.WriteString(w, `{"data":[{"id":"cloud/glm-flash"},{"id":"cloud/kimi-uncensored"},{"id":"deepseek/deepseek-chat"}]}`)
+		case "POST /v1/chat/completions":
+			var body struct {
+				Model  string
+				Stream bool
+			}
+			if json.NewDecoder(r.Body).Decode(&body) != nil || !body.Stream {
+				http.Error(w, "invalid chat", 400)
+				return
+			}
+			asked.Store(body.Model)
+			io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hello.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer gateway.Close()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.Error(w, "Radiance asked to chat", 400)
+			return
+		}
+		io.WriteString(w, `{"data":[{"id":"chat-fixture","capabilities":{"chat":true}}]}`)
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+		"chat": {Enabled: true},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
+			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
+	})
+	type modelList struct{ Data []struct{ ID, Name string } }
+	models := readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
+	if fmt.Sprint(models.Data) != "[{chat-fixture } {cloud/glm-flash GLM Flash (Cloud)} {cloud/kimi-uncensored Kimi Uncensored (Cloud)}]" {
+		t.Fatalf("wrong chat models: %+v", models.Data)
+	}
+	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
+	models = readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
+	if len(models.Data) != 2 {
+		t.Fatalf("uncensored cloud model listed without access: %+v", models.Data)
+	}
+	request(t, f, "POST", "/api/plugins/chat/conversations", `{"title":"Fixture","model":"cloud/kimi-uncensored"}`, nil, 400).Body.Close()
+	conversation := readJSON[struct{ ID string }](t, request(t, f, "POST", "/api/plugins/chat/conversations", `{"title":"Fixture","model":"cloud/glm-flash"}`, nil, 201))
+	ev := stream(t, f, "")
+	request(t, f, "POST", "/api/plugins/chat/conversations/"+conversation.ID+"/messages", `{"content":"hello"}`, nil, 202).Body.Close()
+	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) || asked.Load() != "cloud/glm-flash" {
+		t.Fatalf("cloud turn did not reach the gateway: %s", turn.data)
+	}
+}
+
 func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	fakeFFmpeg(t)
 	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")

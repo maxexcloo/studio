@@ -65,7 +65,8 @@ export function ChatThread({ id }: { id?: string }) {
   const [chosen, setChosen] = useRemembered<string | null>("chat-model", null);
   const available = models.data ?? [];
   const model =
-    conversation?.model ?? (chosen && available.includes(chosen) ? chosen : available[0]);
+    conversation?.model ??
+    (chosen && available.some(({ id }) => id === chosen) ? chosen : available[0]?.id);
   const readsImages = useReadsImages(model);
   const [viewing, setViewing] = useState<{ id: number; items: StoreMedia[] }>();
   // New text keeps the end in view while it was in view; opening a conversation starts there.

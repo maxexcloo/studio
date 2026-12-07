@@ -14,14 +14,17 @@ import { useEditMessage, useRegenerate } from "./turns";
 
 import classes from "./Chat.module.css";
 
-/** The conversation's runs by turn: each turn's results save as the run `chat:<id>:<turn>`. */
+/**
+ * The conversation's runs by turn: each turn's results save as the run `chat:<id>:<turn>`, or
+ * `mcp:<id>:<turn>` for a chat imported from LibreChat, whose MCP calls named its conversation.
+ */
 function useTurnRuns(id: string | undefined) {
   const all = useQuery({
-    ...queries.allSets({ origin: ["chat"], "origin-ref": id }),
+    ...queries.allSets({ origin: ["chat", "mcp"], "origin-ref": id }),
     enabled: Boolean(id),
   }).data;
   return new Map<string, StoreGallerySet>(
-    (all ?? []).map((run) => [run.id.replace(`chat:${id}:`, ""), run]),
+    (all ?? []).map((run) => [run.id.replace(`${run.origin}:${id}:`, ""), run]),
   );
 }
 

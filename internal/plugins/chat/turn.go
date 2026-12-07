@@ -234,7 +234,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		if err != nil {
 			return nil, err
 		}
-		if err = s.Store.CheckModel(ctx, a, c.Model); err != nil {
+		if err = s.mayUse(ctx, a, c.Model); err != nil {
 			return nil, err
 		}
 		offered := []radiance.ChatTool{}
@@ -255,7 +255,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.Publish(account, "delta", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
 		})
 		var written strings.Builder
-		reply, err := s.Radiance.Chat(ctx, c.Model, history, offered, func(text string) {
+		reply, err := s.chat(ctx, c.Model, history, offered, func(text string) {
 			written.WriteString(text)
 			deltas.add(text)
 		})

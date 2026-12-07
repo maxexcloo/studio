@@ -90,7 +90,14 @@ radiance:
 
 plugins:
   # Enable Chat and Library when their API endpoints are needed.
-  chat: { enabled: false }
+  chat:
+    enabled: false
+    # Import administrators' LibreChat conversations that called Studio's MCP tools, matched by
+    # OIDC subject, as chats. Set the variable to LibreChat's MongoDB URL, naming its database;
+    # Studio only reads it.
+    # librechat:
+    #   mongo-url-env: LIBRECHAT_MONGO_URL
+    #   interval: 15m
   civitai:
     enabled: false
     url: https://civitai.com/api/v1
@@ -103,8 +110,8 @@ plugins:
     media-hosts: [imagine-public.x.ai]
     # Run cloud work on a local model when Grok refuses it or the daily limit is used.
     # fallback: { image: example-image, video: example-video }
-    # An OpenAI-compatible gateway serving the cloud/ chat models assistant-model may name, which
-    # Studio sends as written.
+    # An OpenAI-compatible gateway serving cloud/ chat models, which Chat lists and
+    # assistant-model may name; Studio sends their IDs as written.
     # chat:
     #   url: https://text-gateway.example.org
     #   api-key-env: STUDIO_CLOUD_CHAT_API_KEY

@@ -71,9 +71,9 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			return plugin.Contribution{}, errors.New("fallback names a local image or video model per kind")
 		}
 	}
-	shared := &plugin.Cloud{}
+	var shared *plugin.Cloud
 	if cfg.Chat != nil {
-		if shared.Chat, err = cfg.Chat.chat(); err != nil {
+		if shared, err = cfg.Chat.cloud(); err != nil {
 			return plugin.Contribution{}, err
 		}
 	}

@@ -649,14 +649,12 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 		i.written++
 		return n, true, nil
 	}
-	if errors.Is(p.thumbnail, media.ErrThumbnail) {
-		i.thumbnailFailed(p)
-		return 0, false, nil
-	}
-	if p.thumbnail != nil {
+	// A row Studio can't thumbnail is still recorded, so it can be seen and deleted in Studio.
+	thumbless := errors.Is(p.thumbnail, media.ErrThumbnail)
+	if p.thumbnail != nil && !thumbless {
 		return 0, false, p.thumbnail
 	}
-	n, err := i.files.Reference(ctx, ref, record)
+	n, err := i.files.Reference(ctx, ref, record, thumbless)
 	if errors.Is(err, media.ErrThumbnail) {
 		// The thumbnail went after it was made, or another row's failed; a later pass retries.
 		i.skip("media thumbnail failed", ref.Key+" ("+p.name+")")
@@ -668,6 +666,9 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 	}
 	if err != nil {
 		return 0, false, err
+	}
+	if thumbless {
+		i.note("media recorded without a thumbnail")
 	}
 	i.synced[record.AccountID] = append(i.synced[record.AccountID], n)
 	i.written++
