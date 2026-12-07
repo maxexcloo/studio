@@ -240,7 +240,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			}
 			counts[category(source)]++
 		}
-		rows.Close()
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
 		for _, group := range deckOrder(counts, current.Effective) {
 			if full(group) {
 				continue
