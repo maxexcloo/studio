@@ -4,7 +4,6 @@ import { api } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { failure } from "../../ui/notify";
-import { shownId } from "./mediaSource";
 
 export type BulkAction = "dislike" | "like" | "neutral" | "purge" | "restore" | "trash";
 
@@ -34,19 +33,6 @@ export async function exportZip(ids: number[], upscaled: boolean) {
   const href = URL.createObjectURL(zip);
   Object.assign(document.createElement("a"), { href, download: "Studio Export.zip" }).click();
   setTimeout(() => URL.revokeObjectURL(href), 60_000);
-}
-
-/** Shares the files, each an upscale while Show Upscale is on. */
-export async function shareFiles(items: StoreMedia[], upscaleShown: boolean) {
-  const files = await Promise.all(
-    items.map(async (item) => {
-      const blob = await (await fetch(`/api/media/${shownId(item, upscaleShown)}/file`)).blob();
-      return new File([blob], `Studio ${item.id}.${blob.type.split("/")[1] ?? "bin"}`, {
-        type: blob.type,
-      });
-    }),
-  );
-  await navigator.share({ files });
 }
 
 /** Studio recreates up to this many items at once (internal/queue/reuse.go). */

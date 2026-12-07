@@ -11,7 +11,6 @@ import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
 import { plural } from "../../ui/plural";
-import { usePhone } from "../../ui/usePhone";
 import { useAccess } from "../generation/composer/access";
 import { useProfiles } from "../generation/composer/models";
 import { useReferenceInput } from "../generation/composer/referenceInput";
@@ -24,22 +23,20 @@ import {
   exportZip,
   recreateLimit,
   recreateOnCompared,
-  shareFiles,
 } from "./bulk";
 import { mediaKey, workKey } from "./galleryData";
 import { itemAction, itemActionGroups } from "./itemActions";
 import { showUndo } from "./rate";
+import { useSelectionShare } from "./shareFile";
 import { useSelectionUpscale, useUpscaleShown } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
 import { useSelectionPerson } from "./useSelectionPerson";
 
-/** Studio exports and shares up to this many items at once, and compares up to 26 images. */
+/** Studio exports up to this many items at once, and compares up to 26 images. */
 const exportLimit = 100;
-const shareLimit = 20;
 const compareLimit = 26;
 
 export function useSelectionActions(selection: GallerySelection, trash: boolean) {
-  const phone = usePhone();
   const [confirming, setConfirming] = useState<"delete" | "purge" | null>(null);
   const { ids, items, jobs } = selection;
   const [upscaleShown] = useUpscaleShown();
@@ -124,7 +121,6 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     return true;
   };
   const download = () => !tooMany(exportLimit) && run.mutate(() => exportZip(ids, upscaleShown));
-  const share = () => !tooMany(shareLimit) && run.mutate(() => shareFiles(items, upscaleShown));
   const rated = (rating: "dislike" | "like") =>
     ids.length === items.length && items.every((item) => item.verdict === rating);
   const rate = (rating: "dislike" | "like") => {
@@ -159,10 +155,10 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     },
   });
   const busy = run.isPending;
+  const share = useSelectionShare(items, ids.length, upscaleShown, { busy, download, settle });
   const queue = (work: () => Promise<unknown>) => run.mutate(async () => void (await work()));
   const animate = useSelectionAnimate(images, queue, busy);
   const upscale = useSelectionUpscale(images, queue, busy);
-  const canShare = phone && "share" in navigator && ids.length > 0;
   const person = useSelectionPerson(selection, images);
   const actions: (Action | false)[] = trash
     ? [
@@ -216,23 +212,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
             onClick: placeReferences,
           }),
         person.action,
-        ids.length > 0 &&
-          (canShare
-            ? itemAction("share", {
-                loading: busy,
-                menu: [
-                  [
-                    { id: "download", label: "Download", icon: icons.download, onClick: download },
-                    { id: "share-files", label: "Share", icon: icons.share, onClick: share },
-                  ],
-                ],
-              })
-            : itemAction("share", {
-                label: "Download",
-                icon: icons.download,
-                disabled: busy,
-                onClick: download,
-              })),
+        ids.length > 0 && share,
         ids.length > 0 &&
           itemAction("collection", {
             loading: busy,
