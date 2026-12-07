@@ -75,3 +75,19 @@ test("a recreation written in the background fills its item and model", () => {
   >[1]);
   expect(client.getQueryData(chatKeys.recreation(4, "krea"))).toEqual(written);
 });
+
+test("removed messages leave the open thread", () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const message = (id: number) => ({ content: "", id, role: "user", turn: "t1" });
+  client.setQueryData<Thread>(chatKeys.conversation("c1"), {
+    conversation,
+    messages: [message(1), message(2), message(3)],
+    nextAfter: 0,
+  });
+  registry.handle(client, {
+    payload: { after: 1, conversationId: "c1" },
+    type: "chat.messages.removed",
+  } as Parameters<typeof registry.handle>[1]);
+  expect(client.getQueryData<Thread>(chatKeys.conversation("c1"))?.messages).toEqual([message(1)]);
+});

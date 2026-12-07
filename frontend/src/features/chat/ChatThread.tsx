@@ -27,6 +27,7 @@ import {
   useUpdateConversation,
 } from "./data";
 import { useChatDrafts } from "./links";
+import { useStopReply } from "./turns";
 
 import layout from "../../theme/layout.module.css";
 import surfaces from "../../theme/surfaces.module.css";
@@ -47,6 +48,7 @@ export function ChatThread({ id }: { id?: string }) {
   const create = useCreateConversation();
   const send = useSendMessage();
   const update = useUpdateConversation();
+  const stop = useStopReply();
   const actions = useChatActions();
   const conversation = thread.data?.conversation;
   const messages = thread.data?.messages ?? [];
@@ -167,6 +169,11 @@ export function ChatThread({ id }: { id?: string }) {
         }
         focusKey={draftKey}
         onSend={(content) => void submit(content)}
+        onStop={
+          conversation && running(conversation) && !stop.isPending
+            ? () => stop.mutate(conversation.id)
+            : undefined
+        }
       />
       {actions.dialogs}
       {viewed && viewing && (

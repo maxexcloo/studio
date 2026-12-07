@@ -2,6 +2,7 @@ import { ActionIcon, Box, Group, Paper, Tooltip } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from "react";
 
+import { icons } from "../../ui/icons";
 import { TextBox, TextToolsBar } from "../../ui/TextBox";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
@@ -25,6 +26,7 @@ export function ChatComposer({
   blocked,
   focusKey,
   onSend,
+  onStop,
 }: {
   draft: string;
   onDraft: (draft: string) => void;
@@ -38,6 +40,8 @@ export function ChatComposer({
   /** Desktop focuses the box again whenever this changes, such as on opening a conversation. */
   focusKey: string;
   onSend: (content: string) => void;
+  /** While a reply runs, Send becomes Stop. */
+  onStop?: () => void;
 }) {
   const phone = usePhone();
   const touch = useTouch();
@@ -95,18 +99,18 @@ export function ChatComposer({
             onChange={(value) => value && onModel(value)}
           />
           <Group gap={4} wrap="nowrap" ref={setToolsBar} className={classes.composerTools} />
-          <Tooltip label="Send" disabled={touch}>
+          <Tooltip label={onStop ? "Stop" : "Send"} disabled={touch}>
             <ActionIcon
-              aria-label="Send"
+              aria-label={onStop ? "Stop" : "Send"}
               size={36}
               radius="xl"
               variant="filled"
-              disabled={!canSend}
+              disabled={!onStop && !canSend}
               // Sending before the keyboard drops keeps the text's blur from closing first.
               onPointerDown={(event) => event.preventDefault()}
-              onClick={send}
+              onClick={onStop ?? send}
             >
-              <ArrowUp size={18} />
+              {onStop ? <icons.stop size={16} /> : <ArrowUp size={18} />}
             </ActionIcon>
           </Tooltip>
         </Group>
