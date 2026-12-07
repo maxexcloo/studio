@@ -1,6 +1,7 @@
 import { Button, Stack, Text } from "@mantine/core";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { Link, useLocation } from "react-router";
 import { type DreamState, api, dreamQueries, queries } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
@@ -10,6 +11,7 @@ import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { useUpscaleShown } from "../gallery/upscale";
+import { useAccess } from "../generation/composer/access";
 import { type DreamKind, mediaOf } from "./cards";
 import { type DeckCard, dreamDeckCard } from "./deck";
 import { dreamQuota } from "./DreamAllocation";
@@ -29,6 +31,8 @@ const reasons: Record<string, string> = {
 
 /** The deck once every card is judged, or while Dream is off or paused. */
 function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
+  const { admin } = useAccess();
+  const location = useLocation();
   const turnOn = useMutation({
     mutationFn: () =>
       api.request("PUT /api/plugins/dream/settings", {
@@ -41,9 +45,7 @@ function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
       <EmptyState
         fill
         action={
-          state.locked?.includes("enabled") ? (
-            <Text size="xs">Set by an administrator.</Text>
-          ) : (
+          !state.locked?.includes("enabled") ? (
             <Button
               leftSection={<icons.resume size={16} />}
               disabled={turnOn.isPending}
@@ -51,6 +53,16 @@ function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
             >
               Turn On
             </Button>
+          ) : admin ? (
+            <Button
+              component={Link}
+              to="/settings#dream-policy"
+              state={{ backgroundLocation: location }}
+            >
+              Open Dream Policy
+            </Button>
+          ) : (
+            <Text size="xs">Set by an administrator.</Text>
           )
         }
       >
