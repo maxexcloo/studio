@@ -390,7 +390,6 @@ func meanAndSpread(values []float64) (float64, float64) {
 	return mean, math.Sqrt(squares / float64(len(values)))
 }
 
-
 // drafts are the proposals the account's text model writes: brief edits for projects whose
 // reviewed results keep missing, and new projects from themes recurring in liked results.
 func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, error) {
