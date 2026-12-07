@@ -43,10 +43,19 @@ services:
       retries: 3
       start_period: 15m
 
+  # Studio's Reddit browser reads this plain Redlib's RSS (plugins.reddit.redlib-url:
+  # http://redlib:8080); a signed-in Reddit cookie lets it list NSFW subreddits.
+  redlib:
+    image: ghcr.io/nachtalb/redlib:latest
+    restart: unless-stopped
+    environment:
+      REDLIB_DEFAULT_SHOW_NSFW: "on"
+      REDLIB_ENABLE_RSS: "on"
+      REDLIB_REDDIT_COOKIE:
+      REDLIB_ROBOTS_DISABLE_INDEXING: "on"
+
   studio:
-    build:
-      context: ..
-      dockerfile: Dockerfile
+    image: ghcr.io/maxexcloo/studio:latest
     restart: unless-stopped
     environment:
       RADIANCE_API_KEY: ${RADIANCE_API_KEY:?set RADIANCE_API_KEY in .env}
@@ -61,6 +70,7 @@ services:
       timeout: 4s
     depends_on:
       - radiance
+      - redlib
     ports:
       - "127.0.0.1:8787:8787"
     volumes:
