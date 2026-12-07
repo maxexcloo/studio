@@ -1,4 +1,11 @@
-import { ActionIcon, Button, type FloatingPosition, Menu } from "@mantine/core";
+import {
+  ActionIcon,
+  Button,
+  type FloatingPosition,
+  Loader,
+  Menu,
+  VisuallyHidden,
+} from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { type MouseEvent, type ReactNode, type RefObject, createContext, memo, use } from "react";
 
@@ -35,7 +42,8 @@ export const ActionControl = memo(
     const chevron = options && Icon !== icons.more;
     // A disabled control that says why stays hoverable and focusable (Mantine's `data-disabled`) so
     // its tooltip can show.
-    const reason = disabled && action.description;
+    const working = action.loading && action.working;
+    const reason = (disabled && action.description) || working;
     // The bar's one tooltip names an icon, or says why a control is disabled.
     const tooltip = use(BarTooltip);
     const tip =
@@ -75,8 +83,11 @@ export const ActionControl = memo(
           ? { component: "a" as const, ...(disabled ? { download: link.download } : link) }
           : { onClick }),
     } as const;
-    const icon = Icon && (
-      <Icon size={labelled ? 16 : 18} fill={pressed ? "currentColor" : "none"} />
+    // Slow work shows on the control that started it, in place of its icon.
+    const icon = working ? (
+      <Loader size={labelled ? 16 : 18} />
+    ) : (
+      Icon && <Icon size={labelled ? 16 : 18} fill={pressed ? "currentColor" : "none"} />
     );
     const emphasis = action.emphasis && {
       variant: action.emphasis,
@@ -124,14 +135,24 @@ export const ActionControl = memo(
           {icon}
         </ActionIcon>
       );
-    if (!options) return control;
+    const status = working && <VisuallyHidden role="status">{working}</VisuallyHidden>;
+    if (!options)
+      return (
+        <>
+          {control}
+          {status}
+        </>
+      );
     return (
-      <OptionsMenu
-        action={action}
-        latest={latest}
-        position={menuPosition}
-        target={<Menu.Target>{control}</Menu.Target>}
-      />
+      <>
+        {status}
+        <OptionsMenu
+          action={action}
+          latest={latest}
+          position={menuPosition}
+          target={<Menu.Target>{control}</Menu.Target>}
+        />
+      </>
     );
   },
   // A step between items renders only the controls whose look changed; their clicks and menus read
@@ -158,6 +179,7 @@ const controlLook = (action: Action) => [
   action.color,
   action.disabled,
   action.loading,
+  action.working,
   action.emphasis,
   action.link?.href,
   action.link?.download,
