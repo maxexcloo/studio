@@ -2,8 +2,8 @@
 
 ## Ownership
 
-- This is Studio on `main`: a Go single binary (`cmd/`, `internal/`) that embeds the installable web app (`frontend/`, ported screen by screen from `legacy`); `web/` is the app's data layer. Read [UI Patterns](frontend/AGENTS.md#ui-patterns) before UI work. The parked Expo app lives on the `expo` branch. It uses Radiance only, and features beyond the core are compiled-in plugins enabled per plugin in `studio.yaml`.
-- The previous app lives on the `legacy` branch, frozen. Its own `AGENTS.md` governs work there. Legacy fixes don't flow to `main`; port any that Studio needs.
+- This is Studio on `main`: a Go single binary (`cmd/`, `internal/`) that embeds the installable web app (`frontend/`, ported screen by screen from the previous app); `web/` is the app's data layer. Read [UI Patterns](frontend/AGENTS.md#ui-patterns) before UI work. It uses Radiance only, and features beyond the core are compiled-in plugins enabled per plugin in `studio.yaml`.
+- The previous app is archived, read-only, on the `archive/pre-rewrite` branch; port anything Studio still needs from there.
 - User-facing text, documentation and internal identifiers say Studio. Deployment settings live in one `studio.yaml` (`config/studio.example.yaml`); secrets are named there by environment variable, never written in it. Models, styles, guides and preferences live in SQLite and are edited in the app.
 - Text written for generation models (prompts and the styles and guides that shape them) uses American English; everything else stays Australian English.
 - The whole repository is AGPL-3.0 (`LICENSE`). Keep `NOTICE`, shipped in every image, and the credits in `README.md`.
