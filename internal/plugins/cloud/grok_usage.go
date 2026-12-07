@@ -18,6 +18,9 @@ type grokUsageSource struct {
 	KeyEnv string `yaml:"management-key-env"`
 }
 
+// holdPercent is the weekly credit use past which, on every Grok account, cloud work runs locally.
+const holdPercent = 80
+
 const grokDashboard = "https://grok.com/dashboard"
 
 // grokBilling is the Grok CLI's billing call, as CLIProxyAPI's management panel makes it with the
@@ -73,6 +76,20 @@ func (g *grokUsage) read(ctx context.Context) []textCredit {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.current
+}
+
+// held reports whether every Grok account has used holdPercent of its week; unknown usage never holds.
+func (g *grokUsage) held(ctx context.Context) bool {
+	if g == nil {
+		return false
+	}
+	accounts := g.read(ctx)
+	for _, a := range accounts {
+		if a.Used == nil || *a.Used < holdPercent {
+			return false
+		}
+	}
+	return len(accounts) > 0
 }
 
 func (g *grokUsage) refresh() {

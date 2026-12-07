@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestGrokUsageKeepsTheWeeksLastReading(t *testing.T) {
+func TestGrokUsageHoldsUntilTheWeekResets(t *testing.T) {
 	var calls atomic.Int32
 	var answer atomic.Value
 	answer.Store(`{"status_code":200,"body":"{\"config\":{\"creditUsagePercent\":\"85.5\",\"currentPeriod\":{\"end\":\"2999-01-01T00:00:00+00:00\"}}}"}`)
@@ -41,17 +41,17 @@ func TestGrokUsageKeepsTheWeeksLastReading(t *testing.T) {
 	}
 	ctx := t.Context()
 	if usage := g.read(ctx); len(usage) != 1 || usage[0].Label != "Grok" || usage[0].Used == nil || *usage[0].Used != 85.5 ||
-		usage[0].ResetsAt != "2999-01-01T00:00:00+00:00" || calls.Load() != 2 {
-		t.Fatalf("Grok's weekly usage was not read once: %+v after %d calls", usage, calls.Load())
+		usage[0].ResetsAt != "2999-01-01T00:00:00+00:00" || !g.held(ctx) || calls.Load() != 2 {
+		t.Fatalf("Grok's weekly usage was not read once and held: %+v after %d calls", usage, calls.Load())
 	}
 	answer.Store(`{"status_code":502,"body":""}`)
 	g.refresh()
-	if usage := g.read(ctx); usage[0].Used == nil || *usage[0].Used != 85.5 {
-		t.Fatalf("a failed read should keep the week's last usage: %+v", usage)
+	if !g.held(ctx) {
+		t.Fatal("a failed read should keep the week's last usage")
 	}
 	answer.Store(`{"status_code":200,"body":"{\"config\":{\"creditUsagePercent\":3}}"}`)
 	g.refresh()
-	if usage := g.read(ctx); *usage[0].Used != 3 {
-		t.Fatalf("a new week's reading should replace the last: %+v", usage)
+	if usage := g.read(ctx); g.held(ctx) || *usage[0].Used != 3 {
+		t.Fatalf("a new week should release the hold: %+v", usage)
 	}
 }
