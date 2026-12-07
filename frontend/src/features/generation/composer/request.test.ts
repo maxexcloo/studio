@@ -14,6 +14,7 @@ const profile: Profile = {
   frames: { end: false, start: false },
   group: "",
   id: "kroma",
+  edit: false,
   inpaint: false,
   kind: "image",
   name: "Kroma",

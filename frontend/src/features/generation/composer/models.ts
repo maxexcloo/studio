@@ -37,6 +37,8 @@ export type Profile = {
   defaults: Record<string, JSONValue>;
   /** Pictures an image request may carry: as many as its card says, else four for an editing model. */
   references: number;
+  /** A model that edits pictures, as its card says. */
+  edit: boolean;
   /** An editing model whose edits repaint only where a mask is painted. */
   inpaint: boolean;
   /** A video model's start frame and, for a keyframe model, its end frame. */
@@ -110,6 +112,7 @@ function useCloudModels(enabled: boolean): Profile[] {
             frames: { end: false, start: false },
             group: "Cloud",
             id: model.id,
+            edit: false,
             inpaint: false,
             kind,
             name: modelName(model.id),
@@ -176,6 +179,7 @@ export function useProfiles() {
             frames: video?.frames ?? { end: false, start: false },
             group,
             id,
+            edit: Boolean(capabilities.edit),
             inpaint: Boolean(capabilities.inpaint),
             kind: capabilities.kind,
             length: capabilities.length,
