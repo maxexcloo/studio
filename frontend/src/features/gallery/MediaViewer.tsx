@@ -182,6 +182,7 @@ export function MediaViewer({
     playback: () => playback(item),
     prompt: edited && edited !== item.prompt.trim() ? edited : undefined,
     propose: (ask) => review.ask(item, ask),
+    viewing: true,
     upscale: {
       shown: upscaleShown,
       setShown: setUpscaleShown,

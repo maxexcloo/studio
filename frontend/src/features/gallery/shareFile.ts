@@ -1,6 +1,6 @@
 // Share on phones: the native share sheet with the file itself, as the old app offered.
 import { notifications } from "@mantine/notifications";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
@@ -23,19 +23,28 @@ function sharesFiles(files: File[]) {
 /** Whether the person closed the share sheet without sharing. */
 const cancelled = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 
+/** Saves the file `href` serves as `name`, where the share sheet won't open. */
+function saveFile(href: string, name: string) {
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = name;
+  link.click();
+}
+
 /**
- * The file `href` serves, fetched as its menu opens (`prepare`) because the share sheet only opens
- * from the tap itself, and shared named `name`; `action` is absent where the browser can't share
- * files.
+ * The file `href` serves, fetched as its menu opens (`prepare`), or at once while `early`, because
+ * the share sheet only opens from the tap itself, and shared named `name`, else downloaded;
+ * `action` is absent where the browser can't share files.
  */
-export function useShareFile(href: string, name: string, type: string) {
+export function useShareFile(href: string, name: string, type: string, early = false) {
   const phone = usePhone();
   const [fetched, setFetched] = useState<{ href: string; blob: Blob } | null>(null);
+  const fetching = useRef<string>(undefined);
   const ready = fetched?.href === href ? fetched.blob : null;
-  if (!phone || !sharesFiles([new File([], "studio", { type })]))
-    return { prepare: undefined, action: undefined };
-  const prepare = () => {
-    if (ready) return;
+  const able = phone && sharesFiles([new File([], "studio", { type })]);
+  const prepare = (quiet = false) => {
+    if (ready || fetching.current === href) return;
+    fetching.current = href;
     fetch(href)
       .then((response) => {
         if (!response.ok)
@@ -43,8 +52,18 @@ export function useShareFile(href: string, name: string, type: string) {
         return response.blob();
       })
       .then((blob) => setFetched({ href, blob }))
-      .catch(failure);
+      .catch((error: unknown) => {
+        if (!quiet) failure(error);
+      })
+      .finally(() => {
+        if (fetching.current === href) fetching.current = undefined;
+      });
   };
+  const prepareEarly = useEffectEvent(() => prepare(true));
+  useEffect(() => {
+    if (early && able) prepareEarly();
+  }, [early, able, href]);
+  if (!able) return { prepare: undefined, action: undefined };
   const action: Action = {
     id: "share-file",
     label: "Share",
@@ -53,9 +72,9 @@ export function useShareFile(href: string, name: string, type: string) {
     onClick: () =>
       void navigator
         .share({ files: [new File([ready!], name, { type })] })
-        .catch((error: unknown) => cancelled(error) || failure(error)),
+        .catch((error: unknown) => cancelled(error) || saveFile(href, name)),
   };
-  return { prepare, action };
+  return { prepare: () => prepare(), action };
 }
 
 /** Studio shares up to this many items at once. */

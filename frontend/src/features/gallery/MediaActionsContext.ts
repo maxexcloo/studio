@@ -23,6 +23,8 @@ export type ActionOptions = {
   prompt?: string;
   /** Where a picked change can wait for review: the viewer's prompt field (viewerReview.ts). */
   propose?: (ask: ChangeAsk) => void;
+  /** The item fills the viewer, so a phone prepares an image to share before Share is tapped. */
+  viewing?: boolean;
 };
 
 export function useItemContext({
@@ -32,6 +34,7 @@ export function useItemContext({
   playback,
   prompt,
   propose,
+  viewing = false,
 }: ActionOptions) {
   const access = useAccess();
   const { profiles } = useProfiles();
@@ -50,6 +53,7 @@ export function useItemContext({
     /** The edited prompt as a run's or draft's `prompt`, else nothing so the item's stays. */
     edited: prompt === undefined ? {} : { prompt },
     propose,
+    viewing,
     queued: (jobs: StoreJob[] | null) => onQueued?.(jobs ?? []),
     leave: () => onLeave?.(),
     stage: (draft: Draft) => {
