@@ -1050,3 +1050,25 @@ func TestSyncDatesModelsFromTheirProfiles(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncImportsCivitaiPages(t *testing.T) {
+	h := newHarness(t)
+	h.legacy(`UPDATE studio_documents SET value=json_set(value,'$.civitaiBookmarks',json('[
+		{"id":"c1","name":"Moss''s Models","path":"/models?sort=Newest&period=AllTime&username=moss"},
+		{"id":"c2","name":"Models · \"gum\" · LoRAs","path":"/models?query=gum&types=LORA"},
+		{"id":"c3","name":"One Model","path":"/models/42"}]')) WHERE name='preferences:owner'`)
+	pages := `SELECT group_concat(id||' '||name||' '||path,' | ') FROM (SELECT * FROM civitai_pages ORDER BY id)`
+	for range 2 {
+		if stats := h.sync().Stats; !reflect.DeepEqual(stats.MismatchKeys["invalid Civitai page"], []string{"preferences:owner: c3"}) {
+			t.Fatalf("invalid page: %+v", stats)
+		}
+		if got := h.next(pages); got != `c1 Moss's Models /models?sort=Newest&period=AllTime&username=moss | c2 Models · "gum" · LoRAs /models?query=gum&types=lora` {
+			t.Fatalf("pages: %s", got)
+		}
+	}
+	h.edit(`UPDATE civitai_pages SET name='Moss' WHERE id='c1'`)
+	h.sync()
+	if got := h.next(`SELECT name FROM civitai_pages WHERE id='c1'`); got != "Moss" {
+		t.Fatalf("unchanged legacy overwrote Studio's rename: %s", got)
+	}
+}
