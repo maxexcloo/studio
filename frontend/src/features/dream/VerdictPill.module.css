@@ -66,11 +66,11 @@
     --ai-size: 30px;
   }
 }
-.passAnchor {
+.dislikeAnchor {
   position: relative;
   display: inline-flex;
 }
-.passPoint {
+.dislikePoint {
   position: absolute;
 }
 .emptyUndo {

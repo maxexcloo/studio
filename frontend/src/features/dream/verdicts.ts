@@ -1,9 +1,13 @@
 import type { DreamFeedbackInput } from "studio-web/types";
 
-import { type PassReason, isMulti, memberName } from "./cards.ts";
+import { type DislikeReason, isMulti, memberName } from "./cards.ts";
 import type { DeckCard } from "./deck.ts";
 
-export type DeckVerdict = "pass" | "like" | "accept";
+/**
+ * A deck's three answers. Keep is Accept on a Dream card, which keeps its results unrated, and
+ * Skip under Gallery Review, which leaves the item unrated and moves on.
+ */
+export type DeckVerdict = "dislike" | "like" | "keep";
 
 /** Where the top card stood when judged, so Undo or a failure puts it back as it was. */
 export type CardState = { side: number; picked: number[]; liked: number[] };
@@ -15,15 +19,19 @@ export type CardState = { side: number; picked: number[]; liked: number[] };
 export type Judgement = CardState & {
   card: DeckCard;
   action: DeckVerdict | "more" | "variations";
-  reason?: PassReason;
+  reason?: DislikeReason;
 };
 
 const sorted = (members: number[]) => [...members].sort((a, b) => a - b);
 
+/** The third answer's name: Skip under Gallery Review, Accept on a Dream card. */
+export const keepName = (card: DeckCard): "Accept" | "Skip" =>
+  card.kind === "library" ? "Skip" : "Accept";
+
 /**
  * The verdicts' names for the card as it stands. Picks narrow Accept and Like to the picked
  * members; without picks Accept keeps every member and Like rates the one shown. Once a side is
- * liked on its own, Pass passes only the rest.
+ * liked on its own, Dislike dislikes only the rest.
  */
 export function verdictNames(
   card: DeckCard,
@@ -31,16 +39,15 @@ export function verdictNames(
   picked: number[],
   liked: number[] = [],
 ): Record<DeckVerdict, string> {
-  if (!isMulti(card))
-    return { pass: card.kind === "library" ? "Dislike" : "Pass", like: "Like", accept: "Accept" };
+  if (!isMulti(card)) return { dislike: "Dislike", like: "Like", keep: keepName(card) };
   const count = card.members.length;
   const every = count === 2 ? "Both" : "All";
   const names = (members: number[]) =>
     members.length === count ? every : sorted(members).map(memberName).join(" & ");
   return {
-    pass: liked.length ? "Pass Rest" : `Pass ${every}`,
+    dislike: liked.length ? "Dislike Rest" : `Dislike ${every}`,
     like: `Like ${names(picked.length ? picked : [side])}`,
-    accept: `Accept ${picked.length ? names(picked) : every}`,
+    keep: `Accept ${picked.length ? names(picked) : every}`,
   };
 }
 
@@ -49,38 +56,32 @@ export function verdictDescriptions(card: DeckCard, picked: number[], liked: num
   const rating = card.kind === "library";
   const multi = isMulti(card);
   return {
-    pass: liked.length
-      ? "Keep the Liked & Pass the Rest"
-      : passTakesReason(card)
-        ? "Hold to Add a Reason"
-        : rating
-          ? "Rate Disliked"
-          : "Dislike Every Image",
+    dislike: liked.length ? "Keep the Liked & Dislike the Rest" : "Hold to Add a Reason",
     like: rating
       ? "Rate Liked"
       : !multi
         ? "Keep, Like and Teach Dream"
         : picked.length
-          ? "Keep & Like the Picked, Pass the Rest"
+          ? "Keep & Like the Picked, Discard the Rest"
           : "Keep the Set & Like the Image Shown",
-    accept: rating
-      ? "Keep Unrated"
+    keep: rating
+      ? "Leave Unrated"
       : !multi
         ? "Keep Unrated and Teach Dream"
         : picked.length
-          ? "Keep the Picked & Pass the Rest"
+          ? "Keep the Picked & Discard the Rest"
           : "Keep Every Image Unrated",
   } satisfies Record<DeckVerdict, string>;
 }
 
-/** Whether Pass on this card can carry a reason (held, or from its menu). */
-export const passTakesReason = (card: DeckCard) => card.kind === "dream";
+/** Whether Dislike on this card can carry one of Dream's reasons (held, or from its menu). */
+export const takesDreamReason = (card: DeckCard) => card.kind === "dream";
 
 /**
- * What a Dream verdict sends. Pass passes the whole card. Accept keeps the picks and passes the
- * rest, or keeps everything when nothing is picked. Like keeps and likes the picks, passing the
- * rest; with nothing picked it likes the member shown and keeps the whole set. Members liked on
- * their own stay liked whatever the verdict, so Pass passes only the rest.
+ * What a Dream verdict sends. Dislike dislikes the whole card. Accept keeps the picks and discards
+ * the rest, or keeps everything when nothing is picked. Like keeps and likes the picks, discarding
+ * the rest; with nothing picked it likes the member shown and keeps the whole set. Members liked on
+ * their own stay liked whatever the verdict, so Dislike dislikes only the rest.
  */
 export function dreamFeedback({
   card,
@@ -91,12 +92,12 @@ export function dreamFeedback({
   reason,
 }: Judgement): DreamFeedbackInput {
   if (!isMulti(card)) {
-    if (action === "pass") return { action: "pass", ...(reason && { reason }) };
-    return { action: action === "like" ? "love" : "keep" };
+    if (action === "dislike") return { action, ...(reason && { reason }) };
+    return { action: action === "like" ? "like" : "keep" };
   }
-  if (action === "pass" && !liked.length) return { action };
+  if (action === "dislike" && !liked.length) return { action };
   const all = card.members.map((_, index) => index);
-  const chosen = action === "pass" ? [] : picked.length ? picked : all;
+  const chosen = action === "dislike" ? [] : picked.length ? picked : all;
   const loved = new Set([
     ...liked,
     ...(action === "like" ? (picked.length ? picked : [side]) : []),
@@ -108,5 +109,6 @@ export function dreamFeedback({
     ]),
   );
   if (Object.values(members).every((choice) => choice === "keep")) return { action: "keep" };
-  return { action: "members", members };
+  // A plain Dislike's reason, so the rest are disliked rather than only discarded.
+  return { action: "members", members, ...(action === "dislike" && { reason: "skip" }) };
 }

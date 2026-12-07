@@ -57,6 +57,8 @@ type FleetModel struct {
 	WaitingFor string   `json:"waiting_for"`
 	// TP is how many cards the model spans while resident.
 	TP int `json:"tp"`
+	// Charge is what the model holds on each of its cards, known once it has loaded.
+	Charge int64 `json:"charge_bytes_per_card"`
 }
 
 // FleetCard is one accelerator in Radiance's fleet and the memory it has free.

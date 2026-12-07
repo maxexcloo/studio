@@ -76,8 +76,8 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 	want := map[string]string{
 		radiancefake.ImageModel:            `{"kind":"image","inpaint":true}`,
 		radiancefake.InpaintModel:          `{"kind":"image","references":2,"inpaint":true,"maxPixels":65536,"sizeMultiple":16}`,
-		radiancefake.VideoModel:            `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true}`,
-		radiancefake.FramesVideoModel:      `{"kind":"video","references":1,"promptTokens":512}`,
+		radiancefake.VideoModel:            `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true,"length":{"minFrames":17,"maxFrames":161,"frameStep":4,"fps":16}}`,
+		radiancefake.FramesVideoModel:      `{"kind":"video","references":1,"promptTokens":512,"length":{"minFrames":9,"maxFrames":241,"frameStep":8,"fps":23.976023976023978}}`,
 		radiancefake.ChatModel:             `{"kind":"chat"}`,
 		radiancefake.EmbedModel:            `{"kind":"embedding"}`,
 		radiancefake.ColdModel:             `{"kind":"unknown"}`,
@@ -87,6 +87,15 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("capabilities: %v", got)
 	}
+	// 161 frames at 16 a second is 10.06 seconds; a longer clip is refused before Radiance sees it.
+	job := func(seconds string, status int) *http.Response {
+		t.Helper()
+		return request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"surf","seconds":%s}}`, radiancefake.VideoModel, seconds), nil, status)
+	}
+	if body := readJSON[map[string]string](t, job(`"10.1"`, 400)); body["field"] != "request.seconds" {
+		t.Fatalf("refusal: %v", body)
+	}
+	job(`10.0625`, 202).Body.Close()
 }
 
 func TestColdModelsKeepTheirKindAndFamily(t *testing.T) {

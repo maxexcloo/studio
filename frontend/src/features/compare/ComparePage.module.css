@@ -60,7 +60,7 @@
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   grid-auto-rows: minmax(13rem, 1fr);
-  gap: 2px;
+  gap: var(--mantine-spacing-3xs);
   overflow: auto;
   background: var(--mantine-color-dark-7);
 }
@@ -160,7 +160,7 @@
   flex: none;
   justify-content: safe center;
   gap: var(--mantine-spacing-xs);
-  padding: 3px;
+  padding: var(--mantine-spacing-2xs);
   overflow-x: auto;
   scrollbar-width: thin;
 }
@@ -211,7 +211,7 @@
   gap: var(--mantine-spacing-xs);
   align-items: center;
   align-self: center;
-  padding: 4px var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-2xs) var(--mantine-spacing-xs);
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-xl);
   background: var(--studio-glass-raised);
@@ -223,7 +223,7 @@
 }
 
 :where(:root[data-phone]) .dock {
-  gap: 4px;
+  gap: var(--mantine-spacing-2xs);
 }
 
 :where(:root[data-phone]) .workspace {

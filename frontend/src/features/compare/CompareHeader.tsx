@@ -72,7 +72,7 @@ export function CompareHeader({
             color="gray"
             aria-label={backLabel}
           >
-            <ArrowLeft size={18} />
+            <ArrowLeft />
           </ActionIcon>
         </Tooltip>
         <Stack gap={0} miw={0}>
@@ -96,7 +96,7 @@ export function CompareHeader({
           ...(sides.canSplit ? [{ value: "split", label: "Split" }] : []),
         ]}
       />
-      <Group gap={4} justify="flex-end" wrap="nowrap" className={classes.actions}>
+      <Group gap="2xs" justify="flex-end" wrap="nowrap" className={classes.actions}>
         {actions}
       </Group>
     </div>
@@ -150,7 +150,7 @@ export function ComparisonActions({
         <PopupTooltip label="Comparison Actions">
           <Menu.Target>
             <ActionIcon variant="subtle" color="gray" aria-label="Comparison Actions">
-              <icons.more size={18} />
+              <icons.more />
             </ActionIcon>
           </Menu.Target>
         </PopupTooltip>

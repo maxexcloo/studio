@@ -3,6 +3,8 @@ package radiance
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -212,6 +214,55 @@ func TestBackgroundSaysWhatItWaitsFor(t *testing.T) {
 		}, Window{}, 60)
 		if _, why := b.check(t.Context(), Embedding, "small"); why != strings.TrimSuffix("big is "+other.State+" for "+other.WaitingFor, " for ") {
 			t.Errorf("waits because %q", why)
+		}
+	}
+}
+
+// Background chat waits behind what people wait for in Radiance's queue.
+func TestBackgroundChatAsksForLowerPriority(t *testing.T) {
+	var bodies []string
+	var mu sync.Mutex
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(data))
+		mu.Unlock()
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	t.Cleanup(server.Close)
+	client := New(server.URL, "fixture")
+	ask := func(ctx context.Context) error {
+		_, err := client.Chat(ctx, "chat", []ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
+		return err
+	}
+	if err := ask(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	b := &Background{turn: make(chan struct{}, 1), held: map[string]string{}, now: time.Now, load: func(context.Context) (Fleet, error) {
+		return Fleet{Models: []FleetModel{{ID: "chat", State: "resident"}}}, nil
+	}}
+	if err := b.Do(t.Context(), Text, "chat", ask); err != nil {
+		t.Fatal(err)
+	}
+	if len(bodies) != 2 || strings.Contains(bodies[0], `"priority"`) || !strings.Contains(bodies[1], `"priority":-1`) {
+		t.Fatalf("chat bodies: %v", bodies)
+	}
+}
+
+// An embedding model loads where a card has room for what Radiance says it holds, once known.
+func TestEmbeddingRoomFollowsTheModelsCharge(t *testing.T) {
+	for _, c := range []struct {
+		charge, free int64
+		fits         bool
+	}{
+		{1 << 30, 3 << 29, true},  // 1 GiB into 1.5 GiB free, under the 2.5 GiB guess
+		{4 << 30, 3 << 30, false}, // 4 GiB into 3 GiB free
+		{0, 3 << 30, true},        // unknown until it first loads: 2.5 GiB will do
+		{0, 2 << 30, false},
+	} {
+		m := FleetModel{ID: "embed", State: "cold", Charge: c.charge}
+		if got := (Fleet{Models: []FleetModel{m}, Cards: []FleetCard{{FreeBytes: c.free}}}).room(m); got != c.fits {
+			t.Errorf("charge %d into %d free: %v", c.charge, c.free, got)
 		}
 	}
 }

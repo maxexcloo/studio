@@ -1,4 +1,4 @@
-// Discover, Report, Share, Like and Dislike for one item.
+// Discover, Share, Favourite, Like and Dislike for one item.
 import { Button, Group, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,10 +10,10 @@ import type { Action } from "../../ui/actions";
 import { copyText } from "../../ui/clipboard";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
+import { issues } from "./IssueDialog";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
 import { detailText } from "./MediaDetailsRows";
-import { issues } from "./ReportDialog";
 import { useShareFile } from "./shareFile";
 import { useShownId } from "./upscale";
 import { useVersionPending, versionPendingReason } from "./versionPending";
@@ -46,11 +46,16 @@ function showDisliked(undo: () => void) {
   });
 }
 
-/** Like and Dislike toggle; a dislike offers Undo, which takes back the latest verdict. */
-export function useRating(item: StoreMedia) {
+/**
+ * Favourite, Like and Dislike ▾. Like and Dislike toggle; Dislike's menu also gives a reason, which
+ * dislikes the item for that issue and has the assistant fix the prompt and run it. A dislike
+ * offers Undo, which takes back the latest verdict.
+ */
+export function useRating(item: StoreMedia, context: ItemContext) {
   const verdict = useVerdict();
   const held = useVersionPending(item.id) && { disabled: true, description: versionPendingReason };
   const favourite = useFavourite();
+  const issues = useDislikeIssues(item, context);
   const rate = (value: "like" | "dislike") => {
     const next = item.verdict === value ? "neutral" : value;
     // The viewer opened from the gallery remounts its actions once the dislike hides the item,
@@ -61,6 +66,7 @@ export function useRating(item: StoreMedia) {
       () => {},
     );
   };
+  const disliked = item.verdict === "dislike";
   return {
     favourite: itemAction("favourite", {
       pressed: item.favourite,
@@ -72,19 +78,35 @@ export function useRating(item: StoreMedia) {
       ...held,
     }),
     dislike: itemAction("dislike", {
-      pressed: item.verdict === "dislike",
-      onClick: () => rate("dislike"),
+      pressed: disliked,
+      loading: issues.busy,
+      working: issues.working,
+      menu: [
+        [
+          {
+            id: "dislike-plain",
+            label: "Dislike",
+            checked: disliked,
+            onClick: () => rate("dislike"),
+          },
+        ],
+        ...issues.groups,
+      ],
       ...held,
     }),
   };
 }
 
-/** Report: dislikes the item for an issue, then has the assistant fix the prompt and run it. */
-export function useReportAction(item: StoreMedia, context: ItemContext): Action {
+/**
+ * Dislike's reasons for the item: the preset issues, then Other Issue… for the person's own words.
+ * Without an item (a deck between cards) they do nothing.
+ */
+export function useDislikeIssues(item: StoreMedia | undefined, context: ItemContext) {
   const { dialogs, queued, writer, writes, writing } = context;
   const verdict = useVerdict();
-  const report = (issue: string) =>
-    writes.report.mutate(
+  const dislike = (issue: string) =>
+    item &&
+    writes.dislike.mutate(
       { issue, item },
       {
         onSuccess: () => {
@@ -104,28 +126,26 @@ export function useReportAction(item: StoreMedia, context: ItemContext): Action 
         },
       },
     );
-  const busy = writes.report.isPending || writes.fix.isPending;
-  return itemAction("report", {
-    loading: busy,
-    working: writes.fix.isPending ? "Writing Fix…" : "Reporting…",
-    menu: [
-      issues.map((issue) => ({
-        id: `report:${issue}`,
-        label: issue,
+  const busy = writes.dislike.isPending || writes.fix.isPending;
+  const working = writes.fix.isPending ? "Writing Fix…" : "Disliking…";
+  const groups: Action[][] = [
+    issues.map((issue) => ({
+      id: `dislike:${issue}`,
+      label: issue,
+      disabled: busy,
+      onClick: () => dislike(issue),
+    })),
+    [
+      {
+        id: "dislike-custom",
+        label: "Other Issue…",
+        icon: icons.custom,
         disabled: busy,
-        onClick: () => report(issue),
-      })),
-      [
-        {
-          id: "report-custom",
-          label: "Other Issue…",
-          icon: icons.custom,
-          disabled: busy,
-          onClick: () => dialogs.open({ kind: "report", send: report }),
-        },
-      ],
+        onClick: () => dialogs.open({ kind: "dislike", send: dislike }),
+      },
     ],
-  });
+  ];
+  return { busy, working, groups };
 }
 
 /** Discover: variations written from the item or its set, and Taste's Similar. */

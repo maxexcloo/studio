@@ -31,7 +31,7 @@ type Pages = {
 
 /**
  * Gallery Review: the gallery's unrated, unreviewed results dealt through Dream's deck. Like and
- * Dislike rate an item as the gallery does; Accept keeps it unrated, marked reviewed.
+ * Dislike rate an item as the gallery does; Skip leaves it unrated, marked reviewed.
  */
 export function ReviewDeck({
   items,

@@ -8,11 +8,11 @@ import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { SettingGroup } from "../../ui/SettingRows";
-import { passReasonLabels } from "./cards";
+import { dislikeReasonLabels } from "./cards";
 import { ResultGrid } from "./ResultGrid";
 import type { Result } from "./results";
 
-const reasonLabels: Record<string, string> = { ...passReasonLabels, skip: "No Reason" };
+const reasonLabels: Record<string, string> = { ...dislikeReasonLabels, skip: "No Reason" };
 const kindLabels: Record<string, string> = { models: "Model", loras: "LoRA" };
 const kept = (row: DreamDigestRow) =>
   `${Math.round((row.kept / (row.kept + row.passed)) * 100)}% (${row.kept} of ${row.kept + row.passed})`;
@@ -85,7 +85,7 @@ export function DreamWeek() {
         />
       </SettingGroup>
       {(reasons ?? []).length > 0 && (
-        <SettingGroup title="Passed Most">
+        <SettingGroup title="Dislike Reasons">
           <Text size="sm">
             {list(
               reasons!.map(({ reason, count }) => `${reasonLabels[reason] ?? reason} (${count})`),

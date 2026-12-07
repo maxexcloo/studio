@@ -119,7 +119,7 @@ export function CompareStage({
       )}
       {scroll && current && (
         <div className={classes.captionBar}>
-          <Group wrap="nowrap" gap={4}>
+          <Group wrap="nowrap" gap="2xs">
             <Tooltip label="Previous Variant">
               <ActionIcon
                 aria-label="Previous Variant"
@@ -128,7 +128,7 @@ export function CompareStage({
                 disabled={active === 0}
                 onClick={() => choose(active - 1)}
               >
-                <icons.previous size={18} />
+                <icons.previous />
               </ActionIcon>
             </Tooltip>
             <Text size="xs" c="dimmed" aria-live="polite" className={classes.count}>
@@ -145,7 +145,7 @@ export function CompareStage({
                 disabled={active >= sides.sides.length - 1}
                 onClick={() => choose(active + 1)}
               >
-                <icons.next size={18} />
+                <icons.next />
               </ActionIcon>
             </Tooltip>
           </Group>

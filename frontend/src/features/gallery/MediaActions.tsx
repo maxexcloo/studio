@@ -7,7 +7,7 @@ import { useAnimateAction } from "./animateMenu";
 import { itemAction, itemActionGroups } from "./itemActions";
 import { type ActionOptions, useItemContext } from "./MediaActionsContext";
 import { useEditAction } from "./MediaActionsEdit";
-import { useDiscoverAction, useRating, useReportAction, useShareAction } from "./MediaActionsMore";
+import { useDiscoverAction, useRating, useShareAction } from "./MediaActionsMore";
 import { useRecreateAction } from "./MediaActionsRecreate";
 import { type UpscaleView, useUpscaleAction } from "./upscale";
 
@@ -29,9 +29,8 @@ export function useMediaActions(item: StoreMedia, options: MediaActionOptions): 
   const edit = useEditAction(item, context);
   const recreate = useRecreateAction(item, context);
   const discover = useDiscoverAction(item, context);
-  const report = useReportAction(item, context);
   const share = useShareAction(item, context);
-  const rating = useRating(item);
+  const rating = useRating(item, context);
   const upscale = useUpscaleAction(item, options.upscale);
   const remove = itemAction("delete", {
     label: item.deletedAt ? "Delete Permanently" : "Delete",
@@ -53,7 +52,6 @@ export function useMediaActions(item: StoreMedia, options: MediaActionOptions): 
     rating.favourite,
     rating.like,
     rating.dislike,
-    report,
     remove,
   ]);
 }

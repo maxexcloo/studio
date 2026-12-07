@@ -13,7 +13,7 @@ import { TextBox } from "../../ui/TextBox";
 import { useAccess } from "../generation/composer/access";
 import { object } from "../generation/composer/models";
 
-/** Report's preset issues: its menu's choices and the dialog's chips. */
+/** Dislike's preset issues: its menu's reasons and the dialog's chips. */
 export const issues = ["Anatomy", "Artefacts", "Face", "Hands", "Text", "Wrong Subject"];
 
 /** The first chat model that reads images, which inspects them. */
@@ -26,10 +26,10 @@ function useVisionModel() {
 }
 
 /**
- * Report › Other Issue…: the issue as toggle chips and words. Inspect Image has a vision model
+ * Dislike › Other Issue…: the issue as toggle chips and words. Inspect Image has a vision model
  * look for one and adds what it finds to the details, with Undo until they next change.
  */
-export function ReportDialog({
+export function IssueDialog({
   item,
   close,
   send,
@@ -135,7 +135,7 @@ export function ReportDialog({
         />
         <DialogFooter onCancel={close}>
           <Button type="submit" disabled={!issue}>
-            Report
+            Dislike
           </Button>
         </DialogFooter>
       </Stack>
