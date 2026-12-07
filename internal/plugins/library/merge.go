@@ -109,7 +109,7 @@ func (l library) merge(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if err != nil {
 			return err
 		}
-		saved, err = save(ctx, tx, target)
+		saved, err = save(ctx, tx, target, a.ID)
 		if err != nil {
 			return err
 		}

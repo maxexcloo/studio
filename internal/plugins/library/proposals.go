@@ -137,7 +137,7 @@ func (l library) decide(w http.ResponseWriter, r *http.Request, a store.Account)
 			return err
 		}
 		if status == "accepted" {
-			applied, err = save(ctx, tx, p.Entry)
+			applied, err = save(ctx, tx, p.Entry, a.ID)
 		}
 		return err
 	})

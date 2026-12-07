@@ -122,7 +122,7 @@ func (l library) seed(ctx context.Context) error {
 				if entry.Uncensored {
 					return fmt.Errorf("uncensored Library seed %s", entry.ID)
 				}
-				if _, err := save(ctx, tx, entry); err != nil {
+				if _, err := save(ctx, tx, entry, 0); err != nil {
 					return err
 				}
 			}

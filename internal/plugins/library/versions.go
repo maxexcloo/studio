@@ -15,13 +15,15 @@ import (
 type entryVersion struct {
 	Entry
 	SavedAt int64 `json:"savedAt"`
+	// SavedBy names the account that saved the version; it is empty for Studio's own and older saves.
+	SavedBy string `json:"savedBy"`
 }
 
 func scanVersion(row interface{ Scan(...any) error }) (entryVersion, error) {
 	var v entryVersion
 	var data string
 	e := &v.Entry
-	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &data, &e.Uncensored, &e.Version, &v.SavedAt)
+	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &data, &e.Uncensored, &e.Version, &v.SavedAt, &v.SavedBy)
 	e.Data = json.RawMessage(data)
 	return v, err
 }
@@ -48,8 +50,8 @@ func (l library) versions(w http.ResponseWriter, r *http.Request, a store.Accoun
 	}
 	result := []entryVersion{}
 	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+fields+`,saved_at FROM library_item_versions
-			WHERE owner_id=? AND kind=? AND id=? AND (uncensored=0 OR ?)
+		rows, err := tx.QueryContext(ctx, "SELECT "+fields+`,saved_at,coalesce((SELECT name FROM accounts WHERE id=saved_by),'')
+			FROM library_item_versions WHERE owner_id=? AND kind=? AND id=? AND (uncensored=0 OR ?)
 			AND (?=0 OR version<?) ORDER BY version DESC LIMIT 101`, owner, kind, id, a.Access.Features["uncensoredModels"], before, before)
 		if err != nil {
 			return err
@@ -119,7 +121,7 @@ func (l library) revert(w http.ResponseWriter, r *http.Request, a store.Account)
 			return errConflict
 		}
 		record.Version = form.Version
-		restored, err = save(ctx, tx, record)
+		restored, err = save(ctx, tx, record, a.ID)
 		return err
 	})
 	if respond(w, err) {

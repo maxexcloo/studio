@@ -94,6 +94,12 @@ export function VersionsDialog({
             sortValue: ({ name }) => name,
             cell: ({ name }) => <Text size="sm">{name}</Text>,
           },
+          {
+            key: "by",
+            header: "Saved By",
+            sortValue: ({ savedBy }) => savedBy,
+            cell: ({ savedBy }) => <Text size="sm">{savedBy}</Text>,
+          },
         ]}
         rowActions={(version) =>
           version.version === entry.version ? undefined : (

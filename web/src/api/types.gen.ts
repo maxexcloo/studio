@@ -2641,7 +2641,7 @@ export type LibraryEntry = { "data": JSONValue; "description": string; "id": str
 
 export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
 
-export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "uncensored": boolean; "version": number; };
+export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "savedBy": string; "uncensored": boolean; "version": number; };
 
 export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versionId": number; };
 

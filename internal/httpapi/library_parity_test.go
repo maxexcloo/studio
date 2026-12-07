@@ -78,8 +78,13 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	}
 	request(t, f, "POST", base+"/merge/models", merge, nil, 409).Body.Close()
 	request(t, f, "GET", base+"/items/models/vision-fixture", "", nil, 404).Body.Close()
-	history := readJSON[struct{ Versions []libraryItem }](t, request(t, f, "GET", base+"/versions/models/image-fixture", "", nil, 200))
-	if len(history.Versions) != 2 || history.Versions[0].Version != 2 || history.Versions[1].Version != 1 {
+	history := readJSON[struct {
+		Versions []struct {
+			libraryItem
+			SavedBy string
+		}
+	}](t, request(t, f, "GET", base+"/versions/models/image-fixture", "", nil, 200))
+	if len(history.Versions) != 2 || history.Versions[0].Version != 2 || history.Versions[1].Version != 1 || history.Versions[0].SavedBy != "Studio" {
 		t.Fatalf("unexpected history %+v", history)
 	}
 	revert := readJSON[struct {

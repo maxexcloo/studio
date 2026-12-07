@@ -85,7 +85,7 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 		var saved Entry
 		err := l.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
-			saved, err = save(ctx, tx, form)
+			saved, err = save(ctx, tx, form, a.ID)
 			return err
 		})
 		if respond(w, err) {
