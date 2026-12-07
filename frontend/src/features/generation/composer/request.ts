@@ -63,7 +63,7 @@ export function jobBody(draft: Draft, profile: Profile): JobBody {
   } else {
     if (n) request.n = n;
     if (quality && !profile.fixedSteps) request.quality = quality;
-    if (background) request.background = background;
+    if (background && profile.transparent) request.background = background;
   }
   const loras = activeLoras(draft.loras);
   if (loras.length) request.loras = loras.map((lora) => `${lora.name}:${lora.strength}`);

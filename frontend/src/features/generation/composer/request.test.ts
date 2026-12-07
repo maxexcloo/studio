@@ -98,3 +98,15 @@ test("a fixed-step model is sent neither steps nor quality", () => {
   expect(request(8)).not.toHaveProperty("num_inference_steps");
   expect(request(8)).not.toHaveProperty("quality");
 });
+
+test("a transparent background is sent only to a model whose card says it makes one", () => {
+  const draft = {
+    ...emptyDraft("image"),
+    prompt: "An apple",
+    settings: { background: "transparent" as const },
+  };
+  const background = (transparent: boolean) =>
+    (jobBody(draft, { ...profile, transparent }).request as Record<string, unknown>).background;
+  expect(background(false)).toBeUndefined();
+  expect(background(true)).toBe("transparent");
+});
