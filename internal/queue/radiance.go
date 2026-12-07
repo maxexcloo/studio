@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -55,36 +56,47 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	if err != nil {
 		return err
 	}
-	completed := 0
-	seen := make(map[int]bool)
+	var completed int
+	var seen map[int]bool
 	reporter.Submitted()
-	err = p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
-		mime := "image/" + image.Format
-		if strings.HasSuffix(image.Type, ".partial_image") {
-			data, err := base64.StdEncoding.DecodeString(image.Base64)
+	for {
+		completed, seen = 0, map[int]bool{}
+		err = p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
+			mime := "image/" + image.Format
+			if strings.HasSuffix(image.Type, ".partial_image") {
+				data, err := base64.StdEncoding.DecodeString(image.Base64)
+				if err != nil {
+					return err
+				}
+				reporter.Partial(image.Index, image.Step, Preview{MIME: mime, Data: data})
+				// Radiance counts previews per image, starting at one.
+				return reporter.Progress(100 * (image.Index*(previews+1) + image.Step) / max(1, n*(previews+1)))
+			}
+			record, err := result(job, request, "image", mime, image.Size, 0, image.Seed)
 			if err != nil {
 				return err
 			}
-			reporter.Partial(image.Index, image.Step, Preview{MIME: mime, Data: data})
-			// Radiance counts previews per image, starting at one.
-			return reporter.Progress(100 * (image.Index*(previews+1) + image.Step) / max(1, n*(previews+1)))
+			if seen[image.Index] {
+				return errors.New("Radiance repeated a completed image")
+			}
+			seen[image.Index] = true
+			completed++
+			if err := reporter.Save(ctx, media.Input{
+				Record: record, Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(image.Base64))),
+			}); err != nil {
+				return err
+			}
+			return reporter.Progress(100 * completed / max(1, n))
+		})
+		// A request Radiance couldn't take yet goes again, unless some images were already saved.
+		delay, again := radiance.Again(err)
+		if !again || completed > 0 {
+			break
 		}
-		record, err := result(job, request, "image", mime, image.Size, 0, image.Seed)
-		if err != nil {
+		if err := wait(ctx, delay); err != nil {
 			return err
 		}
-		if seen[image.Index] {
-			return errors.New("Radiance repeated a completed image")
-		}
-		seen[image.Index] = true
-		completed++
-		if err := reporter.Save(ctx, media.Input{
-			Record: record, Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(image.Base64))),
-		}); err != nil {
-			return err
-		}
-		return reporter.Progress(100 * completed / max(1, n))
-	})
+	}
 	if err == nil && completed != n {
 		return fmt.Errorf("Radiance image stream ended after %d of %d images", completed, n)
 	}
@@ -98,22 +110,42 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	if err != nil {
 		return err
 	}
+	submit := func() (string, error) {
+		for {
+			id, err := reporter.Submit(func(ctx context.Context) (string, error) {
+				video, err := p.client.StartVideo(ctx, upstream(request))
+				if err == nil && video.ID == "" {
+					err = errors.New("Radiance returned no video job ID")
+				}
+				return video.ID, err
+			})
+			delay, again := radiance.Again(err)
+			if !again {
+				return id, err
+			}
+			if err := wait(ctx, delay); err != nil {
+				return "", err
+			}
+		}
+	}
 	id := job.RadianceID
 	if id == "" {
-		id, err = reporter.Submit(func(ctx context.Context) (string, error) {
-			video, err := p.client.StartVideo(ctx, upstream(request))
-			if err == nil && video.ID == "" {
-				err = errors.New("Radiance returned no video job ID")
-			}
-			return video.ID, err
-		})
-		if err != nil {
+		if id, err = submit(); err != nil {
 			return err
 		}
 	}
+	// Radiance forgets its video jobs when it restarts, so a lost one is submitted again, a few times.
+	resubmits := 0
 	for {
 		video, err := p.client.Video(ctx, id)
+		var response *radiance.HTTPError
 		switch {
+		case errors.As(err, &response) && response.Status == http.StatusNotFound && resubmits < 3:
+			resubmits++
+			if id, err = submit(); err != nil {
+				return err
+			}
+			continue
 		case err != nil && !radiance.Temporary(err):
 			return err
 		case err == nil:
