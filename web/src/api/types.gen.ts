@@ -2604,7 +2604,7 @@ export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: st
 
 export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
-export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "videos": number; };
+export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
 export type StorePreferences = { "appearance"?: StoreAppearance; "galleryWork"?: StoreGalleryWork; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
 
