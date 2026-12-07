@@ -5,7 +5,14 @@ test("Recreate queues the first 16 selected and keeps the rest selected @shared"
   request,
 }) => {
   const prompt = unique("A recreated pebble");
-  for (const seed of [1, 2, 3]) await generate(request, { prompt, n: 6, seed });
+  await Promise.all([1, 2, 3].map((seed) => generate(request, { prompt, n: 6, seed })));
+  // Queuing 16 recreates of six images each would hold the shared fake Radiance up for every
+  // other spec, so Studio's answer is stood in for; what the selection sends is the outcome.
+  const sent: number[][] = [];
+  await page.route("**/api/media/recreate", (route) => {
+    sent.push(route.request().postDataJSON().ids);
+    return route.fulfill({ json: [] });
+  });
   await page.goto("/images");
   const search = page.getByRole("textbox", { name: "Search Gallery", exact: true });
   if (isPhone(page))
@@ -14,16 +21,13 @@ test("Recreate queues the first 16 selected and keeps the rest selected @shared"
   await page.getByRole("button", { name: "Select Items" }).click();
   await page.getByRole("button", { name: "Select All", exact: true }).click();
   await expect(page.getByText("18 Selected", { exact: true })).toBeVisible();
-  const queued = page.waitForRequest(
-    (sent) => sent.method() === "POST" && new URL(sent.url()).pathname === "/api/media/recreate",
-  );
   await page
     .getByRole("group", { name: "Selected Item Actions", exact: true })
     .getByRole("button", { name: "Recreate", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
-  expect((await queued).postDataJSON().ids).toHaveLength(16);
   await expect(page.getByText("2 Selected", { exact: true })).toBeVisible();
+  expect(sent.map((ids) => ids.length)).toEqual([16]);
 });
 
 test("A selection of uploads offers no Recreate @shared", async ({ page, request }) => {
