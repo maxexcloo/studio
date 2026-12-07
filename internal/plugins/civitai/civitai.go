@@ -94,8 +94,8 @@ type modelFile struct {
 }
 
 type settings struct {
-	URL   string `yaml:"url" app:"The Civitai API Studio browses and imports from."`
-	Token string `yaml:"api-token-env"`
+	URL   string `yaml:"url" doc:"The Civitai API Studio browses and imports from." default:"https://civitai.com/api/v1" app:"true"`
+	Token string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"CIVITAI_API_KEY"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -105,7 +105,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	key, err := plugin.Env("api-token-env", cfg.Token)
+	key, err := plugin.Env("api-key-env", cfg.Token)
 	if err != nil {
 		return plugin.Contribution{}, err
 	}

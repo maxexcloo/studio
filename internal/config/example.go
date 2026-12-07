@@ -1,0 +1,98 @@
+package config
+
+import (
+	"bytes"
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+)
+
+const exampleHeader = `# Studio's configuration, generated from the settings it documents (internal/config and each
+# plugin's settings type; go test ./cmd/studio -run Example -update). Studio runs without a file:
+# every key is optional and shows its default or an example. Settings marked (app) can also be set
+# in Settings › Configuration, where a value here wins and shows locked. Secrets are named by
+# environment variable, never written here.
+#
+#   studio --config studio.yaml --check
+#
+# validates a file and serves nothing; studio --config studio.yaml serves Studio.
+`
+
+// Example is config/studio.example.yaml: every key commented out, documented and showing its
+// default or example.
+func Example(plugins map[string]PluginType) []byte {
+	pluginField, _ := reflect.TypeFor[Config]().FieldByName("Plugins")
+	var b bytes.Buffer
+	b.WriteString(exampleHeader)
+	for _, f := range documented(reflect.TypeFor[Config]()) {
+		b.WriteString("\n")
+		writeField(&b, 0, f)
+	}
+	b.WriteString("\n")
+	comment(&b, 0, pluginField)
+	b.WriteString("# plugins:\n")
+	for _, id := range slices.Sorted(maps.Keys(plugins)) {
+		fmt.Fprintf(&b, "#   %s:\n", id)
+		enabled := documented(reflect.TypeFor[Plugin]())[0]
+		comment(&b, 2, enabled.StructField)
+		fmt.Fprintf(&b, "#     enabled: %t\n", plugins[id].On)
+		if t := reflect.TypeOf(plugins[id].Settings); t != nil {
+			for _, f := range documented(t.Elem()) {
+				writeField(&b, 2, f)
+			}
+		}
+	}
+	return b.Bytes()
+}
+
+func writeField(b *bytes.Buffer, depth int, f field) {
+	comment(b, depth, f.StructField)
+	pad := strings.Repeat("  ", depth)
+	if inner, ok := block(f.Type); ok {
+		fmt.Fprintf(b, "# %s%s:\n", pad, f.name)
+		for _, sub := range documented(inner) {
+			writeField(b, depth+1, sub)
+		}
+		return
+	}
+	if f.Type.Kind() == reflect.Slice && f.Type.Elem().Kind() == reflect.Struct {
+		fmt.Fprintf(b, "# %s%s:\n", pad, f.name)
+		for i, sub := range documented(f.Type.Elem()) {
+			comment(b, depth+2, sub.StructField)
+			dash := "  "
+			if i == 0 {
+				dash = "- "
+			}
+			fmt.Fprintf(b, "# %s  %s%s: %s\n", pad, dash, sub.name, value(sub))
+		}
+		return
+	}
+	fmt.Fprintf(b, "# %s%s: %s\n", pad, f.name, value(f))
+}
+
+func value(f field) string {
+	if v, ok := f.Tag.Lookup("default"); ok {
+		return v
+	}
+	return f.Tag.Get("example")
+}
+
+// comment writes a field's doc wrapped to 100 columns, marking app settings.
+func comment(b *bytes.Buffer, depth int, f reflect.StructField) {
+	doc := f.Tag.Get("doc")
+	if f.Tag.Get("app") == "true" {
+		doc += " (app)"
+	}
+	prefix := "# " + strings.Repeat("  ", depth) + "# "
+	line := prefix
+	for _, word := range strings.Fields(doc) {
+		if len(line)+len(word) > 100 && line != prefix {
+			b.WriteString(strings.TrimRight(line, " ") + "\n")
+			line = prefix
+		}
+		line += word + " "
+	}
+	b.WriteString(strings.TrimRight(line, " ") + "\n")
+}

@@ -30,11 +30,15 @@ type service struct {
 	router http.Handler
 }
 
-func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		SigningEnv string `yaml:"signing-key-env"`
-	}
-	if err := plugin.Settings(settings, &cfg); err != nil {
+type settings struct {
+	SigningEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign MCP tokens." example:"STUDIO_MCP_SIGNING_KEY"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
+func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	var cfg settings
+	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
 	key, err := plugin.Env("signing-key-env", cfg.SigningEnv)
@@ -43,9 +47,6 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	}
 	if len(key) < 32 {
 		return plugin.Contribution{}, errors.New("the MCP signing key must have at least 32 bytes")
-	}
-	if deps.PublicURL == "" || deps.Media == nil || deps.Queue == nil {
-		return plugin.Contribution{}, errors.New("MCP requires a public URL, media and the queue")
 	}
 	s := &service{Services: deps, key: []byte(key)}
 	files, _ := fs.Sub(schema, "migrations")

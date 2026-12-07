@@ -34,7 +34,7 @@ server: { host: 127.0.0.1, port: 8787, public-url: "http://localhost" }
 data-dir: /data
 auth: { mode: single-user }
 radiance: { url: "http://radiance", api-key-env: RADIANCE_API_KEY }
-gallery: { vision-model: from-file }
+models: { vision: from-file }
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ gallery: { vision-model: from-file }
 	restarted := make(chan struct{})
 	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil),
 		Check: func(c config.Config) error {
-			if c.Gallery.EmbeddingModel == "refused" {
+			if c.Models.Embedding == "refused" {
 				return errors.New("refused")
 			}
 			return nil
@@ -76,20 +76,20 @@ gallery: { vision-model: from-file }
 	}
 
 	got := readJSON[[]appSetting](t, request(t, f, "GET", "/api/admin/settings", "", nil, 200))
-	if s := find(got, "gallery.vision-model"); s.Source != "file" || s.Value != "from-file" || s.Restart {
+	if s := find(got, "models.vision"); s.Source != "file" || s.Value != "from-file" || s.Restart {
 		t.Errorf("file setting %+v", s)
 	}
-	request(t, f, "PUT", "/api/admin/settings/gallery.vision-model", `{"value":"other"}`, nil, 409).Body.Close()
+	request(t, f, "PUT", "/api/admin/settings/models.vision", `{"value":"other"}`, nil, 409).Body.Close()
 	request(t, f, "PUT", "/api/admin/settings/server.port", `{"value":1}`, nil, 404).Body.Close()
 	request(t, f, "PUT", "/api/admin/settings/background.max-per-minute", `{"value":"many"}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/admin/settings/gallery.embedding-model", `{"value":"refused"}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"refused"}`, nil, 400).Body.Close()
 
-	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/gallery.embedding-model", `{"value":"embed"}`, nil, 200))
-	if s := find(got, "gallery.embedding-model"); s.Source != "app" || s.Value != "embed" || !s.Restart {
+	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"embed"}`, nil, 200))
+	if s := find(got, "models.embedding"); s.Source != "app" || s.Value != "embed" || !s.Restart {
 		t.Errorf("saved setting %+v", s)
 	}
-	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/gallery.embedding-model", `{"value":null}`, nil, 200))
-	if s := find(got, "gallery.embedding-model"); s.Source != "" || s.Restart {
+	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":null}`, nil, 200))
+	if s := find(got, "models.embedding"); s.Source != "" || s.Restart {
 		t.Errorf("cleared setting %+v", s)
 	}
 

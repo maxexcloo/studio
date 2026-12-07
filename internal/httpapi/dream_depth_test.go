@@ -64,17 +64,14 @@ func dreamUpstream(t *testing.T, review string) string {
 	return upstream.URL
 }
 
-func depthFixture(t *testing.T, url string, limit int, extra map[string]any) fixture {
+func depthFixture(t *testing.T, url string, limit int, vision string) fixture {
 	t.Helper()
 	settings := map[string]any{"image-models": []string{"fixture-image-a", "fixture-image-b"}, "image-daily-limit": limit,
 		"video-models": []string{"fixture-video"}, "video-daily-limit": 1}
-	for key, value := range extra {
-		settings[key] = value
-	}
 	return pluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: settings},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
-	})
+		"taste": {Enabled: true},
+	}, func(s *plugin.Services) { s.Models.Vision = vision })
 }
 
 func depthCards(t *testing.T, f fixture, path string) []depthCard {
@@ -132,7 +129,7 @@ func waitState(t *testing.T, f fixture, status, text string) {
 
 func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
 	fakeFFmpeg(t)
-	f := depthFixture(t, dreamUpstream(t, ""), 10, nil)
+	f := depthFixture(t, dreamUpstream(t, ""), 10, "")
 	likedImage(t, f, 10)
 	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":10,"videoLimit":1,"unseenLimit":1,"hardCeiling":true}`, nil, 200).Body.Close()
 	// The feed is full, and one comparison fits under its own limit of 20.
@@ -182,7 +179,7 @@ func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
 
 func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	fakeFFmpeg(t)
-	f := depthFixture(t, dreamUpstream(t, ""), 2, nil)
+	f := depthFixture(t, dreamUpstream(t, ""), 2, "")
 	liked := likedImage(t, f, 2)
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
@@ -253,7 +250,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 
 func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	fakeFFmpeg(t)
-	f := depthFixture(t, dreamUpstream(t, ""), 4, nil)
+	f := depthFixture(t, dreamUpstream(t, ""), 4, "")
 	state := readJSON[struct {
 		Settings struct {
 			MixNew           int
@@ -306,7 +303,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 
 func TestDreamMoreLikeThisAndVariations(t *testing.T) {
 	fakeFFmpeg(t)
-	f := depthFixture(t, dreamUpstream(t, ""), 6, nil)
+	f := depthFixture(t, dreamUpstream(t, ""), 6, "")
 	// The variations job would otherwise hold Dream's next model switch.
 	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":6,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
@@ -349,7 +346,7 @@ func TestDreamMoreLikeThisAndVariations(t *testing.T) {
 
 func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 	fakeFFmpeg(t)
-	f := depthFixture(t, dreamUpstream(t, `{"score":3,"note":"the reef is missing"}`), 3, map[string]any{"vision-model": "fixture-chat"})
+	f := depthFixture(t, dreamUpstream(t, `{"score":3,"note":"the reef is missing"}`), 3, "fixture-chat")
 	created := readJSON[struct {
 		ID, Version int64
 		Favoured    bool
@@ -409,7 +406,7 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 
 func TestDreamInboxDecisions(t *testing.T) {
 	fakeFFmpeg(t)
-	f := depthFixture(t, dreamUpstream(t, ""), 2, nil)
+	f := depthFixture(t, dreamUpstream(t, ""), 2, "")
 	type item struct {
 		ID        int64
 		Status    string
@@ -442,7 +439,7 @@ func TestDreamInboxDecisions(t *testing.T) {
 
 func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
 	fakeFFmpeg(t)
-	f := depthFixture(t, dreamUpstream(t, ""), 2, nil)
+	f := depthFixture(t, dreamUpstream(t, ""), 2, "")
 	request(t, f, "POST", dreamAPI+"/projects", `{"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef"},
 		"constraints":{"models":["missing-model"]}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
@@ -460,7 +457,7 @@ func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
 
 func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 	fakeFFmpeg(t)
-	f := depthFixture(t, dreamUpstream(t, ""), 4, nil)
+	f := depthFixture(t, dreamUpstream(t, ""), 4, "")
 	liked := likedImage(t, f, 4)
 	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"exclusions":{"add":["lantern"]}}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":0,"mixExisting":100}`, nil, 200).Body.Close()
@@ -505,7 +502,7 @@ func TestDreamAnswersQuestionsAboutOwnCards(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 1}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+		"taste": {Enabled: true},
 	})
 	events := stream(t, f, "")
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"a lantern in fog"}}`, nil, 202).Body.Close()

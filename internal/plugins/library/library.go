@@ -29,15 +29,17 @@ func Migrate(ctx context.Context, db *store.Store) error {
 }
 
 type Plugin struct{}
+
+// On runs the plugin unless the configuration turns it off.
+func (Plugin) On() bool { return true }
+
 type library struct {
 	plugin.Services
 	adapterPaths map[string]string
-	visionModel  string
 }
 
 type settings struct {
-	AdapterPaths map[string]string `yaml:"adapter-paths"`
-	VisionModel  string            `yaml:"vision-model" app:"The vision chat model that describes imported media for Library."`
+	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -47,10 +49,7 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	if services.Store == nil || services.Radiance == nil {
-		return plugin.Contribution{}, fmt.Errorf("Library requires storage and Radiance")
-	}
-	l := library{Services: services, adapterPaths: cfg.AdapterPaths, visionModel: cfg.VisionModel}
+	l := library{Services: services, adapterPaths: cfg.AdapterPaths}
 	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames}
 	var tasks []func(context.Context)
 	if l.Downloader != nil {

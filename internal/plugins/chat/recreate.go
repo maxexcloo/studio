@@ -193,7 +193,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	})
 }
 
-// describe has a chat model that reads images describe the item: assistant-vision-model in the
+// describe has a chat model that reads images describe the item: assistant.vision-model in the
 // cloud, else a Radiance one.
 func (s *service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
 	image, err := s.Media.ThumbnailURL(item, 1<<20)

@@ -15,6 +15,7 @@ import (
 // Settings lets administrators read studio.yaml's app settings and set those the file leaves out.
 type Settings struct {
 	File config.File
+	// List is every setting; the app shows and sets only the app ones.
 	List []config.Setting
 	// Running is each setting's value as Studio started.
 	Running map[string]config.Value
@@ -45,9 +46,10 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		return
 	}
 	s := a.Settings
+	app := config.AppSettings(s.List)
 	if r.Method == http.MethodPut {
 		key := r.PathValue("key")
-		i := indexSetting(s.List, key)
+		i := indexSetting(app, key)
 		if i < 0 {
 			problem(w, http.StatusNotFound, "Setting not found")
 			return
@@ -62,9 +64,9 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		if !decode(w, r, &body) {
 			return
 		}
-		value, ok := settingValue(s.List[i].Kind, body.Value)
+		value, ok := settingValue(app[i].Kind, body.Value)
 		if !ok {
-			problem(w, http.StatusBadRequest, "Invalid "+s.List[i].Kind+" for "+key)
+			problem(w, http.StatusBadRequest, "Invalid "+app[i].Kind+" for "+key)
 			return
 		}
 		candidate := maps.Clone(stored)
@@ -92,8 +94,8 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		stored = candidate
 	}
 	values := s.File.Values(s.List, stored)
-	out := make([]appSetting, len(s.List))
-	for i, setting := range s.List {
+	out := make([]appSetting, len(app))
+	for i, setting := range app {
 		v := values[setting.Key]
 		out[i] = appSetting{setting, v, !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
 	}

@@ -23,13 +23,12 @@ var errQuota = errors.New("Dream daily quota reached")
 type Plugin struct{}
 
 type settings struct {
-	CloudImageModels []string `yaml:"cloud-image-models" app:"Cloud image models Dream may use."`
-	CloudVideoModels []string `yaml:"cloud-video-models" app:"Cloud video models Dream may use."`
-	ImageModels      []string `yaml:"image-models" app:"Radiance image models Dream may use."`
-	VideoModels      []string `yaml:"video-models" app:"Radiance video models Dream may use, best first; the first remasters kept videos."`
-	ImageLimit       int      `yaml:"image-daily-limit" app:"Dream's daily image allocation for each account until Dream Policy sets one."`
-	VideoLimit       int      `yaml:"video-daily-limit" app:"Dream's daily video allocation for each account until Dream Policy sets one."`
-	VisionModel      string   `yaml:"vision-model" app:"The vision chat model that reviews project results against their briefs and writes Inbox proposals."`
+	CloudImageModels []string `yaml:"cloud-image-models" doc:"Cloud image models Dream may use; they need the Cloud plugin." example:"[grok-imagine-image]" app:"true"`
+	CloudVideoModels []string `yaml:"cloud-video-models" doc:"Cloud video models Dream may use; they need the Cloud plugin." example:"[grok-imagine-video]" app:"true"`
+	ImageModels      []string `yaml:"image-models" doc:"Radiance image models Dream may use. Dream needs Taste and at least one model." example:"[image-model]" app:"true"`
+	VideoModels      []string `yaml:"video-models" doc:"Radiance video models Dream may use, best first; the first remasters kept videos." example:"[video-model]" app:"true"`
+	ImageLimit       int      `yaml:"image-daily-limit" doc:"Dream's daily image allocation for each account until Dream Policy sets one; required with image models." example:"12" app:"true"`
+	VideoLimit       int      `yaml:"video-daily-limit" doc:"Dream's daily video allocation for each account until Dream Policy sets one; required with video models." example:"4" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -67,16 +66,13 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if len(cfg.VideoModels)+len(cfg.CloudVideoModels) > 0 && cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("video-daily-limit is required")
 	}
-	if cfg.VisionModel != "" && deps.Media == nil {
-		return plugin.Contribution{}, errors.New("vision-model requires media storage")
-	}
 	proposals, reviews := newScheduler(), newScheduler()
 	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews}
 	migrations, _ := fs.Sub(schema, "migrations")
 	tasks := []func(context.Context){s.worker, func(ctx context.Context) {
 		s.proposals.run(ctx, s.proposalStartup, s.proposalStep)
 	}}
-	if cfg.VisionModel != "" {
+	if deps.Models.Vision != "" {
 		tasks = append(tasks, func(ctx context.Context) { s.reviews.run(ctx, s.reviewStartup, s.reviewStep) })
 	}
 	return plugin.Contribution{

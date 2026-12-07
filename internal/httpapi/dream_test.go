@@ -39,7 +39,7 @@ func dreamFixture(t *testing.T, url string, limit int) fixture {
 	return pluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-image-a", "fixture-image-b"}, "image-daily-limit": limit,
 			"video-models": []string{"fixture-video"}, "video-daily-limit": 1}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"taste": {Enabled: true},
 	})
 }
 
@@ -317,7 +317,7 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"video-models": []string{"fixture-video"}, "video-daily-limit": 5}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":25}`, nil, 400).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":true,"mixNew":100,"mixComparisons":0,"mixExisting":0,"clipContinuations":0,"targetLength":20}`, nil, 200).Body.Close()

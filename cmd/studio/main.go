@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -56,7 +57,7 @@ func main() {
 	}
 }
 
-const usage = "usage: studio --config <studio.yaml> [--check | healthcheck]"
+const usage = "usage: studio [--config <studio.yaml>] [--check | healthcheck]"
 
 func run() error {
 	flags := flag.NewFlagSet("studio", flag.ContinueOnError)
@@ -82,6 +83,9 @@ func run() error {
 	}
 	switch {
 	case *check && len(args) == 0:
+		if err := checkStored(ctx, settings, cfg.DataDir); err != nil {
+			return err
+		}
 		fmt.Println("Studio configuration is valid")
 		return nil
 	case !*check && len(args) == 1 && args[0] == "healthcheck":
@@ -159,9 +163,9 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL,
-		Assistant: &radiance.Assistant{Model: cfg.AssistantModel, Fallback: cfg.AssistantFallbackModel, Vision: cfg.AssistantVisionModel}}
+		Models: cfg.Models, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Fallback: cfg.Assistant.FallbackModel, Vision: cfg.Assistant.VisionModel}}
 	if d := cfg.Downloader; d != nil {
-		services.Downloader = downloader.NewClient(d.URL, d.Key)
+		services.Downloader = downloader.NewClient(d.URL, d.APIKey)
 	}
 	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, services, hub)
 	if err != nil {
@@ -176,13 +180,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		services.Assistant.CloudChat = gateway.Chat
 	}
 	if settings != nil {
-		settings.Check = func(c config.Config) error {
-			gateway, err := plugin.Check(plugins, c.Plugins, services)
-			if err == nil {
-				err = assistantCloud(c, gateway)
-			}
-			return err
-		}
+		settings.Check = func(c config.Config) error { return checkPlugins(c, services) }
 	}
 	if part, ok := enabled["library"]; ok {
 		jobs.SetPrepare(part.Prepare)
@@ -195,7 +193,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if cfg.Shares != nil {
 		shareKey = []byte(cfg.Shares.SigningKey)
 	}
-	described := gallery.New(db, files, client, background, hub, cfg.Gallery.VisionModel, cfg.Gallery.EmbeddingModel, services.Assistant)
+	described := gallery.New(db, files, client, background, hub, cfg.Models.Vision, cfg.Models.Embedding, services.Assistant)
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Version: version,
@@ -240,10 +238,43 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	return nil
 }
 
+// checkStored checks the file with the settings stored in its database, if there is one yet, as
+// Studio would start with them.
+func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string) error {
+	var stored map[string]json.RawMessage
+	path := filepath.Join(dataDir, "studio.sqlite")
+	if _, err := os.Stat(path); err == nil {
+		db, err := store.Open(ctx, path)
+		if err != nil {
+			return err
+		}
+		stored, err = db.Settings(ctx)
+		db.Close()
+		if err != nil {
+			return err
+		}
+	}
+	cfg, err := settings.File.Resolve(settings.List, stored)
+	if err != nil {
+		return err
+	}
+	return checkPlugins(cfg, plugin.Services{PublicURL: cfg.Server.PublicURL})
+}
+
+// checkPlugins configures cfg's enabled plugins as Studio's start does and checks the assistant.
+func checkPlugins(cfg config.Config, services plugin.Services) error {
+	services.PublicURL, services.Models = cfg.Server.PublicURL, cfg.Models
+	gateway, err := plugin.Check(plugins, cfg.Plugins, services)
+	if err == nil {
+		err = assistantCloud(cfg, gateway)
+	}
+	return err
+}
+
 // assistantCloud checks a cloud assistant model has the Cloud plugin's chat gateway.
 func assistantCloud(cfg config.Config, gateway *plugin.Cloud) error {
-	if (radiance.CloudModel(cfg.AssistantModel) || radiance.CloudModel(cfg.AssistantVisionModel)) && gateway == nil {
-		return errors.New("assistant-model and assistant-vision-model: a cloud model needs plugins.cloud.chat")
+	if (radiance.CloudModel(cfg.Assistant.Model) || radiance.CloudModel(cfg.Assistant.VisionModel)) && gateway == nil {
+		return errors.New("assistant.model and assistant.vision-model: a cloud model needs plugins.cloud.chat")
 	}
 	return nil
 }

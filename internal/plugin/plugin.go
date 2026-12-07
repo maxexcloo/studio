@@ -51,6 +51,8 @@ type Services struct {
 	// Cloud is filled in when the Cloud plugin loads with a chat gateway; its functions stay nil
 	// otherwise.
 	Cloud *Cloud
+	// Models are the vision and embedding models Studio's own AI work uses.
+	Models config.Models
 	// Assistant chooses the chat model that writes next steps.
 	Assistant *radiance.Assistant
 }
@@ -249,21 +251,24 @@ func configure(registered map[string]Plugin, id string, cfg config.Plugin, deps 
 	return part, nil
 }
 
-// SettingTypes is each registered plugin's settings type for config.Settings: a pointer to the
-// struct a Settable plugin decodes its settings into, or nil.
-func SettingTypes(registered map[string]Plugin) map[string]any {
-	types := map[string]any{}
+// SettingTypes describes each registered plugin for config.Settings.
+func SettingTypes(registered map[string]Plugin) map[string]config.PluginType {
+	types := map[string]config.PluginType{}
 	for id, p := range registered {
-		types[id] = nil
+		var t config.PluginType
 		if s, ok := p.(Settable); ok {
-			types[id] = s.Settings()
+			t.Settings = s.Settings()
 		}
+		if o, ok := p.(interface{ On() bool }); ok {
+			t.On = o.On()
+		}
+		types[id] = t
 	}
 	return types
 }
 
 // Settable is a plugin with settings; Settings returns a pointer to their zero struct, whose
-// fields tagged app administrators may also set in the app.
+// fields document themselves (config.Setting).
 type Settable interface {
 	Settings() any
 }
