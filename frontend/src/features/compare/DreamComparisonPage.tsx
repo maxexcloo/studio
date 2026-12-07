@@ -145,13 +145,14 @@ function Judging({
   return (
     <CompareWorkspace
       sides={sides}
-      header={
+      header={(shortcuts) => (
         <CompareHeader
           title={card.question || "Which Is Better?"}
           summary={`From Dream · ${card.prompt}`}
+          shortcuts={shortcuts}
           sides={sides}
         />
-      }
+      )}
       pick={pick}
       verdicts={verdicts}
     />

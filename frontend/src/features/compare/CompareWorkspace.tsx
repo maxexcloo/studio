@@ -3,11 +3,13 @@ import { type ReactNode, useRef, useState } from "react";
 import type { StoreMedia } from "studio-web/types";
 
 import { darkScheme } from "../../theme";
+import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { usePhone } from "../../ui/usePhone";
 import { useSurfaceKeys } from "../../ui/useSurfaceKeys";
 import { MediaViewer } from "../gallery/lazyMedia";
 import { MediaDetails } from "../gallery/MediaDetails";
 import { metaLine } from "../gallery/MediaDetailsRows";
+import { compareShortcuts } from "../gallery/shortcuts";
 import { ViewerDetails } from "../gallery/ViewerDetails";
 import { mediaTitle } from "../gallery/ViewerPicture";
 import { useProfiles } from "../generation/composer/models";
@@ -22,7 +24,7 @@ import classes from "./ComparePage.module.css";
 /**
  * A comparison's sides in the chosen layout over a dark workspace, the selected side's Details
  * and actions in the dock, and the viewer over every side. Saved comparisons and Dream's share it;
- * each brings its header, its verdicts and what Pick does.
+ * each brings its header, which places the desktop Shortcuts popover, its verdicts and what Pick does.
  */
 export function CompareWorkspace({
   sides,
@@ -32,10 +34,11 @@ export function CompareWorkspace({
   picking = false,
   verdicts,
   saved = false,
+  retry,
 }: {
   sides: Sides;
   winnerId?: number;
-  header: ReactNode;
+  header: (shortcuts: ReactNode) => ReactNode;
   /** Picks a side, from Pick or 1–9; without it nothing can be picked. */
   pick?: (index: number) => void;
   picking?: boolean;
@@ -43,11 +46,14 @@ export function CompareWorkspace({
   verdicts?: ReactNode;
   /** A saved comparison's sides keep the gallery's tile actions and Recreate in Composer. */
   saved?: boolean;
+  /** Runs a saved comparison's stopped variant again. */
+  retry?: { pending: boolean; run: (position: number) => void };
 }) {
   const phone = usePhone();
   const theme = useMantineTheme();
   const { profiles } = useProfiles();
   const [details, setDetails] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   const [viewing, setViewing] = useState<number>();
   const page = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -66,8 +72,9 @@ export function CompareWorkspace({
     const row = track.current;
     row?.scrollTo({ left: index * row.clientWidth, behavior: "instant" });
   };
-  useSurfaceKeys(page, {
+  const shortcutsId = useSurfaceKeys(page, {
     enabled: viewing === undefined,
+    shortcuts: pick && !phone ? { opened: shortcuts, setOpened: setShortcuts } : undefined,
     onEscape: (event) => {
       if (!details || phone) return;
       event.preventDefault();
@@ -90,7 +97,17 @@ export function CompareWorkspace({
   const viewed = sides.shown.find((each) => each.id === viewing);
   return (
     <div ref={page} className={classes.page}>
-      {header}
+      {header(
+        pick && !phone && (
+          <ShortcutsPopover
+            id={shortcutsId}
+            shortcuts={compareShortcuts}
+            opened={shortcuts}
+            setOpened={setShortcuts}
+            position="bottom-end"
+          />
+        ),
+      )}
       <div className={classes.workspace} data-mantine-color-scheme="dark" style={darkScheme(theme)}>
         <div className={`${viewerClasses.layout} ${classes.board}`}>
           <div className={classes.stage}>
@@ -104,6 +121,7 @@ export function CompareWorkspace({
                 choose={choose}
                 onOpen={open}
                 tileActions={saved}
+                retry={retry}
               />
             )}
           </div>

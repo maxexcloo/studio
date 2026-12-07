@@ -13,14 +13,12 @@ import {
   type Comparison,
   archived,
   comparisonTemplate,
+  outputOf,
   titleOf,
   useCompareActions,
 } from "./comparisons";
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
-
-/** A variant's output, cloud or local. */
-const outputOf = (kind = "image") => (kind.replace("cloud.", "") === "video" ? "video" : "image");
 
 /**
  * A comparison's own actions, on its page and its card: Compare Again, Compare in Composer and

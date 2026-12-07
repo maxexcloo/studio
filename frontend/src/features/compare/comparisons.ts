@@ -11,6 +11,7 @@ import { type Comparison, type ComparisonPage, compareKeys } from "studio-web/co
 import type { CompareVariant, CompareVariantInputInput } from "studio-web/types";
 
 import { plural } from "../../ui/plural";
+import type { Kind } from "../generation/composer/models";
 
 export type { Comparison };
 export type ComparisonRating = "dislike" | "like" | "neutral";
@@ -65,6 +66,13 @@ export const titleOf = (comparison: Comparison) =>
 
 export const archived = (comparison: Comparison) => comparison.archivedAt !== undefined;
 
+/** What a job kind makes: images or videos, cloud or local. */
+export const outputOf = (kind = "image"): Kind =>
+  kind.replace("cloud.", "") === "video" ? "video" : "image";
+
+/** What a comparison's variants make. */
+export const kindOf = (comparison: Comparison) => outputOf(comparison.variants?.[0]?.kind);
+
 const params = (id: number) => ({ id: String(id) });
 
 /**
@@ -93,7 +101,10 @@ function patch(client: QueryClient, id: number, change: Partial<Comparison>) {
   );
 }
 
-/** Rating, renaming, archiving, Again, the winner and new variants; their events refresh the views. */
+/**
+ * Rating, renaming, archiving, Again, the winner, new variants and retrying a failed one; their
+ * events refresh the views.
+ */
 export function useCompareActions() {
   const client = useQueryClient();
   const restore = () => void client.invalidateQueries({ queryKey: compareKeys.all });
@@ -140,10 +151,16 @@ export function useCompareActions() {
         params: params(id),
       }),
   });
+  const retry = useMutation({
+    mutationFn: ({ id, position }: { id: number; position: number }) =>
+      api.request("POST /api/plugins/compare/comparisons/{id}/variants/{position}/retry", {
+        params: { ...params(id), position: String(position) },
+      }),
+  });
   /** Rating it as it already is clears the rating. */
   const rate = (comparison: Comparison, rating: Exclude<ComparisonRating, "neutral">) =>
     edit.mutate({ id: comparison.id, rating: comparison.rating === rating ? "neutral" : rating });
-  return { again, archive, edit, rate, rename, variants, winner };
+  return { again, archive, edit, rate, rename, retry, variants, winner };
 }
 
 /** The comparison's prompt and variants as a run input, for the composer and new variants. */
