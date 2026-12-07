@@ -102,3 +102,24 @@ test("Accept keeps a card and A does the same @shared", async ({ page, request }
       ["PUT", 9202, { action: "keep" }],
     ]);
 });
+
+test("A paused deck offers Resume, which resumes Dream @shared", async ({ page }) => {
+  await page.route("**/api/plugins/dream/state", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...state, paused: true, effective: { ...state.effective, enabled: true } },
+    });
+  });
+  const resumed = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/plugins/dream/resume",
+  );
+  await page.route("**/api/plugins/dream/resume", (route) => route.fulfill({ status: 204 }));
+  await page.goto("/dream");
+  await expect(page.getByText("Dream is paused.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await resumed;
+});

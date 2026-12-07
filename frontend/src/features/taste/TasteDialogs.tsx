@@ -89,6 +89,7 @@ export function TextForm({
       <TextBox
         aria-label={label}
         description={description}
+        fill
         value={text}
         onChange={setText}
         autosize

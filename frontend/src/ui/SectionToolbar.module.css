@@ -18,6 +18,10 @@
   flex: 1 0 auto;
   min-width: 0;
 }
+/* A phone's heading is its section picker, which gives up room only after the toolbar has. */
+:global([data-phone]) .header > :first-child:not(:last-child) {
+  flex-shrink: 1;
+}
 .header > :last-child {
   margin-inline-start: auto;
   max-width: 100%;
