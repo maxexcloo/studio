@@ -102,7 +102,7 @@ func (s *service) stage(ctx context.Context) (bool, error) {
 		for _, item := range items {
 			var entries []embedding
 			if item.id == 0 {
-				history, err := legacySamples(ctx, tx, item.account)
+				history, err := importedSamples(ctx, tx, item.account)
 				if err != nil {
 					return err
 				}

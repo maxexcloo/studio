@@ -138,11 +138,11 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		legacy, err := legacySamples(ctx, tx, account)
+		imported, err := importedSamples(ctx, tx, account)
 		if err != nil {
 			return err
 		}
-		samples = append(samples, legacy...)
+		samples = append(samples, imported...)
 		p, err = readPreferences(ctx, tx, account)
 		return err
 	})

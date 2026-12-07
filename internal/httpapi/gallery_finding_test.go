@@ -76,7 +76,7 @@ func ids(t *testing.T, f fixture, path string) []int64 {
 	return out
 }
 
-func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
+func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	fakeFFmpeg(t)
 	f := studio(t, t.TempDir(), "")
 	day := int64(24 * time.Hour / time.Millisecond)

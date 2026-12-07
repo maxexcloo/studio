@@ -179,13 +179,13 @@ func (s *service) history(w http.ResponseWriter, r *http.Request, a store.Accoun
 	result := []entry{}
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		// The page is chosen before its records are built.
-		rows, err := tx.QueryContext(r.Context(), `WITH history(source,legacy,card) AS (
+		rows, err := tx.QueryContext(r.Context(), `WITH history(source,imported,card) AS (
 			SELECT 'legacy:'||source_key,source_key,NULL FROM dream_legacy_history WHERE account_id=?1
 			UNION ALL
 			SELECT 'next:'||printf('%020d',id),NULL,id FROM dream_cards WHERE account_id=?1 AND status='decided' AND (?3='' OR kind=?3)
 			), page AS MATERIALIZED (SELECT * FROM history WHERE (?2='' OR source<?2) ORDER BY source DESC LIMIT 51)
 			SELECT source,coalesce(
-			  (SELECT json_object('kind',kind,'mediaId',media_id,'data',json(value)) FROM dream_legacy_history WHERE source_key=page.legacy),
+			  (SELECT json_object('kind',kind,'mediaId',media_id,'data',json(value)) FROM dream_legacy_history WHERE source_key=page.imported),
 			  (SELECT json_object('id',c.id,'kind',c.kind,'format',c.format,'source',c.source,'verdict',c.verdict,
 			    'passReason',c.pass_reason,'prompt',c.prompt,'decidedAt',c.decided_at,'notes',c.notes,'projectId',c.project_id,
 			    'members',json((SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice)) FROM dream_members m WHERE m.card_id=c.id AND m.choice!='')))

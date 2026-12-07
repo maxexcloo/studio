@@ -2,7 +2,7 @@ package store
 
 import "testing"
 
-func TestMediaFallbackReadsMessageOrLegacyModel(t *testing.T) {
+func TestMediaFallbackReadsMessageOrModel(t *testing.T) {
 	for params, want := range map[string]string{
 		`{"fallbackFrom":{"model":"grok-imagine-image","reason":"quota","message":"Cloud limit reached, ran locally on qwen-image"}}`: "Cloud limit reached, ran locally on qwen-image",
 		`{"fallbackFrom":{"provider":"xai","model":"grok-imagine-image","reason":"Content moderated"}}`:                               "Ran locally instead of grok-imagine-image: Content moderated",
