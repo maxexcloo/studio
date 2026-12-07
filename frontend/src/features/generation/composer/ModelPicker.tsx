@@ -1,10 +1,11 @@
-import { Badge } from "@mantine/core";
+import { Badge, Text } from "@mantine/core";
 import { memo } from "react";
 
 import { plural } from "../../../ui/plural";
 import { ChipOption, ChipSelect, type ChipSelectProps } from "../ChipSelect";
 import { useAccess } from "./access";
 import { type Profile, modelGroups, useCloudFallbacks, useCloudUsage } from "./models";
+import { usePersonModel } from "./people";
 import { selectModel, useComposerProfile } from "./profile";
 import { maxSize } from "./size";
 
@@ -122,9 +123,10 @@ export function ModelSelect({
   );
 }
 
-/** The composer's Model chip: the draft's output's models. */
+/** The composer's Model chip: the draft's output's models, and the one a run naming people moves to. */
 export const ModelPicker = memo(function ModelPicker() {
   const { ofKind, profile, work } = useComposerProfile();
+  const person = usePersonModel();
   return (
     <ModelSelect
       name="Model"
@@ -132,6 +134,17 @@ export const ModelPicker = memo(function ModelPicker() {
       profiles={ofKind}
       value={profile?.id ?? null}
       onChange={(next) => selectModel(next, work?.videoSeconds)}
+      {...(person && {
+        label: (
+          <>
+            {modelLabel(person.profile, ofKind)}
+            <Text span size="xs" c="green" ml="xs">
+              {person.note}
+            </Text>
+          </>
+        ),
+        title: person.why,
+      })}
     />
   );
 });
