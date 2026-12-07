@@ -70,7 +70,8 @@ jobs:
             gh pr list --base main --label train --limit 100 --json number,headRefOid,isDraft,statusCheckRollup |
               jq -r --arg pulls " $PULLS " 'sort_by(.number)[]
                 | select((.isDraft | not) and any(.statusCheckRollup[]; .name == "Verified" and .conclusion == "SUCCESS"))
-                | select($pulls == "  " or ($pulls | contains(" \(.number) ")))
+                | .number as $number
+                | select($pulls == "  " or ($pulls | contains(" \($number) ")))
                 | "\(.number) \(.headRefOid)"' > queued
             while read -r number head; do
               git fetch --quiet origin "$head"
