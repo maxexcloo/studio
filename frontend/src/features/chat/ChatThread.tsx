@@ -13,6 +13,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
 import { MediaViewer } from "../gallery/lazyMedia";
+import { useAttachments, useReadsImages } from "./attachments";
 import { useChatActions } from "./ChatActions";
 import { ChatComposer } from "./ChatComposer";
 import { ChatMessages } from "./ChatMessages";
@@ -49,6 +50,7 @@ export function ChatThread({ id }: { id?: string }) {
   const send = useSendMessage();
   const update = useUpdateConversation();
   const stop = useStopReply();
+  const attachments = useAttachments();
   const actions = useChatActions();
   const conversation = thread.data?.conversation;
   const messages = thread.data?.messages ?? [];
@@ -64,6 +66,7 @@ export function ChatThread({ id }: { id?: string }) {
   const available = models.data ?? [];
   const model =
     conversation?.model ?? (chosen && available.includes(chosen) ? chosen : available[0]);
+  const readsImages = useReadsImages(model);
   const [viewing, setViewing] = useState<{ id: number; items: StoreMedia[] }>();
   // New text keeps the end in view while it was in view; opening a conversation starts there.
   const following = useRef(true);
@@ -86,7 +89,9 @@ export function ChatThread({ id }: { id?: string }) {
 
   const submit = async (content: string) => {
     if (!model) return;
+    const images = attachments.ids;
     setDraft(draftKey, "");
+    attachments.set([]);
     following.current = true;
     let target = id;
     try {
@@ -100,10 +105,11 @@ export function ChatThread({ id }: { id?: string }) {
         });
         void navigate(`/chat/${target}`, { replace: phone });
       }
-      await send.mutateAsync({ content, id: target });
+      await send.mutateAsync({ content, id: target, images });
     } catch {
       // The failure notice comes from the mutation; the message returns to its box.
       setDraft(target ?? draftKey, content);
+      attachments.set(images);
     }
   };
 
@@ -169,6 +175,8 @@ export function ChatThread({ id }: { id?: string }) {
         }
         focusKey={draftKey}
         onSend={(content) => void submit(content)}
+        attachments={attachments}
+        readsImages={readsImages}
         onStop={
           conversation && running(conversation) && !stop.isPending
             ? () => stop.mutate(conversation.id)

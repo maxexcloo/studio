@@ -8,11 +8,14 @@ import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
 import { modelTitle } from "../generation/TextModelSelect";
+import { type Attachments, maxImages } from "./attachments";
+import { AttachImages, ChatImageStrip } from "./ChatImages";
 
 import classes from "./Chat.module.css";
 
 /**
- * The message box, its model and Send. Enter sends and Shift+Enter starts a line where there is a
+ * The message box, its images (picked, pasted or dropped, for a model that reads them), its model
+ * and Send. Enter sends and Shift+Enter starts a line where there is a
  * keyboard with Enter to spare; touch keyboards keep Enter for new lines. While a phone types in
  * it, it alone rises above the keyboard.
  */
@@ -27,6 +30,8 @@ export function ChatComposer({
   focusKey,
   onSend,
   onStop,
+  attachments,
+  readsImages,
 }: {
   draft: string;
   onDraft: (draft: string) => void;
@@ -42,6 +47,8 @@ export function ChatComposer({
   onSend: (content: string) => void;
   /** While a reply runs, Send becomes Stop. */
   onStop?: () => void;
+  attachments: Attachments;
+  readsImages: boolean;
 }) {
   const phone = usePhone();
   const touch = useTouch();
@@ -51,7 +58,12 @@ export function ChatComposer({
   const typing = useTypingIn(touch, (element) => Boolean(surface.current?.contains(element)));
   const keyboard = useKeyboard(typing);
   const content = draft.trim();
-  const canSend = Boolean(content && model) && !blocked;
+  const images = attachments.ids.length;
+  const canSend =
+    Boolean((content || images) && model) &&
+    !blocked &&
+    !attachments.uploading &&
+    (readsImages || !images);
   const send = () => {
     if (canSend) onSend(content);
   };
@@ -68,8 +80,16 @@ export function ChatComposer({
       ref={surface}
       className={classes.composer}
       style={{ "--chat-keyboard-inset": `${typing ? keyboard.inset : 0}px` } as CSSProperties}
+      {...(readsImages && attachments.handlers)}
     >
       <Paper radius="xl" shadow="xl" withBorder className={classes.composerSurface}>
+        {images > 0 && (
+          <ChatImageStrip
+            ids={attachments.ids}
+            label="Attached Images"
+            onRemove={attachments.remove}
+          />
+        )}
         <TextToolsBar.Provider value={phone ? toolsBar : null}>
           <TextBox
             ref={field}
@@ -97,6 +117,10 @@ export function ChatComposer({
               <ChipOption label={option.label} checked={checked} />
             )}
             onChange={(value) => value && onModel(value)}
+          />
+          <AttachImages
+            disabled={!readsImages || attachments.uploading || images >= maxImages}
+            onFiles={attachments.add}
           />
           <Group gap={4} wrap="nowrap" ref={setToolsBar} className={classes.composerTools} />
           <Tooltip label={onStop ? "Stop" : "Send"} disabled={touch}>
