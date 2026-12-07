@@ -208,11 +208,7 @@ func (l library) describePerson(ctx context.Context, a store.Account, id int64) 
 	if err != nil {
 		return nil, err
 	}
-	instruction, err := Instruction(ctx, l.Services, a, "describe-person")
-	if err != nil {
-		return nil, err
-	}
-	text, err := l.Radiance.Vision(ctx, l.visionModel, instruction, []string{image})
+	text, err := l.Radiance.Vision(ctx, l.visionModel, "Describe the main person's lasting appearance in one short phrase for an image prompt: apparent age range, build, skin tone, face, and hair color and style. Leave out clothing, pose, expression and setting. Use American English. Reply with only the phrase.", []string{image})
 	if err != nil {
 		return nil, err
 	}
