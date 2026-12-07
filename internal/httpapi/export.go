@@ -10,7 +10,11 @@ import (
 )
 
 func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form mediaSelection
+	var form struct {
+		mediaSelection
+		// Upscaled packs each item's upscaled copy in its place, as the gallery's Show Upscale does.
+		Upscaled bool `json:"upscaled,omitempty"`
+	}
 	if r.Method == "GET" {
 		for _, value := range strings.Split(r.URL.Query().Get("ids"), ",") {
 			id, err := strconv.ParseInt(value, 10, 64)
@@ -28,7 +32,15 @@ func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session
 		return
 	}
 	items, err := a.DB.VisibleMedia(r.Context(), session.Account.ID, form.IDs)
-	if lookup(w, err) {
-		a.Media.Export(r.Context(), w, items)
+	if !lookup(w, err) {
+		return
 	}
+	for i, item := range items {
+		if form.Upscaled && item.UpscaleID != nil {
+			if items[i], err = a.DB.Media(r.Context(), session.Account.ID, *item.UpscaleID); !lookup(w, err) {
+				return
+			}
+		}
+	}
+	a.Media.Export(r.Context(), w, items)
 }
