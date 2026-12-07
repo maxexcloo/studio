@@ -429,6 +429,9 @@ func TestGalleryExcludesDisliked(t *testing.T) {
 	if got := ids(t, f, "/api/media?exclude-disliked=true"); !slices.Equal(got, items[1:]) {
 		t.Fatalf("disliked listed: %v", got)
 	}
+	if all := readJSON[struct{ IDs []int64 }](t, request(t, f, "GET", "/api/media?exclude-disliked=true&ids=true", "", nil, 200)); !slices.Equal(all.IDs, items[1:]) {
+		t.Fatalf("ids=true listed %v", all.IDs)
+	}
 	days := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=day&exclude-disliked=true", "", nil, 200))
 	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters?exclude-disliked=true", "", nil, 200))
 	if len(days) != 1 || days[0].Items != 1 || len(facets.Models) != 1 || facets.Models[0].Count != 1 {
