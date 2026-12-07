@@ -6,9 +6,10 @@
     "es2024": true
   },
   "rules": {
-    "react-hooks/exhaustive-deps": "off",
-    "react/immutability": "off",
+    // Bars, held views and closing dialogs read refs while rendering on purpose: a memoised control
+    // reads its bar's latest actions, and a held or closing view keeps the value it last showed.
     "react/refs": "off",
+    // Effects set state from what they sync with: decoded images, playing videos and measured layout.
     "react/set-state-in-effect": "off",
     "unicorn/no-useless-spread": "off"
   },
