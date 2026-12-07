@@ -8,7 +8,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -267,5 +270,70 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	}
 	if got := seconds.Load(); got != "8" {
 		t.Fatalf("Dream did not ask for Where Work Runs' video length: %v", got)
+	}
+}
+
+func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
+	root := t.TempDir()
+	// The clip's last frame comes back on stdout; other ffmpeg runs write a stand-in derivative.
+	script := "#!/bin/sh\nfor path do :; done\nif [ \"$path\" = pipe:1 ]; then printf 'fixture frame'; else printf 'fixture thumb' > \"$path\"; fi\n"
+	if err := os.WriteFile(filepath.Join(root, "ffmpeg"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var starts []bool
+	var mu sync.Mutex
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			dreamModels(w)
+		case "POST /v1/videos":
+			body, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			starts = append(starts, strings.Contains(string(body), "input_reference"))
+			mu.Unlock()
+			io.WriteString(w, `{"id":"fixture-video-job","status":"queued"}`)
+		case "GET /v1/videos/fixture-video-job":
+			io.WriteString(w, `{"id":"fixture-video-job","status":"completed","seconds":"12","size":"16x16"}`)
+		case "GET /v1/videos/fixture-video-job/content":
+			io.WriteString(w, "synthetic video")
+		case "POST /v1/embeddings":
+			dreamEmbeddings(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"video-models": []string{"fixture-video"}, "video-daily-limit": 5}},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+	})
+	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":25}`, nil, 400).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":true,"mixNew":100,"mixComparisons":0,"mixExisting":0,"clipContinuations":0,"targetLength":20}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	ready := func() dreamCard {
+		t.Helper()
+		until(t, events, func(e event) bool {
+			return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)
+		})
+		cards := dreamCards(t, f)
+		if len(cards) != 1 || len(cards[0].Jobs) != 1 {
+			t.Fatalf("expected one ready clip: %+v", cards)
+		}
+		request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"keep"}`, nil, 204).Body.Close()
+		return cards[0]
+	}
+	ready()
+	if continued := ready(); !strings.HasPrefix(continued.Reason, "Continuing a clip you kept") {
+		t.Fatalf("a kept 12 s clip below a 20 s target should be continued: %+v", continued)
+	}
+	if next := ready(); strings.HasPrefix(next.Reason, "Continuing") {
+		t.Fatalf("a 24 s chain should not be continued past a 20 s target: %+v", next)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(starts) != 3 || starts[0] || !starts[1] || starts[2] {
+		t.Fatalf("only the continuation should start from the kept clip's last frame: %v", starts)
 	}
 }

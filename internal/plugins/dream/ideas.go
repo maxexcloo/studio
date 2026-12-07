@@ -22,6 +22,7 @@ import (
 var (
 	errNothing = errors.New("no Dream card fits today's allowance")
 	errLimits  = errors.New("no configured Dream model meets the project's limits")
+	errSource  = errors.New("Dream couldn't read the last frame of the clip to continue")
 )
 
 // inputs is what a card was made from, kept as its Why and read again when its jobs are built.
@@ -104,7 +105,7 @@ func category(source string) string {
 	switch source {
 	case "comparison":
 		return "comparison"
-	case "revisit", "series", "remaster", "animate":
+	case "revisit", "series", "remaster", "animate", "extend":
 		return "existing"
 	case "love":
 		return ""
@@ -214,9 +215,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
 			return err
 		}
-		// More Like This, series and remasters take their turns before the mix, as legacy's did, while
-		// the feed has room. A mix category with no room is skipped.
-		for _, first := range []func() (card, error){b.steered, b.series, b.remaster} {
+		// More Like This, series, continuations and remasters take their turns before the mix, as
+		// legacy's did, while the feed has room. A mix category with no room is skipped.
+		for _, first := range []func() (card, error){b.steered, b.series, b.continuation, b.remaster} {
 			if full("") {
 				break
 			}
@@ -310,7 +311,7 @@ func (b builder) insert(c *card) error {
 	if c.Members == 0 {
 		c.Members = 1
 	}
-	if b.kind == "video" && c.Source != "animate" && c.Source != "remaster" {
+	if b.kind == "video" && c.Source != "animate" && c.Source != "remaster" && c.Source != "extend" {
 		c.Prompt += " " + b.motion()
 	}
 	if len(c.Inputs) == 0 {
@@ -527,9 +528,15 @@ func (b builder) series() (card, error) {
 	return withInputs(c, in), nil
 }
 
-// existing revisits a liked or kept image on its model with its LoRAs and size, or animates one.
+// existing revisits a liked or kept image on its model with its LoRAs and size, or animates one;
+// Clip Continuations' share of clips extends a kept or liked clip instead.
 func (b builder) existing() (card, error) {
 	if b.kind == "video" {
+		if turn(b.kindCount, float64(b.settings.ClipContinuations)/100) {
+			if c, err := b.extend(0); err != nil || c.Prompt != "" {
+				return c, err
+			}
+		}
 		return b.animate()
 	}
 	bases, err := kept(b.ctx, b.tx, b.account.ID, "revisit", 20, true)
@@ -623,6 +630,90 @@ func (b builder) remaster() (card, error) {
 	return card{}, nil
 }
 
+// continueMotion directs a clip that starts from the last frame of the clip it continues.
+const continueMotion = "Continue one beat from the first frame. Keep recognizable faces, body proportions, clothing, subject scale and framing. Continue the existing camera movement."
+
+// continuation continues a clip kept or liked in Dream this past week until its chain of extends
+// reaches Target Length.
+func (b builder) continuation() (card, error) {
+	if b.kind != "video" || b.settings.TargetLength == 0 {
+		return card{}, nil
+	}
+	return b.extend(b.settings.TargetLength)
+}
+
+// extend continues a kept or liked clip from its last frame on its own model with its LoRAs and
+// size, once per clip and never one already extended. With a target it takes only clips kept or
+// liked in Dream this past week whose chain of extends is shorter than target seconds.
+func (b builder) extend(target int) (card, error) {
+	var since int64
+	if target > 0 {
+		since = time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
+	}
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.params,
+		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
+		FROM media m WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
+		AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action!='video-edit'
+		AND (m.verdict='like' AND ?2=0 OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
+			WHERE dm.media_id=m.id AND dm.choice IN ('keep','like') AND coalesce(c.decided_at,0)>=?2))
+		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source='extend')
+		AND NOT EXISTS(SELECT 1 FROM media e WHERE e.parent_id=m.id AND e.action='extend' AND e.deleted_at IS NULL)
+		ORDER BY m.verdict='like' DESC,m.id DESC LIMIT 20`, b.account.ID, since)
+	if err != nil {
+		return card{}, err
+	}
+	var clips []base
+	for rows.Next() {
+		var clip base
+		var params []byte
+		if err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &params, &clip.projectID); err != nil {
+			rows.Close()
+			return card{}, err
+		}
+		_ = json.Unmarshal(params, &clip.params)
+		clips = append(clips, clip)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return card{}, err
+	}
+	for _, clip := range clips {
+		if excluded(clip.prompt, b.steering.Exclusions) || !slices.Contains(b.models, clip.model) {
+			continue
+		}
+		if target > 0 {
+			// The clip's length with the clips it extends, back to the one that started it.
+			var seconds float64
+			if err := b.tx.QueryRowContext(b.ctx, `WITH RECURSIVE chain(parent,action,duration) AS (
+				SELECT parent_id,action,duration FROM media WHERE id=?
+				UNION ALL SELECT m.parent_id,m.action,m.duration FROM media m JOIN chain c ON m.id=c.parent WHERE c.action='extend')
+				SELECT sum(duration) FROM chain`, clip.id).Scan(&seconds); err != nil {
+				return card{}, err
+			}
+			if seconds >= float64(target) {
+				continue
+			}
+		}
+		p, err := b.project(clip.projectID)
+		if err != nil {
+			return card{}, err
+		}
+		if p != nil && len(p.Constraints.Models) > 0 && !slices.Contains(p.Constraints.Models, clip.model) {
+			continue
+		}
+		reason := "Extending a clip you kept"
+		if target > 0 {
+			reason = fmt.Sprintf("Continuing a clip you kept to %d seconds", target)
+		}
+		c := card{Source: "extend", SourceID: &clip.id, Reason: reason, Prompt: trimPrompt(strings.TrimSuffix(clip.prompt, "\n"+continueMotion)) + "\n" + continueMotion}
+		if p != nil {
+			c.ProjectID = &p.ID
+		}
+		return withInputs(c, inputs{Idea: "extend", SourceID: clip.id, Model: clip.model, Params: carried(clip.params)}), nil
+	}
+	return card{}, nil
+}
+
 // animate turns a liked or kept image into a clip, with its project's animation theme, on a
 // video model its project allows; an image whose project allows none is left.
 func (b builder) animate() (card, error) {
@@ -696,7 +787,7 @@ func (target shape) remasters(source shape, known bool, width, height int) bool 
 
 // shapes reads each model's tier and frame from its defaults.
 // cardActions are what a card's results do to its source.
-var cardActions = map[string]string{"animate": "animate", "remaster": "recreate"}
+var cardActions = map[string]string{"animate": "animate", "extend": "extend", "remaster": "recreate"}
 
 func (s *service) shapes(ctx context.Context, a store.Account, kind string, models []string) map[string]shape {
 	out := map[string]shape{}
@@ -770,10 +861,23 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return nil, "", errLimits
 		}
 	}
-	// A remaster's model is its point; a side's model is what its comparison asks about.
-	fixed := in.Idea == "remaster" || in.Idea == "comparison"
+	// A remaster's model is its point; a side's model is what its comparison asks about; an extend
+	// continues its clip on the clip's own model.
+	fixed := in.Idea == "remaster" || in.Idea == "comparison" || in.Idea == "extend"
 	if in.Model != "" && fixed && !slices.Contains(models, in.Model) {
 		return nil, "", errLimits
+	}
+	if in.Idea == "extend" {
+		// The clip is extended from its real last frame, kept in the gallery as its reference.
+		clip, err := s.Store.Media(ctx, a.ID, in.SourceID)
+		if err != nil || clip.DeletedAt != nil {
+			return nil, "", errSource
+		}
+		frame, err := s.Media.SaveFrame(ctx, clip, -0.1)
+		if err != nil {
+			return nil, "", errSource
+		}
+		in.References = []int64{frame.ID}
 	}
 	jobs := make([]store.Job, 0, c.Members)
 	seed := rand.Uint32()

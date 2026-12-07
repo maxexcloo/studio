@@ -12,6 +12,7 @@ import { useSave } from "./useSave";
 type Mix = "mixComparisons" | "mixExisting" | "mixNew";
 type Choice = "comparisonSize" | "exploration" | "imageSeries" | "videoRemasters";
 const mixBudget = 100;
+const targetLengths = { 0: "Default", 20: "20 s", 30: "30 s" };
 const choices: Record<Choice, Record<string, string>> = {
   comparisonSize: { auto: "Auto", two: "Two Sides", preferThree: "Prefer Three" },
   exploration: { adaptive: "Adaptive", familiar: "Familiar", adventurous: "Adventurous" },
@@ -143,6 +144,20 @@ export function DreamPreferences() {
         <Text size="xs" c="dimmed">
           Set all three sources to 0 to stop Dream from starting new work.
         </Text>
+        <SettingRow
+          label="Clip Continuations"
+          description={`Chance (%) to extend an eligible clip without a Target Length. Set 0 to turn it off.${note("clipContinuations")}`}
+        >
+          <NumberSetting
+            key={settings.clipContinuations}
+            label="Clip Continuations"
+            value={settings.clipContinuations}
+            min={0}
+            max={100}
+            disabled={!settings.videos || locked("clipContinuations")}
+            onSave={(clipContinuations) => save.mutate({ clipContinuations })}
+          />
+        </SettingRow>
         {choice(
           "comparisonSize",
           "Comparison Size",
@@ -180,7 +195,23 @@ export function DreamPreferences() {
         )}
       </SettingGroup>
       <SettingGroup title="Images">{daily("image", "Daily Images")}</SettingGroup>
-      <SettingGroup title="Videos">{daily("video", "Daily Videos")}</SettingGroup>
+      <SettingGroup title="Videos">
+        {daily("video", "Daily Videos")}
+        <SettingRow
+          wide
+          label="Target Length"
+          description={`Continue a clip after each Keep or Like until it reaches this length.${note("targetLength")}`}
+        >
+          <SegmentedControl
+            fullWidth
+            aria-label="Target Length"
+            value={String(settings.targetLength)}
+            disabled={!settings.videos || locked("targetLength")}
+            data={Object.entries(targetLengths).map(([value, label]) => ({ value, label }))}
+            onChange={(value) => save.mutate({ targetLength: Number(value) })}
+          />
+        </SettingRow>
+      </SettingGroup>
     </Stack>
   );
 }

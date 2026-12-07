@@ -33,6 +33,7 @@ export const sourceLabels: Record<string, string> = {
   animate: "Animates an image",
   comparison: "Comparison",
   explore: "New ground",
+  extend: "Continues a kept clip",
   love: "From a Like",
   project: "Project",
   remaster: "Remasters a kept clip",
