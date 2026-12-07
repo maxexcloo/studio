@@ -30,9 +30,10 @@ const exportLimit = 100;
 const shareLimit = 20;
 const compareLimit = 26;
 
-async function exportZip(items: StoreMedia[]) {
+/** Packs the files, each an upscale while Show Upscale is on. */
+async function exportZip(items: StoreMedia[], upscaled: boolean) {
   const zip = await api.request("POST /api/gallery/export", {
-    body: { ids: items.map((item) => item.id) },
+    body: { ids: items.map((item) => item.id), upscaled },
   });
   const href = URL.createObjectURL(zip);
   Object.assign(document.createElement("a"), { href, download: "Studio Export.zip" }).click();
@@ -126,7 +127,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     notifications.show({ message: `Choose up to ${limit} items at a time.` });
     return true;
   };
-  const download = () => !tooMany(exportLimit) && run.mutate(() => exportZip(items));
+  const download = () => !tooMany(exportLimit) && run.mutate(() => exportZip(items, upscaleShown));
   const share = () => !tooMany(shareLimit) && run.mutate(() => shareFiles(items, upscaleShown));
   const rate = (rating: "dislike" | "like") => {
     const all = items.every((item) => item.verdict === rating);
