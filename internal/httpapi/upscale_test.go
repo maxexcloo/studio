@@ -191,6 +191,18 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 			t.Fatalf("%s: %v", invalid.body, got)
 		}
 	}
+	// The fixture clip is 32x18, which doubles to fixture-seedvr2's 64 px long side, in multiples of 4.
+	refused := func(width, height int) {
+		t.Helper()
+		exec(t, f, "UPDATE media SET width = ?, height = ? WHERE id = ?", width, height, clip)
+		body := fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.VideoRestorationModel, clip)
+		if got := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", body, nil, 400)); got["field"] != "parentId" {
+			t.Fatalf("%dx%d: %v", width, height, got)
+		}
+	}
+	refused(40, 18)
+	refused(32, 17)
+	exec(t, f, "UPDATE media SET width = 32, height = 18 WHERE id = ?", clip)
 	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.VideoRestorationModel, clip), nil, 202).Body.Close()
 	copy, err := f.db.Media(t.Context(), 1, doneResult(t, events))
 	if err != nil {

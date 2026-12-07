@@ -121,6 +121,14 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 		case request.Target != 0:
 			return FieldError{"request.target", fmt.Errorf("%w: a video upscale doubles the video, without a target", ErrInvalidJob)}
 		}
+		c := models[i].Capabilities
+		width, height := videoScale*source.Width, videoScale*source.Height
+		switch {
+		case c.UpscaleMaxClipSide > 0 && max(width, height) > c.UpscaleMaxClipSide:
+			return FieldError{"parentId", fmt.Errorf("%w: %s makes videos up to %d px on their long side, and this one would be %dx%d", ErrInvalidJob, job.Model, c.UpscaleMaxClipSide, width, height)}
+		case c.UpscaleClipMultiple > 0 && (width%c.UpscaleClipMultiple != 0 || height%c.UpscaleClipMultiple != 0):
+			return FieldError{"parentId", fmt.Errorf("%w: %s makes videos whose sides are multiples of %d, and this one would be %dx%d", ErrInvalidJob, job.Model, c.UpscaleClipMultiple, width, height)}
+		}
 		return nil
 	}
 	if source.Kind != "image" {
