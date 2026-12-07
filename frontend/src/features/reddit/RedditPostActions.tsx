@@ -1,9 +1,12 @@
-import { Alert, Button, Text } from "@mantine/core";
+import { Alert, Text } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "studio-web";
 
+import { ActionBarGroups } from "../../ui/ActionBar";
+import type { Action } from "../../ui/actions";
+import { icons } from "../../ui/icons";
 import { plural } from "../../ui/plural";
 import { usePhone } from "../../ui/usePhone";
 import { galleryPath } from "../gallery/viewerLink";
@@ -53,52 +56,53 @@ export function useRedditPostActions(post?: RedlibPost) {
     .filter(Boolean)
     .join(" · ");
   const done = imported === post.id;
-  // Work in progress shows where the post's count does.
   const progress = upload.isPending ? "Importing…" : ai.write.isPending ? "Writing Prompt…" : "";
+  const openRun = () =>
+    navigate(galleryPath(media[0]!.kind === "video" ? "video" : "image"), {
+      state: { set: `reddit:${post.id}` },
+    });
+  const groups: Action[][] = [
+    [
+      done && media.length > 1
+        ? { id: "open-run", label: "Open Run", icon: icons.gallery, onClick: openRun }
+        : {
+            id: "import",
+            label: done ? "Imported" : "Import",
+            icon: icons.import,
+            disabled: done || !media.length,
+            loading: upload.isPending,
+            onClick: () => upload.mutate(post),
+          },
+      ...(media.length === 1 && images === 1
+        ? [
+            {
+              id: "recreate-ai",
+              label: "Recreate with AI",
+              icon: icons.assistant,
+              emphasis: "filled" as const,
+              disabled: !ai.profile,
+              loading: ai.write.isPending,
+              onClick: () =>
+                ai.write.mutate({
+                  image: false,
+                  media: async () => (await importMedia(post, 0)).id,
+                  model: ai.profile!.id,
+                }),
+            },
+          ]
+        : []),
+    ],
+  ];
+  // The count, or the work in progress, which phones show only while it runs.
+  const label = progress || (phone ? "" : counts || "No Importable Media");
   const actions = (
     <>
-      {!phone && (
-        <Text c="dimmed" size="xs" role="status" px="xs" truncate>
-          {progress || counts || "No Importable Media"}
+      {label && (
+        <Text c="dimmed" size="xs" role="status" ps="xs" flex="none">
+          {label}
         </Text>
       )}
-      {done && media.length > 1 ? (
-        <Button
-          size="compact-sm"
-          variant="default"
-          onClick={() =>
-            navigate(galleryPath(media[0]!.kind === "video" ? "video" : "image"), {
-              state: { set: `reddit:${post.id}` },
-            })
-          }
-        >
-          Open Run
-        </Button>
-      ) : (
-        <Button
-          size="compact-sm"
-          variant="default"
-          disabled={done || upload.isPending || !media.length}
-          onClick={() => upload.mutate(post)}
-        >
-          {done ? "Imported" : "Import"}
-        </Button>
-      )}
-      {media.length === 1 && images === 1 && (
-        <Button
-          size="compact-sm"
-          disabled={!ai.profile || ai.write.isPending}
-          onClick={() =>
-            ai.write.mutate({
-              image: false,
-              media: async () => (await importMedia(post, 0)).id,
-              model: ai.profile!.id,
-            })
-          }
-        >
-          Recreate with AI
-        </Button>
-      )}
+      <ActionBarGroups groups={groups} labelled={["import", "open-run", "recreate-ai"]} fit />
     </>
   );
   const errors = upload.error && <Alert color="red">{upload.error.message}</Alert>;
