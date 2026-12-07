@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { api, keys, queries, settingsQueries } from "studio-web";
 import type { StoreAdminAccount, StoreAdminState, StoreOwnerStats } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { formatBytes } from "../../ui/bytes";
 import { copyText } from "../../ui/clipboard";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -227,7 +228,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
             )}
             {phone && (
               <Menu.Item
-                leftSection={<icons.copy size={16} />}
+                leftSection={<icons.copy size={iconSizes.md} />}
                 onClick={() => void copyText(account.identity, "Sign-In ID")}
               >
                 Copy Sign-In ID

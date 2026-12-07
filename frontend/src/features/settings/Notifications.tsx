@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { api, keys, queries, useDisablePush, useEnablePush, usePushStatus } from "studio-web";
 import type { StorePushDevice, StorePushPreferences } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { formatDate } from "../../ui/dates";
@@ -145,7 +146,7 @@ export function Devices() {
         rowActions={(device) => (
           <Menu.Item
             color="red"
-            leftSection={<icons.delete size={16} />}
+            leftSection={<icons.delete size={iconSizes.md} />}
             onClick={() => setRemoving(device)}
           >
             Remove
