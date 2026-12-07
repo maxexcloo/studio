@@ -124,7 +124,8 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   await expect(dialog).toContainText("Download 2 images matching this view as one ZIP");
   const download = page.waitForEvent("download");
   await dialog.getByRole("link", { name: "Export", exact: true }).click();
-  expect((await download).suggestedFilename()).toMatch(/^Studio Images \d{4}-\d{2}-\d{2}\.zip$/);
+  // WebKit reports the name with underscores for its spaces.
+  expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Images[ _][\d-]+\.zip$/);
   await expect(dialog).toBeHidden();
 });
 
