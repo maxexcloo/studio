@@ -88,7 +88,8 @@ func (s *Store) ExpirePushSubscription(ctx context.Context, account int64, sub P
 }
 
 func (s *Store) PushPreferences(ctx context.Context, account int64) (PushPreferences, error) {
-	var prefs PushPreferences
+	// An account that never chose hears about its own generations.
+	prefs := PushPreferences{JobDone: true, JobFailed: true}
 	err := s.read.QueryRowContext(ctx, `SELECT job_done,job_failed,dream_quota,dream_paused FROM push_preferences WHERE account_id=?`, account).
 		Scan(&prefs.JobDone, &prefs.JobFailed, &prefs.DreamQuota, &prefs.DreamPaused)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -100,7 +101,8 @@ func (s *Store) PushPreferences(ctx context.Context, account int64) (PushPrefere
 // AddPushUnread counts one more unseen finished-job notification and returns the total.
 func (s *Store) AddPushUnread(ctx context.Context, account int64) (int, error) {
 	var unread int
-	err := s.write.QueryRowContext(ctx, `UPDATE push_preferences SET unread=unread+1 WHERE account_id=? RETURNING unread`, account).Scan(&unread)
+	err := s.write.QueryRowContext(ctx, `INSERT INTO push_preferences(account_id,job_done,job_failed,dream_quota,dream_paused,unread)
+		VALUES (?,1,1,0,0,1) ON CONFLICT(account_id) DO UPDATE SET unread=unread+1 RETURNING unread`, account).Scan(&unread)
 	return unread, err
 }
 

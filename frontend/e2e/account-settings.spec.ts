@@ -36,5 +36,9 @@ test.describe(() => {
     );
     await page.reload();
     await expect(finished).toBeEnabled();
+    await expect(finished).toBeChecked();
+    await expect(
+      settings.getByRole("switch", { name: "Generation Failed", exact: true }),
+    ).toBeChecked();
   });
 });
