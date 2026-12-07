@@ -29,7 +29,7 @@ async function clearAttention(registration: ServiceWorkerRegistration) {
   if (document.visibilityState !== "visible") return;
   for (const note of await registration.getNotifications()) note.close();
   await navigator.clearAppBadge?.().catch(() => {});
-  // The iPhone app's badge counts the same unseen jobs.
+  // Studio counts unseen finished jobs for the next notification's badge.
   await api.request("POST /api/push/seen").catch(() => {});
 }
 

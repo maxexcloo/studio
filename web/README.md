@@ -23,7 +23,3 @@ Run `go generate ./cmd/studiocontract` from the repository root after changing a
 ## Radiance Fixtures
 
 Run `go run ./cmd/fake-radiance` and point `radiance.url` at `http://127.0.0.1:8090` for images, videos, chat and embeddings without a model or GPU.
-
-## Native Clients
-
-Studio also signs in native clients with PKCE (`auth.native-redirect-uris`) and sends them APNs notifications (`push.apns`), as [`config/studio.example.yaml`](../config/studio.example.yaml) shows. The parked iPhone app on the `expo` branch is their client.

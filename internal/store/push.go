@@ -7,17 +7,9 @@ import (
 	"time"
 )
 
-const (
-	PushWeb  = "web"
-	PushAPNS = "apns"
-)
-
 type PushDevice struct {
-	// Environment is the APNs environment an iPhone app build registered its token for.
-	Environment  string `json:"environment,omitempty"`
 	ID           string `json:"id"`
 	Label        string `json:"label"`
-	Provider     string `json:"provider"`
 	SubscribedAt int64  `json:"subscribedAt"`
 }
 
@@ -41,33 +33,32 @@ func (s *Store) SavePushSubscription(ctx context.Context, account int64, sub Pus
 	device := sub.PushDevice
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var owner int64
-		var id, provider, auth, key string
-		err := tx.QueryRowContext(ctx, "SELECT account_id,device_id,provider,auth,p256dh FROM push_subscriptions WHERE endpoint=?", sub.Endpoint).Scan(&owner, &id, &provider, &auth, &key)
+		var id, auth, key string
+		err := tx.QueryRowContext(ctx, "SELECT account_id,device_id,auth,p256dh FROM push_subscriptions WHERE endpoint=?", sub.Endpoint).Scan(&owner, &id, &auth, &key)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if err == nil && (owner != account || id != device.ID) {
-			if provider != device.Provider || auth != sub.Auth || key != sub.P256DH {
+			if auth != sub.Auth || key != sub.P256DH {
 				return ErrPushEndpointConflict
 			}
 			if _, err = tx.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE endpoint=?", sub.Endpoint); err != nil {
 				return err
 			}
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO push_subscriptions(account_id,device_id,label,endpoint,auth,p256dh,subscribed_at,provider,environment)
-		  VALUES (?,?,?,?,?,?,?,?,NULLIF(?,''))
+		return tx.QueryRowContext(ctx, `INSERT INTO push_subscriptions(account_id,device_id,label,endpoint,auth,p256dh,subscribed_at)
+		  VALUES (?,?,?,?,?,?,?)
 		  ON CONFLICT(account_id,device_id) DO UPDATE SET label=excluded.label,endpoint=excluded.endpoint,
-		    auth=excluded.auth,p256dh=excluded.p256dh,provider=excluded.provider,environment=excluded.environment,
-		    subscribed_at=CASE WHEN excluded.provider='web' AND provider=excluded.provider
-		      AND endpoint=excluded.endpoint AND auth=excluded.auth AND p256dh=excluded.p256dh THEN subscribed_at
+		    auth=excluded.auth,p256dh=excluded.p256dh,
+		    subscribed_at=CASE WHEN endpoint=excluded.endpoint AND auth=excluded.auth AND p256dh=excluded.p256dh THEN subscribed_at
 		      ELSE max(subscribed_at+1,excluded.subscribed_at) END RETURNING subscribed_at`,
-			account, device.ID, device.Label, sub.Endpoint, sub.Auth, sub.P256DH, time.Now().UnixMilli(), device.Provider, device.Environment).Scan(&device.SubscribedAt)
+			account, device.ID, device.Label, sub.Endpoint, sub.Auth, sub.P256DH, time.Now().UnixMilli()).Scan(&device.SubscribedAt)
 	})
 	return device, err
 }
 
 func (s *Store) PushSubscriptions(ctx context.Context, account int64) ([]PushSubscription, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT device_id,label,endpoint,auth,p256dh,subscribed_at,provider,coalesce(environment,'') FROM push_subscriptions
+	rows, err := s.read.QueryContext(ctx, `SELECT device_id,label,endpoint,auth,p256dh,subscribed_at FROM push_subscriptions
 		WHERE account_id=? ORDER BY subscribed_at,device_id`, account)
 	if err != nil {
 		return nil, err
@@ -76,7 +67,7 @@ func (s *Store) PushSubscriptions(ctx context.Context, account int64) ([]PushSub
 	out := []PushSubscription{}
 	for rows.Next() {
 		var sub PushSubscription
-		if err := rows.Scan(&sub.ID, &sub.Label, &sub.Endpoint, &sub.Auth, &sub.P256DH, &sub.SubscribedAt, &sub.Provider, &sub.Environment); err != nil {
+		if err := rows.Scan(&sub.ID, &sub.Label, &sub.Endpoint, &sub.Auth, &sub.P256DH, &sub.SubscribedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, sub)
@@ -91,8 +82,8 @@ func (s *Store) DeletePushSubscription(ctx context.Context, account int64, id st
 
 func (s *Store) ExpirePushSubscription(ctx context.Context, account int64, sub PushSubscription) error {
 	_, err := s.write.ExecContext(ctx, `DELETE FROM push_subscriptions
-		WHERE account_id=? AND device_id=? AND endpoint=? AND auth=? AND p256dh=? AND subscribed_at=? AND provider=?`,
-		account, sub.ID, sub.Endpoint, sub.Auth, sub.P256DH, sub.SubscribedAt, sub.Provider)
+		WHERE account_id=? AND device_id=? AND endpoint=? AND auth=? AND p256dh=? AND subscribed_at=?`,
+		account, sub.ID, sub.Endpoint, sub.Auth, sub.P256DH, sub.SubscribedAt)
 	return err
 }
 

@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"net"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -20,7 +19,6 @@ type Config struct {
 	Downloader *Downloader       `yaml:"downloader"`
 	Gallery    Gallery           `yaml:"gallery"`
 	Background Background        `yaml:"background"`
-	Push       Push              `yaml:"push"`
 	Shares     *Shares           `yaml:"shares"`
 	Plugins    map[string]Plugin `yaml:"plugins"`
 
@@ -59,8 +57,6 @@ type Auth struct {
 	ClientID        string `yaml:"client-id"`
 	ClientSecretEnv string `yaml:"client-secret-env"`
 	ClientSecret    string `yaml:"-"`
-	// NativeRedirectURIs enables native app sign-in for these exact redirect URIs.
-	NativeRedirectURIs []string `yaml:"native-redirect-uris"`
 }
 
 type Radiance struct {
@@ -94,18 +90,6 @@ type Background struct {
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
-}
-
-type Push struct {
-	APNS *APNS `yaml:"apns"`
-}
-
-type APNS struct {
-	TeamID string `yaml:"team-id"`
-	KeyID  string `yaml:"key-id"`
-	Topic  string `yaml:"topic"`
-	KeyEnv string `yaml:"key-env"`
-	Key    string `yaml:"-"`
 }
 
 func read(path string) (Config, error) {
@@ -157,16 +141,6 @@ func Load(path string) (Config, error) {
 	default:
 		return c, fmt.Errorf("auth.mode: expected single-user or oidc")
 	}
-	for _, uri := range c.Auth.NativeRedirectURIs {
-		if u, err := url.Parse(uri); err != nil || u.Scheme == "" || strings.Contains(uri, "#") {
-			return c, fmt.Errorf("auth.native-redirect-uris: expected absolute URIs without a fragment")
-		}
-	}
-	if apns := c.Push.APNS; apns != nil {
-		fields = append(fields, field{"push.apns.team-id", apns.TeamID}, field{"push.apns.key-id", apns.KeyID},
-			field{"push.apns.topic", apns.Topic},
-			field{"push.apns.key-env", apns.KeyEnv})
-	}
 	if c.Shares != nil {
 		fields = append(fields, field{"shares.signing-key-env", c.Shares.SigningKeyEnv})
 	}
@@ -190,9 +164,6 @@ func Load(path string) (Config, error) {
 	}
 	if d := c.Downloader; err == nil && d != nil {
 		d.Key, err = secret(d.KeyEnv)
-	}
-	if apns := c.Push.APNS; err == nil && apns != nil {
-		apns.Key, err = secret(apns.KeyEnv)
 	}
 	if err == nil && c.Shares != nil {
 		c.Shares.SigningKey, err = secret(c.Shares.SigningKeyEnv)
