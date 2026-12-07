@@ -6,7 +6,7 @@ import { api, keys, submitMutation } from "studio-web";
 import { useAccess } from "./access";
 import { type ComparisonBody, comparisonRun } from "./compare";
 import { type Draft, getDraft, useDraft, valueOf } from "./draft";
-import { triggerWords, useLoraCatalogue, useModelLoras } from "./loraData";
+import { useLoraCatalogue, useModelLoras } from "./loraData";
 import type { Profile } from "./models";
 import { useComposerProfile } from "./profile";
 import { activeLoras, jobBody, type JobBody } from "./request";
@@ -70,13 +70,12 @@ export function useSubmitState() {
   const access = useAccess();
   const { profile, profiles } = useComposerProfile();
   const draft = useDraft((each) => each);
-  const catalogue = useLoraCatalogue(draft.loras.length > 0);
-  const words = triggerWords(catalogue);
+  const catalogue = useLoraCatalogue(Boolean(draft.compare) && draft.loras.length > 0);
   const uploading = useIsMutating({ mutationKey: composerMutations.upload }) > 0;
   const placing = useIsMutating({ mutationKey: composerMutations.galleryReference }) > 0;
   const assisting = useIsMutating({ mutationKey: composerMutations.assistant }) > 0;
   const comparing = Boolean(draft.compare && access.compare && profile);
-  const body = profile && !comparing ? jobBody(draft, profile, words) : undefined;
+  const body = profile && !comparing ? jobBody(draft, profile) : undefined;
   const estimate = useEstimate(body);
   const problems = useProblems(body);
   const comparison =
@@ -149,7 +148,7 @@ export function useSubmit(onSubmitted: (result: { comparison?: number; job?: num
         const run = comparisonRun(draft, profile, profiles, catalogue);
         if (run.body) compare.mutate(run.body);
       } else
-        single.mutate(jobBody(draft, profile, triggerWords(catalogue)), {
+        single.mutate(jobBody(draft, profile), {
           onSuccess: (job) => onSubmitted({ job: job.id }),
         });
     },

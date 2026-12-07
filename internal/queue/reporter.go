@@ -13,6 +13,8 @@ type Reporter struct {
 	queue *Queue
 	run   *run
 	batch *media.Batch
+	// committed run once the job's results are saved, such as tidying the provider's copy.
+	committed []func()
 }
 
 func (r *Reporter) Progress(progress int) error {
@@ -91,4 +93,9 @@ func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, 
 
 func (r *Reporter) Save(ctx context.Context, input media.Input) error {
 	return r.batch.Add(ctx, input)
+}
+
+// AfterCommit runs done once Studio has saved the job's results, never before.
+func (r *Reporter) AfterCommit(done func()) {
+	r.committed = append(r.committed, done)
 }

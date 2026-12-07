@@ -74,9 +74,16 @@ export function useLoraCatalogue(enabled = true) {
           ...(min !== undefined && max !== undefined && { range: [min, max] as [number, number] }),
           ...(text(data.source) && { source: text(data.source) }),
           ...(number(data.strength) !== undefined && { strength: number(data.strength) }),
+          // As Studio adds them: the Library's words, else the installed Civitai version's.
           triggers: words(data.triggers).length
             ? words(data.triggers)
-            : words(civitai.trainedWords),
+            : words(
+                object(
+                  (Array.isArray(civitai.modelVersions) ? civitai.modelVersions : []).find(
+                    (version) => object(version).id === data.versionId,
+                  ),
+                ).trainedWords,
+              ),
         });
       }
     return catalogue;
@@ -84,12 +91,12 @@ export function useLoraCatalogue(enabled = true) {
 }
 
 /** Each LoRA's trigger words, which a run adds to its prompt. */
-export const triggerWords = (catalogue: Map<string, LoraInfo>) =>
-  new Map([...catalogue].map(([name, info]) => [name, info.triggers] as const));
-
 export function useTriggerWords(enabled: boolean) {
   const catalogue = useLoraCatalogue(enabled);
-  return useMemo(() => triggerWords(catalogue), [catalogue]);
+  return useMemo(
+    () => new Map([...catalogue].map(([name, info]) => [name, info.triggers] as const)),
+    [catalogue],
+  );
 }
 
 /** The account's LoRA ratings, "like" or "dislike" by adapter name. */

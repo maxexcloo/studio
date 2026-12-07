@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { runDraft } from "../openComposer";
 import { comparisonVariants } from "./compare";
 import { emptyDraft } from "./draft";
 import type { Profile } from "./models";
@@ -25,7 +26,7 @@ const profile: Profile = {
 test("a chosen count of one is sent, not left to the model's default", () => {
   const draft = { ...emptyDraft("image"), prompt: "An apple" };
   const count = (settings: object) =>
-    (jobBody({ ...draft, settings }, profile, new Map()).request as Record<string, unknown>).n;
+    (jobBody({ ...draft, settings }, profile).request as Record<string, unknown>).n;
   expect(count({ n: 1 })).toBe(1);
   expect(count({})).toBeUndefined();
 });
@@ -48,4 +49,23 @@ test("each comparison variant makes one image", () => {
   const variants = comparisonVariants(draft, profile, [profile], new Map());
   expect(variants.length).toBeGreaterThan(0);
   for (const variant of variants) expect(variant.settings?.n).toBe(1);
+});
+
+test("a run sends the typed prompt and each LoRA's chosen trigger words, which Recreate restores", () => {
+  const draft = {
+    ...emptyDraft("image"),
+    loras: [
+      { enabled: true, name: "film", strength: 0.8, triggers: true },
+      { enabled: true, name: "ink", strength: 1, triggers: ["inked"] },
+      { enabled: true, name: "rain", strength: 0.5, triggers: false },
+    ],
+    prompt: "An apple",
+  };
+  const { request } = jobBody(draft, profile);
+  expect(request).toMatchObject({
+    loraTriggers: { ink: ["inked"], rain: [] },
+    loras: ["film:0.8", "ink:1", "rain:0.5"],
+    prompt: "An apple",
+  });
+  expect(runDraft("image", "kroma", "An apple", request!).loras).toEqual(draft.loras);
 });

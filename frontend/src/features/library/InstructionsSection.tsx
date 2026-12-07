@@ -4,10 +4,10 @@ import { dataOf, textOf, useAllEntries, useDrafts } from "./entries";
 import { InstructionFields } from "./fields";
 import type { KindSpec } from "./RecordEditor";
 import { RecordSection, UncensoredFlag, versionColumn } from "./RecordSection";
-import { useRecords, withDrafts } from "./useRecords";
+import { type Row, useRecords, withDrafts } from "./useRecords";
 
-// Prompt writers' instructions are kept as `templates`, as the seeds and the legacy import save
-// them; `instructions` records are listed beside them.
+// Prompt writers' instructions are kept as `templates`, where the writers read them; a built-in no
+// record replaces arrives unsaved (version 0). `instructions` records are listed beside them.
 const specs: Record<string, KindSpec> = {
   instructions: {
     Fields: InstructionFields,
@@ -30,7 +30,11 @@ export function InstructionsSection({ heading }: { heading: ReactNode }) {
   const templates = useAllEntries("templates");
   const instructions = useAllEntries("instructions");
   const drafts = [...useDrafts("templates", true), ...useDrafts("instructions", true)];
-  const rows = withDrafts([...templates.items, ...instructions.items], drafts);
+  const saved = templates.items.filter(({ version }) => version > 0);
+  const builtins: Row[] = templates.items
+    .filter(({ id, version }) => !version && !drafts.some(({ entry }) => entry.id === id))
+    .map((entry) => ({ entry, saved: false }));
+  const rows = [...withDrafts([...saved, ...instructions.items], drafts), ...builtins];
   const ids = rows.map(({ entry }) => entry.id);
   const main = useRecords(specs.templates!, { canEdit: true, ids });
   const other = useRecords(specs.instructions!, { canEdit: true, ids });

@@ -5,9 +5,9 @@ import type { JSONValue, StudioRequest } from "studio-web/types";
 
 import type { CompareSetup, Draft, Lora } from "./draft";
 import { fitsFamily } from "./loraActions";
-import { type LoraInfo, triggerWords } from "./loraData";
+import type { LoraInfo } from "./loraData";
 import type { Profile } from "./models";
-import { jobBody, promptWithTriggers } from "./request";
+import { jobBody } from "./request";
 import { fits } from "./size";
 
 export type ComparisonBody = StudioRequest<"POST /api/plugins/compare/comparisons">;
@@ -92,8 +92,7 @@ export function comparisonVariants(
 ): Variant[] {
   const setup = draft.compare;
   if (!setup) return [];
-  const words = triggerWords(catalogue);
-  const base = jobBody({ ...draft, settings: { ...draft.settings, n: 1 } }, profile, words);
+  const base = jobBody({ ...draft, settings: { ...draft.settings, n: 1 } }, profile);
   const settings = (changes: Record<string, JSONValue> = {}) => {
     const { prompt: _prompt, ...rest } = (base.request ?? {}) as Record<string, JSONValue>;
     return { ...rest, ...changes };
@@ -110,13 +109,13 @@ export function comparisonVariants(
         const other = profiles.find((each) => each.id === id);
         if (!other) return [];
         const moved = id === profile.id ? draft : onModel(draft, other, catalogue);
-        const body = jobBody({ ...moved, settings: { ...moved.settings, n: 1 } }, other, words);
+        const body = jobBody({ ...moved, settings: { ...moved.settings, n: 1 } }, other);
         const { prompt: _prompt, ...rest } = (body.request ?? {}) as Record<string, JSONValue>;
         return [{ kind: body.kind, label: other.name, model: other.id, settings: rest }];
       });
     case "prompt":
       return promptLines(draft.prompt).map((line, index) =>
-        variant(`Prompt ${index + 1}`, { prompt: promptWithTriggers(line, draft.loras, words) }),
+        variant(`Prompt ${index + 1}`, { prompt: line }),
       );
     case "seed": {
       const first = draft.settings.seed ?? randomSeed();
