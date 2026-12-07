@@ -24,6 +24,7 @@ import {
 import { type Draft, getDraft, setDraft, useDraft } from "./draft";
 import { readsNegative, useChatModel } from "./models";
 import { useComposerProfile } from "./profile";
+import { activeLoras } from "./request";
 import { composerMutations } from "./settled";
 
 import classes from "./assistant.module.css";
@@ -77,11 +78,17 @@ export function usePromptAssist(): PromptAssist {
   const badges = { animate: "Animate", edit: "Edit", recreate: "Generate" };
   const assist = useMutation({
     mutationKey: composerMutations.assistant,
-    mutationFn: ({ input }: { input: AssistInput; base: Draft }) => {
+    mutationFn: ({ input, base }: { input: AssistInput; base: Draft }) => {
       controller.current = new AbortController();
       return askAssistant(
         chat!,
-        { ...input, generationModel: profile!.id },
+        {
+          ...input,
+          generationModel: profile!.id,
+          // The writer works with what else shapes the run, seeing the references if it reads images.
+          loras: activeLoras(base.loras).map((lora) => lora.name),
+          referenceIds: base.references.map((reference) => reference.id),
+        },
         controller.current.signal,
       );
     },
