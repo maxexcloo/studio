@@ -245,7 +245,18 @@ func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.
 
 func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	fakeFFmpeg(t)
-	d := describedStudio(t, radiance.Window{}, radiancefake.New(), radiancefake.ChatModel, nil)
+	// Vectors run beside the job, so they wait until each item has its look below.
+	looked, fake := make(chan struct{}), radiancefake.New()
+	d := describedStudio(t, radiance.Window{}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/embeddings" {
+			select {
+			case <-looked:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		fake.ServeHTTP(w, r)
+	}), radiancefake.ChatModel, nil)
 	f := d.fixture
 	events := stream(t, f, "")
 	// Work waits while a job runs, then starts when it ends.
@@ -268,6 +279,7 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	close(looked)
 	d.hub.Publish(1, "legacy.imported", nil)
 	time.Sleep(100 * time.Millisecond)
 	if status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions.Missing != 4 {
