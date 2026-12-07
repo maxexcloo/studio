@@ -36,11 +36,14 @@ function useTurnRuns(id: string | undefined) {
  */
 export function ChatMessages({
   conversation,
+  model,
   messages,
   streaming,
   open,
 }: {
   conversation?: Conversation;
+  /** The model a regenerated or edited turn answers on. */
+  model?: string;
   messages: ChatMessage[];
   streaming?: Streaming;
   open: OpenMedia;
@@ -81,7 +84,13 @@ export function ChatMessages({
               }}
               onSend={(content) =>
                 edit.mutate(
-                  { content, id: conversation.id, images: message.images, message: message.id },
+                  {
+                    content,
+                    id: conversation.id,
+                    images: message.images,
+                    message: message.id,
+                    model,
+                  },
                   { onSuccess: () => setEditing(undefined) },
                 )
               }
@@ -131,7 +140,7 @@ export function ChatMessages({
                 text={replyText(message.turn)}
                 onRegenerate={
                   conversation && message.turn === lastTurn && !busy
-                    ? () => regenerate.mutate(conversation.id)
+                    ? () => regenerate.mutate({ id: conversation.id, model })
                     : undefined
                 }
               />

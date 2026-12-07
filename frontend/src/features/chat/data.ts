@@ -73,9 +73,19 @@ export const useCreateConversation = () =>
 
 export const useSendMessage = () =>
   useMutation({
-    mutationFn: ({ content, id, images }: { content: string; id: string; images: number[] }) =>
+    mutationFn: ({
+      content,
+      id,
+      images,
+      model,
+    }: {
+      content: string;
+      id: string;
+      images: number[];
+      model: string;
+    }) =>
       api.request("POST /api/plugins/chat/conversations/{id}/messages", {
-        body: { allowGeneration: true, content, images },
+        body: { allowGeneration: true, content, images, model },
         params: { id },
       }),
   });
