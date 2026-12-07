@@ -49,3 +49,34 @@ export async function shareFiles(items: StoreMedia[], upscaleShown: boolean) {
   );
   await navigator.share({ files });
 }
+
+/** Studio recreates up to this many items at once (internal/queue/reuse.go). */
+export const recreateLimit = 16;
+
+/** Uploads have no prompt or model to run again. */
+export const canRecreate = (item: StoreMedia) => Boolean(item.model && item.prompt.trim());
+
+/**
+ * Recreate On with Compare: each image runs again on the model at its seed and size, paired with
+ * it as a comparison. Resolves with the last comparison and the images left out: those already on
+ * the model, past the limit or failed, reporting the first failure.
+ */
+export async function recreateOnCompared(images: StoreMedia[], model: string) {
+  const batch = images
+    .filter((item) => canRecreate(item) && item.model !== model)
+    .slice(0, recreateLimit);
+  const left = images.filter((item) => !batch.includes(item));
+  let last: number | undefined;
+  let error: unknown;
+  for (const item of batch)
+    try {
+      ({ id: last } = await api.request("POST /api/plugins/compare/comparisons/recreate", {
+        body: { mediaId: item.id, model },
+      }));
+    } catch (reason) {
+      left.push(item);
+      error ??= reason;
+    }
+  if (error) failure(error);
+  return { last, left };
+}
