@@ -137,7 +137,7 @@ function PersonCard({ person, menu }: { person: LibraryEntry; menu: ReactNode })
   const preview = useMediaPreview();
   const images = personImages(dataOf(person));
   const [cover] = images;
-  // Images legacy Studio kept that its import couldn't find (internal/legacy/library.go).
+  // Images earlier Studio kept that its import couldn't find.
   const missing = wordsOf(dataOf(person).legacyReferenceIds).length;
   const actions = (
     <Menu position="bottom-end">
