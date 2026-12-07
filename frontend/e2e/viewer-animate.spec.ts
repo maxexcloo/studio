@@ -103,3 +103,17 @@ test.describe(() => {
     await expect(animate).not.toHaveAttribute("aria-description");
   });
 });
+
+test("Custom Motion ends with Cancel and Animate, and Cancel closes it without animating", async ({
+  page,
+  request,
+}) => {
+  const { media, menu } = await openAnimate(page, request);
+  await menu.getByRole("menuitem", { name: "Custom…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Custom Motion", exact: true });
+  await dialog.getByRole("textbox", { name: "Motion", exact: true }).fill("The tide rolls in");
+  await expect(dialog.getByRole("button", { name: "Animate", exact: true })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(await videos(request, media)).toEqual([]);
+});

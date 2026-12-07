@@ -35,7 +35,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 	// Some video models run without a lora-dir (FastH3), so a video model takes LoRAs only where the
 	// Library has LoRAs for its family, until Radiance's cards say.
-	families, names := map[string]bool{}, map[string]string{}
+	families, names, guidance := map[string]bool{}, map[string]string{}, map[string]float64{}
 	if _, ok := a.Plugins["library"]; ok {
 		if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {
 			problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
@@ -45,10 +45,14 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 			problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 			return
 		}
+		if guidance, err = library.ModelGuidance(r.Context(), a.DB); err != nil {
+			problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
+			return
+		}
 	}
 	entries := make([]entry, 0, len(models))
 	for _, model := range models {
-		capabilities := queue.ModelCapabilities(model)
+		capabilities := queue.ModelCapabilities(model).WithLibraryGuidance(model, guidance[model.ID])
 		if capabilities.Kind == "video" && !families[strings.ToLower(model.Family)] {
 			capabilities.LoRAs = false
 		}

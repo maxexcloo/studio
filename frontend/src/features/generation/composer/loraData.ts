@@ -1,11 +1,12 @@
 // What the composer knows about LoRAs: the adapters Radiance offers a model, each adapter's Library
 // catalogue entry (name, family, trigger words, strengths, hidden) and the account's ratings. The
 // Library plugin's events refresh them.
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { libraryQueries } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
+import { useAllEntries } from "../../library/entries";
 import { useAccess } from "./access";
 import { object } from "./models";
 
@@ -45,49 +46,40 @@ export function useModelLoras(model: string | undefined) {
   return { error: list.error, ids, isPending: list.isPending && loras && Boolean(model) };
 }
 
-/** Every catalogue entry by adapter name; its pages load one after another as each arrives. */
+/** Every catalogue entry by adapter name, its pages loading one after another. */
 export function useLoraCatalogue(enabled = true) {
   const access = useAccess();
-  const list = useInfiniteQuery({
-    ...libraryQueries.items("loras"),
-    enabled: enabled && access.loras,
-  });
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = list;
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+  const { items } = useAllEntries("loras", enabled && access.loras);
   return useMemo(() => {
     const catalogue = new Map<string, LoraInfo>();
-    for (const page of list.data?.pages ?? [])
-      for (const entry of page.items ?? []) {
-        const data = object(entry.data);
-        const civitai = object(data.civitai);
-        const range = Array.isArray(data.strengthRange) ? data.strengthRange : undefined;
-        const [min, max] = [number(range?.[0]), number(range?.[1])];
-        catalogue.set(entry.id, {
-          description: entry.description,
-          ...((text(data.family) ?? text(data.base)) && {
-            family: text(data.family) ?? text(data.base),
-          }),
-          hidden: data.hidden === true,
-          name: entry.name,
-          ...(min !== undefined && max !== undefined && { range: [min, max] as [number, number] }),
-          ...(text(data.source) && { source: text(data.source) }),
-          ...(number(data.strength) !== undefined && { strength: number(data.strength) }),
-          // As Studio adds them: the Library's words, else the installed Civitai version's.
-          triggers: words(data.triggers).length
-            ? words(data.triggers)
-            : words(
-                object(
-                  (Array.isArray(civitai.modelVersions) ? civitai.modelVersions : []).find(
-                    (version) => object(version).id === data.versionId,
-                  ),
-                ).trainedWords,
-              ),
-        });
-      }
+    for (const entry of items) {
+      const data = object(entry.data);
+      const civitai = object(data.civitai);
+      const range = Array.isArray(data.strengthRange) ? data.strengthRange : undefined;
+      const [min, max] = [number(range?.[0]), number(range?.[1])];
+      catalogue.set(entry.id, {
+        description: entry.description,
+        ...((text(data.family) ?? text(data.base)) && {
+          family: text(data.family) ?? text(data.base),
+        }),
+        hidden: data.hidden === true,
+        name: entry.name,
+        ...(min !== undefined && max !== undefined && { range: [min, max] as [number, number] }),
+        ...(text(data.source) && { source: text(data.source) }),
+        ...(number(data.strength) !== undefined && { strength: number(data.strength) }),
+        triggers: words(data.triggers).length
+          ? words(data.triggers)
+          : words(
+              object(
+                (Array.isArray(civitai.modelVersions) ? civitai.modelVersions : []).find(
+                  (version) => object(version).id === data.versionId,
+                ),
+              ).trainedWords,
+            ),
+      });
+    }
     return catalogue;
-  }, [list.data]);
+  }, [items]);
 }
 
 /** Each LoRA's trigger words, which a run adds to its prompt. */

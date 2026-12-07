@@ -27,12 +27,6 @@ export const librarySections = {
     admin: true,
     group: "Prompting",
   },
-  instructions: {
-    label: "Instructions",
-    icon: icons.writing,
-    admin: true,
-    group: "Prompting",
-  },
   presets: {
     label: "Presets",
     icon: icons.preset,

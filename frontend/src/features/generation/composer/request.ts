@@ -3,7 +3,7 @@
 import type { StudioRequest } from "studio-web/types";
 
 import type { Draft, Lora } from "./draft";
-import type { Profile } from "./models";
+import { type Profile, readsNegative } from "./models";
 import { placeReferences, referenceSlots } from "./slots";
 
 export type JobBody = StudioRequest<"POST /api/jobs">;
@@ -51,15 +51,18 @@ export function maskFor(
 export function jobBody(draft: Draft, profile: Profile): JobBody {
   if (profile.cloud) return cloudBody(draft, profile);
   const { background, n, negative_prompt, quality, sampler, seconds, ...rest } = draft.settings;
-  const request: Fields = { ...rest };
-  if (negative_prompt?.trim()) request.negative_prompt = negative_prompt;
+  const { num_inference_steps, ...others } = rest;
+  const request: Fields = { ...others };
+  if (num_inference_steps && !profile.fixedSteps) request.num_inference_steps = num_inference_steps;
+  if (negative_prompt?.trim() && readsNegative(profile, draft.settings))
+    request.negative_prompt = negative_prompt;
   if (sampler && profile.samplers.includes(sampler)) request.sampler = sampler;
   if (profile.kind === "video") {
     // Radiance makes one clip a request and reads its length as text.
     if (seconds) request.seconds = String(seconds);
   } else {
     if (n) request.n = n;
-    if (quality) request.quality = quality;
+    if (quality && !profile.fixedSteps) request.quality = quality;
     if (background) request.background = background;
   }
   const loras = activeLoras(draft.loras);

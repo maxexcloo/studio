@@ -2376,7 +2376,7 @@ export type CloudFallbackModel = { "kind": string; "model": string; };
 
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
 
-export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "label": string; "provider": string; "reason"?: string; };
+export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "label": string; "provider": string; "reason"?: string; "resetsAt"?: string; "used"?: number; };
 
 export type CompareChange = { "action": string; "id": number; };
 
@@ -2530,7 +2530,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "inpaint"?: boolean; "kind": string; "loras"?: boolean; "maxPixels"?: number; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
+export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
