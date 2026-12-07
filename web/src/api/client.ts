@@ -78,6 +78,11 @@ export const restarting = new Set([502, 503, 504]);
 const repeatable = new Set(["DELETE", "GET", "HEAD", "PUT"]);
 /** How long a repeatable request keeps retrying through a restart. */
 export const retryWindow = 20_000;
+/** What a request that got no answer says, in place of the browser's own text. */
+export const unreachable = "Can't reach Studio.";
+export const offline = "You're offline.";
+
+const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 
 async function failure(route: StudioRoute, response: Response) {
   const problem = (await response.json().catch(() => null)) as StudioProblem | null;
@@ -130,6 +135,8 @@ export function createClient(fetcher: typeof fetch) {
     const started = Date.now();
     // A repeatable request rides out a restart, waiting longer between tries up to the window.
     for (let attempt = 0; ; attempt++) {
+      // Offline, no retry can succeed, so the request fails at once.
+      if (isOffline()) throw new StudioError(route, 0, offline);
       const wait = Math.min(500 * 2 ** attempt, 4000);
       const retry = repeatable.has(method) && Date.now() - started + wait <= retryWindow;
       let response: Response;
@@ -141,7 +148,7 @@ export function createClient(fetcher: typeof fetch) {
           await pause(wait, signal);
           continue;
         }
-        throw new StudioError(route, 0, error instanceof Error ? error.message : String(error));
+        throw new StudioError(route, 0, unreachable);
       }
       if (retry && restarting.has(response.status)) {
         void response.body?.cancel();
