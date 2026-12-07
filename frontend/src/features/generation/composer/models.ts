@@ -135,7 +135,7 @@ function useCloudModels(enabled: boolean): Profile[] {
 function videoInputs(card: Card) {
   const can = object(card.capabilities);
   const images = Number(can.video_max_ref_images) || 0;
-  const keyframes = typeof can.video_keyframes === "boolean" ? can.video_keyframes : images > 0;
+  const keyframes = can.video_keyframes === true;
   return {
     frames: { end: keyframes, start: keyframes || can.video_image_cond !== false },
     videoReferences: images,
