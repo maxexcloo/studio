@@ -53,7 +53,7 @@ export const SettingsPicker = memo(function SettingsPicker() {
             onChange={(quality) => setSettings({ quality: quality ?? undefined })}
           />
         ),
-        profile?.samplers.length && (
+        !!profile?.samplers.length && (
           <Select
             key="sampler"
             label="Sampler"
