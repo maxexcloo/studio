@@ -16,7 +16,6 @@ import (
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
-	"github.com/maxexcloo/studio/internal/legacy"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/push"
@@ -36,7 +35,6 @@ type API struct {
 	PublicURL string
 	Plugins   map[string]plugin.Contribution
 	Push      *push.Service
-	Legacy    *legacy.Syncer
 	// ShareKey signs share links so they can be listed again; without it each link is shown once.
 	ShareKey    []byte
 	Version     string
@@ -110,10 +108,6 @@ func (a API) Handler() http.Handler {
 		mux.HandleFunc("DELETE /api/push/subscriptions/{id}", a.authenticated(a.pushDevices))
 		mux.HandleFunc("GET /api/settings/notifications", a.authenticated(a.pushPreferences))
 		mux.HandleFunc("PUT /api/settings/notifications", a.authenticated(a.pushPreferences))
-	}
-	if a.Legacy != nil {
-		mux.HandleFunc("GET /api/admin/legacy-sync", a.authenticated(a.legacySync))
-		mux.HandleFunc("POST /api/admin/legacy-sync", a.authenticated(a.legacySync))
 	}
 
 	for id, part := range a.Plugins {

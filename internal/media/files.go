@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -27,17 +26,14 @@ type Input struct {
 }
 
 type Files struct {
-	db   *store.Store
-	hub  *events.Hub
-	root string
-	// legacy is the read-only legacy data folder, or empty.
-	legacy    string
+	db        *store.Store
+	hub       *events.Hub
+	root      string
 	thumbnail func(context.Context, string, string) error
 	display   func(context.Context, string, string) error
 	mu        sync.Mutex
-	// busy, wake and the fields displayMu guards serve MakeDisplays; making holds the paths
+	// wake and the fields displayMu guards serve MakeDisplays; making holds the paths
 	// whose display copy is being made, each channel closed once it is.
-	busy      func() bool
 	wake      chan struct{}
 	displayMu sync.Mutex
 	making    map[string]chan struct{}
@@ -214,50 +210,10 @@ func (f *Files) install(item staged) error {
 	return nil
 }
 
-const (
-	// LegacyPrefix marks a media path relative to the read-only legacy media folder.
-	LegacyPrefix = "legacy:"
-	// LegacyImports starts a legacy path in legacy's imported-images folder instead; no
-	// legacy media path starts with a dot.
-	LegacyImports = ".imported-images/"
-)
-
-// UseLegacy serves media imported by reference from the legacy data folder dir.
-func (f *Files) UseLegacy(dir string) { f.legacy = dir }
-
-// inLegacy runs use on the legacy folder holding a legacy path, confined to that folder, and
-// the path's name there; ok is false for a path in Studio's storage. The folder opens for each
-// use, as legacy may make it after Studio starts.
-func (f *Files) inLegacy(path string, use func(root *os.Root, name string) error) (ok bool, err error) {
-	name, ok := strings.CutPrefix(path, LegacyPrefix)
-	if !ok {
-		return false, nil
-	}
-	if f.legacy == "" {
-		return true, os.ErrNotExist
-	}
-	dir := "media"
-	if file, imported := strings.CutPrefix(name, LegacyImports); imported {
-		dir, name = "imported-images", file
-	}
-	root, err := os.OpenRoot(filepath.Join(f.legacy, dir))
-	if err != nil {
-		return true, err
-	}
-	defer root.Close()
-	return true, use(root, filepath.FromSlash(name))
-}
-
 func (f *Files) thumbPath(path string) string { return f.derivedPath(path, ".webp") }
 
 // derivedPath names a file made from an original, kept beside it in Studio's storage.
 func (f *Files) derivedPath(path, suffix string) string {
-	if name, ok := strings.CutPrefix(path, LegacyPrefix); ok {
-		if !filepath.IsLocal(name) {
-			return ""
-		}
-		return filepath.Join(f.root, "legacy", filepath.FromSlash(name)+suffix)
-	}
 	return filepath.Join(f.root, path+suffix)
 }
 
@@ -265,26 +221,15 @@ func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
 	if thumb {
 		return os.Open(f.thumbPath(record.Path))
 	}
-	var file *os.File
-	ok, err := f.inLegacy(record.Path, func(root *os.Root, name string) (err error) {
-		file, err = root.Open(name)
-		return err
-	})
-	if !ok {
-		return os.Open(filepath.Join(f.root, record.Path))
-	}
-	return file, err
+	return os.Open(filepath.Join(f.root, record.Path))
 }
 
-// FileName is the name an original arrived with, kept in params.fileName, else legacy's stored file
-// name, else the name Download saves it under.
+// FileName is the name an original arrived with, kept in params.fileName, else the name Download
+// saves it under.
 func FileName(record store.Media) string {
 	var params struct{ FileName string }
 	if json.Unmarshal(record.Params, &params) == nil && params.FileName != "" {
 		return params.FileName
-	}
-	if legacy, ok := strings.CutPrefix(record.Path, LegacyPrefix); ok {
-		return path.Base(legacy)
 	}
 	_, subtype, _ := strings.Cut(record.MIME, "/")
 	return fmt.Sprintf("studio-%d.%s", record.ID, strings.Replace(cmp.Or(subtype, "bin"), "jpeg", "jpg", 1))
@@ -292,16 +237,7 @@ func FileName(record store.Media) string {
 
 // original names the original file for ffmpeg.
 func (f *Files) original(record store.Media) (string, error) {
-	var original string
-	ok, err := f.inLegacy(record.Path, func(root *os.Root, name string) error {
-		original = filepath.Join(root.Name(), name)
-		_, err := root.Stat(name)
-		return err
-	})
-	if !ok {
-		return filepath.Join(f.root, record.Path), nil
-	}
-	return original, err
+	return filepath.Join(f.root, record.Path), nil
 }
 
 func (f *Files) removeUnused(ctx context.Context, records []store.Media) {
@@ -318,10 +254,7 @@ func (f *Files) cleanBlob(ctx context.Context, path string) error {
 	if inUse {
 		return f.db.ClearPendingBlob(ctx, path)
 	}
-	names := []string{f.thumbPath(path), f.derivedPath(path, displaySuffix)}
-	if !strings.HasPrefix(path, LegacyPrefix) {
-		names = append(names, filepath.Join(f.root, path))
-	}
+	names := []string{f.thumbPath(path), f.derivedPath(path, displaySuffix), filepath.Join(f.root, path)}
 	var failures []error
 	for _, name := range names {
 		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {

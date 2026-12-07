@@ -23,7 +23,6 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
-	"github.com/maxexcloo/studio/internal/legacy"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -56,7 +55,7 @@ func main() {
 	}
 }
 
-const usage = "usage: studio --config <studio.yaml> [--check | healthcheck | import-legacy <options> | verify-legacy-copy <options>]"
+const usage = "usage: studio --config <studio.yaml> [--check | healthcheck]"
 
 func run() error {
 	flags := flag.NewFlagSet("studio", flag.ContinueOnError)
@@ -71,12 +70,6 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	args := flags.Args()
-	if len(args) > 0 && args[0] == "import-legacy" && !*check {
-		return importLegacy(ctx, *path, args[1:], os.Stdout, os.Stderr)
-	}
-	if len(args) > 0 && args[0] == "verify-legacy-copy" && !*check {
-		return verifyLegacyCopy(ctx, *path, args[1:], os.Stdout, os.Stderr)
-	}
 	cfg, err := config.Load(*path)
 	if err != nil {
 		return err
@@ -116,12 +109,6 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	files, err := media.New(filepath.Join(cfg.DataDir, "studio"), db, hub)
 	if err != nil {
 		return err
-	}
-	var syncer *legacy.Syncer
-	if cfg.Legacy != nil {
-		files.UseLegacy(cfg.Legacy.Source)
-		syncer = legacy.NewSyncer(cfg.Legacy.Source, cfg.DataDir, cfg.Legacy.Interval, db, files, hub)
-		files.YieldDisplays(func() bool { return syncer.Status().Running })
 	}
 	authCtx, done := context.WithTimeout(ctx, 15*time.Second)
 	defer done()
@@ -178,7 +165,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	described := gallery.New(db, files, client, background, hub, cfg.Gallery.VisionModel, cfg.Gallery.EmbeddingModel, services.Assistant)
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described,
-		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Legacy: syncer, Version: version,
+		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Version: version,
 		ShareKey: shareKey,
 	})
 	var tasks sync.WaitGroup
@@ -189,12 +176,6 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	tasks.Go(func() { files.Measure(ctx) })
 	tasks.Go(func() { files.MakeDisplays(ctx) })
 	tasks.Go(func() { pushService.Run(ctx) })
-	if syncer != nil {
-		tasks.Go(func() { syncer.Run(ctx) })
-	}
-	if cfg.Plugins["taste"].Enabled {
-		tasks.Go(func() { watchImports(ctx, cfg.DataDir, hub) })
-	}
 	for _, part := range enabled {
 		for _, task := range part.Tasks {
 			tasks.Go(func() { task(ctx) })

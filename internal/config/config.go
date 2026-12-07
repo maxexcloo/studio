@@ -21,7 +21,6 @@ type Config struct {
 	Gallery    Gallery           `yaml:"gallery"`
 	Background Background        `yaml:"background"`
 	Push       Push              `yaml:"push"`
-	Legacy     *Legacy           `yaml:"legacy"`
 	Shares     *Shares           `yaml:"shares"`
 	Plugins    map[string]Plugin `yaml:"plugins"`
 
@@ -32,12 +31,6 @@ type Config struct {
 	AssistantFallbackModel string `yaml:"assistant-fallback-model"`
 	// AssistantVisionModel optionally names the chat model that reads images for Recreate with AI.
 	AssistantVisionModel string `yaml:"assistant-vision-model"`
-}
-
-// Legacy names a read-only legacy Studio data directory to sync from until cutover.
-type Legacy struct {
-	Source   string        `yaml:"source"`
-	Interval time.Duration `yaml:"interval"`
 }
 
 // Shares names the key that signs share links so their owners can list them again.
@@ -173,12 +166,6 @@ func Load(path string) (Config, error) {
 		fields = append(fields, field{"push.apns.team-id", apns.TeamID}, field{"push.apns.key-id", apns.KeyID},
 			field{"push.apns.topic", apns.Topic},
 			field{"push.apns.key-env", apns.KeyEnv})
-	}
-	if legacy := c.Legacy; legacy != nil {
-		if legacy.Interval <= 0 {
-			return c, fmt.Errorf("legacy.interval: expected a duration such as 15m")
-		}
-		fields = append(fields, field{"legacy.source", legacy.Source})
 	}
 	if c.Shares != nil {
 		fields = append(fields, field{"shares.signing-key-env", c.Shares.SigningKeyEnv})

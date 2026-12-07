@@ -6,14 +6,13 @@ import type { StudioResponse } from "studio-web/types";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { DeleteFailedItems } from "./DeleteFailedItems";
 import { GalleryUpkeep } from "./GalleryUpkeep";
-import { LegacySync } from "./LegacySync";
 import { useSave } from "./useSave";
 
 type UsageEvents = StudioResponse<"GET /api/admin/usage-events">;
 
 /**
- * Settings › Studio: how this Studio is deployed, the gallery's upkeep, usage collection, any
- * legacy sync and failed items. The deployment's file sets the rest.
+ * Settings › Studio: how this Studio is deployed, the gallery's upkeep, usage collection and
+ * failed items. The deployment's file sets the rest.
  */
 export function StudioSettings() {
   const deployment = useQuery(queries.deployment()).data;
@@ -40,7 +39,6 @@ export function StudioSettings() {
         </SettingRow>
       </SettingGroup>
       <GalleryUpkeep />
-      <LegacySync />
       <SettingGroup title="Usage Statistics">
         <SettingRow
           label="Collect Usage Statistics"

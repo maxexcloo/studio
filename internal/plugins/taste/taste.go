@@ -48,7 +48,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	return plugin.Contribution{
 		Observe: map[string]func(int64, any){
 			"media.created": wake, "media.updated": wake, "media.restored": wake,
-			"media.verdict": wake, "taste.changed": wake, "dream.card": s.dreamChanged, "legacy.imported": wake,
+			"media.verdict": wake, "taste.changed": wake, "dream.card": s.dreamChanged,
 		},
 		Tools: map[string]plugin.Tool{
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""),

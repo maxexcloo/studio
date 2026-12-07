@@ -324,14 +324,6 @@ export interface StudioRoutes {
     response: GalleryStatus;
     transport: "json";
   };
-  "GET /api/admin/legacy-sync": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: LegacySyncStatus;
-    transport: "json";
-  };
   "GET /api/admin/usage-events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1258,14 +1250,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: StoreGroupInput;
     response: StoreGroup;
-    transport: "json";
-  };
-  "POST /api/admin/legacy-sync": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: LegacySyncStatus;
     transport: "json";
   };
   "POST /api/auth/logout": {
@@ -2310,7 +2294,6 @@ export interface StudioEventMap {
   "media.restored": StoreMedia;
   "media.share.created": { "id": string; "mediaId": number; };
   "media.share.revoked": { "id": string; "mediaId": number; };
-  "media.synced": { "ids": Array<number> | null; };
   "media.updated": StoreMedia;
   "media.verdict": StoreMedia;
   "model.loading": { "model": string; };
@@ -2528,12 +2511,6 @@ export type HttpapiSubmitProblem = { "field": string; "message": string; };
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
 
 export type HttpapiUsageSettingInput = { "enabled": boolean; };
-
-export type LegacyStats = { "accounts": number; "copied": number; "copiedBytes": number; "galleryRows": number; "groups": number; "history": number; "info"?: Record<string, number>; "library": number; "lineage": number; "media": number; "mismatchKeys"?: Record<string, Array<string> | null>; "mismatches"?: Record<string, number>; "removed": number; "shares": number; "skipped": number; "unfinished": number; "verdicts": number; "views": number; };
-
-export type LegacySyncResult = { "error"?: string; "finishedAt": number; "outcome": string; "startedAt": number; "stats": LegacyStats; };
-
-export type LegacySyncStatus = { "last"?: LegacySyncResult; "running": boolean; "startedAt"?: number; };
 
 export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
 
