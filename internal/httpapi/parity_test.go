@@ -47,16 +47,20 @@ func TestImportURL(t *testing.T) {
 	}
 }
 
+// A seventeenth file refuses the whole upload before any of the first sixteen is stored.
 func TestUploadRejectsMoreThanSixteenFiles(t *testing.T) {
+	fakeFFmpeg(t)
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	for i := range 17 {
-		part, err := form.CreateFormFile("files", fmt.Sprint(i, ".txt"))
+		part, err := form.CreateFormFile("files", fmt.Sprint(i, ".png"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		part.Write([]byte("not media"))
+		if _, err := io.Copy(part, base64.NewDecoder(base64.StdEncoding, strings.NewReader(png))); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := form.Close(); err != nil {
 		t.Fatal(err)
@@ -73,6 +77,9 @@ func TestUploadRejectsMoreThanSixteenFiles(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 413 {
 		t.Fatalf("17 files returned %d", res.StatusCode)
+	}
+	if stored := ids(t, f, "/api/media?origin=upload"); len(stored) != 0 {
+		t.Fatalf("a refused upload stored %d files", len(stored))
 	}
 }
 
