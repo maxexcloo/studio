@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, settingsKeys, settingsQueries } from "studio-web";
 import type { StoreAccountJob } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
@@ -122,7 +123,7 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
                     <Menu.Item
                       key={action}
                       color={action === "clear" ? "red" : undefined}
-                      leftSection={<Icon size={16} />}
+                      leftSection={<Icon size={iconSizes.md} />}
                       onClick={() => act.mutate({ action, jobs: [job] })}
                     >
                       {label}
