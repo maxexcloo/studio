@@ -51,11 +51,18 @@ func (s *service) deck(ctx context.Context, tx *sql.Tx, account int64) (deckCoun
 	return counts, rows.Err()
 }
 
+// cardCounts counts the header's badges; the deck shows nothing while Dream is off.
 func (s *service) cardCounts(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var out deckCounts
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		var err error
+		state, err := s.readState(r.Context(), tx, a)
+		if err != nil {
+			return err
+		}
 		out, err = s.deck(r.Context(), tx, a.ID)
+		if !state.Effective.Enabled {
+			out.Image.Ready, out.Video.Ready = 0, 0
+		}
 		return err
 	})
 	if replyError(w, err) {
