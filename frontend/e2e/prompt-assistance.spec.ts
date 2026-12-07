@@ -67,13 +67,11 @@ test("With Review Prompt off, an improved prompt runs at once @shared", async ({
   await expect(review).toHaveAttribute("aria-checked", "true");
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", "false");
-  // The menu asks for suggestions as it opens; their arrival redraws it, so it settles first.
-  await expect(page.getByRole("menuitem", { name: "Loading…", exact: true })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "General", exact: true }).click();
-  // Library's styles name Improve Prompt's choices; Enhance is the first of them.
+  // Library's seeded styles are Improve Prompt's choices, each checkable; Enhance is under General.
+  await page.getByRole("menuitem", { name: "General", exact: true }).hover();
   await page
-    .getByRole("menuitem", { name: /^(Enhance|Improve Prompt)/ })
-    .first()
+    .getByRole("menu", { name: "General", exact: true })
+    .getByRole("menuitemcheckbox", { name: "Enhance", exact: true })
     .click();
   // The fake chat model's reply becomes the prompt, which runs without a second step.
   await expect(tile(page, "A deterministic Studio fixture reply.").first()).toBeVisible();
