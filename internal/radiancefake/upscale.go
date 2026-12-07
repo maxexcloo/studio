@@ -3,6 +3,7 @@ package radiancefake
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"image"
 	pngcodec "image/png"
 	"math"
@@ -18,12 +19,20 @@ const (
 	VideoRestorationModel = "fixture-seedvr2"
 )
 
-// The card keys are provisional, from upstream #909.
 var restorationCards = []card{
-	{RestorationModel, "model", "resident", map[string]any{
-		"image_upscale": true, "upscale_scales": []int{1, 2, 4}, "upscale_scale": 4, "image_max_output_pixels": 16 << 20}},
-	{VideoRestorationModel, "model", "resident", map[string]any{
-		"image_upscale": true, "upscale_scales": []int{1, 2, 4}, "upscale_scale": 2, "image_max_output_pixels": 2048 * 2048}},
+	{RestorationModel, "model", "resident", map[string]any{"image_upscale": true, "upscale_scales": []int{1, 2, 4}, "upscale_scale": 4,
+		"upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 1, "upscale_max_output_pixels": 16 << 20}},
+	{VideoRestorationModel, "model", "resident", map[string]any{"image_upscale": true, "upscale_scales": []int{1, 2, 4}, "upscale_scale": 4,
+		"upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 121, "upscale_max_output_pixels": 2048 * 2048}},
+}
+
+// restoration is an upscaler's card, if model is one.
+func restoration(model string) (map[string]any, bool) {
+	i := slices.IndexFunc(restorationCards, func(c card) bool { return c.ID == model })
+	if i < 0 {
+		return nil, false
+	}
+	return restorationCards[i].Capabilities, true
 }
 
 // upscaleImage answers a multipart /v1/images/edits upscale at once, as Radiance does for an
@@ -34,9 +43,9 @@ func upscaleImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	model := r.FormValue("model")
-	i := slices.IndexFunc(restorationCards, func(c card) bool { return c.ID == model })
+	capabilities, upscaler := restoration(model)
 	switch {
-	case i >= 0:
+	case upscaler:
 	case slices.ContainsFunc(models, func(c card) bool { return c.ID == model }):
 		problem(w, http.StatusNotImplemented, "this model cannot upscale images")
 		return
@@ -55,26 +64,47 @@ func upscaleImage(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "expected PNG, JPEG or WebP")
 		return
 	}
-	capabilities := restorationCards[i].Capabilities
+	if r.FormValue("creativity") != "" || r.FormValue("level") != "" {
+		problem(w, http.StatusBadRequest, "this model takes no creativity or level")
+		return
+	}
 	scale, err := strconv.Atoi(r.FormValue("scale"))
 	if err != nil || !slices.Contains(capabilities["upscale_scales"].([]int), scale) {
 		problem(w, http.StatusBadRequest, "expected a scale the model restores at")
 		return
 	}
 	outscale, err := strconv.ParseFloat(r.FormValue("outscale"), 64)
-	if err != nil || outscale <= 0 || outscale > float64(scale) {
-		problem(w, http.StatusBadRequest, "expected an outscale up to the scale")
-		return
-	}
-	if source.Width*source.Height*scale*scale > capabilities["image_max_output_pixels"].(int) {
-		problem(w, http.StatusBadRequest, "the restoration exceeds the model's pixel limit")
+	if err != nil || outscale <= 0 || outscale > 16 {
+		problem(w, http.StatusBadRequest, "expected an outscale in (0, 16]")
 		return
 	}
 	width, height := int(math.Round(float64(source.Width)*outscale)), int(math.Round(float64(source.Height)*outscale))
+	if width*height > capabilities["upscale_max_output_pixels"].(int) {
+		problem(w, http.StatusBadRequest, "the upscale exceeds the model's pixel limit")
+		return
+	}
 	var result bytes.Buffer
 	if err := pngcodec.Encode(&result, image.NewGray(image.Rect(0, 0, width, height))); err != nil {
 		problem(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	respond(w, http.StatusOK, map[string]any{"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString(result.Bytes())}}})
+	respond(w, http.StatusOK, map[string]any{"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString(result.Bytes())}},
+		"output_format": "png", "size": fmt.Sprintf("%dx%d", width, height), "scale": scale})
+}
+
+// upscaleVideo checks a clip's upscale on /v1/videos as Radiance does, answering the size it makes:
+// the fixture clip, 32x18, at scale.
+func upscaleVideo(capabilities map[string]any, fields map[string]any, parts map[string]bool) (string, string) {
+	scale, err := strconv.Atoi(fmt.Sprint(fields["scale"]))
+	switch {
+	case capabilities["upscale_max_frames"].(int) <= 1:
+		return "", "this model cannot upscale videos"
+	case !parts["input_reference"]:
+		return "", "expected the clip as the input_reference file part"
+	case fields["outscale"] != nil:
+		return "", "a video upscale takes scale or size, not outscale"
+	case err != nil || !slices.Contains(capabilities["upscale_scales"].([]int), scale):
+		return "", "expected a scale the model restores at"
+	}
+	return fmt.Sprintf("%dx%d", 32*scale, 18*scale), ""
 }

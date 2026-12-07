@@ -54,7 +54,7 @@ func studio(t *testing.T, dir, upstream string) fixture {
 	}
 	rad := radiance.New(upstream, "fixture-key")
 	providers := queue.RadianceProviders(rad, 20*time.Millisecond)
-	providers["upscale"] = queue.NewUpscale(db, files, rad)
+	providers["upscale"] = queue.NewUpscale(db, files, rad, 20*time.Millisecond)
 	jobs := queue.New(ctx, db, files, hub, providers)
 	if err := jobs.Resume(); err != nil {
 		t.Fatal(err)

@@ -56,7 +56,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	source := madeImage(t, f, events)
 
 	options := readJSON[queue.UpscaleOptions](t, request(t, f, "GET", "/api/upscale", "", nil, 200))
-	if fmt.Sprint(options) != "{[{fixture-imagesr [2048 4096]} {fixture-seedvr2 [2048]}]}" {
+	if fmt.Sprint(options) != "{[{fixture-imagesr [2048 4096] false} {fixture-seedvr2 [2048] true}]}" {
 		t.Fatalf("upscale options: %v", options)
 	}
 	model := radiancefake.RestorationModel
@@ -170,6 +170,38 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	mu.Unlock()
 	if !strings.Contains(failed, "choose a model that upscales") || sent != 0 {
 		t.Fatalf("a stale upscale reached Radiance %d times: %s", sent, failed)
+	}
+}
+
+func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
+	fakeFFmpeg(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	events := stream(t, f, "")
+	request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
+	clip := doneResult(t, events)
+
+	for _, invalid := range []struct{ body, field string }{
+		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.RestorationModel, clip), "model"},
+		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"target":2048}}`, radiancefake.VideoRestorationModel, clip), "request.target"},
+	} {
+		got := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", invalid.body, nil, 400))
+		if got["field"] != invalid.field {
+			t.Fatalf("%s: %v", invalid.body, got)
+		}
+	}
+	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.VideoRestorationModel, clip), nil, 202).Body.Close()
+	copy, err := f.db.Media(t.Context(), 1, doneResult(t, events))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !copy.Hidden || copy.Kind != "video" || copy.Width != 64 || copy.Height != 36 || copy.ParentID == nil || *copy.ParentID != clip ||
+		string(copy.Params) != `{"upscale":{"engine":"fixture-seedvr2","scale":2}}` {
+		t.Fatalf("upscaled copy: %+v %s", copy, copy.Params)
+	}
+	if item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", clip), "", nil, 200)); item.UpscaleID == nil || *item.UpscaleID != copy.ID {
+		t.Fatalf("source: %+v", item)
 	}
 }
 

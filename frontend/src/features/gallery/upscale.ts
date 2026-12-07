@@ -1,7 +1,7 @@
-// Upscale: an image's upscale job on Radiance's /v1/images/edits (`kind: "upscale"`, the upscaler
-// as its model, the image as its parent), which keeps the result as the image's hidden copy
-// (`upscaleId`). Show Upscale (`mediaSource.ts`) puts that copy in the original's place; the viewer
-// can also compare the two.
+// Upscale: an image's or video's upscale job on Radiance (`kind: "upscale"`, the upscaler as its
+// model, the item as its parent), which keeps the result as the item's hidden copy (`upscaleId`).
+// Show Upscale (`mediaSource.ts`) puts that copy in the original's place; the viewer can also
+// compare an image with its upscale.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { api, queries, useCancelJob, useSubmitJob } from "studio-web";
@@ -14,7 +14,7 @@ import { useRemembered } from "../auth/useRemembered";
 import { itemAction } from "./itemActions";
 import { shownId } from "./mediaSource";
 
-/** Show Upscale: whether an upscaled image shows its upscale (the default) or its original. */
+/** Show Upscale: whether an upscaled item shows its upscale (the default) or its original. */
 export const useUpscaleShown = () => useRemembered("upscale-shown", true);
 
 /** `shownId` with the account's Show Upscale. */
@@ -64,29 +64,34 @@ export function useRunningUpscales() {
 
 /**
  * Upscale's remembered Size and Model, shared by an item's menu and the selection's;
- * `request` asks for an image with them.
+ * `request` asks for an item with them. A video upscale doubles the video, on a model that
+ * upscales videos.
  */
-function useUpscaleChoices(enabled: boolean) {
+function useUpscaleChoices(enabled: boolean, video = false) {
   const options = useUpscaleOptions(enabled);
   const [engineId, setEngine] = useRemembered("upscale-engine", "");
   const [target, setTarget] = useRemembered("upscale-target", 0);
-  const engines = options?.engines ?? [];
+  const engines = (options?.engines ?? []).filter((each) => !video || each.videos);
   const engine = engines.find((each) => each.id === engineId) ?? engines[0];
-  const targets = engine?.targets ?? [];
+  const targets = (!video && engine?.targets) || [];
   const chosenTarget = targets.includes(target) ? target : 0;
   const settings: Action[] = [
-    {
-      id: "upscale-size",
-      label: "Upscale Size",
-      choice: {
-        value: String(chosenTarget),
-        options: [0, ...targets].map((value) => ({
-          value: String(value),
-          label: value ? sizeLabel(value) : "Auto",
-        })),
-        onChange: (value) => setTarget(Number(value)),
-      },
-    },
+    ...(video
+      ? []
+      : [
+          {
+            id: "upscale-size",
+            label: "Upscale Size",
+            choice: {
+              value: String(chosenTarget),
+              options: [0, ...targets].map((value) => ({
+                value: String(value),
+                label: value ? sizeLabel(value) : "Auto",
+              })),
+              onChange: (value: string) => setTarget(Number(value)),
+            },
+          },
+        ]),
     ...(engines.length > 1
       ? [
           {
@@ -148,12 +153,14 @@ export function useSelectionUpscale(
 
 export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action | null {
   const phone = usePhone();
-  const image = item.kind === "image" && !item.deletedAt;
-  const choices = useUpscaleChoices(image);
+  const video = item.kind === "video";
+  const upscalable = (item.kind === "image" || video) && !item.deletedAt;
+  const choices = useUpscaleChoices(upscalable, video);
   const running = useRunningUpscales().get(item.id);
   const submit = useSubmitJob();
   const cancel = useCancelJob();
-  if (!image) return null;
+  // A video offers Upscale only while a model upscales videos.
+  if (!upscalable || (video && choices.unavailable)) return null;
   const { settings } = choices;
   const copy: Action[] =
     view && item.upscaleId
@@ -165,13 +172,17 @@ export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action |
             checked: view.shown,
             onClick: () => view.setShown(!view.shown),
           },
-          {
-            id: "compare-upscale",
-            label: "Compare Upscale",
-            icon: phone ? icons.compareStacked : icons.compareSideBySide,
-            checked: view.comparing,
-            onClick: () => view.setComparing(!view.comparing),
-          },
+          ...(video
+            ? []
+            : [
+                {
+                  id: "compare-upscale",
+                  label: "Compare Upscale",
+                  icon: phone ? icons.compareStacked : icons.compareSideBySide,
+                  checked: view.comparing,
+                  onClick: () => view.setComparing(!view.comparing),
+                },
+              ]),
         ]
       : [];
   const run: Action = running

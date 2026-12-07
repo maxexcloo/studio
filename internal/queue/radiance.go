@@ -111,8 +111,18 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 			return err
 		}
 	}
+	return followVideo(ctx, p.client, p.interval, id, reporter, func(video radiance.Video) (store.Media, error) {
+		duration, _ := strconv.ParseFloat(video.Seconds, 64)
+		return result(job, request, "video", "video/mp4", video.Size, duration, video.Seed)
+	})
+}
+
+// followVideo polls Radiance's video job id, reporting its progress, until it saves the finished
+// clip as record describes it.
+func followVideo(ctx context.Context, client *radiance.Client, interval time.Duration, id string, reporter *Reporter,
+	record func(radiance.Video) (store.Media, error)) error {
 	for {
-		video, err := p.client.Video(ctx, id)
+		video, err := client.Video(ctx, id)
 		switch {
 		case err != nil && !radiance.Temporary(err):
 			return err
@@ -121,14 +131,13 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 			case "failed":
 				return fmt.Errorf("Radiance video failed: %s", video.Error.Message)
 			case "completed":
-				duration, _ := strconv.ParseFloat(video.Seconds, 64)
-				record, err := result(job, request, "video", "video/mp4", video.Size, duration, video.Seed)
+				saved, err := record(video)
 				if err != nil {
 					return err
 				}
-				body, err := p.client.VideoContent(ctx, id)
+				body, err := client.VideoContent(ctx, id)
 				if err == nil {
-					return reporter.Save(ctx, media.Input{Record: record, Body: body})
+					return reporter.Save(ctx, media.Input{Record: saved, Body: body})
 				}
 				if !radiance.Temporary(err) {
 					return err
@@ -142,7 +151,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 				return fmt.Errorf("Radiance returned an unknown video status %q", video.Status)
 			}
 		}
-		if err := wait(ctx, p.interval); err != nil {
+		if err := wait(ctx, interval); err != nil {
 			return err
 		}
 	}

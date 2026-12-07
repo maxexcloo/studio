@@ -62,10 +62,12 @@ type Model struct {
 		Embedding  bool `json:"embedding"`
 		Rerank     bool `json:"rerank"`
 		// ImageUpscale is a model that upscales stills on /v1/images/edits, restoring at one of
-		// UpscaleScales; ImageMaxPixels bounds what it restores to, unbounded at 0. Provisional
-		// names, from upstream #909.
-		ImageUpscale  bool  `json:"image_upscale"`
-		UpscaleScales []int `json:"upscale_scales"`
+		// UpscaleScales and making at most UpscaleMaxPixels, unbounded at 0. One whose
+		// UpscaleMaxFrames is over 1 also upscales clips on /v1/videos.
+		ImageUpscale     bool  `json:"image_upscale"`
+		UpscaleScales    []int `json:"upscale_scales"`
+		UpscaleMaxPixels int   `json:"upscale_max_output_pixels"`
+		UpscaleMaxFrames int   `json:"upscale_max_frames"`
 	} `json:"capabilities"`
 	Card json.RawMessage `json:"-"`
 	// Family is the model family its Library entry names; Radiance's card states none.

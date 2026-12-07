@@ -121,7 +121,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	client.OnReconnect(learnFleet)
 	go learnFleet()
 	providers := queue.RadianceProviders(client, time.Second)
-	providers["upscale"] = queue.NewUpscale(db, files, client)
+	providers["upscale"] = queue.NewUpscale(db, files, client, time.Second)
 	jobCtx, stopJobs := context.WithCancel(context.Background())
 	jobs := queue.New(jobCtx, db, files, hub, providers)
 	defer func() {

@@ -15,33 +15,18 @@ import (
 )
 
 // UpscaleImage restores a PNG at scale (one of the card's upscale_scales) and resizes it to
-// outscale times the source, answering once the image is done. The multipart fields and the
-// data[0].b64_json answer are provisional until Radiance ships upstream #909's edits upscaling.
+// outscale times the source. Radiance answers once the image is done, waiting while it is busy.
 func (c *Client) UpscaleImage(ctx context.Context, model string, png []byte, scale int, outscale float64) ([]byte, error) {
 	// A cold model loads first, and a large restoration takes minutes, without keepalives.
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), 30*time.Minute)
 	defer cancel()
-	var body bytes.Buffer
-	form := multipart.NewWriter(&body)
-	header := textproto.MIMEHeader{}
-	header.Set("Content-Disposition", multipart.FileContentDisposition("image", "image.png"))
-	header.Set("Content-Type", "image/png")
-	part, err := form.CreatePart(header)
-	if err == nil {
-		_, err = part.Write(png)
-	}
-	for _, field := range [][2]string{{"model", model}, {"scale", strconv.Itoa(scale)}, {"outscale", strconv.FormatFloat(outscale, 'f', -1, 64)}} {
-		if err == nil {
-			err = form.WriteField(field[0], field[1])
-		}
-	}
-	if err == nil {
-		err = form.Close()
-	}
+	body, contentType, err := upscaleForm("image", "image.png", "image/png", bytes.NewReader(png),
+		[2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)},
+		[2]string{"outscale", strconv.FormatFloat(outscale, 'f', -1, 64)}, [2]string{"output_format", "png"})
 	if err != nil {
 		return nil, err
 	}
-	response, err := c.send(ctx, http.MethodPost, "/v1/images/edits", form.FormDataContentType(), body.Bytes())
+	response, err := c.send(ctx, http.MethodPost, "/v1/images/edits", contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -58,4 +43,40 @@ func (c *Client) UpscaleImage(ctx context.Context, model string, png []byte, sca
 		return nil, errors.New("Radiance returned no upscaled image")
 	}
 	return base64.StdEncoding.DecodeString(out.Data[0].Base64)
+}
+
+// StartVideoUpscale queues a clip's upscale at scale, which then runs as any video job does.
+func (c *Client) StartVideoUpscale(ctx context.Context, model string, clip io.Reader, mime string, scale int) (Video, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	var v Video
+	body, contentType, err := upscaleForm("input_reference", "clip", mime, clip,
+		[2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)})
+	if err != nil {
+		return v, err
+	}
+	response, err := c.send(ctx, http.MethodPost, "/v1/videos", contentType, body)
+	return v, decodeBody(response, err, &v)
+}
+
+// upscaleForm is a multipart form of one file part and text fields.
+func upscaleForm(name, filename, mime string, file io.Reader, fields ...[2]string) ([]byte, string, error) {
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	header := textproto.MIMEHeader{}
+	header.Set("Content-Disposition", multipart.FileContentDisposition(name, filename))
+	header.Set("Content-Type", mime)
+	part, err := form.CreatePart(header)
+	if err == nil {
+		_, err = io.Copy(part, file)
+	}
+	for _, field := range fields {
+		if err == nil {
+			err = form.WriteField(field[0], field[1])
+		}
+	}
+	if err == nil {
+		err = form.Close()
+	}
+	return body.Bytes(), form.FormDataContentType(), err
 }

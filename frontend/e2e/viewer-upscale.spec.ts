@@ -1,4 +1,4 @@
-import { expect, test, unique, upload, viewer } from "./fixtures";
+import { expect, generate, test, unique, upload, viewer } from "./fixtures";
 
 test("Upscale runs with its remembered settings, then Show Upscale and Compare Upscale use the copy", async ({
   page,
@@ -44,4 +44,34 @@ test("Upscale runs with its remembered settings, then Show Upscale and Compare U
   await expect(
     viewer(page).getByRole("slider", { name: "Comparison Position", exact: true }),
   ).toBeVisible();
+});
+
+test("A video upscales on a model that upscales videos, then Show Upscale plays the copy", async ({
+  page,
+  request,
+}) => {
+  const clip = { kind: "video", model: "fixture-video" };
+  const [media] = (await generate(request, { prompt: unique("A clip of a reef") }, "done", clip))
+    .results;
+  await page.goto(`/videos/${media}`);
+  const upscale = viewer(page).getByRole("button", { name: "Upscale", exact: true });
+  const menu = page.getByRole("menu", { name: "Upscale", exact: true });
+  await upscale.click();
+  const queued = page.waitForRequest(
+    (sent) => sent.method() === "POST" && new URL(sent.url()).pathname === "/api/jobs",
+  );
+  await menu.getByRole("menuitem", { name: "Upscale", exact: true }).click();
+  // Only fixture-seedvr2 upscales videos, and a video upscale doubles it.
+  expect((await queued).postDataJSON()).toEqual({
+    kind: "upscale",
+    model: "fixture-seedvr2",
+    parentId: media,
+    request: {},
+  });
+
+  await expect(upscale).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+  await upscale.click();
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Compare Upscale" })).toHaveCount(0);
+  await menu.getByRole("menuitemcheckbox", { name: "Show Upscale", exact: true }).click();
+  await expect(upscale).toHaveAttribute("aria-pressed", "false");
 });
