@@ -706,12 +706,14 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 	}
 }
 
-// deleteDiscards removes every passed result for good, as legacy's Delete All did.
+// deleteDiscards removes every passed result for good, as legacy's Delete All did, and tells each
+// card's views its results went.
 func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
 	var ids []int64
+	cards := map[int64][]int64{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
+		rows, err := tx.QueryContext(ctx, `SELECT c.id,m.id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
 			JOIN media m ON m.id=dm.media_id WHERE c.account_id=?1 AND m.account_id=?1 AND dm.choice='pass'
 			AND c.status='decided' AND m.hidden AND m.deleted_at IS NULL ORDER BY m.id`, a.ID)
 		if err != nil {
@@ -719,11 +721,12 @@ func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
+			var card, id int64
+			if err := rows.Scan(&card, &id); err != nil {
 				return err
 			}
 			ids = append(ids, id)
+			cards[card] = append(cards[card], id)
 		}
 		return rows.Err()
 	})
@@ -739,6 +742,9 @@ func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store
 			replyError(w, err)
 			return
 		}
+	}
+	for card, removed := range cards {
+		s.Publish(a.ID, "card", map[string]any{"id": card, "status": "decided", "tasteChanged": false, "galleryRemoved": removed})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]int{"deleted": len(ids)})
 }
