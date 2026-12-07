@@ -31,11 +31,12 @@ type libreChatConversation struct {
 }
 
 type libreChatMessage struct {
-	ID      string          `bson:"messageId"`
-	Parent  string          `bson:"parentMessageId"`
-	Mine    bool            `bson:"isCreatedByUser"`
-	Text    string          `bson:"text"`
-	Content []libreChatPart `bson:"content"`
+	Conversation string          `bson:"conversationId"`
+	ID           string          `bson:"messageId"`
+	Parent       string          `bson:"parentMessageId"`
+	Mine         bool            `bson:"isCreatedByUser"`
+	Text         string          `bson:"text"`
+	Content      []libreChatPart `bson:"content"`
 }
 
 type libreChatPart struct {

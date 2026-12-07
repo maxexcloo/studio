@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type libreChatFixture []libreChatConversation
@@ -124,5 +125,38 @@ func TestStudioToolNamesAsLibreChatRecordsThem(t *testing.T) {
 		if tool != c.tool || legacy != c.legacy || studio != c.studio {
 			t.Errorf("%s (%s): %q %v %v", c.name, c.server, tool, legacy, studio)
 		}
+	}
+}
+
+// TestLibreChatMessagesDecodeAsStored decodes messages shaped as LibreChat's agents store them.
+func TestLibreChatMessagesDecodeAsStored(t *testing.T) {
+	var messages []libreChatMessage
+	for _, doc := range []bson.M{
+		{"messageId": "m1", "conversationId": "c1", "parentMessageId": "00000000-0000-0000-0000-000000000000", "user": "6ad335",
+			"sender": "User", "text": "Make a fox", "isCreatedByUser": true, "createdAt": time.UnixMilli(1_700_000_000_000)},
+		{"messageId": "m2", "conversationId": "c1", "parentMessageId": "m1", "user": "6ad335", "sender": "Agent", "text": "",
+			"isCreatedByUser": false, "endpoint": "agents", "unfinished": false, "error": false, "content": bson.A{
+				bson.M{"type": "think", "think": "Planning."},
+				bson.M{"type": "tool_call", "tool_call": bson.M{"id": "call_1", "name": "studio-Generate_mcp_studio", "args": `{"prompt":"a fox"}`,
+					"type": "tool_call", "progress": 1, "output": `{"jobs":[{"id":7}]}`, "stepId": "step_1", "toolPreparationDurationMs": int32(3),
+					"toolExecutionDurationMs": int32(40), "runStepStatus": "completed", "runStepClosedAt": 1.7e12, "runStepDurationMs": int32(50),
+					"mcpServerName": "studio"}},
+				bson.M{"type": "text", "text": "Queued.", "tool_call_ids": bson.A{"call_1"}},
+			}},
+	} {
+		data, err := bson.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m libreChatMessage
+		if err := bson.Unmarshal(data, &m); err != nil {
+			t.Fatal(err)
+		}
+		messages = append(messages, m)
+	}
+	out, ok := libreChatThread(libreChatConversation{ID: "c1", Messages: messages})
+	if !ok || messages[1].Conversation != "c1" || len(out) != 4 || out[1].Calls[0].Function.Name != "generate" || out[2].Content != legacyResult ||
+		out[3].Content != "Queued." {
+		t.Fatalf("thread %v: %+v", ok, out)
 	}
 }
