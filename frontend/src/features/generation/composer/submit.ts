@@ -118,7 +118,7 @@ export function useSubmitState() {
       : assisting
         ? "Wait for the prompt assistant to finish."
         : problems || undefined);
-  return { blockedReason, estimate, label };
+  return { assisting, blockedReason, estimate, label };
 }
 
 /** The draft on the model a run naming people moves to, without settings tuned to its own. */
