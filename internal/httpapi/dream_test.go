@@ -174,6 +174,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	if len(cards) != 1 || cards[0].ID != variationID || len(cards[0].Jobs) != 2 || jobs.Load() != 5 {
 		t.Fatalf("raised quota did not release the variations: %+v", cards)
 	}
+	variation := cards[0]
 	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
 	request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
 	cards = dreamComparisons(t, f)
@@ -185,6 +186,14 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	}
 	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
 		t.Fatal("undo left gallery items visible")
+	}
+	// The withdrawn variations' finished results go to Trash rather than staying hidden for good.
+	for _, job := range variation.Jobs {
+		for _, id := range job.MediaIDs {
+			if item := readJSON[struct{ DeletedAt *int64 }](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", id), "", nil, 200)); item.DeletedAt == nil {
+				t.Fatalf("a withdrawn variation's result stayed out of Trash: %+v", item)
+			}
+		}
 	}
 	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"winner","winnerId":%d}`, mediaID), nil, 204).Body.Close()
 	if list := readJSON[pages[struct{ ID int64 }]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 2 || list.Items[0].ID != mediaID || list.Items[1].ID != liked {
