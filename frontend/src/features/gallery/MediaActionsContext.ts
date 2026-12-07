@@ -19,11 +19,20 @@ export type ActionOptions = {
   onLeave?: () => void;
   /** The seconds into a video the viewer shows, for frame actions; else its first frame. */
   playback?: () => number | undefined;
+  /** The viewer's edited prompt, which runs and drafts take in place of the item's. */
+  prompt?: string;
   /** Where a picked change can wait for review: the viewer's prompt field (viewerReview.ts). */
   propose?: (ask: ChangeAsk) => void;
 };
 
-export function useItemContext({ dialogs, onQueued, onLeave, playback, propose }: ActionOptions) {
+export function useItemContext({
+  dialogs,
+  onQueued,
+  onLeave,
+  playback,
+  prompt,
+  propose,
+}: ActionOptions) {
   const access = useAccess();
   const { profiles } = useProfiles();
   const writer = useChatModel();
@@ -38,6 +47,8 @@ export function useItemContext({ dialogs, onQueued, onLeave, playback, propose }
     writing: access.assistant && Boolean(writer),
     writes: useItemWrites(),
     playback: () => playback?.() ?? 0,
+    /** The edited prompt as a run's or draft's `prompt`, else nothing so the item's stays. */
+    edited: prompt === undefined ? {} : { prompt },
     propose,
     queued: (jobs: StoreJob[] | null) => onQueued?.(jobs ?? []),
     leave: () => onLeave?.(),

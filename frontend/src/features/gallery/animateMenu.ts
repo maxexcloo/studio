@@ -187,6 +187,7 @@ export function useAnimateAction(item: StoreMedia, context: ItemContext): Action
     onClick: () =>
       stage(
         itemDraft(item, {
+          ...context.edited,
           action: "animate",
           kind: "video",
           model: video!.id,

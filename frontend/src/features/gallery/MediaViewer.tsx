@@ -163,6 +163,7 @@ export function MediaViewer({
     return drafts[shown.id];
   });
   const dialogs = useItemDialogs(item, closeViewer);
+  const edited = drafts[item.id]?.trim();
   const groups = useRef<ActionGroups>([]);
   groups.current = useMediaActions(item, {
     dialogs,
@@ -179,6 +180,7 @@ export function MediaViewer({
       setShownRun({ from: item.id, job: run.id });
     },
     playback: () => playback(item),
+    prompt: edited && edited !== item.prompt.trim() ? edited : undefined,
     propose: (ask) => review.ask(item, ask),
     upscale: {
       shown: upscaleShown,

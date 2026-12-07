@@ -120,6 +120,29 @@ test("The prompt's AI menu starts a chat draft that names the image", async ({ p
   );
 });
 
+test("Recreate runs the viewer's edited prompt, as many as the original made @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A counted jetty");
+  const [media] = (await generate(request, { prompt, n: 2 })).results;
+  await page.goto(`/images/${media}`);
+  await viewer(page)
+    .getByRole("textbox", { name: "Prompt", exact: true })
+    .fill(`${prompt} at dusk`);
+  await action(page, "Recreate").click();
+  await expect(page.getByRole("radio", { name: "2", exact: true })).toBeChecked();
+  await page.getByRole("menuitem", { name: "Run Again", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (await request.get(`/api/media/${media}/versions`)).json()) as { prompt: string }[]
+        ).filter((each) => each.prompt === `${prompt} at dusk`).length,
+    )
+    .toBe(2);
+});
+
 test("Edit's Model is remembered and its changes run on it", async ({ page, request }) => {
   await open(page, request);
   await action(page, "Edit").click();
