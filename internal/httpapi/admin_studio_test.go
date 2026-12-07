@@ -114,7 +114,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		Days    int
 		Totals  []store.UsageTotal
 	}
-	event := `{"action":"composer-submitted","surface":"composer","outcome":"accepted","wait":"under-1s"}`
+	event := `{"action":"suggestion-picked","surface":"composer","outcome":"selected","wait":"none"}`
 	request(t, f, "POST", "/api/usage-events", event, nil, 204).Body.Close()
 	if got := readJSON[usage](t, request(t, f, "GET", "/api/admin/usage-events", "", nil, 200)); got.Enabled || len(got.Totals) != 0 || got.Days != 30 {
 		t.Fatalf("usage counted while off: %+v", got)
@@ -126,7 +126,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	if got := readJSON[usage](t, request(t, f, "GET", "/api/admin/usage-events", "", nil, 200)); len(got.Totals) != 1 || got.Totals[0].Count != 2 {
 		t.Fatalf("wrong usage totals: %+v", got)
 	}
-	e := store.UsageEvent{Action: "suggestions-opened", Surface: "dream", Outcome: "ready", Wait: "under-1s"}
+	e := store.UsageEvent{Action: "suggestion-picked", Surface: "viewer", Outcome: "selected", Wait: "none"}
 	if err := f.db.RecordUsage(t.Context(), e, time.Now().AddDate(0, 0, -40)); err != nil {
 		t.Fatal(err)
 	}

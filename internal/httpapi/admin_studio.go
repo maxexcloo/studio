@@ -34,12 +34,8 @@ func (a API) deleteGallery(w http.ResponseWriter, r *http.Request, session auth.
 }
 
 var usageChoices = map[string]struct{ surfaces, outcomes, waits []string }{
-	"suggestions-opened": {[]string{"animate", "composer", "draft", "dream", "viewer"}, []string{"ready", "unavailable"}, usageWaits},
-	"suggestion-picked":  {[]string{"animate", "composer", "draft", "dream", "viewer"}, []string{"selected"}, []string{"none"}},
-	"composer-submitted": {[]string{"composer", "iteration"}, []string{"accepted", "failed"}, usageWaits},
+	"suggestion-picked": {[]string{"animate", "composer", "viewer"}, []string{"selected"}, []string{"none"}},
 }
-
-var usageWaits = []string{"under-1s", "1-to-5s", "5-to-15s", "15s-plus"}
 
 type usageSetting struct {
 	Enabled bool `json:"enabled"`

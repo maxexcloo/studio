@@ -13,33 +13,9 @@ import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 
 const labels = {
-  action: {
-    "composer-submitted": "Composer Submission",
-    "suggestion-picked": "Suggestion Selected",
-    "suggestions-opened": "Suggestions Opened",
-  },
-  surface: {
-    animate: "Animate",
-    composer: "Composer",
-    draft: "Draft Changes",
-    dream: "Dream",
-    iteration: "Result Iteration",
-    viewer: "Result Actions",
-  },
-  outcome: {
-    accepted: "Accepted",
-    failed: "Failed",
-    ready: "Ready",
-    selected: "Selected",
-    unavailable: "No Choices",
-  },
-  wait: {
-    "under-1s": "Under 1 s",
-    "1-to-5s": "1 to <5 s",
-    "5-to-15s": "5 to <15 s",
-    "15s-plus": "15 s or More",
-    none: "—",
-  },
+  action: { "suggestion-picked": "Suggestion Selected" },
+  surface: { animate: "Animate", composer: "Composer", viewer: "Result Actions" },
+  outcome: { selected: "Selected" },
 } as const;
 const label = (row: StoreUsageTotal, field: keyof typeof labels) =>
   (labels[field] as Record<string, string>)[row[field]] ?? row[field];
@@ -63,7 +39,6 @@ export function InterfaceUsage() {
   const { rows, toolbar } = useListFilters(usage.data?.totals ?? [], {
     Action: (row) => label(row, "action"),
     Outcome: (row) => label(row, "outcome"),
-    Wait: (row) => (row.wait === "none" ? "No Wait Recorded" : label(row, "wait")),
     Where: (row) => label(row, "surface"),
   });
   const totals = usage.data?.totals ?? [];
@@ -81,7 +56,7 @@ export function InterfaceUsage() {
               : !usage.data.enabled
                 ? "Studio isn't collecting these; turn it on in Settings › Studio."
                 : totals.length
-                  ? "Combined counts across Studio. Suggestion waits count openings that reached a result."
+                  ? "Combined counts across Studio."
                   : "No usage statistics yet."
           }
         />
@@ -91,9 +66,9 @@ export function InterfaceUsage() {
             compact
             preview
             rows={rows}
-            rowKey={(row) => [row.action, row.surface, row.outcome, row.wait].join(":")}
+            rowKey={(row) => [row.action, row.surface, row.outcome].join(":")}
             rowName={(row) =>
-              (["action", "surface", "outcome", "wait"] as const)
+              (["action", "surface", "outcome"] as const)
                 .map((field) => label(row, field))
                 .join(", ")
             }
@@ -102,7 +77,6 @@ export function InterfaceUsage() {
               { key: "action", header: "Action", main: true, cell: (row) => label(row, "action") },
               { key: "surface", header: "Where", cell: (row) => label(row, "surface") },
               { key: "outcome", header: "Outcome", cell: (row) => label(row, "outcome") },
-              { key: "wait", header: "Wait", cell: (row) => label(row, "wait") },
               {
                 key: "count",
                 header: "Count",
@@ -114,10 +88,7 @@ export function InterfaceUsage() {
         )}
       </SettingGroup>
       <SettingGroup danger>
-        <SettingRow
-          label="Clear Usage Statistics"
-          description="Delete every stored usage count and wait measurement."
-        >
+        <SettingRow label="Clear Usage Statistics" description="Delete every stored usage count.">
           <Button
             size="compact-sm"
             color="red"
