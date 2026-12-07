@@ -32,7 +32,7 @@ export const loraTitle = (name: string, info: LoraInfo | undefined) =>
 function LoraRatings({ name, title, rating }: { name: string; title: string; rating?: string }) {
   const rate = useRateLora();
   return (
-    <Group gap={4} wrap="nowrap">
+    <Group gap="2xs" wrap="nowrap">
       {(
         [
           ["like", "Like", icons.like, "var(--mantine-primary-color-filled)"],
@@ -47,7 +47,7 @@ function LoraRatings({ name, title, rating }: { name: string; title: string; rat
             aria-pressed={rating === value}
             onClick={() => rate.mutate({ name, rating: rating === value ? null : value })}
           >
-            <Icon size={16} color={rating === value ? color : "currentColor"} />
+            <Icon color={rating === value ? color : "currentColor"} />
           </ActionIcon>
         </Tooltip>
       ))}

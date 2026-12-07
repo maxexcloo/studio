@@ -1,6 +1,7 @@
 import { ActionIcon, Button, NumberInput, Select, Stack, Switch, Tooltip } from "@mantine/core";
 import { memo, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { icons } from "../../../ui/icons";
 import { iconChipProps } from "../chip";
@@ -83,7 +84,7 @@ export const SettingsPicker = memo(function SettingsPicker() {
                   aria-label="Use a Random Seed"
                   onClick={() => setSettings({ seed: undefined })}
                 >
-                  <icons.seed size={16} />
+                  <icons.seed size={iconSizes.md} />
                 </ActionIcon>
               </Tooltip>
             )
@@ -116,7 +117,7 @@ export const SettingsPicker = memo(function SettingsPicker() {
           aria-expanded={opened}
           onClick={() => setOpened(!opened)}
         >
-          <icons.prompt size={16} />
+          <icons.prompt size={iconSizes.md} />
         </Button>
       }
     >

@@ -89,7 +89,7 @@ function Painting({
     />
   );
   const edits = (
-    <Group gap={4} wrap="nowrap">
+    <Group gap="2xs" wrap="nowrap">
       {(
         [
           ["Undo", icons.undo, !painting.history.undo, painting.undo],
@@ -99,7 +99,7 @@ function Painting({
       ).map(([label, Icon, disabled, onClick]) => (
         <Tooltip key={label} label={label}>
           <ActionIcon variant="default" aria-label={label} disabled={disabled} onClick={onClick}>
-            <Icon size={18} />
+            <Icon />
           </ActionIcon>
         </Tooltip>
       ))}

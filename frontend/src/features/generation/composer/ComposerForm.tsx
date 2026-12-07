@@ -2,6 +2,7 @@ import { ActionIcon, Box, Group, Text, Tooltip } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ClearButton } from "../../../ui/ClearButton";
 import { usePhone } from "../../../ui/usePhone";
 import { usePromptAssist } from "./assistant";
@@ -96,12 +97,12 @@ export function ComposerForm({
             <ActionIcon
               type="submit"
               aria-label={label}
-              size={44}
+              size="xl"
               variant="filled"
               disabled={submit.isPending}
               {...blockedProps(blockedReason)}
             >
-              <ArrowUp size={20} />
+              <ArrowUp size={iconSizes.xl} />
             </ActionIcon>
           </Tooltip>
         </Group>

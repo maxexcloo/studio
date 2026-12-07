@@ -2,6 +2,7 @@ import { Button, ScrollArea, Stack, Text } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { type ClipboardEvent, type DragEvent, memo, useRef, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup, PopupHeading } from "../../../ui/ChipPopup";
 import { icons } from "../../../ui/icons";
 import { usePhone } from "../../../ui/usePhone";
@@ -199,7 +200,7 @@ export const ReferencesChip = memo(function ReferencesChip() {
       aria-expanded={opened}
       color={warn ? "yellow" : undefined}
       variant={warn ? "outline" : chipProps.variant}
-      rightSection={<ChevronDown size={14} />}
+      rightSection={<ChevronDown size={iconSizes.sm} />}
       onClick={() => setOpened(!opened)}
     >
       <ChipContent
