@@ -347,6 +347,15 @@ func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, err
 		ORDER BY created_at, id`, item, account, account, account)
 }
 
+// Derived lists the account's results that took an item as a reference without being made from
+// it, so they are not among its versions.
+func (s *Store) Derived(ctx context.Context, account, item int64) ([]Media, error) {
+	return s.galleryRows(ctx, `
+		SELECT `+mediaColumns+` FROM media WHERE account_id = ? AND parent_id IS NOT ? AND hidden = 0 AND deleted_at IS NULL
+			AND EXISTS (SELECT 1 FROM json_each(media.params, '$.referenceIds') WHERE value = ?)
+		ORDER BY created_at, id`, account, item, item)
+}
+
 func (s *Store) galleryRows(ctx context.Context, query string, args ...any) ([]Media, error) {
 	rows, err := s.read.QueryContext(ctx, query, args...)
 	if err != nil {

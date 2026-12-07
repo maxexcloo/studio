@@ -92,13 +92,16 @@ export function MediaDetails({
   const { profiles } = useProfiles();
   const { admin } = useAccess();
   const versions = useQuery(queries.versions(item.id)).data ?? [];
+  const derived = useQuery(queries.derived(item.id)).data ?? [];
   const detail = { ...item, ...useQuery(queries.detail(item.id)).data };
   const params = paramsOf(item);
   const loras = lorasOf(params);
   const references = referencesOf(params);
   const negative = typeof params.negative_prompt === "string" ? params.negative_prompt : "";
   const chat = item.origin === "chat" && Boolean(item.originRef);
-  const flow = Boolean(item.parentId || versions.some(({ parentId }) => parentId === item.id));
+  const flow = Boolean(
+    item.parentId || derived.length || versions.some(({ parentId }) => parentId === item.id),
+  );
   return (
     <Stack gap="lg" fz="sm">
       <TitleNotes item={item} edit={item.deletedAt ? undefined : editNotes} />
@@ -110,6 +113,7 @@ export function MediaDetails({
             <LineageFlow
               item={item}
               versions={versions}
+              derived={derived}
               changes={(source) => changesFrom(source, item, profiles)}
               open={open}
             />

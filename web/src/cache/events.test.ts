@@ -118,13 +118,16 @@ test("a purge removes the item everywhere and refreshes sets only when it had on
   expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(true);
 });
 
-test("a new version refreshes the family it joins", () => {
+test("a new version or derived result refreshes the family it joins", () => {
   const client = new QueryClient();
   client.setQueryData(keys.versions(1), [media(1)]);
   client.setQueryData(keys.versions(8), [media(8)]);
+  client.setQueryData(keys.derived(8), []);
   send(client, { payload: media(2, { parentId: 1 }), type: "media.created" });
   expect(client.getQueryState(keys.versions(1))?.isInvalidated).toBe(true);
   expect(client.getQueryState(keys.versions(8))?.isInvalidated).toBe(false);
+  send(client, { payload: media(3, { params: { referenceIds: [8] } }), type: "media.created" });
+  expect(client.getQueryState(keys.derived(8))?.isInvalidated).toBe(true);
 });
 
 test("job events build the feed, attach partial previews and drop them when finished", () => {
