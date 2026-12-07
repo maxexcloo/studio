@@ -23,7 +23,6 @@ export const keys = {
   job: (id: number) => ["job", id],
   /** A group's first job, which names the group. */
   jobGroup: (group: number) => ["job-group", group],
-  jobs: ["jobs"],
   me: ["me"],
   media: (filter: MediaFilter) => ["media", filter],
   mediaLists: ["media"],
@@ -123,14 +122,6 @@ export const queries = {
       queryFn: ({ signal }) =>
         api.request("GET /api/jobs", { query: { group: String(group), limit: "1" }, signal }),
       queryKey: keys.jobGroup(group),
-    }),
-  jobs: () =>
-    infiniteQueryOptions({
-      getNextPageParam: nextCursor,
-      initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
-        api.request("GET /api/jobs", { query: { cursor: pageParam }, signal }),
-      queryKey: keys.jobs,
     }),
   me: () =>
     queryOptions({

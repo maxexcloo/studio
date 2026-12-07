@@ -25,5 +25,4 @@ export default {
     "library.proposal.changed": refresh,
   },
   id: "library",
-  title: "Library",
 } satisfies StudioPlugin;

@@ -1,9 +1,8 @@
 // The data and sync layer the web app builds on. The service worker's page side is in
 // src/pwa/register.ts (`studio-web/pwa`).
-export { api, createClient, StudioError, type StudioClient } from "./api/client.ts";
+export { api, StudioError, type StudioClient } from "./api/client.ts";
 export {
   useFavourite,
-  useMediaItem,
   useMarks,
   useMediaList,
   useRestore,
@@ -22,9 +21,8 @@ export {
 } from "./cache/queries.ts";
 export type { Preview } from "./cache/jobs.ts";
 export { settingsKeys, settingsQueries } from "./cache/settings.ts";
-export type { StreamState } from "./events/stream.ts";
-export { useCancelJob, useFeed, useJob, usePreviews, useSubmitJob } from "./jobs/hooks.ts";
-export type { FeedEntry, JobPhase } from "./jobs/lifecycle.ts";
+export { useCancelJob, useJob, usePreviews, useSubmitJob } from "./jobs/hooks.ts";
+export type { FeedEntry } from "./jobs/lifecycle.ts";
 export { catalogue } from "./plugins/catalogue.ts";
 export {
   dreamKeys,
@@ -36,22 +34,8 @@ export {
   type DreamState,
   type DreamView,
 } from "./plugins/dream/queries.ts";
-export {
-  type ComposerTool,
-  type Host,
-  type ItemAction,
-  type SettingsSection,
-  type Space,
-  type StudioPlugin,
-} from "./plugins/define.ts";
-export { loadRegistry, type Registry } from "./plugins/registry.ts";
-export {
-  StudioProvider,
-  useOnline,
-  useRegistry,
-  useStreamState,
-  useStudioEvent,
-} from "./provider.tsx";
+export { loadRegistry } from "./plugins/registry.ts";
+export { StudioProvider, useStreamState } from "./provider.tsx";
 export { useDisablePush, useEnablePush, usePushStatus, type PushStatus } from "./push.ts";
-export { useSignIn, useSignOut } from "./session.ts";
+export { useSignOut } from "./session.ts";
 export { createQueryClient, startSync, type Sync } from "./sync.ts";

@@ -4,7 +4,6 @@ import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { restarting, StudioError, studioFetch } from "./api/client.ts";
 import { applyComposerEvent } from "./cache/composer.ts";
 import { applyEvent } from "./cache/events.ts";
-import { createBus } from "./events/bus.ts";
 import { openStream, pageLifecycle } from "./events/stream.ts";
 import { createRegistry, type Registry } from "./plugins/registry.ts";
 
@@ -36,36 +35,30 @@ export function createQueryClient(onMutationError: (error: Error) => void) {
 }
 
 export function startSync(client: QueryClient) {
-  const bus = createBus();
-  const listeners = new Set<() => void>();
   let registry = createRegistry([]);
-  bus.onEvery((event) => {
-    applyEvent(client, event);
-    applyComposerEvent(client, event);
-    registry.handle(client, event);
-  });
   const stream = openStream({
     fetch: studioFetch,
     lifecycle: pageLifecycle,
-    receive: bus.emit,
+    // A throwing handler is reported without breaking the stream.
+    receive: (event) => {
+      try {
+        applyEvent(client, event);
+        applyComposerEvent(client, event);
+        registry.handle(client, event);
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error;
+        });
+      }
+    },
     url: "/api/events",
   });
   return {
-    bus,
-    close() {
-      stream.close();
-    },
-    registry: () => registry,
-    /** Swaps in the registry once enabled plugins have loaded, so their contributions appear. */
+    /** Swaps in the registry once enabled plugins have loaded, so their events reach them. */
     setRegistry: (next: Registry) => {
       registry = next;
-      for (const listener of listeners) listener();
     },
     stream,
-    subscribeRegistry: (listener: () => void) => {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
   };
 }
 

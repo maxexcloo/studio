@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { StoreMedia } from "../api/types.gen.ts";
 import { marksMutation, restoreMutation, trashMutation, verdictMutation } from "./mutations.ts";
@@ -8,10 +8,6 @@ import { queries, type MediaFilter } from "./queries.ts";
 export function useMediaList(filter: MediaFilter, { enabled = true } = {}) {
   const list = useInfiniteQuery({ ...queries.media(filter), enabled });
   return { ...list, items: (list.data?.pages ?? []).flatMap((page) => page.items ?? []) };
-}
-
-export function useMediaItem(id: number) {
-  return useQuery(queries.item(id));
 }
 
 export function useVerdict() {

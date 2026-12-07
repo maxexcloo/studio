@@ -10,7 +10,7 @@ import type {
   StoreMediaMarksInput,
   StudioRequest,
 } from "../api/types.gen.ts";
-import { cachedJob, removeJob, upsertJob } from "./jobs.ts";
+import { cachedJob, upsertJob } from "./jobs.ts";
 import { cachedMedia, upsertMedia } from "./media.ts";
 
 export type Verdict = "dislike" | "like" | "neutral";
@@ -81,41 +81,11 @@ export const restoreMutation = (client: QueryClient) =>
     onMutate: (id) => changeMedia(client, id, { deletedAt: undefined }),
   });
 
-let placeholders = 0;
-
 export const submitMutation = (client: QueryClient) =>
   mutationOptions({
     mutationFn: (job: StudioRequest<"POST /api/jobs">) =>
       api.request("POST /api/jobs", { body: job }),
-    onError: (_error, _job, context: { placeholder: number } | undefined) => {
-      if (context) removeJob(client, context.placeholder);
-    },
-    onMutate: (job) => {
-      const now = Date.now();
-      const id = --placeholders;
-      const placeholder: StoreJob = {
-        createdAt: now,
-        groupId: id,
-        id,
-        kind: job.kind,
-        model: job.model,
-        origin: "composer",
-        ...(job.parentId ? { parentId: job.parentId } : {}),
-        ...(job.action ? { action: job.action } : {}),
-        progress: 0,
-        queuePosition: 0,
-        resultIds: null,
-        retryable: false,
-        status: "submitting",
-        updatedAt: now,
-      };
-      upsertJob(client, placeholder);
-      return { placeholder: placeholder.id };
-    },
-    onSuccess: (job, _variables, context) => {
-      removeJob(client, context.placeholder);
-      upsertJob(client, job);
-    },
+    onSuccess: (job) => upsertJob(client, job),
   });
 
 export const cancelMutation = (client: QueryClient) =>

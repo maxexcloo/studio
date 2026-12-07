@@ -41,5 +41,4 @@ export default {
       patch<DreamState>(client, dreamKeys.state, (state) => ({ ...state, ...change })),
   },
   id: "dream",
-  title: "Dream",
 } satisfies StudioPlugin;

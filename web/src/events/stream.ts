@@ -151,14 +151,6 @@ export function openStream({ fetch, lifecycle, receive, url }: StreamOptions) {
       stop();
       listeners.clear();
     },
-    /** Starts over without a resume point, such as when the account's credentials change. */
-    restart() {
-      stop();
-      lastEventId = "";
-      attempt = 0;
-      state = { status: "paused" };
-      update();
-    },
     state: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener);

@@ -5,8 +5,7 @@ import { feedEntry } from "./lifecycle.ts";
 
 const previews = [{ index: 0, step: 2, url: "/api/jobs/4/previews/0?step=2" }];
 
-test("a job moves from placeholder through progress to its final media", () => {
-  expect(feedEntry(job(-1, { status: "submitting" }), undefined).phase).toBe("placeholder");
+test("a job moves from queued through progress to its final media", () => {
   expect(feedEntry(job(4), previews)).toMatchObject({ phase: "queued", previews: [] });
   expect(feedEntry(job(4, { progress: 40, status: "running" }), previews)).toMatchObject({
     phase: "running",
