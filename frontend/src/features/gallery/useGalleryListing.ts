@@ -1,7 +1,13 @@
 import { useMemo } from "react";
 import type { MediaFilter } from "studio-web";
 
-import { type GalleryEntry, entriesOf, useGalleryList, useTimeline, useWork } from "./galleryData";
+import {
+  type GalleryEntry,
+  entriesOf,
+  useGalleryList,
+  useTimeline,
+  useWorkTiles,
+} from "./galleryData";
 import { type GalleryChoice, byDate, filterOf, filtered } from "./galleryState";
 
 /** The route that shows a list of its own: Review's unrated, unreviewed items. */
@@ -35,7 +41,7 @@ export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabl
     !choice.query &&
     !filtered(choice.filters) &&
     dated;
-  const work = useWork(choice.kind, enabled && plain);
+  const work = useWorkTiles(choice.kind, enabled && plain);
   const older = list.older;
   const items = list.items;
   const entries: GalleryEntry[] = useMemo(
