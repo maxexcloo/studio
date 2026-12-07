@@ -83,6 +83,7 @@ function NotesDialog({ item, close }: { item: StoreMedia; close: () => void }) {
         />
         <TextBox
           label="Notes"
+          fill
           value={notes}
           minRows={4}
           disabled={describe.isPending}

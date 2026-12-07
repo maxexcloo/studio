@@ -37,6 +37,8 @@ export type TextBoxProps = Omit<TextareaProps, "value" | "onChange"> & {
   reset?: string;
   /** Names offered after `@` at the caret, such as saved people (MentionList). */
   mentions?: MentionOption[];
+  /** The dialog's main field: on phones it fills the full-screen dialog down to its footer. */
+  fill?: boolean;
   /** An in-place phone box's sends, above the keyboard beside its tools; the last is primary. */
   submit?: TextSend[];
 };
