@@ -351,7 +351,7 @@ jobs:
         env:
           SOURCE: ${{ needs.plan.outputs.verified || needs.image.outputs.candidate }}
           VERSION: ${{ needs.plan.outputs.version }}
-        run: docker buildx imagetools create --tag "$IMAGE_NAME:$VERSION" "$SOURCE"
+        run: docker buildx imagetools create --tag "$IMAGE_NAME:$VERSION" --tag "$IMAGE_NAME:latest" "$SOURCE"
       - name: Deploy Through Kubelab
         env:
           DOWNLOADER: ${{ needs.plan.outputs.verified-downloader || needs.image.outputs.downloader }}
