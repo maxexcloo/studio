@@ -255,9 +255,20 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 		}
 	}
 	request(t, f, "PUT", card+"/verdict", `{"action":"dislike"}`, nil, 204).Body.Close()
-	discards := readJSON[struct{ Results []struct{ Key string } }](t, request(t, f, "GET", dreamAPI+"/past?kind=image&choice=discarded", "", nil, 200))
+	discards := readJSON[struct {
+		Results []struct{ Key string }
+		Week    struct {
+			Reasons []struct {
+				Reason string
+				Count  int
+			}
+		}
+	}](t, request(t, f, "GET", dreamAPI+"/past?kind=image&choice=discarded", "", nil, 200))
 	if len(discards.Results) == 0 || !strings.HasPrefix(discards.Results[0].Key, fmt.Sprintf("next:%020d:", items[0].ID)) {
-		t.Fatalf("Past did not list the passed card as discarded: %+v", discards)
+		t.Fatalf("Past did not list the disliked card as discarded: %+v", discards)
+	}
+	if reasons := discards.Week.Reasons; len(reasons) != 1 || reasons[0].Reason != "skip" || reasons[0].Count != 1 {
+		t.Fatalf("Past's week did not count the plain dislike: %+v", reasons)
 	}
 	kept := dreamCards(t, f)[0].ID
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, kept), `{"action":"keep"}`, nil, 204).Body.Close()
