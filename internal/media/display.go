@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"os"
@@ -17,6 +18,9 @@ import (
 const DisplayEdge = 2560
 
 const displaySuffix = ".display.webp"
+
+// ErrNoDisplay says ffmpeg could not make an image's display copy, so the viewer shows its original.
+var ErrNoDisplay = errors.New("Studio could not make a display copy")
 
 // HasDisplay reports whether an item gets a display copy; videos and animated GIFs show the original.
 func HasDisplay(item store.Media) bool { return item.Kind == "image" && item.MIME != "image/gif" }
@@ -45,6 +49,10 @@ func display(ctx context.Context, input, output string) error {
 // in which case it waits for that copy.
 func (f *Files) makeDisplay(ctx context.Context, path string, request bool) error {
 	f.displayMu.Lock()
+	if f.failed[path] {
+		f.displayMu.Unlock()
+		return ErrNoDisplay
+	}
 	if done, ok := f.making[path]; ok {
 		f.displayMu.Unlock()
 		select {
@@ -85,7 +93,13 @@ func (f *Files) makeDisplay(ctx context.Context, path string, request bool) erro
 	defer os.RemoveAll(dir)
 	staged := filepath.Join(dir, "display.webp")
 	if err := f.display(ctx, source, staged); err != nil {
-		return err
+		if ctx.Err() != nil {
+			return err
+		}
+		f.displayMu.Lock()
+		f.failed[path] = true
+		f.displayMu.Unlock()
+		return fmt.Errorf("%w: %w", ErrNoDisplay, err)
 	}
 	return f.keepDisplay(ctx, path, staged, cached)
 }

@@ -83,6 +83,10 @@ func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media
 	case size == "display" && media.HasDisplay(item):
 		file, err = a.Media.Display(r.Context(), item)
 		name, mime = name+".display.webp", "image/webp"
+		if errors.Is(err, media.ErrNoDisplay) {
+			file, err = a.Media.Open(item, false)
+			name, mime = filepath.Base(item.Path), item.MIME
+		}
 	default:
 		file, err = a.Media.Open(item, false)
 	}
