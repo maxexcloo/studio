@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -24,14 +23,11 @@ type Service struct {
 	db           *store.Store
 	adminSubject string
 	issuer       string
-	native       []string
 	local        bool
 	secure       bool
 	client       *http.Client
 	oauth        oauth2.Config
 	verifier     *oidc.IDTokenVerifier
-	mu           sync.Mutex
-	codes        map[string]grant
 }
 
 type Session struct {
@@ -40,8 +36,8 @@ type Session struct {
 }
 
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
-	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, native: cfg.NativeRedirectURIs,
-		secure: strings.HasPrefix(publicURL, "https://"), codes: map[string]grant{}}
+	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject,
+		secure: strings.HasPrefix(publicURL, "https://")}
 	if cfg.Mode == "single-user" {
 		_, err := db.Account(ctx, "local", "Studio")
 		s.local = true

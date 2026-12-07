@@ -23,9 +23,6 @@ auth:
   # admin-subject: the trusted OIDC subject that can bootstrap the first administrator
   # client-id: studio
   # client-secret-env: STUDIO_OIDC_CLIENT_SECRET
-  # The iPhone app's exact sign-in redirects; native sign-in is off without them.
-  # A development config can add Expo Go's exp://<host>:<port>/--/auth.
-  # native-redirect-uris: [studio://auth]
 
 radiance:
   url: http://radiance:8000
@@ -67,15 +64,6 @@ radiance:
 #   window: "01:00-07:00"
 #   timezone: Australia/Sydney
 #   max-per-minute: 12
-
-# Native iPhone push is optional.
-# push:
-#   apns:
-#     team-id: APPLETEAMID
-#     key-id: APPLEKEYID
-#     topic: com.example.studio
-#     key-env: STUDIO_APNS_KEY
-# Set STUDIO_APNS_KEY to the multiline PEM contents of the Apple .p8 key.
 
 # Sign share links so owners can copy an existing link again; without a key each link
 # is shown only when it is made. Set the variable to at least 32 random bytes.

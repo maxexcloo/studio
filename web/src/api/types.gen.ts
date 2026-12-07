@@ -342,7 +342,7 @@ export interface StudioRoutes {
   };
   "GET /api/auth/login": {
     params: Record<string, never>;
-    query: { "code_challenge"?: string; "code_challenge_method"?: string; "redirect_uri"?: string; };
+    query: Record<string, never>;
     headers: { "Authorization"?: string; };
     request: void;
     response: void;
@@ -1009,7 +1009,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "apnsEnabled": boolean; "devices": Array<StorePushDevice> | null; };
+    response: { "devices": Array<StorePushDevice> | null; };
     transport: "json";
   };
   "GET /api/queue": {
@@ -1258,14 +1258,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
-    transport: "json";
-  };
-  "POST /api/auth/token": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "code": string; "codeVerifier": string; };
-    response: { "token": string; };
     transport: "json";
   };
   "POST /api/estimate": {
@@ -1842,14 +1834,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
-    transport: "json";
-  };
-  "POST /api/push/apns": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: PushAPNSSubscribeRequestInput;
-    response: StorePushDevice;
     transport: "json";
   };
   "POST /api/push/seen": {
@@ -2536,8 +2520,6 @@ export type LibraryStyleGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Se
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
 
-export type PushAPNSSubscribeRequestInput = { "deviceId": string; "environment": string; "label": string; "token": string; };
-
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
 export type PushBrowserSubscriptionInput = { "endpoint": string; "expirationTime"?: number | null; "keys": PushBrowserKeysInput; };
@@ -2630,7 +2612,7 @@ export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 
-export type StorePushDevice = { "environment"?: string; "id": string; "label": string; "provider": string; "subscribedAt": number; };
+export type StorePushDevice = { "id": string; "label": string; "subscribedAt": number; };
 
 export type StorePushPreferences = { "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 

@@ -39,7 +39,7 @@ function deviceLabel() {
   return `${browser === "Edg" ? "Edge" : browser} on ${device}`;
 }
 
-type DeviceList = { apnsEnabled: boolean; devices: StorePushDevice[] | null };
+type DeviceList = { devices: StorePushDevice[] | null };
 
 /** Settings › Account › Notifications: this browser's Web Push and what to notify. */
 export function Notifications() {
@@ -125,7 +125,7 @@ export function Devices() {
             cell: (device) => (
               <TableRecord
                 name={device.label}
-                detail={`${device.provider === "apns" ? "iPhone App" : "Web Push"} · Since ${formatDate(device.subscribedAt)}`}
+                detail={`Web Push · Since ${formatDate(device.subscribedAt)}`}
               />
             ),
           },
