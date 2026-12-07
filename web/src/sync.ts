@@ -1,13 +1,11 @@
 // Connects the account event stream to the query cache and any loaded plugins.
 import { MutationCache, QueryClient } from "@tanstack/react-query";
 
-import { StudioError } from "./api/client.ts";
+import { StudioError, studioFetch } from "./api/client.ts";
 import { applyComposerEvent } from "./cache/composer.ts";
 import { applyEvent } from "./cache/events.ts";
 import { createBus } from "./events/bus.ts";
-import { openStream } from "./events/stream.ts";
-import { origin, platformFetch } from "./platform/http";
-import { lifecycle } from "./platform/lifecycle";
+import { openStream, pageLifecycle } from "./events/stream.ts";
 import { createRegistry, type Registry } from "./plugins/registry.ts";
 
 /** Events keep cached data current, so queries never refetch on a timer, focus or reconnect. */
@@ -44,10 +42,10 @@ export function startSync(client: QueryClient) {
     registry.handle(client, event);
   });
   const stream = openStream({
-    fetch: platformFetch,
-    lifecycle,
+    fetch: studioFetch,
+    lifecycle: pageLifecycle,
     receive: bus.emit,
-    url: `${origin}/api/events`,
+    url: "/api/events",
   });
   return {
     bus,

@@ -1,6 +1,5 @@
 // A typed fetch client over the generated contract. Route keys are "METHOD /path" strings,
 // so a call names its route exactly as types.gen.ts does and nothing is generated at runtime.
-import { origin, platformFetch } from "../platform/http";
 import type { StudioProblem, StudioRoute, StudioRoutes } from "./types.gen.ts";
 
 type Spec<R extends StudioRoute> = StudioRoutes[R];
@@ -78,9 +77,9 @@ async function failure(route: StudioRoute, response: Response) {
   return new StudioError(route, response.status, problem?.error ?? response.statusText);
 }
 
-export function createClient(fetcher: typeof fetch, origin: string) {
+export function createClient(fetcher: typeof fetch) {
   function address(route: StudioRoute, params?: Record<string, string>, query?: Query) {
-    return origin + path(split(route).template, params) + search(query);
+    return path(split(route).template, params) + search(query);
   }
 
   /** The URL of a route, such as a media file for an image source. */
@@ -123,4 +122,8 @@ export function createClient(fetcher: typeof fetch, origin: string) {
 
 export type StudioClient = ReturnType<typeof createClient>;
 
-export const api = createClient(platformFetch, origin);
+// Reads the global at call time, so tests can stub fetch.
+export const studioFetch: typeof fetch = (input, init) => fetch(input, init);
+
+// Studio serves the app, so requests go to the page's origin with its session cookie.
+export const api = createClient(studioFetch);

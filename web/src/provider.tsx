@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import type { StudioEventMap, StudioEventName } from "./api/types.gen.ts";
-import { lifecycle } from "./platform/lifecycle";
+import { pageLifecycle } from "./events/stream.ts";
 import type { Sync } from "./sync.ts";
 
 const SyncContext = createContext<Sync | null>(null);
@@ -59,5 +59,5 @@ export function useStudioEvent<K extends StudioEventName>(
 }
 
 export function useOnline() {
-  return useSyncExternalStore(lifecycle.subscribe, lifecycle.online, () => true);
+  return useSyncExternalStore(pageLifecycle.subscribe, pageLifecycle.online, () => true);
 }

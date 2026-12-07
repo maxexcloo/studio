@@ -18,8 +18,9 @@ import { keys, queries } from "../src/cache/queries.ts";
 import { createQueryClient, startSync, type Sync } from "../src/sync.ts";
 
 // Node has no page to hide or take offline.
-vi.mock("../src/platform/lifecycle.ts", () => ({
-  lifecycle: { online: () => true, subscribe: () => () => {}, visible: () => true },
+vi.mock("../src/events/stream.ts", async (original) => ({
+  ...(await original()),
+  pageLifecycle: { online: () => true, subscribe: () => () => {}, visible: () => true },
 }));
 
 const binary = process.env.STUDIO_BINARY;
