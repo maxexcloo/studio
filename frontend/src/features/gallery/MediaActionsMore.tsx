@@ -108,6 +108,7 @@ export function useReportAction(item: StoreMedia, context: ItemContext): Action 
   const busy = writes.report.isPending || writes.fix.isPending;
   return itemAction("report", {
     loading: busy,
+    working: writes.fix.isPending ? "Writing Fix…" : "Reporting…",
     menu: [
       issues.map((issue) => ({
         id: `report:${issue}`,

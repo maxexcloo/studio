@@ -8,7 +8,7 @@ test("Report › Other Issue… sends the picked chips and what Inspect Image fo
   await page.goto(`/images/${media}`);
   await viewer(page).getByRole("button", { name: "Report", exact: true }).click();
   await page.getByRole("menuitem", { name: "Other Issue…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Report Issue", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Other Issue", exact: true });
   await dialog.getByText("Hands", { exact: true }).click();
   // The fake vision model always finds the same issue.
   await dialog.getByRole("button", { name: "Inspect Image", exact: true }).click();
