@@ -116,6 +116,9 @@ func comparisonCard(t *testing.T, tx *sql.Tx, account int64, status, inputs stri
 			VALUES (?,'image','a','{}','done',json_array(?),0,0) RETURNING id`, account, media).Scan(&job); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := tx.Exec("UPDATE media SET job_id=? WHERE id=?", job, media); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := tx.Exec("INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", card, job); err != nil {
 			t.Fatal(err)
 		}
