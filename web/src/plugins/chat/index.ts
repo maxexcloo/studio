@@ -64,6 +64,16 @@ export default {
         return { ...thread, messages: [...(thread.messages ?? []), message] };
       });
     },
+    // Regenerating or editing replaces a conversation's messages after a point.
+    "chat.messages.removed": ({ after, conversationId }, client) =>
+      client.setQueryData<Thread>(
+        chatKeys.conversation(conversationId),
+        (thread) =>
+          thread && {
+            ...thread,
+            messages: thread.messages?.filter((message) => message.id <= after) ?? null,
+          },
+      ),
     // Next steps written in the background fill the viewer's menus, or say why they can't.
     "chat.next-steps": (written, client) =>
       client.setQueryData<NextSteps>(chatKeys.nextSteps(written.mediaId, written.mode), written),

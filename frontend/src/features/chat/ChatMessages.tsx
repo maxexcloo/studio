@@ -1,12 +1,16 @@
 import { Alert, Anchor, Loader, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { Fragment, useState } from "react";
 import { Link } from "react-router";
 import { queries } from "studio-web";
 import type { ChatMessage, StoreGallerySet } from "studio-web/types";
 
 import { type GalleryState, galleryPath } from "../gallery/viewerLink";
+import { ChatImageStrip } from "./ChatImages";
+import { ChatMessageActions, ChatMessageEditor } from "./ChatMessageActions";
 import { type OpenMedia, ChatTool } from "./ChatTool";
 import type { Conversation } from "./data";
+import { useEditMessage, useRegenerate } from "./turns";
 
 import classes from "./Chat.module.css";
 
@@ -25,9 +29,9 @@ function useTurnRuns(id: string | undefined) {
 }
 
 /**
- * A conversation's messages: the person's as bubbles at the end, replies as text at the start with
- * their tool calls and, at a turn's end, Show in Gallery, then the reply streaming in and any
- * failure. Tool replies show inside their call.
+ * A conversation's messages: the person's as bubbles at the end with Copy and Edit, replies as
+ * text at the start with their tool calls and, at a turn's end, Show in Gallery, Copy and, for the
+ * last, Regenerate; then the reply streaming in and any failure. Tool replies show inside their call.
  */
 export function ChatMessages({
   conversation,
@@ -49,14 +53,51 @@ export function ChatMessages({
   );
   const replying = conversation?.status === "running";
   const runs = useTurnRuns(conversation?.id);
+  const regenerate = useRegenerate();
+  const edit = useEditMessage();
+  const [editing, setEditing] = useState<number>();
+  const busy = replying || regenerate.isPending || edit.isPending;
+  const lastTurn = messages.at(-1)?.turn;
+  // A turn's replies copy as one text.
+  const replyText = (turn: string) =>
+    messages
+      .filter((each) => each.turn === turn && each.role === "assistant" && each.content)
+      .map((each) => each.content)
+      .join("\n\n");
   return (
     <Stack gap="lg" role="log" aria-label="Messages" aria-busy={replying || undefined}>
       {messages.map((message, index) => {
         if (message.role === "user")
-          return (
-            <div key={message.id} className={classes.mine}>
-              {message.content}
-            </div>
+          return editing === message.id && conversation ? (
+            <ChatMessageEditor
+              key={message.id}
+              initial={message.content ?? ""}
+              pending={edit.isPending}
+              error={edit.error?.message}
+              onCancel={() => {
+                setEditing(undefined);
+                edit.reset();
+              }}
+              onSend={(content) =>
+                edit.mutate(
+                  { content, id: conversation.id, images: message.images, message: message.id },
+                  { onSuccess: () => setEditing(undefined) },
+                )
+              }
+            />
+          ) : (
+            <Fragment key={message.id}>
+              {message.images?.length ? (
+                <ChatImageStrip ids={message.images} label="Your Images" mine />
+              ) : null}
+              {message.content && <div className={classes.mine}>{message.content}</div>}
+              <ChatMessageActions
+                label="Actions for Your Message"
+                text={message.content ?? ""}
+                mine
+                onEdit={busy ? undefined : () => setEditing(message.id)}
+              />
+            </Fragment>
           );
         if (message.role !== "assistant") return null;
         // A turn's last reply leads to the results it made.
@@ -82,6 +123,17 @@ export function ChatMessages({
               >
                 Show in Gallery ({run.members})
               </Anchor>
+            )}
+            {last && (
+              <ChatMessageActions
+                label="Actions for Reply"
+                text={replyText(message.turn)}
+                onRegenerate={
+                  conversation && message.turn === lastTurn && !busy
+                    ? () => regenerate.mutate(conversation.id)
+                    : undefined
+                }
+              />
             )}
           </Stack>
         );
