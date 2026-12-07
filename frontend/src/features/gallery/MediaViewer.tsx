@@ -135,12 +135,21 @@ export function MediaViewer({
   );
   const [shownRun, setShownRun] = useState<{ from: number; job: number }>();
   const showingRun = useRun(shownRun?.from === item.id ? shownRun.job : undefined);
-  // A finished run gives way to its first result.
+  // A finished run gives way to its first result, unless the viewer has closed meanwhile.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const runFinished = useEffectEvent(() => {
     const result = showingRun?.mediaIds[0];
     if (result === undefined) return;
     setShownRun(undefined);
-    void client.fetchQuery(queries.item(result)).then((made) => (navigate ?? follow)?.(made));
+    void client.fetchQuery(queries.item(result)).then((made) => {
+      if (mounted.current) (navigate ?? follow)?.(made);
+    });
   });
   useEffect(() => runFinished(), [showingRun?.phase]);
   useMarkViewed(item);
