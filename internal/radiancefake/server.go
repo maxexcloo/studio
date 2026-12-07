@@ -51,6 +51,7 @@ func Cold(load, keepalive time.Duration) http.Handler {
 
 func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	videos := &videoJobs{jobs: map[string]video{}}
+	upscales := &upscaleJobs{jobs: map[string]*upscale{}}
 	adapters := &adapterCatalogue{names: map[string]bool{Adapter: true}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -81,9 +82,10 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	mux.HandleFunc("GET /admin/fleet", fleet.status)
 	mux.HandleFunc("POST /v1/chat/completions", fleet.admit(func(w http.ResponseWriter, r *http.Request) { chat(w, r, chatLoad) }))
 	mux.HandleFunc("POST /v1/embeddings", fleet.admit(embeddings))
-	for _, engine := range []string{"kandinsky-image", "seedvr2"} {
-		serveUpscale(mux, engine)
-	}
+	mux.HandleFunc("POST /v1/upscales", upscales.start)
+	mux.HandleFunc("GET /v1/upscales/{id}", upscales.status)
+	mux.HandleFunc("GET /v1/upscales/{id}/content", upscales.content)
+	mux.HandleFunc("DELETE /v1/upscales/{id}", upscales.remove)
 	return mux
 }
 
@@ -106,7 +108,7 @@ var models = []card{
 }
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
-	cards := slices.Clone(models)
+	cards := slices.Concat(models, restorationCards)
 	for i := range cards {
 		if cards[i].ID == ChatModel && chatLoad != nil {
 			cards[i].State = chatLoad.current()

@@ -74,13 +74,15 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		got[model.ID] = string(model.Capabilities)
 	}
 	want := map[string]string{
-		radiancefake.ImageModel:       `{"kind":"image","inpaint":true}`,
-		radiancefake.InpaintModel:     `{"kind":"image","references":2,"inpaint":true,"maxPixels":65536,"sizeMultiple":16}`,
-		radiancefake.VideoModel:       `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true}`,
-		radiancefake.FramesVideoModel: `{"kind":"video","references":1,"promptTokens":512}`,
-		radiancefake.ChatModel:        `{"kind":"chat"}`,
-		radiancefake.EmbedModel:       `{"kind":"embedding"}`,
-		radiancefake.ColdModel:        `{"kind":"unknown"}`,
+		radiancefake.ImageModel:            `{"kind":"image","inpaint":true}`,
+		radiancefake.InpaintModel:          `{"kind":"image","references":2,"inpaint":true,"maxPixels":65536,"sizeMultiple":16}`,
+		radiancefake.VideoModel:            `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true}`,
+		radiancefake.FramesVideoModel:      `{"kind":"video","references":1,"promptTokens":512}`,
+		radiancefake.ChatModel:             `{"kind":"chat"}`,
+		radiancefake.EmbedModel:            `{"kind":"embedding"}`,
+		radiancefake.ColdModel:             `{"kind":"unknown"}`,
+		radiancefake.RestorationModel:      `{"kind":"unknown"}`,
+		radiancefake.VideoRestorationModel: `{"kind":"unknown"}`,
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("capabilities: %v", got)

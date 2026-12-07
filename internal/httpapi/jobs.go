@@ -168,8 +168,8 @@ func (a API) preview(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	}
 }
 
-func (a API) upscaleOptions(w http.ResponseWriter, r *http.Request, _ auth.Session) {
-	options, err := a.Queue.UpscaleOptions(r.Context())
+func (a API) upscaleOptions(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	options, err := a.Queue.UpscaleOptions(r.Context(), session.Account)
 	if jobResult(w, err) {
 		send(w, http.StatusOK, options)
 	}

@@ -2577,9 +2577,9 @@ export type QueueCapabilities = { "audio"?: boolean; "inpaint"?: boolean; "kind"
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
-export type QueueUpscaleEngine = { "id": string; "label": string; "qualities"?: Array<string>; "ready": boolean; };
+export type QueueUpscaleEngine = { "id": string; "targets": Array<number> | null; };
 
-export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; "targets": Array<number> | null; };
+export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; };
 
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
 
