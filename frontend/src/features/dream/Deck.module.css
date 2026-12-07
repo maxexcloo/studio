@@ -225,45 +225,6 @@
 .view[data-bare] :is(.label, .pick, .cap) {
   display: none;
 }
-/* The answer a swipe will give, fading in with the drag like a stamp. */
-.stamp {
-  position: absolute;
-  z-index: 5;
-  top: 4rem;
-  padding: 4px 12px;
-  border: 4px solid currentColor;
-  border-radius: var(--mantine-radius-md);
-  background: rgb(0 0 0 / 0.25);
-  font-size: 1.875rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.stamp[data-stamp="left"] {
-  right: var(--mantine-spacing-lg);
-  color: var(--mantine-color-red-5);
-  opacity: var(--dream-left);
-  transform: rotate(14deg);
-}
-.stamp[data-stamp="right"] {
-  left: var(--mantine-spacing-lg);
-  color: var(--mantine-color-green-5);
-  opacity: var(--dream-right);
-  transform: rotate(-14deg);
-}
-.stamp[data-stamp="up"] {
-  top: auto;
-  bottom: 15%;
-  left: 50%;
-  color: var(--mantine-primary-color-filled);
-  opacity: var(--dream-up);
-  transform: translateX(-50%) rotate(-6deg);
-}
-:where(:root[data-phone]) .stamp {
-  font-size: var(--mantine-font-size-xl);
-}
 /* The caption row under the media: one line on what the card is and up to two on why Dream made
    it, then the side switcher and video controls, at one height for every card. */
 .cap {

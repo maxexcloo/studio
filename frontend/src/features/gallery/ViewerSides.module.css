@@ -1,0 +1,57 @@
+/* A comparison's sides at once, each as large as the row allows at its own aspect. */
+.together {
+  --gap: var(--mantine-spacing-md);
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap);
+  width: 100%;
+  height: 100%;
+  padding: var(--mantine-spacing-xl) var(--mantine-spacing-xl) 0;
+}
+
+/* The picked side is outlined; a side reached by keyboard gets a lighter ring. */
+.side {
+  --height: min(100cqh, (100cqw - (var(--sides) - 1) * var(--gap)) / var(--total));
+  position: relative;
+  flex-shrink: 0;
+  width: calc(var(--height) * var(--aspect));
+  height: var(--height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--mantine-radius-md);
+  background: none;
+  cursor: pointer;
+  outline: 3px solid transparent;
+  outline-offset: 3px;
+  transition: outline-color var(--studio-motion-duration) var(--studio-ease-enter);
+}
+.side:focus-visible {
+  outline-color: rgb(255 255 255 / 0.7);
+}
+.side[aria-pressed="true"] {
+  outline-color: var(--mantine-primary-color-filled);
+}
+
+.side img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: contain;
+  user-select: none;
+}
+
+.sideLabel {
+  position: absolute;
+  top: var(--mantine-spacing-sm);
+  left: var(--mantine-spacing-sm);
+  max-width: calc(100% - 2 * var(--mantine-spacing-sm));
+  pointer-events: none;
+}
+
+.side[data-duration] .sideLabel {
+  top: auto;
+  bottom: var(--mantine-spacing-sm);
+}

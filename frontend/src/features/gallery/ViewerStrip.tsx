@@ -13,7 +13,8 @@ import { useUpscaleShown } from "./upscale";
 import { VideoDurationBadge } from "./VideoDurationBadge";
 import { durationLabel } from "./ViewerPicture";
 
-import classes from "./MediaViewer.module.css";
+import viewerClasses from "./MediaViewer.module.css";
+import classes from "./ViewerStrip.module.css";
 
 export type StripEntry = {
   key: string;
@@ -56,7 +57,7 @@ export function ViewerStrip({
   }, [current, motion]);
   return (
     <ScrollArea
-      className={classes.strip}
+      className={viewerClasses.strip}
       viewportRef={viewport}
       onClick={(event) => event.stopPropagation()}
     >

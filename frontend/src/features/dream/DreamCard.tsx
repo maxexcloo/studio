@@ -19,6 +19,7 @@ import type { useDreamPlayback } from "./useDreamPlayback";
 import type { DeckVerdict } from "./verdicts";
 
 import classes from "./Deck.module.css";
+import cardClasses from "./DreamCard.module.css";
 
 /** What the top card shows: its side, its picks, one side at a time, and media alone. */
 export interface CardView {
@@ -160,13 +161,13 @@ export function DreamCard({
         </div>
         {top && (
           <>
-            <span className={classes.stamp} data-stamp="left" aria-hidden>
+            <span className={cardClasses.stamp} data-stamp="left" aria-hidden>
               {names.dislike}
             </span>
-            <span className={classes.stamp} data-stamp="right" aria-hidden>
+            <span className={cardClasses.stamp} data-stamp="right" aria-hidden>
               {names.keep}
             </span>
-            <span className={classes.stamp} data-stamp="up" aria-hidden>
+            <span className={cardClasses.stamp} data-stamp="up" aria-hidden>
               {names.like}
             </span>
           </>
