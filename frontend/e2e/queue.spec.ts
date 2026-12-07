@@ -6,7 +6,7 @@ import { expect, openQueue, test } from "./fixtures";
 test("The queue lists a failure with Radiance's reason", async ({ page }) => {
   await page.goto("/images");
   await expect(
-    page.getByRole("button", { name: "Open Status", exact: true }),
+    page.getByRole("button", { name: "Open Queue", exact: true }),
   ).toHaveAccessibleDescription(/1 Failed/);
   const queue = await openQueue(page);
   const failure = queue.getByRole("button", { name: /^fixture:fail/ });

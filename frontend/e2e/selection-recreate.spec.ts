@@ -34,6 +34,9 @@ test("A selection of uploads offers no Recreate @shared", async ({ page, request
   await page.getByRole("button", { name: "Select Items" }).click();
   await page.getByRole("button", { name: new RegExp(`^Select image: ${name}`) }).click();
   const actions = page.getByRole("group", { name: "Selected Item Actions", exact: true });
-  await expect(actions.getByRole("button", { name: "Reference in Composer" })).toBeVisible();
+  // An image that could start a person turns Edit into a menu.
+  await actions.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Reference in Composer" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(actions.getByRole("button", { name: "Recreate", exact: true })).toBeHidden();
 });
