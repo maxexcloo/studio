@@ -9,7 +9,7 @@ import { usePhone } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import { ViewerDetails } from "../gallery/ViewerDetails";
 import { useProfiles } from "../generation/composer/models";
-import type { PassReason } from "./cards";
+import type { DislikeReason } from "./cards";
 import { type DeckCard, deckPrefetch } from "./deck";
 import { DeckHint, cardLabel, useMarkDisplayed } from "./DeckParts";
 import { CardExtras, DreamCard } from "./DreamCard";
@@ -26,7 +26,8 @@ import { DeckUndo, VerdictButton, VerdictPill } from "./VerdictPill";
 import {
   type DeckVerdict,
   type Judgement,
-  passTakesReason,
+  keepName,
+  takesDreamReason,
   verdictDescriptions,
   verdictNames,
 } from "./verdicts";
@@ -34,8 +35,12 @@ import {
 import classes from "./Deck.module.css";
 import pill from "./VerdictPill.module.css";
 
-const directions: Record<DeckVerdict, Direction> = { pass: "left", accept: "right", like: "up" };
-const swipeVerdicts: Record<Direction, DeckVerdict> = { left: "pass", right: "accept", up: "like" };
+const directions: Record<DeckVerdict, Direction> = { dislike: "left", keep: "right", like: "up" };
+const swipeVerdicts: Record<Direction, DeckVerdict> = {
+  left: "dislike",
+  right: "keep",
+  up: "like",
+};
 
 /**
  * The deck: the top card on a black stage, the next one waiting behind it, and the verdict pill
@@ -136,7 +141,7 @@ export function DreamDeck({
     takeBack.mutate(last);
   }
   /** Flies the top card out its way, then sends the judgement, which Undo can take back. */
-  async function act(action: Judgement["action"], reason?: PassReason) {
+  async function act(action: Judgement["action"], reason?: DislikeReason) {
     if (!top || busy.current || held) return;
     busy.current = true;
     try {
@@ -224,6 +229,7 @@ export function DreamDeck({
               extras={
                 !phone && (
                   <CardExtras
+                    keep={keepName(top)}
                     toggleBare={deck.toggleBare}
                     shortcutsId={shortcutsId}
                     shortcuts={deck.shortcuts}
@@ -268,7 +274,7 @@ export function DreamDeck({
             held={held}
             undo={undo}
             canUndo={history.length > 0 || liked.length > 0}
-            takesReason={passTakesReason(top) && !liked.length}
+            takesReason={takesDreamReason(top) && !liked.length}
             assistant={assistant.control}
           />
         </div>

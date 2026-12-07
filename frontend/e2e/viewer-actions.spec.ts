@@ -14,12 +14,12 @@ async function open(page: Page, request: APIRequestContext) {
 const action = (page: Page, name: string) =>
   viewer(page).getByRole("button", { name, exact: true });
 
-test("Report's reason fixes the image as a new version and dislikes the original", async ({
+test("Dislike's reason fixes the image as a new version and dislikes the original", async ({
   page,
   request,
 }) => {
   const { media } = await open(page, request);
-  await action(page, "Report").click();
+  await action(page, "Dislike").click();
   await page.getByRole("menuitem", { name: "Hands", exact: true }).click();
   await expect(action(page, "Dislike")).toHaveAttribute("aria-pressed", "true");
   const read = async (path: string) => (await request.get(`/api/media/${media}${path}`)).json();

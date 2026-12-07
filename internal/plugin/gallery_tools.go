@@ -53,15 +53,15 @@ func (s Services) galleryTools() map[string]Tool {
 `+galleryIDs, `"action","ids"`),
 			Description: "Read gallery items with their links, an item's versions, or a link to download items as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: Schema(`
-"action":{"enum":["like","dislike","clear_rating","favourite","unfavourite","viewed","restore","details","report","review","save_frame","video_edit"],"description":"What to do to the items; details sets the title and notes."},
+"action":{"enum":["like","dislike","clear_rating","favourite","unfavourite","viewed","restore","details","review","save_frame","video_edit"],"description":"What to do to the items; details sets the title and notes."},
 `+galleryIDs+`,
 "title":{"type":"string","description":"details: the new title."},
 "notes":{"type":"string","description":"details: the new notes."},
-"issue":{"type":"string","description":"report: what is wrong, such as Hands: six fingers."},
+"issue":{"type":"string","description":"dislike: what is wrong, such as Hands: six fingers."},
 "review":{"enum":["pending","reviewed","reported"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action","ids"`),
-			Description: "Act on gallery items: like, dislike, favourite, mark viewed, restore from the trash, set the title and notes, report an issue, set review state, save a video frame or edit a video."},
+			Description: "Act on gallery items: like, or dislike with an optional issue, favourite, mark viewed, restore from the trash, set the title and notes, set review state, save a video frame or edit a video."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
@@ -310,8 +310,22 @@ func (s Services) galleryAction(ctx context.Context, a store.Account, id int64, 
 	}
 	yes, no := true, false
 	switch args.Action {
-	case "like", "dislike":
+	case "like":
 		return verdict(&args.Action)
+	case "dislike":
+		if args.Issue == "" {
+			return verdict(&args.Action)
+		}
+		issue, err := store.CleanIssue(args.Issue)
+		if err != nil {
+			return nil, invalid(err.Error())
+		}
+		item, err := s.Store.ReportMedia(ctx, a.ID, id, issue)
+		if err == nil {
+			s.PublishCore(a.ID, "media.verdict", item)
+			s.PublishCore(a.ID, "media.marked", item)
+		}
+		return MediaLinks(item), err
 	case "clear_rating":
 		neutral := "neutral"
 		return verdict(&neutral)
@@ -326,17 +340,6 @@ func (s Services) galleryAction(ctx context.Context, a store.Account, id int64, 
 			return nil, invalid("choose pending, reviewed or reported")
 		}
 		return mark(store.MediaMarks{Review: &args.Review})
-	case "report":
-		issue, err := store.CleanIssue(args.Issue)
-		if err != nil {
-			return nil, invalid(err.Error())
-		}
-		item, err := s.Store.ReportMedia(ctx, a.ID, id, issue)
-		if err == nil {
-			s.PublishCore(a.ID, "media.verdict", item)
-			s.PublishCore(a.ID, "media.marked", item)
-		}
-		return MediaLinks(item), err
 	case "restore":
 		item, err := s.Media.Restore(ctx, a.ID, id)
 		return MediaLinks(item), err

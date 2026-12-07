@@ -43,16 +43,16 @@ func (s *service) tools() map[string]plugin.Tool {
 "action":{"enum":["status","cards","inbox"],"description":"Read Dream's state, the deck's cards or the Inbox."},
 "kind":{"enum":["image","video"],"description":"cards: only this kind."}`, `"action"`),
 			Description: "Read the user's Dream state, the cards in their deck and their Inbox suggestions."},
-		"dream_action": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "love", "pass", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss"),
+		"dream_action": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss"),
 			InputSchema: plugin.Schema(`
-"action":{"enum":["keep","love","pass","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict, write notes, pause or resume Dream, or decide an Inbox suggestion."},
+"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict, write notes, pause or resume Dream, or decide an Inbox suggestion."},
 `+card+`,
 "media":{"type":"integer","description":"more: the kept member of a pair or set to steer toward."},
 "winner":{"type":"integer","description":"winner: the preferred media ID of a pair."},
 "ratings":{"type":"object","additionalProperties":{"type":"number","minimum":-1,"maximum":1},"description":"rate: media ID to a score from -1 to 1, for a set."},
 "notes":{"type":"string","description":"notes: the card's notes."},
 "proposal":{"type":"integer","description":"accept or dismiss: the Inbox suggestion."}`, `"action"`),
-			Description: "Keep, love or pass a Dream card, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, and accept or dismiss Inbox suggestions."},
+			Description: "Keep, like or dislike a Dream card, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, and accept or dismiss Inbox suggestions."},
 		"dream_policy": {Title: "Dream Policy", Admin: true, Call: s.policyTool(false), InputSchema: plugin.Schema("", ""),
 			Description: "Read Dream's policy for everyone: daily image and video limits, the unseen limit and hard ceiling, the on/off override and the idle and switch delays."},
 		"set_dream_policy": {Title: "Change Dream Policy", Admin: true, Mutates: true, Call: s.policyTool(true), InputSchema: plugin.Schema(`
@@ -121,7 +121,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		return call(s.state, http.MethodGet, "/", nil, nil)
 	case "cards":
 		return call(s.cards, http.MethodGet, "/?kind="+args.Kind, nil, nil)
-	case "keep", "love", "pass", "tie", "neither", "winner", "rate":
+	case "keep", "like", "dislike", "tie", "neither", "winner", "rate":
 		return call(s.verdict, http.MethodPut, "/", card, feedback{Action: args.Action, WinnerID: args.Winner, Ratings: args.Ratings})
 	case "more":
 		return call(s.more, http.MethodPost, "/", card, map[string]int64{"mediaId": args.Media})

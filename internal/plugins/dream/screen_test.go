@@ -82,7 +82,7 @@ func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
 		if err := otherModel(tx, own); err != nil {
 			return err
 		}
-		_, err := s.decide(ctx, tx, a.ID, own, feedback{Action: "pass", Reason: "similar"})
+		_, err := s.decide(ctx, tx, a.ID, own, feedback{Action: "dislike", Reason: "similar"})
 		return err
 	})
 	if err != nil {

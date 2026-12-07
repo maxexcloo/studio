@@ -13,7 +13,7 @@ export interface Action {
   /** A marker after a menu label, such as an uncensored template's flame. */
   marker?: LucideIcon;
   /**
-   * A bar's main choice, such as Dream's Pass and Like: when labelled, a full-size round button in
+   * A bar's main choice, such as Dream's Dislike and Like: when labelled, a full-size round button in
    * this variant, at the bar's ends around the smaller icons.
    */
   emphasis?: "default" | "filled";

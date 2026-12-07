@@ -1,26 +1,31 @@
 import { ActionIcon, type MantineColor, Menu, Popover, Tooltip } from "@mantine/core";
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import type { StoreMedia } from "studio-web/types";
 
 import { menuWidth } from "../../theme";
 import { useActionMenuBounds } from "../../ui/ActionMenu";
+import { ActionMenuItems } from "../../ui/ActionMenu";
+import type { ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { useHold } from "../../ui/useHold";
 import { versionPendingReason } from "../gallery/versionPending";
-import { type PassReason, passReasonLabels, passReasons } from "./cards";
+import { type DislikeReason, dislikeReasonLabels, dislikeReasons } from "./cards";
 import type { DeckCard } from "./deck";
-import { DeckAnimate, DeckReport, sideControl, sideIconSize } from "./DeckActions";
+import { DeckAnimate, sideControl, sideIconSize, useDeckIssues } from "./DeckActions";
 import type { DeckVerdict } from "./verdicts";
 
 import classes from "./VerdictPill.module.css";
 
-const looks: Record<DeckVerdict, { glyph: ReactNode; color?: MantineColor }> = {
-  pass: { glyph: <X size={22} strokeWidth={2.5} />, color: "red" },
+type Look = { glyph: ReactNode; color?: MantineColor };
+const looks: Record<DeckVerdict, Look> = {
+  dislike: { glyph: <icons.dislike size={20} strokeWidth={2.5} />, color: "red" },
   // Like takes the primary colour, as a pressed Like does in the gallery.
   like: { glyph: <icons.like size={20} strokeWidth={2.5} /> },
-  accept: { glyph: <Check size={22} strokeWidth={2.5} />, color: "green" },
+  keep: { glyph: <Check size={22} strokeWidth={2.5} />, color: "green" },
 };
+/** Gallery Review's Skip, which leaves the item unrated. */
+const skipLook: Look = { glyph: <icons.skip size={20} strokeWidth={2.5} />, color: "gray" };
 
 export function DeckUndo({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
@@ -45,11 +50,13 @@ export function VerdictButton({
   description,
   onClick,
   hold,
+  look = looks[verdict],
   disabled = false,
 }: {
   verdict: DeckVerdict;
   label: string;
   description: string;
+  look?: Look;
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   hold?: Partial<ReturnType<typeof useHold>>;
   /** A new version of the result is being made (`useVersionPending`). */
@@ -62,34 +69,41 @@ export function VerdictButton({
       <ActionIcon
         className={classes.answer}
         data-touch-target
-        variant={verdict === "accept" ? "filled" : "light"}
-        color={looks[verdict].color}
+        variant={verdict === "keep" ? "filled" : "light"}
+        color={look.color}
         radius="50%"
         aria-label={label}
         aria-description={description}
-        aria-keyshortcuts={verdict === "pass" && hold ? "Shift+F10" : undefined}
+        aria-keyshortcuts={verdict === "dislike" && hold ? "Shift+F10" : undefined}
         disabled={disabled}
         {...handlers}
         onClick={onClick}
       >
-        {looks[verdict].glyph}
+        {look.glyph}
       </ActionIcon>
     </Tooltip>
   );
 }
 
-/** Pass, whose hold, right-click or Shift+F10 opens its reasons at the press point. */
-function PassButton({
+/**
+ * Dislike, whose hold, right-click or Shift+F10 opens its reasons at the press point: Dream's own
+ * (`reasons`), then the issues the gallery's Dislike ▾ offers for the result shown.
+ */
+function DislikeButton({
   cardKey,
   label,
   description,
   act,
+  reasons,
+  issues,
   disabled,
 }: {
   cardKey: string;
   label: string;
   description: string;
-  act: (verdict: DeckVerdict, reason?: PassReason) => void;
+  act: (verdict: DeckVerdict, reason?: DislikeReason) => void;
+  reasons: boolean;
+  issues: ActionGroups;
   disabled: boolean;
 }) {
   const id = useId();
@@ -113,40 +127,48 @@ function PassButton({
       width={menuWidth}
       withinPortal
     >
-      <div className={classes.passAnchor} ref={anchor}>
+      <div className={classes.dislikeAnchor} ref={anchor}>
         <VerdictButton
-          verdict="pass"
+          verdict="dislike"
           label={label}
           description={description}
           hold={hold}
           disabled={disabled}
           onClick={(event) => {
-            if (!hold.consumeClick(event)) act("pass");
+            if (!hold.consumeClick(event)) act("dislike");
           }}
         />
         <Popover.Target popupType="menu">
           <span
             aria-hidden
-            className={classes.passPoint}
+            className={classes.dislikePoint}
             style={{ left: press?.x, top: press?.y }}
           />
         </Popover.Target>
       </div>
-      <Menu.Dropdown aria-label="Pass Reason" aria-labelledby="">
-        <Menu.Label>Pass Reason</Menu.Label>
-        {passReasons.map((reason) => (
-          <Menu.Item key={reason} onClick={() => act("pass", reason)}>
-            {passReasonLabels[reason]}
-          </Menu.Item>
-        ))}
+      <Menu.Dropdown aria-label="Dislike Reason" aria-labelledby="">
+        {opened && (
+          <ActionMenuItems
+            groups={[
+              reasons
+                ? dislikeReasons.map((reason) => ({
+                    id: reason,
+                    label: dislikeReasonLabels[reason],
+                    onClick: () => act("dislike", reason),
+                  }))
+                : [],
+              ...issues,
+            ]}
+          />
+        )}
       </Menu.Dropdown>
     </Menu>
   );
 }
 
 /**
- * The verdicts in one compact floating pill at the same place for every card: Undo and Report,
- * then Pass, Like and Accept, named by their live names, then Animate and AI, every control one
+ * The verdicts in one compact floating pill at the same place for every card: Undo, then Dislike,
+ * Like and Accept or Skip, named by their live names, then Animate and AI, every control one
  * gap apart. Nothing folds into a menu; small screens shrink the controls instead.
  */
 export function VerdictPill({
@@ -165,15 +187,16 @@ export function VerdictPill({
   item?: StoreMedia;
   names: Record<DeckVerdict, string>;
   descriptions: Record<DeckVerdict, string>;
-  act: (verdict: DeckVerdict, reason?: PassReason) => void;
+  act: (verdict: DeckVerdict, reason?: DislikeReason) => void;
   /** A new version of the result is being made, so the verdicts wait. */
   held?: boolean;
   undo: () => void;
   canUndo: boolean;
-  /** Whether Pass can carry a reason, held or from its menu. */
+  /** Whether Dislike can carry one of Dream's reasons, held or from its menu. */
   takesReason: boolean;
   assistant?: ReactNode;
 }) {
+  const issues = useDeckIssues(item);
   return (
     <div
       role="group"
@@ -182,27 +205,18 @@ export function VerdictPill({
     >
       <div className={classes.supporting} data-side="lead">
         <DeckUndo disabled={!canUndo} onClick={undo} />
-        {item && <DeckReport key={`report:${item.id}`} item={item} />}
       </div>
       {card && (
         <div className={classes.answers}>
-          {takesReason ? (
-            <PassButton
-              cardKey={card.key}
-              label={names.pass}
-              description={descriptions.pass}
-              act={act}
-              disabled={held}
-            />
-          ) : (
-            <VerdictButton
-              verdict="pass"
-              label={names.pass}
-              description={descriptions.pass}
-              disabled={held}
-              onClick={() => act("pass")}
-            />
-          )}
+          <DislikeButton
+            cardKey={card.key}
+            label={names.dislike}
+            description={descriptions.dislike}
+            act={act}
+            reasons={takesReason}
+            issues={issues.groups}
+            disabled={held}
+          />
           <VerdictButton
             verdict="like"
             label={names.like}
@@ -211,11 +225,12 @@ export function VerdictPill({
             onClick={() => act("like")}
           />
           <VerdictButton
-            verdict="accept"
-            label={names.accept}
-            description={descriptions.accept}
+            verdict="keep"
+            label={names.keep}
+            description={descriptions.keep}
+            look={card.kind === "library" ? skipLook : undefined}
             disabled={held}
-            onClick={() => act("accept")}
+            onClick={() => act("keep")}
           />
         </div>
       )}
@@ -223,6 +238,7 @@ export function VerdictPill({
         {item && <DeckAnimate key={`animate:${item.id}`} item={item} />}
         {assistant}
       </div>
+      {issues.dialogs}
     </div>
   );
 }

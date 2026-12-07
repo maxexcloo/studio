@@ -27,7 +27,7 @@ func TestVerdictChoices(t *testing.T) {
 	}{
 		{feedback{Action: "members", Members: map[int64]string{1: "keep", 2: "like", 3: "pass"}}, map[int64]string{1: "keep", 2: "like", 3: "pass"}},
 		{feedback{Action: "winner", WinnerID: 2}, map[int64]string{1: "pass", 2: "keep", 3: "pass"}},
-		{feedback{Action: "pass", Reason: "similar"}, map[int64]string{1: "pass", 2: "pass", 3: "pass"}},
+		{feedback{Action: "dislike", Reason: "similar"}, map[int64]string{1: "pass", 2: "pass", 3: "pass"}},
 	} {
 		got, err := test.vote.choose(ids)
 		if err != nil {
@@ -63,7 +63,7 @@ func TestVerdictChoices(t *testing.T) {
 		{Action: "members", Members: map[int64]string{1: "keep"}},
 		{Action: "members", Members: map[int64]string{1: "keep", 2: "keep", 9: "keep"}},
 		{Action: "keep", Reason: "taste"},
-		{Action: "pass", Reason: "bored"},
+		{Action: "dislike", Reason: "bored"},
 		{Action: "winner", WinnerID: 9},
 	} {
 		if _, err := bad.choose(ids); err == nil {

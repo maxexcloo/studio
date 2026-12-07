@@ -1364,14 +1364,6 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
-  "POST /api/media/{id}/report": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "issue": string; };
-    response: StoreMedia;
-    transport: "json";
-  };
   "POST /api/media/{id}/restore": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2056,7 +2048,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "verdict": string; };
+    request: { "issue"?: string; "verdict": string; };
     response: StoreMedia;
     transport: "json";
   };

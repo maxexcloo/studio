@@ -36,7 +36,7 @@ export function DeckHint({
     <Text size="xs" c="dimmed" className={classes.hint}>
       {picked.length ? (
         rest ? (
-          `Accept passes the other ${rest === 1 ? "one" : rest}`
+          `Accept discards the other ${rest === 1 ? "one" : rest}`
         ) : (
           "All picked"
         )

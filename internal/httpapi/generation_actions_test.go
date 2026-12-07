@@ -168,9 +168,9 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		t.Fatalf("More Like This queued the wrong prompts: %+v", more)
 	}
 
-	reported := readJSON[store.Media](t, request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", item.ID), `{"issue":"Hands: six fingers"}`, nil, 200))
+	reported := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"dislike","issue":"Hands: six fingers"}`, nil, 200))
 	if reported.Verdict != "dislike" || reported.Review != "reported" || reported.ReviewNote != "Hands: six fingers" {
-		t.Fatalf("report was not recorded: %+v", reported)
+		t.Fatalf("the disliked issue was not recorded: %+v", reported)
 	}
 }
 

@@ -12,7 +12,6 @@ const definitions = {
   like: { label: "Like", icon: icons.like },
   "prompt-composer": { label: "Recreate in Composer", icon: icons.recreate },
   recreate: { label: "Recreate", icon: icons.recreate },
-  report: { label: "Report", icon: icons.report },
   restore: { label: "Restore", icon: icons.undo },
   retry: { label: "Retry", icon: icons.retry },
   savePerson: { label: "Save Person", icon: icons.savePerson },
@@ -27,11 +26,11 @@ const menus: ItemActionId[] = ["animate", "edit", "recreate", "upscale"];
 // leads the ratings, Like comes before Dislike and Delete last.
 const assist: ItemActionId[] = ["discover", "share", "collection", "titleNotes"];
 const rating: ItemActionId[] = ["favourite", "like", "dislike"];
-const others: ItemActionId[] = ["report", "restore", "delete"];
+const others: ItemActionId[] = ["restore", "delete"];
 /**
  * Retry, Stop | Animate, Edit, Recreate, Upscale | Discover, Share, Add to Collection (selection),
  * Title & Notes (tile menu) |
- * Favourite, Like, Dislike | Report, Restore, Delete.
+ * Favourite, Like, Dislike ▾ | Restore, Delete.
  */
 const sections: ItemActionId[][] = [["retry", "stop"], menus, assist, rating, others];
 /** Bars name Retry, Stop and the four menus; the rest are icons. */

@@ -16,8 +16,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// feedback is a card verdict. Members rates each result on its own: keep (Accept), like (Super
-// Like) or pass; Reason says why a pass passed.
+// feedback is a card verdict: keep (Accept), like or dislike, or a comparison's tie, neither,
+// winner or rate. Members decides each result on its own: keep, like or pass (discard); Reason says
+// why a dislike or discard happened.
 type feedback struct {
 	Action   string            `json:"action"`
 	WinnerID int64             `json:"winnerId,omitempty"`
@@ -28,7 +29,8 @@ type feedback struct {
 
 var errVerdict = errors.New("invalid verdict for this Dream card")
 
-// Not My Taste and a plain Pass (skip) dislike a result; Too Similar and Glitch say nothing about taste.
+// Not My Taste and a plain Dislike (skip) dislike a result; Too Similar and Glitch discard it
+// without saying anything about taste.
 var passReasons = []string{"taste", "similar", "glitch", "skip"}
 
 func disliking(reason string) bool { return reason == "taste" || reason == "skip" }
@@ -46,11 +48,11 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 	if len(ids) == 0 {
 		return nil, errConflict
 	}
-	if v.Reason != "" && (!slices.Contains(passReasons, v.Reason) || (v.Action != "pass" && v.Action != "neither" && v.Action != "members")) {
+	if v.Reason != "" && (!slices.Contains(passReasons, v.Reason) || (v.Action != "dislike" && v.Action != "neither" && v.Action != "members")) {
 		return nil, errVerdict
 	}
-	// A whole-card Pass or Neither without a reason is a plain Pass, which dislikes. A member passed
-	// within Rate Each dislikes only with a disliking reason; otherwise it stays as it was.
+	// A whole-card Dislike or Neither without a reason is a plain Dislike. A member passed within
+	// Rate Each dislikes only with a disliking reason; otherwise it stays as it was.
 	reason := v.Reason
 	if reason == "" && v.Action != "members" {
 		reason = "skip"
@@ -71,9 +73,9 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 	switch v.Action {
 	case "keep":
 		all("keep", 1)
-	case "love":
+	case "like":
 		all("like", 2)
-	case "pass":
+	case "dislike":
 		all("pass", pass*n)
 	case "tie":
 		all("keep", .5)
@@ -230,7 +232,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	}
 	now := time.Now().UnixMilli()
 	reason := vote.Reason
-	if reason == "" && (vote.Action == "pass" || vote.Action == "neither") {
+	if reason == "" && (vote.Action == "dislike" || vote.Action == "neither") {
 		reason = "skip"
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='decided',verdict=?,rating_id=?,decided_at=?,pass_reason=? WHERE id=?`,

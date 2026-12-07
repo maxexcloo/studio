@@ -17,8 +17,13 @@ test("Review deals unviewed items and keeps each until its verdict @shared", asy
   await generate(request, { prompt });
   // Showing the card marks it viewed, which leaves none left; the card stays for its verdict.
   await expect(page.getByText("0 Left", { exact: true })).toBeVisible();
-  const accept = page.getByRole("button", { name: "Accept", exact: true });
-  await expect(accept).toBeVisible();
-  await accept.click();
+  const skip = page.getByRole("button", { name: "Skip", exact: true });
+  await expect(skip).toBeVisible();
+  await skip.click();
   await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
+  // Skip leaves the item unrated, marked reviewed.
+  const [item] = (
+    await (await request.get(`/api/media?${new URLSearchParams({ q: prompt })}`)).json()
+  ).items as { verdict: string; review: string }[];
+  expect(item).toMatchObject({ verdict: "neutral", review: "reviewed" });
 });

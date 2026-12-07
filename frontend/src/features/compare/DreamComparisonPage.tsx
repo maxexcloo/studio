@@ -92,7 +92,7 @@ function Judging({
   const verdicts = (
     <>
       <Menu position="top">
-        <PopupTooltip label="Pass Every Side">
+        <PopupTooltip label="Discard Every Side">
           <Menu.Target>
             <Button
               variant="default"

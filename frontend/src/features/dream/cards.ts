@@ -6,14 +6,19 @@ import type { DeckCard } from "./deck.ts";
 export type { DreamCard };
 export type DreamKind = "image" | "video";
 
-/** Why a pass passed; a plain Pass is "skip". Not My Taste and a plain Pass dislike the result. */
-export type PassReason = "glitch" | "similar" | "skip" | "taste";
-export const passReasonLabels = {
+/**
+ * Why a Dream result was disliked; a plain Dislike is "skip". Not My Taste and a plain Dislike
+ * dislike the result; Too Similar and Glitch only discard it.
+ */
+export type DislikeReason = "glitch" | "similar" | "skip" | "taste";
+export const dislikeReasonLabels = {
   taste: "Not My Taste",
   similar: "Too Similar",
   glitch: "Glitch",
-} satisfies Record<Exclude<PassReason, "skip">, string>;
-export const passReasons = Object.keys(passReasonLabels) as (keyof typeof passReasonLabels)[];
+} satisfies Record<Exclude<DislikeReason, "skip">, string>;
+export const dislikeReasons = Object.keys(
+  dislikeReasonLabels,
+) as (keyof typeof dislikeReasonLabels)[];
 
 /** The card's media, in order; a set has several. */
 export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((job) => job.mediaIds ?? []);
@@ -64,12 +69,12 @@ export const inputsOf = (card: DreamCard): CardInputs =>
     ? (card.inputs as CardInputs)
     : {};
 
-/** A member's recorded choice: keep (Accepted), like (Liked) or pass (Passed). */
+/** A member's recorded choice: keep (Accepted), like (Liked) or pass (Discarded). */
 export const choiceOf = (card: DreamCard, media: number) =>
   card.choices?.find((each) => each.mediaId === media);
 
 export const choiceLabels: Record<string, string> = {
   keep: "Accepted",
   like: "Liked",
-  pass: "Passed",
+  pass: "Discarded",
 };
