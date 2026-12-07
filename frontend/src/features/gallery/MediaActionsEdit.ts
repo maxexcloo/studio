@@ -50,7 +50,7 @@ function referenceAction(item: StoreMedia, context: ItemContext): Action {
     disabled: reference.isPending,
     onClick: () =>
       reference.mutate(
-        { item, ...(item.kind === "video" && { at: context.playback() }) },
+        { item, ...(item.kind === "video" && { at: context.playback(item) }) },
         {
           onSuccess: (asset) => {
             const draft = draftFor("image");
@@ -107,7 +107,7 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
             keepOpen: true,
             onClick: () =>
               keepFrame.mutate(
-                { at: context.playback(), item },
+                { at: context.playback(item), item },
                 { onSuccess: () => flash(`${item.id}:frame`) },
               ),
           },
