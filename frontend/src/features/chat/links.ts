@@ -3,10 +3,9 @@ import type { StoreMedia } from "studio-web/types";
 
 import { usePhone } from "../../ui/usePhone";
 import { usePlugin } from "../auth/AccountGate";
-import { useRemembered } from "../auth/useRemembered";
 
-/** Unsent text by conversation ID, or `new` for a new chat; ChatThread shares it. */
-export const useChatDrafts = () => useRemembered<Record<string, string>>("chat-drafts", {});
+/** Navigation state that gives a new chat its unsent text, which ChatThread keeps as its draft. */
+export type ChatDraftState = { draft: string };
 
 /**
  * Chat About This: a new chat naming the gallery item, which chat's tools read by its number,
@@ -16,10 +15,9 @@ export function useChatAbout() {
   const chat = usePlugin("chat");
   const phone = usePhone();
   const navigate = useNavigate();
-  const [, setDrafts] = useChatDrafts();
   if (!chat) return null;
-  return (item: StoreMedia) => {
-    setDrafts((drafts) => ({ ...drafts, new: `About gallery ${item.kind} ${item.id}: ` }));
-    void navigate(phone ? "/chat/new" : "/chat");
-  };
+  return (item: StoreMedia) =>
+    void navigate(phone ? "/chat/new" : "/chat", {
+      state: { draft: `About gallery ${item.kind} ${item.id}: ` } satisfies ChatDraftState,
+    });
 }
