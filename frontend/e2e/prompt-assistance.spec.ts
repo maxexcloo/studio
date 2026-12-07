@@ -63,16 +63,16 @@ test("With Review Prompt off, an improved prompt runs at once @shared", async ({
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A tidal pool"));
   await finishTyping(page);
   await composer.getByRole("button", { name: "AI for Prompt", exact: true }).click();
-  const review = page.getByRole("menuitemcheckbox", { name: "Review Prompt", exact: true });
+  // The menu sits above the composer, so it moves under the pointer as its suggestions settle.
+  const menu = page.getByRole("menu", { name: "AI for Prompt", exact: true });
+  await expect(menu.getByText("Loading…", { exact: true })).toHaveCount(0);
+  const review = menu.getByRole("menuitemcheckbox", { name: "Review Prompt", exact: true });
   await expect(review).toHaveAttribute("aria-checked", "true");
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", "false");
-  // Library's seeded styles are Improve Prompt's choices, each checkable; Enhance is under General.
-  await page.getByRole("menuitem", { name: "General", exact: true }).hover();
-  await page
-    .getByRole("menu", { name: "General", exact: true })
-    .getByRole("menuitemcheckbox", { name: "Enhance", exact: true })
-    .click();
+  // Library's seeded styles are Improve Prompt's choices, each checkable; Enhance leads General.
+  await menu.getByRole("menuitem", { name: "General", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Enhance", exact: true }).click();
   // The fake chat model's reply becomes the prompt, which runs without a second step.
   await expect(tile(page, "A deterministic Studio fixture reply.").first()).toBeVisible();
 });
