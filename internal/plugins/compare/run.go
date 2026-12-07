@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -106,6 +108,63 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		s.changed(a.ID, out.ID, "created")
 	}
 	return out, err
+}
+
+// recreateOn compares one of the account's images with a version of it made on another model at
+// its seed, size and prompt.
+func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var input struct {
+		MediaID int64  `json:"mediaId"`
+		Model   string `json:"model"`
+	}
+	if !plugin.Decode(w, r, &input) {
+		return
+	}
+	ctx := r.Context()
+	items, err := s.Store.VisibleMedia(ctx, a.ID, []int64{input.MediaID})
+	if !respond(w, err) {
+		return
+	}
+	item, model := items[0], strings.TrimSpace(input.Model)
+	if item.Kind != "image" || model == "" || model == item.Model {
+		respond(w, errInput)
+		return
+	}
+	var params map[string]json.RawMessage
+	_ = json.Unmarshal(item.Params, &params)
+	settings := map[string]json.RawMessage{}
+	if seed, ok := params["seed"]; ok {
+		settings["seed"] = seed
+	}
+	if item.Width > 0 && item.Height > 0 {
+		settings["size"], _ = json.Marshal(fmt.Sprintf("%dx%d", item.Width, item.Height))
+	}
+	job, err := queue.ReuseJob(item, queue.Reuse{Model: model, Settings: settings, Count: 1})
+	if !respond(w, err) {
+		return
+	}
+	out := submission{JobIDs: []int64{}}
+	err = s.Queue.AdmitBatch(ctx, a, []store.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,source_id,created_at) VALUES (?,'Comparison',?,?,?) RETURNING id`,
+			a.ID, item.Prompt, item.ID, time.Now().UnixMilli()).Scan(&out.ID)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,media_id)
+			VALUES (?,0,'Original',?,?,?,?)`, out.ID, item.Kind, item.Model, mediaRequest(item), item.ID)
+		if err != nil {
+			return err
+		}
+		return insertVariants(ctx, tx, &out, 1, jobs, []variantInput{{}})
+	})
+	if !respond(w, err) {
+		return
+	}
+	s.changed(a.ID, out.ID, "queued")
+	created, err := s.one(ctx, a.ID, out.ID)
+	if respond(w, err) {
+		plugin.JSON(w, http.StatusCreated, created)
+	}
 }
 
 // mediaRequest is what a variant of existing media records as its request: its settings and prompt.

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -53,7 +54,7 @@ func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS
 		}
 		applied[name] = true
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	record := func(name string) error {

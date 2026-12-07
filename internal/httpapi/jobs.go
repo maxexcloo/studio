@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -24,7 +25,9 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		return
 	}
 	type entry struct {
-		ID           string             `json:"id"`
+		ID string `json:"id"`
+		// Name is the Library record's name for the model, else its ID read as words.
+		Name         string             `json:"name"`
 		Card         json.RawMessage    `json:"card"`
 		Capabilities queue.Capabilities `json:"capabilities"`
 		Family       string             `json:"family,omitempty"`
@@ -32,10 +35,14 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 	// Some video models run without a lora-dir (FastH3), so a video model takes LoRAs only where the
 	// Library has LoRAs for its family, until Radiance's cards say.
-	families := map[string]bool{}
+	families, names := map[string]bool{}, map[string]string{}
 	if _, ok := a.Plugins["library"]; ok {
 		if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {
 			problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
+			return
+		}
+		if names, err = library.ModelNames(r.Context(), a.DB); err != nil {
+			problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 			return
 		}
 	}
@@ -45,7 +52,8 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		if capabilities.Kind == "video" && !families[strings.ToLower(model.Family)] {
 			capabilities.LoRAs = false
 		}
-		entries = append(entries, entry{model.ID, model.Card, capabilities, model.Family, radiance.FamilyName(model.Family)})
+		name := cmp.Or(names[model.ID], radiance.ModelName(model.ID))
+		entries = append(entries, entry{model.ID, name, model.Card, capabilities, model.Family, radiance.FamilyName(model.Family)})
 	}
 	send(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }

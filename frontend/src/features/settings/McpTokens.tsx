@@ -114,6 +114,7 @@ export function McpTokens() {
       </SettingRow>
       <DataTable
         label="MCP Tokens"
+        preview
         compact
         rows={tokens.data ?? []}
         rowKey={(token) => token.id}

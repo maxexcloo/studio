@@ -237,7 +237,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	if mediaVerdict(t, f, a) != "neutral" || len(galleryIDs(t, f)) != 1 {
 		t.Fatal("undo should restore the verdicts and take the members back out of the gallery")
 	}
-	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 1 {
+	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 1 {
 		t.Fatalf("undo should leave only the gallery like, taking back the accepted discard's rating: %+v", e)
 	}
 	request(t, f, "PUT", verdict, `{"action":"pass","reason":"glitch"}`, nil, 204).Body.Close()

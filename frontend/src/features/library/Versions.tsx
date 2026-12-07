@@ -53,6 +53,7 @@ export function VersionsDialog({
       {versions.error && <Alert color="red">{versions.error.message}</Alert>}
       <DataTable
         label="Versions"
+        preview
         rows={versions.data?.versions ?? []}
         rowKey={({ version }) => String(version)}
         rowName={({ version }) => `Version ${version}`}

@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -75,4 +76,13 @@ func (f *Files) Measure(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// Writable reports whether Studio can write to its storage, by making and removing a file there.
+func (f *Files) Writable() error {
+	file, err := os.CreateTemp(f.root, ".ready-")
+	if err != nil {
+		return err
+	}
+	return errors.Join(file.Close(), os.Remove(file.Name()))
 }

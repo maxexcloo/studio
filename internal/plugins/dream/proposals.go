@@ -1,11 +1,13 @@
 package dream
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -35,7 +37,20 @@ const (
 	missScore  = 4
 	// likesLeast liked results let Dream propose projects from their recurring themes.
 	likesLeast = 6
+	// A project's latest sameWindow results converge when at least sameLeast of their pairs look
+	// alike, by alikeFrom or more, and sameRise more than among the sameWindow before them, or
+	// sameAlone without them. A window counts from sameRead results; sameShown are the evidence.
+	sameWindow = 40
+	sameLeast  = .2
+	sameRise   = .1
+	sameAlone  = .5
+	sameRead   = 10
+	sameShown  = 4
+	alikeFrom  = .9
 )
+
+// variety is the line a Vary proposal adds to a brief's description.
+const variety = "vary the setting, pose, framing and lighting from one result to the next"
 
 // issues maps a report's wording to what a brief avoids for it, from legacy's quick issues.
 var issues = []struct{ pattern, avoid string }{
@@ -204,7 +219,7 @@ func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal
 }
 
 // ruleProposals are the proposals Dream makes from its own records: a project's pacing from its
-// keep rate, and brief edits from recurring reported issues.
+// keep rate and how alike its results look, and brief edits from recurring reported issues.
 func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, error) {
 	var out []proposal
 	rows, err := tx.QueryContext(ctx, "SELECT "+projectFields+projectCounts+` FROM dream_projects p
@@ -242,6 +257,22 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 			draft := p.input()
 			draft.Favoured, draft.Version = true, p.Version
 			out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:favour:" + strconv.FormatInt(id, 10), Title: "More turns for " + p.Name, Why: why, ProjectID: &id, Draft: draft})
+		}
+		if !strings.Contains(strings.ToLower(p.Brief.Description), variety) {
+			alike, err := converging(ctx, tx, account, p.ID)
+			if err != nil {
+				return nil, err
+			}
+			if len(alike) > 0 {
+				draft := p.input()
+				draft.Version = p.Version
+				draft.Brief.Description = strings.TrimSpace(p.Brief.Description + "\n" + variety)
+				if len(draft.Brief.Description) > maxDescription {
+					draft.Brief.Description = strings.ToValidUTF8(draft.Brief.Description[:maxDescription], "")
+				}
+				out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:vary:" + strconv.FormatInt(id, 10), Title: "Vary " + p.Name,
+					Why: "Its recent results look alike", ProjectID: &id, Draft: draft, Evidence: alike})
+			}
 		}
 		reports, err := tx.QueryContext(ctx, `SELECT x.id,lower(x.review_note) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
 			JOIN media x ON x.id=m.media_id WHERE c.account_id=?1 AND x.account_id=?1 AND c.project_id=?2 AND x.review='reported'
@@ -284,6 +315,60 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 	return out, nil
 }
 
+// converging answers the most repeated of a project's latest results when they look more alike
+// than those before them, and nothing otherwise.
+func converging(ctx context.Context, tx *sql.Tx, account, project int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT x.id,v.vector FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+		JOIN media x ON x.id=m.media_id JOIN media_vectors v ON v.media_id=x.id WHERE c.account_id=?1 AND x.account_id=?1
+		AND c.project_id=?2 AND x.kind='image' AND x.deleted_at IS NULL ORDER BY x.id DESC LIMIT ?3`, account, project, 2*sameWindow)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	vectors := map[int64][]float32{}
+	for rows.Next() {
+		var id int64
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		ids, vectors[id] = append(ids, id), store.DecodeVector(raw)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	recent, most := alikeShare(ids[:min(len(ids), sameWindow)], vectors)
+	earlier, _ := alikeShare(ids[min(len(ids), sameWindow):], vectors)
+	if recent < sameLeast || (earlier >= 0 && recent-earlier < sameRise) || (earlier < 0 && recent < sameAlone) {
+		return nil, nil
+	}
+	return most[:min(len(most), sameShown)], nil
+}
+
+// alikeShare is the share of the results' pairs that look alike, or -1 for too few results, with
+// the results most often alike first.
+func alikeShare(ids []int64, vectors map[int64][]float32) (float64, []int64) {
+	if len(ids) < sameRead {
+		return -1, nil
+	}
+	partners := map[int64]int{}
+	pairs, alike := 0, 0
+	for i, a := range ids {
+		for _, b := range ids[i+1:] {
+			pairs++
+			if score, ok := likeness([]int64{a, b}, vectors); ok && score >= alikeFrom {
+				alike++
+				partners[a]++
+				partners[b]++
+			}
+		}
+	}
+	most := slices.Collect(maps.Keys(partners))
+	slices.SortFunc(most, func(a, b int64) int { return cmp.Or(partners[b]-partners[a], cmp.Compare(b, a)) })
+	return float64(alike) / float64(pairs), most
+}
+
 var jsonObject = regexp.MustCompile(`(?s)\{.*\}`)
 
 func parseObject(text string, target any) error {
@@ -320,7 +405,9 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			projects = append(projects, p)
 			names = append(names, strings.ToLower(p.Name))
 		}
-		rows.Close()
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
 		for _, p := range projects {
 			if !p.Enabled {
 				continue
@@ -340,7 +427,9 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 				}
 				m.ids, m.notes = append(m.ids, id), append(m.notes, note)
 			}
-			notes.Close()
+			if err := errors.Join(notes.Err(), notes.Close()); err != nil {
+				return err
+			}
 			if len(m.ids) >= missLeast {
 				misses = append(misses, m)
 			}

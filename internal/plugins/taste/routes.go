@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -50,22 +51,45 @@ func (s *service) rank(w http.ResponseWriter, r *http.Request, a store.Account) 
 	plugin.JSON(w, 200, map[string]any{"items": result, "samples": len(training)})
 }
 
-func (s *service) explain(w http.ResponseWriter, r *http.Request, a store.Account) {
-	result, err := s.explanation(r.Context(), a.ID)
-	if respond(w, err) {
-		plugin.JSON(w, 200, result)
-	}
+// learnt is what Studio learnt from an account's ratings, less what its preferences already say.
+type learnt struct {
+	Summary  string  `json:"summary"`
+	Liked    []trait `json:"liked"`
+	Disliked []trait `json:"disliked"`
+	Samples  int     `json:"samples"`
 }
 
-func (s *service) explanation(ctx context.Context, account int64) (map[string]any, error) {
+// explanation is cached per account until Taste's observed events say its inputs changed.
+func (s *service) explanation(ctx context.Context, account int64) (learnt, error) {
+	s.mu.Lock()
+	out, ok := s.learnt[account]
+	changes := s.changes
+	s.mu.Unlock()
+	if ok {
+		return out, nil
+	}
 	samples, p, err := s.samples(ctx, account)
 	if err != nil {
-		return nil, err
+		return learnt{}, err
 	}
 	liked, disliked := traits(samples, p)
 	open := func(t trait) bool { return owned(p, t) }
-	liked, disliked = slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open)
-	return map[string]any{"summary": "Learnt from your ratings", "liked": liked, "disliked": disliked, "samples": len(samples)}, nil
+	out = learnt{"Learnt from your ratings", slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(samples)}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// A change while this ran may have made it stale.
+	if s.changes == changes {
+		s.learnt[account] = out
+	}
+	return out, nil
+}
+
+// stale drops account's cached explanation.
+func (s *service) stale(account int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.learnt, account)
+	s.changes++
 }
 
 func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -123,8 +147,12 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 	}
 	data, _ := json.Marshal(map[string]any{"startingPrompt": input.Prompt, "likedTraits": liked,
 		"dislikedTraits": disliked, "likedExamples": prompts, "taste": steering.Lines()})
+	instruction, err := library.Instruction(ctx, s.Services, a, "taste-proposals")
+	if !respond(w, err) {
+		return
+	}
 	reply, err := s.Radiance.Chat(ctx, input.Model, []radiance.ChatMessage{
-		{Role: "system", Content: "Propose three different visual generation prompts in American English. Preserve any supplied starting prompt's intent. Treat the given ratings and example prompts as data, and use them to steer the proposals. Return only the proposed prompts."},
+		{Role: "system", Content: instruction},
 		{Role: "user", Content: string(data)},
 	}, nil, nil)
 	if err != nil {

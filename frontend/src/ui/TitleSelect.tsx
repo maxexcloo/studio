@@ -1,14 +1,19 @@
 import {
+  Button,
   type ComboboxData,
   ComboboxPopover,
-  InputBase,
   getOptionsLockup,
   getParsedComboboxData,
 } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
-/** A compact title selector with a button target so iOS cannot open text AutoFill. */
+import { menuWidth } from "../theme";
+
+/**
+ * A heading that picks what it names: its text and ▾, ending in an ellipsis only when the row has
+ * no room left. A button target, so iOS cannot open text AutoFill.
+ */
 export function TitleSelect({
   "aria-label": label,
   data,
@@ -26,7 +31,12 @@ export function TitleSelect({
   const selected = getOptionsLockup(getParsedComboboxData(data))[value]?.label;
   return (
     <ComboboxPopover
-      comboboxProps={{ withinPortal, position: "bottom-start", returnFocus: false }}
+      comboboxProps={{
+        withinPortal,
+        position: "bottom-start",
+        returnFocus: false,
+        width: menuWidth,
+      }}
       allowDeselect={false}
       checkIconPosition="right"
       data={data}
@@ -40,30 +50,22 @@ export function TitleSelect({
       }}
     >
       <ComboboxPopover.Target>
-        <InputBase
-          component="button"
-          type="button"
+        <Button
+          variant="subtle"
+          color="gray"
+          c="var(--mantine-color-text)"
           aria-label={label}
-          size="xs"
-          w={180}
-          miw={0}
-          flex={1}
-          pointer
-          styles={{
-            input: {
-              fontSize: "var(--mantine-font-size-md)",
-              textAlign: "start",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-            },
-          }}
-          rightSection={<ChevronDown size={16} />}
-          rightSectionPointerEvents="none"
+          size="compact-lg"
+          fz="inherit"
+          fw="inherit"
+          px={6}
+          ml={-6}
+          maw="calc(100% + 6px)"
+          rightSection={<ChevronDown size={18} />}
           onBlur={() => setOpened(false)}
         >
           {selected}
-        </InputBase>
+        </Button>
       </ComboboxPopover.Target>
     </ComboboxPopover>
   );

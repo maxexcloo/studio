@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -394,14 +396,47 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 	})
 	if replyError(w, err) {
 		for _, job := range cancelled {
-			_, _ = s.Queue.Cancel(s.Context, a.ID, job)
+			// A job already saving its results can't stop; they go to Trash once it finishes.
+			if _, err := s.Queue.Cancel(s.Context, a.ID, job); err != nil && !errors.Is(err, queue.ErrFinishing) {
+				slog.Warn("Dream could not cancel a withdrawn card's job", "job", job, "error", err)
+			}
 		}
+		s.discardWithdrawn(s.Context, a.ID)
 		for _, child := range removed {
 			s.Publish(a.ID, "card", map[string]any{"id": child, "status": "withdrawn"})
 		}
 		s.Publish(a.ID, "card", map[string]any{"id": id, "status": "ready", "tasteChanged": true, "galleryRemoved": galleryRemoved})
 		s.signal(a.ID)
 		w.WriteHeader(204)
+	}
+}
+
+// discardWithdrawn moves the results of withdrawn cards' finished jobs to Trash, so work that
+// finished as its card was withdrawn isn't kept hidden for good.
+func (s *service) discardWithdrawn(ctx context.Context, account int64) {
+	var ids []int64
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
+			JOIN jobs j ON j.id=d.job_id AND j.status='done' JOIN json_each(j.result_ids) r JOIN media m ON m.id=r.value
+			WHERE c.account_id=? AND c.status='withdrawn' AND m.deleted_at IS NULL`, account)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	})
+	for _, id := range ids {
+		err = errors.Join(err, s.Media.Trash(ctx, account, id))
+	}
+	if err != nil {
+		slog.Warn("Dream could not discard a withdrawn card's results", "error", err)
 	}
 }
 

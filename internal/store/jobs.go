@@ -237,7 +237,14 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			}
 			ids = append(ids, results[i].ID)
 		}
-		// An upscale's copy replaces the image's earlier one, which goes to the trash.
+		// An upscale's copy replaces the image's earlier one, which goes to the trash. The copy
+		// shares its image's place: in Trash if the image was trashed while it ran, and straight
+		// to Trash if the image was purged.
+		if j.Kind == "upscale" && parent == nil && len(ids) == 1 {
+			if _, err := tx.ExecContext(ctx, "UPDATE media SET deleted_at = ? WHERE id = ?", time.Now().UnixMilli(), ids[0]); err != nil {
+				return err
+			}
+		}
 		if j.Kind == "upscale" && parent != nil && len(ids) == 1 {
 			if _, err := tx.ExecContext(ctx, `UPDATE media SET deleted_at = ? WHERE deleted_at IS NULL AND id =
 				(SELECT upscale_id FROM media WHERE account_id = ? AND id = ?)`, time.Now().UnixMilli(), j.AccountID, *parent); err != nil {
@@ -246,9 +253,15 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			if _, err := tx.ExecContext(ctx, "UPDATE media SET upscale_id = ? WHERE account_id = ? AND id = ?", ids[0], j.AccountID, *parent); err != nil {
 				return err
 			}
+			if _, err := tx.ExecContext(ctx, "UPDATE media SET deleted_at = (SELECT deleted_at FROM media WHERE id = ?) WHERE id = ?", *parent, ids[0]); err != nil {
+				return err
+			}
 		}
 		data, err := json.Marshal(ids)
 		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE media SET job_id = ? WHERE id IN (SELECT value FROM json_each(?))", j.ID, string(data)); err != nil {
 			return err
 		}
 		completed, err = scanJob(tx.QueryRowContext(ctx, `

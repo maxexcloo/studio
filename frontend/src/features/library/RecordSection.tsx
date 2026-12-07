@@ -65,7 +65,6 @@ export function RecordSection({
   initialSort = { key: "name", descending: false },
   actions,
   above,
-  below,
   onCreate,
   onOpen,
   menu,
@@ -87,7 +86,6 @@ export function RecordSection({
   initialSort?: { key: string; descending: boolean };
   actions?: ReactNode;
   above?: ReactNode;
-  below?: ReactNode;
   onCreate?: () => void;
   onOpen: (row: Row) => void;
   menu: (row: Row) => ReactNode;
@@ -167,7 +165,6 @@ export function RecordSection({
           rowActions={menu}
         />
       )}
-      {below}
     </Stack>
   );
 }
