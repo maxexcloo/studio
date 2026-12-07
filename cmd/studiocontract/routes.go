@@ -126,7 +126,8 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 		w.media = "redirect"
 		w.output = map[string]bool{"void": true}
 	case strings.HasPrefix(path, "/mcp/media/") || path == "/api/shares/{token}/{part}" ||
-		strings.Contains(path, "/previews/") || strings.HasSuffix(path, "/file") || strings.HasSuffix(path, "/thumb"):
+		strings.Contains(path, "/previews/") || strings.HasSuffix(path, "/file") || strings.HasSuffix(path, "/file/{path...}") ||
+		strings.HasSuffix(path, "/thumb"):
 		w.media = "binary"
 		w.output = map[string]bool{"Blob": true}
 		w.headers["Range"] = "string"
