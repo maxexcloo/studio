@@ -309,7 +309,7 @@ func (s *service) listProjects(ctx context.Context, account int64, archived bool
 }
 
 func (s *service) project(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -335,7 +335,7 @@ func (s *service) createProject(w http.ResponseWriter, r *http.Request, a store.
 }
 
 func (s *service) editProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if ok {
 		s.saveProject(w, r, a, id)
 	}
@@ -421,7 +421,7 @@ func rememberProject(ctx context.Context, tx *sql.Tx, current project, by change
 }
 
 func (s *service) archiveProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -452,7 +452,7 @@ func archiveProject(ctx context.Context, tx *sql.Tx, account, id int64, by chang
 }
 
 func (s *service) undoProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -503,7 +503,7 @@ type projectChange struct {
 }
 
 func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}

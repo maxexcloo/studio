@@ -321,13 +321,12 @@ func (s *service) resetOwner(w http.ResponseWriter, r *http.Request, a store.Acc
 		respond(w, store.ErrForbidden)
 		return
 	}
-	owner, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || owner <= 0 {
-		plugin.Problem(w, 400, "Invalid account ID")
+	owner, ok := plugin.PathID(w, r, "id", "account")
+	if !ok {
 		return
 	}
 	ctx := r.Context()
-	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=?", owner).Scan(&owner)
 	})
 	if respond(w, err) && respond(w, s.forget(ctx, owner, false)) {

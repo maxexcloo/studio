@@ -133,7 +133,7 @@ func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 }
 
 func (a API) job(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
 		return
 	}
@@ -144,7 +144,7 @@ func (a API) job(w http.ResponseWriter, r *http.Request, session auth.Session) {
 }
 
 func (a API) cancelJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
 		return
 	}
@@ -159,7 +159,7 @@ func (a API) cancelJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 }
 
 func (a API) preview(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
 		return
 	}

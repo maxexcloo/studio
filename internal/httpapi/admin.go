@@ -51,7 +51,7 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 	var target store.AdminAccount
 	var ok bool
 	if r.Method != http.MethodPost {
-		target.ID, ok = id(w, r)
+		target.ID, ok = plugin.PathID(w, r, "id", "account")
 		if !ok {
 			return
 		}

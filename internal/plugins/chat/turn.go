@@ -11,7 +11,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -44,9 +43,8 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 // resend replaces a user message and everything after it with the edited message, and answers it,
 // on another model when the form names one.
 func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("messageId"), 10, 64)
-	if err != nil {
-		respond(w, errInput)
+	id, ok := plugin.PathID(w, r, "messageId", "message")
+	if !ok {
 		return
 	}
 	var form struct {

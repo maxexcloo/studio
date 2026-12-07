@@ -13,7 +13,7 @@ import (
 )
 
 func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
@@ -47,7 +47,7 @@ func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Sess
 
 // gif downloads one of the account's videos as a looping GIF.
 func (a API) gif(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}

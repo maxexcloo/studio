@@ -161,7 +161,7 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 }
 
 func (a API) versions(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
@@ -175,7 +175,7 @@ func (a API) versions(w http.ResponseWriter, r *http.Request, session auth.Sessi
 }
 
 func (a API) editMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
@@ -195,7 +195,7 @@ func (a API) editMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 }
 
 func (a API) verdict(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}

@@ -14,7 +14,7 @@ import (
 )
 
 func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
@@ -29,13 +29,13 @@ func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Sessi
 }
 
 func (a API) trashMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if n, ok := id(w, r); ok && lookup(w, a.Media.Trash(r.Context(), session.Account.ID, n)) {
+	if n, ok := plugin.PathID(w, r, "id", "media"); ok && lookup(w, a.Media.Trash(r.Context(), session.Account.ID, n)) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 func (a API) restoreMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
@@ -46,7 +46,7 @@ func (a API) restoreMedia(w http.ResponseWriter, r *http.Request, session auth.S
 }
 
 func (a API) purgeMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if n, ok := id(w, r); ok && lookup(w, a.Media.Purge(r.Context(), session.Account.ID, n, time.Now().UnixMilli())) {
+	if n, ok := plugin.PathID(w, r, "id", "media"); ok && lookup(w, a.Media.Purge(r.Context(), session.Account.ID, n, time.Now().UnixMilli())) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -64,7 +64,7 @@ func (a API) thumb(w http.ResponseWriter, r *http.Request, session auth.Session)
 }
 
 func (a API) ownMedia(w http.ResponseWriter, r *http.Request, session auth.Session) (store.Media, bool) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return store.Media{}, false
 	}

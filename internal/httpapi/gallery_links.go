@@ -69,7 +69,7 @@ func (a API) views(w http.ResponseWriter, r *http.Request, session auth.Session)
 }
 
 func (a API) shares(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	item, ok := id(w, r)
+	item, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
-	"strconv"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -77,15 +76,6 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Internal(w, err)
 	}
 	return false
-}
-
-func parseID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid comparison ID")
-		return 0, false
-	}
-	return id, true
 }
 
 type change struct {

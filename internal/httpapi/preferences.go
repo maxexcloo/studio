@@ -63,7 +63,7 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 			plugin.JSON(w, 200, rows)
 		}
 	case "PATCH":
-		n, ok := id(w, r)
+		n, ok := plugin.PathID(w, r, "id", "prompt")
 		if !ok {
 			return
 		}
@@ -81,7 +81,7 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	case "DELETE":
 		var err error
 		if r.PathValue("id") != "" {
-			n, ok := id(w, r)
+			n, ok := plugin.PathID(w, r, "id", "prompt")
 			if !ok {
 				return
 			}

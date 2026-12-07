@@ -70,7 +70,7 @@ func (a API) descriptions(w http.ResponseWriter, r *http.Request, session auth.S
 }
 
 func (a API) markMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}

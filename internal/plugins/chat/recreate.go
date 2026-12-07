@@ -55,9 +55,8 @@ type recreation struct {
 // recreate answers with the item's recreation for a model when Studio has written it. Otherwise it
 // starts writing it and answers 202 at once, and a "recreation" event brings it.
 func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		plugin.Problem(w, 400, "invalid media id")
+	id, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
@@ -74,7 +73,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		respond(w, sql.ErrNoRows)
 		return
 	case strings.TrimSpace(item.Prompt) != "":
-		plugin.Problem(w, 400, "this image has its own prompt")
+		plugin.Problem(w, 400, "This image has its own prompt")
 		return
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)

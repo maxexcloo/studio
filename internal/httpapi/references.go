@@ -25,7 +25,7 @@ func (a API) listReferences(w http.ResponseWriter, r *http.Request, session auth
 }
 
 func (a API) getReference(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "reference")
 	if !ok {
 		return
 	}
@@ -55,7 +55,7 @@ func (a API) referenceRoutes(w http.ResponseWriter, r *http.Request, session aut
 		}
 		a.saveReference(w, r, account, form.MediaID)
 	case "DELETE":
-		n, ok := id(w, r)
+		n, ok := plugin.PathID(w, r, "id", "reference")
 		if ok && lookup(w, a.DB.DeleteReference(ctx, account, n)) {
 			a.Events.Publish(account, "reference.deleted", map[string]int64{"id": n})
 			w.WriteHeader(204)
@@ -101,7 +101,7 @@ func (a API) saveReference(w http.ResponseWriter, r *http.Request, account, n in
 }
 
 func (a API) referenceFile(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "reference")
 	if !ok {
 		return
 	}
@@ -112,7 +112,7 @@ func (a API) referenceFile(w http.ResponseWriter, r *http.Request, session auth.
 }
 
 func (a API) frame(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
@@ -172,7 +172,7 @@ func (a API) saveFrame(w http.ResponseWriter, r *http.Request, account, n int64,
 
 // keepFrame saves a video frame to the gallery as an image (Save Frame as Image).
 func (a API) keepFrame(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}

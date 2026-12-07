@@ -198,14 +198,6 @@ func positive(value string) (int64, error) {
 	return n, err
 }
 
-func id(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := positive(r.PathValue("id"))
-	if err != nil {
-		plugin.Problem(w, http.StatusNotFound, "Item not found")
-	}
-	return n, err == nil
-}
-
 func pagination(w http.ResponseWriter, r *http.Request) (before int64, limit int, ok bool) {
 	before, limit = math.MaxInt64, 50
 	var err error

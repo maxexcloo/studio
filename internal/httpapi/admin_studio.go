@@ -24,7 +24,7 @@ func (a API) owners(w http.ResponseWriter, r *http.Request, session auth.Session
 
 // deleteGallery is an administrator's Delete Gallery: every item of the account and its files.
 func (a API) deleteGallery(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	account, ok := id(w, r)
+	account, ok := plugin.PathID(w, r, "id", "account")
 	if !ok {
 		return
 	}

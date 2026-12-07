@@ -142,7 +142,7 @@ func readCard(ctx context.Context, tx *sql.Tx, account, id int64) (cardRow, erro
 }
 
 func (s *service) verdict(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -313,7 +313,7 @@ func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64,
 }
 
 func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -503,7 +503,7 @@ func (s *service) retry(w http.ResponseWriter, r *http.Request, a store.Account)
 // more keeps a single card's result (or names a kept member of a decided card) and steers the
 // next new image ideas toward it.
 func (s *service) more(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -562,7 +562,7 @@ const steerCount = 2
 // variations keeps a result and queues new seeds of it as the account's own job, which joins the
 // gallery as it finishes.
 func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -658,7 +658,7 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 
 // acceptDiscard keeps a passed result after all, taking back any dislike its pass set.
 func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}

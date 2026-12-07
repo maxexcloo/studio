@@ -11,7 +11,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -541,9 +540,8 @@ func menuSteps(reply string, motion bool) ([]nextStep, error) {
 // starts writing them and answers 202 at once, and a "next-steps" event brings them, so the viewer
 // can ask ahead as it opens the item without waiting on the model.
 func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		plugin.Problem(w, 400, "invalid media id")
+	id, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {

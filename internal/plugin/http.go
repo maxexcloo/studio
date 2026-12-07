@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -71,6 +72,16 @@ func DownloadFailed(w http.ResponseWriter, err error) {
 	}
 	slog.Warn("Studio downloader request", "error", err)
 	Problem(w, http.StatusBadGateway, "The downloader could not complete the request")
+}
+
+// PathID reads a positive integer path value, answering 400 when it is not one.
+func PathID(w http.ResponseWriter, r *http.Request, name, label string) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	if err != nil || id < 1 {
+		Problem(w, http.StatusBadRequest, "Invalid "+label+" ID")
+		return 0, false
+	}
+	return id, true
 }
 
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {

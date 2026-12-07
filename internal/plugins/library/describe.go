@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -20,9 +19,8 @@ func (l library) describe(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Problem(w, 503, "Library image description is unavailable")
 		return
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id < 1 {
-		plugin.Problem(w, 400, "Choose an image")
+	id, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
 		return
 	}
 	ctx := r.Context()

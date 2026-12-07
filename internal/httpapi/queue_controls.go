@@ -51,14 +51,6 @@ func (a API) archiveFailed(w http.ResponseWriter, r *http.Request, account, grou
 	}
 }
 
-func groupID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := positive(r.PathValue("group"))
-	if err != nil {
-		plugin.Problem(w, http.StatusNotFound, "Job group not found")
-	}
-	return n, err == nil
-}
-
 func (a API) pauseGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	a.holdGroup(w, r, session, true)
 }
@@ -68,7 +60,7 @@ func (a API) resumeGroup(w http.ResponseWriter, r *http.Request, session auth.Se
 }
 
 func (a API) holdGroup(w http.ResponseWriter, r *http.Request, session auth.Session, paused bool) {
-	group, ok := groupID(w, r)
+	group, ok := plugin.PathID(w, r, "group", "job group")
 	if !ok {
 		return
 	}
@@ -87,7 +79,7 @@ func (a API) cancelWaitingGroup(w http.ResponseWriter, r *http.Request, session 
 }
 
 func (a API) stopGroup(w http.ResponseWriter, r *http.Request, session auth.Session, waitingOnly bool) {
-	group, ok := groupID(w, r)
+	group, ok := plugin.PathID(w, r, "group", "job group")
 	if !ok {
 		return
 	}
@@ -98,7 +90,7 @@ func (a API) stopGroup(w http.ResponseWriter, r *http.Request, session auth.Sess
 }
 
 func (a API) retryFailedGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	group, ok := groupID(w, r)
+	group, ok := plugin.PathID(w, r, "group", "job group")
 	if !ok {
 		return
 	}
@@ -109,7 +101,7 @@ func (a API) retryFailedGroup(w http.ResponseWriter, r *http.Request, session au
 }
 
 func (a API) clearFailedGroup(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	group, ok := groupID(w, r)
+	group, ok := plugin.PathID(w, r, "group", "job group")
 	if ok {
 		a.archiveFailed(w, r, session.Account.ID, group)
 	}
@@ -181,7 +173,7 @@ func (a API) holdQueue(w http.ResponseWriter, r *http.Request, session auth.Sess
 }
 
 func (a API) retryJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
 		return
 	}
@@ -192,7 +184,7 @@ func (a API) retryJob(w http.ResponseWriter, r *http.Request, session auth.Sessi
 }
 
 func (a API) moveJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
 		return
 	}
