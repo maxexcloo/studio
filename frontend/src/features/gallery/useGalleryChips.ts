@@ -83,7 +83,11 @@ export function useGalleryChips(
       label: `Before ${formatDate(transient.until)}`,
       remove: () => setTransient({ until: undefined }),
     });
-  const chips = useFilterChips(choice.filters, setFilters, extra);
+  // Review lists unrated items alone, so it offers no Rating.
+  const rating = listing.filter.review !== "pending";
+  const chips = useFilterChips(choice.filters, setFilters, extra).filter(
+    (chip) => rating || chip.key !== "rating",
+  );
   return {
     chips,
     labels: chips.map((chip) => chip.label),
@@ -99,5 +103,6 @@ export function useGalleryChips(
     },
     facets,
     compare,
+    rating,
   };
 }

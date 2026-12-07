@@ -140,6 +140,7 @@ export function FilterPanel({
   onChange,
   facetCounts,
   compare,
+  rating,
 }: {
   value: GalleryFilters;
   onChange: (value: GalleryFilters) => void;
@@ -151,6 +152,8 @@ export function FilterPanel({
   };
   /** Comparison Status needs the Compare plugin. */
   compare: boolean;
+  /** Review offers no Rating. */
+  rating: boolean;
 }) {
   const names = useFacetNames(Boolean(facetCounts.data?.loras?.length));
   const single = (
@@ -167,7 +170,7 @@ export function FilterPanel({
   );
   const sections: { key: string; node: ReactNode }[] = [
     { key: "Date", node: single("date", "Date", dateChoices) },
-    { key: "Rating", node: single("rating", "Rating", ratingChoices) },
+    ...(rating ? [{ key: "Rating", node: single("rating", "Rating", ratingChoices) }] : []),
     { key: "Viewed Status", node: single("viewed", "Viewed Status", viewedChoices) },
     {
       key: "Show",

@@ -194,6 +194,7 @@ export function GalleryList({
                 onChange={gallery.setFilters}
                 facetCounts={chips.facets}
                 compare={chips.compare}
+                rating={chips.rating}
               />
             </FacetsOpen>
           }
