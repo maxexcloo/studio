@@ -246,6 +246,48 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 		`{"name":"Empty Stack","data":{"parts":["loras"],"family":"qwen","loras":[]}}`, nil, 400).Body.Close()
 }
 
+func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
+	f := actionStudio(t)
+	err := library.Import(t.Context(), f.db, []library.Entry{
+		{Kind: "loras", ID: radiancefake.Adapter, Name: "Glow", Data: []byte(`{"triggers":["ohwx","glow fx","OHWX"]}`)},
+		{Kind: "loras", ID: "other", Name: "Weather", Data: []byte(`{"versionId":2,"civitai":{"modelVersions":[{"id":1,"trainedWords":["old"]},{"id":2,"trainedWords":["mist","rain"]}]}}`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := stream(t, f, "")
+	// The prompt already says one trigger, in its own case and spacing, as the composer's does.
+	const typed = "Glow  FX, a gum tree"
+	run := readJSON[struct{ JobIDs []int64 }](t, request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
+		`{"prompt":%q,"vary":{"axis":"strength","lora":%q,"values":[0.5,1],
+		"base":{"kind":"image","model":%q,"settings":{"loras":["%s:0.8","other:0.3"],"loraTriggers":{"other":["Rain"]}}}}}`,
+		typed, radiancefake.Adapter, radiancefake.ImageModel, radiancefake.Adapter), nil, 202))
+	// The variants run at once and finish in either order.
+	for finished := 0; finished < len(run.JobIDs); finished++ {
+		until(t, events, func(ev event) bool {
+			if ev.kind == "job.failed" {
+				t.Fatalf("job failed: %s", ev.data)
+			}
+			return ev.kind == "job.done"
+		})
+	}
+	for _, id := range run.JobIDs {
+		done, err := f.db.Job(t.Context(), 1, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		item, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sent struct{ Prompt string }
+		_ = json.Unmarshal(item.Params, &sent)
+		if sent.Prompt != "ohwx, rain, "+typed || item.Prompt != typed || string(requestOf(t, f, id)["prompt"]) != fmt.Sprintf("%q", typed) {
+			t.Fatalf("the run should lead with each missing chosen trigger once and keep the typed prompt: %q %q %s", sent.Prompt, item.Prompt, requestOf(t, f, id)["prompt"])
+		}
+	}
+}
+
 func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	f := actionStudio(t)
 	const assistant = "/api/plugins/chat/assistant"

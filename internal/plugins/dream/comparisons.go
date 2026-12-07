@@ -549,20 +549,26 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 	}
 	restricted := map[string]bool{}
 	if !a.Access.Features["uncensoredModels"] {
-		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 			rows, err := tx.QueryContext(ctx, `SELECT id FROM library_items WHERE owner_id=0 AND kind='loras' AND uncensored=1`)
 			if err != nil {
-				return nil
+				return err
 			}
 			defer rows.Close()
 			for rows.Next() {
 				var id string
-				if rows.Scan(&id) == nil {
-					restricted[id] = true
+				if err := rows.Scan(&id); err != nil {
+					return err
 				}
+				restricted[id] = true
 			}
-			return nil
+			return rows.Err()
 		})
+		// Without the list of uncensored LoRAs, none can be offered safely.
+		if err != nil {
+			slog.Warn("Dream could not read which LoRAs are uncensored", "error", err)
+			return out
+		}
 	}
 	for _, model := range models {
 		raw, err := library.ModelLoRAs(ctx, s.Services, model)

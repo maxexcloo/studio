@@ -2,6 +2,7 @@ import { Anchor, Text, Tooltip } from "@mantine/core";
 import type { ReactNode } from "react";
 
 import { NameWithFlags } from "./NameWithFlags";
+import { usePhone } from "./usePhone";
 
 import classes from "./DataTable.module.css";
 
@@ -16,7 +17,8 @@ const softBreaks = (name: ReactNode) =>
 /**
  * A record's name, any `flags` after it and its detail in its table's main cell; with `onOpen` the
  * name opens the record (its row menu's first action, named by `openLabel`) and shows any
- * `tooltip` on hover or focus. Flags sit outside the name's link.
+ * `tooltip` on hover or focus. Flags sit outside the name's link. Phones keep the name and the
+ * detail to one line each, ending in an ellipsis.
  */
 export function TableRecord({
   name,
@@ -33,6 +35,9 @@ export function TableRecord({
   openLabel?: string;
   tooltip?: ReactNode;
 }) {
+  const phone = usePhone();
+  const text = phone ? classes.recordLine : classes.recordText;
+  const shown = phone ? name : softBreaks(name);
   const title = onOpen ? (
     <Tooltip
       label={tooltip}
@@ -47,23 +52,23 @@ export function TableRecord({
         fw={500}
         maw="100%"
         ta="start"
-        className={classes.recordText}
+        className={text}
         aria-label={openLabel}
         onClick={onOpen}
       >
-        {softBreaks(name)}
+        {shown}
       </Anchor>
     </Tooltip>
   ) : (
-    <Text size="sm" fw={500} className={classes.recordText}>
-      {softBreaks(name)}
+    <Text size="sm" fw={500} className={text}>
+      {shown}
     </Text>
   );
   return (
     <>
       <NameWithFlags name={title} flags={flags} />
       {detail && (
-        <Text size="xs" c="dimmed" className={classes.recordText}>
+        <Text size="xs" c="dimmed" className={text}>
           {detail}
         </Text>
       )}

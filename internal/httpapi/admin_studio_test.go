@@ -63,6 +63,10 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		owners[2] != (store.OwnerStats{AccountID: idle.ID, Name: "Idle"}) {
 		t.Fatalf("wrong owner statistics: %+v", owners)
 	}
+	// A gallery read is always the caller's own, whatever owner it names.
+	if mine := ids(t, f, fmt.Sprintf("/api/media?owner=%d", other.ID)); len(mine) != 2 {
+		t.Fatalf("an administrator's gallery read listed another account's: %v", mine)
+	}
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.Exec("UPDATE media SET bytes=NULL")
 		return err
