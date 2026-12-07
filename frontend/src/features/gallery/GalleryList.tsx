@@ -24,7 +24,7 @@ import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GalleryReview } from "./GalleryReview";
 import { narrows } from "./galleryState";
 import { GalleryMediaToolbar } from "./GalleryToolbar";
-import { endOfDay } from "./itemLabels";
+import { dayOf, endOfDay } from "./itemLabels";
 import { MediaGrid } from "./MediaGrid";
 import { MorePages } from "./MorePages";
 import { useGalleryChips } from "./useGalleryChips";
@@ -71,6 +71,7 @@ export function GalleryList({
   const { transient } = choice;
   const { entries, list, timeline } = listing;
   const { older, newer } = list;
+  const stale = older.isPlaceholderData || Boolean(newer?.isPlaceholderData);
   const shown = useDifferences(entries);
   const selection = useGallerySelection(entries, listing.scope, listing.loadAll);
   useEffect(() => onSelecting(selection.selecting), [selection.selecting, onSelecting]);
@@ -239,7 +240,7 @@ export function GalleryList({
       ) : route === "review" ? (
         <GalleryReview listing={listing} narrowed={Boolean(choice.query) || narrowed} />
       ) : entries.length ? (
-        <div className={classes.results} data-stale={older.isPlaceholderData || undefined}>
+        <div className={classes.results} data-stale={stale || undefined}>
           {arrived && (
             <div className={classes.incoming}>
               <Button
@@ -253,7 +254,9 @@ export function GalleryList({
               </Button>
             </div>
           )}
-          {newer && <MorePages above listing={newer} results={listing.scope} paused={viewer} />}
+          {newer && (
+            <MorePages above listing={newer} results={listing.scope} paused={viewer || stale} />
+          )}
           <MediaGrid
             entries={shown}
             results={listing.scope}
@@ -261,7 +264,8 @@ export function GalleryList({
             focusKey={focusKey}
             timeline={listing.byDay ? timeline.days : undefined}
             onDate={jumpTo}
-            jumpDay={undefined}
+            jumpDay={transient.until ? dayOf(transient.until - 1) : undefined}
+            seekPending={stale}
             renderTile={tiles.render}
             handlers={tiles.handlers}
           />
@@ -280,7 +284,7 @@ export function GalleryList({
           {empty}
         </EmptyState>
       )}
-      <MorePages listing={older} results={listing.scope} paused={viewer} />
+      <MorePages listing={older} results={listing.scope} paused={viewer || stale} />
       {dock}
     </Stack>
   );
