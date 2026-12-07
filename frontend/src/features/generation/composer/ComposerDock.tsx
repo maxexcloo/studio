@@ -1,6 +1,5 @@
 import { Alert, Button, Group, Paper, Transition } from "@mantine/core";
 import { useDisclosure, useMergedRef } from "@mantine/hooks";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import {
   type CSSProperties,
@@ -12,12 +11,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { queries } from "studio-web";
 
 import { useMotionDuration } from "../../../ui/Appearance";
 import { TextEntrySheet } from "../../../ui/TextEntrySheet";
 import { useKeyboard, useTypingIn } from "../../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../../ui/usePhone";
+import { useRememberedKey } from "../../auth/useRemembered";
 import { ComposerForm, preloadComposerEditor } from "./ComposerForm";
 import { loadDrafts, showKind } from "./draft";
 import type { Kind } from "./models";
@@ -55,11 +54,11 @@ export const ComposerDock = memo(function ComposerDock({
   onCompared: (comparisonId: string) => void;
 }) {
   // Each account keeps its own drafts in this browser; the gallery's page sets the output.
-  const account = useQuery(queries.me()).data?.id;
+  const draftKey = useRememberedKey("composer-draft");
   useLayoutEffect(() => {
-    loadDrafts(`studio-composer-draft:${account ?? "local"}`);
+    loadDrafts(draftKey);
     showKind(kind);
-  }, [account, kind]);
+  }, [draftKey, kind]);
   const [opened, { open, close }] = useDisclosure(compose);
   // The compact bar stays under the expanded panel until it has slid in, so nothing blinks and
   // keystrokes typed meanwhile land in the shared draft.
