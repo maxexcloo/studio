@@ -42,15 +42,15 @@ export function HeaderOptions() {
                 Install Studio
               </Menu.Item>
             )}
-            {/* Wider screens open Library from its header icon. */}
+            {/* Wider screens open Appearance from its header icon. */}
             {phone && (
               <Menu.Item
                 component={Link}
-                to="/library"
+                to="/settings#appearance"
                 state={{ backgroundLocation: location }}
-                leftSection={<icons.library size={16} />}
+                leftSection={<icons.appearance size={16} />}
               >
-                Library
+                Appearance
               </Menu.Item>
             )}
             <Menu.Item

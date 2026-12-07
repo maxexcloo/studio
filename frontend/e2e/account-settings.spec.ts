@@ -15,3 +15,20 @@ test("Settings › Account keeps each empty list on its own line", async ({ page
       ratio: 1,
     });
 });
+
+test("The header opens Library from its icon and Appearance from ⋯ on phones", async ({ page }) => {
+  await page.goto("/images");
+  await expect(page.getByRole("link", { name: "Library", exact: true })).toBeVisible();
+  const appearance = page.getByRole("button", { name: "Appearance", exact: true });
+  if (!isPhone(page)) {
+    await appearance.click();
+    await expect(page.getByRole("dialog", { name: "Appearance", exact: true })).toBeVisible();
+    return;
+  }
+  await expect(appearance).toHaveCount(0);
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Settings: Appearance", exact: true }),
+  ).toBeVisible();
+});

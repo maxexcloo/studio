@@ -10,7 +10,6 @@ import type { Action } from "../../ui/actions";
 import { copyText } from "../../ui/clipboard";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
-import { useChatAbout } from "../chat/links";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
 import { detailText } from "./MediaDetailsRows";
@@ -127,9 +126,9 @@ export function useReportAction(item: StoreMedia, context: ItemContext): Action 
   });
 }
 
-/** Discover: variations written from the item or its set, Taste's Similar, and Save Person. */
+/** Discover: variations written from the item or its set, and Taste's Similar. */
 export function useDiscoverAction(item: StoreMedia, context: ItemContext): Action | null {
-  const { access, dialogs, queued, writer, writes, writing } = context;
+  const { queued, writer, writes, writing } = context;
   const navigate = useNavigate();
   const taste = useQuery(queries.me()).data?.enabledPlugins?.includes("taste");
   const more = (scope: "image" | "set") =>
@@ -169,14 +168,6 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
           },
         ]
       : []),
-    ...(access.characters && image
-      ? [
-          itemAction("savePerson", {
-            label: "Save Person…",
-            onClick: () => dialogs.open({ kind: "person" }),
-          }),
-        ]
-      : []),
   ].sort((a, b) => a.label.localeCompare(b.label));
   return choices.length ? itemAction("discover", { menu: [choices] }) : null;
 }
@@ -187,7 +178,6 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
  */
 export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const client = useQueryClient();
-  const chatAbout = useChatAbout();
   const shown = useShownId(item);
   // An upscale is always a PNG (internal/queue/upscale.go).
   const extension =
@@ -203,16 +193,6 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   return itemAction("share", {
     menu: [
       [
-        ...(chatAbout
-          ? [
-              {
-                id: "chat-about",
-                label: "Chat About This",
-                icon: icons.chat,
-                onClick: () => chatAbout(item),
-              },
-            ]
-          : []),
         {
           id: "copy-details",
           label: "Copy Details",
