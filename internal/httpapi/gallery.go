@@ -102,10 +102,7 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !ok {
 		return
 	}
-	owner, ok := galleryOwner(w, r, session)
-	if !ok {
-		return
-	}
+	owner := session.Account.ID
 	result := struct {
 		Items      []store.Media `json:"items"`
 		NextCursor string        `json:"nextCursor,omitempty"`

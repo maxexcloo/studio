@@ -139,7 +139,7 @@ export function PresetsSection({ heading }: { heading: ReactNode }) {
                 </Button>
               }
             >
-              No presets.
+              No presets. Save one from the composer’s Presets.
             </EmptyState>
           }
           selection={

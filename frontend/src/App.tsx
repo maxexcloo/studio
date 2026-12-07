@@ -6,7 +6,7 @@ import { AccountGate, usePlugin } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
-import { SettingsPage, SettingsTitle } from "./features/settings/lazySettings";
+import { SettingsPage } from "./features/settings/lazySettings";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
 import { lazyLoaded } from "./ui/lazyLoaded";
@@ -29,9 +29,6 @@ const [ComparePage] = lazyLoaded(() =>
 );
 const [DreamPage] = lazyLoaded(() =>
   import("./features/dream/DreamPage").then((module) => module.DreamPage),
-);
-const [LibraryTitle] = lazyLoaded(() =>
-  import("./features/library/LibraryNavigation").then((module) => module.LibraryTitle),
 );
 const [CivitaiBrowser] = lazyLoaded(() =>
   import("./features/civitai/CivitaiBrowser").then((module) => module.CivitaiBrowser),
@@ -149,15 +146,7 @@ function Workspace() {
             ? navigate(-1)
             : navigate("/images", { replace: true }),
         )}
-        title={
-          phone ? (
-            <Suspense fallback={panelName}>
-              {atPanel(panel === "library" ? <LibraryTitle /> : <SettingsTitle />)}
-            </Suspense>
-          ) : (
-            panelName
-          )
-        }
+        title={panelName}
         closeButtonProps={{
           "aria-label": `Close ${panelName}`,
         }}

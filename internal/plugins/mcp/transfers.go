@@ -25,18 +25,27 @@ func (s *service) transferLink(p principal, kind, object string, ttl time.Durati
 }
 
 func (s *service) verifyTransfer(w http.ResponseWriter, r *http.Request, kind, object string) (int64, int64, bool) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	values := r.URL.Query()
-	token, expires, signature := values.Get("token"), values.Get("expires"), values.Get("sig")
+	expires := r.URL.Query().Get("expires")
 	deadline, err := strconv.ParseInt(expires, 10, 64)
-	if err != nil || deadline <= time.Now().Unix() || object == "" || len(object) > 2048 ||
-		!hmac.Equal([]byte(signature), []byte(s.signature(token, object, kind, expires))) {
+	if err != nil || deadline <= time.Now().Unix() {
 		http.NotFound(w, r)
 		return 0, 0, false
 	}
+	account, ok := s.verifyLink(w, r, kind, object, expires)
+	return account, deadline, ok
+}
+
+// verifyLink checks a link's signature and that the token that signed it still exists.
+func (s *service) verifyLink(w http.ResponseWriter, r *http.Request, kind, object, expires string) (int64, bool) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	token, signature := r.URL.Query().Get("token"), r.URL.Query().Get("sig")
+	if object == "" || len(object) > 2048 || !hmac.Equal([]byte(signature), []byte(s.signature(token, object, kind, expires))) {
+		http.NotFound(w, r)
+		return 0, false
+	}
 	var account int64
-	err = s.Store.Read(r.Context(), func(tx *sql.Tx) error {
+	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRowContext(r.Context(), "SELECT account_id FROM mcp_tokens WHERE id=?", token).Scan(&account)
 	})
 	if err == nil {
@@ -44,9 +53,9 @@ func (s *service) verifyTransfer(w http.ResponseWriter, r *http.Request, kind, o
 	}
 	if err != nil {
 		http.NotFound(w, r)
-		return 0, 0, false
+		return 0, false
 	}
-	return account, deadline, true
+	return account, true
 }
 
 func (s *service) export(w http.ResponseWriter, r *http.Request) {

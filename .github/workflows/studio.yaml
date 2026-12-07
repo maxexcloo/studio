@@ -54,7 +54,7 @@ jobs:
           # Screenshots run for pull requests that change the web app, its harness or the fake Radiance.
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
             gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --paginate --jq '.files[].filename' |
-            grep -qE '^(frontend/|web/|internal/radiancefake/|cmd/fake-radiance/|package-lock\.json$)'; then
+            grep -E '^(frontend/|web/|internal/radiancefake/|cmd/fake-radiance/|package-lock\.json$)' >/dev/null; then
             echo "screenshots=true" >> "$GITHUB_OUTPUT"
           fi
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
@@ -90,7 +90,7 @@ jobs:
         with:
           project-tools: true
           # Renovate requires Node 24.
-          tools: actionlint node@24 npm:renovate oxfmt
+          tools: actionlint node@24 npm:renovate oxfmt shellcheck
       - run: npm ci --no-audit --no-fund
       - run: mise run check
 

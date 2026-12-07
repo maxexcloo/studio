@@ -67,7 +67,7 @@ function DuplicateGroup({ kind, group }: { kind: string; group: LibraryEntry[] }
   );
 }
 
-/** Models or legacy profiles that share a name, merged one group at a time. */
+/** Models that share a name, merged one group at a time. */
 export function DuplicatesDialog({ kind, close }: { kind: string; close: () => void }) {
   const groups = useQuery(libraryQueries.duplicates(kind));
   const list = Object.values(groups.data ?? {}).filter(

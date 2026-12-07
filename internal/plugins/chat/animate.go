@@ -55,6 +55,8 @@ const motionWriters = 4
 
 type animateBrief struct {
 	theme string
+	// scene, direction and continuation are the writer's Library instructions.
+	scene, direction, continuation string
 	// family is the video model's family, which decides the prompt's format.
 	family      string
 	modifiers   []string
@@ -81,6 +83,11 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	if input.Prompt != "" {
 		return brief, nil
 	}
+	for id, text := range map[string]*string{"animate-scene": &brief.scene, "animate-direction": &brief.direction, "animate-continue": &brief.continuation} {
+		if *text, err = library.Instruction(ctx, s.Services, a, id); err != nil {
+			return brief, err
+		}
+	}
 	if brief.seconds == 0 {
 		// The writer paces the clip to the length the model makes by default.
 		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: "video", Model: input.GenerationModel, Request: json.RawMessage(`{"prompt":"x"}`)})
@@ -103,7 +110,11 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if strings.TrimSpace(input.Instruction) == "" {
 			return brief, fmt.Errorf("%w: describe what should happen", errInput)
 		}
-		brief.theme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, and build the beats, camera and any sound around it without changing it. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.\nInstruction: " + input.Instruction
+		custom, err := library.Instruction(ctx, s.Services, a, "animate-custom")
+		if err != nil {
+			return brief, err
+		}
+		brief.theme = custom + "\nInstruction: " + input.Instruction
 	default:
 		style, err := s.style(ctx, a, "animate", theme)
 		if err != nil {
@@ -168,7 +179,7 @@ func (b animateBrief) instruction(model string, item store.Media) string {
 	h3 := b.family == h3Family
 	add("You direct a short video clip for the video model " + model + ". It receives the opening image as the clip's first frame and your prompt, nothing else. Write that prompt.")
 	if item.Kind == "video" {
-		add("This continues an existing clip: its last frame is the opening image, and the clip so far was made from the source prompt below. Don't replay it. Move the scene on with what happens next (a consequence, a reply, a reveal or an escalation), and pick up the camera where it ended.")
+		add(b.continuation)
 	}
 	switch {
 	case strings.TrimSpace(item.Caption) != "":
@@ -178,17 +189,14 @@ func (b animateBrief) instruction(model string, item store.Media) string {
 	default:
 		add("You can't see the image: use only what its title and notes below establish.")
 	}
-	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Keep everyone's identity, face, build and outfit, the place, the style and the light consistent in every shot unless the theme or request changes them.")
-	add("Make it a small scene with intent, not a moving photograph: the setup the opening image already shows, an action or turn, and a beat it ends on (a reaction, a reveal, a punchline or a consequence). Find the action in what is particular to this image: something done with the setting, a prop or another person or animal in frame, a reaction to a sound or movement, or a small surprise the place makes plausible. A new person enters only when the theme or request asks for one, from out of frame or through a door. Leave out idle motion (breathing, swaying, blinking, hair in the wind), smiling or looking into the lens and stock gestures, unless asked.")
+	add(b.scene)
 	shots := clipShots(seconds)
 	if shots == 1 {
 		add(fmt.Sprintf("The clip lasts %s seconds: one shot carried by a strong, motivated camera move, with a single beat that lands by about %.1f seconds.", length, math.Round(seconds*7)/10))
 	} else {
 		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on the image exactly as it is and holds it at least 2 seconds; every later shot lasts at least 2 seconds and adds something new, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to, a wide reveal of the place or a point of view. Cut on an action or a line. Let the last beat land by about %.1f seconds.", length, shots, math.Round(seconds*8)/10))
 	}
-	add("Everything moves at real-time speed and each action finishes within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
-	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; eye level, low angle, high angle, overhead, over-the-shoulder, point of view) and one camera behavior with its speed: static, push in or dolly in, pull out, truck, pan, tilt, tracking shot, arc (orbit), crane, handheld, whip pan, zoom or rack focus. Motivate each move (track a runner, push in on a reaction, whip pan to a sound, rack focus from the foreground to a face, pull out to reveal the place) and vary them between shots. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
-	add("Keep physics, anatomy and scale believable unless the image's style is stylized and the theme or request wants it: no transformations, objects appearing from nowhere or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the image lacks.")
+	add(b.direction)
 	if b.video.Audio {
 		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. When a person (or a talking character in a stylized image) is in the frame and the moment suits it, give them dialogue: one or two short, natural lines of 3 to 12 words that fit who they are and this moment, said to someone in or just out of frame rather than to the camera. Attribute each line to a visible speaker named by their look, with their voice (age, pitch, accent or delivery), in the shot where they speak, with their lips moving. Use at most two speakers and about %d spoken words in all. With no person in frame, use no dialogue. Then give the place's ambience and the sound each action makes as it happens (footsteps, a door, a cup set down), and music only when the scene has a source for it or the theme calls for a score.", clipSpeech(seconds)))
 	} else {

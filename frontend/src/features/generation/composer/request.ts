@@ -17,18 +17,6 @@ export function loraTriggers(lora: Lora, words: string[] = []) {
   return lora.triggers === true ? words : lora.triggers === false ? [] : lora.triggers;
 }
 
-/**
- * The prompt as sent: the typed prompt and, after it, the active LoRAs' trigger words it doesn't
- * already say. The draft's prompt is never changed.
- */
-export function promptWithTriggers(prompt: string, loras: Lora[], words: Map<string, string[]>) {
-  const said = prompt.toLowerCase();
-  const missing = [
-    ...new Set(activeLoras(loras).flatMap((lora) => loraTriggers(lora, words.get(lora.name)))),
-  ].filter((word) => word.trim() && !said.includes(word.toLowerCase()));
-  return missing.length ? [prompt.trim(), ...missing].join(", ") : prompt;
-}
-
 /** The cloud plugin's request: the prompt, size and quality, and a clip's duration. */
 function cloudBody(draft: Draft, profile: Profile): JobBody {
   const { quality, seconds, size } = draft.settings;
@@ -56,8 +44,11 @@ export function maskFor(
     : undefined;
 }
 
-/** One model's job for the draft; `words` holds each LoRA's trigger words from its catalogue. */
-export function jobBody(draft: Draft, profile: Profile, words: Map<string, string[]>): JobBody {
+/**
+ * One model's job for the draft. Studio adds the LoRAs' trigger words as the job runs: all of
+ * them, unless `loraTriggers` names the ones chosen.
+ */
+export function jobBody(draft: Draft, profile: Profile): JobBody {
   if (profile.cloud) return cloudBody(draft, profile);
   const { background, n, negative_prompt, quality, sampler, seconds, ...rest } = draft.settings;
   const request: Fields = { ...rest };
@@ -73,6 +64,11 @@ export function jobBody(draft: Draft, profile: Profile, words: Map<string, strin
   }
   const loras = activeLoras(draft.loras);
   if (loras.length) request.loras = loras.map((lora) => `${lora.name}:${lora.strength}`);
+  const chosen = loras.filter((lora) => lora.triggers !== true);
+  if (chosen.length)
+    request.loraTriggers = Object.fromEntries(
+      chosen.map((lora) => [lora.name, lora.triggers === false ? [] : lora.triggers]),
+    );
   const { placed } = placeReferences(draft.references, referenceSlots(profile, draft.videoMode));
   if (placed.length)
     request.referenceIds =
@@ -81,7 +77,7 @@ export function jobBody(draft: Draft, profile: Profile, words: Map<string, strin
         : placed.map(({ id, role }) => ({ id, role }));
   const mask = maskFor(draft, profile);
   if (mask) request.mask = mask;
-  request.prompt = promptWithTriggers(draft.prompt, draft.loras, words);
+  request.prompt = draft.prompt;
   return {
     kind: profile.kind,
     model: profile.id,

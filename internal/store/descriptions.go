@@ -27,8 +27,8 @@ func (s *Store) Undescribed(ctx context.Context) (Media, error) {
 // Unembedded lists the newest visible or staged items without a vector: staged results awaiting a
 // verdict are compared by their vectors before they are shown.
 func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE (hidden = 0 OR set_id <> '') AND deleted_at IS NULL"+
-		" AND NOT EXISTS (SELECT 1 FROM media_vectors v WHERE v.media_id = media.id)"+notRetrying("embed")+
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE embedded = 0 AND deleted_at IS NULL AND (hidden = 0 OR set_id <> '')"+
+		notRetrying("embed")+
 		" ORDER BY id DESC LIMIT ?", time.Now().UnixMilli(), limit)
 }
 
@@ -127,7 +127,7 @@ func (s *Store) Vectors(ctx context.Context, account int64) ([]int64, [][]float3
 			return nil, nil, err
 		}
 		ids = append(ids, id)
-		vectors = append(vectors, decodeVector(raw))
+		vectors = append(vectors, DecodeVector(raw))
 	}
 	return ids, vectors, rows.Err()
 }
@@ -151,7 +151,7 @@ func (s *Store) VectorsOf(ctx context.Context, account int64, ids []int64) (map[
 		if err := rows.Scan(&id, &raw); err != nil {
 			return nil, err
 		}
-		out[id] = decodeVector(raw)
+		out[id] = DecodeVector(raw)
 	}
 	return out, rows.Err()
 }
@@ -164,7 +164,8 @@ func encodeVector(vector []float32) []byte {
 	return out
 }
 
-func decodeVector(raw []byte) []float32 {
+// DecodeVector reads a vector as media_vectors stores it.
+func DecodeVector(raw []byte) []float32 {
 	out := make([]float32, len(raw)/4)
 	for i := range out {
 		out[i] = math.Float32frombits(binary.LittleEndian.Uint32(raw[4*i:]))

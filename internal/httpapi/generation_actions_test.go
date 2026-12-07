@@ -44,7 +44,7 @@ func actionStudio(t *testing.T) fixture {
 func generated(t *testing.T, f fixture, prompt string) store.Media {
 	t.Helper()
 	item, err := f.files.Ingest(t.Context(), prompt, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-		Model: radiancefake.ImageModel, Prompt: prompt, Params: json.RawMessage(`{"seed":7,"size":"64x64","num_inference_steps":4}`)},
+		Model: radiancefake.ImageModel, Prompt: prompt, Width: 64, Height: 64, Params: json.RawMessage(`{"seed":7,"size":"64x64","num_inference_steps":4}`)},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +78,25 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		fmt.Sprintf(`{"ids":[%d],"kind":"video","model":%q,"count":2}`, item.ID, radiancefake.VideoModel), nil, 202))
 	if params := requestOf(t, f, on[0].ID); len(on) != 2 || on[0].Kind != "video" || params["seed"] != nil || params["size"] != nil {
 		t.Fatalf("Recreate On carried the image model's settings: %+v %s", on, params)
+	}
+	const recreateOn = "/api/plugins/compare/comparisons/recreate"
+	request(t, f, "POST", recreateOn, fmt.Sprintf(`{"mediaId":%d,"model":%q}`, item.ID, item.Model), nil, 400).Body.Close()
+	paired := readJSON[struct {
+		Prompt   string
+		Variants []struct {
+			Label, Model string
+			JobID        *int64
+			MediaIDs     []int64
+		}
+	}](t, request(t, f, "POST", recreateOn, fmt.Sprintf(`{"mediaId":%d,"model":%q}`, item.ID, radiancefake.InpaintModel), nil, 201))
+	if len(paired.Variants) != 2 || paired.Prompt != item.Prompt || paired.Variants[0].Label != "Original" ||
+		!slices.Equal(paired.Variants[0].MediaIDs, []int64{item.ID}) || paired.Variants[1].Model != radiancefake.InpaintModel || paired.Variants[1].JobID == nil {
+		t.Fatalf("paired Recreate On: %+v", paired)
+	}
+	job, err := f.db.JobRequest(t.Context(), 1, *paired.Variants[1].JobID)
+	if params := requestOf(t, f, job.ID); err != nil || job.ParentID == nil || *job.ParentID != item.ID ||
+		string(params["seed"]) != "7" || string(params["size"]) != `"64x64"` || string(params["prompt"]) != `"a gum tree"` {
+		t.Fatalf("paired Recreate On queued the wrong version: %+v %s", job, params)
 	}
 
 	const animate = "/api/plugins/chat/animate"
@@ -244,6 +263,48 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 		`{"name":"Soft Stack","data":{"parts":["loras"],"family":"qwen","loras":[{"name":"a","strength":0.7}]}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/presets/empty",
 		`{"name":"Empty Stack","data":{"parts":["loras"],"family":"qwen","loras":[]}}`, nil, 400).Body.Close()
+}
+
+func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
+	f := actionStudio(t)
+	err := library.Import(t.Context(), f.db, []library.Entry{
+		{Kind: "loras", ID: radiancefake.Adapter, Name: "Glow", Data: []byte(`{"triggers":["ohwx","glow fx","OHWX"]}`)},
+		{Kind: "loras", ID: "other", Name: "Weather", Data: []byte(`{"versionId":2,"civitai":{"modelVersions":[{"id":1,"trainedWords":["old"]},{"id":2,"trainedWords":["mist","rain"]}]}}`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := stream(t, f, "")
+	// The prompt already says one trigger, in its own case and spacing, as the composer's does.
+	const typed = "Glow  FX, a gum tree"
+	run := readJSON[struct{ JobIDs []int64 }](t, request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
+		`{"prompt":%q,"vary":{"axis":"strength","lora":%q,"values":[0.5,1],
+		"base":{"kind":"image","model":%q,"settings":{"loras":["%s:0.8","other:0.3"],"loraTriggers":{"other":["Rain"]}}}}}`,
+		typed, radiancefake.Adapter, radiancefake.ImageModel, radiancefake.Adapter), nil, 202))
+	// The variants run at once and finish in either order.
+	for finished := 0; finished < len(run.JobIDs); finished++ {
+		until(t, events, func(ev event) bool {
+			if ev.kind == "job.failed" {
+				t.Fatalf("job failed: %s", ev.data)
+			}
+			return ev.kind == "job.done"
+		})
+	}
+	for _, id := range run.JobIDs {
+		done, err := f.db.Job(t.Context(), 1, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		item, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sent struct{ Prompt string }
+		_ = json.Unmarshal(item.Params, &sent)
+		if sent.Prompt != "ohwx, rain, "+typed || item.Prompt != typed || string(requestOf(t, f, id)["prompt"]) != fmt.Sprintf("%q", typed) {
+			t.Fatalf("the run should lead with each missing chosen trigger once and keep the typed prompt: %q %q %s", sent.Prompt, item.Prompt, requestOf(t, f, id)["prompt"])
+		}
+	}
 }
 
 func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {

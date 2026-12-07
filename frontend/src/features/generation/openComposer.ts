@@ -46,14 +46,23 @@ const settingKeys = [
   "size",
 ] as const;
 
-/** "detail:0.8" or { name, strength } as the composer's LoRA. */
-function lora(value: JSONValue): Lora[] {
+/**
+ * "detail:0.8" or { name, strength } as the composer's LoRA, with the trigger words the run chose
+ * for it (`loraTriggers`), else all of them.
+ */
+function lora(value: JSONValue, chosen: Record<string, JSONValue>): Lora[] {
   const record = object(value);
   const [name, strength] =
     typeof value === "string"
       ? [value.replace(/:[^:]*$/, ""), Number(value.split(":").at(-1))]
       : [String(record.name ?? ""), Number(record.strength)];
-  return name ? [{ enabled: true, name, strength: strength || 1, triggers: false }] : [];
+  if (!name) return [];
+  const picked = chosen[name];
+  const words = Array.isArray(picked)
+    ? picked.filter((word): word is string => typeof word === "string")
+    : undefined;
+  const triggers = !words ? true : words.length ? words : false;
+  return [{ enabled: true, name, strength: strength || 1, triggers }];
 }
 
 /** A reference ID, or a video's { id, role }. */
@@ -83,7 +92,9 @@ export function runDraft(
     model,
     prompt,
     settings: settings as Draft["settings"],
-    loras: (Array.isArray(params.loras) ? params.loras : []).flatMap(lora),
+    loras: (Array.isArray(params.loras) ? params.loras : []).flatMap((each) =>
+      lora(each, object(params.loraTriggers)),
+    ),
     references: (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap(reference),
     ...change,
   };

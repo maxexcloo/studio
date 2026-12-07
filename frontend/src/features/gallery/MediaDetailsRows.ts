@@ -136,7 +136,7 @@ export const outputRows = (item: StoreMedia): [string, string][] => [
   ["Made", formatDateTime(item.createdAt)],
 ];
 
-/** How long the run waited, ran on its worker, and took in all, as legacy named them. */
+/** How long the run waited, ran on its worker, and took in all. */
 export function timingRows({ timing }: StoreMedia): [string, string][] {
   if (!timing) return [];
   return [

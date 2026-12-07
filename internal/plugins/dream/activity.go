@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"math"
 	"net/http"
 	"slices"
@@ -193,7 +194,9 @@ func (s *service) week(w http.ResponseWriter, r *http.Request, a store.Account) 
 			}
 			counts = append(counts, c)
 		}
-		rows.Close()
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
 		top, err := tx.QueryContext(ctx, `SELECT c.id,x.id,x.model,x.kind FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
 			JOIN media x ON x.id=m.media_id WHERE c.account_id=?1 AND x.account_id=?1 AND c.decided_at>=?2
 			AND m.choice IN ('keep','like') AND NOT x.hidden AND x.deleted_at IS NULL
@@ -209,7 +212,9 @@ func (s *service) week(w http.ResponseWriter, r *http.Request, a store.Account) 
 			}
 			highlights = append(highlights, item)
 		}
-		top.Close()
+		if err := errors.Join(top.Err(), top.Close()); err != nil {
+			return err
+		}
 		rates, err := tx.QueryContext(ctx, `WITH judged AS (
 			SELECT x.model,x.params,m.choice!='pass' AS kept FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
 			JOIN media x ON x.id=m.media_id WHERE c.account_id=?1 AND c.decided_at>=?2 AND m.choice!=''
@@ -231,7 +236,9 @@ func (s *service) week(w http.ResponseWriter, r *http.Request, a store.Account) 
 			}
 			best[group] = append(best[group], row)
 		}
-		rates.Close()
+		if err := errors.Join(rates.Err(), rates.Close()); err != nil {
+			return err
+		}
 		for _, group := range []string{"models", "loras"} {
 			slices.SortStableFunc(best[group], func(x, y digestRow) int {
 				return cmp.Compare(float64(y.Kept)/float64(y.Kept+y.Passed), float64(x.Kept)/float64(x.Kept+x.Passed))
@@ -255,7 +262,9 @@ func (s *service) week(w http.ResponseWriter, r *http.Request, a store.Account) 
 			}
 			reasons = append(reasons, row)
 		}
-		why.Close()
+		if err := errors.Join(why.Err(), why.Close()); err != nil {
+			return err
+		}
 		state, err := s.readState(ctx, tx, a)
 		if err != nil {
 			return err

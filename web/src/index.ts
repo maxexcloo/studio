@@ -29,6 +29,7 @@ export { catalogue } from "./plugins/catalogue.ts";
 export {
   dreamKeys,
   dreamQueries,
+  keepRateMinimum,
   type DreamCard,
   type DreamCards,
   type DreamKind,

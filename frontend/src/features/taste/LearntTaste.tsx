@@ -1,7 +1,7 @@
 import { SimpleGrid, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { api, dreamQueries } from "studio-web";
+import { api, dreamQueries, keepRateMinimum } from "studio-web";
 import { type TasteTrait, tasteQueries } from "studio-web/taste";
 import type { DreamKeepRate } from "studio-web/types";
 
@@ -18,9 +18,6 @@ import { modelName } from "../generation/composer/models";
 import { type Learnt, LearntValues, MarkItems } from "./LearntValues";
 import { shapeName } from "./shapeName";
 import type { MarkKind } from "./tasteEdit";
-
-/** A keep rate shows once this many judged images back it. */
-const keepRateMinimum = 10;
 
 const learnt = (traits: TasteTrait[] | null | undefined): Learnt[] =>
   (traits ?? []).map(({ kind, name, score }) => ({
@@ -48,6 +45,7 @@ function KeepRates({
     <SettingGroup title={title}>
       <DataTable
         label={title}
+        preview
         compact
         rows={rates}
         rowKey={(rate) => rate.name}
@@ -83,65 +81,63 @@ const useTaste = () => useQuery(tasteQueries.profile());
  */
 export function LearntTaste({ heading }: { heading: ReactNode }) {
   const dream = usePlugin("dream");
-  const explain = useQuery(tasteQueries.explain());
   const taste = useTaste();
   const rates = useQuery({ ...dreamQueries.keepRates(), enabled: dream });
   // Taste's events refresh what it learnt once the refresh finishes.
   const refresh = useMutation({
     mutationFn: () => api.request("POST /api/plugins/taste/refresh"),
   });
-  const data = explain.data;
+  const data = taste.data?.learnt;
   const samples = data?.samples ?? 0;
   const liked = learnt(data?.liked);
   const disliked = learnt(data?.disliked);
-  const body =
-    !data || !taste.data ? (
-      (explain.error ?? taste.error) ? (
-        <LoadFailed error={(explain.error ?? taste.error)!}>Couldn't load your taste.</LoadFailed>
-      ) : (
-        <LoadingState fill label="Loading Taste" />
-      )
+  const body = !taste.data ? (
+    taste.error ? (
+      <LoadFailed error={taste.error}>Couldn't load your taste.</LoadFailed>
     ) : (
-      <Stack gap="lg">
-        <SettingGroup>
-          <SettingRow
-            label="Summary"
-            description={
-              samples
-                ? `${plural(samples, "rating")} so far. Use a value's menu to favourite it, reduce its influence or exclude it.`
-                : "Like, compare or iterate on results to teach Studio your taste."
-            }
+      <LoadingState fill label="Loading Taste" />
+    )
+  ) : (
+    <Stack gap="lg">
+      <SettingGroup>
+        <SettingRow
+          label="Summary"
+          description={
+            samples
+              ? `${plural(samples, "rating")} so far. Use a value's menu to favourite it, reduce its influence or exclude it.`
+              : "Like, compare or iterate on results to teach Studio your taste."
+          }
+        />
+      </SettingGroup>
+      {liked.length + disliked.length > 0 ? (
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+          {disliked.length > 0 && (
+            <LearntValues label="Leans Away From" values={disliked} taste={taste.data} />
+          )}
+          {liked.length > 0 && <LearntValues label="Likes" values={liked} taste={taste.data} />}
+        </SimpleGrid>
+      ) : (
+        samples > 0 && <EmptyState inline>No details yet.</EmptyState>
+      )}
+      {dream && rates.data && (
+        <>
+          {/* Groups run A–Z; a kind Dream hasn't judged yet stays away. */}
+          <KeepRates
+            title="Dream LoRAs"
+            kind="loras"
+            rates={rates.data.loras ?? []}
+            taste={taste.data}
           />
-        </SettingGroup>
-        {liked.length + disliked.length > 0 ? (
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-            {disliked.length > 0 && (
-              <LearntValues label="Leans Away From" values={disliked} taste={taste.data} />
-            )}
-            {liked.length > 0 && <LearntValues label="Likes" values={liked} taste={taste.data} />}
-          </SimpleGrid>
-        ) : (
-          samples > 0 && <EmptyState inline>No details yet.</EmptyState>
-        )}
-        {dream && rates.data && (
-          <>
-            {/* Groups run A–Z; a kind Dream hasn't judged yet stays away. */}
-            <KeepRates
-              title="Dream LoRAs"
-              kind="loras"
-              rates={rates.data.loras ?? []}
-              taste={taste.data}
-            />
-            <KeepRates
-              title="Dream Models"
-              kind="models"
-              rates={rates.data.profiles ?? []}
-              taste={taste.data}
-            />
-          </>
-        )}
-      </Stack>
-    );
+          <KeepRates
+            title="Dream Models"
+            kind="models"
+            rates={rates.data.profiles ?? []}
+            taste={taste.data}
+          />
+        </>
+      )}
+    </Stack>
+  );
   return (
     <Stack gap="md">
       <SectionHeader heading={heading}>

@@ -152,10 +152,12 @@ func (p videoProvider) Cancel(ctx context.Context, job store.Job) error {
 	return p.client.CancelVideo(ctx, job.RadianceID)
 }
 
-// upstream is a request without the fields Studio records only for itself.
+// upstream is a request without the fields Studio records only for itself, such as the trigger
+// words chosen for its LoRAs, which Library adds to the prompt.
 func upstream(request map[string]json.RawMessage) map[string]json.RawMessage {
 	sent := maps.Clone(request)
 	delete(sent, "fallbackFrom")
+	delete(sent, "loraTriggers")
 	return sent
 }
 
