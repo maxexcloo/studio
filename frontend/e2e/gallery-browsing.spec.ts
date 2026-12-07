@@ -107,6 +107,23 @@ test("Select Items deletes a selection to Trash", async ({ page, request }) => {
   await expect(tile(page, second)).toBeHidden();
 });
 
+test("Select All downloads every matching item as one ZIP @shared", async ({ page, request }) => {
+  const prompt = unique("An exported pebble");
+  await generate(request, { prompt, n: 2 });
+  await page.goto("/images");
+  await page.getByRole("textbox", { name: "Search Gallery", exact: true }).fill(prompt);
+  await expect(tile(page, prompt)).toHaveCount(2);
+  await page.getByRole("button", { name: "Select Items" }).click();
+  await page.getByRole("button", { name: "Select All", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "2 Selected" })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page
+    .getByRole("group", { name: "Selected Item Actions", exact: true })
+    .getByRole("button", { name: "Download", exact: true })
+    .click();
+  expect((await download).suggestedFilename()).toBe("Studio Export.zip");
+});
+
 test("The viewer counts every matching item, not only those loaded @shared", async ({
   page,
   request,
