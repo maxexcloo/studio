@@ -84,12 +84,12 @@ export function useLoraCatalogue(enabled = true) {
 }
 
 /** Each LoRA's trigger words, which a run adds to its prompt. */
+export const triggerWords = (catalogue: Map<string, LoraInfo>) =>
+  new Map([...catalogue].map(([name, info]) => [name, info.triggers] as const));
+
 export function useTriggerWords(enabled: boolean) {
   const catalogue = useLoraCatalogue(enabled);
-  return useMemo(
-    () => new Map([...catalogue].map(([name, info]) => [name, info.triggers] as const)),
-    [catalogue],
-  );
+  return useMemo(() => triggerWords(catalogue), [catalogue]);
 }
 
 /** The account's LoRA ratings, "like" or "dislike" by adapter name. */
