@@ -2,9 +2,16 @@ import { type Page } from "@playwright/test";
 
 import { expandComposer, expect, generate, isPhone, test, unique, viewer } from "./fixtures";
 
-/** Opens Library › People searched for `name`, on phones from the search button. */
+/**
+ * Opens Library › People searched for `name`, on phones from the search button. Already there, it
+ * searches in place; elsewhere a closing dialog's own navigation can interrupt the visit, which
+ * then runs again.
+ */
 async function findPerson(page: Page, name: string) {
-  await page.goto("/library#characters");
+  if (new URL(page.url()).pathname !== "/library")
+    await expect(async () => {
+      await page.goto("/library#characters");
+    }).toPass();
   const search = page.getByRole("textbox", { name: "Search People", exact: true });
   if (isPhone(page) && !(await search.isVisible()))
     await page.getByRole("button", { name: "Search People", exact: true }).click();
@@ -126,20 +133,4 @@ test("@ lists saved people in the prompt and inserts the one picked", async ({ p
   await prompt.press("Enter");
   await expect(people).toBeHidden();
   await expect(prompt).toHaveValue(`@${name} `);
-});
-
-test("Typing @ in the prompt offers saved people and inserts the chosen name @shared", async ({
-  page,
-  request,
-}) => {
-  const name = unique("Mira Okafor");
-  const id = name.toLowerCase().replace(/ /g, "-");
-  await request.put(`/api/plugins/library/items/people/${id}`, { data: { name, data: {} } });
-  await page.goto("/images");
-  const composer = await expandComposer(page);
-  const prompt = composer.getByRole("textbox", { name: "Prompt", exact: true });
-  await prompt.fill("A portrait of @");
-  await prompt.pressSequentially(name.slice(0, 4));
-  await page.getByRole("listbox", { name: "People" }).getByRole("option", { name }).click();
-  await expect(prompt).toHaveValue(`A portrait of @${name} `);
 });
