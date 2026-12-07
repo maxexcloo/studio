@@ -1,4 +1,4 @@
-import { expandComposer, expect, finishTyping, test, tile, unique } from "./fixtures";
+import { expandComposer, expect, finishTyping, isPhone, test, tile, unique } from "./fixtures";
 
 test("The composer's draft survives a reload", async ({ page }) => {
   const prompt = unique("A quiet harbour");
@@ -86,4 +86,39 @@ test("A model's card limits its references and sizes @shared", async ({ page }) 
   await composer.getByRole("button", { name: "Aspect", exact: true }).click();
   const presets = page.getByRole("group", { name: "Aspect Presets" });
   await expect(presets.getByRole("button", { name: /^1:1/ })).toBeDisabled();
+});
+
+test("A queued run shows among the gallery's media before it starts @shared", async ({ page }) => {
+  const prompt = unique("A waiting kettle");
+  // The fake Radiance finishes at once, so the queue's list also holds a run still waiting.
+  await page.route(/\/api\/jobs\?.*status=/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { items?: object[] };
+    const at = Date.now();
+    const waiting = {
+      ...{ createdAt: at, updatedAt: at, groupId: 0, id: 2 ** 31 - 1, kind: "image" },
+      ...{ model: "fixture-image", origin: "composer", progress: 0, prompt, queuePosition: 1 },
+      ...{ resultIds: null, retryable: false, status: "queued" },
+    };
+    await route.fulfill({ response, json: { ...body, items: [waiting, ...(body.items ?? [])] } });
+  });
+  await page.goto("/images");
+  await expect(
+    page.getByRole("button", { name: `Unfinished image: ${prompt}`, exact: true }),
+  ).toBeVisible();
+});
+
+test("Generate on a phone closes the sheet back to the prompt and shows the result", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Desktop keeps the composer open for the next prompt.");
+  const prompt = unique("A ceramic mug");
+  await page.goto("/images");
+  const composer = await expandComposer(page);
+  await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
+  await finishTyping(page);
+  await composer.getByRole("button", { name: "Generate Image", exact: true }).click();
+  await expect(composer).toBeHidden();
+  await expect(page.locator("[data-composer-prompt]")).toHaveValue(prompt);
+  await expect(tile(page, prompt)).toBeVisible();
 });
