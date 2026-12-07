@@ -69,12 +69,12 @@ export const inputsOf = (card: DreamCard): CardInputs =>
     ? (card.inputs as CardInputs)
     : {};
 
-/** A member's recorded choice: keep (Accepted), like (Liked) or pass (Discarded). */
+/** A member's recorded choice: keep (Kept), like (Liked) or pass (Discarded). */
 export const choiceOf = (card: DreamCard, media: number) =>
   card.choices?.find((each) => each.mediaId === media);
 
 export const choiceLabels: Record<string, string> = {
-  keep: "Accepted",
+  keep: "Kept",
   like: "Liked",
   pass: "Discarded",
 };
