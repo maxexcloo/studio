@@ -73,3 +73,18 @@ test("The LoRAs chip holds its place greyed out while the model's list loads @sh
   release();
   await expect(chip).toBeEnabled();
 });
+
+test("A LoRA choice shows how often Dream kept its results @shared", async ({ page }) => {
+  await page.route("**/api/plugins/dream/keep-rates", (route) =>
+    route.fulfill({
+      json: {
+        learnt: {},
+        loras: [{ decided: 16, kept: 10, name: "fixture-adapter" }],
+        profiles: [],
+      },
+    }),
+  );
+  await page.goto("/images");
+  const { choices } = await openLoras(page);
+  await expect(choices.getByRole("button", { name: lora, exact: true })).toContainText("Kept 63%");
+});
