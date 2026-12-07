@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 )
 
 const Administrator = "administrator"
@@ -22,6 +23,22 @@ type Group struct {
 	Models    []string        `json:"models"`
 	AllModels bool            `json:"allModels"`
 	Features  map[string]bool `json:"features"`
+}
+
+// Valid reports whether a group has a name of up to 80 characters, at most 500 model grants and
+// only known features.
+func (g Group) Valid() bool {
+	for _, model := range g.Models {
+		if strings.TrimSpace(model) == "" || len(model) > 256 {
+			return false
+		}
+	}
+	for key := range g.Features {
+		if !slices.Contains(features, key) {
+			return false
+		}
+	}
+	return strings.TrimSpace(g.Name) != "" && len(g.Name) <= 80 && len(g.Models) <= 500
 }
 
 type Access struct {
