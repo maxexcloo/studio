@@ -4,7 +4,7 @@
 // can also compare the two.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { api, queries, useCancelJob, useSubmitJob } from "studio-web";
+import { api, keys, queries, useCancelJob, useSubmitJob } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
@@ -39,7 +39,7 @@ export const useUpscaleOptions = (enabled: boolean) =>
   useQuery({
     enabled,
     queryFn: ({ signal }) => api.request("GET /api/upscale", { signal }),
-    queryKey: ["upscale"],
+    queryKey: keys.upscale,
     retry: false,
   }).data;
 

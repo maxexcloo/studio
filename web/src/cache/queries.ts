@@ -20,6 +20,7 @@ export const keys = {
   facetLists: ["gallery-facets"],
   failedJobs: ["failed-jobs"],
   item: (id: number) => ["item", id],
+  items: ["item"],
   job: (id: number) => ["job", id],
   /** A group's first job, which names the group. */
   jobGroup: (group: number) => ["job-group", group],
@@ -39,6 +40,7 @@ export const keys = {
   sets: ["sets"],
   timeline: (filter: TimelineFilter) => ["gallery-timeline", filter],
   timelines: ["gallery-timeline"],
+  upscale: ["upscale"],
   shares: (id: number) => ["item", id, "shares"],
   versions: (id: number) => ["item", id, "versions"],
   views: ["views"],

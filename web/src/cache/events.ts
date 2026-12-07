@@ -96,7 +96,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
             pages: data.pages.map((page) => ({ ...page, items: page.items?.map(titled) ?? null })),
           },
       );
-      client.setQueriesData<StoreMedia>({ queryKey: ["item"] }, (item) => item && titled(item));
+      client.setQueriesData<StoreMedia>({ queryKey: keys.items }, (item) => item && titled(item));
       break;
     }
     case "media.share.created":

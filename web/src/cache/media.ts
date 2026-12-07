@@ -97,7 +97,7 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
       patch(client, query.queryKey, (pages: Pages<StoreMedia>) => remove(pages, item.id));
     }
   }
-  for (const query of client.getQueryCache().findAll({ queryKey: ["item"] })) {
+  for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
     if (query.queryKey[2] !== "versions") continue;
     const family = (query.state.data as StoreMedia[] | null | undefined) ?? [];
     const member = family.some((version) => version.id === item.id);
@@ -122,7 +122,7 @@ export function purgeMedia(client: QueryClient, id: number) {
       patch(client, query.queryKey, (pages: Pages<StoreMedia>) => remove(pages, id));
     }
   }
-  for (const query of client.getQueryCache().findAll({ queryKey: ["item"] })) {
+  for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
     const family =
       query.queryKey[2] === "versions"
         ? (query.state.data as StoreMedia[] | null | undefined)

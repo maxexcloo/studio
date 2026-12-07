@@ -31,7 +31,7 @@ function SavedComparison() {
     // The list's entry shows at once while the comparison loads.
     placeholderData: () =>
       client
-        .getQueriesData<InfiniteData<ComparisonPage>>({ queryKey: [...compareKeys.all, "list"] })
+        .getQueriesData<InfiniteData<ComparisonPage>>({ queryKey: compareKeys.lists })
         .flatMap(([, data]) => data?.pages.flatMap((page) => page.comparisons ?? []) ?? [])
         .find((each) => each.id === id),
   });
