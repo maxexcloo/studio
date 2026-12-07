@@ -3,7 +3,13 @@
 import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 
-import { type APIRequestContext, type Page, test as base, expect } from "@playwright/test";
+import {
+  type APIRequestContext,
+  type Locator,
+  type Page,
+  test as base,
+  expect,
+} from "@playwright/test";
 
 export { expect };
 
@@ -217,6 +223,17 @@ export async function seed(api: APIRequestContext): Promise<Seeded> {
 export const unique = (words: string) => `${words} ${randomUUID().slice(0, 8)}`;
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
+
+/**
+ * Runs `use` on the gallery's active filter chips: in the toolbar on desktop, inside the Filter
+ * popup on phones, which it opens and closes again.
+ */
+export async function withActiveFilters(page: Page, use: (chips: Locator) => Promise<void>) {
+  const phone = isPhone(page);
+  if (phone) await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
+  await use(page.getByRole("group", { name: "Active Filters", exact: true }));
+  if (phone) await page.getByRole("button", { name: "Done", exact: true }).click();
+}
 
 /** Opens the composer from its compact prompt: the docked editor, or the phone's Generate sheet. */
 export async function expandComposer(page: Page) {

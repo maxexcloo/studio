@@ -81,7 +81,11 @@ func (q *Queue) Resume() error {
 		case job.Status == "cancelling" && job.RadianceID == "":
 			job.Status = "cancelled"
 			err = q.update(&run{job: job}, job, "job.cancelled")
-		case q.providers[job.Kind] == nil || (job.Status == "running" && job.RadianceID == ""):
+		case q.providers[job.Kind] == nil:
+			job.Status = "failed"
+			job.Error = fmt.Sprintf("Studio no longer runs %s work: the plugin that ran it isn't enabled", job.Kind)
+			err = q.update(&run{job: job}, job, "job.failed")
+		case job.Status == "running" && job.RadianceID == "":
 			job.Status = "failed"
 			job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart before a resumable job ID was available", job.Kind)
 			err = q.update(&run{job: job}, job, "job.failed")

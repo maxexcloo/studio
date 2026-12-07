@@ -1,20 +1,19 @@
-import { Badge, UnstyledButton } from "@mantine/core";
+import { Text, UnstyledButton } from "@mantine/core";
 import { Check } from "lucide-react";
 import { type ReactNode, Suspense, useRef } from "react";
 
 import { icons } from "../../ui/icons";
 import { ZoomImage } from "../gallery/lazyMedia";
 import { VideoDurationBadge } from "../gallery/VideoDurationBadge";
-import { ViewerInfo } from "../gallery/ViewerChrome";
-import type { Heading } from "../gallery/ViewerChrome";
 import type { MediaPicture } from "../gallery/ViewerPicture";
 import { DeckMedia } from "./DeckMedia";
 
 import classes from "./Deck.module.css";
 
 /**
- * One member of a card. Side by side, a click picks it and a double click shows it alone; alone,
- * a single picture zooms as the viewer's does and a tap shows or hides the chrome.
+ * One member of a card. Side by side, a click picks it and a double click shows it alone, its name
+ * under its media; alone, a single picture zooms as the viewer's does and a tap shows or hides the
+ * chrome.
  */
 export function CardPane({
   member,
@@ -24,7 +23,6 @@ export function CardPane({
   solo,
   multi,
   label,
-  heading,
   picked,
   liked,
   bare,
@@ -41,8 +39,6 @@ export function CardPane({
   solo: boolean;
   multi: boolean;
   label: string;
-  /** The header over the shown member; others show only their length. */
-  heading?: Heading;
   picked: boolean;
   liked: boolean;
   bare: boolean;
@@ -124,17 +120,11 @@ export function CardPane({
           onDisplayed={top && visible ? displayed : undefined}
         />
       )}
-      {current && heading ? (
-        <div className={classes.info} role="group" aria-label="Result Header">
-          <ViewerInfo heading={heading} wrap durationBadge />
-        </div>
-      ) : (
-        <VideoDurationBadge duration={member.duration ?? ""} />
-      )}
-      {multi && (
-        <Badge className={classes.label} variant="default" size="lg" radius="sm">
+      <VideoDurationBadge duration={member.duration ?? ""} />
+      {multi && !solo && (
+        <Text size="sm" fw={600} className={classes.label}>
           {label}
-        </Badge>
+        </Text>
       )}
       {multi &&
         top &&

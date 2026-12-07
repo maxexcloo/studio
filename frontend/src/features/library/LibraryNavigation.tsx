@@ -1,5 +1,5 @@
 import { icons } from "../../ui/icons";
-import { WorkspaceSectionSelect, visibleSections } from "../../ui/WorkspaceSections";
+import { visibleSections } from "../../ui/WorkspaceSections";
 import { useGroupFeature, useIsAdmin } from "../auth/AccountGate";
 
 export const librarySections = {
@@ -64,9 +64,4 @@ export function useLibraryNavigation() {
       (key) => (characters || key !== "characters") && (loras || key !== "loras"),
     ),
   };
-}
-
-export function LibraryTitle() {
-  const { options } = useLibraryNavigation();
-  return <WorkspaceSectionSelect label="Library" sections={options} />;
 }

@@ -105,6 +105,7 @@ export function ReasonDialog({
         <Stack>
           <TextBox
             aria-label="Reason"
+            fill
             description="Optional: what Dream should learn from it."
             value={reason}
             onChange={setReason}

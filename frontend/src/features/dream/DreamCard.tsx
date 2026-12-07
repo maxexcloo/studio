@@ -5,6 +5,7 @@ import { icons } from "../../ui/icons";
 import { SelectAll } from "../../ui/SelectAll";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
+import { ViewerMetadata, ViewerTitle } from "../gallery/ViewerChrome";
 import type { MediaPicture } from "../gallery/ViewerPicture";
 import { useProfiles } from "../generation/composer/models";
 import { CardPane } from "./CardPane";
@@ -61,8 +62,8 @@ function cardReason(card: DeckCard, item: MediaPicture) {
 }
 
 /**
- * One card: its media, the title and metadata over its top, the stamps a swipe gives, and the
- * caption row under the media saying why it is here. Desktop shows a set side by side; phones and `solo` show one side at a time, picked on the media or the strip.
+ * One card: the title and metadata in a row above its media, never over it, the stamps a swipe
+ * gives, and the caption row under the media saying why it is here. Desktop shows a set side by side; phones and `solo` show one side at a time, picked on the media or the strip.
  */
 export function DreamCard({
   card,
@@ -113,6 +114,7 @@ export function DreamCard({
   // Docked Details carries the title itself.
   const showInfo = !view.bare && (!details.opened || phone);
   const marks = members.map((_, index) => memberName(index));
+  const heading = resultHeading(members[side]!, profiles);
   return (
     <div
       ref={top ? swipe?.ref : undefined}
@@ -127,6 +129,12 @@ export function DreamCard({
       inert={!top}
       {...(top && swipe?.handlers)}
     >
+      {showInfo && (
+        <div className={classes.head} role="group" aria-label="Result Header">
+          <ViewerTitle heading={heading} truncate />
+          <ViewerMetadata heading={heading} />
+        </div>
+      )}
       <div className={classes.media}>
         <div className={classes.panes}>
           {members.map((member, index) => (
@@ -139,7 +147,6 @@ export function DreamCard({
               solo={solo}
               multi={multi}
               label={multi ? memberName(index) : ""}
-              heading={showInfo && index === side ? resultHeading(member, profiles) : undefined}
               picked={view.picked.includes(index)}
               liked={view.liked.includes(index)}
               bare={view.bare}

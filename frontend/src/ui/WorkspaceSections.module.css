@@ -40,3 +40,13 @@
 .section :global(.mantine-Stack-root):has([data-empty-state="view"]) {
   flex: 1;
 }
+
+/* Phones hold a section's heading, with any toolbar beside it, at the top while it scrolls. */
+:global([data-phone])
+  .section
+  :is(.heading:not([data-section-header] *), :global([data-section-header])) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--mantine-color-body);
+}

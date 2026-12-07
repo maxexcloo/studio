@@ -49,6 +49,7 @@ export function TextBox({
   rightSection,
   onClick,
   mentions,
+  fill = false,
   ...props
 }: TextBoxProps) {
   const mobile = usePhone();
@@ -149,6 +150,8 @@ export function TextBox({
       aria-hidden={editing || undefined}
       value={value}
       onChange={(event) => onChange(event.currentTarget.value)}
+      // Filling, the box takes its height from the dialog rather than its text.
+      {...(phone && fill && { autosize: false, wrapperProps: { "data-text-fill": "" } })}
       // A phone box only summarises its text, which the editor scrolls instead; tapping it opens
       // the editor without raising the keyboard.
       styles={phone ? { input: { overflowY: "hidden" } } : undefined}

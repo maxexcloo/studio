@@ -259,3 +259,20 @@
   line-height: 1.55;
   resize: none;
 }
+
+/* A filling box and every block around it grow to the full-screen dialog's footer; typing still
+   happens in the phone editor. */
+:global(.mantine-Modal-content[data-full-screen])
+  :is(:global(.mantine-Modal-body), :global(.mantine-Modal-body) *):has([data-text-fill]),
+:global(.mantine-Modal-content[data-full-screen]) [data-text-fill],
+:global(.mantine-Modal-content[data-full-screen])
+  [data-text-fill]
+  > :global(.mantine-Input-wrapper) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+:global(.mantine-Modal-content[data-full-screen]) [data-text-fill] textarea {
+  flex: 1;
+}
