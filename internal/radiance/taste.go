@@ -65,9 +65,9 @@ func (c *Client) VisionReply(ctx context.Context, model, instruction string, ima
 		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
 	}
 	payload, err := json.Marshal(map[string]any{
-		"model": model, "max_completion_tokens": tokens, "stream": true,
-		"chat_template_kwargs": map[string]bool{"enable_thinking": false},
-		"messages":             []map[string]any{{"role": "user", "content": content}},
+		// reasoning_effort "none" turns thinking off on Radiance and the cloud gateway alike.
+		"model": model, "max_completion_tokens": tokens, "stream": true, "reasoning_effort": "none",
+		"messages": []map[string]any{{"role": "user", "content": content}},
 	})
 	if err != nil {
 		return "", err

@@ -40,6 +40,10 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 			mu.Lock()
 			if bytes.Contains(data, []byte(`"image_url"`)) {
 				described++
+				// Reading an image is a plain reply, with thinking off as Radiance reads it.
+				if !bytes.Contains(data, []byte(`"reasoning_effort":"none"`)) {
+					t.Errorf("an image was read with thinking on: %s", data)
+				}
 			} else {
 				wrote++
 				last := messages[len(messages)-1].(map[string]any)
