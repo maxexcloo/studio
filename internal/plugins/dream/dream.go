@@ -23,15 +23,16 @@ var errQuota = errors.New("Dream daily quota reached")
 type Plugin struct{}
 
 type settings struct {
-	CloudImageModels []string `yaml:"cloud-image-models"`
-	CloudVideoModels []string `yaml:"cloud-video-models"`
-	ImageModels      []string `yaml:"image-models"`
-	VideoModels      []string `yaml:"video-models"`
-	ImageLimit       int      `yaml:"image-daily-limit"`
-	VideoLimit       int      `yaml:"video-daily-limit"`
-	// VisionModel reviews project results against their briefs and writes Inbox proposals.
-	VisionModel string `yaml:"vision-model"`
+	CloudImageModels []string `yaml:"cloud-image-models" app:"Cloud image models Dream may use."`
+	CloudVideoModels []string `yaml:"cloud-video-models" app:"Cloud video models Dream may use."`
+	ImageModels      []string `yaml:"image-models" app:"Radiance image models Dream may use."`
+	VideoModels      []string `yaml:"video-models" app:"Radiance video models Dream may use, best first; the first remasters kept videos."`
+	ImageLimit       int      `yaml:"image-daily-limit" app:"Dream's daily image allocation for each account until Dream Policy sets one."`
+	VideoLimit       int      `yaml:"video-daily-limit" app:"Dream's daily video allocation for each account until Dream Policy sets one."`
+	VisionModel      string   `yaml:"vision-model" app:"The vision chat model that reviews project results against their briefs and writes Inbox proposals."`
 }
+
+func (Plugin) Settings() any { return &settings{} }
 
 type service struct {
 	plugin.Services

@@ -34,11 +34,15 @@ type service struct {
 	changes int
 }
 
-func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		EmbeddingModel string `yaml:"embedding-model"`
-	}
-	if err := plugin.Settings(settings, &cfg); err != nil {
+type settings struct {
+	EmbeddingModel string `yaml:"embedding-model" app:"The Radiance embedding model Taste learns with."`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
+func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	var cfg settings
+	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
 	if deps.Radiance == nil {

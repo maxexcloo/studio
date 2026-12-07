@@ -1,0 +1,160 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"maps"
+	"net/http"
+	"reflect"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// Settings lets administrators read studio.yaml's app settings and set those the file leaves out.
+type Settings struct {
+	File config.File
+	List []config.Setting
+	// Running is each setting's value as Studio started.
+	Running map[string]config.Value
+	// Check reports why a configuration would stop Studio starting.
+	Check func(config.Config) error
+	// Restart restarts Studio, which applies changed settings.
+	Restart func()
+}
+
+// appSetting is a setting with its value and source (file, app or default; empty while unset).
+// Restart marks a value that differs from the one Studio runs with until it restarts.
+type appSetting struct {
+	config.Setting
+	config.Value
+	Restart bool `json:"restart"`
+}
+
+// appSettings lists the app settings (GET) and sets or, given null, clears one the file leaves
+// out (PUT), after checking Studio would still start with it.
+func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if session.Account.Role != store.Administrator {
+		problem(w, http.StatusForbidden, "Administrator access required")
+		return
+	}
+	ctx := r.Context()
+	stored, err := a.DB.Settings(ctx)
+	if !lookup(w, err) {
+		return
+	}
+	s := a.Settings
+	if r.Method == http.MethodPut {
+		key := r.PathValue("key")
+		i := indexSetting(s.List, key)
+		if i < 0 {
+			problem(w, http.StatusNotFound, "Setting not found")
+			return
+		}
+		if s.File.Has(key) {
+			problem(w, http.StatusConflict, "Set in studio.yaml")
+			return
+		}
+		var body struct {
+			Value json.RawMessage `json:"value"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		value, ok := settingValue(s.List[i].Kind, body.Value)
+		if !ok {
+			problem(w, http.StatusBadRequest, "Invalid "+s.List[i].Kind+" for "+key)
+			return
+		}
+		candidate := maps.Clone(stored)
+		if value == nil {
+			delete(candidate, key)
+		} else {
+			candidate[key], _ = json.Marshal(value)
+		}
+		cfg, err := s.File.Resolve(s.List, candidate)
+		if err == nil {
+			err = s.Check(cfg)
+		}
+		if err != nil {
+			problem(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if value == nil {
+			err = a.DB.ClearSetting(ctx, session.Account.ID, key)
+		} else {
+			err = a.DB.SaveSetting(ctx, session.Account.ID, key, value, nil)
+		}
+		if !adminResult(w, err) {
+			return
+		}
+		stored = candidate
+	}
+	values := s.File.Values(s.List, stored)
+	out := make([]appSetting, len(s.List))
+	for i, setting := range s.List {
+		v := values[setting.Key]
+		out[i] = appSetting{setting, v, !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
+	}
+	send(w, http.StatusOK, out)
+}
+
+// restart restarts Studio for an administrator, applying changed settings.
+func (a API) restart(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if session.Account.Role != store.Administrator {
+		problem(w, http.StatusForbidden, "Administrator access required")
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+	go a.Settings.Restart()
+}
+
+func indexSetting(list []config.Setting, key string) int {
+	for i, s := range list {
+		if s.Key == key {
+			return i
+		}
+	}
+	return -1
+}
+
+// settingValue checks a JSON value against a setting's kind, nil for null.
+func settingValue(kind string, raw json.RawMessage) (any, bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, true
+	}
+	var err error
+	switch kind {
+	case "text":
+		var v string
+		if err = json.Unmarshal(raw, &v); err == nil && v == strings.TrimSpace(v) && v != "" {
+			return v, true
+		}
+	case "number":
+		var v int
+		if err = json.Unmarshal(raw, &v); err == nil {
+			return v, true
+		}
+	case "switch":
+		var v bool
+		if err = json.Unmarshal(raw, &v); err == nil {
+			return v, true
+		}
+	case "list":
+		var v []string
+		if err = json.Unmarshal(raw, &v); err == nil && !containsBlank(v) {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
+func containsBlank(values []string) bool {
+	for _, v := range values {
+		if strings.TrimSpace(v) != v || v == "" {
+			return true
+		}
+	}
+	return false
+}

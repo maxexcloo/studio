@@ -35,12 +35,16 @@ type library struct {
 	visionModel  string
 }
 
-func (Plugin) Configure(services plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		AdapterPaths map[string]string `yaml:"adapter-paths"`
-		VisionModel  string            `yaml:"vision-model"`
-	}
-	if err := plugin.Settings(settings, &cfg); err != nil {
+type settings struct {
+	AdapterPaths map[string]string `yaml:"adapter-paths"`
+	VisionModel  string            `yaml:"vision-model" app:"The vision chat model that describes imported media for Library."`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
+func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	var cfg settings
+	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
 	if services.Store == nil || services.Radiance == nil {

@@ -36,21 +36,26 @@ type provider struct {
 	kind string
 }
 
-func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		URL        string           `yaml:"url"`
-		Key        string           `yaml:"api-key-env"`
-		Limit      int              `yaml:"daily-limit"`
-		Hosts      []string         `yaml:"media-hosts"`
-		Credits    []creditSource   `yaml:"text-credits"`
-		Dashboards []dashboard      `yaml:"dashboards"`
-		GrokUsage  *grokUsageSource `yaml:"grok-usage"`
-		// Fallback names the local model per kind that takes cloud work Grok refuses, the
-		// account's daily limit leaves no room for or Grok's weekly credits hold back.
-		Fallback map[string]string `yaml:"fallback"`
-		Chat     *chatGateway      `yaml:"chat"`
-	}
-	if err := plugin.Settings(settings, &cfg); err != nil {
+type settings struct {
+	URL        string           `yaml:"url" app:"The cloud gateway that makes cloud images and videos."`
+	Key        string           `yaml:"api-key-env"`
+	Limit      int              `yaml:"daily-limit" app:"Cloud jobs each account may run a day."`
+	Hosts      []string         `yaml:"media-hosts" app:"Hosts Studio may download cloud results from."`
+	Credits    []creditSource   `yaml:"text-credits"`
+	Dashboards []dashboard      `yaml:"dashboards"`
+	GrokUsage  *grokUsageSource `yaml:"grok-usage"`
+	Fallback   struct {
+		Image string `yaml:"image" app:"The local image model that takes cloud image work Grok refuses, the daily limit leaves no room for or Grok's weekly credits hold back."`
+		Video string `yaml:"video" app:"The local video model that takes cloud video work Grok refuses, the daily limit leaves no room for or Grok's weekly credits hold back."`
+	} `yaml:"fallback"`
+	Chat *chatGateway `yaml:"chat"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
+func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	var cfg settings
+	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
 	if cfg.Limit <= 0 {
@@ -72,10 +77,15 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	for kind, model := range cfg.Fallback {
-		if (kind != "image" && kind != "video") || strings.TrimSpace(model) == "" || matches(kind, model) {
+	fallback := map[string]string{}
+	for kind, model := range map[string]string{"image": cfg.Fallback.Image, "video": cfg.Fallback.Video} {
+		if model == "" {
+			continue
+		}
+		if strings.TrimSpace(model) != model || matches(kind, model) {
 			return plugin.Contribution{}, errors.New("fallback names a local image or video model per kind")
 		}
+		fallback[kind] = model
 	}
 	var shared *plugin.Cloud
 	if cfg.Chat != nil {
@@ -83,7 +93,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			return plugin.Contribution{}, err
 		}
 	}
-	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts, cfg.Fallback, grok}
+	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts, fallback, grok}
 	migrations, _ := fs.Sub(migration, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"}, Cloud: shared,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},

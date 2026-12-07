@@ -146,7 +146,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 	go func() {
 		exited <- serve(runCtx, cfg, func(ctx context.Context, path string) (*store.Store, error) {
 			return testsqlite.Open(ctx, path, &counts)
-		})
+		}, nil)
 	}()
 	defer func() {
 		stop()

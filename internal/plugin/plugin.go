@@ -1,12 +1,12 @@
 // Package plugin defines the contract for compiled Studio extensions. The binary registers
-// factories by ID and loads only entries enabled in studio.yaml. A factory reads its config
-// and declares contributions without starting work. The host applies append-only, lexically
-// ordered SQL migrations before starting background tasks or serving routes.
+// factories by ID and loads only those enabled in studio.yaml or the app's settings. A factory
+// reads its settings and declares contributions without starting work. The host applies
+// append-only, lexically ordered SQL migrations before starting background tasks or serving routes.
 //
 // Plugin routes live below /api/plugins/<id> and require a Studio session. Event and job names
 // are prefixed with the plugin ID. Background tasks return when their context is cancelled.
-// Settings and MCP tool input schemas are JSON Schema documents. MCP transport is a consumer
-// of the registered tool definitions.
+// MCP tool input schemas are JSON Schema documents. MCP transport is a consumer of the
+// registered tool definitions.
 package plugin
 
 import (
@@ -81,20 +81,19 @@ type ModelDefaults struct {
 }
 
 type Contribution struct {
-	Mounts         []Mount
-	Init           func(context.Context) error
-	Prepare        queue.Prepare
-	Expand         queue.Prepare
-	Routes         []Route
-	Events         []string
-	Observe        map[string]func(int64, any)
-	Migrations     fs.FS
-	SettingsSchema json.RawMessage
-	Tools          map[string]Tool
-	Jobs           map[string]queue.Provider
-	Tasks          []func(context.Context)
-	Library        *Library
-	Cloud          *Cloud
+	Mounts     []Mount
+	Init       func(context.Context) error
+	Prepare    queue.Prepare
+	Expand     queue.Prepare
+	Routes     []Route
+	Events     []string
+	Observe    map[string]func(int64, any)
+	Migrations fs.FS
+	Tools      map[string]Tool
+	Jobs       map[string]queue.Provider
+	Tasks      []func(context.Context)
+	Library    *Library
+	Cloud      *Cloud
 }
 
 // Mount supplies a protocol handler with its own authentication.
@@ -170,10 +169,6 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		if !cfg.Enabled {
 			continue
 		}
-		factory := registered[id]
-		if factory == nil {
-			return nil, fmt.Errorf("plugins.%s.enabled: plugin is unavailable in this Studio binary", id)
-		}
 		var declared []string
 		deps := services
 		deps.Context = ctx
@@ -183,9 +178,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 			}
 			return hub.Publish(account, id+"."+event, payload)
 		}
-		part, err := factory.Configure(deps, cfg.Settings)
+		part, err := configure(registered, id, cfg, deps)
 		if err != nil {
-			return nil, fmt.Errorf("plugins.%s: %w", id, err)
+			return nil, err
 		}
 		declared = part.Events
 		if part.Library != nil {
@@ -218,6 +213,59 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		}
 	}
 	return loaded, nil
+}
+
+// Check configures every enabled plugin as Load does, without migrating, starting or serving
+// anything, and returns the Cloud plugin's chat gateway, nil without one.
+func Check(registered map[string]Plugin, configs map[string]config.Plugin, services Services) (*Cloud, error) {
+	services.Library, services.Cloud = &Library{}, &Cloud{}
+	services.Enabled = func(id string) bool { return configs[id].Enabled }
+	services.Publish = func(int64, string, any) error { return nil }
+	var cloud *Cloud
+	for _, id := range slices.Sorted(maps.Keys(configs)) {
+		if !configs[id].Enabled {
+			continue
+		}
+		part, err := configure(registered, id, configs[id], services)
+		if err != nil {
+			return nil, err
+		}
+		if part.Cloud != nil {
+			cloud = part.Cloud
+		}
+	}
+	return cloud, nil
+}
+
+func configure(registered map[string]Plugin, id string, cfg config.Plugin, deps Services) (Contribution, error) {
+	factory := registered[id]
+	if factory == nil {
+		return Contribution{}, fmt.Errorf("plugins.%s.enabled: plugin is unavailable in this Studio binary", id)
+	}
+	part, err := factory.Configure(deps, cfg.Settings)
+	if err != nil {
+		return Contribution{}, fmt.Errorf("plugins.%s: %w", id, err)
+	}
+	return part, nil
+}
+
+// SettingTypes is each registered plugin's settings type for config.Settings: a pointer to the
+// struct a Settable plugin decodes its settings into, or nil.
+func SettingTypes(registered map[string]Plugin) map[string]any {
+	types := map[string]any{}
+	for id, p := range registered {
+		types[id] = nil
+		if s, ok := p.(Settable); ok {
+			types[id] = s.Settings()
+		}
+	}
+	return types
+}
+
+// Settable is a plugin with settings; Settings returns a pointer to their zero struct, whose
+// fields tagged app administrators may also set in the app.
+type Settable interface {
+	Settings() any
 }
 
 func AddProviders(providers map[string]queue.Provider, loaded map[string]Contribution) {

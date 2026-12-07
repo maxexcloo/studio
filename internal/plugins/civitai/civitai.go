@@ -93,11 +93,15 @@ type modelFile struct {
 	} `json:"hashes"`
 }
 
+type settings struct {
+	URL   string `yaml:"url" app:"The Civitai API Studio browses and imports from."`
+	Token string `yaml:"api-token-env"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		URL   string `yaml:"url"`
-		Token string `yaml:"api-token-env"`
-	}
+	var cfg settings
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}

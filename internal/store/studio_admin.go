@@ -118,6 +118,35 @@ func (s *Store) SaveSetting(ctx context.Context, actor int64, key string, value 
 	})
 }
 
+// Settings reads every stored runtime setting as JSON by key.
+func (s *Store) Settings(ctx context.Context) (map[string]json.RawMessage, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT key,value FROM studio_settings")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]json.RawMessage{}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, err
+		}
+		out[key] = json.RawMessage(value)
+	}
+	return out, rows.Err()
+}
+
+// ClearSetting removes an administrator's runtime setting.
+func (s *Store) ClearSetting(ctx context.Context, actor int64, key string) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := requireAdmin(ctx, tx, actor); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM studio_settings WHERE key=?", key)
+		return err
+	})
+}
+
 // OwnerStats is an account's gallery, the bytes its files take and what it made over the last
 // UsageDays.
 type OwnerStats struct {
