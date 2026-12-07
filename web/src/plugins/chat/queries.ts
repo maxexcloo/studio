@@ -27,6 +27,9 @@ export const chatKeys = {
   models: ["plugin", "chat", "models"],
   nextSteps: (id: number, mode: string) => ["plugin", "chat", "next-steps", id, mode],
   recreation: (id: number, model: string) => ["plugin", "chat", "recreation", id, model],
+  /** Conversations whose title or messages contain a query; every search without one. */
+  search: (query?: string) =>
+    query === undefined ? ["plugin", "chat", "search"] : ["plugin", "chat", "search", query],
   tools: ["plugin", "chat", "tools"],
 } as const;
 
@@ -52,16 +55,17 @@ export const chatQueries = {
       },
       queryKey: chatKeys.conversation(id),
     }),
-  conversations: () =>
+  /** Every conversation, newest change first, or with a query those whose title or messages contain it. */
+  conversations: (query = "") =>
     infiniteQueryOptions({
       getNextPageParam: (page: ConversationPage) => page.nextAfter || undefined,
       initialPageParam: undefined as string | undefined,
       queryFn: ({ pageParam, signal }) =>
         api.request("GET /api/plugins/chat/conversations", {
-          query: { after: pageParam },
+          query: { after: pageParam, q: query || undefined },
           signal,
         }),
-      queryKey: chatKeys.conversations,
+      queryKey: query ? chatKeys.search(query) : chatKeys.conversations,
     }),
   /** Streaming text arrives only as events, so this never fetches. */
   drafts: () =>

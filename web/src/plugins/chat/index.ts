@@ -15,14 +15,25 @@ import {
 
 type List = InfiniteData<ConversationPage, string | undefined>;
 
-/** Drops a conversation from every loaded page, and puts it first when it changed. */
+const inPages = (list: List | undefined, change: (items: Conversation[]) => Conversation[]) =>
+  list && {
+    ...list,
+    pages: list.pages.map((page) => ({ ...page, items: change(page.items ?? []) })),
+  };
+
+/**
+ * Drops a conversation from every loaded page of the list and of each search, and when it changed
+ * puts it first in the list and back in place in a search, whose query decides what it holds.
+ */
 function relist(client: QueryClient, id: string, changed?: Conversation) {
+  client.setQueriesData<List>({ queryKey: chatKeys.search() }, (list) =>
+    inPages(list, (items) =>
+      items.flatMap((each) => (each.id !== id ? [each] : changed ? [changed] : [])),
+    ),
+  );
   client.setQueryData<List>(chatKeys.conversations, (list) => {
-    if (!list) return list;
-    const pages = list.pages.map((page) => ({
-      ...page,
-      items: (page.items ?? []).filter((each) => each.id !== id),
-    }));
+    const pages = inPages(list, (items) => items.filter((each) => each.id !== id))?.pages;
+    if (!list || !pages) return list;
     if (changed && pages[0])
       pages[0] = { ...pages[0], items: [changed, ...(pages[0].items ?? [])] };
     return { ...list, pages };
@@ -87,17 +98,9 @@ export default {
         conversation.id === conversationId && conversation.turn === turn
           ? { ...conversation, error, status }
           : conversation;
-      client.setQueryData<List>(chatKeys.conversations, (list) =>
-        list
-          ? {
-              ...list,
-              pages: list.pages.map((page) => ({
-                ...page,
-                items: page.items?.map(settle) ?? null,
-              })),
-            }
-          : list,
-      );
+      const settleAll = (list: List | undefined) => inPages(list, (items) => items.map(settle));
+      client.setQueryData<List>(chatKeys.conversations, settleAll);
+      client.setQueriesData<List>({ queryKey: chatKeys.search() }, settleAll);
       client.setQueryData<Thread>(
         chatKeys.conversation(conversationId),
         (thread) => thread && { ...thread, conversation: settle(thread.conversation) },
