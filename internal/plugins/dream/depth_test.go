@@ -135,19 +135,27 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 				VALUES (?,?,'a rising tide','','',1) RETURNING id`, a.ID, name).Scan(&project); err != nil {
 				return err
 			}
-			for i := range sameRead {
-				// Tide's results all look the same; each of Dunes' looks like no other.
-				vector := make([]float32, sameRead)
-				vector[0] = 1
-				if name == "Dunes" {
-					vector[0], vector[i] = 0, 1
+			for i := range 2 * sameWindow {
+				// Each of Dunes' results looks like no other, as did Tide's until its latest, which
+				// share a direction: alike at a likeness near 0.6, well under a fixed bar such as 0.9,
+				// but far above the project's own earlier spread.
+				vector := make([]float32, 2*sameWindow+1)
+				vector[i] = 1
+				if name == "Tide" && i >= sameWindow {
+					// Unit length, like stored vectors: each pair's likeness is 1.44/2.44.
+					vector[i], vector[2*sameWindow] = float32(1/math.Sqrt(2.44)), float32(1.2/math.Sqrt(2.44))
 				}
 				var card int64
 				if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,project_id)
 					VALUES (?,'single','image','decided','tide','x',0,?) RETURNING id`, a.ID, project).Scan(&card); err != nil {
 					return err
 				}
-				if _, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,'keep')`, card, mediaRow(t, tx, a.ID, vector)); err != nil {
+				// The earlier results were passed, so keeping alone proposes no more turns.
+				choice := "keep"
+				if i < sameWindow {
+					choice = "pass"
+				}
+				if _, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)`, card, mediaRow(t, tx, a.ID, vector), choice); err != nil {
 					return err
 				}
 			}
