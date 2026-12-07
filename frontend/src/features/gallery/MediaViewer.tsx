@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { api, type FeedEntry, queries, usePreviews } from "studio-web";
+import { queries, useJob, useMarks } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 import type { StoreMedia } from "studio-web/types";
 
@@ -39,39 +39,14 @@ const actionKeys = {
 
 /** Viewing marks an item viewed once it has stayed open a moment, so quick paging marks nothing. */
 function useMarkViewed(item: StoreMedia) {
-  const mark = useMutation({
-    mutationFn: (id: number) =>
-      api.request("PATCH /api/media/{id}/marks", {
-        body: { viewed: true },
-        params: { id: String(id) },
-      }),
-  });
+  const marks = useMarks();
   const unseen = item.viewedAt === undefined && item.deletedAt === undefined ? item.id : undefined;
-  const send = useEffectEvent((id: number) => mark.mutate(id));
+  const send = useEffectEvent((id: number) => marks.mutate({ id, marks: { viewed: true } }));
   useEffect(() => {
     if (unseen === undefined) return;
     const timer = setTimeout(() => send(unseen), 800);
     return () => clearTimeout(timer);
   }, [unseen]);
-}
-
-/** A run the strip picked, kept current by its job's events. */
-function useRun(id: number | undefined): FeedEntry | undefined {
-  const job = useQuery({
-    ...queries.job(id ?? 0),
-    enabled: id !== undefined,
-  }).data;
-  const previews = usePreviews();
-  if (!job || id === undefined) return undefined;
-  const phase = job.status as FeedEntry["phase"];
-  return {
-    error: phase === "failed" ? (job.error ?? "") : undefined,
-    job,
-    mediaIds: phase === "done" ? (job.resultIds ?? []) : [],
-    phase,
-    previews: phase === "running" ? (previews[id] ?? []) : [],
-    progress: job.progress,
-  };
 }
 
 /** The seconds into its video the viewer shows. */
@@ -134,7 +109,7 @@ export function MediaViewer({
     />
   );
   const [shownRun, setShownRun] = useState<{ from: number; job: number }>();
-  const showingRun = useRun(shownRun?.from === item.id ? shownRun.job : undefined);
+  const showingRun = useJob(shownRun?.from === item.id ? shownRun.job : undefined).entry;
   // A finished run gives way to its first result.
   const runFinished = useEffectEvent(() => {
     const result = showingRun?.mediaIds[0];
