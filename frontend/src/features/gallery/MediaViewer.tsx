@@ -158,6 +158,13 @@ export function MediaViewer({
     onLeave: () => {
       restore.current = false;
     },
+    // A new version shows its progress in the stage, under Versions, and opens once it saves.
+    onQueued: (jobs) => {
+      const run = jobs.find((job) => job.parentId === item.id);
+      if (!run) return;
+      show.setShow("versions");
+      setShownRun({ from: item.id, job: run.id });
+    },
     playback: () => playback(item),
     propose: (ask) => review.ask(item, ask),
     upscale: {

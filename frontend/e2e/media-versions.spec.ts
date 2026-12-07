@@ -24,3 +24,20 @@ test("A changed prompt in the viewer adds a version beside the original", async 
   await viewer(page).getByRole("button", { name: "Show Version 1", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
 });
+
+test("Run Again in the viewer follows the new version until it opens", async ({
+  page,
+  request,
+}) => {
+  const [media] = (await generate(request, { prompt: unique("A copper kettle") })).results;
+  await page.goto(`/images/${media}`);
+  await viewer(page).getByRole("button", { name: "Recreate", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Run Again", exact: true }).click();
+  // The fake Radiance finishes at once, so the viewer moves straight on to the new version.
+  await expect(page).not.toHaveURL(new RegExp(`/images/${media}$`));
+  if (isPhone(page)) return;
+  await expect(viewer(page).getByRole("radio", { name: "Versions" })).toBeChecked();
+  await expect(
+    viewer(page).getByRole("button", { name: "Show Version 2", exact: true }),
+  ).toBeVisible();
+});
