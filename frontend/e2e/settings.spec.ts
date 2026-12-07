@@ -186,6 +186,10 @@ test("Workers lists Radiance's models by state and refreshes them", async ({ pag
   await page.goto("/settings#workers");
   const workers = section(page, "Workers");
   const models = workers.getByRole("table", { name: "Models", exact: true });
+  await workers
+    .getByRole("region", { name: "Models", exact: true })
+    .getByRole("button", { name: /^Show More/ })
+    .click();
   await expect(models.getByRole("row", { name: "Fixture Image", exact: true })).toContainText(
     "Ready",
   );
