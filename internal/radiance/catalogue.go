@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -92,19 +93,51 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	if err != nil {
 		return nil, err
 	}
+	type listed struct {
+		model  Model
+		fields map[string]json.RawMessage
+	}
+	cards := []listed{}
+	own := map[string]json.RawMessage{}
+	for _, card := range envelope.Data {
+		var each listed
+		if json.Unmarshal(card, &each.model) != nil || json.Unmarshal(card, &each.fields) != nil || each.model.ID == "" {
+			continue
+		}
+		each.model.Card = card
+		own[each.model.ID] = present(each.fields["capabilities"])
+		cards = append(cards, each)
+	}
 	seen := map[string]json.RawMessage{}
 	models := []Model{}
-	for _, card := range envelope.Data {
-		var model Model
-		var fields map[string]json.RawMessage
-		if json.Unmarshal(card, &model) != nil || json.Unmarshal(card, &fields) != nil || model.ID == "" {
-			continue
+	for _, each := range cards {
+		model, fields := each.model, each.fields
+		// An alias (chat/<id>) or virtual name serves the model it routes to, so it takes that
+		// model's capabilities while its own card lists none; an adapter (base:adapter) does not.
+		var target struct {
+			RoutesTo string `json:"routes_to"`
+			Parent   string `json:"parent"`
+		}
+		_ = json.Unmarshal(model.Card, &target)
+		if !strings.Contains(model.ID, ":") {
+			target.RoutesTo = cmp.Or(target.RoutesTo, target.Parent)
+		}
+		if capabilities := own[target.RoutesTo]; own[model.ID] == nil && capabilities != nil {
+			fields["capabilities"] = capabilities
+			card, err := json.Marshal(fields)
+			if err != nil {
+				return nil, err
+			}
+			if err := json.Unmarshal(capabilities, &model.Capabilities); err != nil {
+				return nil, err
+			}
+			model.Card = card
 		}
 		if capabilities := present(fields["capabilities"]); capabilities != nil && !bytes.Equal(capabilities, known[model.ID].Capabilities) {
 			seen[model.ID] = capabilities
 		}
 		if account.AllowsModel(model.ID) && !restricted[model.ID] {
-			model.Card, model.Family = card, known[model.ID].Family
+			model.Family = known[model.ID].Family
 			models = append(models, model)
 		}
 	}

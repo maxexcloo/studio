@@ -101,11 +101,20 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 	fake := radiancefake.New()
 	var cold atomic.Bool
+	generated := make(chan string, 1)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" && cold.Load() {
 			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold","capabilities":{"image_generation":true,"image_edit":true,"image_max_output_pixels":65536}},
-				{"id":"library-video","state":"cold","capabilities":{"video_generation":true,"video_max_ref_images":1}},{"id":"fixture-cold","state":"cold"}]}`)
+				{"id":"library-video","state":"cold","capabilities":{"video_generation":true,"video_max_ref_images":1}},
+				{"id":"chat/library-video","state":"cold","parent":"library-video"},{"id":"fixture-cold","state":"cold"}]}`)
 			return
+		}
+		if r.URL.Path == "/v1/images/generations" {
+			var sent struct{ Model string }
+			body, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(body, &sent)
+			generated <- sent.Model
+			r.Body = io.NopCloser(strings.NewReader(string(body)))
 		}
 		fake.ServeHTTP(w, r)
 	}))
@@ -137,10 +146,15 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
 	cold.Store(true)
-	// A cold card without capabilities stays unknown, whatever Studio saw of it before.
-	want := "fixture-image image 0 true true sdxl SDXL, library-video video 1 false false, fixture-cold unknown 0 false false"
+	// An alias takes its target's capabilities; a cold card without capabilities is listed as
+	// unknown, whatever Studio saw of it before, and takes work, which Radiance loads it for.
+	want := "fixture-image image 0 true true sdxl SDXL, library-video video 1 false false, chat/library-video video 1 false false, fixture-cold unknown 0 false false"
 	if got := kinds(); got != want {
 		t.Fatalf("cold models: %s", got)
+	}
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-cold","request":{"prompt":"a gum tree","size":"512x512"}}`, nil, 202).Body.Close()
+	if got := <-generated; got != radiancefake.ColdModel {
+		t.Fatalf("an unknown model's job reached Radiance for %q", got)
 	}
 	job := `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","size":"512x512"}}`
 	if body := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", job, nil, 400)); body["field"] != "request.size" {
