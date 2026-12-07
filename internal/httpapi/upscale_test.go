@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,35 +16,45 @@ import (
 
 func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	fakeFFmpeg(t)
-	// refusals answers the next upscales Studio starts, before the fake sees them.
+	// refusals answer the next upscale starts (POST) or polls (GET), before the fake sees them.
+	type refusal struct {
+		method, message string
+		status          int
+	}
 	var mu sync.Mutex
-	var refusals []func(http.ResponseWriter)
-	starts := 0
+	var refusals []refusal
+	starts, polls := 0, 0
 	fake := radiancefake.New()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "POST" && r.URL.Path == "/v1/upscales" {
+		start := r.Method == "POST" && r.URL.Path == "/v1/upscales"
+		poll := r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/upscales/") && !strings.HasSuffix(r.URL.Path, "/content")
+		if start || poll {
 			mu.Lock()
-			starts++
-			var refuse func(http.ResponseWriter)
-			if len(refusals) > 0 {
-				refuse, refusals = refusals[0], refusals[1:]
+			if start {
+				starts++
+			} else {
+				polls++
+			}
+			i := slices.IndexFunc(refusals, func(each refusal) bool { return each.method == r.Method })
+			var refuse *refusal
+			if i >= 0 {
+				refuse = &refusals[i]
+				refusals = slices.Delete(slices.Clone(refusals), i, i+1)
 			}
 			mu.Unlock()
 			if refuse != nil {
-				refuse(w)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(refuse.status)
+				fmt.Fprintf(w, `{"error":{"message":%q}}`, refuse.message)
 				return
 			}
 		}
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	refuseNext := func(status int, message string) {
+	refuseNext := func(method string, status int, message string) {
 		mu.Lock()
-		refusals = append(refusals, func(w http.ResponseWriter) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(status)
-			fmt.Fprintf(w, `{"error":{"message":%q}}`, message)
-		})
+		refusals = append(refusals, refusal{method, message, status})
 		mu.Unlock()
 	}
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -55,7 +66,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		t.Fatalf("upscale options: %v", options)
 	}
 	model := radiancefake.RestorationModel
-	for _, refusal := range []struct{ body, field string }{
+	for _, invalid := range []struct{ body, field string }{
 		{`{"kind":"upscale","model":"` + model + `","request":{}}`, "parentId"},
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.ImageModel, source), "model"},
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"target":1000}}`, model, source), "request.target"},
@@ -64,10 +75,17 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"quality":"fast"}}`, model, source), "request"},
 		{`{"kind":"upscale","model":"` + model + `","parentId":999,"request":{}}`, "parentId"},
 	} {
-		got := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", refusal.body, nil, 400))
-		if got["field"] != refusal.field {
-			t.Fatalf("%s: %v", refusal.body, got)
+		got := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", invalid.body, nil, 400))
+		if got["field"] != invalid.field {
+			t.Fatalf("%s: %v", invalid.body, got)
 		}
+	}
+	// Radiance would answer a model without restoration 501; Studio refuses it before asking.
+	mu.Lock()
+	sent := starts
+	mu.Unlock()
+	if sent != 0 {
+		t.Fatalf("Studio sent %d refused upscales to Radiance", sent)
 	}
 
 	upscale := func() store.Media {
@@ -81,7 +99,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		return result
 	}
 	// The model is busy with another client's upscale at first, so Studio waits for it.
-	refuseNext(http.StatusTooManyRequests, "the restoration model is busy")
+	refuseNext("POST", http.StatusTooManyRequests, "the restoration model is busy")
 	first := upscale()
 	mu.Lock()
 	tries := starts
@@ -121,11 +139,26 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		t.Fatal("the upscale follows its image out of the trash")
 	}
 
-	refuseNext(http.StatusBadRequest, "the target must keep the source's aspect ratio")
-	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
-	failed := string(eventOf(t, events, "job.failed").data)
-	if !strings.Contains(failed, "Upscale failed: Radiance returned HTTP 400: the target must keep the source's aspect ratio") {
-		t.Fatalf("failure: %s", failed)
+	// A refusal other than 429 is final: the job fails at once, without asking Radiance again.
+	for _, refused := range []struct {
+		refusal
+		starts, polls int
+	}{
+		{refusal{"POST", "the target must keep the source's aspect ratio", http.StatusBadRequest}, 1, 0},
+		{refusal{"GET", "this model cannot restore images", http.StatusNotImplemented}, 1, 1},
+	} {
+		mu.Lock()
+		starts, polls = 0, 0
+		mu.Unlock()
+		refuseNext(refused.method, refused.status, refused.message)
+		request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
+		failed := string(eventOf(t, events, "job.failed").data)
+		mu.Lock()
+		asked := [2]int{starts, polls}
+		mu.Unlock()
+		if want := fmt.Sprintf("Upscale failed: Radiance returned HTTP %d: %s", refused.status, refused.message); !strings.Contains(failed, want) || asked != [2]int{refused.starts, refused.polls} {
+			t.Fatalf("after %v starts and polls: %s", asked, failed)
+		}
 	}
 }
 

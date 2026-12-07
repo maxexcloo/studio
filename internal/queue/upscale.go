@@ -217,7 +217,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 		case errors.As(err, &response) && response.Status == http.StatusNotFound:
 			return errors.New("Radiance no longer has the upscale, which a restart or an hour's wait does")
 		case err != nil && !radiance.Temporary(err):
-			return err
+			return fmt.Errorf("Upscale failed: %w", err)
 		case err != nil:
 		case upscale.Status == "completed":
 			return p.save(ctx, job, id, request, source, reporter)
