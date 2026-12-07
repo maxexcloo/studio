@@ -1,0 +1,78 @@
+package httpapi_test
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/reddit"
+)
+
+func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
+	feed, err := os.ReadFile("../plugins/reddit/testdata/listing.rss")
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture, err := os.ReadFile("../radiancefake/testdata/image.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := make(chan string, 8)
+	redlib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/r/pics+earthporn/top.rss":
+			asked <- r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/rss+xml")
+			w.Write(feed)
+		case strings.HasPrefix(r.URL.Path, "/img/"):
+			w.Header().Set("Content-Type", "image/png")
+			http.ServeContent(w, r, "picture.png", time.Time{}, strings.NewReader(string(picture)))
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(404)
+			io.WriteString(w, "<script>Redlib's error page</script>")
+		}
+	}))
+	defer redlib.Close()
+	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
+		map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{
+			"redlib-embed-url": "https://redlib.example", "redlib-url": redlib.URL}}})
+	const r = "/api/plugins/reddit"
+
+	page := readJSON[struct {
+		Items []struct {
+			ID    string
+			Media []struct{ Kind, Path, File, Thumbnail string }
+		}
+		Next string
+	}](t, request(t, f, "GET", r+"/listing?path=%2Fr%2Fpics%2Bearthporn%2Ftop%3Ft%3Dweek&after=t3_abc", "", nil, 200))
+	if query := <-asked; query != "after=t3_abc&t=week" {
+		t.Fatalf("Redlib was asked for %q", query)
+	}
+	if len(page.Items) != 3 || page.Items[0].Media[0].File != r+"/file/img/df4kcustg16i1.jpeg" {
+		t.Fatalf("listing = %+v", page)
+	}
+	request(t, f, "GET", r+"/listing?path=%2Fsettings", "", nil, 400).Body.Close()
+
+	part := request(t, f, "GET", page.Items[0].Media[0].File, "", map[string]string{"Range": "bytes=0-9"}, 206)
+	body, _ := io.ReadAll(part.Body)
+	part.Body.Close()
+	if string(body) != string(picture[:10]) || part.Header.Get("Content-Type") != "image/png" ||
+		!strings.Contains(part.Header.Get("Cache-Control"), "max-age") {
+		t.Fatalf("file range = %q %v", body, part.Header)
+	}
+	request(t, f, "GET", r+"/file/vid/missing/CMAF/480.mp4", "", nil, 502).Body.Close()
+	request(t, f, "GET", r+"/file/settings", "", nil, 400).Body.Close()
+
+	thumb := request(t, f, "GET", page.Items[0].Media[0].Thumbnail, "", nil, 200)
+	defer thumb.Body.Close()
+	if thumb.Header.Get("Content-Type") != "image/webp" {
+		t.Fatalf("thumbnail type = %q", thumb.Header.Get("Content-Type"))
+	}
+}
