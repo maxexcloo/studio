@@ -88,7 +88,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		return true
 	case errors.Is(err, sql.ErrNoRows):
 		plugin.Problem(w, 404, "Taste item not found")
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		plugin.Problem(w, 403, err.Error())
 	case errors.Is(err, errProvider):
 		plugin.Problem(w, 502, "Radiance could not analyse your preferences")

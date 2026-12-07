@@ -202,7 +202,7 @@ func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]
 		case errors.Is(err, sql.ErrNoRows):
 			outcome.Error = "Job not found"
 		case errors.Is(err, ErrJobState), errors.Is(err, ErrLinkedJob), errors.Is(err, ErrDailyLimit), errors.Is(err, ErrInvalidJob),
-			errors.Is(err, ErrUnknownKind), errors.Is(err, ErrReference), errors.Is(err, ErrAdapterAccess),
+			errors.Is(err, ErrUnknownKind), errors.Is(err, ErrReference), errors.As(err, new(store.FeatureError)),
 			errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
 			outcome.Error = err.Error()
 		default:

@@ -19,7 +19,7 @@ type inspection struct {
 
 func (s *service) inspect(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	var form struct {

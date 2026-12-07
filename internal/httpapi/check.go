@@ -31,7 +31,7 @@ func (a API) checkJob(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	case errors.Is(err, queue.ErrUnknownKind):
 		problems = append(problems, submitProblem{"kind", err.Error()})
 	case errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference), errors.Is(err, queue.ErrDailyLimit),
-		errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):
+		errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		problems = append(problems, submitProblem{"request", err.Error()})
 	default:
 		if !lookup(w, err) {

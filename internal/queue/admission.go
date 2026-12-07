@@ -27,8 +27,6 @@ var ErrDailyLimit = errors.New("your daily cloud generation limit has been reach
 // beneath the supplied settings and expands @-mentioned people.
 type Prepare func(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error
 
-var ErrAdapterAccess = errors.New("your account does not have access to LoRAs")
-
 func (q *Queue) SetPrepare(prepare Prepare) { q.prepareHook = prepare }
 
 // SetExpand sets the hook that rewrites a job's request just before it runs, such as Library
@@ -213,7 +211,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		var prompt string
 		_ = json.Unmarshal(params["prompt"], &prompt)
 		if hasAdapter(params["lora"]) || hasAdapter(params["loras"]) || strings.Contains(strings.ToLower(prompt), "<lora:") {
-			return job, FieldError{"request.loras", ErrAdapterAccess}
+			return job, FieldError{"request.loras", store.FeatureError("loras")}
 		}
 	}
 	if job.Kind == "image" || job.Kind == "video" || strings.HasPrefix(job.Kind, "cloud.") {

@@ -272,7 +272,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		return result, errInput
 	}
 	if input.Prompt == "" && !a.Access.Features["promptAssistant"] {
-		return result, store.ErrForbidden
+		return result, store.FeatureError("promptAssistant")
 	}
 	items := make([]store.Media, 0, len(input.IDs))
 	for _, id := range input.IDs {

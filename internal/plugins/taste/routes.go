@@ -104,7 +104,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	ctx := r.Context()

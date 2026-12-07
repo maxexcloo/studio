@@ -14,7 +14,16 @@ const User = "user"
 var ErrForbidden = errors.New("administrator access required")
 var ErrAccountConflict = errors.New("account or group conflicts with existing access settings")
 
-var features = []string{"characters", "cloudModels", "dream", "loras", "promptAssistant", "uncensoredModels"}
+// features names each feature a group can grant, as its refusal names it.
+var features = map[string]string{"characters": "characters", "cloudModels": "cloud models", "dream": "Dream",
+	"loras": "LoRAs", "promptAssistant": "the prompt assistant", "uncensoredModels": "uncensored models"}
+
+// FeatureError refuses an account whose group does not grant a feature.
+type FeatureError string
+
+func (f FeatureError) Error() string {
+	return "your account does not have access to " + features[string(f)]
+}
 
 type Group struct {
 	ID        string          `json:"id"`
@@ -65,7 +74,7 @@ func scanAccount(row scanner) (Account, error) {
 	}
 	admin := a.Role == Administrator
 	a.Access.AllModels = admin || (all != nil && *all)
-	for _, key := range features {
+	for key := range features {
 		a.Access.Features[key] = (admin || group[key]) && !narrowed[key]
 	}
 	return a, nil

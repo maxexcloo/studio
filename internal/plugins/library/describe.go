@@ -13,7 +13,7 @@ import (
 
 func (l library) describe(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	if l.visionModel == "" || l.Media == nil {

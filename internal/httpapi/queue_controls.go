@@ -215,7 +215,7 @@ func jobResult(w http.ResponseWriter, err error) bool {
 		status = 409
 	case errors.Is(err, queue.ErrDailyLimit):
 		status = 429
-	case errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, queue.ErrAdapterAccess):
+	case errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) || errors.As(err, new(store.FeatureError)):
 		status = 403
 	case errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrUnknownKind) || errors.Is(err, queue.ErrReference):
 		status = 400

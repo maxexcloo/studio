@@ -299,7 +299,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID}, "chat:"+c.ID+":"+c.Turn), a, json.RawMessage(call.Function.Arguments))
 					if err != nil {
 						message := "Studio could not complete this tool"
-						if errors.Is(err, plugin.ErrToolArguments) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) {
+						if errors.Is(err, plugin.ErrToolArguments) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) ||
+							errors.As(err, new(store.FeatureError)) {
 							message = err.Error()
 						}
 						result = map[string]string{"error": message}

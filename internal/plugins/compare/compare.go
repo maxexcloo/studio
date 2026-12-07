@@ -71,7 +71,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, queue.ErrDailyLimit):
 		plugin.Problem(w, http.StatusTooManyRequests, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		plugin.Problem(w, http.StatusForbidden, err.Error())
 	default:
 		plugin.Internal(w, err)

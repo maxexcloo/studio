@@ -117,7 +117,7 @@ type assistantDraft struct {
 
 func (s *service) assist(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
 	if !a.Access.Features["promptAssistant"] {
-		return assistantDraft{}, store.ErrForbidden
+		return assistantDraft{}, store.FeatureError("promptAssistant")
 	}
 	extra := ""
 	if input.TemplateID != "" {
@@ -316,7 +316,7 @@ func generation(models []radiance.Model, id string) (queue.Capabilities, error) 
 
 func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
 	if !a.Access.Features["loras"] {
-		return assistantDraft{}, store.ErrForbidden
+		return assistantDraft{}, store.FeatureError("loras")
 	}
 	raw, err := library.ModelLoRAs(ctx, s.Services, input.GenerationModel)
 	if err != nil {
@@ -547,7 +547,7 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	item, key, err := s.nextStepsItem(r.Context(), a, assistantInput{MediaID: id, Mode: changeAction(r.URL.Query().Get("mode"))})

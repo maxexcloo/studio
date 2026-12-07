@@ -69,7 +69,7 @@ func (s *service) ask(w http.ResponseWriter, r *http.Request, a store.Account) {
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		replyError(w, store.ErrForbidden)
+		replyError(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	var input askQuestion

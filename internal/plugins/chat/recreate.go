@@ -61,7 +61,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	ctx, model := r.Context(), r.URL.Query().Get("model")

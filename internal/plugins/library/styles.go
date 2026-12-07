@@ -122,7 +122,7 @@ func FindStyle(ctx context.Context, db *store.Store, a store.Account, kind, id s
 		return Style{}, err
 	}
 	if entry.Uncensored && !a.Access.Features["uncensoredModels"] {
-		return Style{}, store.ErrForbidden
+		return Style{}, store.FeatureError("uncensoredModels")
 	}
 	style, ok := styleOf(entry)
 	if !ok || style.Kind != kind {

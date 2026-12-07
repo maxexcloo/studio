@@ -207,7 +207,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errUnavailable):
 		plugin.Problem(w, 503, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		plugin.Problem(w, 403, err.Error())
 	default:
 		if errors.As(err, new(*radiance.HTTPError)) {

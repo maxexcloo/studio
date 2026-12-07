@@ -133,7 +133,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 func (s *service) access(handler func(http.ResponseWriter, *http.Request, store.Account)) func(http.ResponseWriter, *http.Request, store.Account) {
 	return func(w http.ResponseWriter, r *http.Request, a store.Account) {
 		if !a.Access.Features["dream"] {
-			replyError(w, store.ErrForbidden)
+			replyError(w, store.FeatureError("dream"))
 			return
 		}
 		handler(w, r, a)
@@ -150,7 +150,7 @@ func replyError(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errQuota):
 		plugin.Problem(w, 429, err.Error())
-	case errors.Is(err, store.ErrForbidden):
+	case errors.Is(err, store.ErrForbidden), errors.As(err, new(store.FeatureError)):
 		plugin.Problem(w, 403, err.Error())
 	default:
 		plugin.Internal(w, err)

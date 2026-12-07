@@ -36,7 +36,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, errInput
 	}
 	if !a.Access.Features["promptAssistant"] {
-		return nil, store.ErrForbidden
+		return nil, store.FeatureError("promptAssistant")
 	}
 	item, err := s.Store.Media(ctx, a.ID, input.ID)
 	if err != nil {

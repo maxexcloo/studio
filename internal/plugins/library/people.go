@@ -19,9 +19,11 @@ import (
 )
 
 func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !a.Access.Features["characters"] || !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
-		return
+	for _, feature := range []string{"characters", "promptAssistant"} {
+		if !a.Access.Features[feature] {
+			respond(w, store.FeatureError(feature))
+			return
+		}
 	}
 	if l.visionModel == "" || l.Media == nil {
 		plugin.Problem(w, 503, "Character suggestions are unavailable")
