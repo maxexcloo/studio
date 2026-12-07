@@ -204,9 +204,10 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
 }
 
 /**
- * Share: copy the details or prompt, download the file, or copy a public link to it. The link and
- * download are of the upscale while Show Upscale is on. A download keeps the name the original
- * came with, read as the menu opens. Phones that share files lead with Share (shareFile.ts).
+ * Share: copy the details or prompt, download the file (a video also as a GIF), or copy a public
+ * link to it. The link and download are of the upscale while Show Upscale is on. A download keeps
+ * the name the original came with, read as the menu opens. Phones that share files lead with
+ * Share (shareFile.ts).
  */
 export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const client = useQueryClient();
@@ -273,6 +274,20 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
             download: name,
           },
         },
+        // Studio names the GIF after the video.
+        ...(item.kind === "video"
+          ? [
+              {
+                id: "download-gif",
+                label: "Download GIF",
+                icon: icons.download,
+                link: {
+                  href: api.url("GET /api/media/{id}/gif", { params: { id: String(item.id) } }),
+                  download: true,
+                },
+              },
+            ]
+          : []),
       ],
     ],
   });

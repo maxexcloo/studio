@@ -58,15 +58,7 @@ func (a API) descriptions(w http.ResponseWriter, r *http.Request, session auth.S
 		return
 	}
 	if r.Method == http.MethodPost {
-		var form struct{ Scope string }
-		if !decode(w, r, &form) {
-			return
-		}
-		if form.Scope != "missing" && form.Scope != "outdated" && form.Scope != "all" {
-			problem(w, 400, "Choose a missing, outdated or all pass")
-			return
-		}
-		if err := a.Gallery.Redo(r.Context(), form.Scope); !lookup(w, err) {
+		if err := a.Gallery.CatchUp(r.Context()); !lookup(w, err) {
 			return
 		}
 	}

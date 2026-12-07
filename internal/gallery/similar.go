@@ -75,13 +75,6 @@ func (c *vectorCache) add(account, id int64, vector []float32) {
 	}
 }
 
-func (c *vectorCache) clear() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.use.Init()
-	clear(c.accounts)
-}
-
 type scored struct {
 	id    int64
 	score float32
@@ -145,9 +138,9 @@ func (s *Service) Similar(ctx context.Context, account, id int64, strictness str
 	return out, false, nil
 }
 
-// Status is what the background description has done and what each pass would take.
+// Status is what the background description has left.
 func (s *Service) Status(ctx context.Context) (Status, error) {
-	counts, err := s.db.DescriptionStatus(ctx, s.Version, s.embedding)
+	counts, err := s.db.DescriptionStatus(ctx, s.embedding)
 	return Status{Captions: s.vision != "", Vectors: s.embedding != "", DescriptionStatus: counts}, err
 }
 
@@ -158,13 +151,10 @@ type Status struct {
 	store.DescriptionStatus
 }
 
-// Redo starts a pass over scope: missing, outdated or all.
-func (s *Service) Redo(ctx context.Context, scope string) error {
-	if err := s.db.RedoDescriptions(ctx, scope, s.Version, s.embedding); err != nil {
+// CatchUp starts a pass over what is left, retrying what failed.
+func (s *Service) CatchUp(ctx context.Context) error {
+	if err := s.db.RetryDescriptions(ctx); err != nil {
 		return err
-	}
-	if scope != "missing" {
-		s.vectors.clear()
 	}
 	s.signal()
 	return nil

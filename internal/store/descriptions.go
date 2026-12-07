@@ -173,13 +173,6 @@ func DecodeVector(raw []byte) []float32 {
 	return out
 }
 
-// DescriptionCounts is what a pass over each scope would take now.
-type DescriptionCounts struct {
-	Missing  int `json:"missing"`
-	Outdated int `json:"outdated"`
-	All      int `json:"all"`
-}
-
 // QueueIdle reports whether no job is running or waiting to run, so background work leaves the GPU to people.
 func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 	var busy bool
@@ -188,48 +181,28 @@ func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 	return !busy, err
 }
 
+// DescriptionStatus is what the background description has left: items without a caption and
+// items without a vector from the embedding model.
 type DescriptionStatus struct {
-	Captions DescriptionCounts `json:"captions"`
-	Vectors  DescriptionCounts `json:"vectors"`
+	Captions int `json:"captions"`
+	Vectors  int `json:"vectors"`
 	// Failed counts items given up on until the next pass.
 	Failed int `json:"failed"`
 }
 
-func (s *Store) DescriptionStatus(ctx context.Context, version, model string) (DescriptionStatus, error) {
+func (s *Store) DescriptionStatus(ctx context.Context, model string) (DescriptionStatus, error) {
 	var out DescriptionStatus
-	err := s.read.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(described = ''), 0), coalesce(sum(described NOT IN ('', ?1)), 0),
-		coalesce(sum(v.media_id IS NULL), 0), coalesce(sum(v.model <> ?2), 0),
-		(SELECT count(*) FROM gallery_retries WHERE due = ?3)
-		FROM media LEFT JOIN media_vectors v ON v.media_id = media.id WHERE `+visibleMedia, version, model, int64(math.MaxInt64)).
-		Scan(&out.Captions.All, &out.Captions.Missing, &out.Captions.Outdated, &out.Vectors.Missing, &out.Vectors.Outdated, &out.Failed)
-	out.Vectors.All = out.Captions.All
+	err := s.read.QueryRowContext(ctx, `SELECT coalesce(sum(described = ''), 0), coalesce(sum(v.media_id IS NULL OR v.model <> ?1), 0),
+		(SELECT count(*) FROM gallery_retries WHERE due = ?2)
+		FROM media LEFT JOIN media_vectors v ON v.media_id = media.id WHERE `+visibleMedia, model, int64(math.MaxInt64)).
+		Scan(&out.Captions, &out.Vectors, &out.Failed)
 	return out, err
 }
 
-// RedoDescriptions starts a pass: missing retries what failed, outdated also redoes captions
-// written under older instructions, and all redoes every caption and vector.
-func (s *Store) RedoDescriptions(ctx context.Context, scope, version, model string) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		type statement struct {
-			query string
-			args  []any
-		}
-		statements := []statement{{"DELETE FROM gallery_retries", nil}}
-		switch scope {
-		case "outdated":
-			statements = append(statements, statement{"UPDATE media SET described = '' WHERE described NOT IN ('', ?)", []any{version}},
-				statement{"DELETE FROM media_vectors WHERE model <> ?", []any{model}})
-		case "all":
-			statements = append(statements, statement{"UPDATE media SET described = '' WHERE described <> ''", nil},
-				statement{"DELETE FROM media_vectors", nil})
-		}
-		for _, st := range statements {
-			if _, err := tx.ExecContext(ctx, st.query, st.args...); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+// RetryDescriptions starts a pass over what is left, retrying what failed.
+func (s *Store) RetryDescriptions(ctx context.Context) error {
+	_, err := s.write.ExecContext(ctx, "DELETE FROM gallery_retries")
+	return err
 }
 
 // VisibleIDs is the set of an account's items neither hidden nor in the trash.
