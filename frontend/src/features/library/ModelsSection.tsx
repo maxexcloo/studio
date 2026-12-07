@@ -11,7 +11,13 @@ import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts } from "./e
 import { useGuideUsers } from "./GuidesSection";
 import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
-import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
+import {
+  RecordSection,
+  Secondary,
+  UncensoredFlag,
+  updatedColumn,
+  versionColumn,
+} from "./RecordSection";
 import { useLibraryModels } from "./useLibraryModels";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
@@ -146,6 +152,7 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
               );
             },
           },
+          updatedColumn,
           versionColumn,
         ]}
         actions={

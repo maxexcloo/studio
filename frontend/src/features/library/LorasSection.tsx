@@ -15,7 +15,13 @@ import { modelName, useProfiles, useFamilyLabel } from "../generation/composer/m
 import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts, wordsOf } from "./entries";
 import { loraSpec } from "./LoraFields";
 import { LoraTestDialog } from "./LoraTestDialog";
-import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
+import {
+  RecordSection,
+  Secondary,
+  UncensoredFlag,
+  updatedColumn,
+  versionColumn,
+} from "./RecordSection";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
 const ratings = [
@@ -155,6 +161,7 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
                 },
               ]
             : []),
+          updatedColumn,
           versionColumn,
         ]}
         actions={
