@@ -57,32 +57,9 @@ func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string
 	return s, nil
 }
 
-// Bearer reports whether r authenticates with a bearer token and carries no session
-// cookie, so it needs no cross-site request protection.
-func Bearer(r *http.Request) bool {
-	_, err := r.Cookie(sessionCookie)
-	_, ok := bearer(r)
-	return ok && err != nil
-}
-
-func bearer(r *http.Request) (string, bool) {
-	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
-	return token, ok && strings.EqualFold(scheme, "Bearer") && token != ""
-}
-
-func credential(r *http.Request) string {
-	if token, ok := bearer(r); ok {
-		return token
-	}
-	if cookie, err := r.Cookie(sessionCookie); err == nil {
-		return cookie.Value
-	}
-	return ""
-}
-
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session, error) {
-	if token := credential(r); token != "" {
-		key := hash(token)
+	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
+		key := hash(cookie.Value)
 		account, err := s.db.Session(r.Context(), key)
 		if err == nil && account.Local == s.local {
 			return Session{Account: account, Key: key}, nil
@@ -91,8 +68,7 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 			return Session{}, err
 		}
 	}
-	// A bearer client never takes a cookie, so only browsers get a single-user session.
-	if _, ok := bearer(r); !s.local || ok {
+	if !s.local {
 		return Session{}, sql.ErrNoRows
 	}
 	account, err := s.db.Account(r.Context(), "local", "Studio")
@@ -108,17 +84,8 @@ func (s *Service) Active(ctx context.Context, session Session) bool {
 }
 
 func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
-	// A request may carry both a bearer token and a cookie; sign out of both.
-	token, _ := bearer(r)
-	tokens := []string{token}
-	if cookie, err := r.Cookie(sessionCookie); err == nil {
-		tokens = append(tokens, cookie.Value)
-	}
-	for _, token := range tokens {
-		if token == "" {
-			continue
-		}
-		if err := s.db.DeleteSession(r.Context(), hash(token)); err != nil {
+	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
+		if err := s.db.DeleteSession(r.Context(), hash(cookie.Value)); err != nil {
 			return err
 		}
 	}
@@ -154,8 +121,8 @@ func hash(token string) string {
 }
 
 func (s *Service) SessionKey(r *http.Request) string {
-	if token := credential(r); token != "" {
-		return hash(token)
+	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
+		return hash(cookie.Value)
 	}
 	return ""
 }

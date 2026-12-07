@@ -68,8 +68,15 @@ func (s *service) stage(ctx context.Context) (bool, error) {
 		account int64
 		sample
 	}
+	var waiting bool
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM taste_dirty)").Scan(&waiting)
+	})
+	if err != nil || !waiting {
+		return false, err
+	}
 	var items []dirty
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT d.account_id,d.media_id,coalesce(m.prompt,''),coalesce(m.title,''),
 			coalesce(m.kind,''),coalesce(m.path,''),coalesce(m.caption,''),coalesce(m.tags,'[]') FROM taste_dirty d
 			LEFT JOIN media m ON m.id=d.media_id AND m.account_id=d.account_id AND m.deleted_at IS NULL

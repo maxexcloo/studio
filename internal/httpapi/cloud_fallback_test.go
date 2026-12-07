@@ -14,6 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
+	"github.com/maxexcloo/studio/internal/plugins/dream"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -122,4 +124,57 @@ func requestBody(t *testing.T, f fixture, id int64) json.RawMessage {
 		t.Fatal(err)
 	}
 	return job.Request
+}
+
+// Once every Grok account has used most of its week, Dream's cloud work runs on the local fallback.
+func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
+	fakeFFmpeg(t)
+	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	t.Setenv("STUDIO_TEST_CLIPROXY_MANAGEMENT", "management")
+	cliproxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v8/management/credentials":
+			io.WriteString(w, `{"files":[{"provider":"xai","auth_index":"a"}]}`)
+		case "/v8/management/requests/api-call":
+			io.WriteString(w, `{"status_code":200,"body":"{\"config\":{\"creditUsagePercent\":92,\"currentPeriod\":{\"end\":\"2999-01-01T00:00:00Z\"}}}"}`)
+		default:
+			http.Error(w, "Grok should not run while held", http.StatusInternalServerError)
+		}
+	}))
+	defer cliproxy.Close()
+	local := httptest.NewServer(radiancefake.New())
+	defer local.Close()
+	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"cloud": {Enabled: true, Settings: map[string]any{"url": cliproxy.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 5,
+			"fallback":   map[string]any{"image": radiancefake.ImageModel},
+			"grok-usage": map[string]any{"url": cliproxy.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
+		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
+			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1}},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+	})
+	credits := readJSON[struct {
+		Providers []struct {
+			Label    string
+			Used     float64
+			ResetsAt string
+		}
+	}](t, request(t, f, "GET", "/api/plugins/cloud/text-credits", "", nil, 200))
+	if len(credits.Providers) != 1 || credits.Providers[0].Label != "Grok" || credits.Providers[0].Used != 92 {
+		t.Fatalf("Cloud Credits should list Grok's weekly usage: %+v", credits)
+	}
+	events := stream(t, f, "")
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	cards := dreamCards(t, f)
+	if len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel || len(cards[0].Jobs[0].MediaIDs) != 1 {
+		t.Fatalf("held cloud work did not run locally: %+v", cards)
+	}
+	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", cards[0].Jobs[0].MediaIDs[0]), "", nil, 200))
+	if item.Fallback != "Grok's weekly credits are nearly used, ran locally on "+radiancefake.ImageModel {
+		t.Fatalf("the hold was not recorded: %q", item.Fallback)
+	}
+	if usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)); usage.Used != 0 {
+		t.Fatalf("held work should not use the daily limit: %+v", usage)
+	}
 }

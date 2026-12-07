@@ -44,7 +44,10 @@ type textCredit struct {
 	Label     string         `json:"label"`
 	Dashboard string         `json:"dashboardUrl,omitempty"`
 	Amounts   []creditAmount `json:"amounts,omitempty"`
-	Reason    string         `json:"reason,omitempty"`
+	// Used is the percent of a Grok account's weekly credits used, until ResetsAt.
+	Used     *float64 `json:"used,omitempty"`
+	ResetsAt string   `json:"resetsAt,omitempty"`
+	Reason   string   `json:"reason,omitempty"`
 }
 
 // dashboard links an administrator to a provider's own usage page, such as the gateway's.
@@ -56,6 +59,7 @@ type dashboard struct {
 type creditCache struct {
 	dashboards []dashboard
 	providers  []creditProvider
+	grok       *grokUsage
 	mu         sync.Mutex
 	until      time.Time
 	result     []textCredit
@@ -63,8 +67,8 @@ type creditCache struct {
 
 var creditLabels = map[string]string{"deepseek": "DeepSeek", "refuseless": "Refuseless"}
 
-func newCreditCache(sources []creditSource, dashboards []dashboard) (*creditCache, error) {
-	c := &creditCache{dashboards: []dashboard{}}
+func newCreditCache(sources []creditSource, dashboards []dashboard, grok *grokUsage) (*creditCache, error) {
+	c := &creditCache{dashboards: []dashboard{}, grok: grok}
 	for _, d := range dashboards {
 		if strings.TrimSpace(d.Label) == "" {
 			return nil, fmt.Errorf("dashboards.label is required")
@@ -101,10 +105,14 @@ func (c *creditCache) serve(w http.ResponseWriter, r *http.Request, a store.Acco
 		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
+	providers := c.read(r.Context())
+	if c.grok != nil {
+		providers = append(slices.Clone(providers), c.grok.read(r.Context())...)
+	}
 	plugin.JSON(w, 200, struct {
 		Providers  []textCredit `json:"providers"`
 		Dashboards []dashboard  `json:"dashboards"`
-	}{c.read(r.Context()), c.dashboards})
+	}{providers, c.dashboards})
 }
 
 func (c *creditCache) read(ctx context.Context) []textCredit {

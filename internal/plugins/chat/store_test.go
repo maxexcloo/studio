@@ -1,0 +1,82 @@
+package chat
+
+import (
+	"database/sql"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// Searching chats matches a title or the text of a message or reply, ignoring case, but not tool
+// output, and reads a LIKE wildcard as itself.
+func TestListSearchesTitlesAndMessages(t *testing.T) {
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	migrations, _ := fs.Sub(embedded, "migrations")
+	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
+		t.Fatal(err)
+	}
+	var account int64
+	err = db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&account); err != nil {
+			return err
+		}
+		for i, c := range []struct {
+			id, title string
+			messages  []radiance.ChatMessage
+		}{
+			{"title", "Fox Portraits", nil},
+			{"asked", "Plans", []radiance.ChatMessage{{Role: "user", Content: "Make a FOX in snow"}}},
+			{"replied", "Ideas", []radiance.ChatMessage{{Role: "user", Content: "Ideas?"}, {Role: "assistant", Content: "A red fox at dusk, 100% sharp."}}},
+			{"tool", "Search", []radiance.ChatMessage{{Role: "tool", Content: `{"title":"fox"}`}}},
+		} {
+			conversation := Conversation{ID: c.id, Turn: "t"}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at)
+				VALUES (?,?,?,'m','idle','','t',?)`, c.id, account, c.title, i); err != nil {
+				return err
+			}
+			for _, m := range c.messages {
+				if _, err := appendMessages(ctx, tx, conversation, Message{ChatMessage: m}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Services: plugin.Services{Store: db}}
+	found := func(query string) []string {
+		list, err := s.list(ctx, account, query, 0, "", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, c := range list {
+			ids = append(ids, c.ID)
+		}
+		return ids
+	}
+	if got := found("fox"); !slices.Equal(got, []string{"replied", "asked", "title"}) {
+		t.Errorf("fox found %v", got)
+	}
+	if got := found("100%"); !slices.Equal(got, []string{"replied"}) {
+		t.Errorf("100%% found %v", got)
+	}
+	if got := found("0%s"); len(got) != 0 {
+		t.Errorf("0%%s found %v", got)
+	}
+	if got := found(""); len(got) != 4 {
+		t.Errorf("no query found %v", got)
+	}
+}

@@ -63,8 +63,9 @@ func (a API) referenceRoutes(w http.ResponseWriter, r *http.Request, session aut
 }
 
 func (a API) uploadReference(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	results, ok := a.receiveUploads(w, r, session.Account.ID, "upload")
-	if !ok {
+	results, failed := a.receiveUploads(w, r, session.Account.ID, "upload")
+	if failed != nil {
+		problem(w, failed.status, failed.message)
 		return
 	}
 	items := []store.Media{}

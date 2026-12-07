@@ -20,7 +20,10 @@ const counts = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export function useRecreateAction(item: StoreMedia, context: ItemContext): Action {
   const { access, dialogs, profiles, queued, writer, writes, writing } = context;
-  const templates = useStyles("change", access.library && writing && item.kind === "image");
+  const image = item.kind === "image";
+  // The edit route changes images alone, so a video's change always waits in the viewer's field.
+  const asks = image || Boolean(context.propose);
+  const templates = useStyles("change", access.library && writing && asks);
   const [count, setCount] = useRemembered("recreate-count", 1);
   const { put } = usePresetChanges();
   const busy = writes.recreate.isPending || writes.edit.isPending;
@@ -28,13 +31,12 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
     writes.recreate.mutate({ ids: [item.id], count, ...body }, { onSuccess: queued });
   const review = useReviewFirst(false);
   const change = (body: { change?: string; template?: string }, label: string) =>
-    context.propose && review.review
+    context.propose && (review.review || !image)
       ? context.propose({ count, label, mode: "recreate", model: item.model, ...body })
       : writes.edit.mutate(
           { count, id: item.id, mode: "recreate", model: writer, ...body },
           { onSuccess: ({ jobs }) => queued(jobs) },
         );
-  const image = item.kind === "image";
   const steps = useNextSteps(item, "recreate", (text, label) => change({ change: text }, label));
   const others = profiles.filter(
     (profile) =>
@@ -80,12 +82,11 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
             icon: icons.preset,
             onClick: () =>
               dialogs.open({
-                kind: "text",
+                kind: "name",
                 request: {
                   title: "Save as Preset",
                   action: "Save",
-                  label: "Name",
-                  placeholder: "Preset name",
+                  label: "Preset",
                   value: profiles.find((profile) => profile.id === item.model)?.name ?? "",
                   send: (name) =>
                     put.mutate({
@@ -148,6 +149,7 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
   const changes = templates.filter((style) => allows(style, "recreate"));
   return itemAction("recreate", {
     loading: busy,
+    working: writes.edit.isPending ? "Writing Change…" : "Recreating…",
     onOpen: writing && image ? steps.load : undefined,
     menu: writing
       ? assistMenu({
@@ -158,7 +160,7 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
             onClick: () => change({ template: style.id }, style.name),
           })),
           suggestions: image ? steps.suggestions : undefined,
-          custom: image
+          custom: asks
             ? [
                 {
                   id: "recreate-custom",

@@ -91,7 +91,6 @@ export function GalleryToolbar<Order extends string>({
   filters?: {
     label: string;
     chips: FilterChip[];
-    chipsInPhonePanel?: boolean;
     clear: () => void;
     panel: ReactNode;
     tools?: ReactNode;
@@ -156,13 +155,9 @@ export function GalleryToolbar<Order extends string>({
       className={phone ? classes.searchOpen : classes.search}
     />
   );
-  const chipsInPanel = phone && filters?.chipsInPhonePanel;
+  // Phones keep the toolbar to one row: the active filters show inside the Filter popup.
   const filterChips = filters && filters.chips.length > 0 && (
-    <FilterChips
-      chips={filters.chips}
-      onClear={chipsInPanel ? undefined : filters.clear}
-      wrap={phoneSearch}
-    >
+    <FilterChips chips={filters.chips} onClear={phone ? undefined : filters.clear} wrap={phone}>
       {filters.tools}
     </FilterChips>
   );
@@ -219,7 +214,7 @@ export function GalleryToolbar<Order extends string>({
             />
           }
         >
-          {chipsInPanel ? (
+          {phone ? (
             <Stack gap="xs">
               {filterChips}
               {filtering && filters.panel}
@@ -263,7 +258,6 @@ export function GalleryToolbar<Order extends string>({
     <>
       {row}
       {phoneSearch && search}
-      {phone && !chipsInPanel && filterChips}
     </>
   );
 }

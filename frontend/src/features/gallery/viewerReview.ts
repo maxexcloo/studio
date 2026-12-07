@@ -1,7 +1,7 @@
 // Review Prompt: with it on, a change picked for an item in the viewer (a template, a suggestion or
 // the person's words) comes back as a proposed prompt in the viewer's prompt field, where Run
 // queues it; off, the change queues at once (POST /api/plugins/chat/edit). Unset, the Edit and
-// Recreate menus run at once and the prompt field's own Ask for a Change reviews, as legacy did.
+// Recreate menus run at once and the prompt field's own Ask for a Change reviews.
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import type { StoreMedia } from "studio-web/types";
@@ -65,7 +65,7 @@ export function useProposals(
       });
       const prompt = draft.patch?.prompt;
       if (typeof prompt !== "string" || !prompt.trim() || prompt.trim() === item.prompt.trim())
-        throw new Error("That change doesn't alter what the image shows.");
+        throw new Error(`That change doesn't alter what the ${item.kind} shows.`);
       return { ...rest, prompt };
     },
     onSuccess: (proposal, { item }) =>

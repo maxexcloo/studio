@@ -45,7 +45,7 @@ const label = (row: StoreUsageTotal, field: keyof typeof labels) =>
   (labels[field] as Record<string, string>)[row[field]] ?? row[field];
 
 /**
- * Settings › Usage Statistics › Interface: combined counts of interface actions while Studio
+ * Settings › About › Interface Usage: combined counts of interface actions while Studio
  * collects them (Settings › Studio), then Clear in the Danger Zone.
  */
 export function InterfaceUsage() {
@@ -70,7 +70,7 @@ export function InterfaceUsage() {
   return (
     <>
       <SettingGroup
-        title="Interface"
+        title="Interface Usage"
         toolbar={<SectionToolbar label="Interface Usage" {...toolbar} />}
       >
         <SettingRow
@@ -89,6 +89,7 @@ export function InterfaceUsage() {
           <DataTable
             label="Interface Usage"
             compact
+            preview
             rows={rows}
             rowKey={(row) => [row.action, row.surface, row.outcome, row.wait].join(":")}
             rowName={(row) =>

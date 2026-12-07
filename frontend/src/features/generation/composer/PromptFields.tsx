@@ -6,6 +6,7 @@ import { TextBox } from "../../../ui/TextBox";
 import { usePhone } from "../../../ui/usePhone";
 import type { PromptAssist } from "./assistant";
 import { setPrompt, setSettings, useDraft } from "./draft";
+import { readsNegative } from "./models";
 import { usePeopleMentions } from "./people";
 import { useComposerProfile } from "./profile";
 import { useNegativeRecent } from "./recent";
@@ -142,7 +143,8 @@ export function PromptFields({
   textareaRef?: ComponentProps<typeof TextBox>["ref"];
 }) {
   const { profile } = useComposerProfile();
-  const negative = Boolean(profile && !profile.cloud);
+  const guidance = useDraft((draft) => draft.settings.guidance_scale);
+  const negative = readsNegative(profile, { guidance_scale: guidance });
   if (compact)
     return (
       <Group gap={0} wrap="nowrap">

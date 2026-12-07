@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { runDraft } from "../openComposer";
 import { comparisonVariants } from "./compare";
 import { emptyDraft } from "./draft";
 import type { Profile } from "./models";
@@ -16,6 +17,7 @@ const profile: Profile = {
   inpaint: false,
   kind: "image",
   name: "Kroma",
+  negative: false,
   references: 0,
   samplers: [],
   status: "",
@@ -25,7 +27,7 @@ const profile: Profile = {
 test("a chosen count of one is sent, not left to the model's default", () => {
   const draft = { ...emptyDraft("image"), prompt: "An apple" };
   const count = (settings: object) =>
-    (jobBody({ ...draft, settings }, profile, new Map()).request as Record<string, unknown>).n;
+    (jobBody({ ...draft, settings }, profile).request as Record<string, unknown>).n;
   expect(count({ n: 1 })).toBe(1);
   expect(count({})).toBeUndefined();
 });
@@ -48,4 +50,51 @@ test("each comparison variant makes one image", () => {
   const variants = comparisonVariants(draft, profile, [profile], new Map());
   expect(variants.length).toBeGreaterThan(0);
   for (const variant of variants) expect(variant.settings?.n).toBe(1);
+});
+
+test("a run sends the typed prompt and each LoRA's chosen trigger words, which Recreate restores", () => {
+  const draft = {
+    ...emptyDraft("image"),
+    loras: [
+      { enabled: true, name: "film", strength: 0.8, triggers: true },
+      { enabled: true, name: "ink", strength: 1, triggers: ["inked"] },
+      { enabled: true, name: "rain", strength: 0.5, triggers: false },
+    ],
+    prompt: "An apple",
+  };
+  const { request } = jobBody(draft, profile);
+  expect(request).toMatchObject({
+    loraTriggers: { ink: ["inked"], rain: [] },
+    loras: ["film:0.8", "ink:1", "rain:0.5"],
+    prompt: "An apple",
+  });
+  expect(runDraft("image", "kroma", "An apple", request!).loras).toEqual(draft.loras);
+});
+
+test("a negative prompt is sent only when guidance makes the model read it", () => {
+  const draft = { ...emptyDraft("image"), prompt: "An apple" };
+  const negative = (settings: object, reads = false) =>
+    (
+      jobBody(
+        { ...draft, settings: { negative_prompt: "blurry", ...settings } },
+        { ...profile, negative: reads },
+      ).request as Record<string, unknown>
+    ).negative_prompt;
+  expect(negative({})).toBeUndefined();
+  expect(negative({}, true)).toBe("blurry");
+  expect(negative({ guidance_scale: 4 })).toBe("blurry");
+  expect(negative({ guidance_scale: 1 }, true)).toBeUndefined();
+});
+
+test("a fixed-step model is sent neither steps nor quality", () => {
+  const draft = {
+    ...emptyDraft("image"),
+    prompt: "An apple",
+    settings: { num_inference_steps: 30, quality: "high" },
+  };
+  const request = (fixedSteps?: number) =>
+    jobBody(draft, { ...profile, fixedSteps }).request as Record<string, unknown>;
+  expect(request()).toMatchObject({ num_inference_steps: 30, quality: "high" });
+  expect(request(8)).not.toHaveProperty("num_inference_steps");
+  expect(request(8)).not.toHaveProperty("quality");
 });

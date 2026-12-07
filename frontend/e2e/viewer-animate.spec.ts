@@ -76,3 +76,44 @@ test("Review Motion Prompt… writes the prompt for editing and Animate queues e
     .poll(async () => (await videos(request, media)).map((video) => video.prompt))
     .toEqual(["The tide rolls in under the jetty"]);
 });
+
+test.describe(() => {
+  // Routes hold the request only past the service worker.
+  test.use({ serviceWorkers: "block" });
+
+  test("Animate shows it is writing the motion prompt until the prompt arrives", async ({
+    page,
+    request,
+  }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/plugins/chat/animate/prompts", async (route) => {
+      await held;
+      await route.continue();
+    });
+    const { menu } = await openAnimate(page, request);
+    await menu.getByRole("menuitem", { name: "Review Motion Prompt…", exact: true }).click();
+    const animate = viewer(page).getByRole("button", { name: "Animate", exact: true });
+    await expect(
+      viewer(page).getByRole("status").filter({ hasText: "Writing Motion Prompt…" }),
+    ).toBeAttached();
+    await expect(animate).toHaveAttribute("aria-description", "Writing Motion Prompt…");
+    release();
+    await expect(page.getByRole("dialog", { name: "Motion Prompt", exact: true })).toBeVisible();
+    await expect(animate).not.toHaveAttribute("aria-description");
+  });
+});
+
+test("Custom Motion ends with Cancel and Animate, and Cancel closes it without animating", async ({
+  page,
+  request,
+}) => {
+  const { media, menu } = await openAnimate(page, request);
+  await menu.getByRole("menuitem", { name: "Custom…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Custom Motion", exact: true });
+  await dialog.getByRole("textbox", { name: "Motion", exact: true }).fill("The tide rolls in");
+  await expect(dialog.getByRole("button", { name: "Animate", exact: true })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(await videos(request, media)).toEqual([]);
+});

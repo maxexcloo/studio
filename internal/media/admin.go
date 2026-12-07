@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -75,4 +76,18 @@ func (f *Files) Measure(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// Writable reports whether Studio can write to its storage, by making and removing a file there.
+func (f *Files) Writable() error {
+	file, err := os.CreateTemp(f.root, ".ready-")
+	if err != nil {
+		return err
+	}
+	return errors.Join(file.Close(), os.Remove(file.Name()))
+}
+
+// Scratch makes a folder in Studio's storage for files on their way in; the caller removes it.
+func (f *Files) Scratch() (string, error) {
+	return os.MkdirTemp(f.root, ".staging-upload-")
 }

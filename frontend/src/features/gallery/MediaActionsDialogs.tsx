@@ -11,9 +11,11 @@ import { usePhone } from "../../ui/usePhone";
 import { CustomDialog } from "../generation/CustomDialog";
 import { SavePersonDialog } from "../library/SavePersonDialog";
 import { useItemWrites } from "./MediaActionsWrites";
+import { NameDialog } from "./NameDialog";
+import { ReportDialog } from "./ReportDialog";
 import { mediaTitle } from "./ViewerPicture";
 
-/** A dialog asking for one piece of text, such as Custom Motion or Save as Preset. */
+/** A dialog asking for one piece of text, such as Custom Motion, or a name (Save as Preset). */
 export type TextRequest = {
   title: string;
   action: string;
@@ -24,7 +26,8 @@ export type TextRequest = {
 };
 
 export type ItemDialog =
-  | { kind: "text"; request: TextRequest }
+  | { kind: "text" | "name"; request: TextRequest }
+  | { kind: "report"; send: (issue: string) => void }
   | { kind: "delete" | "notes" | "person" };
 
 /** "Image", "Video" */
@@ -83,6 +86,7 @@ function NotesDialog({ item, close }: { item: StoreMedia; close: () => void }) {
         />
         <TextBox
           label="Notes"
+          fill
           value={notes}
           minRows={4}
           disabled={describe.isPending}
@@ -156,6 +160,26 @@ export function useItemDialogs(item: StoreMedia | undefined, onDeleted?: () => v
     dialogs = (
       <TextRequestDialog key={dialog.request.title} request={dialog.request} close={close} />
     );
+  else if (item && dialog?.kind === "name")
+    dialogs = (
+      <NameDialog
+        key={dialog.request.title}
+        opened
+        title={dialog.request.title}
+        noun={dialog.request.label.toLowerCase()}
+        action={dialog.request.action}
+        initial={dialog.request.value ?? ""}
+        pending={false}
+        taken={() => false}
+        onSave={(name) => {
+          close();
+          dialog.request.send(name);
+        }}
+        onClose={close}
+      />
+    );
+  else if (item && dialog?.kind === "report")
+    dialogs = <ReportDialog item={item} close={close} send={dialog.send} />;
   else if (item && dialog?.kind === "notes") dialogs = <NotesDialog item={item} close={close} />;
   else if (item && dialog?.kind === "person")
     dialogs = <SavePersonDialog images={[item.id]} onClose={close} />;

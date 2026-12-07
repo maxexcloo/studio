@@ -62,42 +62,37 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 		"library": {Enabled: true, Settings: map[string]any{"adapter-paths": map[string]string{"fixture-adapter": "/worker/adapters/fixture.safetensors"}, "vision-model": "vision-fixture"}},
 	})
 	base := "/api/plugins/library"
-	request(t, f, "PUT", base+"/items/profiles/a", `{"name":"Forest","data":{"target":1}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", base+"/items/profiles/b", `{"name":"Forest","data":{"fromSource":2}}`, nil, 201).Body.Close()
-	duplicates := readJSON[map[string][]libraryItem](t, request(t, f, "GET", base+"/duplicates/profiles", "", nil, 200))
+	request(t, f, "PUT", base+"/items/models/image-fixture", `{"name":"Forest","data":{"kind":"image","target":1}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", base+"/items/models/vision-fixture", `{"name":"Forest","data":{"kind":"image","fromSource":2}}`, nil, 201).Body.Close()
+	duplicates := readJSON[map[string][]libraryItem](t, request(t, f, "GET", base+"/duplicates/models", "", nil, 200))
 	if len(duplicates["forest"]) != 2 {
-		t.Fatalf("expected both profiles in the duplicate group, got %+v", duplicates)
+		t.Fatalf("expected both models in the duplicate group, got %+v", duplicates)
 	}
-	merge := `{"target":{"id":"a","version":1},"sources":[{"id":"b","version":1}]}`
+	merge := `{"target":{"id":"image-fixture","version":1},"sources":[{"id":"vision-fixture","version":1}]}`
 	saved := readJSON[struct {
 		libraryItem
-		Data map[string]int
-	}](t, request(t, f, "POST", base+"/merge/profiles", merge, nil, 200))
-	if saved.Version != 2 || saved.Data["target"] != 1 || saved.Data["fromSource"] != 2 {
-		t.Fatalf("merged profile lost settings or version: %+v", saved)
+		Data map[string]any
+	}](t, request(t, f, "POST", base+"/merge/models", merge, nil, 200))
+	if saved.Version != 2 || saved.Data["target"] != 1.0 || saved.Data["fromSource"] != 2.0 {
+		t.Fatalf("merged model lost settings or version: %+v", saved)
 	}
-	request(t, f, "POST", base+"/merge/profiles", merge, nil, 409).Body.Close()
-	request(t, f, "GET", base+"/items/profiles/b", "", nil, 404).Body.Close()
-	history := readJSON[struct{ Versions []libraryItem }](t, request(t, f, "GET", base+"/versions/profiles/a", "", nil, 200))
+	request(t, f, "POST", base+"/merge/models", merge, nil, 409).Body.Close()
+	request(t, f, "GET", base+"/items/models/vision-fixture", "", nil, 404).Body.Close()
+	history := readJSON[struct{ Versions []libraryItem }](t, request(t, f, "GET", base+"/versions/models/image-fixture", "", nil, 200))
 	if len(history.Versions) != 2 || history.Versions[0].Version != 2 || history.Versions[1].Version != 1 {
 		t.Fatalf("unexpected history %+v", history)
 	}
 	revert := readJSON[struct {
 		libraryItem
-		Data map[string]int
-	}](t, request(t, f, "POST", base+"/versions/profiles/a", `{"version":2,"from":1}`, nil, 200))
-	if revert.Version != 3 || revert.Data["fromSource"] != 0 {
-		t.Fatalf("revert did not restore original profile: %+v", revert)
+		Data map[string]any
+	}](t, request(t, f, "POST", base+"/versions/models/image-fixture", `{"version":2,"from":1}`, nil, 200))
+	if revert.Version != 3 || revert.Data["fromSource"] != nil {
+		t.Fatalf("revert did not restore original model: %+v", revert)
 	}
-	restored := readJSON[libraryItem](t, request(t, f, "POST", base+"/versions/profiles/b", `{"from":1}`, nil, 200))
+	restored := readJSON[libraryItem](t, request(t, f, "POST", base+"/versions/models/vision-fixture", `{"from":1}`, nil, 200))
 	if restored.Version != 2 {
-		t.Fatalf("restored profile recycled its version: %+v", restored)
+		t.Fatalf("restored model recycled its version: %+v", restored)
 	}
-	proposal := readJSON[struct{ ID, Status string }](t, request(t, f, "POST", base+"/imports/profiles/a/draft", `{"model":"image-fixture","kind":"image"}`, nil, 201))
-	if proposal.Status != "pending" {
-		t.Fatalf("import draft bypassed review: %+v", proposal)
-	}
-	request(t, f, "POST", base+"/proposals/"+proposal.ID+"/decision", `{"version":1,"decision":"accept"}`, nil, 200).Body.Close()
 	request(t, f, "PUT", base+"/items/guides/forest", `{"name":"Forest","data":{"instruction":"Describe the forest."}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", base+"/items/guide-bindings/forest", `{"name":"Forest Binding","data":{"guide":"forest","model":"image-fixture","task":"rewrite"}}`, nil, 201).Body.Close()
 	bound := readJSON[struct{ Guides []libraryItem }](t, request(t, f, "GET", base+"/guides/bound?model=image-fixture&task=rewrite", "", nil, 200))

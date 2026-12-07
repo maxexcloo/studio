@@ -73,7 +73,7 @@ export function DreamWhy({ card, media }: { card: DreamCard; media?: number }) {
     ? {
         to: viewerPath({
           id: String(inputs.sourceMedia),
-          type: card.source === "remaster" ? "video" : "image",
+          type: card.source === "remaster" || card.source === "extend" ? "video" : "image",
         }),
         label: "View Source",
       }

@@ -14,12 +14,11 @@ import { useChatAbout } from "../chat/links";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
 import { detailText } from "./MediaDetailsRows";
+import { issues } from "./ReportDialog";
+import { useShareFile } from "./shareFile";
 import { useShownId } from "./upscale";
 import { useVersionPending, versionPendingReason } from "./versionPending";
 import type { GalleryState } from "./viewerLink";
-
-/** Report's preset issues: its menu's choices. */
-const issues = ["Anatomy", "Artefacts", "Face", "Hands", "Text", "Wrong Subject"];
 
 /** A dislike hides the item, so it leaves a brief Undo; the gallery's Disliked view keeps it. */
 function showDisliked(undo: () => void) {
@@ -109,6 +108,7 @@ export function useReportAction(item: StoreMedia, context: ItemContext): Action 
   const busy = writes.report.isPending || writes.fix.isPending;
   return itemAction("report", {
     loading: busy,
+    working: writes.fix.isPending ? "Writing Fix…" : "Reporting…",
     menu: [
       issues.map((issue) => ({
         id: `report:${issue}`,
@@ -122,17 +122,7 @@ export function useReportAction(item: StoreMedia, context: ItemContext): Action 
           label: "Other Issue…",
           icon: icons.custom,
           disabled: busy,
-          onClick: () =>
-            dialogs.open({
-              kind: "text",
-              request: {
-                title: "Report",
-                action: "Report",
-                label: "Issue",
-                placeholder: "What is wrong with it",
-                send: report,
-              },
-            }),
+          onClick: () => dialogs.open({ kind: "report", send: report }),
         },
       ],
     ],
@@ -195,15 +185,20 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
 
 /**
  * Share: copy the details or prompt, download the file, or copy a public link to it. The link and
- * download are of the upscale while Show Upscale is on.
+ * download are of the upscale while Show Upscale is on. A download keeps the name the original
+ * came with, read as the menu opens. Phones that share files lead with Share (shareFile.ts).
  */
 export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const client = useQueryClient();
   const chatAbout = useChatAbout();
   const shown = useShownId(item);
+  const original = useQuery({ ...queries.detail(item.id), enabled: false }).data?.fileName;
+  const stem = original?.replace(/\.[^.]+$/, "") ?? `studio-${item.id}`;
+  const extension = item.mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
   // An upscale is always a PNG (internal/queue/upscale.go).
-  const extension =
-    shown === item.id ? (item.mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin") : "png";
+  const name = shown === item.id ? (original ?? `${stem}.${extension}`) : `${stem}.png`;
+  const file = api.url("GET /api/media/{id}/file", { params: { id: String(shown) } });
+  const native = useShareFile(file, name, shown === item.id ? item.mime : "image/png");
   const link = async () => {
     const existing = await client.fetchQuery(queries.shares(shown));
     const share =
@@ -213,8 +208,13 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
     return share.url!;
   };
   return itemAction("share", {
+    onOpen: () => {
+      void client.prefetchQuery(queries.detail(item.id));
+      native.prepare?.();
+    },
     menu: [
       [
+        ...(native.action ? [native.action] : []),
         ...(chatAbout
           ? [
               {
@@ -249,8 +249,8 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
           label: "Download",
           icon: icons.download,
           link: {
-            href: api.url("GET /api/media/{id}/file", { params: { id: String(shown) } }),
-            download: `studio-${item.id}.${extension}`,
+            href: file,
+            download: name,
           },
         },
       ],

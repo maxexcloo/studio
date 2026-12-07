@@ -58,7 +58,7 @@ func TestImportLibreChat(t *testing.T) {
 	start := time.UnixMilli(1_700_000_000_000)
 	studio := libreChatConversation{ID: "fox", Subject: "owner", Title: "Fox Pictures", Model: "claude", UpdatedAt: start, Messages: []libreChatMessage{
 		{ID: "u1", Parent: "00000000-0000-0000-0000-000000000000", Mine: true, Text: "Make a fox"},
-		{ID: "a1", Parent: "u1", Content: []libreChatPart{textPart("On it."), toolPart("generate_mcp_studio-next", `{"prompt":"a fox"}`, `{"jobs":[{"id":7}]}`),
+		{ID: "a1", Parent: "u1", Content: []libreChatPart{textPart("On it."), toolPart("generate_mcp_studio", `{"prompt":"a fox"}`, `{"jobs":[{"id":7}]}`),
 			toolPart("search_mcp_other", `{}`, "ignored"), textPart("Queued.")}},
 	}}
 	fixture := libreChatFixture{studio,
@@ -73,7 +73,7 @@ func TestImportLibreChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	conversations := func() []Conversation {
-		list, err := s.list(ctx, owner, 0, "", 10)
+		list, err := s.list(ctx, owner, "", 0, "", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +83,7 @@ func TestImportLibreChat(t *testing.T) {
 		t.Fatalf("conversations = %+v", got)
 	}
 	// Every account's conversations are its own, whatever its role.
-	if got, err := s.list(ctx, member, 0, "", 10); err != nil || len(got) != 1 || got[0].ID != "members" {
+	if got, err := s.list(ctx, member, "", 0, "", 10); err != nil || len(got) != 1 || got[0].ID != "members" {
 		t.Fatalf("member's conversations = %+v, %v", got, err)
 	}
 	messages, err := s.records(ctx, owner, "fox", 0, false)
@@ -111,7 +111,7 @@ func TestImportLibreChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 7 || messages[5].Turn != "a1" || messages[5].Calls[0].Function.Name != "edit_image" || messages[6].Content != legacyResult {
+	if len(messages) != 7 || messages[5].Turn != "a1" || messages[5].Calls[0].Function.Name != "edit_image" || messages[6].Content != earlierResult {
 		t.Fatalf("messages = %+v", messages)
 	}
 }
@@ -125,7 +125,7 @@ func TestStudioToolNamesAsLibreChatRecordsThem(t *testing.T) {
 		{"studio-Generate_mcp_studio", "", "generate", true, true},
 		{"studio-Models", "", "models", true, true},
 		{"generate_mcp_studio", "studio", "generate", false, true},
-		{"review_mcp_studio-next", "", "review", false, true},
+		{"review_mcp_studio-next", "", "", false, false},
 		{"executeToolCode_mcp_kubernetes", "kubernetes", "", false, false},
 		{"web_search", "", "", false, false},
 	} {
@@ -163,7 +163,7 @@ func TestLibreChatMessagesDecodeAsStored(t *testing.T) {
 		messages = append(messages, m)
 	}
 	out, ok := libreChatThread(libreChatConversation{ID: "c1", Messages: messages})
-	if !ok || messages[1].Conversation != "c1" || len(out) != 4 || out[1].Calls[0].Function.Name != "generate" || out[2].Content != legacyResult ||
+	if !ok || messages[1].Conversation != "c1" || len(out) != 4 || out[1].Calls[0].Function.Name != "generate" || out[2].Content != earlierResult ||
 		out[3].Content != "Queued." {
 		t.Fatalf("thread %v: %+v", ok, out)
 	}

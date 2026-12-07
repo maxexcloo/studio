@@ -57,6 +57,16 @@ test("LoRA search narrows the choices and Remove empties the stack", async ({ pa
   if (!isPhone(page)) await closeLoras(page);
 });
 
+test("The LoRAs chip stays to report a model's LoRA list that failed @shared", async ({ page }) => {
+  await page.route(/\/api\/plugins\/library\/loras\?model=/, (route) =>
+    route.fulfill({ json: { error: "Radiance is unreachable." }, status: 422 }),
+  );
+  await page.goto("/images");
+  const composer = await expandComposer(page);
+  await composer.getByRole("button", { name: "Choose LoRAs", exact: true }).click();
+  await expect(page.getByRole("alert").getByText("Radiance is unreachable.")).toBeVisible();
+});
+
 test("The LoRAs chip holds its place greyed out while the model's list loads @shared", async ({
   page,
 }) => {
@@ -72,4 +82,39 @@ test("The LoRAs chip holds its place greyed out while the model's list loads @sh
   await expect(chip).toBeDisabled();
   release();
   await expect(chip).toBeEnabled();
+});
+
+test("A LoRA choice shows how often Dream kept its results @shared", async ({ page }) => {
+  await page.route("**/api/plugins/dream/keep-rates", (route) =>
+    route.fulfill({
+      json: {
+        learnt: {},
+        loras: [{ decided: 16, kept: 10, name: "fixture-adapter" }],
+        profiles: [],
+      },
+    }),
+  );
+  await page.goto("/images");
+  const { choices } = await openLoras(page);
+  await expect(choices.getByRole("button", { name: lora, exact: true })).toContainText("Kept 63%");
+});
+
+test("Views sharing the LoRA catalogue load each page once @shared", async ({ page }) => {
+  const after: string[] = [];
+  // A second, empty page, so the catalogue has a next page to load.
+  const catalogue = (url: URL) => url.pathname === "/api/plugins/library/items/loras";
+  await page.route(catalogue, async (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("after");
+    if (cursor) {
+      after.push(cursor);
+      return route.fulfill({ json: { items: [], nextCursor: "" } });
+    }
+    const first = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...first, nextCursor: "~fixture-cursor" } });
+  });
+  await page.goto("/images");
+  const { choices } = await openLoras(page);
+  await expect(choices.getByRole("button", { name: lora, exact: true })).toBeVisible();
+  await expect.poll(() => after.length).toBeGreaterThan(0);
+  expect(after).toEqual(["~fixture-cursor"]);
 });

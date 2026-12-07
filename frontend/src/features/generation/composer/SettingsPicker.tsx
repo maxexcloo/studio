@@ -41,7 +41,7 @@ export const SettingsPicker = memo(function SettingsPicker() {
     ? []
     : [
         number("guidance_scale", "Guidance", { max: 30, min: 0, step: 0.5 }),
-        kind === "image" && (
+        kind === "image" && !profile?.fixedSteps && (
           <Select
             key="quality"
             label="Quality"
@@ -89,7 +89,7 @@ export const SettingsPicker = memo(function SettingsPicker() {
             )
           }
         />,
-        number("num_inference_steps", "Steps", { max: 200, min: 1 }),
+        !profile?.fixedSteps && number("num_inference_steps", "Steps", { max: 200, min: 1 }),
         kind === "image" && (
           <Switch
             key="background"

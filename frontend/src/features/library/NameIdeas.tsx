@@ -1,4 +1,4 @@
-import { Button, Menu, Modal, Stack, TextInput } from "@mantine/core";
+import { Button, Menu, Stack, TextInput } from "@mantine/core";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { api } from "studio-web";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
+import { PhoneModal } from "../../ui/PhoneModal";
 
 const ask = (assetIds: number[], request = "", avoid: string[] = []) =>
   api.request("POST /api/plugins/library/people/ideas", { body: { assetIds, avoid, request } });
@@ -113,10 +114,10 @@ export function NameIdeas({
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>
-      <Modal opened={custom !== null} onClose={() => setCustom(null)} title="Custom Name">
+      <PhoneModal opened={custom !== null} onClose={() => setCustom(null)} title="Custom Name">
         <Stack gap="md">
           <TextInput
-            label="Request"
+            aria-label="Request"
             placeholder="What kind of name, like “short and Japanese”"
             data-autofocus
             value={custom ?? ""}
@@ -132,7 +133,7 @@ export function NameIdeas({
             </Button>
           </DialogFooter>
         </Stack>
-      </Modal>
+      </PhoneModal>
     </>
   );
 }

@@ -27,6 +27,8 @@ export interface Action {
   disabled?: boolean;
   /** Its work is running: the action greys out until it finishes. */
   loading?: boolean;
+  /** What its running work is doing, shown on its bar control while `loading` (Writing Motion Prompt…). */
+  working?: string;
   /** Anchor attributes make the action a link (downloads). */
   link?: { href?: string; download?: string | boolean };
   onClick?: () => void;

@@ -1,17 +1,22 @@
-import { SegmentedControl, Stack, Switch, Text } from "@mantine/core";
+import { Button, SegmentedControl, Stack, Switch, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { useId } from "react";
 import { type DreamState, api, dreamKeys, dreamQueries } from "studio-web";
 import type { DreamPersonal } from "studio-web/types";
 
+import { DialogFooter } from "../../ui/ConfirmDialog";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { NumberSetting } from "../../ui/NumberSetting";
+import { PhoneModal } from "../../ui/PhoneModal";
+import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { useSave } from "./useSave";
+import { useSave } from "../settings/useSave";
 
 type Mix = "mixComparisons" | "mixExisting" | "mixNew";
 type Choice = "comparisonSize" | "exploration" | "imageSeries" | "videoRemasters";
 const mixBudget = 100;
+const targetLengths = { 0: "Default", 20: "20 s", 30: "30 s" };
 const choices: Record<Choice, Record<string, string>> = {
   comparisonSize: { auto: "Auto", two: "Two Sides", preferThree: "Prefer Three" },
   exploration: { adaptive: "Adaptive", familiar: "Familiar", adventurous: "Adventurous" },
@@ -19,8 +24,21 @@ const choices: Record<Choice, Record<string, string>> = {
   videoRemasters: { never: "Never", whenEligible: "When Eligible" },
 };
 
-/** Settings › Dream: the account's own Dream, within the administrator's Dream Policy. */
-export function DreamPreferences() {
+/** Dream › Dream Settings…: the account's own Dream, within the administrator's Dream Policy. */
+export function DreamSettings({ onClose }: { onClose: () => void }) {
+  const id = useId();
+  return (
+    <PhoneModal id={id} opened title="Dream Settings" size="lg" onClose={closeWhenTop(id, onClose)}>
+      <DreamSettingsForm />
+      <DialogFooter>
+        <Button onClick={onClose}>Done</Button>
+      </DialogFooter>
+    </PhoneModal>
+  );
+}
+
+/** Each setting saves as it changes. */
+function DreamSettingsForm() {
   const state = useQuery(dreamQueries.state());
   const save = useSave<DreamState, Partial<DreamPersonal>>({
     queryKey: dreamKeys.state,
@@ -114,7 +132,7 @@ export function DreamPreferences() {
       <SettingGroup title="General">
         {(data.paused || data.error) && (
           <Text size="xs" c="dimmed" role="status" aria-label="Dream Status">
-            {data.paused ? "Dream is paused. Resume it from Dream." : data.error}
+            {data.paused ? "Dream is paused." : data.error}
           </Text>
         )}
         {toggle("enabled", "Dream", "Make new media while Studio is idle.")}
@@ -143,6 +161,20 @@ export function DreamPreferences() {
         <Text size="xs" c="dimmed">
           Set all three sources to 0 to stop Dream from starting new work.
         </Text>
+        <SettingRow
+          label="Clip Continuations"
+          description={`Chance (%) to extend an eligible clip without a Target Length. Set 0 to turn it off.${note("clipContinuations")}`}
+        >
+          <NumberSetting
+            key={settings.clipContinuations}
+            label="Clip Continuations"
+            value={settings.clipContinuations}
+            min={0}
+            max={100}
+            disabled={!settings.videos || locked("clipContinuations")}
+            onSave={(clipContinuations) => save.mutate({ clipContinuations })}
+          />
+        </SettingRow>
         {choice(
           "comparisonSize",
           "Comparison Size",
@@ -180,7 +212,23 @@ export function DreamPreferences() {
         )}
       </SettingGroup>
       <SettingGroup title="Images">{daily("image", "Daily Images")}</SettingGroup>
-      <SettingGroup title="Videos">{daily("video", "Daily Videos")}</SettingGroup>
+      <SettingGroup title="Videos">
+        {daily("video", "Daily Videos")}
+        <SettingRow
+          wide
+          label="Target Length"
+          description={`Continue a clip after each Keep or Like until it reaches this length.${note("targetLength")}`}
+        >
+          <SegmentedControl
+            fullWidth
+            aria-label="Target Length"
+            value={String(settings.targetLength)}
+            disabled={!settings.videos || locked("targetLength")}
+            data={Object.entries(targetLengths).map(([value, label]) => ({ value, label }))}
+            onChange={(value) => save.mutate({ targetLength: Number(value) })}
+          />
+        </SettingRow>
+      </SettingGroup>
     </Stack>
   );
 }

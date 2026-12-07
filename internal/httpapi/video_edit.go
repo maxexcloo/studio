@@ -1,9 +1,14 @@
 package httpapi
 
 import (
+	"mime"
 	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/media"
 )
 
 func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -37,4 +42,31 @@ func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Sess
 		return
 	}
 	send(w, 201, result)
+}
+
+// gif downloads one of the account's videos as a looping GIF.
+func (a API) gif(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := id(w, r)
+	if !ok {
+		return
+	}
+	// The whole record: the file's name and whether it is in the trash, beyond what files need.
+	item, err := a.DB.Media(r.Context(), session.Account.ID, n)
+	if !lookup(w, err) {
+		return
+	}
+	if item.Kind != "video" || item.DeletedAt != nil {
+		problem(w, 422, "Only an available video downloads as a GIF")
+		return
+	}
+	file, err := a.Media.GIF(r.Context(), item)
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	defer file.Close()
+	name := media.FileName(item)
+	w.Header().Set("Content-Type", "image/gif")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": strings.TrimSuffix(name, filepath.Ext(name)) + ".gif"}))
+	http.ServeContent(w, r, "", time.Time{}, file)
 }

@@ -7,7 +7,7 @@ import { dataOf, textOf } from "./entries";
 import { NumberField, TextField, withValue } from "./fields";
 import type { FieldsProps, KindSpec } from "./RecordEditor";
 
-export const makes = [
+const makes = [
   { value: "image", label: "Image" },
   { value: "video", label: "Video" },
   { value: "chat", label: "Chat" },
@@ -88,7 +88,10 @@ function ModelFields({ data, onChange }: FieldsProps) {
               </>
             )}
           </SimpleGrid>
-          <TextField {...field} field="negative_prompt" label="Negative Prompt" multiline />
+          {(Number(defaults.guidance_scale ?? defaults.true_cfg_scale) > 1 ||
+            Boolean(defaults.negative_prompt)) && (
+            <TextField {...field} field="negative_prompt" label="Negative Prompt" multiline />
+          )}
         </SettingGroup>
       )}
     </Stack>
@@ -102,6 +105,3 @@ export const modelSpec: KindSpec = {
   kind: "models",
   noun: "Model",
 };
-
-/** Legacy profiles keep their ComfyUI graph as data, edited in Advanced JSON. */
-export const profileSpec: KindSpec = { kind: "profiles", noun: "Legacy Profile" };

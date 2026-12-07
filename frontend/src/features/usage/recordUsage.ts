@@ -1,6 +1,6 @@
 import { api } from "studio-web";
 
-/** Where a suggestion was picked, as Settings › Usage Statistics names it. */
+/** Where a suggestion was picked, as Settings › About › Interface Usage names it. */
 export type SuggestionSurface = "animate" | "composer" | "viewer";
 
 /**

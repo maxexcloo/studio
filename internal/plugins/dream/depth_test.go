@@ -123,6 +123,81 @@ func TestRuleProposals(t *testing.T) {
 	}
 }
 
+func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	proposals, reviews := newScheduler(), newScheduler()
+	s := &service{Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }}, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews}
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		for _, name := range []string{"Tide", "Dunes"} {
+			var project int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,enabled)
+				VALUES (?,?,'a rising tide','','',1) RETURNING id`, a.ID, name).Scan(&project); err != nil {
+				return err
+			}
+			for i := range 2 * sameWindow {
+				// Each of Dunes' results looks like no other, as did Tide's until its latest, which
+				// share a direction: alike at a likeness near 0.6, well under a fixed bar such as 0.9,
+				// but far above the project's own earlier spread.
+				vector := make([]float32, 2*sameWindow+1)
+				vector[i] = 1
+				if name == "Tide" && i >= sameWindow {
+					// Unit length, like stored vectors: each pair's likeness is 1.44/2.44.
+					vector[i], vector[2*sameWindow] = float32(1/math.Sqrt(2.44)), float32(1.2/math.Sqrt(2.44))
+				}
+				var card int64
+				if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,project_id)
+					VALUES (?,'single','image','decided','tide','x',0,?) RETURNING id`, a.ID, project).Scan(&card); err != nil {
+					return err
+				}
+				// The earlier results were passed, so keeping alone proposes no more turns.
+				choice := "keep"
+				if i < sameWindow {
+					choice = "pass"
+				}
+				if _, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)`, card, mediaRow(t, tx, a.ID, vector), choice); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := s.proposeBatch(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(made) != 1 || made[0].Title != "Vary Tide" || made[0].Kind != "pacing" || len(made[0].Evidence) != sameShown ||
+		made[0].Draft.Brief.Description != "a rising tide\n"+variety {
+		t.Fatalf("only Tide's alike results should propose varying it: %+v", made)
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequestWithContext(ctx, "PUT", "/", strings.NewReader(`{"action":"accept"}`))
+	r.SetPathValue("id", strconv.FormatInt(made[0].ID, 10))
+	if s.decideProposal(w, r, a); w.Code != 200 {
+		t.Fatalf("accepting Vary: %d %s", w.Code, w.Body)
+	}
+	err = db.Read(ctx, func(tx *sql.Tx) error {
+		p, err := getProject(ctx, tx, a.ID, *made[0].ProjectID)
+		if err != nil {
+			return err
+		}
+		if strings.Count(p.Brief.Description, variety) != 1 {
+			t.Errorf("accepting should add the variety line once: %q", p.Brief.Description)
+		}
+		again, err := ruleProposals(ctx, tx, a.ID)
+		if len(again) != 0 {
+			t.Errorf("a brief that asks for variety should not be proposed it again: %+v", again)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestProjectLimits(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	yes := true

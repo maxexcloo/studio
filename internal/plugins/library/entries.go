@@ -46,7 +46,7 @@ const createItem = `INSERT INTO library_items VALUES (?1,?2,?3,?4,?5,?6,?7,
 
 func scope(kind string, account store.Account) (int64, bool) {
 	switch kind {
-	case modelKind, "styles", "guides", "guide-bindings", "instructions", "templates", "shared-presets":
+	case modelKind, "styles", "guides", "guide-bindings", "shared-presets":
 		return 0, true
 	case "loras":
 		return 0, account.Access.Features["loras"]
@@ -233,4 +233,35 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 		}
 	}
 	return nil
+}
+
+// ModelGuidance is each Library model record's default guidance, the larger of guidance_scale and
+// true_cfg_scale, by model ID; a model without either is absent.
+func ModelGuidance(ctx context.Context, db *store.Store) (map[string]float64, error) {
+	guidance := map[string]float64{}
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT id,data FROM library_items WHERE owner_id=0 AND kind=?", modelKind)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			var raw []byte
+			if err := rows.Scan(&id, &raw); err != nil {
+				return err
+			}
+			var data struct {
+				Defaults struct {
+					Guidance float64 `json:"guidance_scale"`
+					TrueCFG  float64 `json:"true_cfg_scale"`
+				} `json:"defaults"`
+			}
+			if json.Unmarshal(raw, &data) == nil && max(data.Defaults.Guidance, data.Defaults.TrueCFG) > 0 {
+				guidance[id] = max(data.Defaults.Guidance, data.Defaults.TrueCFG)
+			}
+		}
+		return rows.Err()
+	})
+	return guidance, err
 }

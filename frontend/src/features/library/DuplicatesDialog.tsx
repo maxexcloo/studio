@@ -1,4 +1,4 @@
-import { Alert, Button, Modal, Radio, Stack, Text } from "@mantine/core";
+import { Alert, Button, Radio, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { libraryQueries } from "studio-web/library";
@@ -6,6 +6,7 @@ import { libraryQueries } from "studio-web/library";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { SettingGroup } from "../../ui/SettingRows";
 import { type LibraryEntry, useMergeEntries } from "./entries";
 
@@ -66,14 +67,14 @@ function DuplicateGroup({ kind, group }: { kind: string; group: LibraryEntry[] }
   );
 }
 
-/** Models or legacy profiles that share a name, merged one group at a time. */
+/** Models that share a name, merged one group at a time. */
 export function DuplicatesDialog({ kind, close }: { kind: string; close: () => void }) {
   const groups = useQuery(libraryQueries.duplicates(kind));
   const list = Object.values(groups.data ?? {}).filter(
     (group): group is LibraryEntry[] => (group?.length ?? 0) > 1,
   );
   return (
-    <Modal opened onClose={close} title="Duplicates" size="lg">
+    <PhoneModal opened onClose={close} title="Duplicates" size="lg">
       <Stack gap="md">
         <Text size="sm" c="dimmed">
           Merging keeps the chosen record, adds the settings only the others have and deletes the
@@ -94,6 +95,6 @@ export function DuplicatesDialog({ kind, close }: { kind: string; close: () => v
           <Button onClick={close}>Done</Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }

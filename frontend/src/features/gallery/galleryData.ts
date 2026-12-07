@@ -73,24 +73,17 @@ export function useFacets(filter: MediaFilter, enabled: boolean) {
   return useQuery({ ...queries.facets(rest), enabled, staleTime: 0 });
 }
 
-/** Which unfinished work the account shows among its media (Settings › Preferences). */
-const shownPhases = {
-  none: [],
-  queued: ["queued", "running", "cancelling"],
-  running: ["running", "cancelling"],
-};
-
 /**
- * Unfinished and failed runs of this kind as tiles, one per output, at the time they started.
- * Failed runs show whatever the preference; Dream's own work stays in Dream.
+ * The queue's unfinished and failed runs of this kind as tiles, one per output, at the time they
+ * started, so a run shows where its results will land as soon as it is queued. Dream's own work
+ * stays in Dream.
  */
-export function useWork(kind: string, show: keyof typeof shownPhases, enabled: boolean) {
+export function useWork(kind: string, enabled: boolean) {
   const jobs = useQuery({ ...queries.queueJobs(), enabled }).data;
   const previews = usePreviews();
   return useMemo(() => {
-    const phases = ["failed", ...shownPhases[show]];
     return (jobs ?? [])
-      .filter((job) => job.kind === kind && job.origin !== "dream" && phases.includes(job.status))
+      .filter((job) => job.kind === kind && job.origin !== "dream")
       .flatMap((job) => {
         const outputs = job.status === "failed" ? 1 : (job.requestSummary?.count ?? 1);
         return Array.from({ length: outputs }, (_, output): GalleryEntry => {
@@ -108,7 +101,7 @@ export function useWork(kind: string, show: keyof typeof shownPhases, enabled: b
           };
         });
       });
-  }, [jobs, previews, kind, show]);
+  }, [jobs, previews, kind]);
 }
 
 /**

@@ -4,6 +4,7 @@ import { cloudQueries } from "studio-web/cloud";
 import type { CloudCreditAmount } from "studio-web/types";
 
 import { compareNames } from "../../ui/compareNames";
+import { PreviewList } from "../../ui/PreviewList";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 
 const formatAmount = (currency: string, amount: number) =>
@@ -30,20 +31,32 @@ const details = ({ currency, ...amount }: CloudCreditAmount) =>
   );
 
 /**
- * Settings › Workers › Cloud Credits: each text provider's balance and dashboard. Balances change
- * only as cloud work runs, so they load as Workers opens and with Refresh.
+ * Settings › Workers › Cloud Credits: each text provider's balance, each Grok account's weekly
+ * credits left and their dashboards. Balances change only as cloud work runs, so they load as
+ * Workers opens and with Refresh.
  */
 export function CloudCredits() {
   const credits = useQuery(cloudQueries.credits()).data;
   const rows = [
-    ...(credits?.providers ?? []).map(({ label, amounts, reason, dashboardUrl }) => ({
-      label,
-      dashboardUrl,
-      description: [reason, ...(amounts ?? []).flatMap(details)].filter(Boolean).join(" · "),
-      value:
-        amounts?.map(({ currency, available }) => formatAmount(currency, available)).join(" · ") ??
-        "Unavailable",
-    })),
+    ...(credits?.providers ?? []).map(
+      ({ label, amounts, reason, dashboardUrl, used, resetsAt }) => ({
+        label,
+        dashboardUrl,
+        description: [
+          reason,
+          ...(amounts ?? []).flatMap(details),
+          resetsAt && `Resets ${new Date(resetsAt).toLocaleString()}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        value:
+          used !== undefined
+            ? `${Math.max(0, Math.round(100 - used))}% of Weekly Credits Left`
+            : (amounts
+                ?.map(({ currency, available }) => formatAmount(currency, available))
+                .join(" · ") ?? "Unavailable"),
+      }),
+    ),
     ...(credits?.dashboards ?? []).map(({ label, url }) => ({
       label,
       dashboardUrl: url,
@@ -54,28 +67,34 @@ export function CloudCredits() {
   if (!rows.length) return null;
   return (
     <SettingGroup title="Cloud Credits">
-      {rows.map(({ label, description, value, dashboardUrl }) => (
-        <SettingRow key={label} label={label} description={description}>
-          {value && (
-            <Text size="sm" c={value === "Unavailable" ? "dimmed" : undefined}>
-              {value}
-            </Text>
-          )}
-          {dashboardUrl && (
-            <Button
-              component="a"
-              href={dashboardUrl}
-              target="_blank"
-              rel="noreferrer"
-              size="compact-sm"
-              variant="default"
-              aria-label={`Open ${label} Dashboard`}
-            >
-              Open Dashboard
-            </Button>
-          )}
-        </SettingRow>
-      ))}
+      <PreviewList items={rows}>
+        {(shown) => (
+          <div>
+            {shown.map(({ label, description, value, dashboardUrl }) => (
+              <SettingRow key={label} label={label} description={description}>
+                {value && (
+                  <Text size="sm" c={value === "Unavailable" ? "dimmed" : undefined}>
+                    {value}
+                  </Text>
+                )}
+                {dashboardUrl && (
+                  <Button
+                    component="a"
+                    href={dashboardUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    size="compact-sm"
+                    variant="default"
+                    aria-label={`Open ${label} Dashboard`}
+                  >
+                    Open Dashboard
+                  </Button>
+                )}
+              </SettingRow>
+            ))}
+          </div>
+        )}
+      </PreviewList>
     </SettingGroup>
   );
 }

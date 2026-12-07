@@ -125,7 +125,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 		Liked, Disliked []struct{ Name string }
 	}
 	explain := func() explanation {
-		return readJSON[explanation](t, request(t, f, "GET", base+"/explain", "", nil, 200))
+		return readJSON[struct{ Learnt explanation }](t, request(t, f, "GET", base+"/profile", "", nil, 200)).Learnt
 	}
 	if e := explain(); e.Samples != 1 || len(e.Disliked) == 0 || len(e.Liked) != 0 {
 		t.Fatalf("legacy verdict or undo lost: %+v", e)
@@ -198,6 +198,18 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	}
 	if list := rank(); list[0].ID != city.ID || list[0].Score != 0 || list[1].Score != 0 {
 		t.Fatalf("reset did not clear ranking: %+v", list)
+	}
+
+	// What Studio learnt is kept until an event says the account's taste changed.
+	if _, err := f.db.Verdict(t.Context(), 1, city.ID, new("like")); err != nil {
+		t.Fatal(err)
+	}
+	if e := explain(); e.Samples != 0 {
+		t.Fatalf("learnt taste was recomputed without a change: %+v", e)
+	}
+	request(t, f, "PUT", verdict, `{"verdict":"dislike"}`, nil, 200).Body.Close()
+	if e := explain(); e.Samples != 2 {
+		t.Fatalf("learnt taste was not recomputed after a verdict: %+v", e)
 	}
 }
 

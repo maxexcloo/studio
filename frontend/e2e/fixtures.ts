@@ -3,7 +3,13 @@
 import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 
-import { type APIRequestContext, type Page, test as base, expect } from "@playwright/test";
+import {
+  type APIRequestContext,
+  type Locator,
+  type Page,
+  test as base,
+  expect,
+} from "@playwright/test";
 
 export { expect };
 
@@ -218,6 +224,17 @@ export const unique = (words: string) => `${words} ${randomUUID().slice(0, 8)}`;
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
 
+/**
+ * Runs `use` on the gallery's active filter chips: in the toolbar on desktop, inside the Filter
+ * popup on phones, which it opens and closes again.
+ */
+export async function withActiveFilters(page: Page, use: (chips: Locator) => Promise<void>) {
+  const phone = isPhone(page);
+  if (phone) await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
+  await use(page.getByRole("group", { name: "Active Filters", exact: true }));
+  if (phone) await page.getByRole("button", { name: "Done", exact: true }).click();
+}
+
 /** Opens the composer from its compact prompt: the docked editor, or the phone's Generate sheet. */
 export async function expandComposer(page: Page) {
   await page.locator("[data-composer-prompt]").click();
@@ -242,10 +259,9 @@ export async function submitPrompt(page: Page, prompt: string, name = "Generate 
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
   await finishTyping(page);
   await composer.getByRole("button", { name, exact: true }).click();
-  // The composer stays open for the next prompt; closing it uncovers the gallery.
-  if (isPhone(page))
-    await page.getByRole("button", { name: "Close Generate", exact: true }).click();
-  else await composer.getByRole("textbox", { name: "Prompt", exact: true }).press("Escape");
+  // Phones close the sheet themselves; desktop keeps the composer open for the next prompt.
+  if (!isPhone(page))
+    await composer.getByRole("textbox", { name: "Prompt", exact: true }).press("Escape");
   await expect(composer).toBeHidden();
 }
 

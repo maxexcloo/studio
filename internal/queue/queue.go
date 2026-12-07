@@ -81,7 +81,11 @@ func (q *Queue) Resume() error {
 		case job.Status == "cancelling" && job.RadianceID == "":
 			job.Status = "cancelled"
 			err = q.update(&run{job: job}, job, "job.cancelled")
-		case q.providers[job.Kind] == nil || (job.Status == "running" && job.RadianceID == ""):
+		case q.providers[job.Kind] == nil:
+			job.Status = "failed"
+			job.Error = fmt.Sprintf("Studio no longer runs %s work: the plugin that ran it isn't enabled", job.Kind)
+			err = q.update(&run{job: job}, job, "job.failed")
+		case job.Status == "running" && job.RadianceID == "":
 			job.Status = "failed"
 			job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart before a resumable job ID was available", job.Kind)
 			err = q.update(&run{job: job}, job, "job.failed")
@@ -232,6 +236,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	}
 	provider := q.providers[job.Kind]
 	var batch *media.Batch
+	var reporter *Reporter
 	if job.Status == "running" {
 		batch, err = q.files.NewBatch()
 		if err == nil {
@@ -241,7 +246,8 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				job, err = q.withReferences(ctx, job)
 			}
 			if err == nil {
-				err = q.watched(ctx, active, func() error { return provider.Run(ctx, job, &Reporter{q, active, batch}) })
+				reporter = &Reporter{queue: q, run: active, batch: batch}
+				err = q.watched(ctx, active, func() error { return provider.Run(ctx, job, reporter) })
 			}
 		}
 	}
@@ -285,6 +291,11 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	}
 	if err == nil {
 		job, err = q.files.Commit(ctx, job, batch)
+	}
+	if err == nil {
+		for _, done := range reporter.committed {
+			done()
+		}
 	}
 	active.mu.Lock()
 	defer active.mu.Unlock()

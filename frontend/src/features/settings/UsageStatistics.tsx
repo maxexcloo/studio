@@ -1,6 +1,6 @@
-import { SegmentedControl, Select, Stack } from "@mantine/core";
+import { SegmentedControl, Select } from "@mantine/core";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { queries, settingsKeys, settingsQueries } from "studio-web";
 import type { StoreUsageRecord } from "studio-web/types";
 
@@ -8,7 +8,7 @@ import { compareNames } from "../../ui/compareNames";
 import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { plural } from "../../ui/plural";
-import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
+import { SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TableRecord } from "../../ui/TableRecord";
 import { usePhone } from "../../ui/usePhone";
@@ -18,7 +18,13 @@ import { InterfaceUsage } from "./InterfaceUsage";
 
 type ModelUsage = Omit<StoreUsageRecord, "day">;
 const periods = [7, 30, 90].map((days) => ({ value: String(days), label: `${days} Days` }));
-const kinds: Record<string, string> = { image: "Images", video: "Videos" };
+const kinds: Record<string, string> = {
+  "cloud.image": "Images",
+  "cloud.video": "Videos",
+  image: "Images",
+  upscale: "Upscales",
+  video: "Videos",
+};
 
 /** Per-day rows summed by model and kind. */
 function byModel(rows: StoreUsageRecord[]): ModelUsage[] {
@@ -43,10 +49,10 @@ function duration(milliseconds: number) {
 }
 
 /**
- * Settings › Usage Statistics: what an account generated on each model over a period, then the
- * interface's action counts. Job events keep the generation counts current.
+ * Settings › About's usage statistics for administrators: what an account generated on each model
+ * over a period, then the interface's action counts. Job events keep the generation counts current.
  */
-export function UsageStatistics({ heading }: { heading: ReactNode }) {
+export function UsageStatistics() {
   const client = useQueryClient();
   const self = useAccount().data?.id ?? 0;
   const multiUser = useMultiUser();
@@ -59,26 +65,29 @@ export function UsageStatistics({ heading }: { heading: ReactNode }) {
   const refreshing = useIsFetching({ queryKey: ["settings"] }) > 0;
   const rows = byModel(usage.data ?? []);
   return (
-    <Stack gap="lg">
-      <SectionHeader heading={heading}>
-        <SectionToolbar
-          label="Usage Statistics"
-          actions={
-            <ToolbarAction
-              label="Refresh"
-              icon={icons.refresh}
-              variant="default"
-              disabled={refreshing}
-              onClick={() =>
-                [settingsKeys.usage, settingsKeys.usageEvents].forEach(
-                  (queryKey) => void client.refetchQueries({ queryKey }),
-                )
-              }
-            />
-          }
-        />
-      </SectionHeader>
-      <SettingGroup title="Generation">
+    <>
+      <SettingGroup
+        title="Generation Usage"
+        toolbar={
+          <SectionToolbar
+            label="Generation Usage"
+            actions={
+              <ToolbarAction
+                label="Refresh"
+                aria-label="Refresh Usage Statistics"
+                icon={icons.refresh}
+                variant="default"
+                disabled={refreshing}
+                onClick={() =>
+                  [settingsKeys.usage, settingsKeys.usageEvents].forEach(
+                    (queryKey) => void client.refetchQueries({ queryKey }),
+                  )
+                }
+              />
+            }
+          />
+        }
+      >
         {multiUser && (
           <SettingRow wide label="Account">
             <Select
@@ -104,6 +113,7 @@ export function UsageStatistics({ heading }: { heading: ReactNode }) {
         </SettingRow>
         <DataTable
           label="Generation Usage"
+          preview
           compact
           rows={rows}
           rowKey={(row) => `${row.kind}:${row.model}`}
@@ -159,6 +169,6 @@ export function UsageStatistics({ heading }: { heading: ReactNode }) {
         />
       </SettingGroup>
       <InterfaceUsage />
-    </Stack>
+    </>
   );
 }

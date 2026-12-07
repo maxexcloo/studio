@@ -3,9 +3,12 @@
 // seed unless the seed is what changes, so only the axis differs.
 import type { JSONValue, StudioRequest } from "studio-web/types";
 
-import type { CompareSetup, Draft } from "./draft";
+import type { CompareSetup, Draft, Lora } from "./draft";
+import { fitsFamily } from "./loraActions";
+import type { LoraInfo } from "./loraData";
 import type { Profile } from "./models";
-import { jobBody, promptWithTriggers } from "./request";
+import { jobBody } from "./request";
+import { fits } from "./size";
 
 export type ComparisonBody = StudioRequest<"POST /api/plugins/compare/comparisons">;
 type Variant = NonNullable<ComparisonBody["variants"]>[number];
@@ -59,16 +62,37 @@ function loraMixes(setup: CompareSetup) {
   return setup.without ? mixes : mixes.filter((mix) => mix.length);
 }
 
-/** The variants a comparison set up on the draft runs. */
+/**
+ * The draft moved to another model for a Model comparison: the LoRAs of that model's family, and
+ * the model's own steps and guidance, which were set for the draft's model.
+ */
+function onModel(draft: Draft, other: Profile, catalogue: Map<string, LoraInfo>): Draft {
+  const {
+    guidance_scale: _guidance,
+    num_inference_steps: _steps,
+    size,
+    ...settings
+  } = draft.settings;
+  const family = other.loras && !other.cloud ? other.family : undefined;
+  const fitting = (lora: Lora) =>
+    Boolean(family && fitsFamily(catalogue.get(lora.name)?.family, family));
+  return {
+    ...draft,
+    loras: draft.loras.filter(fitting),
+    settings: { ...settings, ...(size && fits(size, other.maxPixels) && { size }) },
+  };
+}
+
+/** The variants a comparison set up on the draft runs; `catalogue` holds each LoRA's entry. */
 export function comparisonVariants(
   draft: Draft,
   profile: Profile,
   profiles: Profile[],
-  words: Map<string, string[]>,
+  catalogue: Map<string, LoraInfo>,
 ): Variant[] {
   const setup = draft.compare;
   if (!setup) return [];
-  const base = jobBody({ ...draft, settings: { ...draft.settings, n: 1 } }, profile, words);
+  const base = jobBody({ ...draft, settings: { ...draft.settings, n: 1 } }, profile);
   const settings = (changes: Record<string, JSONValue> = {}) => {
     const { prompt: _prompt, ...rest } = (base.request ?? {}) as Record<string, JSONValue>;
     return { ...rest, ...changes };
@@ -84,21 +108,14 @@ export function comparisonVariants(
       return [profile.id, ...setup.models.filter((id) => id !== profile.id)].flatMap((id) => {
         const other = profiles.find((each) => each.id === id);
         if (!other) return [];
-        const body = jobBody(
-          {
-            ...draft,
-            loras: id === profile.id ? draft.loras : [],
-            settings: { ...draft.settings, n: 1 },
-          },
-          other,
-          words,
-        );
+        const moved = id === profile.id ? draft : onModel(draft, other, catalogue);
+        const body = jobBody({ ...moved, settings: { ...moved.settings, n: 1 } }, other);
         const { prompt: _prompt, ...rest } = (body.request ?? {}) as Record<string, JSONValue>;
         return [{ kind: body.kind, label: other.name, model: other.id, settings: rest }];
       });
     case "prompt":
       return promptLines(draft.prompt).map((line, index) =>
-        variant(`Prompt ${index + 1}`, { prompt: promptWithTriggers(line, draft.loras, words) }),
+        variant(`Prompt ${index + 1}`, { prompt: line }),
       );
     case "seed": {
       const first = draft.settings.seed ?? randomSeed();
@@ -133,9 +150,9 @@ export function comparisonRun(
   draft: Draft,
   profile: Profile,
   profiles: Profile[],
-  words: Map<string, string[]>,
+  catalogue: Map<string, LoraInfo>,
 ): { body?: ComparisonBody; blockedReason?: string; count: number } {
-  const variants = comparisonVariants(draft, profile, profiles, words);
+  const variants = comparisonVariants(draft, profile, profiles, catalogue);
   const count = variants.length;
   if (count < 2 || count > maxVariants)
     return { blockedReason: `Choose 2–${maxVariants} variants to compare.`, count };

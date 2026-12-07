@@ -111,7 +111,7 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 		w.output = map[string]bool{"void": true}
 	case path == "/mcp/upload":
 		w.input = map[string]bool{"Blob": true}
-	case path == "/api/gallery/export" || path == "/mcp/export" || strings.HasSuffix(path, "/frame"):
+	case path == "/api/gallery/export" || path == "/mcp/export" || strings.HasSuffix(path, "/frame") || strings.HasSuffix(path, "/gif"):
 		w.media = "binary"
 		w.output = map[string]bool{"Blob": true}
 	case path == "/api/media/import" || path == "/api/reference-assets/upload":
