@@ -179,6 +179,33 @@ func (a API) holdQueue(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 }
 
+// adminJobs lists every account's open jobs for an administrator, or stops, retries or clears
+// the chosen ones and lists what is left.
+func (a API) adminJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if r.Method == http.MethodGet {
+		jobs, err := a.DB.OpenJobs(r.Context(), session.Account.ID)
+		if adminResult(w, err) {
+			send(w, 200, jobs)
+		}
+		return
+	}
+	var form struct {
+		Action string  `json:"action"`
+		IDs    []int64 `json:"ids"`
+	}
+	if !decode(w, r, &form) {
+		return
+	}
+	jobs, err := a.Queue.Maintain(r.Context(), session.Account.ID, form.Action, form.IDs)
+	if errors.Is(err, queue.ErrMaintainAction) {
+		problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if adminResult(w, err) {
+		send(w, 200, jobs)
+	}
+}
+
 func (a API) retryJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	n, ok := id(w, r)
 	if !ok {

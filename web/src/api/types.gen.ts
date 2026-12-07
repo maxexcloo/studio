@@ -324,6 +324,14 @@ export interface StudioRoutes {
     response: GalleryStatus;
     transport: "json";
   };
+  "GET /api/admin/jobs": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreAccountJob> | null;
+    transport: "json";
+  };
   "GET /api/admin/usage-events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1258,6 +1266,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: StoreGroupInput;
     response: StoreGroup;
+    transport: "json";
+  };
+  "POST /api/admin/jobs": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "action": string; "ids": Array<number> | null; };
+    response: Array<StoreAccountJob> | null;
     transport: "json";
   };
   "POST /api/auth/logout": {
@@ -2558,6 +2574,8 @@ export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink
 export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; };
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "id": number; "name": string; "role": string; };
+
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retried"?: boolean; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
 
 export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "role": string; };
 

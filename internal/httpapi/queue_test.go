@@ -124,3 +124,36 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		t.Fatalf("service rows wrong: %+v", rows)
 	}
 }
+
+// An administrator stops, retries and clears another account's work from one list.
+func TestAdminActsOnAnyAccountsJobs(t *testing.T) {
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	request(t, f, "PUT", "/api/admin/queue", `{"paused":true}`, nil, 200).Body.Close()
+	other, err := f.db.SignIn(t.Context(), "other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+		VALUES (?,'image',?,'{"prompt":"a gum tree"}','queued',0,0)`, other.ID, radiancefake.ImageModel)
+	act := func(action string, jobs []store.AccountJob) []store.AccountJob {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"action": action, "ids": []int64{jobs[0].ID}})
+		return readJSON[[]store.AccountJob](t, request(t, f, "POST", "/api/admin/jobs", string(body), nil, 200))
+	}
+	jobs := readJSON[[]store.AccountJob](t, request(t, f, "GET", "/api/admin/jobs", "", nil, 200))
+	if len(jobs) != 1 || jobs[0].Account != "Other" || jobs[0].Status != "queued" {
+		t.Fatalf("open jobs: %+v", jobs)
+	}
+	stopped := act("stop", jobs)
+	if len(stopped) != 1 || stopped[0].Status != "cancelled" {
+		t.Fatalf("stop: %+v", stopped)
+	}
+	retried := act("retry", stopped)
+	if len(retried) != 1 || retried[0].ID == jobs[0].ID || retried[0].Status != "queued" || retried[0].AccountID != other.ID {
+		t.Fatalf("retry: %+v", retried)
+	}
+	if cleared := act("clear", act("stop", retried)); len(cleared) != 0 {
+		t.Fatalf("clear left %+v", cleared)
+	}
+	request(t, f, "POST", "/api/admin/jobs", `{"action":"delete","ids":[1]}`, nil, 400).Body.Close()
+}
