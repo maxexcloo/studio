@@ -1,9 +1,10 @@
-import { Alert, Button, Input, Modal, SegmentedControl, Select, Stack, Text } from "@mantine/core";
+import { Alert, Button, Input, SegmentedControl, Select, Stack, Text } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "studio-web";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
+import { PhoneModal } from "../../ui/PhoneModal";
 import {
   type LibraryEntry,
   dataOf,
@@ -50,7 +51,7 @@ export function GuideDialog({
       );
   };
   return (
-    <Modal opened onClose={close} title={`${name} Guide`}>
+    <PhoneModal opened onClose={close} title={`${name} Guide`}>
       <Stack gap="md">
         {error && <Alert color="red">{error.message}</Alert>}
         <Select
@@ -72,7 +73,7 @@ export function GuideDialog({
           </Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }
 
@@ -91,7 +92,7 @@ export function DraftModelDialog({ profile, close }: { profile: LibraryEntry; cl
     onSuccess: close,
   });
   return (
-    <Modal opened onClose={close} title="Draft Model">
+    <PhoneModal opened onClose={close} title="Draft Model">
       <Stack gap="md">
         <Text size="sm" c="dimmed">
           Drafts {profile.name || profile.id}'s name and description onto a Radiance model. The
@@ -120,6 +121,6 @@ export function DraftModelDialog({ profile, close }: { profile: LibraryEntry; cl
           </Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }
