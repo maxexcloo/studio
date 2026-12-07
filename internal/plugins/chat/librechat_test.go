@@ -73,7 +73,7 @@ func TestImportLibreChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	conversations := func() []Conversation {
-		list, err := s.list(ctx, owner, 0, "", 10)
+		list, err := s.list(ctx, owner, "", 0, "", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +83,7 @@ func TestImportLibreChat(t *testing.T) {
 		t.Fatalf("conversations = %+v", got)
 	}
 	// Every account's conversations are its own, whatever its role.
-	if got, err := s.list(ctx, member, 0, "", 10); err != nil || len(got) != 1 || got[0].ID != "members" {
+	if got, err := s.list(ctx, member, "", 0, "", 10); err != nil || len(got) != 1 || got[0].ID != "members" {
 		t.Fatalf("member's conversations = %+v, %v", got, err)
 	}
 	messages, err := s.records(ctx, owner, "fox", 0, false)

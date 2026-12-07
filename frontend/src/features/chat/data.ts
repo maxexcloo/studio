@@ -1,7 +1,7 @@
 // Conversations with Radiance's and the Cloud plugin's chat models. Replies stream in as
 // chat.delta events, which the chat plugin's handlers keep in the query cache with the list and
 // open threads.
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "studio-web";
 import { type Conversation, chatQueries } from "studio-web/chat";
 
@@ -9,8 +9,12 @@ import { titleCase } from "../../ui/titleCase";
 
 export type { Conversation };
 
-export function useConversations() {
-  const list = useInfiniteQuery(chatQueries.conversations());
+/** Every conversation, or those whose title or messages contain the query, keeping the last results while the next load. */
+export function useConversations(query: string) {
+  const list = useInfiniteQuery({
+    ...chatQueries.conversations(query),
+    placeholderData: keepPreviousData,
+  });
   return { list, items: (list.data?.pages ?? []).flatMap((page) => page.items ?? []) };
 }
 

@@ -60,6 +60,24 @@ test("a finished turn settles its conversation in the list and the open thread",
   expect(list?.pages[0]?.items[0]?.status).toBe("failed");
 });
 
+test("a search keeps a renamed conversation in place and drops a deleted one", () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const emit = (type: string, payload: unknown) =>
+    registry.handle(client, { payload, type } as Parameters<typeof registry.handle>[1]);
+  const other = { ...conversation, id: "c2", title: "Other Fox" };
+  client.setQueryData(chatKeys.search("fox"), {
+    pageParams: [undefined],
+    pages: [{ items: [other, conversation], nextAfter: "" }],
+  });
+  emit("chat.conversation.changed", { ...conversation, title: "Fox Renamed" });
+  emit("chat.conversation.deleted", { id: "c2" });
+  const search = client.getQueryData<{ pages: { items: (typeof conversation)[] }[] }>(
+    chatKeys.search("fox"),
+  );
+  expect(search?.pages[0]?.items.map(({ title }) => title)).toEqual(["Fox Renamed"]);
+});
+
 test("next steps written in the background fill the item's menu for their mode", () => {
   const client = new QueryClient();
   const registry = createRegistry([chat]);

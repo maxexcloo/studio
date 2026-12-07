@@ -28,7 +28,12 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 			}
 			at, id = n, token
 		}
-		items, err := s.list(r.Context(), a.ID, at, id, 101)
+		query := strings.TrimSpace(r.URL.Query().Get("q"))
+		if len(query) > 200 {
+			respond(w, errInput)
+			return
+		}
+		items, err := s.list(r.Context(), a.ID, query, at, id, 101)
 		if !respond(w, err) {
 			return
 		}
