@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const writerProperty = `"model":{"type":"string","description":"A Radiance chat model to write with; omit for the first available."}`
+const writerProperty = `"model":{"type":"string","description":"A Radiance chat model to write with; omit for the default text model."}`
 
 func (s *service) tools() map[string]plugin.Tool {
 	promptSchema := plugin.Schema(writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."}`, `"prompt"`)
@@ -22,7 +22,7 @@ func (s *service) tools() map[string]plugin.Tool {
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest focused alternatives for a generation prompt.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
 		"animate": {Title: "Animate", Generates: true, Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Images to animate or videos to extend from their last frame."},
-"generation_model":{"type":"string","description":"The video model; omit for the first available."},
+"generation_model":{"type":"string","description":"The video model; omit for the default video model."},
 "theme":{"type":"string","description":"An Animate theme id from library (styles of kind animate), or custom."},
 "instruction":{"type":"string","description":"What should happen; required for custom."},
 "modifiers":{"type":"array","items":{"type":"string"},"maxItems":3,"description":"Animate modifier ids from library to fold in."},
@@ -34,7 +34,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "template":{"type":"string","description":"A change template id from library (styles of kind change)."},
 "change":{"type":"string","description":"The change in the user's words, instead of a template."},
 "mode":{"enum":["edit","recreate"],"description":"edit keeps the image as a reference; recreate reruns its prompt with the same seed."},
-"generation_model":{"type":"string","description":"The image model to run the change on; defaults to the item's model."},
+"generation_model":{"type":"string","description":"The image model to run the change on; defaults to the default edit model for edit, else the item's model."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"Results to make."}`, `"id"`),
 			Description: "Change a gallery image with a change template or the user's words: Studio rewrites its prompt and queues the edit."},
 		"more_like_this": {Title: "More Like This", Generates: true, Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,
@@ -45,7 +45,7 @@ func (s *service) tools() map[string]plugin.Tool {
 	}
 }
 
-// writer is the chat model a tool writes with: the one named, or the first available.
+// writer is the chat model a tool writes with: the one named, or the default text model.
 func (s *service) writer(ctx context.Context, a store.Account, model string) (string, error) {
 	if model != "" {
 		return model, nil

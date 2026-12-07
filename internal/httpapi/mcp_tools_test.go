@@ -245,6 +245,17 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("an administrator could not edit Library: %+v", reply)
 	}
 
+	// Where Work Runs' defaults pick the model when none is named.
+	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance","imageModel":"%s-b","editModel":"%s-b"}`,
+		radiancefake.ImageModel, radiancefake.InpaintModel), nil, 200).Body.Close()
+	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ImageModel + "-b",
+		fmt.Sprintf(`{"prompt":"waves","references":[%d]}`, uploaded.Media.ID): radiancefake.InpaintModel + "-b"} {
+		ok("generate", arguments, &picked)
+		if len(picked.Jobs) != 1 || picked.Jobs[0].Model != want {
+			t.Fatalf("generate %s ignored the default model: %+v", arguments, picked)
+		}
+	}
+
 	// An ordinary account sees no administrator tools and only the Library kinds it may read.
 	user, err := f.db.SignIn(t.Context(), "fixture user", "A User", false)
 	if err != nil {
