@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -161,7 +162,20 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		parts = []string{reply}
 	}
 	if !isText {
-		parts = []string{"A small synthetic landscape with a bright foreground."}
+		// A reply to images says how many the last message carried.
+		var content []struct{ Type string }
+		_ = json.Unmarshal(last.Content, &content)
+		count := 0
+		for _, part := range content {
+			if part.Type == "image_url" {
+				count++
+			}
+		}
+		seen := "I see " + strconv.Itoa(count) + " images. "
+		if count == 1 {
+			seen = "I see 1 image. "
+		}
+		parts = []string{seen, "A small synthetic landscape with a bright foreground."}
 		if strings.Contains(string(last.Content), "field named issue") {
 			parts = []string{`{"issue":"The upper branches are cropped."}`}
 		}
