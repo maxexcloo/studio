@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -61,6 +62,7 @@ func (i *importer) documents(ctx context.Context) error {
 			LoRAs            *bool
 			TileCaptions     *bool
 			UncensoredModels *bool
+			RedlibFeeds      []reddit.LegacyFeed
 			GalleryViews     []struct {
 				ID, Name, Search, Sort string
 				Filters                json.RawMessage
@@ -105,6 +107,19 @@ func (i *importer) documents(ctx context.Context) error {
 				if _, err := i.db.PatchPreferences(ctx, owner, store.Preferences{Appearance: &appearance}); err != nil {
 					return err
 				}
+			}
+		}
+		var feeds []reddit.LegacyFeed
+		for _, feed := range preferences.RedlibFeeds {
+			if !feed.Valid() {
+				i.mismatch("invalid Redlib feed", name+": "+feed.ID)
+			} else if !i.dry && i.changed("reddit-feed", fmt.Sprintf("%d:%s", owner, feed.ID), rowHash(feed.Name, feed.Path)) {
+				feeds = append(feeds, feed)
+			}
+		}
+		if len(feeds) > 0 {
+			if err := reddit.ImportFeeds(ctx, i.db, owner, feeds); err != nil {
+				return err
 			}
 		}
 		for _, view := range preferences.GalleryViews {
