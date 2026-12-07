@@ -274,7 +274,7 @@ func sameLabel(label string) string {
 }
 
 func (s *service) write(ctx context.Context, model, instruction, text string) (string, error) {
-	reply, err := s.Radiance.Chat(ctx, model, written(instruction, text), nil, nil)
+	reply, err := s.chat(ctx, model, written(instruction, text), nil, nil)
 	return radiance.WithoutThinking(reply.Content), err
 }
 

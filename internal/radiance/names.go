@@ -19,6 +19,21 @@ func ModelName(id string) string {
 	return strings.Join(words, " ")
 }
 
+// cloudBrands are the brands cloud chat model IDs can't spell.
+var cloudBrands = map[string]string{"deepseek": "DeepSeek", "glm": "GLM", "mimo": "MiMo"}
+
+// CloudModelName is a cloud chat model as people read it: "cloud/glm-flash" reads
+// "GLM Flash (Cloud)".
+func CloudModelName(id string) string {
+	words := strings.Split(strings.TrimPrefix(id, "cloud/"), "-")
+	for n, word := range words {
+		if brand, ok := cloudBrands[word]; ok {
+			words[n] = brand
+		}
+	}
+	return ModelName(strings.Join(words, " ")) + " (Cloud)"
+}
+
 // familyNames are families' published names, which their identifiers can't spell.
 var familyNames = map[string]string{
 	"flux3":         "FLUX.3 [klein]",

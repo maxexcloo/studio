@@ -48,6 +48,9 @@ type Services struct {
 	Publish    func(account int64, event string, payload any) error
 	// Library is filled in when the Library plugin loads; its functions stay nil otherwise.
 	Library *Library
+	// Cloud is filled in when the Cloud plugin loads with a chat gateway; its functions stay nil
+	// otherwise.
+	Cloud *Cloud
 	// Assistant chooses the chat model that writes next steps.
 	Assistant *radiance.Assistant
 }
@@ -56,6 +59,10 @@ type Services struct {
 type Cloud struct {
 	// Chat answers messages with a cloud chat model through the Cloud plugin's chat gateway.
 	Chat func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error)
+	// Converse runs a chat turn on a cloud chat model, streaming its reply and tool calls.
+	Converse func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error)
+	// Models lists the gateway's cloud chat models ("cloud/…").
+	Models func(ctx context.Context) ([]string, error)
 }
 
 // Library lets core tools read Library records without depending on its tables.
@@ -152,6 +159,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	loaded := make(map[string]Contribution)
 	services.PublishCore = hub.Publish
 	services.Library = &Library{}
+	services.Cloud = &Cloud{}
 	services.Enabled = func(id string) bool { return configs[id].Enabled }
 	services.Tools = services.studioTools()
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
@@ -179,6 +187,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		declared = part.Events
 		if part.Library != nil {
 			*services.Library = *part.Library
+		}
+		if part.Cloud != nil {
+			*services.Cloud = *part.Cloud
 		}
 		if part.Migrations != nil {
 			if err := services.Store.MigratePlugin(ctx, id, part.Migrations); err != nil {
