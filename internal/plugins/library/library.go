@@ -54,7 +54,7 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 		tasks = append(tasks, l.followRunning)
 	}
 	return plugin.Contribution{
-		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.mentions,
+		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.expand,
 		Library: shared, Tools: l.tools(), Tasks: tasks,
 		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed", "lora.rated", "download", "file.removed"},
 		Routes: []plugin.Route{
