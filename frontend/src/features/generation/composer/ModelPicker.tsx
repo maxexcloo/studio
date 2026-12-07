@@ -28,6 +28,7 @@ export function modelLabel(profile: Profile, profiles: Profile[]) {
 function abilities(profile: Profile, label: string) {
   const steps = Number(profile.defaults.num_inference_steps) || 0;
   return [
+    profile.unknown && "Capabilities unknown until first use",
     profile.familyName,
     steps > 0 && !label.includes(`${steps} Steps`) && plural(steps, "Step"),
     profile.references > 0 && plural(profile.references, "Reference"),

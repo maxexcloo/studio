@@ -133,8 +133,8 @@ func seedListPlugins(t *testing.T, path string) {
 						'instruction', 'Describe the scene in concrete visual terms and keep the subject.')
 					ELSE json_object('instruction', 'Keep the request within its stated subject.', 'model', 'qwen-image') END,
 				i%23=0, 1 FROM n WHERE true ON CONFLICT DO NOTHING`,
-			`INSERT INTO model_capabilities(model,card,fallback_kind,family)
-				SELECT value, json_object('id', value, 'capabilities', json_object('image_generation', 1)), 'image', 'qwen'
+			`INSERT INTO model_capabilities(model,card,family)
+				SELECT value, json_object('id', value, 'capabilities', json_object('image_generation', 1)), 'qwen'
 				FROM json_each('["qwen-image","flux-dev","flux-schnell","sdxl-base","hidream","wan-video","chroma","kolors"]') WHERE true
 				ON CONFLICT DO NOTHING`,
 			`INSERT INTO comparisons(account_id,title,prompt,created_at,rating) SELECT account_id, 'Compare ' || id, request->>'prompt', created_at, 'neutral'
