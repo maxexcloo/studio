@@ -2,7 +2,12 @@ package radiance
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -71,5 +76,28 @@ func TestChatPassesReasoningToThinking(t *testing.T) {
 		[]ChatMessage{{Role: "user", Content: "fixture:think Weighing the light."}}, nil, nil)
 	if len(thought) != 1 || thought[0] != "Weighing the light." || reply.Content != "" {
 		t.Fatalf("thinking %q, reply %q", thought, reply.Content)
+	}
+}
+
+// A streamed reply stops at 4,096 tokens unless the caller sets its own cap or leaves it uncapped.
+func TestChatCapsTheReplyUnlessUncapped(t *testing.T) {
+	var sent []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var request map[string]any
+		_ = json.Unmarshal(body, &request)
+		sent = append(sent, fmt.Sprint(request["max_completion_tokens"]))
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer upstream.Close()
+	client := New(upstream.URL, "fixture-key")
+	for _, ctx := range []context.Context{context.Background(), WithMaxTokens(context.Background(), 300), WithMaxTokens(context.Background(), Uncapped)} {
+		if _, err := client.Chat(ctx, "m", []ChatMessage{{Role: "user", Content: "Hello"}}, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []string{"4096", "300", "<nil>"}; !slices.Equal(sent, want) {
+		t.Fatalf("caps sent %v, want %v", sent, want)
 	}
 }

@@ -264,7 +264,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.Publish(account, "thinking", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
 		})
 		var written strings.Builder
-		reply, err := s.chat(radiance.WithThinking(ctx, thinking.add), c.Model, history, offered, func(text string) {
+		// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
+		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(ctx, thinking.add), radiance.Uncapped), c.Model, history, offered, func(text string) {
 			written.WriteString(text)
 			deltas.add(text)
 		})
