@@ -122,7 +122,7 @@ func (s *service) model(ctx context.Context, a store.Account, id string) (radian
 	}
 	if radiance.CloudModel(id) {
 		var m radiance.Model
-		m.ID, m.Capabilities.Chat, m.Capabilities.Tools = id, true, true
+		m.ID, m.Capabilities.Chat, m.Capabilities.Tools, m.Capabilities.ImageInput = id, true, true, s.cloudVision(id)
 		return m, s.mayUse(ctx, a, id)
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
@@ -145,6 +145,11 @@ func (s *service) cloudModels(ctx context.Context, a store.Account) ([]string, e
 	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
 		return strings.HasSuffix(id, "-uncensored") && !a.Access.Features["uncensoredModels"]
 	}), nil
+}
+
+// cloudVision reports whether a cloud model reads images: the configured assistant-vision-model does.
+func (s *service) cloudVision(id string) bool {
+	return s.Assistant != nil && id == s.Assistant.Vision
 }
 
 // mayUse checks that the account may still chat with a model.
@@ -231,7 +236,8 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		slog.Warn("Studio could not list the cloud chat models", "error", err)
 	}
 	for _, id := range clouds {
-		list = append(list, map[string]any{"id": id, "name": radiance.CloudModelName(id), "cloud": true})
+		list = append(list, map[string]any{"id": id, "name": radiance.CloudModelName(id), "cloud": true,
+			"capabilities": map[string]bool{"image": s.cloudVision(id)}})
 	}
 	plugin.JSON(w, 200, map[string]any{"data": list})
 }
