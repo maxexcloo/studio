@@ -1,4 +1,4 @@
-import { Text } from "@mantine/core";
+import { Alert, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { redditQueries } from "studio-web/reddit";
@@ -48,7 +48,7 @@ export function RedditBrowser() {
 /** What the page shown is, for the header. */
 function placeName(place: RedlibPlace | undefined, post: boolean) {
   if (post) return "Post";
-  if (!place) return "Reddit";
+  if (!place) return "Page";
   if (place.kind === "front") return "Front Page";
   if (place.kind === "search") return "Search";
   if (place.kind === "user") return `u/${redlibUser(place.base)}`;
@@ -71,7 +71,7 @@ function Browser({
   const [query, setQuery] = useState("");
   const path = frame.page?.path ?? "";
   const post = frame.page?.post;
-  const place = post ? undefined : redlibPlace(path);
+  const place = post || !frame.page ? undefined : redlibPlace(path);
   const feeds = useQuery(redditQueries.feeds()).data?.items ?? [];
   const feed =
     place && feeds.find((each) => feedPath(each).toLowerCase() === place.base.toLowerCase());
@@ -140,6 +140,11 @@ function Browser({
       onClose={() => close(frame.depth)}
     >
       {postActions.errors}
+      {frame.silent && (
+        <Alert color="red">
+          Redlib didn't answer, so Studio can't import from this page. Refresh to try again.
+        </Alert>
+      )}
       <BrowserDocument
         ref={frame.frame}
         title="Redlib"

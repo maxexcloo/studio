@@ -17,6 +17,8 @@ export type RedlibPost = {
 };
 
 const postId = /^[a-z0-9]{1,16}$/;
+/** How long a loaded page has to identify itself before Studio says it can't. */
+const bridgeWait = 8000;
 
 function readPost(id: unknown, value: unknown): RedlibPost | undefined {
   if (typeof id !== "string" || !postId.test(id) || !value || typeof value !== "object") return;
@@ -58,6 +60,10 @@ export function useRedlibFrame(origin: string, views: Record<RedlibKind, RedlibV
   index.current = history.index;
   const [loading, setLoading] = useState(true);
   const [ready, setReady] = useState(false);
+  // A page that never identifies itself has no bridge to import through.
+  const [silent, setSilent] = useState(false);
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(waiting.current), []);
   const [room, setRoom] = useState(0);
   const send = (message: object) => frame.current?.contentWindow?.postMessage(message, origin);
 
@@ -68,6 +74,8 @@ export function useRedlibFrame(origin: string, views: Record<RedlibKind, RedlibV
       const path = redlibPath(data.path);
       if (!path) return;
       const { entry, fresh } = data as { entry: number; fresh?: boolean };
+      clearTimeout(waiting.current);
+      setSilent(false);
       setReady(true);
       setPage({ path, post: readPost(data.postId, data.post) });
       // A new page drops the entries ahead of it, as the frame's history does.
@@ -87,6 +95,8 @@ export function useRedlibFrame(origin: string, views: Record<RedlibKind, RedlibV
     loading,
     /** The first page has identified itself, so the frame can show. */
     ready,
+    /** The page loaded but its bridge didn't answer. */
+    silent,
     /** Frame history entries behind the current one, which closing steps back past. */
     depth: Math.max(history.index, 0),
     setRoom,
@@ -105,6 +115,11 @@ export function useRedlibFrame(origin: string, views: Record<RedlibKind, RedlibV
     onLoad: () => {
       setLoading(false);
       setPage(undefined);
+      clearTimeout(waiting.current);
+      waiting.current = setTimeout(() => {
+        setSilent(true);
+        setReady(true);
+      }, bridgeWait);
       identify(frame.current, origin, room, {
         // A page the frame hasn't seen takes the entry after the current one.
         entry: index.current + 1,
