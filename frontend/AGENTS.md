@@ -25,7 +25,7 @@ Use Mantine for standard controls, forms, dialogs, menus, notifications and focu
 ### Theme & Layout
 
 - Each view has one filled primary action; other actions are secondary or subtle.
-- Library and Settings use the route-backed modal with `WorkspaceSections`: sections mount on first visit, keep visited edits and fail inline.
+- Library and Settings use the route-backed modal with `WorkspaceSections`: sections mount on first visit, keep visited edits and fail inline. On phones the modal title is the page's name alone and each section's heading is its picker, with the section's toolbar beside it on one row, held at the top as it scrolls.
 - Embedded browsers share `BrowserFrame`: lists, search, view controls, Close and tap-to-top in the header; Back, Forward and Refresh in the bottom-left glass bar; content scrolls under the floating controls.
 - One section heading and toolbar; group further parts with `SettingGroup` and headings, never accordions. Records are created and configured in popups. Dense records use compact `DataTable` rows, visual content uses cards, and phone tables fold secondary information into the main cell, keep its name and detail to one line each, and move identifiers and inline edits into the row menu.
 - A short list within a Settings or Library section shows three rows, then Show More (N) expands it in place and Show Less collapses it (`PreviewList`, `DataTable`'s `preview`). Browsing lists with search, the gallery and chat history page or virtualise instead.

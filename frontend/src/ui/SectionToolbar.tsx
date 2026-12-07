@@ -23,7 +23,7 @@ export const toolbarHeight = 44;
 /** A section's heading (from `WorkspaceSections`) with its toolbar beside it. */
 export function SectionHeader({ heading, children }: { heading: ReactNode; children: ReactNode }) {
   return (
-    <div className={classes.header}>
+    <div className={classes.header} data-section-header>
       {heading}
       <div>{children}</div>
     </div>
