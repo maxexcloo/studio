@@ -227,7 +227,7 @@ export function FilterPanel({
           {...chipProps}
           color="red"
           variant="light"
-          leftSection={<icons.retry size={15} />}
+          leftSection={<icons.retry />}
           disabled={facetCounts.isFetching}
           onClick={() => void facetCounts.refetch()}
         >

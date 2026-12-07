@@ -1,6 +1,7 @@
 import { ActionIcon, Button, Group, Tooltip } from "@mantine/core";
 import type { ComponentProps } from "react";
 
+import { iconSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 
 export function VideoPlayButton({
@@ -23,7 +24,7 @@ export function VideoPlayButton({
       top="50%"
       left="50%"
       style={{ translate: "-50% -50%", touchAction: "none", zIndex: 1 }}
-      leftSection={<Icon size={18} />}
+      leftSection={<Icon />}
       onClick={(event) => {
         event.stopPropagation();
         play();
@@ -71,7 +72,7 @@ export function VideoControls({
             onPlayPause();
           }}
         >
-          <Play size={18} />
+          <Play size={iconSizes.lg} />
         </ActionIcon>
       </Tooltip>
       <Tooltip label={soundLabel}>
@@ -83,7 +84,7 @@ export function VideoControls({
             onSound();
           }}
         >
-          <Sound size={18} />
+          <Sound size={iconSizes.lg} />
         </ActionIcon>
       </Tooltip>
     </Group>

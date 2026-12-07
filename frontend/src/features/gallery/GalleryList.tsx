@@ -246,7 +246,7 @@ export function GalleryList({
                 variant="default"
                 size="compact-sm"
                 radius="xl"
-                leftSection={<ArrowUp size={14} />}
+                leftSection={<ArrowUp />}
                 onClick={() => window.scrollTo({ top: 0 })}
               >
                 New Results
