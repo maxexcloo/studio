@@ -1,6 +1,6 @@
 import { Menu, SegmentedControl, Switch, Text, useMenuContext } from "@mantine/core";
 import { ChevronRight } from "lucide-react";
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { menuWidth, popupMiddlewares } from "../theme";
 import { type Action, type ActionGroups, isSetting, shown } from "./actions";
@@ -14,7 +14,8 @@ export const opened = (action: Action) => action.onOpen && <Opened onOpen={actio
 
 /** Tells an action its options are showing; they mount only while open. */
 function Opened({ onOpen }: { onOpen: () => void }) {
-  useEffect(onOpen, []);
+  const open = useEffectEvent(onOpen);
+  useEffect(() => open(), []);
   return null;
 }
 

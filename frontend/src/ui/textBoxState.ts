@@ -4,7 +4,6 @@ import {
   type InputEvent,
   type KeyboardEvent,
   type RefObject,
-  useEffect,
   useLayoutEffect,
   useState,
 } from "react";
@@ -52,9 +51,7 @@ export function useEdits({
 }) {
   const start = resetTo ?? "";
   const [cleared, setCleared] = useState<{ from: string; to: string } | null>(null);
-  useEffect(() => {
-    if (cleared && value !== cleared.to) setCleared(null);
-  }, [value, cleared]);
+  if (cleared && value !== cleared.to) setCleared(null);
   const clear: Action = cleared
     ? { id: "clear", label: "Undo", icon: icons.undo, onClick: () => onChange(cleared.from) }
     : {
@@ -108,15 +105,15 @@ export function useMentionInput(
 export function useBarred(
   inline: boolean,
   bar: HTMLElement | null,
-  field: RefObject<HTMLTextAreaElement | null>,
+  fieldRef: RefObject<HTMLTextAreaElement | null>,
 ) {
   const [barred, setBarred] = useState(() => inline && bar !== null);
   useLayoutEffect(() => {
     setBarred(
       inline &&
         bar !== null &&
-        bar.closest('[role="dialog"]') === field.current?.closest('[role="dialog"]'),
+        bar.closest('[role="dialog"]') === fieldRef.current?.closest('[role="dialog"]'),
     );
-  }, [inline, bar]);
+  }, [inline, bar, fieldRef]);
   return barred;
 }

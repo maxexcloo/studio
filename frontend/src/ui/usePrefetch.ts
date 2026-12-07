@@ -13,6 +13,9 @@ export function retained(held: string[], wanted: string[], cap: number) {
   return keep;
 }
 
+/** The URLs a hook's key joins, so its effect runs only when they change. */
+const wanted = (key: string) => (key ? key.split("\n") : []);
+
 /**
  * Downloads and decodes images before they show, in order, keeping up to `cap` of them decoded.
  * One that drops out stops loading.
@@ -22,7 +25,7 @@ export function usePrefetchImages(urls: string[], cap: number) {
   const key = urls.join("\n");
   useEffect(() => {
     const keep = new Map<string, HTMLImageElement>();
-    for (const url of retained([...held.current.keys()], urls, cap)) {
+    for (const url of retained([...held.current.keys()], wanted(key), cap)) {
       let image = held.current.get(url);
       if (!image) {
         image = new window.Image();
@@ -60,7 +63,8 @@ export function usePrefetchVideos(urls: string[], cap: number) {
   useEffect(() => {
     const connection = (navigator as Navigator & { connection?: Connection }).connection;
     const keep = new Map<string, HTMLVideoElement>();
-    for (const url of savingData(connection) ? [] : retained([...held.current.keys()], urls, cap)) {
+    const kept = savingData(connection) ? [] : retained([...held.current.keys()], wanted(key), cap);
+    for (const url of kept) {
       let video = held.current.get(url);
       if (!video) {
         video = document.createElement("video");

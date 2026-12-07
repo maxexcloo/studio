@@ -4,6 +4,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -91,6 +92,7 @@ function useExpandWithin({
   pressedWithin: RefObject<boolean>;
   collapse: () => void;
 }) {
+  const onCollapse = useEffectEvent(collapse);
   useEffect(() => {
     const scope = expandWithin && field.current?.closest(expandWithin);
     if (!expanded || phone || !scope) return;
@@ -101,7 +103,7 @@ function useExpandWithin({
     };
     const outside = (event: MouseEvent) => {
       if (scope.contains(event.target as Node) || layerAbove(scope)) return;
-      collapse();
+      onCollapse();
       if (document.activeElement === field.current) field.current?.blur();
     };
     const escapeScope = (event: KeyboardEvent) => {
@@ -116,7 +118,7 @@ function useExpandWithin({
         return;
       event.preventDefault();
       event.stopPropagation();
-      collapse();
+      onCollapse();
     };
     document.addEventListener("pointerdown", press, true);
     document.addEventListener("click", outside, true);
@@ -126,7 +128,7 @@ function useExpandWithin({
       document.removeEventListener("click", outside, true);
       document.removeEventListener("keydown", escapeScope, true);
     };
-  }, [expanded, expandWithin, phone]);
+  }, [expanded, expandWithin, phone, field, pressedWithin]);
 }
 
 /**
@@ -135,12 +137,13 @@ function useExpandWithin({
  */
 function useRestingLine(
   resting: boolean,
-  field: RefObject<HTMLTextAreaElement | null>,
-  line: RefObject<HTMLSpanElement | null>,
+  fieldRef: RefObject<HTMLTextAreaElement | null>,
+  lineRef: RefObject<HTMLSpanElement | null>,
 ) {
   useLayoutEffect(() => {
-    if (!resting || !field.current || !line.current) return;
-    const style = getComputedStyle(field.current);
+    const span = lineRef.current;
+    if (!resting || !fieldRef.current || !span) return;
+    const style = getComputedStyle(fieldRef.current);
     for (const key of [
       "borderLeftWidth",
       "borderRightWidth",
@@ -154,6 +157,6 @@ function useRestingLine(
       "paddingLeft",
       "paddingRight",
     ] as const)
-      line.current.style[key] = style[key];
+      span.style[key] = style[key];
   });
 }

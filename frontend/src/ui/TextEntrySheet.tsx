@@ -1,5 +1,5 @@
 import { Drawer, type DrawerProps, FocusTrap, VisuallyHidden } from "@mantine/core";
-import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useId, useRef, useState } from "react";
 
 import { fullScreenRise, motionTransition } from "../theme";
 import { useMotionDuration } from "./Appearance";
@@ -67,9 +67,7 @@ export function TextEntrySheet({
     setField(undefined);
   };
 
-  useEffect(() => {
-    if (!props.opened) setField(undefined);
-  }, [props.opened]);
+  if (!props.opened && field !== undefined) setField(undefined);
   useKeyboardDrop(field !== undefined, () => {
     const focused = document.activeElement;
     if (sheet.current?.contains(focused) && focused instanceof HTMLElement) focused.blur();

@@ -72,7 +72,6 @@ export function TextBox({
   const closing = useRef(false);
   const editorViewport = editing ? viewport : undefined;
   const title = (typeof props.label === "string" && props.label) || props["aria-label"] || "Text";
-  useKeyboardDrop(editing, () => close());
   // The text a phone box had when typing began: changed since, Reset returns to it.
   const [original, setOriginal] = useState<string>();
   const resetTo =
@@ -137,6 +136,7 @@ export function TextBox({
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && content.current?.contains(focused)) focused.blur();
   };
+  useKeyboardDrop(editing, close);
   const textarea = mention.wrap(
     <Textarea
       {...props}
