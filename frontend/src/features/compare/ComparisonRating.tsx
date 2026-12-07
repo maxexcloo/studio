@@ -24,7 +24,7 @@ export function ComparisonRating({ comparison }: { comparison: Comparison }) {
               disabled={edit.isPending}
               onClick={() => rate(comparison, rating)}
             >
-              <Icon size={16} fill={pressed ? "currentColor" : "none"} />
+              <Icon fill={pressed ? "currentColor" : "none"} />
             </ActionIcon>
           </Tooltip>
         );
