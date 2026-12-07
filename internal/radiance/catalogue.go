@@ -63,8 +63,8 @@ type Model struct {
 		Rerank     bool `json:"rerank"`
 		// ImageUpscale is a model that upscales stills on /v1/images/edits, restoring at one of
 		// UpscaleScales and making at most UpscaleMaxPixels, unbounded at 0. One whose
-		// UpscaleMaxFrames is over 1 also upscales clips on /v1/videos, making clips at most
-		// UpscaleMaxClipSide on their long side, with each side a multiple of UpscaleClipMultiple.
+		// UpscaleMaxFrames is over 1 also upscales clips of up to that many frames on /v1/videos,
+		// making each side at most UpscaleMaxClipSide and a multiple of UpscaleClipMultiple.
 		ImageUpscale        bool  `json:"image_upscale"`
 		UpscaleScales       []int `json:"upscale_scales"`
 		UpscaleMaxPixels    int   `json:"upscale_max_output_pixels"`

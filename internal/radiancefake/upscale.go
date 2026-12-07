@@ -23,7 +23,7 @@ var restorationCards = []card{
 	{RestorationModel, "model", "resident", map[string]any{"image_upscale": true, "upscale_scales": []int{1, 2, 4}, "upscale_scale": 4,
 		"upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 1, "upscale_max_output_pixels": 16 << 20}},
 	{VideoRestorationModel, "model", "resident", map[string]any{"image_upscale": true, "upscale_scales": []int{1, 2, 4}, "upscale_scale": 4,
-		"upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 121, "upscale_max_output_pixels": 2048 * 2048,
+		"upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 8, "upscale_max_output_pixels": 2048 * 2048,
 		"upscale_max_clip_side": 64, "upscale_clip_size_multiple": 4}},
 }
 

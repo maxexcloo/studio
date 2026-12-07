@@ -122,10 +122,16 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 			return FieldError{"request.target", fmt.Errorf("%w: a video upscale doubles the video, without a target", ErrInvalidJob)}
 		}
 		c := models[i].Capabilities
+		fps, err := p.files.FrameRate(ctx, source)
+		if err != nil {
+			return fmt.Errorf("Studio could not read the video's frame rate: %w", err)
+		}
 		width, height := videoScale*source.Width, videoScale*source.Height
 		switch {
-		case c.UpscaleMaxClipSide > 0 && max(width, height) > c.UpscaleMaxClipSide:
-			return FieldError{"parentId", fmt.Errorf("%w: %s makes videos up to %d px on their long side, and this one would be %dx%d", ErrInvalidJob, job.Model, c.UpscaleMaxClipSide, width, height)}
+		case int(math.Round(source.Duration*fps)) > c.UpscaleMaxFrames:
+			return FieldError{"parentId", fmt.Errorf("%w: %s upscales videos of up to %d frames, and this one has %.0f", ErrInvalidJob, job.Model, c.UpscaleMaxFrames, source.Duration*fps)}
+		case c.UpscaleMaxClipSide > 0 && (width > c.UpscaleMaxClipSide || height > c.UpscaleMaxClipSide):
+			return FieldError{"parentId", fmt.Errorf("%w: %s makes videos up to %d px a side, and this one would be %dx%d", ErrInvalidJob, job.Model, c.UpscaleMaxClipSide, width, height)}
 		case c.UpscaleClipMultiple > 0 && (width%c.UpscaleClipMultiple != 0 || height%c.UpscaleClipMultiple != 0):
 			return FieldError{"parentId", fmt.Errorf("%w: %s makes videos whose sides are multiples of %d, and this one would be %dx%d", ErrInvalidJob, job.Model, c.UpscaleClipMultiple, width, height)}
 		}
