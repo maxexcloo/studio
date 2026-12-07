@@ -5,7 +5,16 @@ import { type CivitaiItem, civitaiQueries } from "studio-web/civitai";
 import { formatDateTime } from "../../ui/dates";
 import { DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
 import { civitaiRating, civitaiSiteUrl } from "./civitai";
-import { type CivitaiResource, mature, metaOf, ratingBits, resourcesOf, text } from "./items";
+import {
+  type CivitaiResource,
+  count,
+  mature,
+  metaOf,
+  ratingBits,
+  reactionsOf,
+  resourcesOf,
+  text,
+} from "./items";
 
 function Resource({ item }: { item: CivitaiResource }) {
   const version = useQuery({
@@ -61,6 +70,7 @@ export function CivitaiMediaDetails({
   const resources = resourcesOf(item);
   const size = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height}` : undefined;
   const generatedSize = text(meta.Size).replace("x", " × ") || undefined;
+  const reactions = item.stats && reactionsOf(item.stats);
   return (
     <>
       <DetailTable
@@ -74,9 +84,11 @@ export function CivitaiMediaDetails({
               </Anchor>
             ),
           ],
+          ["Base Model", item.baseModel],
           ["Date", item.createdAt && formatDateTime(item.createdAt)],
           ["Model", text(meta.Model) || undefined],
           ["NSFW Rating", civitaiRating(ratingBits(item.nsfwLevel))],
+          ["Reactions", reactions ? count.format(reactions) : undefined],
           ["Size", size],
           [
             "Source",

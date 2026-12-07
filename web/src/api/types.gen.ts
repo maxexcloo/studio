@@ -1540,6 +1540,14 @@ export interface StudioRoutes {
     response: JSONValue;
     transport: "json";
   };
+  "POST /api/plugins/civitai/media/{id}/import": {
+    params: { "id": string; };
+    query: { "type"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: StoreMedia;
+    transport: "json";
+  };
   "POST /api/plugins/civitai/model-versions/{id}/import": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2419,9 +2427,11 @@ export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number;
 
 export type CivitaiCreator = { "image"?: string; "username": string; };
 
-export type CivitaiItem = { "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
+export type CivitaiItem = { "baseModel"?: string; "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "stats"?: CivitaiMediaStats; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
 
 export type CivitaiMediaPage = { "hasNext": boolean; "items": Array<CivitaiItem> | null; "nextCursor": string; };
+
+export type CivitaiMediaStats = { "commentCount": number; "cryCount": number; "heartCount": number; "laughCount": number; "likeCount": number; };
 
 export type CivitaiMediaTag = { "id": number; "name": string; };
 
