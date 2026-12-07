@@ -170,6 +170,9 @@ func (s *service) callTool(w http.ResponseWriter, r *http.Request, a store.Accou
 		return
 	}
 	result, err := tool.Call(queue.WithOrigin(r.Context(), store.Origin{Kind: "chat"}, ""), a, raw)
+	if images, ok := result.(plugin.Images); ok {
+		result = images.Value
+	}
 	if respond(w, err) {
 		plugin.JSON(w, 200, result)
 	}
