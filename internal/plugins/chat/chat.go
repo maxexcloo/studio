@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,7 +39,7 @@ type service struct {
 }
 
 var errInput = errors.New("invalid Chat input")
-var errModel = errors.New("choose an available Radiance chat model")
+var errModel = errors.New("choose an available chat model")
 var errRunning = errors.New("a reply is already running in this conversation")
 var errUnavailable = errors.New("not available yet: no chat model can write suggestions without holding up other work")
 
@@ -111,11 +111,54 @@ func (s *service) model(ctx context.Context, a store.Account, id string) (radian
 	if id == "" {
 		return radiance.Model{}, errModel
 	}
+	if radiance.CloudModel(id) {
+		var m radiance.Model
+		m.ID, m.Capabilities.Chat, m.Capabilities.Tools = id, true, true
+		return m, s.mayUse(ctx, a, id)
+	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return radiance.Model{}, err
 	}
 	return chatModel(models, id)
+}
+
+// cloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
+// access, and uncensored ones only with uncensored model access.
+func (s *service) cloudModels(ctx context.Context, a store.Account) ([]string, error) {
+	if s.Cloud.Models == nil || !a.Access.Features["cloudModels"] {
+		return nil, nil
+	}
+	ids, err := s.Cloud.Models(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+		return strings.HasSuffix(id, "-uncensored") && !a.Access.Features["uncensoredModels"]
+	}), nil
+}
+
+// mayUse checks that the account may still chat with a model.
+func (s *service) mayUse(ctx context.Context, a store.Account, id string) error {
+	if !radiance.CloudModel(id) {
+		return s.Store.CheckModel(ctx, a, id)
+	}
+	ids, err := s.cloudModels(ctx, a)
+	if err == nil && !slices.Contains(ids, id) {
+		err = errModel
+	}
+	return err
+}
+
+// chat answers with a cloud model through the Cloud plugin's gateway, else with Radiance.
+func (s *service) chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
+	if !radiance.CloudModel(model) {
+		return s.Radiance.Chat(ctx, model, messages, tools, delta)
+	}
+	if s.Cloud.Converse == nil {
+		return radiance.ChatMessage{}, errModel
+	}
+	return s.Cloud.Converse(ctx, model, messages, tools, delta)
 }
 
 func chatModel(models []radiance.Model, id string) (radiance.Model, error) {
@@ -165,11 +208,19 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	if !respond(w, err) {
 		return
 	}
-	list := []json.RawMessage{}
+	list := []any{}
 	for _, m := range models {
 		if m.Capabilities.Chat {
 			list = append(list, m.Card)
 		}
+	}
+	clouds, err := s.cloudModels(r.Context(), a)
+	if err != nil {
+		// Radiance's models still chat while the gateway is out.
+		slog.Warn("Studio could not list the cloud chat models", "error", err)
+	}
+	for _, id := range clouds {
+		list = append(list, map[string]any{"id": id, "name": radiance.CloudModelName(id), "cloud": true})
 	}
 	plugin.JSON(w, 200, map[string]any{"data": list})
 }

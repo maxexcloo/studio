@@ -156,7 +156,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	plugin.AddProviders(providers, enabled)
 	if radiance.CloudModel(cfg.AssistantModel) || radiance.CloudModel(cfg.AssistantVisionModel) {
 		cloud := enabled["cloud"].Cloud
-		if cloud == nil || cloud.Chat == nil {
+		if cloud == nil {
 			return errors.New("assistant-model and assistant-vision-model: a cloud model needs plugins.cloud.chat")
 		}
 		services.Assistant.CloudChat = cloud.Chat

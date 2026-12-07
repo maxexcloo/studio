@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -12,15 +14,15 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
-// chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant-model and
-// assistant-vision-model may name.
+// chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant-model,
+// assistant-vision-model and Chat conversations may name.
 type chatGateway struct {
 	URL string `yaml:"url"`
 	Key string `yaml:"api-key-env"`
 }
 
-// chat returns the Chat Studio writes with through the gateway, sending the model ID as written.
-func (g chatGateway) chat() (func(context.Context, string, []radiance.ChatMessage) (string, error), error) {
+// cloud returns how Studio writes and chats through the gateway, sending model IDs as written.
+func (g chatGateway) cloud() (*plugin.Cloud, error) {
 	key, err := plugin.Env("chat.api-key-env", g.Key)
 	if err != nil {
 		return nil, err
@@ -29,6 +31,12 @@ func (g chatGateway) chat() (func(context.Context, string, []radiance.ChatMessag
 	if err != nil {
 		return nil, fmt.Errorf("chat.url: %w", err)
 	}
+	listed := &chatModels{client: client}
+	// The gateway streams chat completions as Radiance does.
+	return &plugin.Cloud{Chat: ask(client), Converse: radiance.New(g.URL, key).Chat, Models: listed.list}, nil
+}
+
+func ask(client *remote.Client) func(context.Context, string, []radiance.ChatMessage) (string, error) {
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 		// Studio asks the cloud only for short structured replies, which need no reasoning first.
 		request := map[string]any{"model": model, "messages": radiance.Wire(messages), "reasoning_effort": "none"}
@@ -49,5 +57,35 @@ func (g chatGateway) chat() (func(context.Context, string, []radiance.ChatMessag
 			return "", errors.New("the cloud chat gateway returned no reply")
 		}
 		return reply.Choices[0].Message.Content, nil
-	}, nil
+	}
+}
+
+// chatModels keeps the gateway's cloud chat models for a minute, so opening Chat doesn't ask it
+// each time.
+type chatModels struct {
+	client *remote.Client
+	mu     sync.Mutex
+	ids    []string
+	at     time.Time
+}
+
+func (m *chatModels) list(ctx context.Context) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if time.Since(m.at) < time.Minute {
+		return m.ids, nil
+	}
+	var result struct{ Data []struct{ ID string } }
+	if err := m.client.JSON(ctx, "GET", "/v1/models", nil, &result); err != nil {
+		return nil, err
+	}
+	m.ids = []string{}
+	for _, model := range result.Data {
+		if radiance.CloudModel(model.ID) {
+			m.ids = append(m.ids, model.ID)
+		}
+	}
+	slices.Sort(m.ids)
+	m.at = time.Now()
+	return m.ids, nil
 }
