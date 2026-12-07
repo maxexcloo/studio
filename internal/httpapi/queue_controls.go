@@ -241,9 +241,13 @@ func (a API) recreateMedia(w http.ResponseWriter, r *http.Request, session auth.
 	if !decode(w, r, &form) {
 		return
 	}
-	jobs, err := a.Queue.Recreate(r.Context(), session.Account, form.IDs, form.Reuse)
+	jobs, skipped, err := a.Queue.Recreate(r.Context(), session.Account, form.IDs, form.Reuse)
 	if jobResult(w, err) {
-		send(w, 202, jobs)
+		// Skipped are the items Studio can't run again, such as uploads with no prompt.
+		send(w, 202, struct {
+			Jobs    []store.Job `json:"jobs"`
+			Skipped []int64     `json:"skipped"`
+		}{jobs, skipped})
 	}
 }
 

@@ -110,7 +110,7 @@ func TestCloudBatchFallsBackPastTheLimit(t *testing.T) {
 		}
 		ids = append(ids, item.ID)
 	}
-	jobs := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d,%d]}`, ids[0], ids[1], ids[2]), nil, 202))
+	jobs := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d,%d]}`, ids[0], ids[1], ids[2]), nil, 202)).Jobs
 	if len(jobs) != 3 || jobs[0].Kind != "cloud.image" || jobs[1].Kind != "image" || jobs[2].Kind != "image" ||
 		!strings.Contains(string(requestBody(t, f, jobs[2].ID)), `"size":"1360x768"`) {
 		t.Fatalf("a batch past the limit should run its overflow locally in landscape: %+v", jobs)

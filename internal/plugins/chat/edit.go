@@ -68,7 +68,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	} else {
 		reuse.SameSeed = true
 	}
-	jobs, err := s.Queue.Recreate(ctx, a, []int64{item.ID}, reuse)
+	jobs, _, err := s.Queue.Recreate(ctx, a, []int64{item.ID}, reuse)
 	return editResult{Prompt: prompt, Jobs: jobs}, err
 }
 

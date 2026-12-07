@@ -65,17 +65,28 @@ func requestOf(t *testing.T, f fixture, id int64) map[string]json.RawMessage {
 	return params
 }
 
+type recreated struct {
+	Jobs    []store.Job
+	Skipped []int64
+}
+
 func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	f := actionStudio(t)
 	item := generated(t, f, "a gum tree")
 
-	again := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"sameSeed":true,"count":3}`, item.ID), nil, 202))
+	again := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"sameSeed":true,"count":3}`, item.ID), nil, 202)).Jobs
 	if params := requestOf(t, f, again[0].ID); len(again) != 1 || string(params["seed"]) != "7" || string(params["n"]) != "3" {
 		t.Fatalf("Same Seed did not keep the seed and count: %+v %s", again, params)
 	}
-	on := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"kind":"video","model":%q,"count":2}`, item.ID, radiancefake.VideoModel), nil, 202))
+	upload := addItems(t, f, []fixtureItem{{"image", "", "", "{}", 64, 64, 1000}})[0]
+	mixed := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d]}`, item.ID, upload), nil, 202))
+	if len(mixed.Jobs) != 1 || !slices.Equal(mixed.Skipped, []int64{upload}) {
+		t.Fatalf("Recreate should skip the upload and run the rest: %+v", mixed)
+	}
+	request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d]}`, upload), nil, 400).Body.Close()
+	on := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"kind":"video","model":%q,"count":2}`, item.ID, radiancefake.VideoModel), nil, 202)).Jobs
 	if params := requestOf(t, f, on[0].ID); len(on) != 2 || on[0].Kind != "video" || params["seed"] != nil || params["size"] != nil {
 		t.Fatalf("Recreate On carried the image model's settings: %+v %s", on, params)
 	}

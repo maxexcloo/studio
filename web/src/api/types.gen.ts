@@ -1361,7 +1361,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: { "count"?: number; "ids": Array<number> | null; "kind"?: string; "model"?: string; "prompt"?: string | null; "reference"?: boolean; "sameSeed"?: boolean; "settings"?: Record<string, JSONValue> | null; };
-    response: Array<StoreJob> | null;
+    response: { "jobs": Array<StoreJob> | null; "skipped": Array<number> | null; };
     transport: "json";
   };
   "POST /api/media/{id}/frames": {
