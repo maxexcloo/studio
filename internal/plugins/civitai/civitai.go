@@ -111,7 +111,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
-		Events:     []string{"imported", "bookmark.changed", "model.linked", "updates.checked"},
+		Events:     []string{"imported", "bookmark.changed", "model.linked", "pages.changed", "updates.checked"},
 		Tasks:      []func(context.Context){s.checkDaily},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
@@ -127,9 +127,15 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
 			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
 			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
+			{Method: "GET", Path: "/pages", Handler: s.listPages},
+			{Method: "PUT", Path: "/pages/{id}", Handler: s.savePage},
+			{Method: "DELETE", Path: "/pages/{id}", Handler: s.deletePage},
 		},
 	}, nil
 }
+
+// modelTypes are Civitai's names for the kinds of model Studio browses.
+var modelTypes = map[string]string{"model": "Checkpoint", "lora": "LORA", "locon": "LoCon", "vae": "VAE"}
 
 // Civitai's rating levels: PG 1, PG-13 2, R 4, X 8 and XXX 16. Accounts without uncensored
 // access see PG and PG-13 only.
@@ -204,13 +210,12 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	if q != "" {
 		query.Set("query", q)
 	}
-	types := map[string]string{"model": "Checkpoint", "lora": "LORA", "locon": "LoCon", "vae": "VAE"}
 	for _, kind := range r.URL.Query()["kind"] {
-		if types[kind] == "" {
+		if modelTypes[kind] == "" {
 			plugin.Problem(w, 400, "Choose models, LoRAs, LoCons or VAEs")
 			return
 		}
-		query.Add("types", types[kind])
+		query.Add("types", modelTypes[kind])
 	}
 	// Civitai filters models by a mature switch only, where true includes mature models beside
 	// the rest; finer levels apply to their media and version images.

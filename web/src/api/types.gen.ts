@@ -124,6 +124,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/civitai/pages/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/compare/comparisons/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -626,6 +634,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: CivitaiModel;
+    transport: "json";
+  };
+  "GET /api/plugins/civitai/pages": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<CivitaiSavedPage> | null; };
     transport: "json";
   };
   "GET /api/plugins/cloud/fallbacks": {
@@ -2100,6 +2116,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "PUT /api/plugins/civitai/pages/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "name": string; "path": string; };
+    response: { "items": Array<CivitaiSavedPage> | null; };
+    transport: "json";
+  };
   "PUT /api/plugins/compare/comparisons/{id}/winner": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2243,6 +2267,7 @@ export interface StudioEventMap {
   "civitai.bookmark.changed": { "action": string; "id": number; "kind": string; };
   "civitai.imported": { "id": string; "kind": string; };
   "civitai.model.linked": { "id": number; };
+  "civitai.pages.changed": { "action": string; "id": string; };
   "civitai.updates.checked": Record<string, never>;
   "cloud.quota": CloudQuotaStatus;
   "compare.changed": CompareChange;
@@ -2367,6 +2392,8 @@ export type CivitaiModelStats = { "downloadCount": number; "rating": number; "ra
 export type CivitaiModelVersion = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
 export type CivitaiReference = { "id": string; "kind": string; "source": string; };
+
+export type CivitaiSavedPage = { "id": string; "name": string; "path": string; };
 
 export type CivitaiVersionDetail = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "model": { "name": string; "nsfw": boolean | null; "type": string; }; "modelId": number; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
