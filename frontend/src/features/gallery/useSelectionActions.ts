@@ -28,6 +28,8 @@ import { useSelectionPerson } from "./useSelectionPerson";
 const exportLimit = 100;
 const shareLimit = 20;
 const compareLimit = 26;
+/** Studio recreates up to this many items at once (internal/queue/reuse.go). */
+const recreateLimit = 16;
 
 export function useSelectionActions(selection: GallerySelection, trash: boolean) {
   const phone = usePhone();
@@ -36,6 +38,8 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
   const [upscaleShown] = useUpscaleShown();
   const jobs = selection.jobs;
   const images = items.filter((item) => item.kind === "image");
+  // Uploads have no prompt or model to run again.
+  const recreatable = images.filter((item) => item.model && item.prompt.trim());
   const retryable = jobs.filter((job) => job.status === "failed" && job.retryable);
   const stoppable = jobs.filter((job) => job.status === "queued" || job.status === "running");
   /** Ends the selection unless the selection moved on meanwhile; keeps the failures selected. */
@@ -75,11 +79,14 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
       });
     });
   const { profiles } = useProfiles();
+  /** Recreates what it can, up to the limit; the rest stay selected. */
   const recreate = (model?: string) =>
     run.mutate(async () => {
+      const batch = recreatable.slice(0, recreateLimit);
       await api.request("POST /api/media/recreate", {
-        body: { ids: images.map((item) => item.id), ...(model && { model }) },
+        body: { ids: batch.map((item) => item.id), ...(model && { model }) },
       });
+      return images.filter((item) => !batch.includes(item)).map((item) => mediaKey(item.id));
     });
   const access = useAccess();
   const navigate = useNavigate();
@@ -156,23 +163,32 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
         stoppable.length > 0 && itemAction("stop", { disabled: busy, onClick: stop }),
         animate,
         upscale,
-        images.length > 0 &&
+        (recreatable.length > 0 || (access.compare && images.length > 1)) &&
           itemAction("recreate", {
             loading: busy,
             menu: [
               [
-                {
-                  id: "recreate-same",
-                  label: "Recreate",
-                  icon: icons.recreate,
-                  onClick: () => recreate(),
-                },
+                ...(recreatable.length
+                  ? [
+                      {
+                        id: "recreate-same",
+                        label: "Recreate",
+                        icon: icons.recreate,
+                        onClick: () => recreate(),
+                      },
+                    ]
+                  : []),
                 ...(access.compare && images.length > 1
                   ? [{ id: "compare", label: "Compare", icon: icons.compare, onClick: compare }]
                   : []),
               ],
               profiles
-                .filter((profile) => profile.kind === "image" && profile.group !== "Unavailable")
+                .filter(
+                  (profile) =>
+                    recreatable.length &&
+                    profile.kind === "image" &&
+                    profile.group !== "Unavailable",
+                )
                 .map((profile) => ({
                   id: `recreate-on:${profile.id}`,
                   label: `Recreate On ${profile.name}`,
