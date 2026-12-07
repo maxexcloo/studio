@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sync"
@@ -101,6 +102,11 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	pushService, err := push.New(cfg.DataDir, cfg.Server.PublicURL, db, hub)
 	if err != nil {
 		return err
+	}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		slog.Warn("Studio makes thumbnails and edits video with ffmpeg and ffprobe; install ffmpeg", "error", err)
+	} else if _, err := exec.LookPath("ffprobe"); err != nil {
+		slog.Warn("Studio makes thumbnails and edits video with ffmpeg and ffprobe; install ffmpeg", "error", err)
 	}
 	files, err := media.New(filepath.Join(cfg.DataDir, "studio"), db, hub)
 	if err != nil {
