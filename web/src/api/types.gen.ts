@@ -473,7 +473,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "id": number; "name": string; "role": string; "similar": boolean; "version": string; };
+    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; "similar": boolean; "version": string; };
     transport: "json";
   };
   "GET /api/media": {
@@ -2707,7 +2707,7 @@ export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink
 
 export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; };
 
-export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "id": number; "name": string; "role": string; };
+export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
 export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
 

@@ -184,7 +184,7 @@ func TestOIDCCookieSession(t *testing.T) {
 		t.Fatal("missing protected session cookie")
 	}
 	member := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
-	if member.ID == 0 || member.Name != "Studio Member" {
+	if member.ID == 0 || member.Name != "Studio Member" || member.GroupName == nil || *member.GroupName != "User" {
 		t.Fatalf("unexpected signed-in user: %+v", member)
 	}
 	local, err := db.Account(t.Context(), "local", "Studio")
