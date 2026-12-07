@@ -37,17 +37,20 @@ func (f *Files) Import(ctx context.Context, ref store.LegacyRef, input Input) (i
 }
 
 // Reference records a legacy original where it lies, once LegacyThumbnail has made its
-// thumbnail; Synced announces it.
-func (f *Files) Reference(ctx context.Context, ref store.LegacyRef, record store.Media) (int64, error) {
+// thumbnail, or without one when thumbless says none could be made; Synced announces it.
+func (f *Files) Reference(ctx context.Context, ref store.LegacyRef, record store.Media, thumbless bool) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	// The reaper may have removed an unused thumbnail since; the next sync makes it again.
-	thumb, err := os.Stat(f.thumbPath(record.Path))
-	if err != nil {
-		return 0, fmt.Errorf("%w: %w", ErrThumbnail, err)
+	record.Bytes = f.OriginalSize(record)
+	if !thumbless {
+		// The reaper may have removed an unused thumbnail since; the next sync makes it again.
+		thumb, err := os.Stat(f.thumbPath(record.Path))
+		if err != nil {
+			return 0, fmt.Errorf("%w: %w", ErrThumbnail, err)
+		}
+		record.Bytes += thumb.Size()
 	}
-	record.Bytes = thumb.Size() + f.OriginalSize(record)
-	err = f.record(ctx, ref, &record)
+	err := f.record(ctx, ref, &record)
 	if errors.Is(err, store.ErrLegacyDeleted) {
 		// Studio deleted it during this sync.
 		_ = f.cleanBlob(context.WithoutCancel(ctx), record.Path)

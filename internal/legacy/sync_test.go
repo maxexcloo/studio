@@ -239,8 +239,9 @@ func TestSyncSafeguards(t *testing.T) {
 	copied := h.next(`SELECT path FROM media WHERE legacy_key='r0'`)
 	runs := h.thumbnailRuns("broken")
 
+	// The sync still records a row it can't thumbnail, so Studio can show and delete it.
 	first := h.sync()
-	if first.Stats.Media != 8 || !slices.Equal(first.Stats.MismatchKeys["media thumbnail failed"], []string{"broken (broken.png)"}) || h.thumbnailRuns("broken") != runs+1 {
+	if first.Stats.Media != 9 || first.Stats.MismatchCount() != 0 || first.Stats.Info["media recorded without a thumbnail"] != 1 || h.thumbnailRuns("broken") != runs+1 {
 		t.Fatalf("first sync: %+v, %d broken thumbnails", first.Stats, h.thumbnailRuns("broken"))
 	}
 	if h.next(`SELECT path FROM media WHERE legacy_key='r0'`) != copied {
@@ -254,15 +255,22 @@ func TestSyncSafeguards(t *testing.T) {
 		t.Fatal("a Library file change waited for the legacy database")
 	}
 
-	// Unchanged, the broken row is skipped without ffmpeg; changed, it is tried again.
+	// Unchanged, the broken row stays as recorded without ffmpeg; changed, it is tried again.
 	h.row("fresh", "a.png", "")
-	if second := h.sync(); !slices.Equal(second.Stats.MismatchKeys["media thumbnail failed"], []string{"broken (broken.png)"}) || h.thumbnailRuns("broken") != runs+1 {
+	if second := h.sync(); second.Stats.MismatchCount() != 0 || h.thumbnailRuns("broken") != runs+1 {
 		t.Fatalf("unchanged broken row: %+v, %d broken thumbnails", second.Stats, h.thumbnailRuns("broken"))
 	}
 	h.row("broken", "broken.png", "Retitled")
 	h.sync()
 	if h.thumbnailRuns("broken") != runs+2 {
 		t.Fatalf("changed broken row was not retried: %d", h.thumbnailRuns("broken"))
+	}
+	// Moved to Trash in Studio, it stays there however legacy changes it.
+	h.edit(`UPDATE media SET deleted_at=1 WHERE legacy_key='broken'`)
+	h.row("broken", "broken.png", "Retitled again")
+	if trashed := h.sync(); trashed.Stats.MismatchCount() != 0 ||
+		h.next(`SELECT count(*)||' '||max(deleted_at) FROM media WHERE legacy_key='broken'`) != "1 1" {
+		t.Fatalf("trashed broken row: %+v", trashed.Stats)
 	}
 
 	// Six of the eight rows referencing legacy going looks like a lost source; the copy never goes.
@@ -271,20 +279,20 @@ func TestSyncSafeguards(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused := h.sync()
-	if refused.Stats.Mismatches["removals withheld: media"] != 1 || refused.Stats.Removed != 0 || h.next(`SELECT count(*) FROM media`) != "9" ||
+	if refused.Stats.Mismatches["removals withheld: media"] != 1 || refused.Stats.Removed != 0 || h.next(`SELECT count(*) FROM media`) != "10" ||
 		h.next(`SELECT count(*) FROM library_items WHERE id='legacy:natural'`) != "1" {
 		t.Fatalf("large removal: %+v", refused.Stats)
 	}
 	h.row("r1", "a.png", "")
 	h.row("r2", "a.png", "")
 	pruned := h.sync()
-	if pruned.Stats.Removed != 4 || h.next(`SELECT count(*) FROM media`) != "5" || h.next(`SELECT count(*) FROM media WHERE legacy_key='r0'`) != "1" {
+	if pruned.Stats.Removed != 4 || h.next(`SELECT count(*) FROM media`) != "6" || h.next(`SELECT count(*) FROM media WHERE legacy_key='r0'`) != "1" {
 		t.Fatalf("small removal: %+v", pruned.Stats)
 	}
 
 	h.legacy(`DELETE FROM studio_gallery`)
 	empty := h.sync()
-	if empty.Stats.Mismatches["removals withheld: legacy gallery is empty"] != 1 || h.next(`SELECT count(*) FROM media`) != "5" {
+	if empty.Stats.Mismatches["removals withheld: legacy gallery is empty"] != 1 || h.next(`SELECT count(*) FROM media`) != "6" {
 		t.Fatalf("empty gallery: %+v", empty.Stats)
 	}
 }
