@@ -93,15 +93,18 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		}
 	}
 	theme := input.Theme
-	if theme == "" {
+	if theme == "" && input.Instruction != "" {
 		theme = customTheme
 	}
-	if theme == customTheme {
+	switch theme {
+	case "":
+		// With neither, the writer finds the scene in the image alone.
+	case customTheme:
 		if strings.TrimSpace(input.Instruction) == "" {
 			return brief, fmt.Errorf("%w: describe what should happen", errInput)
 		}
 		brief.theme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, and build the beats, camera and any sound around it without changing it. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.\nInstruction: " + input.Instruction
-	} else {
+	default:
 		style, err := s.style(ctx, a, "animate", theme)
 		if err != nil {
 			return brief, err
@@ -210,7 +213,9 @@ non_diegetic_music: one to three sentences of the score's instruments, tempo and
 	add(fmt.Sprintf("Leave out filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic, epic). Describe only what is seen and heard. Write about %d words unless the guide sets a length.", clipWords(seconds, h3)))
 	add(plugin.AmericanEnglish)
 	add("Reply with only the prompt in plain text, without preamble, Markdown or enclosing quotes.")
-	add("Theme: " + b.theme)
+	if b.theme != "" {
+		add("Theme: " + b.theme)
+	}
 	if len(b.modifiers) > 0 {
 		add("Fold these modifiers into the same scene rather than adding separate events, in proportion, and apply any that repeats the theme only once:\n- " + strings.Join(b.modifiers, "\n- "))
 	}

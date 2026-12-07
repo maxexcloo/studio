@@ -59,3 +59,20 @@ test("Custom… animates the motion it is given and Length is remembered @shared
   });
   await expect.poll(async () => (await videos(request, media)).length).toBe(1);
 });
+
+test("Review Motion Prompt… writes the prompt for editing and Animate queues exactly it", async ({
+  page,
+  request,
+}) => {
+  const { media, menu } = await openAnimate(page, request);
+  await menu.getByRole("menuitem", { name: "Review Motion Prompt…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Motion Prompt", exact: true });
+  const prompt = dialog.getByRole("textbox", { name: "Motion Prompt", exact: true });
+  await expect(prompt).toHaveValue("A deterministic Studio fixture reply.");
+  await prompt.fill("The tide rolls in under the jetty");
+  await dialog.getByRole("button", { name: "Animate", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(async () => (await videos(request, media)).map((video) => video.prompt))
+    .toEqual(["The tide rolls in under the jetty"]);
+});
