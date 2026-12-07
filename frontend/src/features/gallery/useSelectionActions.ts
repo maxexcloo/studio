@@ -9,7 +9,7 @@ import type { StoreJob } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
-import { failure } from "../../ui/notify";
+import { failure, showUndo } from "../../ui/notify";
 import { usePhone } from "../../ui/usePhone";
 import { useAccess } from "../generation/composer/access";
 import { useProfiles } from "../generation/composer/models";
@@ -27,7 +27,6 @@ import {
 } from "./bulk";
 import { mediaKey, workKey } from "./galleryData";
 import { itemAction, itemActionGroups } from "./itemActions";
-import { showUndo } from "./rate";
 import { useSelectionUpscale, useUpscaleShown } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
 import { useSelectionPerson } from "./useSelectionPerson";
