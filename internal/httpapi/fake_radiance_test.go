@@ -81,8 +81,8 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		radiancefake.ChatModel:             `{"kind":"chat"}`,
 		radiancefake.EmbedModel:            `{"kind":"embedding"}`,
 		radiancefake.ColdModel:             `{"kind":"image"}`,
-		radiancefake.RestorationModel:      `{"kind":"unknown"}`,
-		radiancefake.VideoRestorationModel: `{"kind":"unknown"}`,
+		radiancefake.RestorationModel:      `{"kind":"other"}`,
+		radiancefake.VideoRestorationModel: `{"kind":"other"}`,
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("capabilities: %v", got)

@@ -149,6 +149,15 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	return models, nil
 }
 
+// Stated reports whether the model's card lists capabilities, which Radiance learns of a model
+// only once it has opened.
+func (m Model) Stated() bool {
+	var card struct {
+		Capabilities json.RawMessage `json:"capabilities"`
+	}
+	return json.Unmarshal(m.Card, &card) == nil && present(card.Capabilities) != nil
+}
+
 // ResidentChat is a chat model already open on Radiance: preferred when it is, else the first.
 // Work that must answer quickly uses it, so it never waits for a model to load.
 func ResidentChat(models []Model, preferred string) (string, bool) {
