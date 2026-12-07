@@ -1,12 +1,11 @@
-import { Anchor, Button, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Group, Stack, Text } from "@mantine/core";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import type { RedditPost } from "studio-web/reddit";
 
-import { iconSizes } from "../../theme";
-import { icons } from "../../ui/icons";
 import { BrowserGrid } from "../gallery/BrowserGrid";
 import { type BrowserMedia, BrowserViewer } from "../gallery/BrowserViewer";
+import { RedditComments } from "./RedditComments";
 import { useRedditPostBar } from "./RedditPostActions";
 
 /** One image or video of a post, as the viewer steps through them: a gallery's in order. */
@@ -93,7 +92,7 @@ export function RedditPosts({
         }}
       />
       {at >= 0 && (
-        <PostViewer
+        <ShownViewer
           shown={shown[at]!}
           previous={shown[at - 1]}
           next={shown[at + 1]}
@@ -109,7 +108,35 @@ export function RedditPosts({
   );
 }
 
-function PostViewer({
+/** One post alone in the viewer, stepping through its images and videos. */
+export function PostViewer({
+  post,
+  onOpen,
+  onClose,
+}: {
+  post: RedditPost;
+  onOpen: (path: string) => void;
+  onClose: () => void;
+}) {
+  const shown = flatten([post]);
+  const [key, setKey] = useState(shown[0]?.media.key);
+  const at = Math.max(
+    0,
+    shown.findIndex(({ media }) => media.key === key),
+  );
+  return (
+    <ShownViewer
+      shown={shown[at]!}
+      previous={shown[at - 1]}
+      next={shown[at + 1]}
+      onMove={setKey}
+      onOpen={onOpen}
+      onClose={onClose}
+    />
+  );
+}
+
+function ShownViewer({
   shown: { post, index, media },
   previous,
   next,
@@ -160,14 +187,6 @@ function PostViewer({
             </Text>
           )}
           <Stack gap="xs" align="flex-start">
-            <Button
-              size="compact-sm"
-              variant="default"
-              leftSection={<icons.comments size={iconSizes.md} />}
-              onClick={() => onOpen(`/r/${post.subreddit}/comments/${post.id}`)}
-            >
-              Comments
-            </Button>
             <Anchor
               href={`https://www.reddit.com/comments/${post.id}/`}
               target="_blank"
@@ -178,6 +197,7 @@ function PostViewer({
             </Anchor>
           </Stack>
           {bar.errors}
+          <RedditComments post={post} />
         </>
       }
     >

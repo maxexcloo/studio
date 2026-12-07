@@ -37,35 +37,6 @@
   padding-bottom: var(--studio-safe-bottom);
 }
 
-.body:has(> .document):not(:has(> .navigation, > .actions)) {
-  padding-bottom: 0;
-}
-
-.document {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-.document > :not(.frame) {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.frame {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  border: 0;
-  background: var(--mantine-color-body);
-}
-
-.frame[aria-busy="true"] {
-  visibility: hidden;
-}
-
 /* The content can scroll past the two floating bars. */
 .navigation {
   composes: floatingBar from "../theme/layout.module.css";

@@ -8,20 +8,11 @@ import {
   useMantineTheme,
 } from "@mantine/core";
 import { ChevronLeft, ChevronRight, Home, Search } from "lucide-react";
-import {
-  type ComponentPropsWithRef,
-  type ReactNode,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 
 import { ActionBarSurface } from "./ActionBar";
 import { type BrowserSearchProps, BrowserSearch } from "./BrowserSearch";
 import { icons } from "./icons";
-import { LoadingState } from "./LoadingState";
 import { closeWhenTop, layerAbove } from "./popupClicks";
 import { scrollToTop } from "./scrollTop";
 import { useKeyboard } from "./useKeyboard";
@@ -39,7 +30,6 @@ export function BrowserFrame({
   onForward,
   onHome,
   history = false,
-  onClearanceChange,
   search,
   headerActions,
   actions,
@@ -57,7 +47,6 @@ export function BrowserFrame({
   onForward?: () => void;
   onHome?: () => void;
   history?: boolean;
-  onClearanceChange?: (room: number) => void;
   search?: BrowserSearchProps;
   headerActions?: ReactNode;
   actions?: ReactNode;
@@ -77,13 +66,10 @@ export function BrowserFrame({
   const body = useRef<HTMLDivElement>(null);
   const keyboard = useKeyboard(opened && phone);
   const focused = document.activeElement;
-  const typing =
-    (focused?.matches("input") && header.current?.contains(focused)) ||
-    (focused?.matches("iframe") && body.current?.contains(focused));
+  const typing = focused?.matches("input") && header.current?.contains(focused);
   // The room the floating controls need: the taller one and its margin each side.
   const [rooms, setRooms] = useState<Record<string, { height: number; width: number }>>({});
   const room = Math.max(0, ...Object.values(rooms).map(({ height }) => height));
-  useEffect(() => onClearanceChange?.(room), [onClearanceChange, room]);
   const [measureNavigation, measureActions] = useMemo(
     () =>
       ["navigation", "actions"].map((key) => (element: HTMLElement | null) => {
@@ -234,21 +220,5 @@ export function BrowserFrame({
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>
-  );
-}
-
-export function BrowserDocument({
-  label,
-  pending,
-  ...props
-}: ComponentPropsWithRef<"iframe"> & {
-  label: string;
-  pending: boolean;
-}) {
-  return (
-    <div className={classes.document}>
-      {pending && <LoadingState fill label={`Loading ${label}`} />}
-      <iframe {...props} className={classes.frame} aria-busy={pending} />
-    </div>
   );
 }

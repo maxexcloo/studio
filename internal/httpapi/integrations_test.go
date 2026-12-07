@@ -278,7 +278,7 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/civitai", "api-token-env": "STUDIO_TEST_CIVITAI"}},
-			"reddit": {Enabled: true, Settings: map[string]any{"redlib-embed-url": "https://redlib.example", "redlib-url": upstream.URL}}, "library": {Enabled: true}})
+			"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}, "library": {Enabled: true}})
 	request(t, f, "GET", "/api/plugins/civitai/models?kind=lora", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/models/42", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/media?modelId=42", "", nil, 200).Body.Close()
