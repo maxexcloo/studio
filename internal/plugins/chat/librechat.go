@@ -49,27 +49,26 @@ type libreChatPart struct {
 	} `bson:"tool_call"`
 }
 
-// studioTool reads a LibreChat tool call's Studio tool name, and whether legacy Studio ran it, or
-// false for another server's tool. LibreChat names an MCP tool <tool>_mcp_<server> and records its
-// server; Bifrost's gateway to legacy Studio prefixed every tool "studio-" (and some arrive
-// capitalised or without the suffix), while Studio Next, as server "studio" or "studio-next", is
-// reached directly.
+// studioTool reads a LibreChat tool call's Studio tool name, and whether an earlier Studio ran it,
+// or false for another server's tool. LibreChat names an MCP tool <tool>_mcp_<server> and records
+// its server, "studio"; the gateway to the earlier Studio prefixed every tool "studio-" (and some
+// arrive capitalised or without the suffix).
 func studioTool(name, server string) (string, bool, bool) {
 	if cut := strings.LastIndex(name, "_mcp_"); cut >= 0 {
 		name, server = name[:cut], cmp.Or(server, name[cut+len("_mcp_"):])
 	}
-	tool, legacy := strings.CutPrefix(name, "studio-")
-	if server == "" && legacy {
+	tool, earlier := strings.CutPrefix(name, "studio-")
+	if server == "" && earlier {
 		server = "studio"
 	}
-	if server != "studio" && server != "studio-next" {
+	if server != "studio" {
 		return "", false, false
 	}
-	return strings.ToLower(tool), legacy, true
+	return strings.ToLower(tool), earlier, true
 }
 
-// legacyResult stands in for a legacy Studio tool's output, whose IDs name legacy records.
-const legacyResult = "Legacy Studio ran this tool; its result is not available here."
+// earlierResult stands in for the output of a tool an earlier Studio ran, whose IDs name its records.
+const earlierResult = "An earlier Studio ran this tool; its result isn't available here."
 
 // syncLibreChat imports each Studio account's LibreChat conversations that called Studio's tools,
 // at once and then each interval after the last pass finishes.
@@ -208,13 +207,13 @@ func libreChatBranch(branch []libreChatMessage) ([]Message, bool) {
 				}
 				reply.Content += part.Text
 			case "tool_call":
-				name, legacy, ok := studioTool(part.ToolCall.Name, part.ToolCall.Server)
+				name, earlier, ok := studioTool(part.ToolCall.Name, part.ToolCall.Server)
 				if !ok {
 					continue
 				}
 				output := part.ToolCall.Output
-				if legacy {
-					output = legacyResult
+				if earlier {
+					output = earlierResult
 				}
 				studio = true
 				id := m.ID + ":" + strconv.Itoa(i)

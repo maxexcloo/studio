@@ -7,8 +7,11 @@ import (
 	"errors"
 	"io"
 	"math"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -26,6 +29,36 @@ func (f *Files) Frame(ctx context.Context, item store.Media, seconds float64) ([
 	cmd.Stdout = &data
 	err = cmd.Run()
 	return data.Bytes(), err
+}
+
+var ErrGIF = errors.New("Studio could not make a GIF of this video")
+
+// GIF makes a looping GIF of a video's first 15 seconds at 12 frames per second, at most 480 pixels wide.
+// The open file outlives its staging directory, which is gone when GIF returns.
+func (f *Files) GIF(ctx context.Context, item store.Media) (*os.File, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	source, err := f.original(item)
+	if err != nil {
+		return nil, ErrGIF
+	}
+	dir, err := os.MkdirTemp(f.root, ".staging-gif-")
+	if err != nil {
+		return nil, ErrGIF
+	}
+	defer os.RemoveAll(dir)
+	target := filepath.Join(dir, "video.gif")
+	if exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "1",
+		"-t", "15", "-i", source, "-map", "0:v:0", "-an", "-filter_threads", "1", "-vf",
+		"fps=12,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer",
+		"-loop", "0", "-f", "gif", target).Run() != nil {
+		return nil, ErrGIF
+	}
+	file, err := os.Open(target)
+	if err != nil {
+		return nil, ErrGIF
+	}
+	return file, nil
 }
 
 // SaveFrame adds one frame of a video to the gallery as an image that keeps the video's prompt.

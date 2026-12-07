@@ -87,6 +87,7 @@ func seedLists(t *testing.T, path string) {
 				min(created_at)-30000, min(created_at), min(created_at)-20000, CASE WHEN min(id)%40=1 THEN min(created_at)+1000 END,
 				set_id, min(origin)
 				FROM media WHERE set_id<>'' AND origin NOT IN ('upload','import') GROUP BY set_id ORDER BY min(id)`,
+			`UPDATE media SET job_id = j.id FROM jobs j, json_each(j.result_ids) r WHERE r.value = media.id`,
 			`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,queue_position)
 				SELECT 1, 'image', 'qwen-image', json_object('prompt', 'queued fixture ' || value, 'n', 1), 'queued', ?2, ?2, value
 				FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')`,

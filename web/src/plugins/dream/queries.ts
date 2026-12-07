@@ -29,6 +29,9 @@ export const dreamKeys = {
   week: ["plugin", "dream", "week"],
 } as const;
 
+/** A keep rate shows once this many verdicts back it. */
+export const keepRateMinimum = 10;
+
 export const dreamQueries = {
   cards: (kind: DreamKind) =>
     queryOptions({

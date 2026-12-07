@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -27,6 +28,10 @@ type service struct {
 	embedder
 	model string
 	wake  chan struct{}
+
+	mu      sync.Mutex
+	learnt  map[int64]learnt
+	changes int
 }
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
@@ -42,12 +47,16 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	if strings.TrimSpace(cfg.EmbeddingModel) == "" {
 		return plugin.Contribution{}, errors.New("embedding-model is required")
 	}
-	s := &service{Services: deps, embedder: deps.Radiance, model: cfg.EmbeddingModel, wake: make(chan struct{}, 1)}
+	s := &service{Services: deps, embedder: deps.Radiance, model: cfg.EmbeddingModel, wake: make(chan struct{}, 1),
+		learnt: map[int64]learnt{}}
 	migrations, _ := fs.Sub(schema, "migrations")
-	wake := func(int64, any) { s.signal() }
+	wake := func(account int64, _ any) {
+		s.stale(account)
+		s.signal()
+	}
 	return plugin.Contribution{
 		Observe: map[string]func(int64, any){
-			"media.created": wake, "media.updated": wake, "media.restored": wake,
+			"media.created": wake, "media.deleted": wake, "media.updated": wake, "media.restored": wake,
 			"media.verdict": wake, "taste.changed": wake, "dream.card": s.dreamChanged,
 		},
 		Tools: map[string]plugin.Tool{
@@ -64,7 +73,6 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Events:     []string{"changed", "vectors", "refreshing"},
 		Tasks:      []func(context.Context){s.worker},
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/explain", Handler: s.explain},
 			{Method: "GET", Path: "/discover", Handler: s.discover},
 			{Method: "POST", Path: "/refresh", Handler: s.refresh},
 			{Method: "POST", Path: "/prompts", Handler: s.prompts},
@@ -88,8 +96,9 @@ type sample struct {
 	weight                     float64
 }
 
-func (s *service) dreamChanged(_ int64, value any) {
+func (s *service) dreamChanged(account int64, value any) {
 	if payload, ok := value.(map[string]any); ok && payload["tasteChanged"] == true {
+		s.stale(account)
 		s.signal()
 	}
 }

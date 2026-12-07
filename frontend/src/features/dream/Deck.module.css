@@ -159,24 +159,36 @@
 .view[data-bare] .backdrop {
   display: none;
 }
-/* The title and metadata over the media's top left, clear of a side's Pick. */
-.info {
-  position: absolute;
-  top: var(--mantine-spacing-sm);
-  left: var(--mantine-spacing-sm);
-  z-index: 4;
+/* The title and metadata in their own row above the media, one line each, at one height for
+   every card. */
+.head {
+  flex: none;
+  height: 44px;
   display: flex;
-  max-width: min(40rem, calc(100% - var(--mantine-spacing-sm) - 52px));
-  pointer-events: none;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 var(--mantine-spacing-sm);
+  border-bottom: 1px solid var(--mantine-color-default-border);
 }
-/* A side's name sits on its bottom corner, under the title and above a video's progress. */
+/* Side by side, a side's name sits in its own row under its media. */
+.pane:has(> .label) {
+  display: flex;
+  flex-direction: column;
+}
+.pane:has(> .label) > .fit {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
 .label {
-  position: absolute;
-  bottom: calc(var(--mantine-spacing-lg) + var(--mantine-spacing-xs));
-  left: var(--mantine-spacing-sm);
-  z-index: 2;
-  max-width: calc(100% - 4rem);
-  pointer-events: none;
+  flex: none;
+  height: 28px;
+  line-height: 28px;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .pick {
   position: absolute;

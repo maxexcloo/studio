@@ -84,6 +84,7 @@ export function SavePersonDialog({
         />
         <TextBox
           label="Visual Description"
+          fill
           autosize
           minRows={2}
           value={description}

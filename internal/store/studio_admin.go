@@ -128,6 +128,8 @@ type OwnerStats struct {
 	Videos    int64  `json:"videos"`
 	Bytes     int64  `json:"bytes"`
 	Recent    Recent `json:"recent"`
+	// Removed is an account removed with its gallery still stored, which Delete Gallery clears.
+	Removed bool `json:"removed,omitempty"`
 }
 
 // Recent counts finished outputs, cloud jobs and the GPU time of local jobs.
@@ -138,8 +140,8 @@ type Recent struct {
 	GPUMilliseconds int64 `json:"gpuMilliseconds"`
 }
 
-// OwnerStats lists every account with its visible gallery, the bytes of the files it holds
-// (trash and legacy originals included, each file once) and its recent usage.
+// OwnerStats lists every account, and every removed one that still holds media, with its visible
+// gallery, the bytes of the files it holds (trash included, each file once) and its recent usage.
 func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, error) {
 	out := []OwnerStats{}
 	err := s.Read(ctx, func(tx *sql.Tx) error {
@@ -150,15 +152,16 @@ func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, erro
 			  (SELECT count(*) FROM media m WHERE m.account_id=a.id AND m.hidden=0 AND m.deleted_at IS NULL AND m.kind='image'),
 			  (SELECT count(*) FROM media m WHERE m.account_id=a.id AND m.hidden=0 AND m.deleted_at IS NULL AND m.kind='video'),
 			  (SELECT coalesce(sum(size),0) FROM (SELECT max(coalesce(m.bytes,0)) AS size FROM media m
-			      WHERE m.account_id=a.id GROUP BY m.path))
-			FROM accounts a WHERE a.deleted=0 ORDER BY a.id`)
+			      WHERE m.account_id=a.id GROUP BY m.path)),
+			  a.deleted
+			FROM accounts a WHERE a.deleted=0 OR EXISTS (SELECT 1 FROM media m WHERE m.account_id=a.id) ORDER BY a.id`)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var o OwnerStats
-			if err := rows.Scan(&o.AccountID, &o.Name, &o.Images, &o.Videos, &o.Bytes); err != nil {
+			if err := rows.Scan(&o.AccountID, &o.Name, &o.Images, &o.Videos, &o.Bytes, &o.Removed); err != nil {
 				return err
 			}
 			o.Items = o.Images + o.Videos
@@ -198,15 +201,15 @@ type PurgedMedia struct {
 	Path string
 }
 
-// PurgeGalleryBatch deletes up to limit of an account's items, recording their files as garbage
-// for the caller or the reaper to remove.
+// PurgeGalleryBatch deletes up to limit of an account's items, a removed account's included,
+// recording their files as garbage for the caller or the reaper to remove.
 func (s *Store) PurgeGalleryBatch(ctx context.Context, actor, account int64, limit int) ([]PurgedMedia, error) {
 	var out []PurgedMedia
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		if err := requireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=? AND deleted=0", account).Scan(&account); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=?", account).Scan(&account); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `DELETE FROM media WHERE id IN (SELECT id FROM media WHERE account_id=? LIMIT ?)
