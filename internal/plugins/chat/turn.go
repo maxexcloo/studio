@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -242,7 +243,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		if model.Capabilities.Tools {
 			for _, name := range slices.Sorted(maps.Keys(s.Tools)) {
 				tool := s.Tools[name]
-				if !allowedTool(name, tool, a, allowGeneration) {
+				if !allowedTool(name, tool, a, allowGeneration) || tool.ReturnsImages && !model.Capabilities.ImageInput {
 					continue
 				}
 				usable[name] = tool
@@ -274,6 +275,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			return &Message{ChatMessage: reply}, nil
 		}
 		items := []Message{{ChatMessage: reply}}
+		// Images a tool returned follow its results as a message the model sees but chat doesn't keep.
+		var seen []string
 		for _, call := range reply.Calls {
 			a, err = s.Store.EnabledAccount(ctx, account)
 			if err != nil {
@@ -298,6 +301,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					}
 				}
 			}
+			if images, ok := result.(plugin.Images); ok {
+				result = images.Value
+				for _, image := range images.Images {
+					seen = append(seen, "data:"+image.MIME+";base64,"+base64.StdEncoding.EncodeToString(image.Data))
+				}
+			}
 			raw, err := json.Marshal(result)
 			if err != nil {
 				return nil, err
@@ -317,6 +326,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 		for _, m := range items {
 			history = append(history, m.ChatMessage)
+		}
+		if len(seen) > 0 {
+			history = append(history, radiance.ChatMessage{Role: "user", Content: "The images the tools returned, in order.", Images: seen})
 		}
 	}
 	return nil, errors.New("Chat reached its tool-round limit")
