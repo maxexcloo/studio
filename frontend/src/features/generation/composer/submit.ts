@@ -6,7 +6,7 @@ import { api, keys, submitMutation } from "studio-web";
 import { useAccess } from "./access";
 import { type ComparisonBody, comparisonRun } from "./compare";
 import { type Draft, getDraft, useDraft, valueOf } from "./draft";
-import { useModelLoras } from "./loraData";
+import { useLoraCatalogue, useModelLoras } from "./loraData";
 import type { Profile } from "./models";
 import { useComposerProfile } from "./profile";
 import { activeLoras, jobBody, type JobBody } from "./request";
@@ -70,6 +70,7 @@ export function useSubmitState() {
   const access = useAccess();
   const { profile, profiles } = useComposerProfile();
   const draft = useDraft((each) => each);
+  const catalogue = useLoraCatalogue(Boolean(draft.compare) && draft.loras.length > 0);
   const uploading = useIsMutating({ mutationKey: composerMutations.upload }) > 0;
   const placing = useIsMutating({ mutationKey: composerMutations.galleryReference }) > 0;
   const assisting = useIsMutating({ mutationKey: composerMutations.assistant }) > 0;
@@ -77,7 +78,8 @@ export function useSubmitState() {
   const body = profile && !comparing ? jobBody(draft, profile) : undefined;
   const estimate = useEstimate(body);
   const problems = useProblems(body);
-  const comparison = comparing && profile ? comparisonRun(draft, profile, profiles) : undefined;
+  const comparison =
+    comparing && profile ? comparisonRun(draft, profile, profiles, catalogue) : undefined;
   const slots = referenceSlots(profile, draft.videoMode);
   const { unused } = placeReferences(draft.references, slots);
   const capacity = slotCapacity(slots);
@@ -123,6 +125,7 @@ export function useSubmit(onSubmitted: (result: { comparison?: number; job?: num
   const access = useAccess();
   const client = useQueryClient();
   const { profile, profiles } = useComposerProfile();
+  const catalogue = useLoraCatalogue();
   const single = useMutation({ ...submitMutation(client), meta: { inlineError: true } });
   const compare = useMutation({
     meta: { inlineError: true },
@@ -142,7 +145,7 @@ export function useSubmit(onSubmitted: (result: { comparison?: number; job?: num
       const draft = getDraft();
       if (!profile) return;
       if (draft.compare && access.compare) {
-        const run = comparisonRun(draft, profile, profiles);
+        const run = comparisonRun(draft, profile, profiles, catalogue);
         if (run.body) compare.mutate(run.body);
       } else
         single.mutate(jobBody(draft, profile), {

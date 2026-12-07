@@ -47,7 +47,7 @@ test("each comparison variant makes one image", () => {
     prompt: "An apple",
     settings: { n: 4 },
   };
-  const variants = comparisonVariants(draft, profile, [profile]);
+  const variants = comparisonVariants(draft, profile, [profile], new Map());
   expect(variants.length).toBeGreaterThan(0);
   for (const variant of variants) expect(variant.settings?.n).toBe(1);
 });
