@@ -28,6 +28,7 @@ import { DreamAllocation } from "./DreamAllocation";
 import { DreamDeckView } from "./DreamDeckView";
 import { DreamHistory } from "./DreamHistory";
 import { DreamProjects } from "./DreamProjects";
+import { DreamSettings } from "./DreamSettings";
 import { DreamWeek } from "./DreamWeek";
 
 import toolbarClasses from "../../ui/PageToolbar.module.css";
@@ -47,11 +48,6 @@ const views = [
 ] as const;
 type View = (typeof views)[number][number]["value"];
 const kindLabels = { image: "Images", video: "Videos" };
-const settingsLinks = [
-  { page: "dream", label: "Dream Settings", icon: icons.settings },
-  { page: "learnt-taste", label: "Learnt From Your Ratings", icon: icons.like },
-  { page: "taste", label: "Taste", icon: icons.taste },
-];
 
 /** Records the visit once Dream opens, so project results made since show as new. */
 function useVisit(skip: boolean) {
@@ -82,6 +78,7 @@ export function DreamPage() {
   const params = useParams();
   const [kind, setKind] = useRemembered<DreamKind>("dream-media", "image");
   const [creating, setCreating] = useState(false);
+  const [setting, setSetting] = useState(false);
   const state = useQuery(dreamQueries.state());
   const param = params.projectId ? "projects" : params.view;
   const { value: view, label: viewLabel } =
@@ -164,19 +161,23 @@ export function DreamPage() {
                 </Menu.Target>
               </PopupTooltip>
               <Menu.Dropdown>
-                {settingsLinks.map(({ page, label, icon: Icon }) => (
-                  <Menu.Item
-                    key={page}
-                    component={Link}
-                    to={`/settings#${page}`}
-                    state={{ backgroundLocation: location }}
-                    leftSection={<Icon size={16} />}
-                  >
-                    {label}
-                  </Menu.Item>
-                ))}
+                <Menu.Item
+                  leftSection={<icons.settings size={16} />}
+                  onClick={() => setSetting(true)}
+                >
+                  Dream Settings…
+                </Menu.Item>
+                <Menu.Item
+                  component={Link}
+                  to="/settings#taste"
+                  state={{ backgroundLocation: location }}
+                  leftSection={<icons.taste size={16} />}
+                >
+                  Taste
+                </Menu.Item>
               </Menu.Dropdown>
             </Menu>
+            {setting && <DreamSettings onClose={() => setSetting(false)} />}
           </Group>
         </Group>
       </div>

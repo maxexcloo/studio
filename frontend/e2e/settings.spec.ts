@@ -201,9 +201,9 @@ test("Workers lists Radiance's models by state and refreshes them", async ({ pag
   await read;
 });
 
-test("Usage Statistics counts each model's results, named on phones", async ({ page }) => {
-  await page.goto("/settings#usage-statistics");
-  const usage = section(page, "Usage Statistics");
+test("About's usage statistics count each model's results, named on phones", async ({ page }) => {
+  await page.goto("/settings#about");
+  const usage = section(page, "About");
   const row = usage
     .getByRole("table", { name: "Generation Usage", exact: true })
     .getByRole("row", { name: "Fixture Image", exact: true });
@@ -219,13 +219,13 @@ test("Usage Statistics counts each model's results, named on phones", async ({ p
   await expect(usage.getByRole("region", { name: "Danger Zone", exact: true })).toBeVisible();
 });
 
-test("Usage Statistics names upscales as their kind", async ({ page, request }) => {
+test("About's usage statistics name upscales as their kind", async ({ page, request }) => {
   const media = await upload(request, `${unique("Gum")}.png`, [90, 120, 60], [1024, 768]);
   await request.post("/api/jobs", {
     data: { kind: "upscale", model: "fixture-seedvr2", parentId: media, request: { target: 2048 } },
   });
-  await page.goto("/settings#usage-statistics");
-  const table = section(page, "Usage Statistics").getByRole("table", {
+  await page.goto("/settings#about");
+  const table = section(page, "About").getByRole("table", {
     name: "Generation Usage",
     exact: true,
   });
