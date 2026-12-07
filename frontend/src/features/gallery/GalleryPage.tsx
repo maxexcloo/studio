@@ -1,20 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
-import {
-  Suspense,
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
+import { Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type Location, Navigate, useLocation, useNavigate } from "react-router";
-import { queries } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { failure } from "../../ui/notify";
 import { OpenMediaProvider } from "../../ui/SharedMedia";
+import { useHeldWhile } from "../../ui/useHeldWhile";
 import { ComposerDock } from "../generation/ComposerDock";
 import type { OpenComposerState } from "../generation/openComposer";
 import { GalleryList } from "./GalleryList";
@@ -24,6 +15,7 @@ import { TransitionViewer } from "./lazyMedia";
 import { useGalleryChoice } from "./useGalleryChoice";
 import { type ListRoute, useGalleryListing } from "./useGalleryListing";
 import { type GalleryView, useGalleryViews } from "./useGalleryViews";
+import { useViewedItem } from "./useViewedItem";
 import {
   galleryPath,
   galleryRouteView,
@@ -193,14 +185,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     },
     [navigate],
   );
-  // The viewer: an item opened from the list, or a linked one read on its own.
-  const listed = itemId ? listing.items.find((item) => item.id === itemId) : undefined;
-  const linked = useQuery({ ...queries.item(itemId), enabled: Boolean(itemId && !listed) });
-  const shown = listed ?? (itemId ? linked.data : undefined);
-  // The viewer opens in a transition that moves the tile's media into it, and gives it back as it
-  // closes, so its first frame already holds the picture; paging shows the next item at once.
-  const opened = useDeferredValue(shown, undefined);
-  const viewed = opened && (shown ?? opened);
+  const { opened, viewed } = useViewedItem(itemId, listing);
   const openItem = useCallback(
     (item: StoreMedia) => {
       setFocusKey(null);
@@ -224,21 +209,9 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     if ((current.location.state as PageState | null)?.viewer) void navigate(-1);
     else void navigate(galleryPath(kind), { replace: true, state: current.location.state });
   }, [navigate, kind]);
-  // The viewer nearing the last loaded item loads the next page, so navigation carries on.
-  const { older } = listing.list;
-  const shownIndex = shown ? listing.items.indexOf(shown) : -1;
-  const loadOlder = useEffectEvent(() => void older.fetchNextPage());
-  useEffect(() => {
-    if (
-      shownIndex >= 0 &&
-      listing.items.length - shownIndex <= 3 &&
-      older.hasNextPage &&
-      !older.isFetching
-    )
-      loadOlder();
-  }, [shownIndex, listing.items.length, older.hasNextPage, older.isFetching]);
   const dock = !selecting && !route && (
     <ComposerDock
+      kind={kind}
       compose={Boolean(state.compose)}
       shared={state.shared ?? ""}
       opening={opening}
@@ -248,37 +221,42 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       onCompared={(id) => void navigate(`/compare/${id}`)}
     />
   );
+  // Covered by the viewer, the list, grid and composer keep their last render while it steps.
+  const page = useHeldWhile(
+    route === "runs" ? (
+      <Suspense fallback={null}>
+        <GalleryRuns
+          kind={kind}
+          view={views.menu}
+          onOpen={(set) =>
+            void navigate(galleryPath(kind), { state: { set: set.id } satisfies PageState })
+          }
+        />
+      </Suspense>
+    ) : route === "comparisons" ? (
+      <Suspense fallback={null}>
+        <ComparisonList view={views.menu} />
+      </Suspense>
+    ) : (
+      <GalleryList
+        gallery={gallery}
+        listing={listing}
+        route={listRoute}
+        view={views.menu}
+        viewButton={viewButton}
+        viewer={Boolean(itemId)}
+        focusKey={focusKey}
+        onChips={setChipLabels}
+        onSelecting={setSelecting}
+        onOpen={openItem}
+        dock={dock}
+      />
+    ),
+    Boolean(itemId && opened),
+  );
   return (
     <OpenMediaProvider value={viewed ? String(viewed.id) : null}>
-      {route === "runs" ? (
-        <Suspense fallback={null}>
-          <GalleryRuns
-            kind={kind}
-            view={views.menu}
-            onOpen={(set) =>
-              void navigate(galleryPath(kind), { state: { set: set.id } satisfies PageState })
-            }
-          />
-        </Suspense>
-      ) : route === "comparisons" ? (
-        <Suspense fallback={null}>
-          <ComparisonList view={views.menu} />
-        </Suspense>
-      ) : (
-        <GalleryList
-          gallery={gallery}
-          listing={listing}
-          route={listRoute}
-          view={views.menu}
-          viewButton={viewButton}
-          viewer={Boolean(itemId)}
-          focusKey={focusKey}
-          onChips={setChipLabels}
-          onSelecting={setSelecting}
-          onOpen={openItem}
-          dock={dock}
-        />
-      )}
+      {page}
       {views.dialogs}
       {viewed && (
         <TransitionViewer
