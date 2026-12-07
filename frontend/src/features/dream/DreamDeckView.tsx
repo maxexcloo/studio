@@ -14,20 +14,12 @@ import { useUpscaleShown } from "../gallery/upscale";
 import { useAccess } from "../generation/composer/access";
 import { type DreamKind, mediaOf } from "./cards";
 import { type DeckCard, dreamDeckCard } from "./deck";
-import { dreamQuota } from "./DreamAllocation";
+import { dreamQuota, dreamStatus } from "./DreamAllocation";
 import { DreamDeck } from "./DreamDeck";
 import type { Judgement } from "./verdicts";
 
 /** How many ready cards load their media ahead. */
 const depth = 6;
-
-const reasons: Record<string, string> = {
-  exploring: "Dream is exploring something new.",
-  learning: "Dream is making something.",
-  offline: "Dream waits for its models to return.",
-  quota_reached: "Today's limit is reached.",
-  waiting: "Dream works when the queue is free.",
-};
 
 /** The deck once every card is judged, or while Dream is off or paused. */
 function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
@@ -97,7 +89,7 @@ function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
           <span>
             {pending
               ? `${plural(pending, kind === "image" ? "image" : "video")} on the way.`
-              : state.error || reasons[state.status] || reasons.waiting}
+              : dreamStatus(state)}
           </span>
           {quota && <span>{quota}</span>}
           {failed > 0 && (
