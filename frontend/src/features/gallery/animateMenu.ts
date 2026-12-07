@@ -11,19 +11,20 @@ import { useAccess } from "../generation/composer/access";
 import { useStyles } from "../generation/composer/assistData";
 import { assistMenu } from "../generation/composer/assistMenu";
 import { type Profile, useChatModel, useProfiles } from "../generation/composer/models";
+import { secondsLabel, videoLengths } from "../generation/composer/videoLengths";
 import { itemDraft } from "../generation/openComposer";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
 import { useNextSteps } from "./nextSteps";
 
-const lengths = [4, 6, 8, 10];
 const maxModifiers = 3;
 
 /**
  * Animate's remembered Length and Modifiers and its themes, which an item's menu and the gallery
- * selection's share; `body` asks for the chosen ones.
+ * selection's share; `body` asks for the chosen ones. Length offers the clips the Animate model
+ * makes, as the composer's Length does.
  */
-function useAnimateChoices(enabled: boolean) {
+function useAnimateChoices(enabled: boolean, video: Profile | undefined) {
   const styles = useStyles("animate", enabled);
   const [seconds, setSeconds] = useRemembered("animate-seconds", 0);
   const [modifiers, setModifiers] = useRemembered<string[]>("animate-modifiers", []);
@@ -35,10 +36,12 @@ function useAnimateChoices(enabled: boolean) {
       label: "Length",
       choice: {
         value: String(seconds),
-        options: [0, ...lengths].map((value) => ({
-          value: String(value),
-          label: value ? `${value} s` : "Default",
-        })),
+        options: [0, ...new Set([...videoLengths(video?.length), ...(seconds ? [seconds] : [])])]
+          .sort((a, b) => a - b)
+          .map((value) => ({
+            value: String(value),
+            label: value ? secondsLabel(value) : "Default",
+          })),
         onChange: (value) => setSeconds(Number(value)),
       },
     },
@@ -104,8 +107,8 @@ export function useAnimateEach(
   const writer = useChatModel();
   const { profiles } = useProfiles();
   const writing = access.assistant && Boolean(writer);
-  const choices = useAnimateChoices(access.library && writing);
   const video = animator(profiles, "image");
+  const choices = useAnimateChoices(access.library && writing, video);
   if (!available || !writing || !video || !choices.themes.length) return false;
   return itemAction("animate", {
     loading: busy,
@@ -137,10 +140,10 @@ export const useSelectionAnimate = (
 export function useAnimateAction(item: StoreMedia, context: ItemContext): Action | null {
   const { access, dialogs, profiles, queued, stage, writer, writes } = context;
   const writing = context.writing;
-  const choices = useAnimateChoices(access.library && writing);
-  const { seconds } = choices;
   // An image animates as a video's start; a video continues on any video model.
   const video = animator(profiles, item.kind);
+  const choices = useAnimateChoices(access.library && writing, video);
+  const { seconds } = choices;
   const busy = writes.animate.isPending || writes.motionPrompt.isPending;
   const body = (extra: { instruction?: string; prompt?: string; theme?: string }) => ({
     ...choices.body([item.id], video!.id, writer),
