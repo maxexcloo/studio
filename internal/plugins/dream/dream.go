@@ -160,6 +160,9 @@ func replyError(w http.ResponseWriter, err error) bool {
 
 func (s *service) jobFinished(account int64, value any) {
 	if job, ok := value.(store.Job); ok && strings.HasPrefix(job.StagedSet, "dream:") {
+		if job.Status == "done" {
+			s.discardWithdrawn(s.Context, account)
+		}
 		s.signal(account)
 	}
 }

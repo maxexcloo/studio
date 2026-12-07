@@ -1,14 +1,4 @@
-import {
-  Box,
-  type ComboboxData,
-  Divider,
-  Grid,
-  Group,
-  NavLink,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Box, type ComboboxData, Divider, Grid, NavLink, Stack, Text, Title } from "@mantine/core";
 import { type FetchQueryOptions, useQueryClient } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -47,7 +37,6 @@ interface SectionDefinition {
   initial?: boolean;
 }
 type WorkspaceSection = SectionDefinition & { value: string };
-const rememberWorkspaceScroll = "studio:remember-workspace-scroll";
 
 /** Lists the sections the account may open, in definition order. */
 export function visibleSections<Key extends string>(
@@ -82,48 +71,42 @@ function groupSections(sections: WorkspaceSection[]) {
   return runs;
 }
 
-/** On phones the section selector replaces extra navigation below the modal title. */
-export function WorkspaceSectionSelect({
+/** On phones the section's heading picks the section, standing in for the desktop navigation. */
+function SectionSelect({
   label,
   sections,
+  onLeave,
 }: {
   label: string;
   sections: WorkspaceSection[];
+  onLeave: () => void;
 }) {
   const { location, active } = useWorkspaceSection(sections);
   const navigate = useNavigate();
-  const title = useRef<HTMLDivElement>(null);
   const option = ({ value, label }: WorkspaceSection) => ({ value, label });
   const data = groupSections(sections).flatMap<ComboboxData[number]>(([group, items]) =>
     group ? [{ group, items: items.map(option) }] : items.map(option),
   );
   return (
-    <Group ref={title} gap="xs" wrap="nowrap">
-      <Text component="span" size="xl" fw={600}>
-        {label}
-      </Text>
-      <TitleSelect
-        aria-label={`${label} Section`}
-        data={data}
-        value={active}
-        onChange={(value) => {
-          if (!value) return;
-          title.current
-            ?.closest('[role="dialog"]')
-            ?.dispatchEvent(new Event(rememberWorkspaceScroll));
-          navigate(
-            { pathname: location.pathname, search: location.search, hash: `#${value}` },
-            { replace: true, state: location.state },
-          );
-        }}
-      />
-    </Group>
+    <TitleSelect
+      aria-label={`${label} Section`}
+      data={data}
+      value={active}
+      onChange={(value) => {
+        onLeave();
+        navigate(
+          { pathname: location.pathname, search: location.search, hash: `#${value}` },
+          { replace: true, state: location.state },
+        );
+      }}
+    />
   );
 }
 
 /**
- * Desktop navigation and mounted panes share the route-backed workspace modal. A section given as
- * a function places its heading itself, so its toolbar can sit beside it. The open section's and its
+ * Desktop navigation and mounted panes share the route-backed workspace modal; on phones each
+ * section's heading is the section picker instead, held at the top as the section scrolls. A
+ * section given as a function places its heading itself, so its toolbar can sit beside it. The open section's and its
  * neighbours' `queries` load ahead, so a next visit shows its contents rather than a loader.
  */
 export function WorkspaceSections({
@@ -164,13 +147,8 @@ export function WorkspaceSections({
   useEffect(() => {
     const body = grid.current?.parentElement;
     if (!body) return;
-    const workspace = body.closest('[role="dialog"]');
     body.addEventListener("scroll", remember, { passive: true });
-    workspace?.addEventListener(rememberWorkspaceScroll, remember);
-    return () => {
-      body.removeEventListener("scroll", remember);
-      workspace?.removeEventListener(rememberWorkspaceScroll, remember);
-    };
+    return () => body.removeEventListener("scroll", remember);
   }, [remember]);
   useLayoutEffect(() => {
     const body = grid.current?.parentElement;
@@ -193,6 +171,7 @@ export function WorkspaceSections({
     />
   );
   const apart = sections.filter((section) => section.apart);
+  const picker = phone && <SectionSelect label={label} sections={sections} onLeave={remember} />;
   return (
     // Fills the modal body, so a section's loading and empty states centre in what it leaves.
     <Grid ref={grid} gap="xl" classNames={{ root: classes.grid, inner: classes.inner }}>
@@ -230,7 +209,7 @@ export function WorkspaceSections({
             label={label}
             section={section}
             body={content[section.value]}
-            phone={phone}
+            picker={picker}
             shown={section.value === active}
             visited={visited.has(section.value)}
           />
@@ -249,27 +228,29 @@ const SectionPane = memo(
     label,
     section,
     body,
-    phone,
+    picker,
     shown,
     visited,
   }: {
     label: string;
     section: WorkspaceSection;
     body: ReactNode | ((heading: ReactNode) => ReactNode);
-    phone: boolean;
+    /** The phone's section picker, which stands in for the heading's text. */
+    picker: ReactNode;
     shown: boolean;
     visited: boolean;
   }) {
-    // Phones name the section in the header's Section Select already.
-    const heading = !phone && (
+    const heading = (
       <Title
         order={3}
         size="h4"
         mih={toolbarHeight}
         display="flex"
+        miw={0}
+        className={classes.heading}
         style={{ alignItems: "center" }}
       >
-        {section.label}
+        {picker || section.label}
       </Title>
     );
     return (
@@ -296,5 +277,5 @@ const SectionPane = memo(
     !previous.shown &&
     !next.shown &&
     previous.visited === next.visited &&
-    previous.phone === next.phone,
+    Boolean(previous.picker) === Boolean(next.picker),
 );

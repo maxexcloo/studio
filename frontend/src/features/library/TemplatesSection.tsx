@@ -91,6 +91,7 @@ function TemplateFields({ data, onChange }: FieldsProps) {
         label="Instruction"
         description="Written for the text model, in American English."
         multiline
+        fill
         required
       />
     </Stack>

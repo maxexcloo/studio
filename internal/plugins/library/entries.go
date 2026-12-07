@@ -102,7 +102,11 @@ func entries(ctx context.Context, db *store.Store, owner int64, kind, query, aft
 			}
 			items = append(items, e)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil || kind != instructionKind {
+			return err
+		}
+		items, err = withBuiltinInstructions(ctx, tx, items, query, after, limit)
+		return err
 	})
 	return items, err
 }
@@ -198,6 +202,11 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 			Group StyleGroup `json:"group"`
 		}
 		if json.Unmarshal(e.Data, &style) != nil || !style.Group.valid() {
+			return errInvalid
+		}
+	case instructionKind:
+		var data struct{ Instruction string }
+		if json.Unmarshal(e.Data, &data) != nil || strings.TrimSpace(data.Instruction) == "" {
 			return errInvalid
 		}
 	case "guide-bindings":

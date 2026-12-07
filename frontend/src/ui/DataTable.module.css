@@ -15,6 +15,14 @@
   overflow-wrap: anywhere;
 }
 
+.recordLine {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .nowrap {
   white-space: nowrap;
 }

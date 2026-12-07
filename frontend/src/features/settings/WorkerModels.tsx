@@ -44,6 +44,7 @@ export function WorkerModels() {
       <DataTable
         label="Models"
         compact
+        preview
         rows={shown}
         rowKey={(model) => model.id}
         rowName={(model) => modelName(model.id)}

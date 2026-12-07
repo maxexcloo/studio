@@ -17,12 +17,17 @@ type uploadResult struct {
 	Error string       `json:"error,omitempty"`
 }
 
-func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int64, origin string) ([]uploadResult, bool) {
+// uploadProblem is why an upload request as a whole failed, for the caller to report its own way.
+type uploadProblem struct {
+	status  int
+	message string
+}
+
+func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int64, origin string) ([]uploadResult, *uploadProblem) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4*media.MaxUpload)
 	multi, err := r.MultipartReader()
 	if err != nil {
-		problem(w, 400, "Send files as multipart form data")
-		return nil, false
+		return nil, &uploadProblem{400, "Send files as multipart form data"}
 	}
 	results := []uploadResult{}
 	for {
@@ -31,8 +36,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 			break
 		}
 		if err != nil {
-			problem(w, 400, "Studio could not read the upload")
-			return nil, false
+			return nil, &uploadProblem{400, "Studio could not read the upload"}
 		}
 		filename := part.FileName()
 		if filename == "" {
@@ -40,8 +44,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 			continue
 		}
 		if len(results) == 16 {
-			problem(w, 413, "Send at most 16 files at once")
-			return nil, false
+			return nil, &uploadProblem{413, "Send at most 16 files at once"}
 		}
 		item, err := a.Media.Receive(r.Context(), http.MaxBytesReader(w, part, media.MaxUpload), account, filename, store.Origin{Kind: origin})
 		row := uploadResult{Name: filename}
@@ -53,17 +56,18 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 		results = append(results, row)
 	}
 	if len(results) == 0 {
-		problem(w, 400, "Send at least one image or video")
-		return nil, false
+		return nil, &uploadProblem{400, "Send at least one image or video"}
 	}
-	return results, true
+	return results, nil
 }
 
 func (a API) uploadMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	results, ok := a.receiveUploads(w, r, session.Account.ID, "upload")
-	if ok {
-		send(w, 201, results)
+	results, failed := a.receiveUploads(w, r, session.Account.ID, "upload")
+	if failed != nil {
+		problem(w, failed.status, failed.message)
+		return
 	}
+	send(w, 201, results)
 }
 
 func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -84,16 +88,15 @@ func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 }
 
+// shareTarget takes files shared into the installed app and opens the composer with the first,
+// or tells the gallery the share failed.
 func (a API) shareTarget(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	results, ok := a.receiveUploads(w, r, session.Account.ID, "share")
-	if !ok {
-		return
-	}
+	results, _ := a.receiveUploads(w, r, session.Account.ID, "share")
 	for _, result := range results {
 		if result.Media != nil {
-			http.Redirect(w, r, "/media/"+strconv.FormatInt(result.Media.ID, 10), 303)
+			http.Redirect(w, r, "/images?compose=1&shared="+strconv.FormatInt(result.Media.ID, 10), http.StatusSeeOther)
 			return
 		}
 	}
-	problem(w, 422, "Studio could not import the shared files")
+	http.Redirect(w, r, "/images?shareFailed=1", http.StatusSeeOther)
 }

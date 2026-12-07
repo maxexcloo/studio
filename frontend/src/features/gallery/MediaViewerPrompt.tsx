@@ -16,7 +16,7 @@ import classes from "./MediaViewer.module.css";
 /**
  * The prompt over the viewer's actions: edit it and Generate runs the item again with it, with
  * the item's settings. Each item keeps its edit while the viewer steps away and back; the AI
- * tool asks for a change to the image in words. A proposal under review fills the field, named
+ * tool asks for a change to the item in words, always for review on a video. A proposal under review fills the field, named
  * below it, and Run queues it as the edit or recreate it was asked for; Undo brings back the text
  * it replaced.
  */
@@ -85,11 +85,11 @@ export function MediaViewerPrompt({
       ]
     : [];
   const send = (change: string) =>
-    review.review
+    review.review || item.kind === "video"
       ? propose({ change, label: "Ask for a Change", mode: "recreate", model: item.model })
       : edit.mutate({ change, id: item.id, mode: "recreate", model: writer });
   const ask: Action[] =
-    access.assistant && writer && item.kind === "image"
+    access.assistant && writer
       ? [
           {
             id: "assistant",

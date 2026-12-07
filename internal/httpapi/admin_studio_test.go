@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +63,10 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		owners[0].Recent != (store.Recent{Images: 2, Videos: 1, CloudJobs: 1, GPUMilliseconds: 500}) || owners[1].Videos != 1 ||
 		owners[2] != (store.OwnerStats{AccountID: idle.ID, Name: "Idle"}) {
 		t.Fatalf("wrong owner statistics: %+v", owners)
+	}
+	// A gallery read is always the caller's own, whatever owner it names.
+	if mine := ids(t, f, fmt.Sprintf("/api/media?owner=%d", other.ID)); len(mine) != 2 {
+		t.Fatalf("an administrator's gallery read listed another account's: %v", mine)
 	}
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.Exec("UPDATE media SET bytes=NULL")
@@ -173,5 +178,20 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		if err := call(); !errors.Is(err, store.ErrForbidden) {
 			t.Fatalf("%s: an ordinary account was not refused: %v", name, err)
 		}
+	}
+
+	// A removed account's gallery stays listed until Delete Gallery clears it.
+	exec(t, f, "UPDATE accounts SET deleted=1, disabled=1 WHERE id=?", other.ID)
+	listed := func() []store.OwnerStats {
+		return readJSON[[]store.OwnerStats](t, request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	}
+	if owners := listed(); !slices.ContainsFunc(owners, func(o store.OwnerStats) bool { return o.AccountID == other.ID && o.Removed && o.Items == 1 }) {
+		t.Fatalf("a removed account's gallery is not listed: %+v", owners)
+	}
+	if got := readJSON[struct{ Removed int64 }](t, request(t, f, "DELETE", fmt.Sprintf("/api/admin/accounts/%d/gallery", other.ID), "", nil, 200)); got.Removed != 1 {
+		t.Fatalf("a removed account's gallery could not be deleted: %+v", got)
+	}
+	if owners := listed(); slices.ContainsFunc(owners, func(o store.OwnerStats) bool { return o.AccountID == other.ID }) {
+		t.Fatalf("a removed account with nothing left is still listed: %+v", owners)
 	}
 }

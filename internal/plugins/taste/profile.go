@@ -219,8 +219,8 @@ func (e preferenceEdit) apply(p *Preferences) bool {
 }
 
 type profile struct {
-	Preferences Preferences    `json:"preferences"`
-	Learnt      map[string]any `json:"learnt"`
+	Preferences Preferences `json:"preferences"`
+	Learnt      learnt      `json:"learnt"`
 }
 
 func (s *service) profile(ctx context.Context, account int64) (profile, error) {

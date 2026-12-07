@@ -354,7 +354,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 	}
 	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.work.VideoSeconds, catalogue)
-	if errors.Is(err, errLimits) {
+	if errors.Is(err, errLimits) || errors.Is(err, errSource) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}
 	if err != nil {

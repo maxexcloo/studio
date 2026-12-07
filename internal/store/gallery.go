@@ -225,11 +225,12 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	})
 	anyOf(filter.Aspects, func(id string) string { return cmp.Or(GalleryAspects[id], "0") })
 	if filter.Comparison != "" {
-		in := "IN"
+		// Few items are compared, so they are looked up from the comparisons; the rest are checked by item.
 		if filter.Comparison == "standalone" {
-			in = "NOT IN"
+			add("NOT " + compared)
+		} else {
+			add("media.id IN (SELECT media_id FROM compared_media UNION ALL SELECT m.id FROM compared_media c JOIN media m ON m.job_id = c.job_id)")
 		}
-		add("media.id " + in + " (SELECT media_id FROM compared_media)")
 	}
 	if filter.Originals {
 		add("parent_id IS NULL")

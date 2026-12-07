@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -24,8 +25,30 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	var mu sync.Mutex
 	var refusals []refusal
 	starts, polls := 0, 0
+	// A fetched result Radiance is asked to discard before Studio saved its copy would be lost.
+	var db *store.Store
+	fetched, discarded, early := map[string]bool{}, 0, 0
 	fake := radiancefake.New()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/v1/upscales/"), "/content"); ok && r.Method == "GET" {
+			mu.Lock()
+			fetched[id] = true
+			mu.Unlock()
+		}
+		if id := strings.TrimPrefix(r.URL.Path, "/v1/upscales/"); r.Method == "DELETE" && fetched[id] {
+			var saved bool
+			if err := db.Read(r.Context(), func(tx *sql.Tx) error {
+				return tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM jobs WHERE radiance_id=? AND status='done')", id).Scan(&saved)
+			}); err != nil {
+				t.Error(err)
+			}
+			mu.Lock()
+			discarded++
+			if !saved {
+				early++
+			}
+			mu.Unlock()
+		}
 		start := r.Method == "POST" && r.URL.Path == "/v1/upscales"
 		poll := r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/upscales/") && !strings.HasSuffix(r.URL.Path, "/content")
 		if start || poll {
@@ -58,6 +81,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		mu.Unlock()
 	}
 	f := studio(t, t.TempDir(), upstream.URL)
+	db = f.db
 	events := stream(t, f, "")
 	source := madeImage(t, f, events)
 
@@ -176,6 +200,11 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	mu.Unlock()
 	if !strings.Contains(failed, "choose a model that upscales") || sent != 0 {
 		t.Fatalf("a stale upscale reached Radiance %d times: %s", sent, failed)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if discarded == 0 || early != 0 {
+		t.Fatalf("Radiance discarded %d finished upscales, %d before Studio saved them", discarded, early)
 	}
 }
 

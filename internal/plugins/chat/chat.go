@@ -281,7 +281,7 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 	}
 	s.Publish(a.ID, "turn", map[string]string{"conversationId": c.ID, "turn": c.Turn, "status": status, "error": message})
 	if failure == nil && last != nil {
-		s.title(ctx, a.ID, c, last.Content)
+		s.title(ctx, a, c, last.Content)
 	}
 }
 

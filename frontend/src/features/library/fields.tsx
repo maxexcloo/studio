@@ -27,11 +27,14 @@ export function TextField({
   description,
   placeholder,
   multiline = false,
+  fill = false,
   required = false,
 }: Field & {
   description?: string;
   placeholder?: string;
   multiline?: boolean;
+  /** The dialog's main field (`TextBox` `fill`). */
+  fill?: boolean;
   required?: boolean;
 }) {
   const value = textOf(data[field]);
@@ -42,6 +45,7 @@ export function TextField({
       description={description}
       placeholder={placeholder}
       required={required}
+      fill={fill}
       autosize
       minRows={3}
       value={value}
@@ -100,6 +104,7 @@ export function InstructionFields({ data, onChange }: FieldsProps) {
       label="Instruction"
       description="Written for the text model, in American English."
       multiline
+      fill
       required
     />
   );

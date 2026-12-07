@@ -33,6 +33,8 @@ const actionKeys = {
   f: "like",
   p: "prompt-composer",
   r: "new-seed",
+  // Upscale's usual action: Show Upscale once there is one, else Upscale.
+  u: "upscale",
 };
 
 /** Viewing marks an item viewed once it has stayed open a moment, so quick paging marks nothing. */
