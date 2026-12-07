@@ -40,6 +40,13 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 	if strings.TrimSpace(args.Prompt) == "" {
 		return errors.New("a cloud generation prompt is required")
 	}
+	// Near the end of Grok's week, work Studio chose for the account (Dream, chats, MCP) runs locally,
+	// leaving what remains for work a person picks Grok for in the composer.
+	if j.RadianceID == "" && j.Origin != store.OriginComposer && p.grok.held(ctx) {
+		if moved, err := r.Fallback(ctx, j, "credits"); moved || err != nil {
+			return errors.Join(err, p.refund(ctx, j))
+		}
+	}
 	args.Model = j.Model
 	width, height := radiance.Size(args.Size)
 	if (p.kind == "video" || args.Model == "grok-imagine-image-2.0") && width > 0 && height > 0 && args.Aspect == "" {
