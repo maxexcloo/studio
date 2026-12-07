@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "studio-web";
 import { type DreamPastChoice, dreamViews } from "studio-web/dream";
 
+import { iconSizes } from "../../theme";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
@@ -69,7 +70,7 @@ export function DreamPast({ kind }: { kind: DreamKind }) {
             color="red"
             size="compact-sm"
             ml="auto"
-            leftSection={<icons.delete size={16} />}
+            leftSection={<icons.delete size={iconSizes.md} />}
             onClick={() => setConfirming(true)}
           >
             Delete All
