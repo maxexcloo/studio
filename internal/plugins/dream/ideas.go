@@ -113,8 +113,7 @@ func category(source string) string {
 	return "new"
 }
 
-// deckOrder lists the mix categories furthest below their share of the recent deck first, as
-// legacy's deckOrder did.
+// deckOrder lists the mix categories furthest below their share of the recent deck first.
 func deckOrder(counts map[string]int, p personal) []string {
 	mix := map[string]int{"new": p.MixNew, "comparison": p.MixComparisons, "existing": p.MixExisting}
 	sum := float64(p.MixNew + p.MixComparisons + p.MixExisting)
@@ -215,8 +214,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
 			return err
 		}
-		// More Like This, series, continuations and remasters take their turns before the mix, as
-		// legacy's did, while the feed has room. A mix category with no room is skipped.
+		// More Like This, series, continuations and remasters take their turns before the mix while the
+		// feed has room. A mix category with no room is skipped.
 		for _, first := range []func() (card, error){b.steered, b.series, b.continuation, b.remaster} {
 			if full("") {
 				break
@@ -422,8 +421,8 @@ func (b builder) projectIdea(p project) (card, error) {
 	return withInputs(c, in), nil
 }
 
-// comparison is a kept or liked image made two or three ways with one seed, varying one thing,
-// as legacy's comparisons were; its project's limits bound every side.
+// comparison is a kept or liked image made two or three ways with one seed, varying one thing;
+// its project's limits bound every side.
 func (b builder) comparison() (card, error) {
 	if b.kind != "image" || b.available < 2 {
 		return card{}, nil
@@ -464,10 +463,10 @@ func (b builder) project(id *int64) (*project, error) {
 	return &p, err
 }
 
-// seriesShare is the percent of image turns that start a series from a liked or kept image, as legacy's.
+// seriesShare is the percent of image turns that start a series from a liked or kept image.
 var seriesShare = map[string]float64{"off": 0, "occasional": .02, "moreOften": .08}
 
-// outings are legacy's series outings: a night out or a day out through its own places and times.
+// outings are the series outings: a night out or a day out through its own places and times.
 var outings = []struct {
 	title         string
 	places, times [][2]string
@@ -559,7 +558,7 @@ func (b builder) existing() (card, error) {
 const remasterShare = .1
 
 // remaster remakes a kept or liked clip from its own start frame on a model of a stronger tier, or
-// one framing it at least remasterScale times larger, as legacy's remasters did; never a downgrade.
+// one framing it at least remasterScale times larger; never a downgrade.
 func (b builder) remaster() (card, error) {
 	if b.kind != "video" || b.settings.VideoRemasters != "whenEligible" || !turn(b.kindCount, remasterShare) {
 		return card{}, nil
@@ -755,7 +754,7 @@ type shape struct {
 // remasterScale is the least a remaster's frame grows its source's pixels on a model of the same tier.
 const remasterScale = 1.25
 
-// tierRank ranks a model by its default steps as legacy's tiers did: up to 4 steps is Turbo, up to
+// tierRank ranks a model by its default steps: up to 4 steps is Turbo, up to
 // 16 Fast, more Quality; without steps it is Standard.
 func tierRank(steps float64) int {
 	switch {

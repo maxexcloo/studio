@@ -31,7 +31,7 @@ type GalleryFilter struct {
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
 	Verdict    string `json:"verdict,omitempty"`
-	// ExcludeDisliked leaves disliked items out, as legacy's gallery did unless asked for them.
+	// ExcludeDisliked leaves disliked items out.
 	ExcludeDisliked bool   `json:"excludeDisliked,omitempty"`
 	From            *int64 `json:"from,omitempty"`
 	Until           *int64 `json:"until,omitempty"`
@@ -184,7 +184,7 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	switch {
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
-	// As in legacy, uploads list only when asked for, or in a set, a collection or Trash.
+	// Uploads list only when asked for, or in a set, a collection or Trash.
 	case filter.Set == "" && filter.Collection == "" && !filter.Trash:
 		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
 	}

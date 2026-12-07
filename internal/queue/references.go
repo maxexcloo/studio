@@ -123,7 +123,7 @@ func videoInputsOf(m radiance.Model) videoInputs {
 // referenceFields names the Radiance field each reference fills, from its role and the model's
 // card. An image job's references are edit pictures (images). A video's start is a first_frame
 // for a keyframe model and otherwise input_reference; its end is a last_frame; its references are
-// ref_image_N. Keyframes and reference images don't mix. Legacy's style role has nothing to map to.
+// ref_image_N. Keyframes and reference images don't mix.
 func referenceFields(kind string, roles []string, video videoInputs) ([]string, error) {
 	fields := make([]string, len(roles))
 	count := map[string]int{}

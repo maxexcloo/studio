@@ -10,7 +10,7 @@ import { type DreamKind, choiceLabels } from "./cards";
 import { LoadMore } from "./ResultGrid";
 import { historyResults } from "./results";
 
-/** Every Dream decision kept, legacy's included, newest first, a page at a time. */
+/** Every Dream decision kept, imported ones included, newest first, a page at a time. */
 export function DreamHistory({ kind }: { kind: DreamKind }) {
   const history = useInfiniteQuery(dreamViews.history(kind));
   if (history.isError && !history.data)

@@ -53,7 +53,7 @@ const (
 // variety is the line a Vary proposal adds to a brief's description.
 const variety = "vary the setting, pose, framing and lighting from one result to the next"
 
-// issues maps a report's wording to what a brief avoids for it, from legacy's quick issues.
+// issues maps a report's wording to what a brief avoids for it.
 var issues = []struct{ pattern, avoid string }{
 	{"anatom", "distorted anatomy"}, {"artefact", "visual artefacts"}, {"artifact", "visual artefacts"},
 	{"face", "distorted faces"}, {"hand", "malformed hands"}, {"text", "garbled text"},
@@ -607,8 +607,8 @@ func (s *service) reviewStartup(ctx context.Context) error {
 	})
 }
 
-// reviewStep scores the account's next unreviewed project image against its brief, as legacy's
-// self-review did, then queues the next. Each review is one vision request with a thumbnail of at
+// reviewStep scores the account's next unreviewed project image against its brief, then queues
+// the next. Each review is one vision request with a thumbnail of at
 // most 1 MiB and about 128 tokens of reply.
 func (s *service) reviewStep(ctx context.Context, account int64) error {
 	var item store.Media

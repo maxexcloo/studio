@@ -126,13 +126,13 @@ func (s sample) values() map[string][]string {
 	return out
 }
 
-// A Prefer Less mark keeps a quarter of what a liked value earned (legacy's lessWeight).
+// A Prefer Less mark keeps a quarter of what a liked value earned.
 const lessWeight = 0.25
 
-// steer applies the person's preferences to training samples as legacy steered its scores: an
+// steer applies the person's preferences to training samples: an
 // excluded subject teaches no liking; a liked result with a favourite model, LoRA, shape or tag
 // counts at least as much as the best liked result plus one more; with a Prefer Less value it
-// keeps a quarter. Words steer only the text writers, as in legacy.
+// keeps a quarter. Words steer only the text writers.
 func steer(samples []sample, p Preferences) {
 	top := 1.0
 	for _, item := range samples {
@@ -173,10 +173,9 @@ type trait struct {
 
 var ignoredWords = " about after again background before could from have into just made make more only over same some than that their them then there these they this through under very what when where which while will with would "
 
-// traits scores what the samples had, steered by the person's marks as legacy steered its
-// scores: a favourite scores at least as well as the best of its kind plus that again, and a
-// Prefer Less value keeps a quarter of what it earned. Liked lists each kind's best within its
-// limit; disliked the eight that most lean away.
+// traits scores what the samples had, steered by the person's marks: a favourite scores at least
+// as well as the best of its kind plus that again, and a Prefer Less value keeps a quarter of what
+// it earned. Liked lists each kind's best within its limit; disliked the eight that most lean away.
 func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 	weights := map[[2]string]float64{}
 	for _, item := range samples {

@@ -32,8 +32,8 @@ type span struct {
 }
 
 // constraints are the request settings a project's cards keep to: a list allows only its values
-// and an empty one any; NoLoRAs runs without LoRAs. Legacy's sound, FPS, frames and denoise limits
-// have no Radiance request field, so a clip's length is limited in seconds instead.
+// and an empty one any; NoLoRAs runs without LoRAs. A clip's length is
+// limited in seconds, as Radiance requests have no frames field.
 type constraints struct {
 	Models      []string        `json:"models,omitempty"`
 	Aspects     []string        `json:"aspects,omitempty"`
@@ -174,7 +174,7 @@ func getProject(ctx context.Context, tx *sql.Tx, account, id int64) (project, er
 		FROM dream_projects p WHERE p.account_id=? AND p.id=?`, account, id))
 }
 
-// Projects share Dream's project turns by how their results fare, as legacy's turnShares: kept
+// Projects share Dream's project turns by how their results fare: kept
 // and liked results over judged ones and the average review, both starting even; every active
 // project keeps at least turnFloor of an equal share, and a favoured one weighs favouredWeight times.
 const (

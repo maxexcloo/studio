@@ -89,7 +89,7 @@ func (s *service) init(context.Context) error {
 	return nil
 }
 
-// tasteLines are the account's chat taste from Settings › Taste, framed as data, as legacy did.
+// tasteLines are the account's chat taste from Settings › Taste, framed as data.
 func (s *service) tasteLines(ctx context.Context, a store.Account) string {
 	if !s.Enabled("taste") {
 		return ""

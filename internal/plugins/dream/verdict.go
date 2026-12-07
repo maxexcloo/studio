@@ -501,7 +501,7 @@ func (s *service) retry(w http.ResponseWriter, r *http.Request, a store.Account)
 }
 
 // more keeps a single card's result (or names a kept member of a decided card) and steers the
-// next new image ideas toward it, as legacy's More Like This did.
+// next new image ideas toward it.
 func (s *service) more(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := cardID(w, r)
 	if !ok {
@@ -706,7 +706,7 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 	}
 }
 
-// deleteDiscards removes every passed result for good, as legacy's Delete All did.
+// deleteDiscards removes every passed result for good.
 func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
 	var ids []int64
