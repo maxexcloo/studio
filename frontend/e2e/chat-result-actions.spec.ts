@@ -1,4 +1,4 @@
-import { chatRuns, expect, test, unique } from "./fixtures";
+import { chatRuns, expect, isPhone, test, unique } from "./fixtures";
 
 test("A chat result takes the viewer's actions, to tweak in the composer, run again and rate", async ({
   page,
@@ -16,7 +16,10 @@ test("A chat result takes the viewer's actions, to tweak in the composer, run ag
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toContainText(
     "Fixture Image",
   );
-  await page.getByRole("button", { name: "Back to Source", exact: true }).click();
+  // Phones close the full-screen composer; wider screens go Back to Source.
+  await page
+    .getByRole("button", { name: isPhone(page) ? "Close Generate" : "Back to Source", exact: true })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
 
   await actions.first().getByRole("button", { name: "Recreate", exact: true }).click();
