@@ -2,6 +2,7 @@ package radiancefake_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -144,6 +145,18 @@ func TestFakeRadianceTextProtocol(t *testing.T) {
 	if err != nil || !strings.HasPrefix(reply.Content, "I see 2 images.") {
 		t.Fatalf("reply to images: %+v %v", reply, err)
 	}
+
+	// "fixture:hold" streams its text and holds the reply open until the caller gives up.
+	held, cancel := context.WithCancel(ctx)
+	first := make(chan string, 1)
+	go func() {
+		_, _ = client.Chat(held, radiancefake.ChatModel, []radiance.ChatMessage{{Role: "user", Content: "fixture:hold Partial"}}, nil,
+			func(delta string) { first <- delta })
+	}()
+	if delta := <-first; delta != "Partial" {
+		t.Fatalf("held reply streamed %q", delta)
+	}
+	cancel()
 
 	vectors, err := client.Embed(ctx, radiancefake.EmbedModel, []string{"a flowering gum", "a flowering gum", "rail tunnel"})
 	if err != nil || len(vectors) != 3 || !slices.Equal(vectors[0], vectors[1]) || slices.Equal(vectors[0], vectors[2]) {
