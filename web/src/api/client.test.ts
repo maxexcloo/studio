@@ -1,0 +1,65 @@
+import { afterEach, expect, test, vi } from "vitest";
+
+import { createClient, retryWindow, StudioError } from "./client.ts";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const gateway = () => new Response("Bad Gateway", { status: 502, statusText: "Bad Gateway" });
+const ok = () => Response.json({ id: 1 });
+
+test("a read rides out a restart and then succeeds", async () => {
+  vi.useFakeTimers();
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValueOnce(gateway())
+    .mockResolvedValueOnce(new Response(null, { status: 504 }))
+    .mockResolvedValueOnce(ok());
+  const result = createClient(fetcher).request("GET /api/me");
+  await vi.runAllTimersAsync();
+  await expect(result).resolves.toEqual({ id: 1 });
+  expect(fetcher).toHaveBeenCalledTimes(4);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a read gives up after the retry window with the restart message", async () => {
+  vi.useFakeTimers();
+  const started = Date.now();
+  const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(gateway()));
+  const result = createClient(fetcher).request("GET /api/me");
+  const settled = expect(result).rejects.toThrow("Studio is restarting. Try again in a moment.");
+  await vi.runAllTimersAsync();
+  await settled;
+  expect(fetcher.mock.calls.length).toBeGreaterThan(3);
+  expect(Date.now() - started).toBeLessThanOrEqual(retryWindow);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a write without an idempotency key is never sent twice", async () => {
+  const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(gateway()));
+  const error = await createClient(fetcher)
+    .request("POST /api/jobs", { body: { kind: "image", model: "m", request: {} } })
+    .catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(StudioError);
+  expect((error as StudioError).status).toBe(502);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test("aborting a retrying read stops it without leaving a timer", async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const fetcher = vi.fn<typeof fetch>((_, init) =>
+    init?.signal?.aborted
+      ? Promise.reject(new DOMException("Aborted", "AbortError"))
+      : Promise.resolve(gateway()),
+  );
+  const result = createClient(fetcher).request("GET /api/me", { signal: controller.signal });
+  const settled = expect(result).rejects.toThrow("Aborted");
+  await vi.advanceTimersByTimeAsync(0);
+  controller.abort();
+  await settled;
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+});

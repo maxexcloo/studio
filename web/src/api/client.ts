@@ -72,9 +72,34 @@ function split(route: StudioRoute) {
   return { method: route.slice(0, space), template: route.slice(space + 1) };
 }
 
+/** Answers a gateway gives while Studio restarts for a deploy. */
+const restarting = new Set([502, 503, 504]);
+/** Methods safe to send again; Studio's writes by POST and PATCH carry no idempotency key. */
+const repeatable = new Set(["DELETE", "GET", "HEAD", "PUT"]);
+/** How long a repeatable request keeps retrying through a restart. */
+export const retryWindow = 20_000;
+
 async function failure(route: StudioRoute, response: Response) {
   const problem = (await response.json().catch(() => null)) as StudioProblem | null;
-  return new StudioError(route, response.status, problem?.error ?? response.statusText);
+  const message =
+    problem?.error ??
+    (restarting.has(response.status)
+      ? "Studio is restarting. Try again in a moment."
+      : response.statusText || `Request failed (${response.status}).`);
+  return new StudioError(route, response.status, message);
+}
+
+/** Waits `ms`, ending early (and clearing the timer) when `signal` aborts. */
+function pause(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
+  });
 }
 
 export function createClient(fetcher: typeof fetch) {
@@ -101,23 +126,40 @@ export function createClient(fetcher: typeof fetch) {
       init.body = JSON.stringify(body);
       init.headers = { ...headers, "Content-Type": "application/json" };
     }
-    let response: Response;
-    try {
-      response = await fetcher(
-        address(route, params as Record<string, string>, query as Query),
-        init,
-      );
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      throw new StudioError(route, 0, error instanceof Error ? error.message : String(error));
+    const target = address(route, params as Record<string, string>, query as Query);
+    const started = Date.now();
+    // A repeatable request rides out a restart, waiting longer between tries up to the window.
+    for (let attempt = 0; ; attempt++) {
+      const wait = Math.min(500 * 2 ** attempt, 4000);
+      const retry = repeatable.has(method) && Date.now() - started + wait <= retryWindow;
+      let response: Response;
+      try {
+        response = await fetcher(target, init);
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        if (retry) {
+          await pause(wait, signal);
+          continue;
+        }
+        throw new StudioError(route, 0, error instanceof Error ? error.message : String(error));
+      }
+      if (retry && restarting.has(response.status)) {
+        void response.body?.cancel();
+        await pause(wait, signal);
+        continue;
+      }
+      if (!response.ok) throw await failure(route, response);
+      return read<R>(response);
     }
-    if (!response.ok) throw await failure(route, response);
-    if (response.status === 204) return undefined as Spec<R>["response"];
-    const json = response.headers.get("Content-Type")?.startsWith("application/json");
-    return json ? response.json() : response.blob();
   }
 
   return { request, url };
+}
+
+async function read<R extends FetchRoute>(response: Response): Promise<Spec<R>["response"]> {
+  if (response.status === 204) return undefined as Spec<R>["response"];
+  const json = response.headers.get("Content-Type")?.startsWith("application/json");
+  return json ? response.json() : response.blob();
 }
 
 export type StudioClient = ReturnType<typeof createClient>;
