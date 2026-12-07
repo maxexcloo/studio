@@ -1,6 +1,7 @@
-import { Button } from "@mantine/core";
+import { Anchor, Button } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link, useLocation } from "react-router";
 import { api, settingsKeys, settingsQueries } from "studio-web";
 import type { StoreUsageTotal } from "studio-web/types";
 
@@ -51,6 +52,7 @@ const label = (row: StoreUsageTotal, field: keyof typeof labels) =>
 export function InterfaceUsage() {
   const client = useQueryClient();
   const phone = usePhone();
+  const location = useLocation();
   const usage = useQuery(settingsQueries.usageEvents());
   const [confirming, setConfirming] = useState(false);
   const clear = useMutation({
@@ -76,13 +78,25 @@ export function InterfaceUsage() {
         <SettingRow
           label={`Last ${usage.data?.days ?? 30} Days`}
           description={
-            !usage.data
-              ? undefined
-              : !usage.data.enabled
-                ? "Studio isn't collecting these; turn it on in Settings › Studio."
-                : totals.length
-                  ? "Combined counts across Studio. Suggestion waits count openings that reached a result."
-                  : "No usage statistics yet."
+            !usage.data ? undefined : !usage.data.enabled ? (
+              <>
+                Studio isn't collecting these; turn it on in{" "}
+                <Anchor
+                  component={Link}
+                  to={{ pathname: location.pathname, search: location.search, hash: "#studio" }}
+                  replace
+                  state={location.state}
+                  inherit
+                >
+                  Settings › Studio
+                </Anchor>
+                .
+              </>
+            ) : totals.length ? (
+              "Combined counts across Studio. Suggestion waits count openings that reached a result."
+            ) : (
+              "No usage statistics yet."
+            )
           }
         />
         {totals.length > 0 && (
