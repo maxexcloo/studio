@@ -65,7 +65,7 @@ export function useProposals(
       });
       const prompt = draft.patch?.prompt;
       if (typeof prompt !== "string" || !prompt.trim() || prompt.trim() === item.prompt.trim())
-        throw new Error("That change doesn't alter what the image shows.");
+        throw new Error(`That change doesn't alter what the ${item.kind} shows.`);
       return { ...rest, prompt };
     },
     onSuccess: (proposal, { item }) =>
