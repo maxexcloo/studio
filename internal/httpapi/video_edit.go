@@ -46,8 +46,13 @@ func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Sess
 
 // gif downloads one of the account's videos as a looping GIF.
 func (a API) gif(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	item, ok := a.ownMedia(w, r, session)
+	n, ok := id(w, r)
 	if !ok {
+		return
+	}
+	// The whole record: the file's name and whether it is in the trash, beyond what files need.
+	item, err := a.DB.Media(r.Context(), session.Account.ID, n)
+	if !lookup(w, err) {
 		return
 	}
 	if item.Kind != "video" || item.DeletedAt != nil {
