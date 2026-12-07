@@ -2,6 +2,7 @@ package queue_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -262,4 +263,43 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	recorded("b", "a", "a", "b")
+}
+
+// A queued job whose provider plugin is no longer enabled fails on restart, saying so.
+func TestResumeFailsWorkWhosePluginIsOff(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": &recorder{}})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+			VALUES (?,'cloud-image','grok','{}','queued',0,0) RETURNING id`, account.ID).Scan(&id)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	job, err := db.Job(ctx, account.ID, id)
+	if err != nil || job.Status != "failed" || job.Error != "Studio no longer runs cloud-image work: the plugin that ran it isn't enabled" {
+		t.Fatalf("job of a plugin that is off: %+v %v", job, err)
+	}
 }
