@@ -25,11 +25,19 @@ type Model struct {
 		ImageMask *bool `json:"image_edit_mask"`
 		// ImageMaxRefs is how many pictures an edit takes; ImageMaxPixels and ImageSizeMultiple
 		// bound the size an image model makes.
-		ImageMaxRefs      int  `json:"image_max_ref_images"`
-		ImageMaxPixels    int  `json:"image_max_output_pixels"`
-		ImageSizeMultiple int  `json:"image_size_multiple"`
-		Video             bool `json:"video_generation"`
-		VideoMaxRefs      int  `json:"video_max_ref_images"`
+		ImageMaxRefs      int `json:"image_max_ref_images"`
+		ImageMaxPixels    int `json:"image_max_output_pixels"`
+		ImageSizeMultiple int `json:"image_size_multiple"`
+		// ImageNegative says whether an image model applies a negative prompt, nil while the card
+		// doesn't say. ImageGuidance is its default guidance, omitted for an unguided model;
+		// ImageFixedSteps is the only step count a distilled model takes, else ImageDefaultSteps
+		// its default.
+		ImageNegative     *bool    `json:"image_negative_prompt"`
+		ImageGuidance     *float64 `json:"image_default_guidance"`
+		ImageFixedSteps   int      `json:"image_fixed_steps"`
+		ImageDefaultSteps int      `json:"image_default_steps"`
+		Video             bool     `json:"video_generation"`
+		VideoMaxRefs      int      `json:"video_max_ref_images"`
 		// VideoImageCond says whether a video model starts from a picture (input_reference);
 		// nil while Radiance's card does not say.
 		VideoImageCond *bool `json:"video_image_cond"`
