@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -53,6 +54,8 @@ type Services struct {
 	Cloud *Cloud
 	// Assistant chooses the chat model that writes next steps.
 	Assistant *radiance.Assistant
+	// Gallery describes and compares media; nil without gallery models.
+	Gallery *gallery.Service
 }
 
 // Cloud lets Studio write with the Cloud plugin's chat models.

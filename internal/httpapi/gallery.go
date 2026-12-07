@@ -74,20 +74,6 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 }
 
 // position reads a page cursor: "time.id" for chronological pages, otherwise an offset.
-func position(raw string, chronological bool) (*store.GalleryPosition, bool) {
-	if raw == "" {
-		return nil, true
-	}
-	if !chronological {
-		n, err := strconv.Atoi(raw)
-		return &store.GalleryPosition{Offset: n}, err == nil && n > 0
-	}
-	created, id, ok := strings.Cut(raw, ".")
-	date, e1 := strconv.ParseInt(created, 10, 64)
-	n, e2 := positive(id)
-	return &store.GalleryPosition{Time: date, ID: n}, ok && e1 == nil && e2 == nil
-}
-
 func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	query := r.URL.Query()
 	f, err := a.parseGallery(query)
@@ -133,7 +119,7 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		}
 	}
 	chronological := store.ChronologicalSort(f.Sort) && len(f.IDs) == 0
-	cursor, ok := position(query.Get("cursor"), chronological)
+	cursor, ok := store.ParseGalleryCursor(query.Get("cursor"), chronological)
 	if !ok {
 		problem(w, http.StatusBadRequest, "Invalid cursor")
 		return
@@ -144,17 +130,8 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	result.Items = items
 	if len(items) > limit {
-		last := items[limit-1]
 		result.Items = items[:limit]
-		if chronological {
-			result.NextCursor = strconv.FormatInt(last.CreatedAt, 10) + "." + strconv.FormatInt(last.ID, 10)
-		} else {
-			offset := 0
-			if cursor != nil {
-				offset = cursor.Offset
-			}
-			result.NextCursor = strconv.Itoa(offset + limit)
-		}
+		result.NextCursor = store.NextGalleryCursor(items[limit-1], cursor, limit, chronological)
 	}
 	send(w, http.StatusOK, result)
 }
@@ -252,7 +229,7 @@ func (a API) listSets(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if !ok {
 		return
 	}
-	cursor, ok := position(query.Get("cursor"), false)
+	cursor, ok := store.ParseGalleryCursor(query.Get("cursor"), false)
 	if !ok {
 		problem(w, http.StatusBadRequest, "Invalid cursor")
 		return

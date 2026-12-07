@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -67,6 +68,33 @@ type GalleryPosition struct {
 	Time   int64
 	ID     int64
 	Offset int
+}
+
+// ParseGalleryCursor reads a page's cursor: an offset, or time.id for chronological sorts.
+func ParseGalleryCursor(raw string, chronological bool) (*GalleryPosition, bool) {
+	if raw == "" {
+		return nil, true
+	}
+	if !chronological {
+		n, err := strconv.Atoi(raw)
+		return &GalleryPosition{Offset: n}, err == nil && n > 0
+	}
+	created, id, ok := strings.Cut(raw, ".")
+	date, e1 := strconv.ParseInt(created, 10, 64)
+	n, e2 := strconv.ParseInt(id, 10, 64)
+	return &GalleryPosition{Time: date, ID: n}, ok && e1 == nil && e2 == nil && n > 0
+}
+
+// NextGalleryCursor continues after a page of limit items read from cursor.
+func NextGalleryCursor(last Media, cursor *GalleryPosition, limit int, chronological bool) string {
+	if chronological {
+		return strconv.FormatInt(last.CreatedAt, 10) + "." + strconv.FormatInt(last.ID, 10)
+	}
+	offset := 0
+	if cursor != nil {
+		offset = cursor.Offset
+	}
+	return strconv.Itoa(offset + limit)
 }
 
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {

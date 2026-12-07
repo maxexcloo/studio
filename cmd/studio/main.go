@@ -135,6 +135,8 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if d := cfg.Downloader; d != nil {
 		services.Downloader = downloader.NewClient(d.URL, d.Key)
 	}
+	described := gallery.New(db, files, client, background, hub, cfg.Gallery.VisionModel, cfg.Gallery.EmbeddingModel, services.Assistant)
+	services.Gallery = described
 	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, services, hub)
 	if err != nil {
 		return err
@@ -158,7 +160,6 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if cfg.Shares != nil {
 		shareKey = []byte(cfg.Shares.SigningKey)
 	}
-	described := gallery.New(db, files, client, background, hub, cfg.Gallery.VisionModel, cfg.Gallery.EmbeddingModel, services.Assistant)
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Version: version,
