@@ -2376,7 +2376,7 @@ export type CloudFallbackModel = { "kind": string; "model": string; };
 
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
 
-export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "label": string; "provider": string; "reason"?: string; };
+export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "label": string; "provider": string; "reason"?: string; "resetsAt"?: string; "used"?: number; };
 
 export type CompareChange = { "action": string; "id": number; };
 

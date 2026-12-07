@@ -1,0 +1,161 @@
+package cloud
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/remote"
+)
+
+type grokUsageSource struct {
+	URL    string `yaml:"url"`
+	KeyEnv string `yaml:"management-key-env"`
+}
+
+const grokDashboard = "https://grok.com/dashboard"
+
+// grokBilling is the Grok CLI's billing call, as CLIProxyAPI's management panel makes it with the
+// account's token.
+var grokBilling = map[string]string{
+	"Authorization":         "Bearer $TOKEN$",
+	"x-xai-token-auth":      "xai-grok-cli",
+	"x-grok-client-version": "1.0.70",
+	"user-agent":            "grok-pager/1.0.70 grok-shell/1.0.70 (macos; aarch64)",
+}
+
+// grokUsage reads each Grok account's share of its weekly credits through CLIProxyAPI's
+// management API at most once a minute. The last reading answers while the next loads, and a
+// failed read keeps an account's last usage until its week resets.
+type grokUsage struct {
+	client  *remote.Client
+	mu      sync.Mutex
+	current []textCredit
+	until   time.Time
+	loading bool
+	loaded  chan struct{}
+	once    sync.Once
+}
+
+func newGrokUsage(src *grokUsageSource) (*grokUsage, error) {
+	if src == nil {
+		return nil, nil
+	}
+	key, err := plugin.Env("grok-usage.management-key-env", src.KeyEnv)
+	if err != nil {
+		return nil, err
+	}
+	// Grok's billing sometimes takes over five seconds to answer.
+	client, err := remote.New(strings.TrimRight(src.URL, "/")+"/v8/management", key, 15*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("grok-usage.url: %w", err)
+	}
+	return &grokUsage{client: client, loaded: make(chan struct{})}, nil
+}
+
+func (g *grokUsage) read(ctx context.Context) []textCredit {
+	g.mu.Lock()
+	if !g.loading && time.Now().After(g.until) {
+		g.loading = true
+		go g.refresh()
+	}
+	g.mu.Unlock()
+	select {
+	case <-g.loaded:
+	case <-ctx.Done():
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.current
+}
+
+func (g *grokUsage) refresh() {
+	readings := g.fetch(context.Background())
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for i, reading := range readings {
+		for _, last := range g.current {
+			if reading.Used == nil && last.Label == reading.Label && last.Used != nil && !resetBy(last.ResetsAt, time.Now()) {
+				readings[i] = last
+			}
+		}
+	}
+	g.current, g.until, g.loading = readings, time.Now().Add(time.Minute), false
+	g.once.Do(func() { close(g.loaded) })
+}
+
+func resetBy(resetsAt string, now time.Time) bool {
+	at, err := time.Parse(time.RFC3339, resetsAt)
+	return err == nil && !at.After(now)
+}
+
+func (g *grokUsage) fetch(ctx context.Context) []textCredit {
+	var credentials struct {
+		Files []struct {
+			AuthIndex string `json:"auth_index"`
+			Disabled  bool   `json:"disabled"`
+			Provider  string `json:"provider"`
+		} `json:"files"`
+	}
+	if g.client.JSON(ctx, "GET", "/credentials", nil, &credentials) != nil {
+		return []textCredit{grokUnknown("Grok", "CLIProxyAPI's credentials could not be read")}
+	}
+	var accounts []string
+	for _, f := range credentials.Files {
+		if f.Provider == "xai" && !f.Disabled && f.AuthIndex != "" {
+			accounts = append(accounts, f.AuthIndex)
+		}
+	}
+	out := make([]textCredit, len(accounts))
+	var requests sync.WaitGroup
+	for i, index := range accounts {
+		label := "Grok"
+		if len(accounts) > 1 {
+			label = "Grok " + strconv.Itoa(i+1)
+		}
+		requests.Go(func() { out[i] = g.account(ctx, index, label) })
+	}
+	requests.Wait()
+	return out
+}
+
+func (g *grokUsage) account(ctx context.Context, index, label string) textCredit {
+	body, _ := json.Marshal(map[string]any{"auth_index": index, "method": "GET", "header": grokBilling,
+		"url": "https://cli-chat-proxy.grok.com/v1/billing?format=credits"})
+	var reply struct {
+		StatusCode int    `json:"status_code"`
+		Body       string `json:"body"`
+	}
+	if g.client.JSON(ctx, "POST", "/requests/api-call", body, &reply) != nil {
+		return grokUnknown(label, "Grok's usage could not be read")
+	}
+	if reply.StatusCode != 200 {
+		return grokUnknown(label, fmt.Sprintf("Grok's billing returned HTTP %d", reply.StatusCode))
+	}
+	var billing struct {
+		Config struct {
+			Percent       json.Number `json:"creditUsagePercent"`
+			CurrentPeriod struct {
+				End string `json:"end"`
+			} `json:"currentPeriod"`
+		} `json:"config"`
+	}
+	var used *float64
+	if json.Unmarshal([]byte(reply.Body), &billing) == nil {
+		used = parseCredit(billing.Config.Percent)
+	}
+	if used == nil || *used < 0 {
+		return grokUnknown(label, "Grok's billing reported no weekly usage")
+	}
+	return textCredit{Provider: "grok", Label: label, Dashboard: grokDashboard, Used: used, ResetsAt: billing.Config.CurrentPeriod.End}
+}
+
+func grokUnknown(label, reason string) textCredit {
+	return textCredit{Provider: "grok", Label: label, Dashboard: grokDashboard, Reason: reason}
+}

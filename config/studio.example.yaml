@@ -103,6 +103,11 @@ plugins:
     #     url: https://api.deepseek.com/user/balance
     #     api-key-env: DEEPSEEK_API_KEY
     #     dashboard-url: https://platform.deepseek.com/usage
+    # Read each Grok account's weekly credits through CLIProxyAPI's management API for
+    # administrators.
+    # grok-usage:
+    #   url: https://cloud-gateway.example.org
+    #   management-key-env: STUDIO_CLIPROXY_MANAGEMENT_KEY
     # dashboards:
     #   - { label: Cloud Gateway, url: https://cloud-gateway.example.org/management.html }
   compare: { enabled: false }
