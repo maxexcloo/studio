@@ -140,7 +140,7 @@ export function MediaDetails({
           <Text size="sm">{modelLabel(item, profiles)}</Text>
           {item.fallback && (
             <Text size="xs" c="dimmed">
-              Ran on {item.fallback} instead
+              {item.fallback}
             </Text>
           )}
         </DetailSection>
