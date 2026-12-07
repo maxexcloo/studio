@@ -5,7 +5,7 @@ import type { JSONValue, StudioRequest } from "studio-web/types";
 
 import type { CompareSetup, Draft } from "./draft";
 import type { Profile } from "./models";
-import { jobBody, promptWithTriggers } from "./request";
+import { jobBody } from "./request";
 
 export type ComparisonBody = StudioRequest<"POST /api/plugins/compare/comparisons">;
 type Variant = NonNullable<ComparisonBody["variants"]>[number];
@@ -60,15 +60,10 @@ function loraMixes(setup: CompareSetup) {
 }
 
 /** The variants a comparison set up on the draft runs. */
-export function comparisonVariants(
-  draft: Draft,
-  profile: Profile,
-  profiles: Profile[],
-  words: Map<string, string[]>,
-): Variant[] {
+export function comparisonVariants(draft: Draft, profile: Profile, profiles: Profile[]): Variant[] {
   const setup = draft.compare;
   if (!setup) return [];
-  const base = jobBody({ ...draft, settings: { ...draft.settings, n: 1 } }, profile, words);
+  const base = jobBody({ ...draft, settings: { ...draft.settings, n: 1 } }, profile);
   const settings = (changes: Record<string, JSONValue> = {}) => {
     const { prompt: _prompt, ...rest } = (base.request ?? {}) as Record<string, JSONValue>;
     return { ...rest, ...changes };
@@ -91,14 +86,13 @@ export function comparisonVariants(
             settings: { ...draft.settings, n: 1 },
           },
           other,
-          words,
         );
         const { prompt: _prompt, ...rest } = (body.request ?? {}) as Record<string, JSONValue>;
         return [{ kind: body.kind, label: other.name, model: other.id, settings: rest }];
       });
     case "prompt":
       return promptLines(draft.prompt).map((line, index) =>
-        variant(`Prompt ${index + 1}`, { prompt: promptWithTriggers(line, draft.loras, words) }),
+        variant(`Prompt ${index + 1}`, { prompt: line }),
       );
     case "seed": {
       const first = draft.settings.seed ?? randomSeed();
@@ -133,9 +127,8 @@ export function comparisonRun(
   draft: Draft,
   profile: Profile,
   profiles: Profile[],
-  words: Map<string, string[]>,
 ): { body?: ComparisonBody; blockedReason?: string; count: number } {
-  const variants = comparisonVariants(draft, profile, profiles, words);
+  const variants = comparisonVariants(draft, profile, profiles);
   const count = variants.length;
   if (count < 2 || count > maxVariants)
     return { blockedReason: `Choose 2–${maxVariants} variants to compare.`, count };
