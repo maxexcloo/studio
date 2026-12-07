@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"image"
 	"image/png"
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -243,5 +245,46 @@ func TestDisplayRequestWaitsForCopyBeingMade(t *testing.T) {
 	}
 	if n := made.Load(); n != 1 {
 		t.Fatalf("display copy made %d times, want once", n)
+	}
+}
+
+func TestDisplayCopyOfUnreadableImageIsTriedOnce(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	files, err := New(filepath.Join(dir, "studio"), db, events.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	files.thumbnail = func(_ context.Context, _, output string) error {
+		return os.WriteFile(output, []byte("fixture thumb"), 0o600)
+	}
+	made := 0
+	files.display = func(ctx context.Context, input, output string) error {
+		made++
+		return display(ctx, input, output)
+	}
+	a, err := db.Account(ctx, "local", "Studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := files.Ingest(ctx, "image", Input{
+		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Params: []byte("{}")},
+		Body:   io.NopCloser(strings.NewReader("not an image")),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = files.Display(ctx, item)
+	// ffmpeg's own complaint follows its exit status.
+	if !errors.Is(err, ErrNoDisplay) || !regexp.MustCompile(`exit status \d+: \S`).MatchString(err.Error()) {
+		t.Fatalf("first display = %v", err)
+	}
+	if _, err := files.Display(ctx, item); !errors.Is(err, ErrNoDisplay) || made != 1 {
+		t.Fatalf("second display = %v after %d tries", err, made)
 	}
 }

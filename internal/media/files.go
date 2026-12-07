@@ -1,6 +1,7 @@
 package media
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -40,8 +41,10 @@ type Files struct {
 	wake      chan struct{}
 	displayMu sync.Mutex
 	making    map[string]chan struct{}
-	queued    []string
-	requests  int
+	// failed holds the originals ffmpeg could not make a display copy of, tried once per run.
+	failed   map[string]bool
+	queued   []string
+	requests int
 }
 
 func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
@@ -60,7 +63,7 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 		}
 	}
 	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, display: display,
-		making: map[string]chan struct{}{}, wake: make(chan struct{}, 1)}
+		making: map[string]chan struct{}{}, failed: map[string]bool{}, wake: make(chan struct{}, 1)}
 	return f, nil
 }
 
@@ -69,12 +72,20 @@ func thumbnail(ctx context.Context, input, output string) error {
 }
 
 // webp writes a WebP of input's first frame, its long edge at most edge.
+// It names ffmpeg's last complaint when it fails.
 func webp(ctx context.Context, input, output string, edge, quality int) error {
-	return exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y",
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y",
 		"-protocol_whitelist", "file", "-threads", "1", "-i", input,
 		"-map", "0:v:0", "-frames:v", "1", "-filter_threads", "1", "-vf",
 		fmt.Sprintf("scale=w='min(%d,iw)':h='min(%[1]d,ih)':force_original_aspect_ratio=decrease", edge),
-		"-c:v", "libwebp", "-quality", fmt.Sprint(quality), "-threads", "1", "-f", "webp", output).Run()
+		"-c:v", "libwebp", "-quality", fmt.Sprint(quality), "-threads", "1", "-f", "webp", output)
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if lines := strings.Split(strings.TrimSpace(stderr.String()), "\n"); err != nil && lines[0] != "" {
+		return fmt.Errorf("%w: %s", err, lines[len(lines)-1])
+	}
+	return err
 }
 
 var ErrThumbnail = errors.New("Studio could not make a thumbnail")
