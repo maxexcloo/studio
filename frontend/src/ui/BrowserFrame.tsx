@@ -1,7 +1,5 @@
 import {
   ActionIcon,
-  Box,
-  Button,
   FocusTrap,
   Group,
   Modal,
@@ -21,11 +19,11 @@ import {
 } from "react";
 
 import { ActionBarSurface } from "./ActionBar";
+import { type BrowserSearchProps, BrowserSearch } from "./BrowserSearch";
 import { icons } from "./icons";
 import { LoadingState } from "./LoadingState";
 import { closeWhenTop, layerAbove } from "./popupClicks";
 import { scrollToTop } from "./scrollTop";
-import { SearchInput } from "./SearchInput";
 import { useKeyboard } from "./useKeyboard";
 import { usePhone } from "./usePhone";
 
@@ -60,12 +58,7 @@ export function BrowserFrame({
   onHome?: () => void;
   history?: boolean;
   onClearanceChange?: (room: number) => void;
-  search?: {
-    label: string;
-    value: string;
-    onChange: (value: string) => void;
-    provider: { label: string; onSearch: () => void; submitOnEnter?: boolean };
-  };
+  search?: BrowserSearchProps;
   headerActions?: ReactNode;
   actions?: ReactNode;
   onRefresh?: () => void;
@@ -115,54 +108,13 @@ export function BrowserFrame({
       }),
     [],
   );
-  const submit = () => {
-    if (!search?.value.trim()) return;
-    search.provider.onSearch();
-    setSearching(undefined);
-  };
   const field = search && (
-    <Box
-      component="form"
-      role="search"
-      flex={1}
-      miw={0}
-      maw={phone ? undefined : 360}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (search.provider.submitOnEnter) submit();
-        else if (phone) setSearching(undefined);
-        else header.current?.querySelector("input")?.blur();
-      }}
-    >
-      <SearchInput
-        aria-label={search.label}
-        placeholder={search.label}
-        enterKeyHint={search.provider.submitOnEnter ? "search" : "done"}
-        autoFocus={searchOpen}
-        value={search.value}
-        onChange={(event) => search.onChange(event.currentTarget.value)}
-        onClear={() => search.onChange("")}
-        onClose={phone ? () => setSearching(undefined) : undefined}
-        // A search the field itself submits needs no button; one that filters as it types offers it.
-        rightSectionWidth={search.value.trim() && !search.provider.submitOnEnter ? 132 : undefined}
-        endAction={
-          search.value.trim() &&
-          !search.provider.submitOnEnter && (
-            <Button type="button" size="compact-xs" variant="subtle" onClick={submit}>
-              {search.provider.label}
-            </Button>
-          )
-        }
-        data-mantine-stop-propagation
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.preventDefault();
-          event.stopPropagation();
-          if (phone) setSearching(undefined);
-          else event.currentTarget.blur();
-        }}
-      />
-    </Box>
+    <BrowserSearch
+      search={search}
+      phone={phone}
+      autoFocus={searchOpen}
+      onDone={() => setSearching(undefined)}
+    />
   );
   return (
     <Modal.Root
