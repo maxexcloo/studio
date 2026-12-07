@@ -493,14 +493,13 @@ func revertProject(ctx context.Context, tx *sql.Tx, account, id int64) (project,
 
 // projectChange is one entry of a project's changes log: who changed it, why, and what it was before.
 type projectChange struct {
-	Version   int64        `json:"version"`
-	By        string       `json:"by"`
-	Why       string       `json:"why,omitempty"`
-	At        int64        `json:"at"`
-	Fields    []string     `json:"fields"`
-	Before    projectInput `json:"before"`
-	Undoable  bool         `json:"undoable"`
-	afterJSON map[string]json.RawMessage
+	Version  int64        `json:"version"`
+	By       string       `json:"by"`
+	Why      string       `json:"why,omitempty"`
+	At       int64        `json:"at"`
+	Fields   []string     `json:"fields"`
+	Before   projectInput `json:"before"`
+	Undoable bool         `json:"undoable"`
 }
 
 func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store.Account) {

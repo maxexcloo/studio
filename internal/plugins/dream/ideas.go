@@ -467,9 +467,6 @@ func (b builder) project(id *int64) (*project, error) {
 // seriesShare is the percent of image turns that start a series from a liked or kept image, as legacy's.
 var seriesShare = map[string]float64{"off": 0, "occasional": .02, "moreOften": .08}
 
-// stop is a place and time on a series' outing.
-type stop struct{ title, place, time string }
-
 // outings are legacy's series outings: a night out or a day out through its own places and times.
 var outings = []struct {
 	title         string
