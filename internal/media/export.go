@@ -12,32 +12,66 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (f *Files) Export(ctx context.Context, w http.ResponseWriter, items []store.Media) {
+// Pages yields the items to export a page at a time. Export reads them twice, for the manifest and
+// then the files, so a whole gallery streams without being held in memory.
+type Pages func(yield func([]store.Media) error) error
+
+// Items exports a list already in hand.
+func Items(items []store.Media) Pages {
+	return func(yield func([]store.Media) error) error { return yield(items) }
+}
+
+// Export streams a ZIP named name: manifest.json listing the items, then each item's file.
+func (f *Files) Export(ctx context.Context, w http.ResponseWriter, name string, pages Pages) {
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="studio-media.zip"`)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + ".zip"}))
 	archive := zip.NewWriter(w)
 	defer archive.Close()
 	entry, err := archive.Create("manifest.json")
 	if err != nil {
 		return
 	}
-	if err = json.NewEncoder(entry).Encode(items); err != nil {
+	if _, err := io.WriteString(entry, "["); err != nil {
 		return
 	}
-	for _, item := range items {
-		if ctx.Err() != nil {
-			return
-		}
-		if err = f.exportMedia(archive, item); err != nil {
-			entry, createErr := archive.Create(fmt.Sprintf("%d-unavailable.txt", item.ID))
-			if createErr != nil {
-				return
+	encoder := json.NewEncoder(entry)
+	written := 0
+	err = pages(func(items []store.Media) error {
+		for _, item := range items {
+			if written++; written > 1 {
+				if _, err := io.WriteString(entry, ","); err != nil {
+					return err
+				}
 			}
-			if _, writeErr := io.WriteString(entry, "Studio could not read this media file."); writeErr != nil {
-				return
+			if err := encoder.Encode(item); err != nil {
+				return err
 			}
 		}
+		return ctx.Err()
+	})
+	if err != nil {
+		return
 	}
+	if _, err := io.WriteString(entry, "]\n"); err != nil {
+		return
+	}
+	_ = pages(func(items []store.Media) error {
+		for _, item := range items {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := f.exportMedia(archive, item); err != nil {
+				entry, err := archive.Create(fmt.Sprintf("%d-unavailable.txt", item.ID))
+				if err != nil {
+					return err
+				}
+				if _, err := io.WriteString(entry, "Studio could not read this media file."); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 func (f *Files) exportMedia(z *zip.Writer, item store.Media) error {

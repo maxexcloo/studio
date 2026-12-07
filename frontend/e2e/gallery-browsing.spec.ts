@@ -1,4 +1,5 @@
 import {
+  chooseView,
   expect,
   generate,
   isPhone,
@@ -105,6 +106,26 @@ test("Select Items deletes a selection to Trash", async ({ page, request }) => {
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(tile(page, first)).toBeHidden();
   await expect(tile(page, second)).toBeHidden();
+});
+
+test("Export Gallery downloads everything the view matches as one ZIP", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("An exported pebble");
+  await generate(request, { prompt, n: 2 });
+  await page.goto("/images");
+  if (isPhone(page))
+    await page.getByRole("button", { name: "Search Gallery", exact: true }).click();
+  await page.getByRole("textbox", { name: "Search Gallery", exact: true }).fill(prompt);
+  await expect(tile(page, prompt)).toHaveCount(2);
+  await chooseView(page, "Export Gallery…");
+  const dialog = page.getByRole("dialog", { name: "Export Gallery", exact: true });
+  await expect(dialog).toContainText("Download 2 images matching this view as one ZIP");
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("link", { name: "Export", exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/^Studio Images \d{4}-\d{2}-\d{2}\.zip$/);
+  await expect(dialog).toBeHidden();
 });
 
 test("The viewer counts every matching item, not only those loaded @shared", async ({
