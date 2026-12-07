@@ -2,6 +2,7 @@ import { Box, Image, Text } from "@mantine/core";
 import { type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { iconSizes } from "../../theme";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { FilterButton } from "../../ui/FilterButton";
 import { ScrollingSegments } from "../../ui/ScrollingSegments";
@@ -172,12 +173,12 @@ export function ChipContent({
               {item.src ? (
                 <Image src={item.src} alt={item.label} fallbackSrc="" />
               ) : (
-                <Icon size={14} aria-label={item.label} />
+                <Icon size={iconSizes.sm} aria-label={item.label} />
               )}
             </span>
           ))
         ) : (
-          <Icon size={16} />
+          <Icon size={iconSizes.md} />
         )}
         {items.length > 1 && (
           <span className={classes.count} aria-hidden>
