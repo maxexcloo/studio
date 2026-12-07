@@ -127,21 +127,17 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 		models := readJSON[struct {
 			Data []struct {
 				ID, Family, FamilyName string
-				Card                   struct {
-					Capabilities struct {
-						ImageEdit bool `json:"image_edit"`
-					}
-				}
-				Capabilities struct {
+				Capabilities           struct {
 					Kind       string
 					References int
+					Edit       bool
 					LoRAs      bool
 				}
 			}
 		}](t, request(t, f, "GET", "/api/models", "", nil, 200))
 		got := []string{}
 		for _, m := range models.Data {
-			got = append(got, strings.TrimSpace(fmt.Sprint(m.ID, " ", m.Capabilities.Kind, " ", m.Capabilities.References, " ", m.Card.Capabilities.ImageEdit, " ", m.Capabilities.LoRAs, " ", m.Family, " ", m.FamilyName)))
+			got = append(got, strings.TrimSpace(fmt.Sprint(m.ID, " ", m.Capabilities.Kind, " ", m.Capabilities.References, " ", m.Capabilities.Edit, " ", m.Capabilities.LoRAs, " ", m.Family, " ", m.FamilyName)))
 		}
 		return strings.Join(got, ", ")
 	}
