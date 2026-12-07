@@ -143,9 +143,11 @@ export function BrowserFrame({
         onChange={(event) => search.onChange(event.currentTarget.value)}
         onClear={() => search.onChange("")}
         onClose={phone ? () => setSearching(undefined) : undefined}
-        rightSectionWidth={search.value.trim() ? 132 : undefined}
+        // A search the field itself submits needs no button; one that filters as it types offers it.
+        rightSectionWidth={search.value.trim() && !search.provider.submitOnEnter ? 132 : undefined}
         endAction={
-          search.value.trim() && (
+          search.value.trim() &&
+          !search.provider.submitOnEnter && (
             <Button type="button" size="compact-xs" variant="subtle" onClick={submit}>
               {search.provider.label}
             </Button>
