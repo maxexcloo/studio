@@ -21,6 +21,8 @@ func TestCivitaiPages(t *testing.T) {
 		Items []struct{ ID, Name, Path string }
 	}
 	request(t, f, "PUT", c+"/b", `{"name":"Moss's Images","path":"/images?username=moss&sort=Newest"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", c+"/c", `{"name":"Mossy","path":"/videos?tag=moss&tagId=77"}`, nil, 200).Body.Close()
+	request(t, f, "DELETE", c+"/c", "", nil, 204).Body.Close()
 	saved := readJSON[list](t, request(t, f, "PUT", c+"/a", `{"name":" Gum LoRAs ","path":"/models?query=gum&types=lora"}`, nil, 200))
 	if len(saved.Items) != 2 || saved.Items[0].Name != "Gum LoRAs" || saved.Items[1].Path != "/images?username=moss&sort=Newest" {
 		t.Fatalf("pages: %+v", saved)

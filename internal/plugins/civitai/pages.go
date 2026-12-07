@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,8 +23,8 @@ var pageID = regexp.MustCompile(`^[\w-]{1,64}$`)
 // pageParams are the filters each listing the browser opens takes (frontend civitai.ts).
 var pageParams = map[string][]string{
 	"/models": {"baseModels", "period", "query", "rating", "sort", "tag", "types", "username"},
-	"/images": {"baseModels", "modelVersionId", "period", "prompt", "rating", "sort", "username"},
-	"/videos": {"baseModels", "modelVersionId", "period", "prompt", "rating", "sort", "username"},
+	"/images": {"baseModels", "modelVersionId", "period", "prompt", "rating", "sort", "tag", "tagId", "username"},
+	"/videos": {"baseModels", "modelVersionId", "period", "prompt", "rating", "sort", "tag", "tagId", "username"},
 }
 
 // savedPage is a saved listing, such as a creator's models or a search, by the browser path it opens.
@@ -55,12 +56,18 @@ func pagePath(path string) bool {
 		}
 		for _, value := range values {
 			if value == "" || (key == "rating" && !slices.Contains([]string{"1", "2", "4", "8", "16"}, value)) ||
-				(key == "types" && modelTypes[value] == "") {
+				(key == "types" && modelTypes[value] == "") || ((key == "modelVersionId" || key == "tagId") && !positiveID(value)) {
 				return false
 			}
 		}
 	}
-	return true
+	// Media tags filter by ID; the name only labels it.
+	return u.Path == "/models" || !query.Has("tag") || query.Has("tagId")
+}
+
+func positiveID(value string) bool {
+	id, err := strconv.ParseInt(value, 10, 64)
+	return err == nil && id > 0
 }
 
 func (s *service) listPages(w http.ResponseWriter, r *http.Request, a store.Account) {
