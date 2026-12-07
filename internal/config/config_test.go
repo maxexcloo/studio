@@ -118,6 +118,20 @@ func TestNoFileRunsSingleUserOnThisComputer(t *testing.T) {
 	}
 }
 
+func TestFileValuesStayWhenTakenOut(t *testing.T) {
+	settings := config.Settings(nil)
+	kept := file(t, "models: { vision: from-file }\n").Kept(settings, nil)
+	if string(kept["models.vision"]) != `"from-file"` {
+		t.Fatalf("kept %s", kept)
+	}
+	if again := file(t, "models: { vision: from-file }\n").Kept(settings, kept); len(again) != 0 {
+		t.Errorf("kept again %s", again)
+	}
+	if c, err := file(t, "").Resolve(settings, kept); err != nil || c.Models.Vision != "from-file" {
+		t.Errorf("after taking it out: %q, %v", c.Models.Vision, err)
+	}
+}
+
 func TestResolveStaysStrict(t *testing.T) {
 	f := file(t, "background: { window: 01:00-07:00, timezone: Australia/Sydney, max-per-minte: 3 }\n")
 	if _, err := f.Resolve(config.Settings(nil), nil); err == nil || err.Error() != "background.max-per-minte: not a setting here, or the wrong type" {

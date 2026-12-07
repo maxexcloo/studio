@@ -136,6 +136,19 @@ func (s *Store) Settings(ctx context.Context) (map[string]json.RawMessage, error
 	return out, rows.Err()
 }
 
+// KeepSettings stores runtime settings as Studio's own record of them, without an actor.
+func (s *Store) KeepSettings(ctx context.Context, values map[string]json.RawMessage) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		for key, value := range values {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO studio_settings(key,value) VALUES (?,?)
+				ON CONFLICT(key) DO UPDATE SET value=excluded.value,version=version+1`, key, string(value)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // ClearSetting removes an administrator's runtime setting.
 func (s *Store) ClearSetting(ctx context.Context, actor int64, key string) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {

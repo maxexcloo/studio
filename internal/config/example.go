@@ -12,8 +12,9 @@ import (
 const exampleHeader = `# Studio's configuration, generated from the settings it documents (internal/config and each
 # plugin's settings type; go test ./cmd/studio -run Example -update). Studio runs without a file:
 # every key is optional and shows its default or an example. Settings marked (app) can also be set
-# in Settings › Configuration, where a value here wins and shows locked. Secrets are named by
-# environment variable, never written here.
+# in Settings › Configuration, where a value here wins and shows locked; Studio keeps it, so taking
+# it out of this file leaves it as it was. Secrets are named by environment variable, never written
+# here.
 #
 #   studio --config studio.yaml --check
 #

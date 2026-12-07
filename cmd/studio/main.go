@@ -126,6 +126,9 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		if err != nil {
 			return err
 		}
+		if err := db.KeepSettings(ctx, settings.File.Kept(settings.List, stored)); err != nil {
+			return err
+		}
 		if cfg, err = settings.File.Resolve(settings.List, stored); err != nil {
 			return err
 		}

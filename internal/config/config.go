@@ -141,6 +141,20 @@ func (f File) Values(settings []Setting, stored map[string]json.RawMessage) map[
 	return values
 }
 
+// Kept is each app setting the file sets whose stored value differs, as the JSON to store, so
+// taking a setting out of the file leaves it as it was.
+func (f File) Kept(settings []Setting, stored map[string]json.RawMessage) map[string]json.RawMessage {
+	kept := map[string]json.RawMessage{}
+	for _, s := range AppSettings(settings) {
+		if v, ok := lookup(f.tree, s.Key); ok {
+			if raw, err := json.Marshal(v); err == nil && !bytes.Equal(raw, stored[s.Key]) {
+				kept[s.Key] = raw
+			}
+		}
+	}
+	return kept
+}
+
 // Value is a setting's value and its source: file, app or default.
 type Value struct {
 	Value  any    `json:"value"`
