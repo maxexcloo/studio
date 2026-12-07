@@ -1,6 +1,9 @@
 .row + .row {
   border-top: 1px solid var(--mantine-color-default-border);
 }
+.controls {
+  margin-inline-start: auto;
+}
 .toolbar {
   flex: 1 1 auto;
   display: flex;
