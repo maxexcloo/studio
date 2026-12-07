@@ -26,7 +26,7 @@ import { useWriteRecreation } from "../generation/writeRecreation";
 import { type CivitaiPage, civitaiCreator, civitaiSearch } from "./civitai";
 import { CivitaiBookmarkToggle } from "./CivitaiBookmarks";
 import { CivitaiMediaDetails } from "./CivitaiMediaDetails";
-import { civitaiThumb, recipeOf } from "./items";
+import { civitaiThumb, civitaiVideo, recipeOf } from "./items";
 
 import classes from "../gallery/Browser.module.css";
 import viewerClasses from "../gallery/MediaViewer.module.css";
@@ -188,7 +188,7 @@ export function CivitaiMedia({
             {kind === "video" ? (
               <video
                 className={classes.media}
-                src={item.url}
+                src={civitaiVideo(item.url, phone ? 720 : 1080)}
                 poster={civitaiThumb(item.url)}
                 controls
                 autoPlay

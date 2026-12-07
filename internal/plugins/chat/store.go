@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -45,11 +46,16 @@ func (s *service) lookup(ctx context.Context, account int64, id string) (Convers
 	return c, err
 }
 
-func (s *service) list(ctx context.Context, account int64, afterTime int64, afterID string, limit int) ([]Conversation, error) {
+// list reads the account's conversations, newest change first, after a cursor; with a query, only
+// those whose title or a person's message or reply contains it, ignoring case.
+func (s *service) list(ctx context.Context, account int64, query string, afterTime int64, afterID string, limit int) ([]Conversation, error) {
 	out := []Conversation{}
+	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query) + "%"
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM chat_conversations WHERE account_id=? AND (?='' OR (updated_at,id)<(?,?))
-			ORDER BY updated_at DESC,id DESC LIMIT ?`, account, afterID, afterTime, afterID, limit)
+		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM chat_conversations c WHERE account_id=?1 AND (?2='' OR (updated_at,id)<(?3,?2))
+			AND (?4='' OR title LIKE ?5 ESCAPE '\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id
+				AND m.role IN ('user','assistant') AND m.value->>'$.content' LIKE ?5 ESCAPE '\'))
+			ORDER BY updated_at DESC,id DESC LIMIT ?6`, account, afterID, afterTime, query, pattern, limit)
 		if err != nil {
 			return err
 		}

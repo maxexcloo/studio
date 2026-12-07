@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, queries } from "studio-web";
-import type { StoreJob, StoreMedia } from "studio-web/types";
+import type { StoreJob } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
@@ -16,10 +16,9 @@ import { useProfiles } from "../generation/composer/models";
 import { useReferenceInput } from "../generation/composer/referenceInput";
 import { useOpenComposer } from "../generation/openComposer";
 import { useSelectionAnimate } from "./animateMenu";
-import { type BulkAction, bulkMedia } from "./bulk";
+import { type BulkAction, bulkMedia, exportZip, shareFiles } from "./bulk";
 import { mediaKey, workKey } from "./galleryData";
 import { itemAction, itemActionGroups } from "./itemActions";
-import { shownId } from "./mediaSource";
 import { showUndo } from "./rate";
 import { useSelectionUpscale, useUpscaleShown } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
@@ -29,28 +28,8 @@ import { useSelectionEdit } from "./useSelectionEdit";
 const exportLimit = 100;
 const shareLimit = 20;
 const compareLimit = 26;
-
-async function exportZip(items: StoreMedia[]) {
-  const zip = await api.request("POST /api/gallery/export", {
-    body: { ids: items.map((item) => item.id) },
-  });
-  const href = URL.createObjectURL(zip);
-  Object.assign(document.createElement("a"), { href, download: "Studio Export.zip" }).click();
-  setTimeout(() => URL.revokeObjectURL(href), 60_000);
-}
-
-/** Shares the files, each an upscale while Show Upscale is on. */
-async function shareFiles(items: StoreMedia[], upscaleShown: boolean) {
-  const files = await Promise.all(
-    items.map(async (item) => {
-      const blob = await (await fetch(`/api/media/${shownId(item, upscaleShown)}/file`)).blob();
-      return new File([blob], `Studio ${item.id}.${blob.type.split("/")[1] ?? "bin"}`, {
-        type: blob.type,
-      });
-    }),
-  );
-  await navigator.share({ files });
-}
+/** Studio recreates up to this many items at once (internal/queue/reuse.go). */
+const recreateLimit = 16;
 
 export function useSelectionActions(selection: GallerySelection, trash: boolean) {
   const phone = usePhone();
@@ -59,6 +38,8 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
   const [upscaleShown] = useUpscaleShown();
   const jobs = selection.jobs;
   const images = items.filter((item) => item.kind === "image");
+  // Uploads have no prompt or model to run again.
+  const recreatable = images.filter((item) => item.model && item.prompt.trim());
   const retryable = jobs.filter((job) => job.status === "failed" && job.retryable);
   const stoppable = jobs.filter((job) => job.status === "queued" || job.status === "running");
   /** Ends the selection unless the selection moved on meanwhile; keeps the failures selected. */
@@ -98,11 +79,14 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
       });
     });
   const { profiles } = useProfiles();
+  /** Recreates what it can, up to the limit; the rest stay selected. */
   const recreate = (model?: string) =>
     run.mutate(async () => {
+      const batch = recreatable.slice(0, recreateLimit);
       await api.request("POST /api/media/recreate", {
-        body: { ids: images.map((item) => item.id), ...(model && { model }) },
+        body: { ids: batch.map((item) => item.id), ...(model && { model }) },
       });
+      return images.filter((item) => !batch.includes(item)).map((item) => mediaKey(item.id));
     });
   const access = useAccess();
   const navigate = useNavigate();
@@ -179,23 +163,32 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
         stoppable.length > 0 && itemAction("stop", { disabled: busy, onClick: stop }),
         animate,
         upscale,
-        images.length > 0 &&
+        (recreatable.length > 0 || (access.compare && images.length > 1)) &&
           itemAction("recreate", {
             loading: busy,
             menu: [
               [
-                {
-                  id: "recreate-same",
-                  label: "Recreate",
-                  icon: icons.recreate,
-                  onClick: () => recreate(),
-                },
+                ...(recreatable.length
+                  ? [
+                      {
+                        id: "recreate-same",
+                        label: "Recreate",
+                        icon: icons.recreate,
+                        onClick: () => recreate(),
+                      },
+                    ]
+                  : []),
                 ...(access.compare && images.length > 1
                   ? [{ id: "compare", label: "Compare", icon: icons.compare, onClick: compare }]
                   : []),
               ],
               profiles
-                .filter((profile) => profile.kind === "image" && profile.group !== "Unavailable")
+                .filter(
+                  (profile) =>
+                    recreatable.length &&
+                    profile.kind === "image" &&
+                    profile.group !== "Unavailable",
+                )
                 .map((profile) => ({
                   id: `recreate-on:${profile.id}`,
                   label: `Recreate On ${profile.name}`,

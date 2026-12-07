@@ -5,15 +5,23 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -47,16 +55,20 @@ func TestImportURL(t *testing.T) {
 	}
 }
 
+// A seventeenth file refuses the whole upload before any of the first sixteen is stored.
 func TestUploadRejectsMoreThanSixteenFiles(t *testing.T) {
+	fakeFFmpeg(t)
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	for i := range 17 {
-		part, err := form.CreateFormFile("files", fmt.Sprint(i, ".txt"))
+		part, err := form.CreateFormFile("files", fmt.Sprint(i, ".png"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		part.Write([]byte("not media"))
+		if _, err := io.Copy(part, base64.NewDecoder(base64.StdEncoding, strings.NewReader(png))); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := form.Close(); err != nil {
 		t.Fatal(err)
@@ -73,6 +85,57 @@ func TestUploadRejectsMoreThanSixteenFiles(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 413 {
 		t.Fatalf("17 files returned %d", res.StatusCode)
+	}
+	if stored := ids(t, f, "/api/media?origin=upload"); len(stored) != 0 {
+		t.Fatalf("a refused upload stored %d files", len(stored))
+	}
+}
+
+// An upload may take longer to arrive than the server's usual read deadline.
+func TestUploadOutlastsTheReadDeadline(t *testing.T) {
+	fakeFFmpeg(t)
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := auth.New(ctx, db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(httpapi.API{Auth: accounts, DB: db, Events: hub, Media: files, PublicURL: "http://localhost"}.Handler())
+	server.Config.ReadTimeout = 200 * time.Millisecond
+	server.Start()
+	t.Cleanup(server.Close)
+	reader, writer := io.Pipe()
+	form := multipart.NewWriter(writer)
+	go func() {
+		part, err := form.CreateFormFile("files", "slow.png")
+		if err == nil {
+			time.Sleep(500 * time.Millisecond)
+			_, err = io.Copy(part, base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))
+		}
+		writer.CloseWithError(errors.Join(err, form.Close()))
+	}()
+	req, err := http.NewRequest("POST", server.URL+"/api/media/import", reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	res, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 201 {
+		t.Fatalf("a slow upload returned %d", res.StatusCode)
 	}
 }
 
@@ -214,14 +277,13 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if len(history) != 1 || !history[0].Pinned {
 		t.Fatal("clearing recent prompts removed a pin")
 	}
-	for _, body := range []string{`{"appearance":{"theme":"dark"}}`, `{"appearance":{"background":"warm"}}`, `{"promptHistory":"off"}`, `{"tileCaptions":"on"}`, `{"galleryWork":"all"}`} {
+	for _, body := range []string{`{"appearance":{"theme":"dark"}}`, `{"appearance":{"background":"warm"}}`, `{"promptHistory":"off"}`, `{"tileCaptions":"on"}`} {
 		request(t, f, "PATCH", "/api/preferences", body, nil, 400).Body.Close()
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"galleryWork":"running","promptHistory":false,"tileCaptions":true}`, nil, 200).Body.Close()
-	request(t, f, "PATCH", "/api/preferences", `{"galleryWork":null,"tileCaptions":null}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false,"tileCaptions":true}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/preferences", `{"tileCaptions":null}`, nil, 200).Body.Close()
 	prefs := readJSON[store.Preferences](t, request(t, f, "GET", "/api/preferences", "", nil, 200))
-	if prefs.PromptHistory == nil || *prefs.PromptHistory || prefs.TileCaptions == nil || !*prefs.TileCaptions ||
-		prefs.GalleryWork == nil || *prefs.GalleryWork != "running" {
+	if prefs.PromptHistory == nil || *prefs.PromptHistory || prefs.TileCaptions == nil || !*prefs.TileCaptions {
 		t.Fatalf("preferences did not merge: %+v", prefs)
 	}
 	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"accent":"teal","density":"compact","theme":"warm"}}`, nil, 200).Body.Close()

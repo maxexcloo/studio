@@ -1,18 +1,21 @@
 import { Button, Group, Pill, Stack, Switch, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { api } from "studio-web";
 import { tasteQueries } from "studio-web/taste";
 import type { TasteMarks } from "studio-web/types";
 
 import { compareNames } from "../../ui/compareNames";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { PreviewList } from "../../ui/PreviewList";
+import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { useProfiles } from "../generation/composer/models";
+import { LearntTaste } from "./LearntTaste";
 import { shapeName } from "./shapeName";
 import { type MarkKind, markKinds, marks, useTasteEdit } from "./tasteEdit";
 import { type Editing, TasteEditors, areas } from "./TasteEditors";
@@ -61,8 +64,8 @@ function Pills({
   );
 }
 
-/** Settings › Taste: where taste applies and the person's own rules. */
-export function TasteProfile() {
+/** Settings › Taste: what Studio learnt from ratings, the person's own rules and where taste applies. */
+export function TasteProfile({ heading }: { heading: ReactNode }) {
   const taste = useQuery(tasteQueries.profile());
   const dream = usePlugin("dream");
   const { profiles } = useProfiles();
@@ -76,12 +79,38 @@ export function TasteProfile() {
         : api.request("POST /api/plugins/taste/reset"),
     onSuccess: () => setConfirming(null),
   });
+  // Taste's events refresh what it learnt once the refresh finishes.
+  const refresh = useMutation({
+    mutationFn: () => api.request("POST /api/plugins/taste/refresh"),
+  });
   const data = taste.data;
+  const header = (
+    <SectionHeader heading={heading}>
+      <SectionToolbar
+        label="Taste"
+        actions={
+          <ToolbarAction
+            label="Refresh"
+            aria-label="Refresh Learnt Taste"
+            icon={icons.refresh}
+            variant="default"
+            disabled={refresh.isPending || !data?.learnt?.samples}
+            onClick={() => refresh.mutate()}
+          />
+        }
+      />
+    </SectionHeader>
+  );
   if (!data)
-    return taste.error ? (
-      <LoadFailed error={taste.error}>Couldn't load Taste.</LoadFailed>
-    ) : (
-      <LoadingState fill label="Loading Taste" />
+    return (
+      <Stack gap="md">
+        {header}
+        {taste.error ? (
+          <LoadFailed error={taste.error}>Couldn't load Taste.</LoadFailed>
+        ) : (
+          <LoadingState fill label="Loading Taste" />
+        )}
+      </Stack>
     );
   const own = data.preferences;
   const save = edit.mutateAsync;
@@ -134,29 +163,8 @@ export function TasteProfile() {
     !pills(own.less).length;
   return (
     <Stack gap="lg">
-      <SettingGroup title="Use My Taste In">
-        {areas
-          .filter(([key]) => dream || key !== "dream")
-          .map(([key, label, description]) => (
-            <SettingRow key={key} label={label} description={description}>
-              <Button
-                size="compact-sm"
-                variant="default"
-                aria-label={`Edit ${label} Guidance`}
-                onClick={() => setEditing({ area: key })}
-              >
-                Guidance
-              </Button>
-              <Switch
-                aria-label={`Use My Taste in ${label}`}
-                checked={own.areas[key].taste}
-                onChange={(event) =>
-                  edit.mutate({ areas: { [key]: { taste: event.currentTarget.checked } } })
-                }
-              />
-            </SettingRow>
-          ))}
-      </SettingGroup>
+      {header}
+      <LearntTaste taste={data} />
       <SettingGroup title="Your Rules">
         <SettingRow
           label="Exclusions"
@@ -207,6 +215,29 @@ export function TasteProfile() {
             Edit
           </Button>
         </SettingRow>
+      </SettingGroup>
+      <SettingGroup title="Use My Taste In">
+        {areas
+          .filter(([key]) => dream || key !== "dream")
+          .map(([key, label, description]) => (
+            <SettingRow key={key} label={label} description={description}>
+              <Button
+                size="compact-sm"
+                variant="default"
+                aria-label={`Edit ${label} Guidance`}
+                onClick={() => setEditing({ area: key })}
+              >
+                Guidance
+              </Button>
+              <Switch
+                aria-label={`Use My Taste in ${label}`}
+                checked={own.areas[key].taste}
+                onChange={(event) =>
+                  edit.mutate({ areas: { [key]: { taste: event.currentTarget.checked } } })
+                }
+              />
+            </SettingRow>
+          ))}
       </SettingGroup>
       <SettingGroup danger>
         <SettingRow

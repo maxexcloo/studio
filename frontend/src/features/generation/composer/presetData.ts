@@ -1,12 +1,12 @@
 // Presets: the account's saved drafts, Library items of kind "presets" whose data holds the model
 // (and output) they were saved for and the parts chosen. A preset of every part replaces the draft;
 // one of some parts sets only those and keeps the rest.
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "studio-web";
-import { type LibraryEntry, libraryKeys, libraryQueries } from "studio-web/library";
+import { type LibraryEntry, libraryKeys } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
+import { useAllEntries } from "../../library/entries";
 import { type Draft, emptyDraft, type Lora, type Reference, type Settings } from "./draft";
 import { type Kind, object } from "./models";
 
@@ -135,16 +135,9 @@ export function loadPreset(preset: Preset, target: Draft): Draft {
 
 /** The account's presets, A–Z, loaded only once wanted. */
 export function usePresets(enabled: boolean) {
-  const list = useInfiniteQuery({ ...libraryQueries.items("presets"), enabled });
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = list;
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
-  const records = (list.data?.pages ?? [])
-    .flatMap((page) => page.items ?? [])
-    .map(toPreset)
-    .sort((a, b) => a.name.localeCompare(b.name));
-  return { error: list.error, isPending: list.isPending, isSuccess: list.isSuccess, records };
+  const { error, isPending, items } = useAllEntries("presets", enabled);
+  const records = items.map(toPreset).sort((a, b) => a.name.localeCompare(b.name));
+  return { error, isPending, isSuccess: enabled && !isPending && !error, records };
 }
 
 /** Saves, renames and deletes presets, reading the list back once each settles. */

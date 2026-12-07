@@ -1,4 +1,5 @@
 import { Button, Group, Stack, Text, UnstyledButton } from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -20,15 +21,14 @@ const when = (time: number) =>
     ? formatTime(time)
     : formatShortDate(time);
 
-/** Every conversation, newest change first, with New Chat and search over those loaded. */
+/** Every conversation, newest change first, with New Chat and search over titles and messages. */
 export function ChatList({ current }: { current?: string }) {
   const phone = usePhone();
-  const { list, items } = useConversations();
-  const actions = useChatActions();
   const [query, setQuery] = useState("");
+  const [text] = useDebouncedValue(query.trim(), 300);
+  const { list, items: shown } = useConversations(text);
+  const actions = useChatActions();
   const [root, setRoot] = useState<HTMLElement | null>(null);
-  const text = query.trim().toLowerCase();
-  const shown = text ? items.filter((each) => each.title.toLowerCase().includes(text)) : items;
   const row = (conversation: Conversation) => (
     <Group
       key={conversation.id}

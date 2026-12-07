@@ -94,7 +94,7 @@ export function WordsField({
   );
 }
 
-/** Guides and instructions: the instruction a prompt writer follows. */
+/** Guides: the instruction a prompt writer follows. */
 export function InstructionFields({ data, onChange }: FieldsProps) {
   return (
     <TextField

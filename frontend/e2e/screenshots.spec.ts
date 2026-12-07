@@ -11,7 +11,7 @@ const screens: Record<string, Open> = {
   create: async (page) => {
     await page.goto("/images");
     await page.getByRole("textbox", { name: "Prompt", exact: true }).click();
-    return page.getByRole("textbox", { name: "Negative Prompt" });
+    return page.getByRole("combobox", { name: "Model" });
   },
   dream: async (page) => {
     await page.goto("/dream");

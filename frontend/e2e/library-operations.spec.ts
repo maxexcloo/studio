@@ -21,12 +21,7 @@ test("Library opens on Presets and groups Model Setup, Prompting and Yours @shar
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
   const group = (name: string) => nav.getByRole("group", { name, exact: true });
   await expect(group("Model Setup").getByRole("link")).toHaveText(["Files", "LoRAs", "Models"]);
-  await expect(group("Prompting").getByRole("link")).toHaveText([
-    "Guides",
-    "Instructions",
-    "Presets",
-    "Templates",
-  ]);
+  await expect(group("Prompting").getByRole("link")).toHaveText(["Guides", "Presets", "Templates"]);
   await expect(group("Yours").getByRole("link")).toHaveText(["People"]);
   await expect(nav.getByRole("link", { name: "Presets", exact: true })).toHaveAttribute(
     "aria-current",

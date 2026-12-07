@@ -29,14 +29,28 @@ type Capabilities struct {
 	SizeMultiple int `json:"sizeMultiple,omitempty"`
 	// LoRAs is a generation model of a Library family, whose LoRAs Studio matches by family.
 	LoRAs bool `json:"loras,omitempty"`
+	// Negative is a model that applies a negative prompt; unknown reads as false, so a negative
+	// prompt is offered only where it works.
+	Negative bool `json:"negative,omitempty"`
+	// Guidance is the model's default guidance, 0 for an unguided model or one whose card doesn't
+	// say. FixedSteps is the only step count a distilled model takes, else DefaultSteps its default.
+	Guidance     float64 `json:"guidance,omitempty"`
+	FixedSteps   int     `json:"fixedSteps,omitempty"`
+	DefaultSteps int     `json:"defaultSteps,omitempty"`
 }
 
 func ModelCapabilities(m radiance.Model) Capabilities {
 	switch {
 	case m.Capabilities.Image:
 		c := m.Capabilities
-		return Capabilities{Kind: "image", References: c.ImageMaxRefs, Inpaint: inpaints(m),
-			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: m.Family != ""}
+		out := Capabilities{Kind: "image", References: c.ImageMaxRefs, Inpaint: inpaints(m),
+			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: m.Family != "",
+			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps}
+		if c.ImageGuidance != nil {
+			out.Guidance = *c.ImageGuidance
+		}
+		out.Negative = c.ImageNegative != nil && *c.ImageNegative
+		return out
 	case m.Capabilities.Video:
 		// References is the composer's one first frame: a keyframe, or input_reference for a model
 		// whose card says it starts from a picture. Radiance advertises a soundtrack schedule shift
@@ -59,13 +73,27 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 func (c Capabilities) Generates() bool { return c.Kind == "image" || c.Kind == "video" }
 
 func (c Capabilities) settings() []string {
-	switch {
-	case c.Kind == "video" && len(c.Samplers) > 0:
-		return []string{"prompt", "negative_prompt", "seed", "sampler"}
-	case c.Generates():
-		return []string{"prompt", "negative_prompt", "seed"}
+	if !c.Generates() {
+		return nil
 	}
-	return nil
+	settings := []string{"prompt"}
+	if c.Negative {
+		settings = append(settings, "negative_prompt")
+	}
+	settings = append(settings, "seed")
+	if c.Kind == "video" && len(c.Samplers) > 0 {
+		settings = append(settings, "sampler")
+	}
+	return settings
+}
+
+// WithLibraryGuidance lets a Library model's default guidance above 1 stand in for a card that
+// doesn't say whether the model applies a negative prompt.
+func (c Capabilities) WithLibraryGuidance(m radiance.Model, guidance float64) Capabilities {
+	if c.Generates() && m.Capabilities.ImageNegative == nil && guidance > 1 {
+		c.Negative = true
+	}
+	return c
 }
 
 // Describe names the settings this model's requests take, for a prompt writer.
