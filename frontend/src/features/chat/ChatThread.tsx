@@ -2,7 +2,7 @@ import { Button, Group, Title } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { StudioError } from "studio-web";
 import { type Thread, chatKeys } from "studio-web/chat";
 import type { StoreMedia } from "studio-web/types";
@@ -27,7 +27,7 @@ import {
   useThread,
   useUpdateConversation,
 } from "./data";
-import { useChatDrafts } from "./links";
+import type { ChatDraftState } from "./links";
 import { useStopReply } from "./turns";
 
 import layout from "../../theme/layout.module.css";
@@ -55,13 +55,21 @@ export function ChatThread({ id }: { id?: string }) {
   const conversation = thread.data?.conversation;
   const messages = thread.data?.messages ?? [];
   // Each conversation keeps its unsent text, as does a new chat.
-  const [drafts, setDrafts] = useChatDrafts();
+  const [drafts, setDrafts] = useRemembered<Record<string, string>>("chat-drafts", {});
   const draftKey = id ?? "new";
   const setDraft = useCallback(
     (key: string, text: string) =>
       setDrafts(({ [key]: _, ...rest }) => (text ? { ...rest, [key]: text } : rest)),
     [setDrafts],
   );
+  // Text handed over by navigation (Chat About This) becomes the draft once, here where it's kept.
+  const location = useLocation();
+  const handed = (location.state as ChatDraftState | null)?.draft;
+  useEffect(() => {
+    if (!handed) return;
+    setDraft(draftKey, handed);
+    void navigate(location.pathname, { replace: true, state: null });
+  }, [draftKey, handed, location.pathname, navigate, setDraft]);
   const [chosen, setChosen] = useRemembered<string | null>("chat-model", null);
   const available = models.data ?? [];
   const model =
