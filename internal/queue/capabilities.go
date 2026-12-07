@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -11,10 +12,11 @@ import (
 
 // Capabilities is what a job request can set for a Radiance model, read from its model card.
 type Capabilities struct {
-	// Kind is image, video, chat, embedding (rerankers included), other (upscalers) or unknown, for
-	// a model whose card lists no capabilities until Radiance first opens it.
+	// Kind is image, video, chat, embedding (rerankers included), upscale, other or unknown, for a
+	// model whose card lists no capabilities until Radiance first opens it.
 	Kind string `json:"kind"`
-	// References is how many pictures a request takes; for an image model, only once its card says.
+	// References is how many pictures a request takes: an edit model's card limit, else
+	// MaxReferences; a video model's one start picture.
 	References   int      `json:"references,omitempty"`
 	PromptTokens int      `json:"promptTokens,omitempty"`
 	Samplers     []string `json:"samplers,omitempty"`
@@ -41,6 +43,13 @@ type Capabilities struct {
 	DefaultSteps int     `json:"defaultSteps,omitempty"`
 	// Length is the clip lengths a video model makes, once its card says.
 	Length *VideoLength `json:"length,omitempty"`
+	// StartFrame and EndFrame say whether a video model starts from a picture and ends on one;
+	// VideoReferences is how many reference images it takes.
+	StartFrame      bool `json:"startFrame,omitempty"`
+	EndFrame        bool `json:"endFrame,omitempty"`
+	VideoReferences int  `json:"videoReferences,omitempty"`
+	// Vision is a chat model that reads images.
+	Vision bool `json:"vision,omitempty"`
 }
 
 // VideoLength is a video model's clips: MinFrames to MaxFrames frames in steps of FrameStep,
@@ -65,29 +74,36 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	switch {
 	case m.Capabilities.Image:
 		c := m.Capabilities
-		out := Capabilities{Kind: "image", References: c.ImageMaxRefs, Edit: c.ImageEdit, Inpaint: inpaints(m),
+		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
 			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: takesLoRAs(m),
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps, Transparent: c.ImageTransparent}
 		if c.ImageGuidance != nil {
 			out.Guidance = *c.ImageGuidance
 		}
 		out.Negative = c.ImageNegative != nil && *c.ImageNegative
+		if c.ImageEdit {
+			out.References = cmp.Or(c.ImageMaxRefs, MaxReferences)
+		}
 		return out
 	case m.Capabilities.Video:
 		// References is the composer's one first frame: a keyframe, or input_reference for a model
 		// whose card says it starts from a picture. Radiance advertises a soundtrack schedule shift
 		// only for a model that makes sound.
 		references := 0
-		if cond := m.Capabilities.VideoImageCond; videoInputsOf(m).keyframes || cond != nil && *cond {
+		inputs := videoInputsOf(m)
+		if cond := m.Capabilities.VideoImageCond; inputs.keyframes || cond != nil && *cond {
 			references = 1
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
 			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: takesLoRAs(m),
-			Length: videoLength(m)}
+			Length: videoLength(m), StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
+			VideoReferences: inputs.images}
 	case m.Capabilities.Chat:
-		return Capabilities{Kind: "chat"}
+		return Capabilities{Kind: "chat", Vision: m.Capabilities.ImageInput}
 	case m.Capabilities.Embedding || m.Capabilities.Rerank:
 		return Capabilities{Kind: "embedding"}
+	case m.Capabilities.ImageUpscale:
+		return Capabilities{Kind: "upscale"}
 	case m.Stated():
 		return Capabilities{Kind: "other"}
 	}

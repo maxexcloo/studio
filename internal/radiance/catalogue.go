@@ -21,7 +21,9 @@ type Model struct {
 	State string `json:"state"`
 	// MaxModelLen is a text model's context in tokens, prompt and reply together; 0 where the card
 	// doesn't say.
-	MaxModelLen  int `json:"max_model_len"`
+	MaxModelLen int `json:"max_model_len"`
+	// Parent is the base an adapter (base:adapter) or virtual name runs on.
+	Parent       string `json:"parent"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
 		ImageEdit bool `json:"image_edit"`
