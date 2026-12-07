@@ -166,6 +166,12 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if hold {
 		parts = []string{held}
 	}
+	// "fixture:think <text>" streams the text as reasoning, as Radiance spells it both ways, then
+	// holds the reply open before any answer.
+	thought, think := strings.CutPrefix(content, "fixture:think ")
+	if think {
+		parts, hold = nil, true
+	}
 	if !isText {
 		// A reply to images says how many the last message carried.
 		var content []struct{ Type string }
@@ -235,6 +241,11 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			return
 		}
 	} else {
+		if think {
+			if err := chunk(map[string]any{"reasoning_content": thought, "reasoning": thought}, nil); err != nil {
+				return
+			}
+		}
 		for _, part := range parts {
 			if err := chunk(map[string]any{"content": part}, nil); err != nil {
 				return

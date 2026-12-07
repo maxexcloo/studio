@@ -17,8 +17,8 @@ export type NextSteps =
   | ChatNextStepsWritten;
 /** A prompt recreating an item on a model: written, still being written (202), or why it wasn't. */
 export type Recreation = StudioResponse<"GET /api/plugins/chat/recreate/{id}"> | ChatRecreation;
-/** Assistant text streaming in for a running turn, by conversation ID. */
-export type Drafts = Record<string, { text: string; turn: string }>;
+/** Assistant text, and the reasoning before it, streaming in for a running turn, by conversation ID. */
+export type Drafts = Record<string, { text: string; thinking: string; turn: string }>;
 
 export const chatKeys = {
   conversation: (id: string) => ["plugin", "chat", "conversation", id],

@@ -18,10 +18,12 @@ export function useThread(id: string | undefined) {
   return useQuery({ ...chatQueries.conversation(id ?? ""), enabled: Boolean(id) });
 }
 
-/** The assistant text streaming in for a conversation's running turn. */
+/** The assistant text, and the reasoning before it, streaming in for a conversation's running turn. */
 export function useStreaming(id: string | undefined) {
-  return useQuery({ ...chatQueries.drafts(), select: (drafts) => drafts[id ?? ""]?.text }).data;
+  return useQuery({ ...chatQueries.drafts(), select: (drafts) => drafts[id ?? ""] }).data;
 }
+
+export type Streaming = ReturnType<typeof useStreaming>;
 
 export type ChatModel = { id: string; name: string; cloud: boolean };
 
