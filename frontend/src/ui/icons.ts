@@ -21,6 +21,8 @@ export const icons = {
   archive: Lucide.Archive,
   /** Prompt assistance, including suggestions and templates. */
   assistant: Lucide.WandSparkles,
+  /** Attaching files to a chat message. */
+  attach: Lucide.Paperclip,
   /** Playing a video forwards then backwards (Back & Forth). */
   backAndForth: Lucide.ArrowLeftRight,
   /** Measuring a local text model's speed (Settings › Workers). */
