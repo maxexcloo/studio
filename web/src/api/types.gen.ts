@@ -343,7 +343,7 @@ export interface StudioRoutes {
   "GET /api/auth/login": {
     params: Record<string, never>;
     query: Record<string, never>;
-    headers: { "Authorization"?: string; };
+    headers: Record<string, never>;
     request: void;
     response: void;
     transport: "redirect";

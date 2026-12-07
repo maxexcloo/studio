@@ -156,16 +156,16 @@ func TestOIDCCookieSession(t *testing.T) {
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"blocked","request":{}}`, nil, 403).Body.Close()
 	request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture","request":{"loras":{"adapter":1},"LoRAs":null}}`, nil, 403).Body.Close()
-	foreign := map[string]string{"Authorization": "Bearer " + session.Value, "Origin": "https://elsewhere.example"}
-	request(t, f, "POST", "/api/auth/logout", "", foreign, 403).Body.Close()
+	request(t, f, "POST", "/api/auth/logout", "", map[string]string{"Origin": "https://elsewhere.example"}, 403).Body.Close()
 	f.client.Jar = nil
-	bearer := map[string]string{"Authorization": "Bearer " + session.Value}
-	if readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", bearer, 200)).ID != member.ID {
-		t.Fatal("bearer token did not resolve to the signed-in user")
+	// A session is a cookie; its value sent as a bearer token signs no one in.
+	request(t, f, "GET", "/api/me", "", map[string]string{"Authorization": "Bearer " + session.Value}, 401).Body.Close()
+	cookie := map[string]string{"Cookie": session.Name + "=" + session.Value}
+	if readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", cookie, 200)).ID != member.ID {
+		t.Fatal("the session cookie did not resolve to the signed-in user")
 	}
-	request(t, f, "POST", "/api/auth/logout", "", foreign, 204).Body.Close()
-	request(t, f, "GET", "/api/me", "", bearer, 401).Body.Close()
-	request(t, f, "GET", "/api/me", "", map[string]string{"Cookie": session.Name + "=" + session.Value}, 401).Body.Close()
+	request(t, f, "POST", "/api/auth/logout", "", cookie, 204).Body.Close()
+	request(t, f, "GET", "/api/me", "", cookie, 401).Body.Close()
 	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(), "UPDATE accounts SET disabled=1 WHERE id=?", member.ID)
 		return err
