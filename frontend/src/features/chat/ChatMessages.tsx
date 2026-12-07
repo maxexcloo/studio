@@ -8,8 +8,9 @@ import type { ChatMessage, StoreGallerySet } from "studio-web/types";
 import { type GalleryState, galleryPath } from "../gallery/viewerLink";
 import { ChatImageStrip } from "./ChatImages";
 import { ChatMessageActions, ChatMessageEditor } from "./ChatMessageActions";
+import { ChatThinking } from "./ChatThinking";
 import { type OpenMedia, ChatTool } from "./ChatTool";
-import type { Conversation } from "./data";
+import type { Conversation, Streaming } from "./data";
 import { useEditMessage, useRegenerate } from "./turns";
 
 import classes from "./Chat.module.css";
@@ -31,7 +32,7 @@ function useTurnRuns(id: string | undefined) {
 /**
  * A conversation's messages: the person's as bubbles at the end with Copy and Edit, replies as
  * text at the start with their tool calls and, at a turn's end, Show in Gallery, Copy and, for the
- * last, Regenerate; then the reply streaming in and any failure. Tool replies show inside their call.
+ * last, Regenerate; then the reasoning and reply streaming in and any failure. Tool replies show inside their call.
  */
 export function ChatMessages({
   conversation,
@@ -41,7 +42,7 @@ export function ChatMessages({
 }: {
   conversation?: Conversation;
   messages: ChatMessage[];
-  streaming?: string;
+  streaming?: Streaming;
   open: OpenMedia;
 }) {
   const results = new Map(
@@ -138,10 +139,14 @@ export function ChatMessages({
           </Stack>
         );
       })}
-      {streaming ? (
-        <div className={`${classes.reply} ${classes.text}`}>{streaming}</div>
+      {streaming?.thinking && (
+        <ChatThinking text={streaming.thinking} answering={Boolean(streaming.text)} />
+      )}
+      {streaming?.text ? (
+        <div className={`${classes.reply} ${classes.text}`}>{streaming.text}</div>
       ) : (
-        replying && (
+        replying &&
+        !streaming?.thinking && (
           <Text size="sm" c="dimmed" className={classes.replying}>
             <Loader size={12} color="gray" type="dots" aria-hidden />
             Replying…

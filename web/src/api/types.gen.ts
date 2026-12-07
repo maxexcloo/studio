@@ -2231,6 +2231,7 @@ export interface StudioEventMap {
   "chat.messages.removed": { "after": number; "conversationId": string; };
   "chat.next-steps": ChatNextStepsWritten;
   "chat.recreation": ChatRecreation;
+  "chat.thinking": { "conversationId": string; "text": string; "turn": string; };
   "chat.turn": { "conversationId": string; "error": string; "status": string; "turn": string; };
   "civitai.bookmark.changed": { "action": string; "id": number; "kind": string; };
   "civitai.imported": { "id": string; "kind": string; };

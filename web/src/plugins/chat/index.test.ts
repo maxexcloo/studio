@@ -18,9 +18,15 @@ test("a reply streams into a draft that its saved message replaces once", () => 
     nextAfter: 0,
   });
 
+  emit("chat.thinking", { conversationId: "c1", text: "Greet ", turn: "t1" });
+  emit("chat.thinking", { conversationId: "c1", text: "them.", turn: "t1" });
   emit("chat.delta", { conversationId: "c1", text: "Hel", turn: "t1" });
   emit("chat.delta", { conversationId: "c1", text: "lo", turn: "t1" });
-  expect(client.getQueryData<Drafts>(chatKeys.drafts)?.c1?.text).toBe("Hello");
+  expect(client.getQueryData<Drafts>(chatKeys.drafts)?.c1).toEqual({
+    text: "Hello",
+    thinking: "Greet them.",
+    turn: "t1",
+  });
 
   const message = { content: "Hello", id: 7, role: "assistant", turn: "t1" };
   emit("chat.message", { conversationId: "c1", message });

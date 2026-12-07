@@ -36,6 +36,19 @@ function setDraft(client: QueryClient, id: string, draft?: Drafts[string]) {
   });
 }
 
+/** Adds streamed text or reasoning to a conversation's draft, starting afresh for a new turn. */
+function stream(
+  client: QueryClient,
+  id: string,
+  turn: string,
+  part: "text" | "thinking",
+  text: string,
+) {
+  const previous = client.getQueryData<Drafts>(chatKeys.drafts)?.[id];
+  const draft = previous?.turn === turn ? previous : { text: "", thinking: "", turn };
+  setDraft(client, id, { ...draft, [part]: draft[part] + text });
+}
+
 export default {
   events: {
     "chat.conversation.changed": (conversation, client) => {
@@ -50,12 +63,8 @@ export default {
       setDraft(client, id);
       client.removeQueries({ queryKey: chatKeys.conversation(id) });
     },
-    "chat.delta": ({ conversationId, text, turn }, client) => {
-      const drafts = client.getQueryData<Drafts>(chatKeys.drafts);
-      const previous = drafts?.[conversationId];
-      const before = previous?.turn === turn ? previous.text : "";
-      setDraft(client, conversationId, { text: before + text, turn });
-    },
+    "chat.delta": ({ conversationId, text, turn }, client) =>
+      stream(client, conversationId, turn, "text", text),
     "chat.message": ({ conversationId, message }, client) => {
       // The saved message replaces the text streamed for it.
       if (message.role === "assistant") setDraft(client, conversationId);
@@ -74,6 +83,8 @@ export default {
             messages: thread.messages?.filter((message) => message.id <= after) ?? null,
           },
       ),
+    "chat.thinking": ({ conversationId, text, turn }, client) =>
+      stream(client, conversationId, turn, "thinking", text),
     // Next steps written in the background fill the viewer's menus, or say why they can't.
     "chat.next-steps": (written, client) =>
       client.setQueryData<NextSteps>(chatKeys.nextSteps(written.mediaId, written.mode), written),

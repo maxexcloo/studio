@@ -258,11 +258,15 @@ func (s *service) turn(ctx context.Context, a store.Account, c Conversation, mod
 		deltas := batchDeltas(func(text string) {
 			s.Publish(account, "delta", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
 		})
+		thinking := batchDeltas(func(text string) {
+			s.Publish(account, "thinking", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
+		})
 		var written strings.Builder
-		reply, err := s.chat(ctx, c.Model, history, offered, func(text string) {
+		reply, err := s.chat(radiance.WithThinking(ctx, thinking.add), c.Model, history, offered, func(text string) {
 			written.WriteString(text)
 			deltas.add(text)
 		})
+		thinking.close()
 		deltas.close()
 		if err != nil && errors.Is(context.Cause(ctx), errStopped) && written.Len() > 0 {
 			return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: written.String()}}, err
