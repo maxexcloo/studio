@@ -94,10 +94,13 @@ func (h *closest) Pop() any {
 	return x
 }
 
+// FindsSimilar reports whether the gallery has an embedding model to find similar items with.
+func (s *Service) FindsSimilar() bool { return s != nil && s.embedding != "" }
+
 // Similar ranks an account's visible items by how alike they look to one of them, closest first.
 // Pending means the item has no vector yet.
 func (s *Service) Similar(ctx context.Context, account, id int64, strictness string) ([]int64, bool, error) {
-	if s == nil || s.embedding == "" {
+	if !s.FindsSimilar() {
 		return nil, false, ErrOff
 	}
 	ids, vectors, err := s.vectors.get(ctx, s.db, account)

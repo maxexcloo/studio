@@ -63,6 +63,7 @@ server: { host: "127.0.0.1", port: ${port}, public-url: "${origin}" }
 data-dir: ${join(dir, "data")}
 auth: { mode: single-user }
 radiance: { url: "${radiance.url}", api-key-env: RADIANCE_API_KEY }
+gallery: { embedding-model: fixture-embed }
 plugins:
   chat: { enabled: true }
   civitai: { enabled: true, url: "${upstream.origin}/civitai", api-token-env: PROVIDER_TOKEN }

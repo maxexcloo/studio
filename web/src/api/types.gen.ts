@@ -449,7 +449,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "id": number; "name": string; "role": string; "version": string; };
+    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "id": number; "name": string; "role": string; "similar": boolean; "version": string; };
     transport: "json";
   };
   "GET /api/media": {
