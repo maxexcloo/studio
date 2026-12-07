@@ -154,5 +154,7 @@ test("A LoRA comparison offers strengths across the LoRA's range @shared", async
   await page.getByRole("option", { name: "LoRA", exact: true }).click();
   // Without a range of its own, a LoRA is compared across 0 to 2.
   const strengths = page.getByRole("group", { name: `${lora} Strengths`, exact: true });
-  await expect(strengths.getByRole("checkbox", { name: "2", exact: true })).toBeVisible();
+  // A chip's checkbox is visually hidden behind its label.
+  await expect(strengths.getByRole("checkbox", { name: "2", exact: true })).toBeAttached();
+  await expect(strengths.getByText("2", { exact: true })).toBeVisible();
 });
