@@ -14,9 +14,9 @@ concurrency:
   group: studio-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
 
 env:
-  IMAGE_NAME: ghcr.io/${{ github.repository }}-next
+  IMAGE_NAME: ghcr.io/${{ github.repository }}
   # Radiance's model and LoRA downloader, released only when its inputs change (Release).
-  DOWNLOADER_IMAGE: ghcr.io/${{ github.repository }}-next-downloader
+  DOWNLOADER_IMAGE: ghcr.io/${{ github.repository }}-downloader
   KUBELAB_REPOSITORY: maxexcloo/kubelab
   # Fork pull requests cannot write packages.
   PUBLISH: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
@@ -339,7 +339,7 @@ jobs:
       packages: write
     # Releases queue rather than cancel, so a running one always finishes its kubelab pull request.
     concurrency:
-      group: studio-next-release
+      group: studio-release
     steps:
       - name: Log In to GHCR
         uses: docker/login-action@v4
@@ -376,7 +376,7 @@ jobs:
           git grep -lz -e "repository: $IMAGE_NAME\$" | xargs -0 -r sed -i "\#repository: $IMAGE_NAME\$#{n;s/tag: .*/tag: $VERSION/;}"
           # The downloader gets a version only when its inputs changed since the deployed one, so
           # Radiance's downloader restarts only for that; before kubelab deploys one, every release tags it.
-          title="Deploy Studio Next $VERSION"
+          title="Deploy Studio $VERSION"
           if [[ -n "$DOWNLOADER" ]]; then
             inputs() {
               docker buildx imagetools inspect "$1" --format '{{json .Image}}' |
@@ -393,16 +393,16 @@ jobs:
           fi
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config user.name "github-actions[bot]"
-          git switch --create studio-next-release --quiet
+          git switch --create studio-release --quiet
           git commit --all --message "$title" --quiet
-          git push --force --quiet origin studio-next-release
-          pr="$(gh api "repos/$repo/pulls" --method GET -f head="${repo%/*}:studio-next-release" --jq '.[0].number // empty')"
+          git push --force --quiet origin studio-release
+          pr="$(gh api "repos/$repo/pulls" --method GET -f head="${repo%/*}:studio-release" --jq '.[0].number // empty')"
           if [[ -n "$pr" ]]; then
             gh api "repos/$repo/pulls/$pr" --method PATCH -f title="$title" --silent
           else
             pr="$(gh api "repos/$repo/pulls" -f title="$title" \
-              -f body="Studio's Release workflow verified and published Studio Next $VERSION." \
-              -f head=studio-next-release -f base=main --jq .number)"
+              -f body="Studio's Release workflow verified and published Studio $VERSION." \
+              -f head=studio-release -f base=main --jq .number)"
           fi
           gh pr merge "$pr" --repo "$repo" --auto --squash
           # kubelab requires an up-to-date branch, so keep this one current, and merge it as soon as
