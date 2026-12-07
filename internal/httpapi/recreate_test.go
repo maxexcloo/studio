@@ -107,9 +107,11 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	if d, w, _ := calls(); again != first || d != 1 || w != 1 {
 		t.Fatalf("asking again: %+v, described %d and wrote %d times", again, d, w)
 	}
+	// A model whose card doesn't say it applies a negative prompt gets none written for it.
 	other := ask(radiancefake.ImageModel)
-	if d, w, _ := calls(); other.Model != radiancefake.ImageModel || other.Prompt == "" || d != 1 || w != 2 {
-		t.Fatalf("another model: %+v, described %d and wrote %d times", other, d, w)
+	if d, w, text := calls(); other.Model != radiancefake.ImageModel || other.Prompt == "" || other.Negative != "" || d != 1 || w != 2 ||
+		strings.Contains(text, "negative") {
+		t.Fatalf("another model: %+v, described %d and wrote %d times; instruction %q", other, d, w, text)
 	}
 
 	generated := generated(t, f, "a gum tree")
