@@ -248,3 +248,21 @@ func TestBackgroundChatAsksForLowerPriority(t *testing.T) {
 		t.Fatalf("chat bodies: %v", bodies)
 	}
 }
+
+// An embedding model loads where a card has room for what Radiance says it holds, once known.
+func TestEmbeddingRoomFollowsTheModelsCharge(t *testing.T) {
+	for _, c := range []struct {
+		charge, free int64
+		fits         bool
+	}{
+		{1 << 30, 3 << 29, true},  // 1 GiB into 1.5 GiB free, under the 2.5 GiB guess
+		{4 << 30, 3 << 30, false}, // 4 GiB into 3 GiB free
+		{0, 3 << 30, true},        // unknown until it first loads: 2.5 GiB will do
+		{0, 2 << 30, false},
+	} {
+		m := FleetModel{ID: "embed", State: "cold", Charge: c.charge}
+		if got := (Fleet{Models: []FleetModel{m}, Cards: []FleetCard{{FreeBytes: c.free}}}).room(m); got != c.fits {
+			t.Errorf("charge %d into %d free: %v", c.charge, c.free, got)
+		}
+	}
+}
