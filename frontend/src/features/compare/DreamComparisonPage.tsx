@@ -5,6 +5,7 @@ import { Navigate, useParams } from "react-router";
 import { dreamQueries } from "studio-web";
 import type { DreamCard, DreamFeedbackInput } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { ActionMenuItems } from "../../ui/ActionMenu";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
@@ -92,13 +93,13 @@ function Judging({
   const verdicts = (
     <>
       <Menu position="top">
-        <PopupTooltip label="Pass Every Side">
+        <PopupTooltip label="Discard Every Side">
           <Menu.Target>
             <Button
               variant="default"
               size="sm"
               px={phone ? "xs" : undefined}
-              rightSection={<ChevronDown size={14} />}
+              rightSection={<ChevronDown size={iconSizes.sm} />}
             >
               Neither
             </Button>
@@ -136,7 +137,7 @@ function Judging({
           disabled={side?.item === undefined}
           onClick={like}
         >
-          <icons.like size={16} />
+          <icons.like size={iconSizes.md} />
         </ActionIcon>
       </Tooltip>
     </>

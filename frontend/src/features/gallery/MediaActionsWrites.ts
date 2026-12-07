@@ -1,4 +1,4 @@
-// What an item's actions write: the routes behind its runs, frames, video edits, reports and Title & Notes. Queued
+// What an item's actions write: the routes behind its runs, frames, video edits, reasoned dislikes and Title & Notes. Queued
 // jobs and changed media reach every view through account events.
 import { useMutation } from "@tanstack/react-query";
 import { api } from "studio-web";
@@ -65,14 +65,14 @@ export function useItemWrites() {
         }),
     }),
     /** Dislikes the item and records what is wrong with it; a fix runs separately. */
-    report: useMutation({
+    dislike: useMutation({
       mutationFn: ({ issue, item }: { issue: string; item: StoreMedia }) =>
-        api.request("POST /api/media/{id}/report", {
-          body: { issue },
+        api.request("PUT /api/media/{id}/verdict", {
+          body: { verdict: "dislike", issue },
           ...params(item),
         }),
     }),
-    /** Asks the prompt assistant to rewrite a prompt so the reported issue goes away. */
+    /** Asks the prompt assistant to rewrite a prompt so the disliked issue goes away. */
     fix: useMutation({
       mutationFn: (body: { issue: string; model: string; prompt: string }) =>
         api.request("POST /api/plugins/chat/assistant", {

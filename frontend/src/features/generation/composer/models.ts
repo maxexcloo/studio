@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { queries } from "studio-web";
 import { cloudQueries } from "studio-web/cloud";
 import { libraryQueries } from "studio-web/library";
-import type { JSONValue } from "studio-web/types";
+import type { JSONValue, QueueVideoLength } from "studio-web/types";
 
 import { useAccess } from "./access";
 
@@ -45,6 +45,8 @@ export type Profile = {
   videoReferences: number;
   audio: boolean;
   samplers: string[];
+  /** The clip lengths a video model makes, once its card says. */
+  length?: QueueVideoLength;
   /** Its readiness, the menu group it sits under and the swatch colour shown with it. */
   status: string;
   group: string;
@@ -176,6 +178,7 @@ export function useProfiles() {
             id,
             inpaint: Boolean(capabilities.inpaint),
             kind: capabilities.kind,
+            length: capabilities.length,
             name: record?.name || modelName(id),
             // Studio's queue sends an editing model up to four pictures.
             references:

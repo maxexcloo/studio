@@ -48,6 +48,11 @@ func (a *adapterCatalogue) validate(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &input) {
 		return
 	}
+	// Radiance checks adapters only against a loaded model, as it lists them for a cold one.
+	if input.Model == ColdModel {
+		problem(w, http.StatusConflict, "model '"+input.Model+"' is cold")
+		return
+	}
 	if input.Model != ImageModel {
 		problem(w, http.StatusNotFound, "unknown image model")
 		return

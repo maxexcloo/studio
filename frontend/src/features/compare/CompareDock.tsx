@@ -2,6 +2,7 @@ import { ActionIcon, Button, Tooltip } from "@mantine/core";
 import type { ReactNode, RefObject } from "react";
 import type { StoreMedia } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 import { itemAction } from "../gallery/itemActions";
 import { itemDraft, useStageDraft } from "../generation/openComposer";
@@ -50,7 +51,7 @@ export function CompareDock({
     : won
       ? `Clear Winner ${label}`
       : `Pick ${label} as Winner`;
-  const trophy = <icons.winner size={16} fill={won ? "currentColor" : "none"} />;
+  const trophy = <icons.winner size={iconSizes.md} fill={won ? "currentColor" : "none"} />;
   const compact = phone ? "xs" : undefined;
   return (
     <div className={classes.dock} role="group" aria-label="Variant Actions">
@@ -64,7 +65,7 @@ export function CompareDock({
           disabled={!item}
           onClick={onDetails}
         >
-          <icons.details size={18} />
+          <icons.details />
         </ActionIcon>
       </Tooltip>
       <Tooltip label="Open">
@@ -79,7 +80,7 @@ export function CompareDock({
           disabled={!item}
           onClick={() => item && onOpen(item)}
         >
-          {phone ? <icons.preview size={18} /> : "Open"}
+          {phone ? <icons.preview size={iconSizes.lg} /> : "Open"}
         </Button>
       </Tooltip>
       {recreate && (

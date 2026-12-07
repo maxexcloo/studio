@@ -240,7 +240,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 1 {
 		t.Fatalf("undo should leave only the gallery like, taking back the accepted discard's rating: %+v", e)
 	}
-	request(t, f, "PUT", verdict, `{"action":"pass","reason":"glitch"}`, nil, 204).Body.Close()
+	request(t, f, "PUT", verdict, `{"action":"dislike","reason":"glitch"}`, nil, 204).Body.Close()
 	if mediaVerdict(t, f, a) != "neutral" || mediaVerdict(t, f, b) != "neutral" {
 		t.Fatal("a Glitch pass says nothing about taste")
 	}
@@ -389,7 +389,7 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 	if stats.Stats.Missed != 1 || stats.Stats.Review == nil || *stats.Stats.Review != 3 || stats.Stats.Share != 1 {
 		t.Fatalf("the project stats should count the reviewed miss: %+v", stats)
 	}
-	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, results[0].ID), `{"action":"love"}`, nil, 204).Body.Close()
+	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, results[0].ID), `{"action":"like"}`, nil, 204).Body.Close()
 	if mediaVerdict(t, f, results[0].Jobs[0].MediaIDs[0]) != "neutral" {
 		t.Fatal("a project that keeps its taste local should not set media verdicts")
 	}
@@ -484,7 +484,7 @@ func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 		t.Fatalf("Dream should revisit the liked image again: %+v", cards)
 	}
 	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"dream":{"taste":false}}}`, nil, 200).Body.Close()
-	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"love"}`, nil, 204).Body.Close()
+	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"like"}`, nil, 204).Body.Close()
 	if mediaVerdict(t, f, cards[0].Jobs[0].MediaIDs[0]) != "neutral" {
 		t.Fatal("with Dream's taste off, a Super Like should stay out of the taste")
 	}

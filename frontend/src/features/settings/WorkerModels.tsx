@@ -9,6 +9,7 @@ import { SettingGroup } from "../../ui/SettingRows";
 import { TableRecord } from "../../ui/TableRecord";
 import { useListFilters } from "../../ui/useListFilters";
 import { modelName, object } from "../generation/composer/models";
+import { kindOf } from "./workerKinds";
 
 /** Radiance's model states; a parked model was stopped on purpose, so it reads Stopped. */
 const states: Record<string, [label: string, colour: string]> = {
@@ -19,12 +20,6 @@ const states: Record<string, [label: string, colour: string]> = {
   parked: ["Stopped", "gray"],
   resident: ["Ready", "green"],
 };
-const kinds: Record<string, string> = {
-  chat: "Text",
-  embedding: "Embeddings",
-  image: "Images",
-  video: "Videos",
-};
 
 /**
  * Settings › Workers › Models: every model Radiance serves, by kind and state. A cold model loads
@@ -34,9 +29,8 @@ export function WorkerModels() {
   const models = useQuery(queries.models());
   const rows = (models.data?.data ?? []).filter(({ card }) => !object(card).parent);
   const stateOf = (card: JSONValue) => states[String(object(card).state)] ?? ["Offline", "red"];
-  const kindOf = (kind?: string) => kinds[kind ?? ""] ?? "Other";
   const { rows: shown, toolbar } = useListFilters(rows, {
-    Kind: (model) => kindOf(model.capabilities.kind),
+    Kind: kindOf,
     State: (model) => stateOf(model.card)[0],
   });
   return (
@@ -68,8 +62,8 @@ export function WorkerModels() {
           {
             key: "kind",
             header: "Kind",
-            sortValue: (model) => kindOf(model.capabilities.kind),
-            cell: (model) => kindOf(model.capabilities.kind),
+            sortValue: kindOf,
+            cell: kindOf,
           },
           {
             key: "state",

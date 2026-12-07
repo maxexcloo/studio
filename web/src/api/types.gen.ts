@@ -1364,14 +1364,6 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
-  "POST /api/media/{id}/report": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "issue": string; };
-    response: StoreMedia;
-    transport: "json";
-  };
   "POST /api/media/{id}/restore": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2056,7 +2048,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "verdict": string; };
+    request: { "issue"?: string; "verdict": string; };
     response: StoreMedia;
     transport: "json";
   };
@@ -2531,13 +2523,15 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
+export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "length"?: QueueVideoLength; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
 export type QueueUpscaleEngine = { "id": string; "targets": Array<number> | null; };
 
 export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; };
+
+export type QueueVideoLength = { "fps": number; "frameStep": number; "maxFrames": number; "minFrames": number; };
 
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
 

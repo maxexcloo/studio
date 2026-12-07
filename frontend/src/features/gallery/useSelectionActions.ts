@@ -16,7 +16,15 @@ import { useProfiles } from "../generation/composer/models";
 import { useReferenceInput } from "../generation/composer/referenceInput";
 import { useOpenComposer } from "../generation/openComposer";
 import { useSelectionAnimate } from "./animateMenu";
-import { type BulkAction, bulkMedia, exportZip, shareFiles } from "./bulk";
+import {
+  type BulkAction,
+  bulkMedia,
+  canRecreate,
+  exportZip,
+  recreateLimit,
+  recreateOnCompared,
+  shareFiles,
+} from "./bulk";
 import { mediaKey, workKey } from "./galleryData";
 import { itemAction, itemActionGroups } from "./itemActions";
 import { showUndo } from "./rate";
@@ -28,8 +36,6 @@ import { useSelectionPerson } from "./useSelectionPerson";
 const exportLimit = 100;
 const shareLimit = 20;
 const compareLimit = 26;
-/** Studio recreates up to this many items at once (internal/queue/reuse.go). */
-const recreateLimit = 16;
 
 export function useSelectionActions(selection: GallerySelection, trash: boolean) {
   const phone = usePhone();
@@ -38,8 +44,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
   const [upscaleShown] = useUpscaleShown();
   const jobs = selection.jobs;
   const images = items.filter((item) => item.kind === "image");
-  // Uploads have no prompt or model to run again.
-  const recreatable = images.filter((item) => item.model && item.prompt.trim());
+  const recreatable = images.filter(canRecreate);
   const retryable = jobs.filter((job) => job.status === "failed" && job.retryable);
   const stoppable = jobs.filter((job) => job.status === "queued" || job.status === "running");
   /** Ends the selection unless the selection moved on meanwhile; keeps the failures selected. */
@@ -90,6 +95,12 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     });
   const access = useAccess();
   const navigate = useNavigate();
+  const recreateOn = (model: string) =>
+    run.mutate(async () => {
+      const { last, left } = await recreateOnCompared(images, model);
+      if (last !== undefined) void navigate(`/compare/${last}`);
+      return left.map((item) => mediaKey(item.id));
+    });
   const compare = () =>
     !tooMany(compareLimit) &&
     run.mutate(async () => {
@@ -192,7 +203,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
                 .map((profile) => ({
                   id: `recreate-on:${profile.id}`,
                   label: `Recreate On ${profile.name}`,
-                  onClick: () => recreate(profile.id),
+                  onClick: () => (access.compare ? recreateOn(profile.id) : recreate(profile.id)),
                 })),
             ],
           }),

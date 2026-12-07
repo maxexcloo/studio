@@ -14,6 +14,7 @@ import { useComposerProfile } from "./profile";
 import { ReferencesChip } from "./ReferencesChip";
 import { SettingsPicker } from "./SettingsPicker";
 import { SizePicker } from "./SizePicker";
+import { videoLengths } from "./videoLengths";
 
 import classes from "../GenerationInputControls.module.css";
 
@@ -48,7 +49,6 @@ function ChoiceChip({
 
 /** Radiance publishes no result limit, so images offer legacy's one to eight; cloud makes one. */
 const maxCount = 8;
-const lengths = [2, 3, 5, 8, 10, 15];
 const secondsLabel = (seconds: number) => `${Number(seconds.toFixed(1))}s`;
 
 /** Count for images and Length for videos. */
@@ -71,9 +71,9 @@ function OutputChips() {
       />
     );
   const seconds = valueOf({ seconds: chosen }, profile, "seconds");
-  const choices = [...new Set([...lengths, ...(seconds ? [Number(seconds)] : [])])].sort(
-    (a, b) => a - b,
-  );
+  const choices = [
+    ...new Set([...videoLengths(profile.length), ...(seconds ? [Number(seconds)] : [])]),
+  ].sort((a, b) => a - b);
   return (
     <ChoiceChip
       label="Length"

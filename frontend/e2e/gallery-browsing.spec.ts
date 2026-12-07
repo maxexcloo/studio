@@ -61,7 +61,9 @@ test("Dislike hides an item at once and Undo brings it back", async ({ page, req
   await generate(request, { prompt });
   await page.goto("/images");
   await tile(page, prompt).click();
+  // Dislike ▾ opens its reasons, led by plain Dislike.
   await viewer(page).getByRole("button", { name: "Dislike", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Dislike", exact: true }).click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   if (await viewer(page).isVisible())
     await viewer(page).getByRole("button", { name: "Close Generation", exact: true }).click();
