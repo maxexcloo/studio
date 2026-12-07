@@ -89,7 +89,11 @@ const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.
 	media.verdict, media.hidden, media.favourite, media.viewed_at, media.review, media.review_note, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id,
 	coalesce((SELECT title FROM set_titles WHERE account_id = media.account_id AND set_id = media.set_id), ''),
-	media.id IN (SELECT media_id FROM compared_media)`
+	` + compared
+
+// compared says a comparison includes the item or the job that made it.
+const compared = `(EXISTS (SELECT 1 FROM compared_media WHERE media_id = media.id)
+	OR EXISTS (SELECT 1 FROM compared_media WHERE job_id = media.job_id))`
 
 type scanner interface {
 	Scan(...any) error
