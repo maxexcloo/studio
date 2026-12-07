@@ -1,0 +1,248 @@
+package chat
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// libreChat reads LibreChat's conversations; Studio never writes to it.
+type libreChat interface {
+	// conversations are those of the people signed in with these OIDC subjects, updated at or after
+	// since, each with its messages oldest first.
+	conversations(ctx context.Context, subjects []string, since time.Time) ([]libreChatConversation, error)
+}
+
+type libreChatConversation struct {
+	ID, Subject, Title, Model string
+	UpdatedAt                 time.Time
+	Messages                  []libreChatMessage
+}
+
+type libreChatMessage struct {
+	ID      string          `bson:"messageId"`
+	Parent  string          `bson:"parentMessageId"`
+	Mine    bool            `bson:"isCreatedByUser"`
+	Text    string          `bson:"text"`
+	Content []libreChatPart `bson:"content"`
+}
+
+type libreChatPart struct {
+	Type     string `bson:"type"`
+	Text     string `bson:"text"`
+	ToolCall struct {
+		Name   string `bson:"name"`
+		Args   string `bson:"args"`
+		Output string `bson:"output"`
+	} `bson:"tool_call"`
+}
+
+// legacyResult stands in for a legacy Studio tool's output, whose IDs name legacy records.
+const legacyResult = "Legacy Studio ran this tool; its result is not available here."
+
+// syncLibreChat imports Studio administrators' LibreChat conversations that called Studio's tools,
+// at once and then each interval after the last pass finishes.
+func (s *service) syncLibreChat(ctx context.Context) {
+	var since time.Time
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+		next, err := s.importLibreChat(ctx, since)
+		if err == nil {
+			since = next
+		} else if ctx.Err() == nil {
+			slog.Error("Import LibreChat conversations", "error", err)
+		}
+		timer.Reset(s.libreChatEvery)
+	}
+}
+
+// importLibreChat imports the conversations changed since the last pass and returns the next
+// pass's start.
+func (s *service) importLibreChat(ctx context.Context, since time.Time) (time.Time, error) {
+	owners := map[string]int64{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT id,subject FROM accounts WHERE role=? AND NOT disabled AND NOT deleted", store.Administrator)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			var subject string
+			if err := rows.Scan(&id, &subject); err != nil {
+				return err
+			}
+			// An OIDC account's subject is its issuer and subject, as LibreChat's openidId has only the latter.
+			if _, sub, ok := strings.Cut(subject, " "); ok {
+				owners[sub] = id
+			}
+		}
+		return rows.Err()
+	})
+	if err != nil || len(owners) == 0 {
+		return since, err
+	}
+	subjects := make([]string, 0, len(owners))
+	for sub := range owners {
+		subjects = append(subjects, sub)
+	}
+	found, err := s.libreChat.conversations(ctx, subjects, since)
+	if err != nil {
+		return since, err
+	}
+	next, imported := since, 0
+	for _, c := range found {
+		if c.UpdatedAt.After(next) {
+			next = c.UpdatedAt
+		}
+		messages, ok := libreChatThread(c)
+		if !ok {
+			continue
+		}
+		changed, err := s.saveLibreChat(ctx, owners[c.Subject], c, messages)
+		if err != nil {
+			return since, err
+		}
+		if changed {
+			imported++
+		}
+	}
+	slog.Info("Imported LibreChat conversations", "checked", len(found), "imported", imported)
+	return next, nil
+}
+
+// libreChatThread is a conversation's latest branch as chat messages, each in the turn Studio's MCP
+// server ran its tools under (the user message's parent, LibreChat's
+// {{LIBRECHAT_BODY_PARENTMESSAGEID}}), or false when the branch called no Studio tool. Calls to
+// other MCP servers' tools are left out.
+func libreChatThread(c libreChatConversation) ([]Message, bool) {
+	if len(c.Messages) == 0 {
+		return nil, false
+	}
+	byID := map[string]libreChatMessage{}
+	for _, m := range c.Messages {
+		byID[m.ID] = m
+	}
+	var branch []libreChatMessage
+	for m, ok := c.Messages[len(c.Messages)-1], true; ok; m, ok = byID[m.Parent] {
+		branch = append([]libreChatMessage{m}, branch...)
+		delete(byID, m.ID)
+	}
+	var out []Message
+	var turn string
+	studio := false
+	for _, m := range branch {
+		if m.Mine {
+			turn = m.Parent
+			out = append(out, Message{Turn: turn, ChatMessage: radiance.ChatMessage{Role: "user", Content: m.Text}})
+			continue
+		}
+		reply := radiance.ChatMessage{Role: "assistant"}
+		var results []radiance.ChatMessage
+		flush := func() {
+			if reply.Content != "" || len(reply.Calls) > 0 {
+				out = append(out, Message{Turn: turn, ChatMessage: reply})
+			}
+			for _, result := range results {
+				out = append(out, Message{Turn: turn, ChatMessage: result})
+			}
+			reply, results = radiance.ChatMessage{Role: "assistant"}, nil
+		}
+		if len(m.Content) == 0 {
+			reply.Content = m.Text
+		}
+		for i, part := range m.Content {
+			switch part.Type {
+			case "text":
+				if len(reply.Calls) > 0 {
+					flush()
+				}
+				reply.Content += part.Text
+			case "tool_call":
+				// LibreChat names an MCP tool <tool>_mcp_<server>: studio is legacy Studio, studio-next this one.
+				cut := strings.LastIndex(part.ToolCall.Name, "_mcp_")
+				if cut < 0 {
+					continue
+				}
+				name, server := part.ToolCall.Name[:cut], part.ToolCall.Name[cut+len("_mcp_"):]
+				output := part.ToolCall.Output
+				switch server {
+				case "studio":
+					output = legacyResult
+				case "studio-next":
+				default:
+					continue
+				}
+				studio = true
+				id := m.ID + ":" + strconv.Itoa(i)
+				reply.Calls = append(reply.Calls, radiance.ChatCall{ID: id, Type: "function", Function: radiance.ChatFunction{Name: name, Arguments: part.ToolCall.Args}})
+				results = append(results, radiance.ChatMessage{Role: "tool", ToolCallID: id, Content: output})
+			}
+		}
+		flush()
+	}
+	return out, studio
+}
+
+// saveLibreChat writes a conversation as the account's chat, replacing its messages, unless it is
+// as last imported; a chat running a reply, or another account's, is left alone.
+func (s *service) saveLibreChat(ctx context.Context, account int64, c libreChatConversation, messages []Message) (bool, error) {
+	data, err := json.Marshal([]any{c.Title, c.Model, messages})
+	if err != nil {
+		return false, err
+	}
+	sum := sha256.Sum256(data)
+	hash := hex.EncodeToString(sum[:])
+	var saved Conversation
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var stored string
+		err := tx.QueryRowContext(ctx, "SELECT hash FROM chat_librechat WHERE conversation_id=?", c.ID).Scan(&stored)
+		if err == nil && stored == hash {
+			return sql.ErrNoRows
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		saved, err = scan(tx.QueryRowContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto)
+			VALUES (?1,?2,?3,?4,'idle','',?5,?6,0) ON CONFLICT(id) DO UPDATE SET title=?3,model=?4,turn=?5,updated_at=?6
+			WHERE account_id=?2 AND status<>'running' RETURNING `+fields, c.ID, account, c.Title, c.Model, messages[len(messages)-1].Turn, c.UpdatedAt.UnixMilli()))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=?", c.ID); err != nil {
+			return err
+		}
+		for _, m := range messages {
+			if _, err := appendMessages(ctx, tx, Conversation{ID: c.ID, Turn: m.Turn}, m.ChatMessage); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO chat_librechat VALUES (?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET hash=excluded.hash`,
+			c.ID, account, hash)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	s.Publish(account, "conversation.changed", saved)
+	return true, nil
+}

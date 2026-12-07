@@ -33,6 +33,9 @@ type service struct {
 	wg       sync.WaitGroup
 	// recreating holds the recreations being written, by item and model.
 	recreating map[string]bool
+	// libreChat is nil unless studio.yaml names LibreChat's database to import from.
+	libreChat      libreChat
+	libreChatEvery time.Duration
 }
 
 var errInput = errors.New("invalid Chat input")
@@ -41,18 +44,39 @@ var errRunning = errors.New("a reply is already running in this conversation")
 var errUnavailable = errors.New("not available yet: no chat model can write suggestions without holding up other work")
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	if len(settings) != 0 {
-		return plugin.Contribution{}, errors.New("unknown Chat settings")
+	var cfg struct {
+		LibreChat *struct {
+			MongoURLEnv string        `yaml:"mongo-url-env"`
+			Interval    time.Duration `yaml:"interval"`
+		} `yaml:"librechat"`
+	}
+	if err := plugin.Settings(settings, &cfg); err != nil {
+		return plugin.Contribution{}, err
 	}
 	if deps.Store == nil || deps.Radiance == nil || deps.Queue == nil {
 		return plugin.Contribution{}, errors.New("Chat requires storage, Radiance and the generation queue")
 	}
 	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}}
+	tasks := []func(context.Context){s.shutdown}
+	if cfg.LibreChat != nil {
+		url, err := plugin.Env("librechat.mongo-url-env", cfg.LibreChat.MongoURLEnv)
+		if err != nil {
+			return plugin.Contribution{}, err
+		}
+		if cfg.LibreChat.Interval <= 0 {
+			return plugin.Contribution{}, errors.New("librechat.interval is required")
+		}
+		if s.libreChat, err = openLibreChat(url); err != nil {
+			return plugin.Contribution{}, err
+		}
+		s.libreChatEvery = cfg.LibreChat.Interval
+		tasks = append(tasks, s.syncLibreChat)
+	}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Init: s.initial, Tools: s.tools(),
 		Events: []string{"conversation.changed", "conversation.deleted", "message", "delta", "turn", "next-steps", "recreation"},
-		Tasks:  []func(context.Context){s.shutdown},
+		Tasks:  tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},
 			{Method: "POST", Path: "/assistant", Handler: s.assistant},
