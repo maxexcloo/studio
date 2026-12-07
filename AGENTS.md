@@ -4,7 +4,7 @@
 
 - This is Studio on `main`: a Go single binary (`cmd/`, `internal/`) that embeds the installable web app (`frontend/`, ported screen by screen from the previous app); `web/` is the app's data layer. Read [UI Patterns](frontend/AGENTS.md#ui-patterns) before UI work. It uses Radiance only, and features beyond the core are compiled-in plugins enabled per plugin in `studio.yaml`.
 - The previous app is archived, read-only, on the `archive/pre-rewrite` branch; port anything Studio still needs from there.
-- User-facing text, documentation and internal identifiers say Studio. Deployment settings live in one `studio.yaml` (`config/studio.example.yaml`); secrets are named there by environment variable, never written in it. Models, styles, guides and preferences live in SQLite and are edited in the app.
+- User-facing text, documentation and internal identifiers say Studio. Deployment settings are defined once, on the field that holds them in `internal/config` or a plugin's settings type, and set in `studio.yaml` (`config/studio.example.yaml`). Fields tagged `app` can also be set by administrators in Settings › Configuration and are stored in SQLite; a value in the file wins and shows locked there. Listening, data, sign-in and secrets stay file-only, and secrets are named by environment variable, never written in it. Models, styles, guides and preferences live in SQLite and are edited in the app.
 - Text written for generation models (prompts and the styles and guides that shape them) uses American English; everything else stays Australian English.
 - The whole repository is AGPL-3.0 (`LICENSE`). Keep `NOTICE`, shipped in every image, and the credits in `README.md`.
 
