@@ -301,6 +301,15 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if len(sessions) != 1 || !sessions[0].Current || sessions[0].ID == "" {
 		t.Fatalf("session inventory not usable: %+v", sessions)
 	}
+	me := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	for _, hash := range []string{"other-phone", "other-laptop"} {
+		if err := f.db.SaveSession(t.Context(), me.ID, hash, time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left := readJSON[[]store.SessionDevice](t, request(t, f, "DELETE", "/api/sessions", "", nil, 200)); len(left) != 1 || left[0].ID != sessions[0].ID {
+		t.Fatalf("Sign Out Others left %+v", left)
+	}
 	request(t, f, "DELETE", "/api/sessions/"+sessions[0].ID, "", nil, 204).Body.Close()
 	res := request(t, f, "GET", "/api/sessions", "", nil, 200)
 	var next []store.SessionDevice

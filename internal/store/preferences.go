@@ -190,6 +190,25 @@ func (s *Store) RevokeSessionDevice(ctx context.Context, account int64, id strin
 	return hash, err
 }
 
+// RevokeOtherSessions ends every session of the account except the one whose token hashes to
+// current, returning each ended session's public ID and token hash.
+func (s *Store) RevokeOtherSessions(ctx context.Context, account int64, current string) (map[string]string, error) {
+	rows, err := s.write.QueryContext(ctx, `DELETE FROM sessions WHERE account_id=? AND token_hash<>? RETURNING public_id,token_hash`, account, current)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ended := map[string]string{}
+	for rows.Next() {
+		var id, hash string
+		if err := rows.Scan(&id, &hash); err != nil {
+			return nil, err
+		}
+		ended[id] = hash
+	}
+	return ended, rows.Err()
+}
+
 type PromptRecord struct {
 	ID        int64  `json:"id"`
 	Prompt    string `json:"prompt"`

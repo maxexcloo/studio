@@ -63,6 +63,7 @@ func (a API) mountParity(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/preferences", a.authenticated(a.preferences))
 	mux.HandleFunc("PATCH /api/preferences", a.authenticated(a.preferences))
 	mux.HandleFunc("GET /api/sessions", a.authenticated(a.sessions))
+	mux.HandleFunc("DELETE /api/sessions", a.authenticated(a.signOutOthers))
 	mux.HandleFunc("DELETE /api/sessions/{id}", a.authenticated(a.sessions))
 	mux.HandleFunc("GET /api/prompts", a.authenticated(a.prompts))
 	mux.HandleFunc("PATCH /api/prompts/{id}", a.authenticated(a.prompts))

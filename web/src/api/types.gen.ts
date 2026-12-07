@@ -292,6 +292,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/sessions": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreSessionDevice> | null;
+    transport: "json";
+  };
   "DELETE /api/sessions/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
