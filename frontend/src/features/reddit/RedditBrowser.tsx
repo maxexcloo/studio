@@ -1,4 +1,4 @@
-import { Alert, Text } from "@mantine/core";
+import { Alert } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { redditQueries } from "studio-web/reddit";
@@ -8,7 +8,7 @@ import { BrowserViewMenu } from "../../ui/BrowserViewMenu";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { useRemembered } from "../auth/useRemembered";
-import { RedditBookmarkToggle, RedditLists } from "./RedditLists";
+import { useRedditLists } from "./RedditLists";
 import { useRedditPostActions } from "./RedditPostActions";
 import {
   type RedlibPlace,
@@ -77,6 +77,12 @@ function Browser({
     place && feeds.find((each) => feedPath(each).toLowerCase() === place.base.toLowerCase());
   const postActions = useRedditPostActions(post);
   const open = (next: string) => frame.open(redlibViewed(next, views));
+  const lists = useRedditLists({
+    path,
+    author: post?.author,
+    name: feed?.name ?? placeName(place, Boolean(post)),
+    onOpen: open,
+  });
   return (
     <BrowserFrame
       title="Reddit"
@@ -85,11 +91,7 @@ function Browser({
       onForward={frame.forward}
       onHome={place?.kind === "front" ? undefined : () => open("/")}
       onClearanceChange={frame.setRoom}
-      where={
-        <Text fw={500} truncate>
-          {feed?.name ?? placeName(place, Boolean(post))}
-        </Text>
-      }
+      where={lists.where}
       search={{
         label: "Search Reddit",
         value: query,
@@ -109,8 +111,7 @@ function Browser({
       }}
       headerActions={
         <>
-          {frame.page && <RedditBookmarkToggle path={path} author={post?.author} />}
-          <RedditLists path={path} onOpen={open} />
+          {frame.page && lists.add}
           {place && (
             <BrowserViewMenu
               label="View"
@@ -155,6 +156,7 @@ function Browser({
         referrerPolicy="no-referrer"
         onLoad={frame.onLoad}
       />
+      {lists.dialogs}
     </BrowserFrame>
   );
 }

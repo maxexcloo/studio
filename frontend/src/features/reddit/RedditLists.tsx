@@ -1,177 +1,264 @@
-import { ActionIcon, Text, Tooltip } from "@mantine/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { api } from "studio-web";
-import { type RedditFeed, redditKeys, redditQueries } from "studio-web/reddit";
+import { ActionIcon, Button, Menu, Text } from "@mantine/core";
+import { ChevronDown } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import type { RedditFeed } from "studio-web/reddit";
 
-import { BrowserLists } from "../../ui/BrowserLists";
+import { OptionsMenu } from "../../ui/ActionMenu";
+import type { Action } from "../../ui/actions";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { PopupTooltip } from "../../ui/PopupTooltip";
+import { usePhone } from "../../ui/usePhone";
+import {
+  type Kind,
+  type Member,
+  maxFeeds,
+  memberName,
+  memberPath,
+  useBookmarks,
+  useRedditFeeds,
+} from "./listData";
 import { RedditFeedDialog } from "./RedditFeedDialog";
 import { feedPath, redlibPlace, redlibSubreddit, redlibUser } from "./redlib";
 
-/** Most feeds an account keeps (internal/plugins/reddit/feeds.go). */
-const maxFeeds = 100;
-
-/** The account's feeds, saved whole, so a change sends every feed with that one changed. */
-export function useRedditFeeds() {
-  const client = useQueryClient();
-  const feeds = useQuery(redditQueries.feeds());
-  const items = feeds.data?.items ?? [];
-  const save = useMutation({
-    meta: { inlineError: true },
-    mutationFn: (next: RedditFeed[]) =>
-      api.request("PUT /api/plugins/reddit/feeds", { body: { feeds: next } }),
-    onSuccess: (saved) => client.setQueryData(redditKeys.feeds, saved),
-  });
-  const remove = useMutation({
-    mutationFn: (id: string) =>
-      api.request("DELETE /api/plugins/reddit/feeds/{id}", { params: { id } }),
-  });
-  const put = (feed: RedditFeed) =>
-    save.mutateAsync([...items.filter(({ id }) => id !== feed.id), feed]);
-  return { feeds, items, save, put, remove };
-}
-
-type Target = { kind: "subreddit" | "user"; name: string };
-/** The page's user, or else its single subreddit, which can be bookmarked. */
-function targetOf(path: string, author?: string): Target | undefined {
-  const user = redlibUser(path) ?? author;
-  if (user) return { kind: "user", name: user };
-  const subreddit = redlibSubreddit(path);
-  if (subreddit) return { kind: "subreddit", name: subreddit };
-}
-
-function useBookmarks() {
-  const bookmarks = useQuery(redditQueries.bookmarks());
-  const toggle = useMutation({
-    mutationFn: ({ kind, name, saved }: Target & { saved: boolean }) => {
-      const params = { id: name.toLowerCase(), kind };
-      return saved
-        ? api.request("DELETE /api/plugins/reddit/bookmarks/{kind}/{id}", { params })
-        : api.request("PUT /api/plugins/reddit/bookmarks/{kind}/{id}", { params });
-    },
-  });
-  const saved = (target: Target) =>
-    Boolean(
-      bookmarks.data?.items?.some(
-        ({ kind, id }) => kind === target.kind && id === target.name.toLowerCase(),
-      ),
-    );
-  return { bookmarks, toggle, saved };
-}
-
-/** Saves or removes the user or subreddit the page shows, or the author of the post it shows. */
-export function RedditBookmarkToggle({ path, author }: { path: string; author?: string }) {
-  const { bookmarks, toggle, saved } = useBookmarks();
-  const target = targetOf(path, author);
-  if (!target) return null;
-  const name = `${target.kind === "user" ? "u" : "r"}/${target.name}`;
-  const isSaved = saved(target);
-  const Icon =
-    target.kind === "user"
-      ? isSaved
-        ? icons.bookmarkedUser
-        : icons.bookmarkUser
-      : isSaved
-        ? icons.bookmarkedFeed
-        : icons.bookmarkFeed;
-  return (
-    <Tooltip label={isSaved ? `Remove ${name}` : `Bookmark ${name}`}>
-      <ActionIcon
-        variant={isSaved ? "light" : "subtle"}
-        color={isSaved ? undefined : "gray"}
-        aria-label={`Bookmark ${name}`}
-        aria-pressed={isSaved}
-        disabled={!bookmarks.data || toggle.isPending}
-        onClick={() => toggle.mutate({ ...target, saved: isSaved })}
-      >
-        <Icon size={18} />
-      </ActionIcon>
-    </Tooltip>
-  );
-}
-
 /**
- * Lists: the front page, each feed (its subreddits, Open, Edit and Remove), then the bookmarked
- * subreddits and users. New Feed leads while the account has room for one.
+ * Reddit's lists: the header's place menu (Front Page, each feed and the Subreddits and Users
+ * lists, which open into their members, then New Feed…), and beside it Add to List for the
+ * subreddit or user the page shows. A list holding that member offers to remove it.
  */
-export function RedditLists({ path, onOpen }: { path: string; onOpen: (path: string) => void }) {
-  const { items: feeds, put, save, remove } = useRedditFeeds();
-  const { bookmarks, toggle } = useBookmarks();
-  const [editing, setEditing] = useState<RedditFeed | "new">();
+export function useRedditLists({
+  path,
+  author,
+  name,
+  onOpen,
+}: {
+  path: string;
+  /** The author of the post shown. */
+  author?: string;
+  /** What the page is, naming the place menu. */
+  name: string;
+  onOpen: (path: string) => void;
+}): { where: ReactNode; add: ReactNode; dialogs: ReactNode } {
+  const phone = usePhone();
+  const feeds = useRedditFeeds();
+  const bookmarks = useBookmarks();
+  const [editing, setEditing] = useState<RedditFeed | { subreddits: string[] }>();
   const [removing, setRemoving] = useState<RedditFeed>();
-  const byName = <T extends { name: string }>(list: T[]) =>
-    list.sort((a, b) => a.name.localeCompare(b.name));
-  const place = redlibPlace(path);
-  const base = place?.base.toLowerCase();
-  const user = redlibUser(path)?.toLowerCase();
-  const subreddit = redlibSubreddit(path);
-  const saved = (kind: "subreddit" | "user", title: string) => {
-    const entries = byName(
-      (bookmarks.data?.items ?? [])
-        .filter((bookmark) => bookmark.kind === kind)
-        .map(({ id }) => ({
-          id,
-          name: `${kind === "user" ? "u" : "r"}/${id}`,
-          current: (kind === "user" ? user : subreddit) === id,
-          onOpen: () => onOpen(kind === "user" ? `/user/${id}/submitted` : `/r/${id}`),
-          onRemove: () => toggle.mutate({ kind, name: id, saved: true }),
-        })),
+  const base = redlibPlace(path)?.base.toLowerCase();
+  const pageUser = redlibUser(path)?.toLowerCase();
+  const pageSubreddit = redlibSubreddit(path);
+  const user = pageUser ?? author?.toLowerCase();
+  const member: Member | undefined = user
+    ? { kind: "user", name: user }
+    : pageSubreddit
+      ? { kind: "subreddit", name: pageSubreddit }
+      : undefined;
+  const shown = (each: Member) =>
+    (each.kind === "user" ? pageUser : pageSubreddit) === each.name.toLowerCase();
+  const pending = feeds.save.isPending || feeds.remove.isPending || bookmarks.toggle.isPending;
+  const sorted = [...feeds.items].sort((a, b) => a.name.localeCompare(b.name));
+  const membersOf = (feed: RedditFeed): Member[] =>
+    feed.user
+      ? [{ kind: "user", name: feed.user }]
+      : (feed.subreddits ?? []).map((name) => ({ kind: "subreddit", name }));
+  const holds = (feed: RedditFeed, each: Member) =>
+    membersOf(feed).some(
+      (other) => other.kind === each.kind && other.name.toLowerCase() === each.name.toLowerCase(),
     );
-    return { id: kind, name: title, entries, current: entries.some((entry) => entry.current) };
-  };
-  const lists = [
-    {
-      id: "front",
-      name: "Front Page",
-      current: place?.kind === "front",
-      onOpen: () => onOpen("/"),
-    },
-    ...byName([...feeds]).map((feed) => ({
-      id: `feed:${feed.id}`,
-      name: feed.name,
-      current: base === feedPath(feed).toLowerCase(),
-      onOpen: () => onOpen(feedPath(feed)),
-      actions: [
-        { label: "Edit", onClick: () => setEditing(feed) },
-        { label: "Remove", color: "red" as const, onClick: () => setRemoving(feed) },
-      ],
-      entries: (feed.subreddits ?? []).map((name) => ({
-        id: name,
-        name: `r/${name}`,
-        current: subreddit === name,
-        onOpen: () => onOpen(`/r/${name}`),
-        onRemove: () => {
-          const rest = (feed.subreddits ?? []).filter((other) => other !== name);
-          if (rest.length) void put({ ...feed, subreddits: rest });
-          else remove.mutate(feed.id);
+  const open = (id: string, label: string, to: string, selected: boolean): Action => ({
+    id,
+    label,
+    selected,
+    onClick: () => onOpen(to),
+  });
+  const members = (id: string, list: Member[]) =>
+    list.map((each) => open(`${id}:${each.name}`, memberName(each), memberPath(each), shown(each)));
+  const feedList = (feed: RedditFeed): Action => ({
+    id: `feed:${feed.id}`,
+    label: feed.name,
+    icon: icons.bookmarkedFeed,
+    menu: [
+      [open(`open:${feed.id}`, "Open Feed", feedPath(feed), base === feedPath(feed).toLowerCase())],
+      members(feed.id, membersOf(feed)),
+      [
+        {
+          id: `edit:${feed.id}`,
+          label: "Edit",
+          disabled: pending,
+          onClick: () => setEditing(feed),
         },
-      })),
-    })),
-    saved("subreddit", "Subreddits"),
-    saved("user", "Users"),
-  ];
-  return (
+        ...(member && !feed.user && holds(feed, member)
+          ? [
+              {
+                id: `drop:${feed.id}`,
+                label: `Remove ${memberName(member)}`,
+                color: "red" as const,
+                disabled: pending,
+                onClick: () =>
+                  feeds.keep(
+                    feed,
+                    (feed.subreddits ?? []).filter((other) => other !== member.name),
+                  ),
+              },
+            ]
+          : []),
+        {
+          id: `remove:${feed.id}`,
+          label: "Remove Feed",
+          color: "red" as const,
+          disabled: pending,
+          onClick: () => setRemoving(feed),
+        },
+      ],
+    ],
+  });
+  const bookmarkList = (kind: Kind, label: string): Action[] => {
+    const names = bookmarks.of(kind);
+    if (!names.length) return [];
+    const saved = member?.kind === kind && names.includes(member.name.toLowerCase());
+    return [
+      {
+        id: `list:${kind}`,
+        label,
+        icon: kind === "user" ? icons.bookmarkedUser : icons.bookmarkedFeed,
+        menu: [
+          members(
+            kind,
+            names.map((each) => ({ kind, name: each })),
+          ),
+          saved
+            ? [
+                {
+                  id: `drop:${kind}`,
+                  label: `Remove ${memberName(member)}`,
+                  color: "red" as const,
+                  disabled: pending,
+                  onClick: () => bookmarks.toggle.mutate({ ...member, saved: true }),
+                },
+              ]
+            : [],
+        ],
+      },
+    ];
+  };
+  const newFeed: Action = {
+    id: "new-feed",
+    label: "New Feed…",
+    icon: icons.add,
+    disabled: feeds.items.length >= maxFeeds,
+    onClick: () => setEditing({ subreddits: member?.kind === "subreddit" ? [member.name] : [] }),
+  };
+  const lists: Action = {
+    id: "lists",
+    label: "Lists",
+    menu: [
+      [open("front", "Front Page", "/", redlibPlace(path)?.kind === "front")],
+      [
+        ...sorted.map(feedList),
+        ...bookmarkList("subreddit", "Subreddits"),
+        ...bookmarkList("user", "Users"),
+      ],
+      [newFeed],
+    ],
+  };
+  const where = (
+    <OptionsMenu
+      action={lists}
+      position="bottom-start"
+      target={
+        <Menu.Target>
+          <Button
+            variant="subtle"
+            color="gray"
+            size="compact-sm"
+            miw={0}
+            rightSection={<ChevronDown size={12} />}
+          >
+            <Text fw={500} size="sm" truncate>
+              {name}
+            </Text>
+          </Button>
+        </Menu.Target>
+      }
+    />
+  );
+  const addTo: Action | undefined = member && {
+    id: "add-to-list",
+    label: `Add ${memberName(member)} to List`,
+    menu: [
+      [
+        ...(member.kind === "subreddit"
+          ? sorted
+              .filter((feed) => !feed.user)
+              .map((feed) => ({
+                id: `add:${feed.id}`,
+                label: feed.name,
+                checked: holds(feed, member),
+                disabled: pending,
+                onClick: () =>
+                  feeds.keep(
+                    feed,
+                    holds(feed, member)
+                      ? (feed.subreddits ?? []).filter((other) => other !== member.name)
+                      : [...(feed.subreddits ?? []), member.name],
+                  ),
+              }))
+          : []),
+        {
+          id: "add:bookmarks",
+          label: member.kind === "user" ? "Users" : "Subreddits",
+          checked: bookmarks.of(member.kind).includes(member.name.toLowerCase()),
+          disabled: pending,
+          onClick: () =>
+            bookmarks.toggle.mutate({
+              ...member,
+              saved: bookmarks.of(member.kind).includes(member.name.toLowerCase()),
+            }),
+        },
+      ],
+      member.kind === "subreddit" ? [newFeed] : [],
+    ],
+  };
+  const add = addTo && (
+    <OptionsMenu
+      action={addTo}
+      position="bottom-end"
+      target={
+        <PopupTooltip label={addTo.label}>
+          <Menu.Target>
+            {phone ? (
+              <ActionIcon variant="subtle" color="gray" aria-label={addTo.label}>
+                <icons.bookmarkFeed size={18} />
+              </ActionIcon>
+            ) : (
+              <Button
+                variant="subtle"
+                color="gray"
+                size="compact-sm"
+                aria-label={addTo.label}
+                leftSection={<icons.bookmarkFeed size={16} />}
+                rightSection={<ChevronDown size={12} />}
+              >
+                Add to List
+              </Button>
+            )}
+          </Menu.Target>
+        </PopupTooltip>
+      }
+    />
+  );
+  const dialogs = (
     <>
-      <BrowserLists
-        lists={lists}
-        pending={save.isPending || remove.isPending || toggle.isPending}
-        leading={
-          feeds.length < maxFeeds
-            ? { label: "New Feed", onClick: () => setEditing("new") }
-            : undefined
-        }
-      />
       {editing && (
         <RedditFeedDialog
-          feed={editing === "new" ? undefined : editing}
-          names={feeds.filter((feed) => feed !== editing).map(({ name }) => name)}
-          save={save}
+          feed={"id" in editing ? editing : undefined}
+          subreddits={editing.subreddits ?? []}
+          names={feeds.items.filter((feed) => feed !== editing).map((feed) => feed.name)}
+          save={feeds.save}
           onSave={async (feed) => {
-            await put(feed);
+            await feeds.put(feed);
             setEditing(undefined);
-            if (editing === "new") onOpen(feedPath(feed));
+            if (!("id" in editing)) onOpen(feedPath(feed));
           }}
           onClose={() => setEditing(undefined)}
         />
@@ -180,10 +267,10 @@ export function RedditLists({ path, onOpen }: { path: string; onOpen: (path: str
         opened={Boolean(removing)}
         title="Remove Feed"
         action="Remove"
-        pending={remove.isPending}
+        pending={feeds.remove.isPending}
         onConfirm={() =>
           removing &&
-          remove.mutate(removing.id, {
+          feeds.remove.mutate(removing.id, {
             onSuccess: () => {
               if (base === feedPath(removing).toLowerCase()) onOpen("/");
               setRemoving(undefined);
@@ -196,4 +283,5 @@ export function RedditLists({ path, onOpen }: { path: string; onOpen: (path: str
       </ConfirmDialog>
     </>
   );
+  return { where, add, dialogs };
 }
