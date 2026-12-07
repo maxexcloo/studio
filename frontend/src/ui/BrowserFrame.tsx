@@ -172,7 +172,7 @@ export function BrowserFrame({
                       aria-label={search.label}
                       onClick={() => setSearching(search.label)}
                     >
-                      <Search size={18} />
+                      <Search />
                     </ActionIcon>
                   </Tooltip>
                 ) : (
@@ -215,7 +215,7 @@ export function BrowserFrame({
                         disabled={!action || disabled}
                         onClick={action}
                       >
-                        <Icon size={18} />
+                        <Icon />
                       </ActionIcon>
                     </Tooltip>
                   ),

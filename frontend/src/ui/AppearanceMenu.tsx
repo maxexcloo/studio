@@ -11,6 +11,7 @@ import {
 import { Check } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { iconSizes } from "../theme";
 import { type Appearance, appearanceChoices, themes } from "../theme/tokens";
 import { useAppearance } from "./Appearance";
 import { ChipPopup } from "./ChipPopup";
@@ -84,7 +85,7 @@ function useKnobs() {
             onClick={() => setAppearance((previous) => ({ ...previous, accent }))}
           >
             <ColorSwatch color={palette.colors[accent][5]} size={26}>
-              {appearance.accent === accent && <Check size={15} color="black" />}
+              {appearance.accent === accent && <Check size={iconSizes.sm} color="black" />}
             </ColorSwatch>
           </ActionIcon>
         </Tooltip>
@@ -98,7 +99,7 @@ function useKnobs() {
 function AppearanceControls() {
   const { control, swatches } = useKnobs();
   const labelled = (label: string, children: ReactNode) => (
-    <Stack key={label} gap={6}>
+    <Stack key={label} gap="xs">
       <Text size="sm" fw={500}>
         {label}
       </Text>
@@ -151,7 +152,7 @@ export function AppearanceMenu() {
           color="gray"
           onClick={() => setOpened(!opened)}
         >
-          <icons.appearance size={19} />
+          <icons.appearance />
         </ActionIcon>
       }
     >
