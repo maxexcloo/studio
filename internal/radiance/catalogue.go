@@ -18,7 +18,9 @@ import (
 type Model struct {
 	ID string `json:"id"`
 	// State is the model's place in Radiance's router: cold, loading, resident, closing, failed or parked.
-	State        string `json:"state"`
+	State string `json:"state"`
+	// Parent is the base an adapter (base:adapter) or virtual name runs on.
+	Parent       string `json:"parent"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
 		ImageEdit bool `json:"image_edit"`
