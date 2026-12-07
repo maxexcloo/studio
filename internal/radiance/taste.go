@@ -66,7 +66,7 @@ func (c *Client) VisionReply(ctx context.Context, model, instruction string, ima
 	}
 	payload, err := json.Marshal(map[string]any{
 		// reasoning_effort "none" turns thinking off on Radiance and the cloud gateway alike.
-		"model": model, "max_completion_tokens": tokens, "stream": true, "reasoning_effort": "none",
+		"model": model, "max_completion_tokens": tokens, "stream": true, "reasoning_effort": "none", "priority": priority(ctx),
 		"messages": []map[string]any{{"role": "user", "content": content}},
 	})
 	if err != nil {
