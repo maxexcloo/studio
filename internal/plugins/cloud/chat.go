@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -31,9 +30,23 @@ func (g chatGateway) cloud() (*plugin.Cloud, error) {
 	if err != nil {
 		return nil, fmt.Errorf("chat.url: %w", err)
 	}
-	listed := &chatModels{client: client}
+	listed := &gatewayModels{client: client}
+	models := func(ctx context.Context) ([]string, error) {
+		ids, err := listed.list(ctx)
+		if err != nil {
+			return nil, err
+		}
+		chat := []string{}
+		for _, id := range ids {
+			if radiance.CloudModel(id) {
+				chat = append(chat, id)
+			}
+		}
+		slices.Sort(chat)
+		return chat, nil
+	}
 	// The gateway streams chat completions as Radiance does.
-	return &plugin.Cloud{Chat: ask(client), Converse: radiance.New(g.URL, key).Chat, Models: listed.list}, nil
+	return &plugin.Cloud{Chat: ask(client), Converse: radiance.New(g.URL, key).Chat, Models: models}, nil
 }
 
 func ask(client *remote.Client) func(context.Context, string, []radiance.ChatMessage) (string, error) {
@@ -58,34 +71,4 @@ func ask(client *remote.Client) func(context.Context, string, []radiance.ChatMes
 		}
 		return reply.Choices[0].Message.Content, nil
 	}
-}
-
-// chatModels keeps the gateway's cloud chat models for a minute, so opening Chat doesn't ask it
-// each time.
-type chatModels struct {
-	client *remote.Client
-	mu     sync.Mutex
-	ids    []string
-	at     time.Time
-}
-
-func (m *chatModels) list(ctx context.Context) ([]string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if time.Since(m.at) < time.Minute {
-		return m.ids, nil
-	}
-	var result struct{ Data []struct{ ID string } }
-	if err := m.client.JSON(ctx, "GET", "/v1/models", nil, &result); err != nil {
-		return nil, err
-	}
-	m.ids = []string{}
-	for _, model := range result.Data {
-		if radiance.CloudModel(model.ID) {
-			m.ids = append(m.ids, model.ID)
-		}
-	}
-	slices.Sort(m.ids)
-	m.at = time.Now()
-	return m.ids, nil
 }

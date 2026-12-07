@@ -30,6 +30,7 @@ type cloud struct {
 	hosts    []string
 	fallback map[string]string
 	grok     *grokUsage
+	listed   *gatewayModels
 }
 type provider struct {
 	*cloud
@@ -83,7 +84,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			return plugin.Contribution{}, err
 		}
 	}
-	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts, cfg.Fallback, grok}
+	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts, cfg.Fallback, grok, &gatewayModels{client: client}}
 	migrations, _ := fs.Sub(migration, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"}, Cloud: shared,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
@@ -135,16 +136,16 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 		plugin.Problem(w, 403, "Your group does not grant cloud model access")
 		return
 	}
-	var result struct{ Data []struct{ ID string } }
-	if err := c.client.JSON(r.Context(), "GET", "/v1/models", nil, &result); err != nil {
+	ids, err := c.listed.list(r.Context())
+	if err != nil {
 		plugin.Problem(w, 502, "Could not load cloud models")
 		return
 	}
 	items := []map[string]string{}
-	for _, m := range result.Data {
+	for _, id := range ids {
 		for _, kind := range []string{"image", "video"} {
-			if matches(kind, m.ID) {
-				items = append(items, map[string]string{"id": m.ID, "kind": "cloud." + kind})
+			if matches(kind, id) {
+				items = append(items, map[string]string{"id": id, "kind": "cloud." + kind})
 			}
 		}
 	}
