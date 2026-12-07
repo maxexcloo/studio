@@ -318,7 +318,7 @@ func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assis
 	if !a.Access.Features["loras"] {
 		return assistantDraft{}, store.ErrForbidden
 	}
-	raw, err := library.ModelLoRAs(ctx, s.Services, input.GenerationModel)
+	raw, err := s.Radiance.LoRAs(ctx, input.GenerationModel)
 	if err != nil {
 		return assistantDraft{}, err
 	}

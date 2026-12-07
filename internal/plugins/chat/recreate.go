@@ -242,7 +242,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 	}
 	candidates := []string{}
 	if c.LoRAs && a.Access.Features["loras"] {
-		raw, err := library.ModelLoRAs(ctx, s.Services, model)
+		raw, err := s.Radiance.LoRAs(ctx, model)
 		if err != nil {
 			return recreation{}, err
 		}

@@ -571,7 +571,7 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 		}
 	}
 	for _, model := range models {
-		raw, err := library.ModelLoRAs(ctx, s.Services, model)
+		raw, err := s.Radiance.LoRAs(ctx, model)
 		if err != nil {
 			continue
 		}
