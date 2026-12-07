@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, queries } from "studio-web";
-import type { StoreJob, StoreMedia } from "studio-web/types";
+import type { StoreJob } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
@@ -16,10 +16,9 @@ import { useProfiles } from "../generation/composer/models";
 import { useReferenceInput } from "../generation/composer/referenceInput";
 import { useOpenComposer } from "../generation/openComposer";
 import { useSelectionAnimate } from "./animateMenu";
-import { type BulkAction, bulkMedia } from "./bulk";
+import { type BulkAction, bulkMedia, exportZip, shareFiles } from "./bulk";
 import { mediaKey, workKey } from "./galleryData";
 import { itemAction, itemActionGroups } from "./itemActions";
-import { shownId } from "./mediaSource";
 import { showUndo } from "./rate";
 import { useSelectionUpscale, useUpscaleShown } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
@@ -29,28 +28,6 @@ import { useSelectionPerson } from "./useSelectionPerson";
 const exportLimit = 100;
 const shareLimit = 20;
 const compareLimit = 26;
-
-async function exportZip(items: StoreMedia[]) {
-  const zip = await api.request("POST /api/gallery/export", {
-    body: { ids: items.map((item) => item.id) },
-  });
-  const href = URL.createObjectURL(zip);
-  Object.assign(document.createElement("a"), { href, download: "Studio Export.zip" }).click();
-  setTimeout(() => URL.revokeObjectURL(href), 60_000);
-}
-
-/** Shares the files, each an upscale while Show Upscale is on. */
-async function shareFiles(items: StoreMedia[], upscaleShown: boolean) {
-  const files = await Promise.all(
-    items.map(async (item) => {
-      const blob = await (await fetch(`/api/media/${shownId(item, upscaleShown)}/file`)).blob();
-      return new File([blob], `Studio ${item.id}.${blob.type.split("/")[1] ?? "bin"}`, {
-        type: blob.type,
-      });
-    }),
-  );
-  await navigator.share({ files });
-}
 
 export function useSelectionActions(selection: GallerySelection, trash: boolean) {
   const phone = usePhone();
