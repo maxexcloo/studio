@@ -26,7 +26,7 @@ import { useWriteRecreation } from "../generation/writeRecreation";
 import { type CivitaiPage, civitaiCreator, civitaiSearch } from "./civitai";
 import { CivitaiBookmarkToggle } from "./CivitaiBookmarks";
 import { CivitaiMediaDetails } from "./CivitaiMediaDetails";
-import { civitaiThumb, civitaiVideo, recipeOf } from "./items";
+import { civitaiVideo, recipeOf } from "./items";
 
 import classes from "../gallery/Browser.module.css";
 import viewerClasses from "../gallery/MediaViewer.module.css";
@@ -178,7 +178,7 @@ export function CivitaiMedia({
                   <NeighbourFrame
                     key={side}
                     side={side}
-                    src={neighbour.kind === "video" ? civitaiThumb(neighbour.url) : neighbour.url}
+                    src={neighbour.kind === "video" ? neighbour.thumbnail : neighbour.url}
                     width={neighbour.width}
                     height={neighbour.height}
                     referrerPolicy="no-referrer"
@@ -189,7 +189,7 @@ export function CivitaiMedia({
               <video
                 className={classes.media}
                 src={civitaiVideo(item.url, phone ? 720 : 1080)}
-                poster={civitaiThumb(item.url)}
+                poster={item.thumbnail}
                 controls
                 autoPlay
                 loop
@@ -201,7 +201,7 @@ export function CivitaiMedia({
                 <ZoomImage
                   mediaId={String(item.id)}
                   src={item.url}
-                  placeholder={civitaiThumb(item.url)}
+                  placeholder={item.thumbnail}
                   width={item.width}
                   height={item.height}
                   alt=""
