@@ -219,7 +219,6 @@ func TestColdModelLorasComeFromTheLoraDir(t *testing.T) {
 		map[string]config.Plugin{"library": {Enabled: true}}, func(s *plugin.Services) {
 			s.Downloader = downloader.NewClient(api.URL, "fixture-key")
 		})
-	request(t, f, "PUT", "/api/plugins/library/items/models/"+radiancefake.ColdModel, `{"name":"Cold","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
 	for id, family := range map[string]string{"flux_look": "flux", "sdxl_look": "sdxl"} {
 		request(t, f, "PUT", "/api/plugins/library/items/loras/"+id, `{"name":"Look","data":{"family":"`+family+`"}}`, nil, 201).Body.Close()
 	}
@@ -228,6 +227,10 @@ func TestColdModelLorasComeFromTheLoraDir(t *testing.T) {
 		got := readJSON[struct{ Data []struct{ ID string } }](t, request(t, f, "GET", "/api/plugins/library/loras?model="+model, "", nil, 200))
 		return fmt.Sprint(got.Data)
 	}
+	if got := list(radiancefake.ColdModel); got != "[]" {
+		t.Fatalf("a cold model of no known family offers LoRAs: %s", got)
+	}
+	request(t, f, "PUT", "/api/plugins/library/items/models/"+radiancefake.ColdModel, `{"name":"Cold","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
 	if got := list(radiancefake.ColdModel); got != "[{sdxl_look} {unrecorded}]" || len(asked) != 0 {
 		t.Fatalf("a cold model's LoRAs: %s, asked Radiance for %v", got, asked)
 	}

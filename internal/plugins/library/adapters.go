@@ -200,6 +200,7 @@ func loraFiles(listing downloader.Listing) []string {
 // ModelLoRAs lists the adapters a model can use, in Radiance's list shape, without waking it.
 // Radiance's own list loads the model it names, so for a model that isn't resident the
 // downloader's lora-dir listing stands in, less the LoRAs the Library records for another family.
+// A model whose family the Library doesn't know offers none, since nothing says which fit it.
 func ModelLoRAs(ctx context.Context, s plugin.Services, model string) (json.RawMessage, error) {
 	resident, err := s.Radiance.Resident(ctx, model)
 	if err != nil {
@@ -209,7 +210,12 @@ func ModelLoRAs(ctx context.Context, s plugin.Services, model string) (json.RawM
 		return s.Radiance.LoRAs(ctx, model)
 	}
 	data := []map[string]string{}
-	if s.Downloader != nil {
+	known, err := s.Store.KnownModels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	family := known[model].Family
+	if s.Downloader != nil && family != "" {
 		listing, err := s.Downloader.List(ctx)
 		if err != nil {
 			return nil, err
@@ -220,13 +226,8 @@ func ModelLoRAs(ctx context.Context, s plugin.Services, model string) (json.RawM
 				return nil, err
 			}
 		}
-		known, err := s.Store.KnownModels(ctx)
-		if err != nil {
-			return nil, err
-		}
-		family := known[model].Family
 		for _, id := range loraFiles(listing) {
-			if f := k[id].Family; f == "" || family == "" || strings.EqualFold(f, family) {
+			if f := k[id].Family; f == "" || strings.EqualFold(f, family) {
 				data = append(data, map[string]string{"id": id, "object": "lora"})
 			}
 		}
