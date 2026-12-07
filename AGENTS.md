@@ -2,6 +2,7 @@
 
 ## Ownership
 
+- Goal: Studio is a clean, user-friendly and fast app for using Radiance, integrated as closely as possible. It follows Radiance's cards and APIs rather than inferring or duplicating them, and keeps behaviour simple and logical.
 - This is Studio on `main`: a Go single binary (`cmd/`, `internal/`) that embeds the installable web app (`frontend/`, ported screen by screen from the previous app); `web/` is the app's data layer. Read [UI Patterns](frontend/AGENTS.md#ui-patterns) before UI work. It uses Radiance only, and features beyond the core are compiled-in plugins enabled per plugin in `studio.yaml`.
 - The previous app is archived, read-only, on the `archive/pre-rewrite` branch; port anything Studio still needs from there.
 - User-facing text, documentation and internal identifiers say Studio. Deployment settings live in one `studio.yaml` (`config/studio.example.yaml`); secrets are named there by environment variable, never written in it. Models, styles, guides and preferences live in SQLite and are edited in the app.
