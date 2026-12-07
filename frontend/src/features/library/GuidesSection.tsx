@@ -4,11 +4,11 @@ import type { ReactNode } from "react";
 
 import { compareNames } from "../../ui/compareNames";
 import { plural } from "../../ui/plural";
+import { useModelName } from "../generation/composer/models";
 import { useAllEntries, useDrafts, textOf, dataOf } from "./entries";
 import { InstructionFields } from "./fields";
 import type { KindSpec } from "./RecordEditor";
 import { RecordSection, versionColumn } from "./RecordSection";
-import { useModelNames } from "./useModelNames";
 import { useRecords, withDrafts } from "./useRecords";
 
 const spec: KindSpec = {
@@ -69,7 +69,7 @@ export function GuidesSection({ heading }: { heading: ReactNode }) {
   const guides = useAllEntries("guides");
   const drafts = useDrafts("guides", true);
   const { users } = useGuideUsers();
-  const modelName = useModelNames();
+  const modelName = useModelName();
   const rows = withDrafts(guides.items, drafts);
   const usersOf = (id: string) => [...(users.get(id) ?? [])].map(modelName);
   const records = useRecords(spec, { canEdit: true, ids: guides.items.map(({ id }) => id) });

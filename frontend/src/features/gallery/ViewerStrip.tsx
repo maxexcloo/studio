@@ -5,6 +5,7 @@ import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { useMotionDuration } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
+import { useModelName } from "../generation/composer/models";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { jobReason, jobStatus } from "../shell/queueModel";
 import { JobProgressBar } from "../shell/QueueParts";
@@ -94,7 +95,8 @@ function Thumbnail({
   shown: boolean;
   entering: boolean;
 }) {
-  const status = job && [jobStatus(job), jobReason(job)].filter(Boolean).join(" · ");
+  const modelName = useModelName();
+  const status = job && [jobStatus(job, modelName), jobReason(job)].filter(Boolean).join(" · ");
   const [upscaleShown] = useUpscaleShown();
   return (
     <UnstyledButton

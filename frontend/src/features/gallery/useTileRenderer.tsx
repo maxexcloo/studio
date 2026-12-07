@@ -4,7 +4,7 @@ import { queries } from "studio-web";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { usePhone } from "../../ui/usePhone";
-import { modelName } from "../generation/composer/models";
+import { useModelName } from "../generation/composer/models";
 import { useQueueControls } from "../shell/useQueueControls";
 import type { GalleryEntry } from "./galleryData";
 import { GalleryTile } from "./GalleryTile";
@@ -44,6 +44,7 @@ export function useTileRenderer({
   const rate = useRate();
   const retry = useQueueControls().retry;
   const upscales = useRunningUpscales();
+  const modelName = useModelName();
   const latest = useRef({ entries, selection, onOpen, onSelectionMenu, rate, dialogs });
   latest.current = { entries, selection, onOpen, onSelectionMenu, rate, dialogs };
   /** Opens a tile's menu, or closes it with null. */
@@ -149,6 +150,7 @@ export function useTileRenderer({
       selected,
       caption,
       menuKey,
+      modelName,
       phone,
       retry.isPending,
       retry.variables,

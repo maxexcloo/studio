@@ -9,7 +9,13 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
 import { ModelSelect } from "../generation/composer/ModelPicker";
-import { type Kind, modelName, object, ofKind, useProfiles } from "../generation/composer/models";
+import {
+  type Kind,
+  object,
+  ofKind,
+  useModelName,
+  useProfiles,
+} from "../generation/composer/models";
 import { useSave } from "./useSave";
 
 type Work = StoreWorkDefaults;
@@ -37,6 +43,7 @@ export function WhereWorkRuns() {
   const client = useQueryClient();
   const work = useQuery(composerQueries.work());
   const { profiles } = useProfiles();
+  const modelName = useModelName();
   const texts = useTextModels();
   const dream = usePlugin("dream");
   const cloud = usePlugin("cloud");

@@ -7,6 +7,7 @@ import { TextBox, TextToolsBar } from "../../ui/TextBox";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
+import { useModelName } from "../generation/composer/models";
 import { type Attachments, maxImages } from "./attachments";
 import { AttachImages, ChatImageStrip } from "./ChatImages";
 import type { ChatModel } from "./data";
@@ -50,6 +51,7 @@ export function ChatComposer({
   attachments: Attachments;
   readsImages: boolean;
 }) {
+  const modelName = useModelName();
   const phone = usePhone();
   const touch = useTouch();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -109,7 +111,9 @@ export function ChatComposer({
         <Group gap="xs" wrap="nowrap" justify="space-between">
           <ChipSelect
             name="Model"
-            label={model ? (models.find(({ id }) => id === model)?.name ?? model) : "No Model"}
+            label={
+              model ? (models.find(({ id }) => id === model)?.name ?? modelName(model)) : "No Model"
+            }
             disabled={modelLocked || models.length === 0}
             data={[false, true].flatMap((cloud) => {
               const items = models

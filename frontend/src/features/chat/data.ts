@@ -2,10 +2,11 @@
 // chat.delta events, which the chat plugin's handlers keep in the query cache with the list and
 // open threads.
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { api } from "studio-web";
 import { type Conversation, chatQueries } from "studio-web/chat";
 
-import { titleCase } from "../../ui/titleCase";
+import { useModelName } from "../generation/composer/models";
 
 export type { Conversation };
 
@@ -30,25 +31,18 @@ export function useStreaming(id: string | undefined) {
 export type Streaming = ReturnType<typeof useStreaming>;
 
 export type ChatModel = { id: string; name: string; cloud: boolean };
-
-const titled = (word: string) => {
-  const qwen = /^qwen(\d+(?:\.\d+)*)?$/i.exec(word);
-  if (qwen) return qwen[1] ? `Qwen ${qwen[1]}` : "Qwen";
-  if (/^i(?:q)?\d+[a-z]+$/i.test(word)) return `(${word.toUpperCase()})`;
-  if (/^\d+(\.\d+)?[bm]$/i.test(word)) return word.toUpperCase();
-  return titleCase(word);
-};
-/** A Radiance model ID as people read it: "gemma-4-31b-heretic" reads "Gemma 4 31B Heretic". */
-const modelTitle = (id: string) => id.split("-").map(titled).join(" ");
+type ChatModelList = Awaited<
+  ReturnType<NonNullable<ReturnType<typeof chatQueries.models>["queryFn"]>>
+>;
 
 /**
  * Radiance's chat models, without a chat alias of a model already listed, then the Cloud
  * plugin's, which Studio names.
  */
 export function useChatModels() {
-  return useQuery({
-    ...chatQueries.models(),
-    select: (models) => {
+  const modelName = useModelName();
+  const select = useCallback(
+    (models: ChatModelList) => {
       const cards = (models.data ?? []).flatMap((card) =>
         card && typeof card === "object" && !Array.isArray(card) && typeof card.id === "string"
           ? [{ cloud: card.cloud === true, id: card.id, name: card.name, parent: card.parent }]
@@ -59,10 +53,19 @@ export function useChatModels() {
         .map(({ cloud, id, name }): ChatModel => ({
           cloud,
           id,
-          name: typeof name === "string" ? name : modelTitle(id),
+          name: typeof name === "string" ? name : modelName(id),
         }));
     },
-  });
+    [modelName],
+  );
+  return useQuery({ ...chatQueries.models(), select });
+}
+
+/** A conversation's model as the chat picker names it. */
+export function useChatModelName() {
+  const models = useChatModels().data;
+  const modelName = useModelName();
+  return (id: string) => models?.find((model) => model.id === id)?.name ?? modelName(id);
 }
 
 export const useCreateConversation = () =>
