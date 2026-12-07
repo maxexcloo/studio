@@ -103,3 +103,10 @@ export function useLoraRatings() {
     [items],
   );
 }
+
+/** The account's use of each LoRA by adapter name: its run count and newest result. */
+export function useLoraUsage() {
+  const { loras } = useAccess();
+  const items = useQuery({ ...libraryQueries.loraUsage(), enabled: loras }).data?.items;
+  return useMemo(() => new Map((items ?? []).map((item) => [item.name, item] as const)), [items]);
+}

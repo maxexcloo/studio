@@ -14,13 +14,18 @@ import { PickerGrid } from "../PickerGrid";
 import { PickerTile } from "../PickerTile";
 import { setDraft, useDraft } from "./draft";
 import { fitsFamily, newLora, useRateLora } from "./loraActions";
-import type { LoraInfo } from "./loraData";
+import { type LoraInfo, useLoraUsage } from "./loraData";
 import { modelName, useFamilyLabel } from "./models";
+import { mediaThumb } from "./referenceMedia";
 
 import classes from "./Loras.module.css";
 
-export type LoraSort = "disliked" | "name-asc" | "name-desc" | "rating";
-const sortGroups = [{ disliked: "Disliked First", rating: "Liked First" }, nameSortLabels];
+export type LoraSort = "disliked" | "least-used" | "name-asc" | "name-desc" | "rating" | "used";
+const sortGroups = [
+  { used: "Most Used", "least-used": "Least Used" },
+  { disliked: "Disliked First", rating: "Liked First" },
+  nameSortLabels,
+];
 
 /** The picker's browsing, kept by the chip while mounted; the family null shows the model's. */
 export type LoraBrowsing = { query: string; family: string | null; sort: LoraSort };
@@ -94,6 +99,8 @@ export function LoraChoices({
 }) {
   const familyLabel = useFamilyLabel();
   const kept = useKeptLabels();
+  const usage = useLoraUsage();
+  const uses = (id: string) => usage.get(id)?.uses ?? 0;
   const loras = useDraft((draft) => draft.loras);
   const chosen = new Set(loras.map((lora) => lora.name));
   const familyOf = (id: string) =>
@@ -131,6 +138,10 @@ export function LoraChoices({
     .sort((a, b) => {
       const byName = compareNames(title(a), title(b));
       switch (browsing.sort) {
+        case "used":
+          return uses(b) - uses(a) || byName;
+        case "least-used":
+          return uses(a) - uses(b) || byName;
         case "rating":
           return rank(a) - rank(b) || byName;
         case "disliked":
@@ -212,6 +223,7 @@ export function LoraChoices({
                       .filter(Boolean)
                       .join(" · ") || undefined
                   }
+                  image={usage.has(id) ? mediaThumb(usage.get(id)!.latest) : undefined}
                   placeholder={icons.loras}
                   selected={chosen.has(id)}
                   row

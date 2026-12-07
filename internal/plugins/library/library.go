@@ -64,6 +64,7 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 			{Method: "GET", Path: "/loras/info", Handler: l.adapterInfo},
 			{Method: "GET", Path: "/loras/ratings", Handler: l.loraRatings},
 			{Method: "PUT", Path: "/loras/ratings", Handler: l.loraRatings},
+			{Method: "GET", Path: "/loras/usage", Handler: l.loraUsage},
 			{Method: "POST", Path: "/loras/previews", Handler: l.previewAdapter},
 			{Method: "POST", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},

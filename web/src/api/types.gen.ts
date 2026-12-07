@@ -908,6 +908,14 @@ export interface StudioRoutes {
     response: { "items": Array<LibraryLoraRating> | null; };
     transport: "json";
   };
+  "GET /api/plugins/library/loras/usage": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryLoraUse> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/library/models": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2534,6 +2542,8 @@ export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "
 export type LibraryLoraRating = { "name": string; "rating": string | null; };
 
 export type LibraryLoraRatingInput = { "name": string; "rating"?: string | null; };
+
+export type LibraryLoraUse = { "latest": number; "name": string; "uses": number; };
 
 export type LibraryMergeEntryInput = { "id": string; "version": number; };
 

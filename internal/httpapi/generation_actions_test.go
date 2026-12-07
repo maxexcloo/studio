@@ -305,6 +305,15 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
 			t.Fatalf("the run should lead with each missing chosen trigger once and keep the typed prompt: %q %q %s", sent.Prompt, item.Prompt, requestOf(t, f, id)["prompt"])
 		}
 	}
+	usage := readJSON[struct {
+		Items []struct {
+			Name         string
+			Uses, Latest int64
+		}
+	}](t, request(t, f, "GET", "/api/plugins/library/loras/usage", "", nil, 200))
+	if len(usage.Items) != 2 || usage.Items[0].Name != radiancefake.Adapter || usage.Items[0].Uses != 2 || usage.Items[0].Latest == 0 {
+		t.Fatalf("each LoRA should count its runs and name the newest: %+v", usage.Items)
+	}
 }
 
 func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
