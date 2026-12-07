@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -19,23 +18,6 @@ func validReview(state string) bool {
 	return state == "pending" || state == "reviewed" || state == "reported"
 }
 
-func galleryOwner(w http.ResponseWriter, r *http.Request, session auth.Session) (int64, bool) {
-	owner := session.Account.ID
-	if raw := r.URL.Query().Get("owner"); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || id <= 0 {
-			problem(w, 400, "Invalid gallery owner")
-			return 0, false
-		}
-		if id != owner && session.Account.Role != store.Administrator {
-			problem(w, 403, "Administrator access required")
-			return 0, false
-		}
-		owner = id
-	}
-	return owner, true
-}
-
 func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	query := r.URL.Query()
 	filter, err := a.parseGallery(query)
@@ -45,10 +27,7 @@ func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		problem(w, 400, "Choose a gallery filter sorted by date, a time zone and a day, month or year period")
 		return
 	}
-	owner, ok := galleryOwner(w, r, session)
-	if !ok {
-		return
-	}
+	owner := session.Account.ID
 	buckets, err := a.DB.Timeline(r.Context(), owner, filter, zone, period)
 	if lookup(w, err) {
 		send(w, 200, buckets)
@@ -61,10 +40,7 @@ func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session
 		problem(w, 400, "Invalid gallery filter")
 		return
 	}
-	owner, ok := galleryOwner(w, r, session)
-	if !ok {
-		return
-	}
+	owner := session.Account.ID
 	facets, err := a.DB.Facets(r.Context(), owner, filter)
 	if lookup(w, err) {
 		send(w, 200, facets)

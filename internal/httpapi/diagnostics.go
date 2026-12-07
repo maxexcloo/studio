@@ -116,7 +116,7 @@ func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session)
 			return
 		}
 	}
-	owner, ok := galleryOwner(w, r, session)
+	owner, ok := usageOwner(w, r, session)
 	if !ok {
 		return
 	}
@@ -236,4 +236,22 @@ func cloudUsageOf(r *http.Request, cloud plugin.Contribution, a store.Account) *
 		return &usage
 	}
 	return nil
+}
+
+// usageOwner is whose usage to read: the caller's, or for an administrator any account's.
+func usageOwner(w http.ResponseWriter, r *http.Request, session auth.Session) (int64, bool) {
+	owner := session.Account.ID
+	if raw := r.URL.Query().Get("owner"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			problem(w, 400, "Invalid usage owner")
+			return 0, false
+		}
+		if id != owner && session.Account.Role != store.Administrator {
+			problem(w, 403, "Administrator access required")
+			return 0, false
+		}
+		owner = id
+	}
+	return owner, true
 }
