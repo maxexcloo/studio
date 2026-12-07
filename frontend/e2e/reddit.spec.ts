@@ -55,6 +55,9 @@ test("Search and a new feed open their pages in the frame @shared", async ({ pag
   await page.goto(`/images?${new URLSearchParams({ reddit: "/" })}`);
   await showing(page, "Front page");
   await browser(page).getByRole("textbox", { name: "Search Reddit" }).fill("heron");
+  // Enter searches, so the field holds only its clear button.
+  await expect(button(page, "Clear Search")).toBeVisible();
+  await expect(button(page, "Search Reddit")).toHaveCount(0);
   await browser(page).getByRole("textbox", { name: "Search Reddit" }).press("Enter");
   await showing(page, "Search results");
   await button(page, "Lists").click();
