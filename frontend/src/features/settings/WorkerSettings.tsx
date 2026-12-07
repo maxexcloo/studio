@@ -10,7 +10,7 @@ import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
-import { ServiceHealthSummary } from "../runtime/ServiceHealth";
+import { ServiceHealthSummary } from "../shell/ServiceHealth";
 import { CloudCredits } from "./CloudCredits";
 import { useSave } from "./useSave";
 import { WorkerModels } from "./WorkerModels";
