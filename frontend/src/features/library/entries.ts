@@ -25,7 +25,8 @@ export function useAllEntries(kind: string, enabled = true) {
   const list = useInfiniteQuery({ ...libraryQueries.items(kind), enabled });
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = list;
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    // Every caller shares the query, so one caller's request must not cancel another's.
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage({ cancelRefetch: false });
   }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
   const items = useMemo(
     () => (list.data?.pages ?? []).flatMap((page) => page.items ?? []),
