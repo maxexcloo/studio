@@ -53,11 +53,13 @@ export function useRedditPostActions(post?: RedlibPost) {
     .filter(Boolean)
     .join(" · ");
   const done = imported === post.id;
+  // Work in progress shows where the post's count does.
+  const progress = upload.isPending ? "Importing…" : ai.write.isPending ? "Writing Prompt…" : "";
   const actions = (
     <>
       {!phone && (
         <Text c="dimmed" size="xs" role="status" px="xs" truncate>
-          {counts || "No Importable Media"}
+          {progress || counts || "No Importable Media"}
         </Text>
       )}
       {done && media.length > 1 ? (

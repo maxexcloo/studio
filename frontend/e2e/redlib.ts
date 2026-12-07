@@ -1,6 +1,7 @@
 // Stands in for the owner's Redlib Studio embed (kubelab apps/base/redlib): plain pages of a
-// subreddit, a user and two posts, each with a stub of the embed's bridge that answers Studio's
-// messages as the real one does, and post media under /img/. Specs never reach Reddit or Redlib.
+// subreddit, a user and its posts, each with a stub of the embed's bridge that answers Studio's
+// messages as the real one does, and post media under /img/: `gone` media is missing and `slow`
+// media takes a moment. /quiet has no bridge. Specs never reach Reddit or Redlib.
 import { once } from "node:events";
 import { type ServerResponse, createServer } from "node:http";
 
@@ -9,6 +10,8 @@ import { solidPng } from "./fixtures";
 const posts = [
   { id: "heron1", title: "A heron at dawn", images: 1 },
   { id: "flock2", title: "A flock over the bay", images: 2 },
+  { id: "gone3", title: "A heron long gone", images: 1 },
+  { id: "slow4", title: "A slow egret", images: 1 },
 ];
 
 /** The bridge's contract: identify numbers new history entries and reports the page and post. */
@@ -49,9 +52,16 @@ function listing(response: ServerResponse, title: string) {
 }
 
 function serve(path: string, response: ServerResponse) {
+  if (path.startsWith("/img/gone")) return response.writeHead(404).end();
   if (path.startsWith("/img/")) {
     response.writeHead(200, { "content-type": "image/png" });
-    return response.end(solidPng(8, 8, [70, 110, 160]));
+    const image = solidPng(8, 8, [70, 110, 160]);
+    if (path.startsWith("/img/slow")) return void setTimeout(() => response.end(image), 1500);
+    return response.end(image);
+  }
+  if (path === "/quiet") {
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    return response.end("<!doctype html><title>Quiet</title><h1>Quiet</h1>");
   }
   const post = posts.find(({ id }) => path.startsWith(`/r/birds/comments/${id}/`));
   if (post) {
