@@ -17,6 +17,7 @@ const profile: Profile = {
   inpaint: false,
   kind: "image",
   name: "Kroma",
+  negative: false,
   references: 0,
   samplers: [],
   status: "",
@@ -72,15 +73,28 @@ test("a run sends the typed prompt and each LoRA's chosen trigger words, which R
 
 test("a negative prompt is sent only when guidance makes the model read it", () => {
   const draft = { ...emptyDraft("image"), prompt: "An apple" };
-  const negative = (settings: object, defaults: Profile["defaults"] = {}) =>
+  const negative = (settings: object, reads = false) =>
     (
       jobBody(
         { ...draft, settings: { negative_prompt: "blurry", ...settings } },
-        { ...profile, defaults },
+        { ...profile, negative: reads },
       ).request as Record<string, unknown>
     ).negative_prompt;
   expect(negative({})).toBeUndefined();
+  expect(negative({}, true)).toBe("blurry");
   expect(negative({ guidance_scale: 4 })).toBe("blurry");
-  expect(negative({}, { true_cfg_scale: 4 })).toBe("blurry");
-  expect(negative({ guidance_scale: 1 }, { guidance_scale: 4 })).toBeUndefined();
+  expect(negative({ guidance_scale: 1 }, true)).toBeUndefined();
+});
+
+test("a fixed-step model is sent neither steps nor quality", () => {
+  const draft = {
+    ...emptyDraft("image"),
+    prompt: "An apple",
+    settings: { num_inference_steps: 30, quality: "high" },
+  };
+  const request = (fixedSteps?: number) =>
+    jobBody(draft, { ...profile, fixedSteps }).request as Record<string, unknown>;
+  expect(request()).toMatchObject({ num_inference_steps: 30, quality: "high" });
+  expect(request(8)).not.toHaveProperty("num_inference_steps");
+  expect(request(8)).not.toHaveProperty("quality");
 });

@@ -51,7 +51,9 @@ export function maskFor(
 export function jobBody(draft: Draft, profile: Profile): JobBody {
   if (profile.cloud) return cloudBody(draft, profile);
   const { background, n, negative_prompt, quality, sampler, seconds, ...rest } = draft.settings;
-  const request: Fields = { ...rest };
+  const { num_inference_steps, ...others } = rest;
+  const request: Fields = { ...others };
+  if (num_inference_steps && !profile.fixedSteps) request.num_inference_steps = num_inference_steps;
   if (negative_prompt?.trim() && readsNegative(profile, draft.settings))
     request.negative_prompt = negative_prompt;
   if (sampler && profile.samplers.includes(sampler)) request.sampler = sampler;
@@ -60,7 +62,7 @@ export function jobBody(draft: Draft, profile: Profile): JobBody {
     if (seconds) request.seconds = String(seconds);
   } else {
     if (n) request.n = n;
-    if (quality) request.quality = quality;
+    if (quality && !profile.fixedSteps) request.quality = quality;
     if (background) request.background = background;
   }
   const loras = activeLoras(draft.loras);
