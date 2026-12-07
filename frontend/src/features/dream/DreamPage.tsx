@@ -95,6 +95,9 @@ export function DreamPage() {
   const waiting =
     counts &&
     `${plural(counts.image.ready, "image")} and ${plural(counts.video.ready, "video")} waiting`;
+  // A paused, empty deck shows its own filled Resume, so the toolbar doesn't repeat it.
+  const toggle =
+    data?.effective.enabled && !(data.paused && view === "dream" && data.counts[kind].ready === 0);
   if (view === "review") return <Navigate to={galleryViewPath(kind, "review")} replace />;
   const selector = view !== "projects" && view !== "week" && (
     <SegmentedControl
@@ -132,7 +135,7 @@ export function DreamPage() {
           {selector}
           <Group gap={4} wrap="nowrap" ml="auto">
             {data && <DreamAllocation state={data} />}
-            {data?.effective.enabled && (
+            {data && toggle && (
               <Tooltip label={data.paused ? "Resume Dream" : "Pause Dream"}>
                 <ActionIcon
                   variant="subtle"
