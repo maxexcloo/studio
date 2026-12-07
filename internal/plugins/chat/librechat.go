@@ -229,7 +229,7 @@ func (s *service) saveLibreChat(ctx context.Context, account int64, c libreChatC
 			return err
 		}
 		for _, m := range messages {
-			if _, err := appendMessages(ctx, tx, Conversation{ID: c.ID, Turn: m.Turn}, m.ChatMessage); err != nil {
+			if _, err := appendMessages(ctx, tx, Conversation{ID: c.ID, Turn: m.Turn}, Message{ChatMessage: m.ChatMessage}); err != nil {
 				return err
 			}
 		}

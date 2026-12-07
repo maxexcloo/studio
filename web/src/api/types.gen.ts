@@ -1504,8 +1504,24 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "allowGeneration": boolean; "content": string; };
+    request: { "allowGeneration": boolean; "content": string; "images"?: Array<number> | null; };
     response: ChatConversation;
+    transport: "json";
+  };
+  "POST /api/plugins/chat/conversations/{id}/regenerate": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "allowGeneration"?: boolean; "model"?: string; };
+    response: ChatConversation;
+    transport: "json";
+  };
+  "POST /api/plugins/chat/conversations/{id}/stop": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
     transport: "json";
   };
   "POST /api/plugins/chat/edit": {
@@ -2124,6 +2140,14 @@ export interface StudioRoutes {
     response: ChatConversation;
     transport: "json";
   };
+  "PUT /api/plugins/chat/conversations/{id}/messages/{messageId}": {
+    params: { "id": string; "messageId": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "allowGeneration"?: boolean; "content": string; "images"?: Array<number> | null; };
+    response: ChatConversation;
+    transport: "json";
+  };
   "PUT /api/plugins/civitai/bookmarks/{kind}/{id}": {
     params: { "id": string; "kind": string; };
     query: Record<string, never>;
@@ -2268,6 +2292,7 @@ export interface StudioEventMap {
   "chat.conversation.deleted": { "id": string; };
   "chat.delta": { "conversationId": string; "text": string; "turn": string; };
   "chat.message": { "conversationId": string; "message": ChatMessage; };
+  "chat.messages.removed": { "after": number; "conversationId": string; };
   "chat.next-steps": ChatNextStepsWritten;
   "chat.recreation": ChatRecreation;
   "chat.turn": { "conversationId": string; "error": string; "status": string; "turn": string; };
@@ -2367,7 +2392,7 @@ export type ChatListedTool = { "description": string; "name": string; "parameter
 
 export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
 
-export type ChatMessage = { "content"?: string; "id": number; "role": string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
+export type ChatMessage = { "content"?: string; "id": number; "images"?: Array<number>; "role": string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
 
 export type ChatMoreInputInput = { "count"?: number; "id": number; "model": string; "scope"?: string; };
 
