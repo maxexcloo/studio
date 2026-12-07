@@ -1,9 +1,10 @@
-import { Alert, Button, Modal, NumberInput, Select, Stack, Text } from "@mantine/core";
+import { Alert, Button, NumberInput, Select, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "studio-web";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { TextBox } from "../../ui/TextBox";
 import { useProfiles } from "../generation/composer/models";
 
@@ -59,7 +60,7 @@ export function LoraTestDialog({
   const error = preview.error || activation.error || info.error;
   const available = info.data?.available;
   return (
-    <Modal opened onClose={close} title={`Test ${name}`}>
+    <PhoneModal opened onClose={close} title={`Test ${name}`}>
       <Stack gap="md">
         {error && <Alert color="red">{error.message}</Alert>}
         <Select
@@ -112,6 +113,6 @@ export function LoraTestDialog({
           </Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }

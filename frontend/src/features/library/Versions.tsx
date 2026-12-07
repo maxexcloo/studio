@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Menu, Modal, Text } from "@mantine/core";
+import { Alert, Badge, Button, Menu, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { type LibraryEntryVersion, libraryQueries } from "studio-web/library";
@@ -8,6 +8,7 @@ import { DataTable } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { NameWithFlags } from "../../ui/NameWithFlags";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import type { LibraryEntry } from "./entries";
 
@@ -44,7 +45,7 @@ export function VersionsDialog({
   const id = useId();
   const versions = useQuery({ ...libraryQueries.versions(entry.kind, entry.id), gcTime: 0 });
   return (
-    <Modal
+    <PhoneModal
       opened
       id={id}
       onClose={closeWhenTop(id, close)}
@@ -111,6 +112,6 @@ export function VersionsDialog({
       <DialogFooter>
         <Button onClick={close}>Done</Button>
       </DialogFooter>
-    </Modal>
+    </PhoneModal>
   );
 }
