@@ -67,7 +67,7 @@ func (a API) ownMedia(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if !ok {
 		return store.Media{}, false
 	}
-	item, err := a.DB.Media(r.Context(), session.Account.ID, n)
+	item, err := a.DB.MediaFile(r.Context(), session.Account.ID, n)
 	return item, lookup(w, err)
 }
 

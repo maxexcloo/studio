@@ -141,6 +141,13 @@ func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
 	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id = ? AND id = ?", account, id))
 }
 
+// MediaFile reads only what serving an item's files needs: its path, kind and MIME type.
+func (s *Store) MediaFile(ctx context.Context, account, id int64) (Media, error) {
+	m := Media{ID: id, AccountID: account}
+	err := s.read.QueryRowContext(ctx, "SELECT path, kind, mime FROM media WHERE account_id = ? AND id = ?", account, id).Scan(&m.Path, &m.Kind, &m.MIME)
+	return m, err
+}
+
 // MaxSelection caps the media one request may select.
 const MaxSelection = 100
 
