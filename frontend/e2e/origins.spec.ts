@@ -4,10 +4,17 @@ import { expect, generate, isPhone, openDetails, test, tile, unique, viewer } fr
 
 const heron = "A heron at dawn";
 
-/** Imports the upstream's heron post; Reddit keeps one copy per post and image. */
+/** Imports the Redlib stand-in's heron post; Reddit keeps one copy per post and image. */
 async function importHeron(api: APIRequestContext) {
   const response = await api.post("/api/plugins/reddit/posts/heron1/import", {
-    data: { index: 0 },
+    data: {
+      index: 0,
+      kind: "image",
+      path: "/img/heron1-0.png",
+      title: heron,
+      author: "heronwatcher",
+      subreddit: "birds",
+    },
   });
   expect(response.ok()).toBe(true);
 }

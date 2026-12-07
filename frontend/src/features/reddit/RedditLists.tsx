@@ -7,8 +7,8 @@ import { type RedditFeed, redditKeys, redditQueries } from "studio-web/reddit";
 import { BrowserLists } from "../../ui/BrowserLists";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
-import type { RedditPage, RedditPlace } from "./pages";
 import { RedditFeedDialog } from "./RedditFeedDialog";
+import { feedPath, redlibPlace, redlibSubreddit, redlibUser } from "./redlib";
 
 /** Most feeds an account keeps (internal/plugins/reddit/feeds.go). */
 const maxFeeds = 100;
@@ -34,10 +34,13 @@ export function useRedditFeeds() {
 }
 
 type Target = { kind: "subreddit" | "user"; name: string };
-const targetOf = (place: RedditPlace): Target | undefined =>
-  place.kind === "subreddit" || place.kind === "user"
-    ? { kind: place.kind, name: place.name }
-    : undefined;
+/** The page's user, or else its single subreddit, which can be bookmarked. */
+function targetOf(path: string, author?: string): Target | undefined {
+  const user = redlibUser(path) ?? author;
+  if (user) return { kind: "user", name: user };
+  const subreddit = redlibSubreddit(path);
+  if (subreddit) return { kind: "subreddit", name: subreddit };
+}
 
 function useBookmarks() {
   const bookmarks = useQuery(redditQueries.bookmarks());
@@ -58,10 +61,10 @@ function useBookmarks() {
   return { bookmarks, toggle, saved };
 }
 
-/** Saves or removes the subreddit or user the page shows. */
-export function RedditBookmarkToggle({ place }: { place: RedditPlace }) {
+/** Saves or removes the user or subreddit the page shows, or the author of the post it shows. */
+export function RedditBookmarkToggle({ path, author }: { path: string; author?: string }) {
   const { bookmarks, toggle, saved } = useBookmarks();
-  const target = targetOf(place);
+  const target = targetOf(path, author);
   if (!target) return null;
   const name = `${target.kind === "user" ? "u" : "r"}/${target.name}`;
   const isSaved = saved(target);
@@ -93,20 +96,17 @@ export function RedditBookmarkToggle({ place }: { place: RedditPlace }) {
  * Lists: the front page, each feed (its subreddits, Open, Edit and Remove), then the bookmarked
  * subreddits and users. New Feed leads while the account has room for one.
  */
-export function RedditLists({
-  place,
-  onPage,
-}: {
-  place: RedditPlace;
-  onPage: (page: RedditPage) => void;
-}) {
+export function RedditLists({ path, onOpen }: { path: string; onOpen: (path: string) => void }) {
   const { items: feeds, put, save, remove } = useRedditFeeds();
   const { bookmarks, toggle } = useBookmarks();
   const [editing, setEditing] = useState<RedditFeed | "new">();
   const [removing, setRemoving] = useState<RedditFeed>();
   const byName = <T extends { name: string }>(list: T[]) =>
     list.sort((a, b) => a.name.localeCompare(b.name));
-  const open = (next: RedditPlace) => onPage({ place: next });
+  const place = redlibPlace(path);
+  const base = place?.base.toLowerCase();
+  const user = redlibUser(path)?.toLowerCase();
+  const subreddit = redlibSubreddit(path);
   const saved = (kind: "subreddit" | "user", title: string) => {
     const entries = byName(
       (bookmarks.data?.items ?? [])
@@ -114,8 +114,8 @@ export function RedditLists({
         .map(({ id }) => ({
           id,
           name: `${kind === "user" ? "u" : "r"}/${id}`,
-          current: place.kind === kind && place.name.toLowerCase() === id,
-          onOpen: () => open({ kind, name: id }),
+          current: (kind === "user" ? user : subreddit) === id,
+          onOpen: () => onOpen(kind === "user" ? `/user/${id}/submitted` : `/r/${id}`),
           onRemove: () => toggle.mutate({ kind, name: id, saved: true }),
         })),
     );
@@ -125,14 +125,14 @@ export function RedditLists({
     {
       id: "front",
       name: "Front Page",
-      current: place.kind === "front",
-      onOpen: () => open({ kind: "front" }),
+      current: place?.kind === "front",
+      onOpen: () => onOpen("/"),
     },
     ...byName([...feeds]).map((feed) => ({
       id: `feed:${feed.id}`,
       name: feed.name,
-      current: place.kind === "feed" && place.id === feed.id,
-      onOpen: () => open({ kind: "feed", id: feed.id }),
+      current: base === feedPath(feed).toLowerCase(),
+      onOpen: () => onOpen(feedPath(feed)),
       actions: [
         { label: "Edit", onClick: () => setEditing(feed) },
         { label: "Remove", color: "red" as const, onClick: () => setRemoving(feed) },
@@ -140,8 +140,8 @@ export function RedditLists({
       entries: (feed.subreddits ?? []).map((name) => ({
         id: name,
         name: `r/${name}`,
-        current: place.kind === "subreddit" && place.name.toLowerCase() === name,
-        onOpen: () => open({ kind: "subreddit", name }),
+        current: subreddit === name,
+        onOpen: () => onOpen(`/r/${name}`),
         onRemove: () => {
           const rest = (feed.subreddits ?? []).filter((other) => other !== name);
           if (rest.length) void put({ ...feed, subreddits: rest });
@@ -171,7 +171,7 @@ export function RedditLists({
           onSave={async (feed) => {
             await put(feed);
             setEditing(undefined);
-            if (editing === "new") open({ kind: "feed", id: feed.id });
+            if (editing === "new") onOpen(feedPath(feed));
           }}
           onClose={() => setEditing(undefined)}
         />
@@ -185,7 +185,7 @@ export function RedditLists({
           removing &&
           remove.mutate(removing.id, {
             onSuccess: () => {
-              if (place.kind === "feed" && place.id === removing.id) open({ kind: "front" });
+              if (base === feedPath(removing).toLowerCase()) onOpen("/");
               setRemoving(undefined);
             },
           })

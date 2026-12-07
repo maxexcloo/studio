@@ -940,68 +940,12 @@ export interface StudioRoutes {
     response: { "items": Array<RedditFeed> | null; };
     transport: "json";
   };
-  "GET /api/plugins/reddit/feeds/{id}/posts": {
-    params: { "id": string; };
-    query: { "after"?: string; "period"?: string; "sort"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "after": string; "items": Array<RedditPost> | null; };
-    transport: "json";
-  };
-  "GET /api/plugins/reddit/posts/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: RedditPost;
-    transport: "json";
-  };
   "GET /api/plugins/reddit/redlib": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: RedditRedlib;
-    transport: "json";
-  };
-  "GET /api/plugins/reddit/resolve": {
-    params: Record<string, never>;
-    query: { "url"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: RedditPost;
-    transport: "json";
-  };
-  "GET /api/plugins/reddit/search": {
-    params: Record<string, never>;
-    query: { "after"?: string; "period"?: string; "q"?: string; "sort"?: string; "subreddit"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "after": string; "items": Array<RedditPost> | null; };
-    transport: "json";
-  };
-  "GET /api/plugins/reddit/subreddits/{name}": {
-    params: { "name": string; };
-    query: { "after"?: string; "period"?: string; "sort"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "after": string; "items": Array<RedditPost> | null; };
-    transport: "json";
-  };
-  "GET /api/plugins/reddit/subreddits/{name}/status": {
-    params: { "name": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: RedditAvailability;
-    transport: "json";
-  };
-  "GET /api/plugins/reddit/users/{name}": {
-    params: { "name": string; };
-    query: { "after"?: string; "period"?: string; "sort"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "after": string; "items": Array<RedditPost> | null; };
+    response: { "redlibEmbedUrl": string; };
     transport: "json";
   };
   "GET /api/plugins/taste/discover": {
@@ -1848,7 +1792,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "index": number; };
+    request: { "author": string; "index": number; "kind": string; "path": string; "subreddit": string; "title": string; };
     response: StoreMedia;
     transport: "json";
   };
@@ -2612,21 +2556,11 @@ export type RadianceChatCall = { "function": RadianceChatFunction; "id": string;
 
 export type RadianceChatFunction = { "arguments": string; "name": string; };
 
-export type RedditAsset = { "height"?: number; "kind": string; "url": string; "width"?: number; };
-
-export type RedditAvailability = { "similar": string; "status": RedditSubredditState; "subreddit": string; };
-
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "savedAt": number; };
 
 export type RedditFeed = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
 export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
-
-export type RedditPost = { "author": string; "createdAt": number; "id": string; "media": Array<RedditAsset> | null; "nsfw": boolean; "subreddit": string; "title": string; "url": string; };
-
-export type RedditRedlib = { "redlibEmbedUrl"?: string; "redlibUrl"?: string; };
-
-export type RedditSubredditState = "available" | "banned" | "missing" | "private" | "quarantined" | "rate-limited" | "restricted" | "unauthorised" | "unavailable" | "unknown";
 
 export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink" | "red" | "studio" | "teal" | "violet";
 

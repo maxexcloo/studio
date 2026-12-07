@@ -1,10 +1,7 @@
-// Stands in for Civitai's and Reddit's APIs, which the fake Radiance doesn't
-// provide, so browser specs never call a real provider. Civitai's media lives on an https host the
-// specs fulfil in the browser; Reddit's media is served here, its API's own host.
+// Stands in for Civitai's API, which the fake Radiance doesn't provide, so browser specs never call
+// a real provider. Civitai's media lives on an https host the specs fulfil in the browser.
 import { once } from "node:events";
 import { type ServerResponse, createServer } from "node:http";
-
-import { solidPng } from "./fixtures";
 
 export const civitaiMedia = "https://image.civitai.test";
 
@@ -76,63 +73,13 @@ function civitai(path: string, query: URLSearchParams, response: ServerResponse)
   json(response, { error: "Not found" }, 404);
 }
 
-function redditPost(origin: string, id: string, title: string, images: number) {
-  const media = Array.from({ length: images }, (_, index) => `m${index}`);
-  return {
-    id,
-    title,
-    author: "heronwatcher",
-    subreddit: "birds",
-    permalink: `/r/birds/comments/${id}/`,
-    over_18: false,
-    created_utc: 1_796_000_000,
-    ...(images === 1
-      ? { url_overridden_by_dest: `${origin}/media/${id}-0.png` }
-      : {
-          gallery_data: { items: media.map((media_id) => ({ media_id })) },
-          media_metadata: Object.fromEntries(
-            media.map((name, index) => [
-              name,
-              { status: "valid", s: { u: `${origin}/media/${id}-${index}.png`, x: 8, y: 8 } },
-            ]),
-          ),
-        }),
-  };
-}
-
-function reddit(origin: string, path: string, response: ServerResponse) {
-  const posts = [
-    redditPost(origin, "heron1", "A heron at dawn", 1),
-    redditPost(origin, "flock2", "A flock over the bay", 2),
-  ];
-  const listing = (children: unknown[]) =>
-    json(response, { data: { after: "", children: children.map((data) => ({ data })) } });
-  if (path.startsWith("/media/")) {
-    response.writeHead(200, { "content-type": "image/png" });
-    return response.end(solidPng(8, 8, [70, 110, 160]));
-  }
-  if (path === "/r/closedbirds/about.json") return json(response, { reason: "private" }, 403);
-  if (/^\/r\/\w+\/about\.json$/.test(path))
-    return json(response, { kind: "t5", data: { subreddit_type: "public" } });
-  if (/^\/comments\/(\w+)\.json$/.test(path)) {
-    const post = posts.find(({ id }) => path === `/comments/${id}.json`);
-    return post
-      ? json(response, [{ data: { children: [{ data: post }] } }])
-      : json(response, { error: 404 }, 404);
-  }
-  if (path.endsWith("search.json")) return listing(posts.slice(0, 1));
-  if (/^\/(r|user)\//.test(path)) return listing(posts);
-  json(response, { error: 404 }, 404);
-}
-
-/** Starts the stand-in; its routes are `/civitai` and `/reddit` under the address. */
+/** Starts the stand-in; its routes are `/civitai` under the address. */
 export async function startUpstream() {
   const server = createServer((request, response) => {
     const url = new URL(request.url!, "http://upstream.invalid");
     const [, service, ...rest] = url.pathname.split("/");
     const path = `/${rest.join("/")}`;
     if (service === "civitai") return civitai(path, url.searchParams, response);
-    if (service === "reddit") return reddit(`${origin}/reddit`, path, response);
     json(response, { error: "Not found" }, 404);
   }).listen(0, "127.0.0.1");
   await once(server, "listening");

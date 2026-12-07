@@ -3,17 +3,13 @@ package reddit
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -52,7 +48,7 @@ func (f *feed) normalise() bool {
 }
 
 func (s *service) listFeeds(w http.ResponseWriter, r *http.Request, a store.Account) {
-	list, err := s.readFeeds(r, a, "")
+	list, err := s.readFeeds(r, a)
 	if err != nil {
 		plugin.Internal(w, err)
 		return
@@ -114,12 +110,12 @@ func (s *service) deleteFeed(w http.ResponseWriter, r *http.Request, a store.Acc
 	w.WriteHeader(204)
 }
 
-func (s *service) readFeeds(r *http.Request, a store.Account, id string) ([]feed, error) {
+func (s *service) readFeeds(r *http.Request, a store.Account) ([]feed, error) {
 	ctx := r.Context()
 	list := []feed{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id,name,subreddits,user FROM reddit_feeds
-			WHERE account_id=? AND (?='' OR id=?) ORDER BY name COLLATE NOCASE,id`, a.ID, id, id)
+			WHERE account_id=? ORDER BY name COLLATE NOCASE,id`, a.ID)
 		if err != nil {
 			return err
 		}
@@ -138,152 +134,4 @@ func (s *service) readFeeds(r *http.Request, a store.Account, id string) ([]feed
 		return rows.Err()
 	})
 	return list, err
-}
-
-// feedPosts lists a feed's subreddits together, as Reddit's multi-subreddit listing does.
-func (s *service) feedPosts(w http.ResponseWriter, r *http.Request, a store.Account) {
-	list, err := s.readFeeds(r, a, r.PathValue("id"))
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	if len(list) == 0 {
-		plugin.Problem(w, 404, "Reddit feed not found")
-		return
-	}
-	f := list[0]
-	sort, ok := listingSort(w, r, f.User != "")
-	if !ok {
-		return
-	}
-	query, ok := feedQuery(w, r)
-	if !ok {
-		return
-	}
-	endpoint := "/r/" + strings.Join(f.Subreddits, "+") + "/" + sort + ".json"
-	if f.User != "" {
-		endpoint = "/user/" + f.User + "/submitted.json"
-		query.Set("sort", sort)
-	}
-	s.list(w, r, a, endpoint, query)
-}
-
-type availability struct {
-	Subreddit string         `json:"subreddit"`
-	Status    subredditState `json:"status"`
-	Similar   string         `json:"similar"`
-}
-
-// subredditState is whether a subreddit can be browsed, or why not.
-type subredditState string
-
-const (
-	stateAvailable   subredditState = "available"
-	stateBanned      subredditState = "banned"
-	stateMissing     subredditState = "missing"
-	statePrivate     subredditState = "private"
-	stateQuarantined subredditState = "quarantined"
-	stateRestricted  subredditState = "restricted"
-	// stateRateLimited, stateUnauthorised and stateUnavailable say Reddit turned Studio away, not
-	// the subreddit: too many requests, rejected credentials, or Reddit down or out of reach.
-	stateRateLimited  subredditState = "rate-limited"
-	stateUnauthorised subredditState = "unauthorised"
-	stateUnavailable  subredditState = "unavailable"
-	stateUnknown      subredditState = "unknown"
-)
-
-// statusCache shares what Reddit says about a subreddit between accounts for a while.
-type statusCache struct {
-	mu      sync.Mutex
-	entries map[string]statusEntry
-}
-
-type statusEntry struct {
-	status subredditState
-	until  time.Time
-}
-
-// status reports whether a subreddit can be browsed, or why not.
-func (s *service) status(w http.ResponseWriter, r *http.Request, a store.Account) {
-	name := strings.ToLower(r.PathValue("name"))
-	if !subredditName.MatchString(name) {
-		plugin.Problem(w, 400, "Choose a subreddit")
-		return
-	}
-	similar := "https://anvaka.github.io/redsim/#!?q=" + url.QueryEscape(name)
-	s.statuses.mu.Lock()
-	cached, ok := s.statuses.entries[name]
-	s.statuses.mu.Unlock()
-	if ok && time.Now().Before(cached.until) {
-		plugin.JSON(w, 200, availability{name, cached.status, similar})
-		return
-	}
-	var about struct {
-		Kind string
-		Data struct {
-			Type string `json:"subreddit_type"`
-		}
-	}
-	err := s.client.JSON(r.Context(), "GET", "/r/"+name+"/about.json?raw_json=1", nil, &about)
-	state := aboutState(err, about.Kind, about.Data.Type)
-	if r.Context().Err() != nil {
-		return
-	}
-	ttl := 15 * time.Minute
-	switch state {
-	case stateRateLimited, stateUnauthorised, stateUnavailable, stateUnknown:
-		ttl = time.Minute
-	}
-	s.statuses.mu.Lock()
-	if len(s.statuses.entries) >= 4096 {
-		clear(s.statuses.entries)
-	}
-	s.statuses.entries[name] = statusEntry{state, time.Now().Add(ttl)}
-	s.statuses.mu.Unlock()
-	plugin.JSON(w, 200, availability{name, state, similar})
-}
-
-// aboutState reads a subreddit's about page. Reddit answers a missing subreddit with 404, or
-// with a redirect to search (an empty listing when followed), and a hidden one with its reason.
-func aboutState(err error, kind, subredditType string) subredditState {
-	var upstream *remote.Error
-	switch {
-	case err == nil && kind == "Listing":
-		return stateMissing
-	case err == nil:
-		switch subredditType {
-		case "public", "archived", "user", "employees_only":
-			return stateAvailable
-		case "private":
-			return statePrivate
-		case "restricted", "gold_restricted":
-			return stateRestricted
-		}
-		return stateUnknown
-	case !errors.As(err, &upstream):
-		return stateUnavailable
-	}
-	var reason struct{ Reason string }
-	_ = json.Unmarshal([]byte(upstream.Detail), &reason)
-	switch reason.Reason {
-	case "banned":
-		return stateBanned
-	case "private":
-		return statePrivate
-	case "quarantined":
-		return stateQuarantined
-	case "gold_only":
-		return stateRestricted
-	}
-	switch {
-	case upstream.Status == 404 || upstream.Status >= 300 && upstream.Status < 400:
-		return stateMissing
-	case upstream.Status == 401 || upstream.Status == 403:
-		return stateUnauthorised
-	case upstream.Status == 429:
-		return stateRateLimited
-	case upstream.Status >= 500:
-		return stateUnavailable
-	}
-	return stateUnknown
 }

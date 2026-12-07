@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { request } from "@playwright/test";
 
 import { seed } from "./fixtures";
+import { startRedlib } from "./redlib";
 import { startUpstream } from "./upstream";
 
 async function freePort() {
@@ -46,6 +47,7 @@ export default async function globalSetup() {
   // `container.sh` builds both binaries for this checkout.
   const radiance = await startRadiance(process.env.FAKE_RADIANCE_BINARY!);
   const upstream = await startUpstream();
+  const redlib = await startRedlib();
   const dir = await mkdtemp(join(tmpdir(), "studio-e2e-"));
   // Thumbnails come from ffmpeg; a stand-in that keeps each image as its own thumbnail keeps the
   // run independent of it. Browsers detect the image format, whatever the thumbnail's type.
@@ -67,7 +69,7 @@ plugins:
   compare: { enabled: true }
   dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
   library: { enabled: true }
-  reddit: { enabled: true, url: "${upstream.origin}/reddit", api-token-env: PROVIDER_TOKEN }
+  reddit: { enabled: true, redlib-embed-url: "${redlib.origin}", redlib-url: "${redlib.origin}" }
   taste: { enabled: true, embedding-model: fixture-embed }
 `;
   await writeFile(join(dir, "studio.yaml"), config);
@@ -83,6 +85,7 @@ plugins:
     studio.kill("SIGTERM");
     radiance.child.kill("SIGTERM");
     upstream.close();
+    redlib.close();
     await Promise.all(
       [studio, radiance.child].map((child) => child.exitCode ?? once(child, "exit")),
     );

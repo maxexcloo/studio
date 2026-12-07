@@ -1,127 +1,155 @@
 import { Text } from "@mantine/core";
-import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { redditKeys, redditQueries, redditTimed } from "studio-web/reddit";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { redditQueries } from "studio-web/reddit";
 
-import { BrowserFrame } from "../../ui/BrowserFrame";
+import { BrowserDocument, BrowserFrame } from "../../ui/BrowserFrame";
 import { BrowserViewMenu } from "../../ui/BrowserViewMenu";
-import { useGalleryColumns } from "../gallery/useGalleryLayout";
-import { ZoomSlider } from "../gallery/ZoomSlider";
-import {
-  type RedditPage,
-  placeName,
-  redditListing,
-  redditPeriods,
-  redditSorts,
-  viewKind,
-} from "./pages";
+import { LoadFailed } from "../../ui/LoadFailed";
+import { LoadingState } from "../../ui/LoadingState";
+import { useRemembered } from "../auth/useRemembered";
 import { RedditBookmarkToggle, RedditLists } from "./RedditLists";
-import { RedditPost, useRedditPostActions } from "./RedditPost";
-import { RedditPosts } from "./RedditPosts";
-import { useRedditLink, useRedditViews } from "./useRedditLink";
-
-import classes from "../gallery/Browser.module.css";
+import { useRedditPostActions } from "./RedditPostActions";
+import {
+  type RedlibPlace,
+  feedPath,
+  redlibDefaultViews,
+  redlibPeriods,
+  redlibPlace,
+  redlibSorts,
+  redlibTimed,
+  redlibUser,
+  redlibViewPath,
+  redlibViewed,
+} from "./redlib";
+import { useRedditLink } from "./useRedditLink";
+import { useRedlibFrame } from "./useRedlibFrame";
 
 const sortLabel = (sort: string) => sort[0]!.toUpperCase() + sort.slice(1);
 
-/** Browse Reddit, over the page its `?reddit=` link opened it on. */
+/** Browse Reddit through the owner's Redlib, over the page its `?reddit=` link opened it on. */
 export function RedditBrowser() {
   const link = useRedditLink();
-  if (!link.page) return null;
-  return <Browser {...link} page={link.page} />;
+  const redlib = useQuery(redditQueries.redlib());
+  if (!link.start) return null;
+  if (redlib.data)
+    return <Browser start={link.start} origin={redlib.data.redlibEmbedUrl} close={link.close} />;
+  return (
+    <BrowserFrame title="Reddit" onClose={() => link.close(0)}>
+      {redlib.error ? (
+        <LoadFailed error={redlib.error}>Reddit couldn't be opened.</LoadFailed>
+      ) : (
+        <LoadingState fill label="Loading Reddit" />
+      )}
+    </BrowserFrame>
+  );
+}
+
+/** What the page shown is, for the header. */
+function placeName(place: RedlibPlace | undefined, post: boolean) {
+  if (post) return "Post";
+  if (!place) return "Reddit";
+  if (place.kind === "front") return "Front Page";
+  if (place.kind === "search") return "Search";
+  if (place.kind === "user") return `u/${redlibUser(place.base)}`;
+  return place.base.slice(1);
 }
 
 function Browser({
-  page,
-  follow,
-  show,
-  back,
-  forward,
+  start,
+  origin,
   close,
-}: ReturnType<typeof useRedditLink> & { page: RedditPage }) {
-  const client = useQueryClient();
-  const [views, setViews] = useRedditViews();
-  const { place } = page;
-  const kind = viewKind(place);
-  const view = kind && { ...views[kind], ...page };
-  const listing = view && redditListing(place, view);
-  const feeds = useQuery(redditQueries.feeds()).data?.items ?? [];
-  const feed = place.kind === "feed" ? feeds.find(({ id }) => id === place.id) : undefined;
-  const positions = useRef(new Map<string, number>());
-  const zoom = useGalleryColumns("reddit");
+}: {
+  start: string;
+  origin: string;
+  close: (depth: number) => void;
+}) {
+  const [views, setViews] = useRemembered("redlibViews", redlibDefaultViews);
+  // The frame's first page; later pages are its own navigations.
+  const [src] = useState(() => new URL(redlibViewed(start, views), origin).href);
+  const frame = useRedlibFrame(origin, views);
   const [query, setQuery] = useState("");
-  const search = () => {
-    const q = query.trim();
-    if (!q) return;
-    follow({
-      place: { kind: "search", q, ...(place.kind === "subreddit" && { subreddit: place.name }) },
-    });
-    setQuery("");
-  };
-  const post = useQuery({
-    ...redditQueries.post(place.kind === "post" ? place.id : ""),
-    enabled: place.kind === "post",
-  });
-  const postActions = useRedditPostActions(post.data);
-  const shown = listing
-    ? redditKeys.posts(listing)
-    : redditKeys.post(place.kind === "post" ? place.id : "");
-  const refreshing = useIsFetching({ queryKey: shown }) > 0;
+  const path = frame.page?.path ?? "";
+  const post = frame.page?.post;
+  const place = post ? undefined : redlibPlace(path);
+  const feeds = useQuery(redditQueries.feeds()).data?.items ?? [];
+  const feed =
+    place && feeds.find((each) => feedPath(each).toLowerCase() === place.base.toLowerCase());
+  const postActions = useRedditPostActions(post);
+  const open = (next: string) => frame.open(redlibViewed(next, views));
   return (
     <BrowserFrame
       title="Reddit"
       history
-      onBack={back}
-      onForward={forward}
-      onHome={place.kind === "front" ? undefined : () => follow({ place: { kind: "front" } })}
+      onBack={frame.back}
+      onForward={frame.forward}
+      onHome={place?.kind === "front" ? undefined : () => open("/")}
+      onClearanceChange={frame.setRoom}
       where={
         <Text fw={500} truncate>
-          {placeName(place, feed?.name)}
+          {feed?.name ?? placeName(place, Boolean(post))}
         </Text>
       }
       search={{
         label: "Search Reddit",
         value: query,
         onChange: setQuery,
-        provider: { label: "Search Reddit", onSearch: search, submitOnEnter: true },
+        provider: {
+          label: "Search Reddit",
+          submitOnEnter: true,
+          onSearch: () => {
+            const search = {
+              kind: "search",
+              base: `/search?${new URLSearchParams({ q: query.trim() })}`,
+            } as const;
+            frame.open(redlibViewPath(search, views.search));
+            setQuery("");
+          },
+        },
       }}
       headerActions={
         <>
-          <RedditBookmarkToggle place={place} />
-          <RedditLists place={place} onPage={follow} />
-          {kind && view && (
+          {frame.page && <RedditBookmarkToggle path={path} author={post?.author} />}
+          <RedditLists path={path} onOpen={open} />
+          {place && (
             <BrowserViewMenu
               label="View"
-              sorts={redditSorts[kind].map((sort) => ({ value: sort, label: sortLabel(sort) }))}
-              periods={redditPeriods}
-              timed={(sort) => redditTimed(sort, kind === "search")}
-              value={view}
-              onChange={(chosen) => {
-                setViews({ ...views, [kind]: chosen });
-                show({ place });
+              sorts={redlibSorts[place.kind].map((sort) => ({
+                value: sort,
+                label: sortLabel(sort),
+              }))}
+              periods={redlibPeriods}
+              timed={(sort) => redlibTimed(place.kind, sort)}
+              value={
+                redlibTimed(place.kind, place.view.sort)
+                  ? place.view
+                  : { ...place.view, period: views[place.kind].period }
+              }
+              onChange={(view) => {
+                setViews({ ...views, [place.kind]: view });
+                frame.open(redlibViewPath(place, view));
               }}
             />
           )}
         </>
       }
-      actions={
-        listing ? <ZoomSlider {...zoom} className={classes.tileZoom} /> : postActions.actions
-      }
+      actions={postActions.actions}
       busy={postActions.busy}
-      onRefresh={() => void client.refetchQueries({ queryKey: shown })}
-      refreshing={refreshing}
-      onClose={close}
+      onRefresh={frame.refresh}
+      refreshing={frame.loading}
+      onClose={() => close(frame.depth)}
     >
-      {listing ? (
-        <RedditPosts
-          listing={listing}
-          columns={zoom.columns}
-          positions={positions.current}
-          onPage={follow}
-        />
-      ) : (
-        <RedditPost post={post} errors={postActions.errors} onPage={follow} />
-      )}
+      {postActions.errors}
+      <BrowserDocument
+        ref={frame.frame}
+        title="Redlib"
+        label="Reddit"
+        pending={!frame.ready}
+        src={src}
+        sandbox="allow-forms allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox"
+        referrerPolicy="no-referrer"
+        onLoad={frame.onLoad}
+      />
     </BrowserFrame>
   );
 }

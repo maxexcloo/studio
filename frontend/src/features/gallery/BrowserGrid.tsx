@@ -52,7 +52,7 @@ export function BrowserThumbnail({ picture }: { picture?: BrowserPicture }) {
 }
 
 /**
- * One listing of an embedded browser (Civitai, Reddit): equal tiles in a virtualised grid that scrolls on its own, loading further
+ * One listing of an embedded browser (Civitai): equal tiles in a virtualised grid that scrolls on its own, loading further
  * pages as its end nears.
  */
 export function BrowserGrid({
