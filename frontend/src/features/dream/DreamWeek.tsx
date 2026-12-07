@@ -1,5 +1,6 @@
 import { Alert, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { useModelName } from "studio-web";
 import { dreamViews } from "studio-web/dream";
 import type { DreamDigestRow } from "studio-web/types";
 
@@ -8,7 +9,6 @@ import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { SettingGroup } from "../../ui/SettingRows";
-import { useModelName } from "../generation/composer/models";
 import { dislikeReasonLabels } from "./cards";
 import { ResultGrid } from "./ResultGrid";
 import type { Result } from "./results";

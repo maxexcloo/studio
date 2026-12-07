@@ -52,6 +52,26 @@ export {
   useStreamState,
   useStudioEvent,
 } from "./provider.tsx";
+export { useAccess } from "./access.ts";
+export {
+  modelGroups,
+  modelName,
+  modelState,
+  object,
+  ofKind,
+  preferred,
+  readsNegative,
+  useChatModel,
+  useCloudFallbacks,
+  useCloudUsage,
+  useFamilyLabel,
+  useFixedSteps,
+  useModelName,
+  useProfiles,
+  useVisionModel,
+  type Kind,
+  type Profile,
+} from "./models.ts";
 export { useDisablePush, useEnablePush, usePushStatus, type PushStatus } from "./push.ts";
 export { useSignIn, useSignOut } from "./session.ts";
 export { createQueryClient, startSync, type Sync } from "./sync.ts";

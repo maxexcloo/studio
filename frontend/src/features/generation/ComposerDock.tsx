@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useLocation } from "react-router";
 import { queries } from "studio-web";
+import type { Kind } from "studio-web";
 
 import { useMotionDuration } from "../../ui/Appearance";
 import { TextEntrySheet } from "../../ui/TextEntrySheet";
@@ -22,7 +23,6 @@ import { usePhone, useTouch } from "../../ui/usePhone";
 import { galleryKind } from "../gallery/viewerLink";
 import { ComposerForm } from "./composer/ComposerForm";
 import { loadDrafts, showKind } from "./composer/draft";
-import type { Kind } from "./composer/models";
 import { useDockDismiss } from "./composer/useDockDismiss";
 import { useDockInput } from "./composer/useDockInput";
 

@@ -1,27 +1,28 @@
 import { Badge, Menu, Text } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { modelState, queries, useFamilyLabel } from "studio-web";
 
 import { icons } from "../../ui/icons";
 import { ToolbarAction } from "../../ui/SectionToolbar";
 import { usePhone } from "../../ui/usePhone";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
-import { modelName, modelState, object, useFamilyLabel } from "../generation/composer/models";
 import { DuplicatesDialog, useDuplicates } from "./DuplicatesDialog";
 import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts } from "./entries";
 import { useGuideUsers } from "./GuidesSection";
 import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
 import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
-import { useLibraryModels } from "./useLibraryModels";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
 const kindLabels: Record<string, string> = { chat: "Chat", image: "Image", video: "Video" };
-/** Library › Models: Radiance's models with their Library records. */
+/** Library › Models: Studio's models with their Library records. */
 export function ModelsSection({ heading }: { heading: ReactNode }) {
   const familyLabel = useFamilyLabel();
   const civitai = useCivitaiLink();
   const phone = usePhone();
-  const radiance = useLibraryModels();
+  const radiance = useQuery(queries.models());
+  const listed = radiance.data?.data ?? [];
   const records = useAllEntries("models");
   const drafts = useDrafts("models", true);
   const { bindings } = useGuideUsers();
@@ -29,20 +30,12 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
   const duplicates = useDuplicates("models", true);
   const [merging, setMerging] = useState(false);
   const [guiding, setGuiding] = useState<string | null>(null);
-  const cards = new Map(radiance.rows.map(({ card, id }) => [id, card]));
+  const models = new Map(listed.map((model) => [model.id, model]));
   const saved = new Set(records.items.map(({ id }) => id));
-  // A Radiance model without a record shows as one to create, named from its ID.
-  const unsaved: LibraryEntry[] = radiance.rows.flatMap(({ card, id }) => {
-    const can = object(card.capabilities);
-    const kind = can.video_generation
-      ? "video"
-      : can.image_generation
-        ? "image"
-        : can.chat
-          ? "chat"
-          : undefined;
+  // A Radiance model without a record shows as one to create, under Studio's name for it.
+  const unsaved: LibraryEntry[] = listed.flatMap(({ capabilities: { kind }, id, name }) => {
     // Embedding and other models have no Library record.
-    if (!kind || saved.has(id)) return [];
+    if (!(kind in kindLabels) || saved.has(id)) return [];
     const data = { defaults: {}, kind };
     return [
       {
@@ -50,7 +43,7 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
         description: "",
         id,
         kind: "models",
-        name: modelName(id),
+        name,
         uncensored: false,
         version: 0,
       },
@@ -59,7 +52,7 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
   const rows: Row[] = [
     ...withDrafts(
       records.items,
-      drafts.filter(({ entry }) => saved.has(entry.id) || cards.has(entry.id)),
+      drafts.filter(({ entry }) => saved.has(entry.id) || models.has(entry.id)),
     ),
     ...unsaved
       .filter(({ id }) => !drafts.some(({ entry }) => entry.id === id))
@@ -70,9 +63,9 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
     bindings.items.find((binding) => binding.id === id && !textOf(dataOf(binding).task));
   const guideOf = (row: Row) => guideNames.get(textOf(dataOf(bindingOf(row.entry.id)).guide));
   const statusOf = (row: Row) => {
-    const card = cards.get(row.entry.id);
-    if (!card) return ["Not in Radiance", "gray"] as const;
-    const [status, , color] = modelState(card.state);
+    const model = models.get(row.entry.id);
+    if (!model) return ["Not in Radiance", "gray"] as const;
+    const [status, , color] = modelState(model.state);
     return [status, color] as const;
   };
   const kindOf = (row: Row) => kindLabels[textOf(dataOf(row.entry).kind)] ?? "Image";
@@ -177,7 +170,7 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
         menu={(row) =>
           recordSet.menu(
             row,
-            cards.has(row.entry.id) && (
+            models.has(row.entry.id) && (
               <Menu.Item
                 leftSection={<icons.guide size={16} />}
                 onClick={() => setGuiding(row.entry.id)}

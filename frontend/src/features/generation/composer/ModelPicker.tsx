@@ -1,10 +1,9 @@
 import { Badge } from "@mantine/core";
 import { memo } from "react";
+import { useAccess, type Profile, modelGroups, useCloudFallbacks, useCloudUsage } from "studio-web";
 
 import { plural } from "../../../ui/plural";
 import { ChipOption, ChipSelect, type ChipSelectProps } from "../ChipSelect";
-import { useAccess } from "./access";
-import { type Profile, modelGroups, useCloudFallbacks, useCloudUsage } from "./models";
 import { selectModel, useComposerProfile } from "./profile";
 import { maxSize } from "./size";
 
@@ -25,12 +24,12 @@ export function modelLabel(profile: Profile, profiles: Profile[]) {
 }
 
 /** What sets a model apart: its family, steps, what it takes and the largest image it makes. */
-function abilities(profile: Profile, label: string) {
-  const steps = Number(profile.defaults.num_inference_steps) || 0;
+function abilities(profile: Profile) {
+  const steps = profile.fixedSteps || Number(profile.defaults.num_inference_steps) || 0;
   return [
     profile.unknown && "Capabilities unknown until first use",
     profile.familyName,
-    steps > 0 && !label.includes(`${steps} Steps`) && plural(steps, "Step"),
+    steps > 0 && plural(steps, "Step"),
     profile.references > 0 && plural(profile.references, "Reference"),
     profile.edit && "Edit",
     profile.inpaint && "Inpaint",
@@ -97,8 +96,7 @@ export function ModelSelect({
           <ChipOption
             label={option.label}
             description={
-              profile &&
-              (profile.cloud ? cloudNote(profile) : abilities(profile, option.label)).join(" · ")
+              profile && (profile.cloud ? cloudNote(profile) : abilities(profile)).join(" · ")
             }
             checked={checked}
             // The group heading already names a model's state; a badge marks only one that differs.

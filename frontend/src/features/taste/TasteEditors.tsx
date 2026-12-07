@@ -1,6 +1,6 @@
+import { useProfiles } from "studio-web";
 import type { TastePreferenceEditInput, TastePreferences } from "studio-web/types";
 
-import { useProfiles } from "../generation/composer/models";
 import { ExclusionsForm, ModelsForm, TasteDialog, TextForm } from "./TasteDialogs";
 import { marks } from "./tasteEdit";
 

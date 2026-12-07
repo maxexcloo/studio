@@ -1,10 +1,10 @@
 import { ActionIcon, Progress, Tooltip } from "@mantine/core";
 import { GripVertical, type LucideIcon } from "lucide-react";
+import { useModelName } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 
 import { useMotionDuration } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
-import { useModelName } from "../generation/composer/models";
 import { jobStatus } from "./queueModel";
 import type { QueueRowDrag } from "./SortableQueue";
 

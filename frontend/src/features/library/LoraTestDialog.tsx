@@ -1,12 +1,11 @@
 import { Alert, Button, NumberInput, Select, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "studio-web";
+import { api, useProfiles } from "studio-web";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { TextBox } from "../../ui/TextBox";
-import { useProfiles } from "../generation/composer/models";
 
 /**
  * Test a LoRA: one image on a local image model at a chosen strength, queued like any run, so it

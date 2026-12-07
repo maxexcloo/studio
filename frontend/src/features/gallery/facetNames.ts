@@ -1,7 +1,7 @@
 import { useCallback } from "react";
+import { modelName as idName, useModelName } from "studio-web";
 
 import { useLoraCatalogue } from "../generation/composer/loraData";
-import { modelName as idName, useModelName } from "../generation/composer/models";
 
 const file = (value: string) => value.replace(/^custom:/, "").replace(/\.safetensors$/, "");
 

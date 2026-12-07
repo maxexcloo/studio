@@ -1,10 +1,10 @@
 // Saved people a prompt names with @Name. Studio expands each mention as the run starts: an
 // editing model keeps the person's face from their references, any other reads their description.
 import { useMemo } from "react";
+import { useAccess } from "studio-web";
 
 import type { MentionOption } from "../../../ui/MentionList";
 import { dataOf, personImages, useAllEntries } from "../../library/entries";
-import { useAccess } from "./access";
 import { mediaThumb } from "./referenceMedia";
 
 export function usePeopleMentions(): MentionOption[] {

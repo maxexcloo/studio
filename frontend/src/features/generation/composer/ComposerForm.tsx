@@ -1,6 +1,7 @@
 import { ActionIcon, Box, Group, Text, Tooltip } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import type { Kind } from "studio-web";
 
 import { ClearButton } from "../../../ui/ClearButton";
 import { usePhone } from "../../../ui/usePhone";
@@ -8,7 +9,6 @@ import { usePromptAssist } from "./assistant";
 import { ComposerEditor } from "./ComposerEditor";
 import { type Draft, emptyDraft, getDraft, setDraft, useDraft } from "./draft";
 import { KindSwitch } from "./kindSwitch";
-import type { Kind } from "./models";
 import { PromptFields } from "./PromptFields";
 import { useSubmit, useSubmitState } from "./submit";
 import { blockedProps, submitShortcut } from "./submitControls";

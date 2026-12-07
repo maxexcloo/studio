@@ -1,6 +1,15 @@
 import { SegmentedControl, Select, Stack } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, composerKeys, composerQueries, queries } from "studio-web";
+import {
+  api,
+  composerKeys,
+  composerQueries,
+  queries,
+  type Kind,
+  ofKind,
+  useModelName,
+  useProfiles,
+} from "studio-web";
 import type { StoreWorkDefaults } from "studio-web/types";
 
 import { LoadFailed } from "../../ui/LoadFailed";
@@ -9,13 +18,6 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
 import { ModelSelect } from "../generation/composer/ModelPicker";
-import {
-  type Kind,
-  object,
-  ofKind,
-  useModelName,
-  useProfiles,
-} from "../generation/composer/models";
 import { useSave } from "./useSave";
 
 type Work = StoreWorkDefaults;
@@ -29,9 +31,7 @@ const lengths = [0, 5, 8, 10, 15].map((seconds) => ({
 /** The first chat model writes when no text model is chosen. */
 function useTextModels() {
   const models = useQuery(queries.models()).data?.data ?? [];
-  return models
-    .filter(({ card }) => object(object(card).capabilities).chat === true)
-    .map(({ id }) => id);
+  return models.filter(({ capabilities }) => capabilities.kind === "chat").map(({ id }) => id);
 }
 
 /**
@@ -63,7 +63,7 @@ export function WhereWorkRuns() {
       <LoadingState fill label="Loading Where Work Runs" />
     );
   const modelRow = (key: ModelKey, kind: Kind, label: string, unset: string, edits = false) => {
-    const offered = ofKind(profiles, kind).filter((profile) => !edits || profile.references > 0);
+    const offered = ofKind(profiles, kind).filter((profile) => !edits || profile.edit);
     const chosen = offered.find((profile) => profile.id === data[key]);
     return (
       <ModelSelect
@@ -109,7 +109,7 @@ export function WhereWorkRuns() {
         <SettingRow
           wide
           label="Default Edit Model"
-          description="Edits with references start on this model unless one is chosen."
+          description="Edit runs on this model, else on the image's own model when it edits."
         >
           {modelRow("editModel", "image", "Default Edit Model", "Default (Best Editor)", true)}
         </SettingRow>

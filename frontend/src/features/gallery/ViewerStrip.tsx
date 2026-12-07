@@ -1,11 +1,11 @@
 import { Group, Image, Loader, ScrollArea, UnstyledButton } from "@mantine/core";
 import { Play } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useModelName } from "studio-web";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { useMotionDuration } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
-import { useModelName } from "../generation/composer/models";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { jobReason, jobStatus } from "../shell/queueModel";
 import { JobProgressBar } from "../shell/QueueParts";

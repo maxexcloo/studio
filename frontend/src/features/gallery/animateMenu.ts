@@ -1,16 +1,14 @@
 // Animate: Library themes, up to three modifiers on top of the chosen theme, a length, a custom
 // motion and a motion prompt to review first. Without a chat model it animates directly.
-import { api } from "studio-web";
+import { api, useAccess, type Profile, useChatModel, useProfiles } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
 import { useRemembered } from "../auth/useRemembered";
-import { useAccess } from "../generation/composer/access";
 import { useStyles } from "../generation/composer/assistData";
 import { assistMenu } from "../generation/composer/assistMenu";
-import { type Profile, useChatModel, useProfiles } from "../generation/composer/models";
 import { itemDraft } from "../generation/openComposer";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";

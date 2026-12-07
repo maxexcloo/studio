@@ -1,9 +1,9 @@
 import { MultiSelect, NumberInput, SegmentedControl, Switch } from "@mantine/core";
+import { modelGroups, useProfiles } from "studio-web";
 import type { DreamConstraints, DreamSpan } from "studio-web/types";
 
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useLoraCatalogue } from "../generation/composer/loraData";
-import { modelGroups, useProfiles } from "../generation/composer/models";
 import { aspects, resolutions, sizeLabel, sizeOf } from "../generation/composer/size";
 import { aspectLabels, maxNames, rangeFields, resolutionLabel } from "./ProjectFields";
 

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { ofKind, useProfiles } from "studio-web";
 import type { JSONValue } from "studio-web/types";
 
 import type { Action, ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { itemAction } from "../gallery/itemActions";
 import { NameDialog } from "../gallery/NameDialog";
-import { ofKind, useProfiles } from "../generation/composer/models";
 import { useStageDraft } from "../generation/openComposer";
 import { comparisonDraft } from "./compareDraft";
 import {

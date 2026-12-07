@@ -1,10 +1,8 @@
 // Images attached to the next message: uploaded as reference pictures, sent by ID as vision input.
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ClipboardEvent, type DragEvent, useState } from "react";
-import { api } from "studio-web";
+import { api, object } from "studio-web";
 import { chatQueries } from "studio-web/chat";
-
-import { object } from "../generation/composer/models";
 
 /** At most this many images go with one message. */
 export const maxImages = 8;

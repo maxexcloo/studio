@@ -1,12 +1,12 @@
 import { ActionIcon, Collapse, Group, Menu, Stack, Text, UnstyledButton } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { useModelName } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
-import { useModelName } from "../generation/composer/models";
 import {
   type QueueEntry,
   groupSummary,

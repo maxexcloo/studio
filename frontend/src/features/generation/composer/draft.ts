@@ -1,10 +1,9 @@
 import { useSyncExternalStore } from "react";
+import type { Kind, Profile } from "studio-web";
 // The composer's drafts: one whole draft per output (image and video), remembered per account in
 // this browser. Components select the parts they show, so typing the prompt renders only the
 // prompt and what reads it, never the chips or media.
 import type { JSONValue } from "studio-web/types";
-
-import type { Kind, Profile } from "./models";
 
 /** Radiance request fields the composer sets; anything unset is the model's default. */
 export type Settings = {

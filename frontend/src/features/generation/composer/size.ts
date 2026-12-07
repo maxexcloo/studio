@@ -1,7 +1,7 @@
 // One size vocabulary: an aspect at a resolution ("3:4 · 1K", "16:9 · 720P") or a custom
 // "W × H". Radiance takes `size` as "WIDTHxHEIGHT"; sides round to the model's size multiple, else
 // 16, as Studio's generate tool does (internal/plugin/generation_tools.go sizeFor).
-import type { Kind } from "./models";
+import type { Kind } from "studio-web";
 
 /** Aspects in the picker's order: square, then landscape before portrait, widening. */
 export const aspects = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"] as const;

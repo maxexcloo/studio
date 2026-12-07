@@ -2,13 +2,12 @@
 // (and output) they were saved for and the parts chosen. A preset of every part replaces the draft;
 // one of some parts sets only those and keeps the rest.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "studio-web";
+import { api, type Kind, object } from "studio-web";
 import { type LibraryEntry, libraryKeys } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
 import { useAllEntries } from "../../library/entries";
 import { type Draft, emptyDraft, type Lora, type Reference, type Settings } from "./draft";
-import { type Kind, object } from "./models";
 
 export const presetParts = [
   { label: "Prompt", noun: "prompt", value: "prompt" },

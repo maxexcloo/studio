@@ -1,28 +1,28 @@
-// The generation models the composer offers (user-facing text calls profiles models): Radiance's
-// cards joined with their Library records, then the cloud plugin's models. Account and model
-// events refresh the lists; nothing refetches on a timer.
+// The models Studio offers (user-facing text calls profiles models), read only from what Studio
+// says of each: its capabilities, name, family and state, with its Library record's defaults, then
+// the cloud plugin's models. Account and model events refresh the lists; nothing refetches on a
+// timer.
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
-import { queries } from "studio-web";
-import { cloudQueries } from "studio-web/cloud";
-import { libraryQueries } from "studio-web/library";
-import type { JSONValue, QueueVideoLength } from "studio-web/types";
 
-import { useAccess } from "./access";
+import { useAccess } from "./access.ts";
+import type { JSONValue, QueueVideoLength } from "./api/types.gen.ts";
+import { composerQueries } from "./cache/composer.ts";
+import { queries } from "./cache/queries.ts";
+import { cloudQueries } from "./plugins/cloud/queries.ts";
+import { libraryQueries } from "./plugins/library/queries.ts";
 
 export type Kind = "image" | "video";
-type Card = { [key: string]: JSONValue };
 
 export type Profile = {
   id: string;
   /** Unknown until the model's card states what it makes, which Radiance learns on first use. */
   kind: Kind | "unknown";
   unknown: boolean;
-  /** The Library record's name, else one read from the ID. */
+  /** Studio's name for it: the Library record's, else one read from the ID. */
   name: string;
-  /** The model family LoRAs are filtered by, from the model's Library record. */
+  /** The model family LoRAs are filtered by, and the family as Studio names it ("Krea 2"). */
   family?: string;
-  /** The family as Studio names it ("Krea 2"). */
   familyName?: string;
   /** Takes LoRAs: its family names the adapters that fit. */
   loras?: boolean;
@@ -37,11 +37,10 @@ export type Profile = {
   cloud: boolean;
   /** Settings the Library record sets for this model; a request sends them unless changed. */
   defaults: Record<string, JSONValue>;
-  /** Pictures an image request may carry: as many as its card says, else four for an editing model. */
+  /** Pictures an image request may carry. */
   references: number;
-  /** A model that edits pictures, as its card says. */
+  /** A model that edits pictures, and one whose edits repaint only where a mask is painted. */
   edit: boolean;
-  /** An editing model whose edits repaint only where a mask is painted. */
   inpaint: boolean;
   /** A video model's start frame and, for a keyframe model, its end frame. */
   frames: { start: boolean; end: boolean };
@@ -57,7 +56,8 @@ export type Profile = {
   color: string;
 };
 
-export const object = (value: JSONValue | undefined): Card =>
+/** A JSON value as an object, or an empty one, for records' free-form data. */
+export const object = (value: JSONValue | undefined): { [key: string]: JSONValue } =>
   value && typeof value === "object" && !Array.isArray(value) ? value : {};
 
 /** Radiance's model states: a resident model runs at once, a cold one loads on first use. */
@@ -71,8 +71,8 @@ const states: Record<string, [status: string, group: string, color: string]> = {
   resident: ["Ready", "Ready", "green"],
 };
 /** A Radiance state's name, picker group and colour; an unknown one reads Offline. */
-export const modelState = (state: unknown) =>
-  states[String(state)] ?? (["Offline", "Unavailable", "red"] as const);
+export const modelState = (state: string) =>
+  states[state] ?? (["Offline", "Unavailable", "red"] as const);
 /** The picker's groups in order. */
 export const modelGroups = ["Ready", "Loading", "Loads on Use", "Cloud", "Unavailable"];
 
@@ -98,6 +98,19 @@ export function useModelName() {
   return useCallback((id: string) => names.get(id) || modelName(id), [names]);
 }
 
+/** Whether a model takes one step count only, so its steps say nothing about a run. */
+export function useFixedSteps() {
+  const models = useQuery(queries.models()).data?.data;
+  const fixed = useMemo(
+    () =>
+      new Set(
+        (models ?? []).flatMap(({ capabilities, id }) => (capabilities.fixedSteps ? [id] : [])),
+      ),
+    [models],
+  );
+  return useCallback((id: string) => fixed.has(id), [fixed]);
+}
+
 /** The cloud plugin's day of use against the account's limit, which `cloud.quota` keeps current. */
 export function useCloudUsage(enabled: boolean) {
   return useQuery({ ...cloudQueries.usage(), enabled }).data;
@@ -121,10 +134,10 @@ function useCloudModels(enabled: boolean): Profile[] {
             cloud: true,
             color: "green",
             defaults: {},
+            edit: false,
             frames: { end: false, start: false },
             group: "Cloud",
             id: model.id,
-            edit: false,
             inpaint: false,
             kind,
             name: modelName(model.id),
@@ -141,72 +154,50 @@ function useCloudModels(enabled: boolean): Profile[] {
   );
 }
 
-/** What a video model's card says it reads (internal/queue/references.go). */
-function videoInputs(card: Card) {
-  const can = object(card.capabilities);
-  const images = Number(can.video_max_ref_images) || 0;
-  const keyframes = can.video_keyframes === true;
-  return {
-    frames: { end: keyframes, start: keyframes || can.video_image_cond !== false },
-    videoReferences: images,
-  };
-}
-
-/** Every generation model with its state, Library name, family and defaults, in picker order. */
+/** Every generation model with its state, name, family and defaults, in picker order. */
 export function useProfiles() {
   const access = useAccess();
   const models = useQuery(queries.models());
   // The Library plugin's events refresh its records.
   const records = useQuery({ ...libraryQueries.models(), enabled: access.library });
-  const nameOf = useModelName();
   const clouds = useCloudModels(access.cloud);
   const profiles = useMemo(() => {
-    const rows = new Map(
-      (records.data?.data ?? []).map((row) => [String(object(row.model).id), row] as const),
+    const defaults = new Map(
+      (records.data?.data ?? []).map(
+        (row) => [String(object(row.model).id), object(object(row.preset?.data).defaults)] as const,
+      ),
     );
     const local: Profile[] = (models.data?.data ?? []).flatMap(
-      ({ capabilities, card, family, familyName, id }) => {
-        const raw = object(card);
-        // Adapters (base:adapter cards) are LoRAs, not models.
-        const kind = capabilities.kind;
-        if (raw.parent || (kind !== "image" && kind !== "video" && kind !== "unknown")) return [];
-        const record = rows.get(id)?.preset;
-        const data = object(record?.data);
-        const [status, group, color] = modelState(raw.state);
-        const video = kind === "video" ? videoInputs(raw) : undefined;
-        const recordFamily = typeof data.family === "string" ? data.family : undefined;
+      ({ capabilities: can, family, familyName, id, name, state }) => {
+        const kind = can.kind;
+        if (kind !== "image" && kind !== "video" && kind !== "unknown") return [];
+        const [status, group, color] = modelState(state);
         return [
           {
-            audio: Boolean(capabilities.audio),
+            audio: Boolean(can.audio),
             cloud: false,
             color,
-            defaults: object(data.defaults),
-            ...((family || recordFamily) && {
-              family: family || recordFamily,
-              familyName: familyName || spelt(family || recordFamily!),
-            }),
-            loras: Boolean(capabilities.loras),
-            negative: Boolean(capabilities.negative),
-            fixedSteps: capabilities.fixedSteps,
-            maxPixels: capabilities.maxPixels,
-            sizeMultiple: capabilities.sizeMultiple,
-            frames: video?.frames ?? { end: false, start: false },
+            defaults: defaults.get(id) ?? {},
+            edit: Boolean(can.edit),
+            family,
+            familyName,
+            fixedSteps: can.fixedSteps,
+            frames: { end: Boolean(can.endFrame), start: Boolean(can.startFrame) },
             group,
             id,
-            edit: Boolean(capabilities.edit),
-            inpaint: Boolean(capabilities.inpaint),
+            inpaint: Boolean(can.inpaint),
             kind,
-            length: capabilities.length,
-            name: nameOf(id),
-            // Studio's queue sends an editing model up to four pictures.
-            references:
-              kind !== "image"
-                ? 0
-                : capabilities.references || (object(raw.capabilities).image_edit === true ? 4 : 0),
-            samplers: capabilities.samplers ?? [],
+            length: can.length,
+            loras: Boolean(can.loras),
+            maxPixels: can.maxPixels,
+            name,
+            negative: Boolean(can.negative),
+            references: can.references ?? 0,
+            samplers: can.samplers ?? [],
+            sizeMultiple: can.sizeMultiple,
             status,
             unknown: kind === "unknown",
-            videoReferences: video?.videoReferences ?? 0,
+            videoReferences: can.videoReferences ?? 0,
           },
         ];
       },
@@ -215,7 +206,7 @@ export function useProfiles() {
     return [...local, ...clouds].sort(
       (a, b) => order(a) - order(b) || a.name.localeCompare(b.name),
     );
-  }, [models.data, records.data, nameOf, clouds]);
+  }, [models.data, records.data, clouds]);
   return { error: models.error, isPending: models.isPending, profiles };
 }
 
@@ -225,10 +216,26 @@ export const ofKind = (profiles: Profile[], kind: Kind) =>
     profile.kind === kind ? [profile] : profile.unknown ? [{ ...profile, kind }] : [],
   );
 
-/** The first chat model, which writes for the prompt assistant. */
+/** The first of `models` whose ID is among `ids`, in that order, else the first model. */
+export const preferred = <Model extends { id: string }>(
+  models: Model[],
+  ...ids: (string | undefined)[]
+) => ids.flatMap((id) => models.filter((model) => id && model.id === id))[0] ?? models[0];
+
+/** The model that writes text: Where Work Runs' Default Text Model, else the first chat model. */
 export function useChatModel() {
   const models = useQuery(queries.models()).data?.data ?? [];
-  return models.find(({ card }) => object(object(card).capabilities).chat === true)?.id;
+  const chosen = useQuery(composerQueries.work()).data?.textModel;
+  return preferred(
+    models.filter(({ capabilities }) => capabilities.kind === "chat"),
+    chosen,
+  )?.id;
+}
+
+/** The first chat model that reads images, which inspects them. */
+export function useVisionModel() {
+  const models = useQuery(queries.models()).data?.data ?? [];
+  return models.find(({ capabilities }) => capabilities.kind === "chat" && capabilities.vision)?.id;
 }
 
 /** Whether a run reads a negative prompt: Radiance applies one only with guidance above 1. */
@@ -237,16 +244,7 @@ export function readsNegative(profile: Profile | undefined, settings: { guidance
   return settings.guidance_scale === undefined ? profile.negative : settings.guidance_scale > 1;
 }
 
-/** Whether the model takes reference pictures in any of its ways. */
-export const takesReferences = (profile: Profile | undefined) =>
-  Boolean(
-    profile && (profile.references > 0 || profile.frames.start || profile.videoReferences > 0),
-  );
-
-/** A family identifier spelt out ("qwen_image" reads "Qwen Image") where no model names it. */
-const spelt = (family: string) => modelName(family.replace(/_/g, " "));
-
-/** Names a family as Radiance's models do ("krea2" reads "Krea 2"), else spells it out. */
+/** Names a family as Studio's models do ("krea2" reads "Krea 2"), else by its identifier. */
 export function useFamilyLabel() {
   const models = useQuery(queries.models()).data?.data;
   const names = new Map(
@@ -254,5 +252,5 @@ export function useFamilyLabel() {
       family && familyName ? [[family, familyName] as const] : [],
     ),
   );
-  return (family: string) => names.get(family) ?? spelt(family);
+  return (family: string) => names.get(family) ?? family;
 }

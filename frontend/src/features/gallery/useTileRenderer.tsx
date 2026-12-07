@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { type MouseEvent, useCallback, useRef, useState } from "react";
-import { queries } from "studio-web";
+import { queries, useModelName } from "studio-web";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { usePhone } from "../../ui/usePhone";
-import { useModelName } from "../generation/composer/models";
 import { useQueueControls } from "../shell/useQueueControls";
 import type { GalleryEntry } from "./galleryData";
 import { GalleryTile } from "./GalleryTile";

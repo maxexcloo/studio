@@ -1,12 +1,10 @@
 import { Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { queries } from "studio-web";
+import { queries, useAccess, useProfiles } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { CopyDetail, DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
-import { useAccess } from "../generation/composer/access";
-import { useProfiles } from "../generation/composer/models";
 import { dataOf, personImages, useAllEntries } from "../library/entries";
 import { Caption, LineageFlow, PartLabel, ReferenceLink } from "./MediaDetailsParts";
 import {

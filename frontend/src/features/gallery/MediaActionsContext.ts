@@ -1,10 +1,9 @@
+import { useAccess, useChatModel, useProfiles } from "studio-web";
 // What every item action shares: the account's access, the models, the writing model, the writes
 // and dialogs, and what happens once a run is queued or a draft staged in the composer.
 import type { StoreJob } from "studio-web/types";
 
-import { useAccess } from "../generation/composer/access";
 import type { Draft } from "../generation/composer/draft";
-import { useChatModel, useProfiles } from "../generation/composer/models";
 import { useStageDraft } from "../generation/openComposer";
 import type { ItemDialogs } from "./MediaActionsDialogs";
 import { useItemWrites } from "./MediaActionsWrites";

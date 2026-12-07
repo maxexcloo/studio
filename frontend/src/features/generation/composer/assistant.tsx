@@ -5,12 +5,12 @@ import { Badge, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useAccess, readsNegative, useChatModel } from "studio-web";
 
 import type { Action } from "../../../ui/actions";
 import { icons } from "../../../ui/icons";
 import { useRemembered } from "../../auth/useRemembered";
 import { CustomDialog } from "../CustomDialog";
-import { useAccess } from "./access";
 import { type AssistInput, askAssistant, useAssistChoices, useStyles } from "./assistData";
 import { assistMenu, choiceActions, improveTemplates, templateTools } from "./assistMenu";
 import {
@@ -22,7 +22,6 @@ import {
   useStanding,
 } from "./assistStore";
 import { type Draft, getDraft, setDraft, useDraft } from "./draft";
-import { readsNegative, useChatModel } from "./models";
 import { useComposerProfile } from "./profile";
 import { composerMutations } from "./settled";
 

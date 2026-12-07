@@ -1,7 +1,7 @@
 import { Select, Text } from "@mantine/core";
+import { useAccess } from "studio-web";
 
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { useAccess } from "../generation/composer/access";
 import { useStyles } from "../generation/composer/assistData";
 
 const description = "Dream animates liked images when videos are enabled.";

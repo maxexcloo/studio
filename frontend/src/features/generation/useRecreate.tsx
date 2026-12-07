@@ -1,9 +1,9 @@
 import { Text } from "@mantine/core";
 import { useState } from "react";
+import type { Kind } from "studio-web";
 
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { type Draft, draftFor, setDraft } from "./composer/draft";
-import type { Kind } from "./composer/models";
 import { useOpenComposer } from "./openComposer";
 
 export type Recipe = { prompt: string; negative: string };

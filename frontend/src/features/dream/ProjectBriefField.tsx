@@ -1,14 +1,12 @@
 import { Text } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
 import { type ComponentProps, useRef, useState } from "react";
-import { api } from "studio-web";
+import { api, useAccess, useChatModel } from "studio-web";
 
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
 import { changeSummary } from "../generation/changeSummary";
-import { useAccess } from "../generation/composer/access";
-import { useChatModel } from "../generation/composer/models";
 
 /**
  * One brief text box. The Brief itself has an AI tool: Studio's chat model suggests one from the

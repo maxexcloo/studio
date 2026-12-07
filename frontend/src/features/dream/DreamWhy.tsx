@@ -2,10 +2,9 @@ import { Anchor, Button, Stack, Text } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
-import { api } from "studio-web";
+import { api, useModelName } from "studio-web";
 
 import { followed, viewerPath } from "../gallery/viewerLink";
-import { useModelName } from "../generation/composer/models";
 import { CustomDialog } from "../generation/CustomDialog";
 import { type DreamCard, choiceOf, inputsOf, sourceLabels } from "./cards";
 

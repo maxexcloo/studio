@@ -1,12 +1,12 @@
 import { Box, Group } from "@mantine/core";
 import { type ComponentProps, type ReactNode, memo } from "react";
+import { readsNegative } from "studio-web";
 
 import type { Action } from "../../../ui/actions";
 import { TextBox } from "../../../ui/TextBox";
 import { usePhone } from "../../../ui/usePhone";
 import type { PromptAssist } from "./assistant";
 import { setPrompt, setSettings, useDraft } from "./draft";
-import { readsNegative } from "./models";
 import { usePeopleMentions } from "./people";
 import { useComposerProfile } from "./profile";
 import { useNegativeRecent } from "./recent";

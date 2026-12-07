@@ -10,6 +10,7 @@ import {
 } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import type { Kind } from "studio-web";
 
 import { ClearButton } from "../../../ui/ClearButton";
 import { icons } from "../../../ui/icons";
@@ -21,7 +22,6 @@ import { usePhone } from "../../../ui/usePhone";
 import type { PromptAssist } from "./assistant";
 import { ChipRail } from "./ChipRail";
 import { useDraft } from "./draft";
-import type { Kind } from "./models";
 import { useComposerProfile } from "./profile";
 import { PromptFields } from "./PromptFields";
 import { RecentButton } from "./recent";

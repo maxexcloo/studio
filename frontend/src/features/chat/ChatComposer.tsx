@@ -1,13 +1,13 @@
 import { ActionIcon, Box, Group, Paper, Tooltip } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useModelName } from "studio-web";
 
 import { icons } from "../../ui/icons";
 import { TextBox, TextToolsBar } from "../../ui/TextBox";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
-import { useModelName } from "../generation/composer/models";
 import { type Attachments, maxImages } from "./attachments";
 import { AttachImages, ChatImageStrip } from "./ChatImages";
 import type { ChatModel } from "./data";

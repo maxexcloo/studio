@@ -1,4 +1,5 @@
 import { Checkbox, Chip, Fieldset, Group, NumberInput, Stack, Text } from "@mantine/core";
+import { modelName, type Profile } from "studio-web";
 
 import { SelectAll } from "../../../ui/SelectAll";
 import { SelectionList } from "../../../ui/SelectionList";
@@ -6,7 +7,6 @@ import { TextBox } from "../../../ui/TextBox";
 import { maxVariants } from "./compare";
 import { type CompareSetup, setPrompt, useDraft, valueOf } from "./draft";
 import { useLoraCatalogue, useModelLoras } from "./loraData";
-import { modelName, type Profile } from "./models";
 import { parseSize, resolutions, sizeOf } from "./size";
 
 const strengthChoices = [0.25, 0.5, 0.75, 1, 1.25];

@@ -5,13 +5,12 @@
 // others.
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent } from "react";
-import { StudioError, api } from "studio-web";
+import { StudioError, api, useChatModel } from "studio-web";
 import { type NextSteps, chatKeys } from "studio-web/chat";
 import type { ChatNextStep, StoreMedia } from "studio-web/types";
 
 import { askAssistant } from "../generation/composer/assistData";
 import { type Choice, choiceActions } from "../generation/composer/assistMenu";
-import { useChatModel } from "../generation/composer/models";
 
 type Mode = "edit" | "recreate" | "motion";
 const choices = (steps?: ChatNextStep[]): Choice[] =>

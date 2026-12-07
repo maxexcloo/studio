@@ -1,7 +1,7 @@
 import { SegmentedControl, Select } from "@mantine/core";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { queries, settingsKeys, settingsQueries } from "studio-web";
+import { queries, settingsKeys, settingsQueries, useModelName } from "studio-web";
 import type { StoreUsageRecord } from "studio-web/types";
 
 import { compareNames } from "../../ui/compareNames";
@@ -13,7 +13,6 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TableRecord } from "../../ui/TableRecord";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount, useMultiUser } from "../auth/AccountGate";
-import { useModelName } from "../generation/composer/models";
 import { InterfaceUsage } from "./InterfaceUsage";
 
 type ModelUsage = Omit<StoreUsageRecord, "day">;

@@ -153,12 +153,15 @@ export function groupSummary(jobs: StoreJob[], held: boolean) {
 }
 
 /** What a run asked for in short: model, size, length, steps, seed and outputs. */
-export function settingChips(job: StoreJob, modelName: (id: string) => string) {
+export function settingChips(
+  job: StoreJob,
+  modelName: (id: string) => string,
+  fixedSteps: (id: string) => boolean,
+) {
   const summary = job.requestSummary ?? {};
-  const model = modelName(job.model);
-  const steps = summary.steps && !new RegExp(`\\b${summary.steps}\\s*steps?\\b`, "i").test(model);
+  const steps = summary.steps && !fixedSteps(job.model);
   return [
-    model,
+    modelName(job.model),
     summary.size?.replace("x", " × ") || summary.aspectRatio,
     job.kind === "video" && summary.seconds && `${summary.seconds} s`,
     steps && plural(summary.steps!, "Step"),

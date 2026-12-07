@@ -1,6 +1,6 @@
 import { Text } from "@mantine/core";
 import type { MouseEvent } from "react";
-import { useJob } from "studio-web";
+import { useJob, useModelName } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { GalleryTile } from "../gallery/GalleryTile";
@@ -9,7 +9,6 @@ import type { TileSlot } from "../gallery/MediaGrid";
 import { MediaTileActions } from "../gallery/MediaTileActions";
 import type { Rating } from "../gallery/rate";
 import { WorkTile } from "../gallery/WorkTile";
-import { useModelName } from "../generation/composer/models";
 import type { Side } from "./comparisons";
 
 import classes from "./ComparePage.module.css";

@@ -1,3 +1,4 @@
+import type { Profile } from "studio-web";
 // A comparison from the composer: the draft run as variants that differ along one axis, queued
 // together by the Compare plugin (`POST /api/plugins/compare/comparisons`). Variants share one
 // seed unless the seed is what changes, so only the axis differs.
@@ -6,7 +7,6 @@ import type { JSONValue, StudioRequest } from "studio-web/types";
 import type { CompareSetup, Draft, Lora } from "./draft";
 import { fitsFamily } from "./loraActions";
 import type { LoraInfo } from "./loraData";
-import type { Profile } from "./models";
 import { jobBody } from "./request";
 import { fits } from "./size";
 

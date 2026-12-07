@@ -4,13 +4,13 @@
 // Recreate menus run at once and the prompt field's own Ask for a Change reviews.
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { useChatModel } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { useRemembered } from "../auth/useRemembered";
 import { askAssistant } from "../generation/composer/assistData";
-import { useChatModel } from "../generation/composer/models";
 
 export type ChangeMode = "edit" | "recreate";
 

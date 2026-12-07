@@ -521,7 +521,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "family"?: string; "familyName"?: string; "id": string; "name": string; "state": string; }> | null; "object": string; };
+    response: { "data": Array<{ "capabilities": QueueCapabilities; "family"?: string; "familyName"?: string; "id": string; "name": string; "state": string; }> | null; "object": string; };
     transport: "json";
   };
   "GET /api/ping": {

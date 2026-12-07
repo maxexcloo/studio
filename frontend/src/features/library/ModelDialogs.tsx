@@ -1,9 +1,9 @@
 import { Alert, Button, Select, Stack } from "@mantine/core";
 import { useState } from "react";
+import { useModelName } from "studio-web";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
-import { useModelName } from "../generation/composer/models";
 import {
   type LibraryEntry,
   dataOf,

@@ -1,10 +1,9 @@
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
-import { queries } from "studio-web";
+import { queries, useModelName } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { useRemembered } from "../auth/useRemembered";
-import { useModelName } from "../generation/composer/models";
 import type { Layout } from "./CompareHeader";
 import { type Comparison, type Side, sidesOf } from "./comparisons";
 

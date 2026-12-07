@@ -1,9 +1,9 @@
+import { type Profile, readsNegative } from "studio-web";
 // The job a submit sends (`POST /api/jobs`): the draft's prompt and changed settings for one model.
 // Studio applies the model's Library defaults to anything left unset.
 import type { StudioRequest } from "studio-web/types";
 
 import type { Draft, Lora } from "./draft";
-import { type Profile, readsNegative } from "./models";
 import { placeReferences, referenceSlots } from "./slots";
 
 export type JobBody = StudioRequest<"POST /api/jobs">;

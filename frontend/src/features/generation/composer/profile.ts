@@ -2,10 +2,9 @@
 // Where Work Runs), else the first ready model of that output.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { composerQueries } from "studio-web";
+import { composerQueries, type Kind, type Profile, ofKind, useProfiles } from "studio-web";
 
 import { type Draft, setDraft, useDraft } from "./draft";
-import { type Kind, type Profile, ofKind, useProfiles } from "./models";
 
 export const useWork = () => useQuery(composerQueries.work()).data;
 

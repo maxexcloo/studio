@@ -1,10 +1,10 @@
+import { modelName as idName, object, type Profile } from "studio-web";
 // What Details shows of an item's run, and Copy Details copies as text: its settings by their
 // Radiance names, LoRAs, references and timing.
 import type { JSONValue, StoreMedia } from "studio-web/types";
 
 import { formatBytes } from "../../ui/bytes";
 import { formatDateTime } from "../../ui/dates";
-import { modelName as idName, object, type Profile } from "../generation/composer/models";
 import { durationLabel } from "./ViewerPicture";
 
 type Params = Record<string, JSONValue>;
@@ -66,10 +66,10 @@ export function modelLabel(item: StoreMedia, profiles: Profile[]) {
   return cloud ? `${modelName(item, profiles)} · Cloud` : modelName(item, profiles);
 }
 
-/** "30 Steps", unless the model's name already says its steps (Turbo 8 Steps). */
-export function stepsLabel(model: string, value: JSONValue | undefined) {
+/** "30 Steps", except for a model that takes one step count only. */
+export function stepsLabel(fixed: boolean, value: JSONValue | undefined) {
   const steps = Number(value);
-  return steps > 0 && !/\b\d+\s+steps?\b/i.test(model) ? `${steps} Steps` : "";
+  return steps > 0 && !fixed ? `${steps} Steps` : "";
 }
 
 /** "1024 × 1536" */
@@ -81,7 +81,10 @@ export function metaLine(item: StoreMedia, profiles: Profile[]) {
   const model = modelName(item, profiles);
   return [
     model,
-    stepsLabel(model, paramsOf(item).num_inference_steps),
+    stepsLabel(
+      profiles.some(({ fixedSteps, id }) => id === item.model && fixedSteps),
+      paramsOf(item).num_inference_steps,
+    ),
     sizeLabel(item),
     item.kind === "video" && item.duration ? durationLabel(item.duration) : "",
   ]

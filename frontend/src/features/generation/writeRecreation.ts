@@ -3,13 +3,11 @@
 // which opens prefilled for review. Studio writes it in the background and keeps it; its
 // `chat.recreation` event brings it.
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "studio-web";
+import { api, useAccess, useChatModel, useProfiles } from "studio-web";
 import { chatKeys, type Recreation } from "studio-web/chat";
 import type { ChatRecreation, JSONValue } from "studio-web/types";
 
-import { useAccess } from "./composer/access";
 import type { Draft } from "./composer/draft";
-import { useChatModel, useProfiles } from "./composer/models";
 import { defaultProfile, useWork } from "./composer/profile";
 import { runDraft } from "./openComposer";
 

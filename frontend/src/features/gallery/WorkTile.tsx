@@ -1,11 +1,10 @@
 import { Button, Checkbox, Loader, Text, UnstyledButton } from "@mantine/core";
 import { type MouseEvent, memo } from "react";
-import { useCancelJob } from "studio-web";
+import { useCancelJob, useModelName } from "studio-web";
 import type { Preview } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 
 import { icons } from "../../ui/icons";
-import { useModelName } from "../generation/composer/models";
 import { jobReason, jobStatus, jobTitle } from "../shell/queueModel";
 import { JobProgressBar } from "../shell/QueueParts";
 import type { TileSlot } from "./MediaGrid";

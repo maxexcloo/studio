@@ -1,11 +1,10 @@
 import { Box } from "@mantine/core";
+import { useAccess, useChatModel } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
-import { useAccess } from "../generation/composer/access";
-import { useChatModel } from "../generation/composer/models";
 import type { ItemDialogs } from "./MediaActionsDialogs";
 import { useItemWrites } from "./MediaActionsWrites";
 import { ProposalLabel, SendButton } from "./ProposalLabel";

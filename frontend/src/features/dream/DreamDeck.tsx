@@ -1,5 +1,6 @@
 import { useMantineTheme } from "@mantine/core";
 import { type Dispatch, type ReactNode, type SetStateAction, useRef, useState } from "react";
+import { useProfiles } from "studio-web";
 
 import { darkScheme } from "../../theme";
 import { ActionBarSurface } from "../../ui/ActionBar";
@@ -8,7 +9,6 @@ import { LoadingState } from "../../ui/LoadingState";
 import { usePhone } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import { ViewerDetails } from "../gallery/ViewerDetails";
-import { useProfiles } from "../generation/composer/models";
 import type { DislikeReason } from "./cards";
 import { type DeckCard, deckPrefetch } from "./deck";
 import { DeckHint, cardLabel, useMarkDisplayed } from "./DeckParts";

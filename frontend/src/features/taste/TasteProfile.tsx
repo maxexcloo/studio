@@ -1,7 +1,7 @@
 import { Button, Group, Pill, Stack, Switch, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { api } from "studio-web";
+import { api, useProfiles } from "studio-web";
 import { tasteQueries } from "studio-web/taste";
 import type { TasteMarks } from "studio-web/types";
 
@@ -14,7 +14,6 @@ import { PreviewList } from "../../ui/PreviewList";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
-import { useProfiles } from "../generation/composer/models";
 import { LearntTaste } from "./LearntTaste";
 import { shapeName } from "./shapeName";
 import { type MarkKind, markKinds, marks, useTasteEdit } from "./tasteEdit";

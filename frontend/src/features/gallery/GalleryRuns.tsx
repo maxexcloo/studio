@@ -2,14 +2,13 @@ import { Alert, Button, SimpleGrid, Stack, VisuallyHidden } from "@mantine/core"
 import { useDebouncedValue } from "@mantine/hooks";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { api, queries } from "studio-web";
+import { api, queries, useProfiles } from "studio-web";
 import type { StoreGallerySet } from "studio-web/types";
 
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { useRemembered } from "../auth/useRemembered";
-import { useProfiles } from "../generation/composer/models";
 import type { Kind } from "./galleryState";
 import { GalleryToolbar } from "./GalleryToolbar";
 import { modelName } from "./MediaDetailsRows";
