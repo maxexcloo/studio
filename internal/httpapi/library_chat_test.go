@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -138,14 +137,14 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	}
 	eventOf(t, ev, "library.item.saved")
 	request(t, f, "PUT", target, edit, nil, 409).Body.Close()
-	p := readJSON[struct{ ID string }](t, request(t, f, "POST", base+"/proposals", `{"kind":"templates","id":"scene","name":"Forest Scene","data":{"instruction":"Describe the setting."}}`, nil, 201))
+	p := readJSON[struct{ ID string }](t, request(t, f, "POST", base+"/proposals", `{"kind":"guides","id":"scene","name":"Forest Scene","data":{"instruction":"Describe the setting."}}`, nil, 201))
 	request(t, f, "POST", base+"/proposals/"+p.ID+"/decision", `{"version":1,"decision":"accept"}`, nil, 200).Body.Close()
 	request(t, f, "POST", base+"/proposals/"+p.ID+"/decision", `{"version":1,"decision":"decline"}`, nil, 409).Body.Close()
-	list := readJSON[pages[libraryItem]](t, request(t, f, "GET", base+"/items/templates?q=Forest", "", nil, 200))
+	list := readJSON[pages[libraryItem]](t, request(t, f, "GET", base+"/items/guides?q=Forest", "", nil, 200))
 	if len(list.Items) != 1 || list.Items[0].ID != "scene" {
 		t.Fatalf("proposal created wrong result: %+v", list.Items)
 	}
-	request(t, f, "DELETE", base+"/items/templates/scene?version=1", "", nil, 204).Body.Close()
+	request(t, f, "DELETE", base+"/items/guides/scene?version=1", "", nil, 204).Body.Close()
 	request(t, f, "GET", base+"/loras?model=qwen-image-2.1-iq8r", "", nil, 200).Body.Close()
 	request(t, f, "PUT", base+"/items/presets/crisp", `{"name":"Crisp","data":{"model":"qwen-image-2.1-iq8r","settings":{"size":"384x384"}}}`, nil, 201).Body.Close()
 	withPresets := readJSON[struct {
@@ -352,39 +351,4 @@ func TestPromptAssistantWaitsForAColdChatModel(t *testing.T) {
 	if loading := eventOf(t, events, "model.loading"); string(loading.data) != `{"model":"fixture-chat"}` {
 		t.Fatalf("loading event: %s", loading.data)
 	}
-}
-
-func TestWritersFollowTheirLibraryInstruction(t *testing.T) {
-	fake := radiancefake.New()
-	var system atomic.Value
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/chat/completions" {
-			body, _ := io.ReadAll(r.Body)
-			var input struct{ Messages []struct{ Content string } }
-			if json.Unmarshal(body, &input) == nil && len(input.Messages) > 0 {
-				system.Store(input.Messages[0].Content)
-			}
-			r.Body = io.NopCloser(strings.NewReader(string(body)))
-		}
-		fake.ServeHTTP(w, r)
-	}))
-	defer upstream.Close()
-	f := libraryStudio(t, upstream.URL)
-	const builtin = "Rewrite the visual generation prompt so the model renders it well."
-	rewrite := func(want string) {
-		t.Helper()
-		request(t, f, "POST", "/api/plugins/chat/assistant", `{"action":"rewrite","model":"`+radiancefake.ChatModel+`","prompt":"a forest"}`, nil, 200).Body.Close()
-		if sent, _ := system.Load().(string); !strings.HasPrefix(sent, want) {
-			t.Fatalf("the writer sent %q, want it to start %q", sent, want)
-		}
-	}
-	rewrite(builtin)
-	listed := readJSON[pages[libraryItem]](t, request(t, f, "GET", "/api/plugins/library/items/templates?q=Improve%20Prompt", "", nil, 200))
-	if len(listed.Items) != 1 || listed.Items[0].ID != "rewrite" || listed.Items[0].Version != 0 {
-		t.Fatalf("the built-in is not listed unsaved: %+v", listed.Items)
-	}
-	request(t, f, "PUT", "/api/plugins/library/items/templates/rewrite", `{"name":"Improve Prompt","data":{"instruction":"Rewrite it as a haiku."}}`, nil, 201).Body.Close()
-	rewrite("Rewrite it as a haiku.")
-	request(t, f, "DELETE", "/api/plugins/library/items/templates/rewrite?version=1", "", nil, 204).Body.Close()
-	rewrite(builtin)
 }

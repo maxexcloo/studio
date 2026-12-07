@@ -1,7 +1,7 @@
 // Conversations with Radiance's and the Cloud plugin's chat models. Replies stream in as
 // chat.delta events, which the chat plugin's handlers keep in the query cache with the list and
 // open threads.
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "studio-web";
 import { type Conversation, chatQueries } from "studio-web/chat";
 
@@ -9,8 +9,12 @@ import { titleCase } from "../../ui/titleCase";
 
 export type { Conversation };
 
-export function useConversations() {
-  const list = useInfiniteQuery(chatQueries.conversations());
+/** Every conversation, or those whose title or messages contain the query, keeping the last results while the next load. */
+export function useConversations(query: string) {
+  const list = useInfiniteQuery({
+    ...chatQueries.conversations(query),
+    placeholderData: keepPreviousData,
+  });
   return { list, items: (list.data?.pages ?? []).flatMap((page) => page.items ?? []) };
 }
 
@@ -18,10 +22,12 @@ export function useThread(id: string | undefined) {
   return useQuery({ ...chatQueries.conversation(id ?? ""), enabled: Boolean(id) });
 }
 
-/** The assistant text streaming in for a conversation's running turn. */
+/** The assistant text, and the reasoning before it, streaming in for a conversation's running turn. */
 export function useStreaming(id: string | undefined) {
-  return useQuery({ ...chatQueries.drafts(), select: (drafts) => drafts[id ?? ""]?.text }).data;
+  return useQuery({ ...chatQueries.drafts(), select: (drafts) => drafts[id ?? ""] }).data;
 }
+
+export type Streaming = ReturnType<typeof useStreaming>;
 
 export type ChatModel = { id: string; name: string; cloud: boolean };
 
@@ -67,9 +73,19 @@ export const useCreateConversation = () =>
 
 export const useSendMessage = () =>
   useMutation({
-    mutationFn: ({ content, id, images }: { content: string; id: string; images: number[] }) =>
+    mutationFn: ({
+      content,
+      id,
+      images,
+      model,
+    }: {
+      content: string;
+      id: string;
+      images: number[];
+      model: string;
+    }) =>
       api.request("POST /api/plugins/chat/conversations/{id}/messages", {
-        body: { allowGeneration: true, content, images },
+        body: { allowGeneration: true, content, images, model },
         params: { id },
       }),
   });

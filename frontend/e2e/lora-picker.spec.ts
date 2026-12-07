@@ -98,3 +98,23 @@ test("A LoRA choice shows how often Dream kept its results @shared", async ({ pa
   const { choices } = await openLoras(page);
   await expect(choices.getByRole("button", { name: lora, exact: true })).toContainText("Kept 63%");
 });
+
+test("Views sharing the LoRA catalogue load each page once @shared", async ({ page }) => {
+  const after: string[] = [];
+  // A second, empty page, so the catalogue has a next page to load.
+  const catalogue = (url: URL) => url.pathname === "/api/plugins/library/items/loras";
+  await page.route(catalogue, async (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("after");
+    if (cursor) {
+      after.push(cursor);
+      return route.fulfill({ json: { items: [], nextCursor: "" } });
+    }
+    const first = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...first, nextCursor: "~fixture-cursor" } });
+  });
+  await page.goto("/images");
+  const { choices } = await openLoras(page);
+  await expect(choices.getByRole("button", { name: lora, exact: true })).toBeVisible();
+  await expect.poll(() => after.length).toBeGreaterThan(0);
+  expect(after).toEqual(["~fixture-cursor"]);
+});

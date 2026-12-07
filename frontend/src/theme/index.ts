@@ -98,7 +98,7 @@ export function studioTheme(
     shadows,
     cursorType: "pointer",
     activeClassName: "",
-    other: { appearance, motionDuration, transparency },
+    other: { appearance, bar: context.bar, form: context.form, motionDuration, transparency },
     // One size and emphasis scale (frontend/AGENTS.md › Theme & Layout). Standard controls take these defaults;
     // compact surfaces (rows, toolbars, chip rails, popover forms) step down one tier.
     // Typed plain objects rather than `Component.extend()`, which would load every component the
@@ -107,7 +107,7 @@ export function studioTheme(
   });
 }
 
-export { darkScheme, easing, menuWidth } from "./tokens";
+export { darkScheme, easing, iconSizes, menuWidth, thumbSizes } from "./tokens";
 export { popupMiddlewares } from "./overlays";
 
 // A full-screen drawer rises a little like a full-screen dialog, rather than sliding its whole

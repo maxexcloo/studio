@@ -17,7 +17,7 @@ import (
 )
 
 // Fallback offers the kind's local model for a cloud job, when the settings name one the account
-// may use, so Dream and chats keep running past the daily limit or a refusal.
+// may use, so Dream and chats keep running past the daily limit, a refusal or Grok's weekly credits.
 func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, reason string) (store.Job, bool) {
 	model := p.fallback[p.kind]
 	if model == "" || p.db.CheckModel(ctx, a, model) != nil {
@@ -98,8 +98,11 @@ func localRequest(j store.Job, model, reason string) (json.RawMessage, error) {
 		out["seconds"], _ = json.Marshal(strconv.FormatFloat(seconds, 'f', -1, 64))
 	}
 	message := "Cloud limit reached, ran locally on " + model
-	if reason == "moderation" {
+	switch reason {
+	case "moderation":
 		message = "Grok refused, ran on " + model
+	case "credits":
+		message = "Grok's weekly credits are nearly used, ran locally on " + model
 	}
 	out["fallbackFrom"], _ = json.Marshal(map[string]string{"model": j.Model, "reason": reason, "message": message})
 	return json.Marshal(out)

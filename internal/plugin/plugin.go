@@ -121,10 +121,13 @@ type Tool struct {
 	// one; MCP clients ask the user first.
 	Destructive bool
 	// Admin limits a tool to Studio administrators.
-	Admin       bool
-	MCPOnly     bool
-	Description string
-	InputSchema json.RawMessage
+	Admin bool
+	// ReturnsImages marks a tool whose result is Images for the model to look at, so chat offers it
+	// only to a model that reads images.
+	ReturnsImages bool
+	MCPOnly       bool
+	Description   string
+	InputSchema   json.RawMessage
 	// AdminSchema replaces InputSchema for administrators, who may name more.
 	AdminSchema json.RawMessage
 	Call        func(context.Context, store.Account, json.RawMessage) (any, error)

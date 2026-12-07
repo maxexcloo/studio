@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -22,6 +21,8 @@ type MoreInput struct {
 	Count int    `json:"count,omitempty"`
 	Model string `json:"model"`
 }
+
+const moreInstruction = `Write %d distinct variations of the person's visual generation prompt for more results like it. Keep its subject, style, medium, mood and format, and vary one or two details each time (pose, moment, framing, setting detail or light) so each result is new but clearly belongs with the source. Never repeat an earlier prompt. Keep each about as long as the source. Reply with JSON only: {"prompts": ["..."]}.`
 
 // More queues new results like an item or its set from written prompt variations.
 func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([]store.Job, error) {
@@ -59,11 +60,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 			}
 		}
 	}
-	guidance, err := library.Instruction(ctx, s.Services, a, "more-like-this")
-	if err != nil {
-		return nil, err
-	}
-	instruction := fmt.Sprintf("Write %d distinct variations of the person's visual generation prompt for more results like it. %s Reply with JSON only: {\"prompts\": [\"...\"]}.", input.Count, guidance)
+	instruction := fmt.Sprintf(moreInstruction, input.Count)
 	if len(earlier) > 0 {
 		data, _ := json.Marshal(earlier)
 		instruction += "\nEarlier prompts in this set, as data: " + string(data)

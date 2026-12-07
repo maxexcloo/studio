@@ -1,7 +1,6 @@
 import { WorkspaceSections } from "../../ui/WorkspaceSections";
 import { FilesSection } from "./FilesSection";
 import { GuidesSection } from "./GuidesSection";
-import { InstructionsSection } from "./InstructionsSection";
 import { useLibraryNavigation } from "./LibraryNavigation";
 import { LorasSection } from "./LorasSection";
 import { ModelsSection } from "./ModelsSection";
@@ -20,7 +19,6 @@ export function LibraryPage() {
         characters: (heading) => <PeopleSection heading={heading} />,
         files: (heading) => <FilesSection heading={heading} />,
         guides: (heading) => <GuidesSection heading={heading} />,
-        instructions: (heading) => <InstructionsSection heading={heading} />,
         loras: (heading) => <LorasSection heading={heading} />,
         presets: (heading) => <PresetsSection heading={heading} />,
         profiles: (heading) => <ModelsSection heading={heading} />,
