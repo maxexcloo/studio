@@ -368,6 +368,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       packages: write
+    # Releases queue rather than cancel, so a running one always finishes its kubelab pull request.
+    concurrency:
+      group: studio-release
     steps:
       - name: Log In to GHCR
         uses: docker/login-action@v4
