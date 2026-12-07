@@ -12,6 +12,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -67,6 +68,21 @@ func TestSingleUserSession(t *testing.T) {
 			t.Fatalf("%s at another host returned %d", path, res.StatusCode)
 		}
 	}
+}
+
+func TestReadyNeedsAWritableDataFolder(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to a read-only folder")
+	}
+	dir := t.TempDir()
+	f := studio(t, dir, "")
+	request(t, f, "GET", "/api/ready", "", nil, 200).Body.Close()
+	storage := filepath.Join(dir, "studio")
+	if err := os.Chmod(storage, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(storage, 0o700) })
+	request(t, f, "GET", "/api/ready", "", nil, 503).Body.Close()
 }
 
 // oidcStudio serves Studio with sign-in through a fake OpenID Connect issuer. The

@@ -16,7 +16,13 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// ready answers whether Studio can do its work, which needs its data folder writable.
 func (a API) ready(w http.ResponseWriter, r *http.Request) {
+	if err := a.Media.Writable(); err != nil {
+		slog.Warn("Studio's data folder is not writable", "error", err)
+		problem(w, http.StatusServiceUnavailable, "Studio cannot write to its data folder")
+		return
+	}
 	send(w, 200, map[string]bool{"ready": true})
 }
 
