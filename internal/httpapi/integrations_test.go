@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/media"
@@ -160,22 +161,25 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 }
 
 func TestChatOnCloudModels(t *testing.T) {
+	fakeFFmpeg(t)
 	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
-	var asked atomic.Value
+	var asked, sawImage atomic.Value
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
 			io.WriteString(w, `{"data":[{"id":"cloud/glm-flash"},{"id":"cloud/kimi-uncensored"},{"id":"deepseek/deepseek-chat"}]}`)
 		case "POST /v1/chat/completions":
 			var body struct {
-				Model  string
-				Stream bool
+				Model    string
+				Stream   bool
+				Messages json.RawMessage
 			}
 			if json.NewDecoder(r.Body).Decode(&body) != nil || !body.Stream {
 				http.Error(w, "invalid chat", 400)
 				return
 			}
 			asked.Store(body.Model)
+			sawImage.Store(strings.Contains(string(body.Messages), `"image_url"`))
 			io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hello.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 		default:
 			http.NotFound(w, r)
@@ -194,7 +198,7 @@ func TestChatOnCloudModels(t *testing.T) {
 		"chat": {Enabled: true},
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
-	})
+	}, func(s *plugin.Services) { s.Assistant = &radiance.Assistant{Vision: "cloud/glm-flash"} })
 	type modelList struct{ Data []struct{ ID, Name string } }
 	models := readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
 	if fmt.Sprint(models.Data) != "[{chat-fixture } {cloud/glm-flash GLM Flash (Cloud)} {cloud/kimi-uncensored Kimi Uncensored (Cloud)}]" {
@@ -211,6 +215,22 @@ func TestChatOnCloudModels(t *testing.T) {
 	request(t, f, "POST", "/api/plugins/chat/conversations/"+conversation.ID+"/messages", `{"content":"hello"}`, nil, 202).Body.Close()
 	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) || asked.Load() != "cloud/glm-flash" {
 		t.Fatalf("cloud turn did not reach the gateway: %s", turn.data)
+	}
+
+	// The configured assistant-vision-model reads the images a message attaches.
+	vision := readJSON[struct {
+		Data []struct {
+			ID           string
+			Capabilities struct{ Image bool }
+		}
+	}](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
+	if len(vision.Data) != 2 || !vision.Data[1].Capabilities.Image {
+		t.Fatalf("vision model not marked as reading images: %+v", vision.Data)
+	}
+	item := addItems(t, f, []fixtureItem{{"image", "A fox", "", "{}", 64, 64, time.Now().UnixMilli()}})[0]
+	request(t, f, "POST", "/api/plugins/chat/conversations/"+conversation.ID+"/messages", fmt.Sprintf(`{"content":"what is this?","images":[%d]}`, item), nil, 202).Body.Close()
+	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) || sawImage.Load() != true {
+		t.Fatalf("image did not reach the cloud vision model: %s", turn.data)
 	}
 }
 
