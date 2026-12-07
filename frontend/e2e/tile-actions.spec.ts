@@ -11,7 +11,7 @@ test("A tile's context menu likes it without opening the viewer @shared", async 
   const { results } = await generate(request, { prompt });
   await page.goto("/images");
   await tile(page, prompt).click({ button: "right" });
-  // Like, Dislike and Favourite are toggles, each saying whether it is on.
+  // Like and Favourite are toggles, each saying whether it is on.
   const like = page.getByRole("menuitemcheckbox", { name: "Like", exact: true });
   await expect(like).not.toBeChecked();
   await like.click();
@@ -22,9 +22,6 @@ test("A tile's context menu likes it without opening the viewer @shared", async 
     .toBe("like");
   await tile(page, prompt).click({ button: "right" });
   await expect(like).toBeChecked();
-  await expect(
-    page.getByRole("menuitemcheckbox", { name: "Dislike", exact: true }),
-  ).not.toBeChecked();
 });
 
 test("A tile's ⋯ opens the same actions as its context menu @shared", async ({ page, request }) => {
