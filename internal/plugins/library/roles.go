@@ -233,3 +233,24 @@ func LoRAFamilies(ctx context.Context, db *store.Store) (map[string]bool, error)
 	})
 	return families, err
 }
+
+// ModelNames are the names the Library's shared model records give Radiance models, by model ID.
+func ModelNames(ctx context.Context, db *store.Store) (map[string]string, error) {
+	names := map[string]string{}
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT id,name FROM library_items WHERE owner_id=0 AND kind=? AND name!=''", modelKind)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, name string
+			if err := rows.Scan(&id, &name); err != nil {
+				return err
+			}
+			names[id] = name
+		}
+		return rows.Err()
+	})
+	return names, err
+}
