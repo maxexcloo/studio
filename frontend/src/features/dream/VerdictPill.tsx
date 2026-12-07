@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import type { StoreMedia } from "studio-web/types";
 
-import { menuWidth } from "../../theme";
+import { iconSizes, menuWidth } from "../../theme";
 import { useActionMenuBounds } from "../../ui/ActionMenu";
 import { ActionMenuItems } from "../../ui/ActionMenu";
 import type { ActionGroups } from "../../ui/actions";
@@ -25,7 +25,10 @@ const looks: Record<DeckVerdict, Look> = {
   keep: { glyph: <Check size={22} strokeWidth={2.5} />, color: "green" },
 };
 /** Gallery Review's Skip, which leaves the item unrated. */
-const skipLook: Look = { glyph: <icons.skip size={20} strokeWidth={2.5} />, color: "gray" };
+const skipLook: Look = {
+  glyph: <icons.skip size={iconSizes.xl} strokeWidth={2.5} />,
+  color: "gray",
+};
 
 export function DeckUndo({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
