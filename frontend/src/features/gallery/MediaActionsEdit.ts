@@ -88,6 +88,7 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
     const { keepFrame, videoEdit } = writes;
     return itemAction("edit", {
       loading: videoEdit.isPending || keepFrame.isPending,
+      working: keepFrame.isPending ? "Saving Frame…" : "Writing Edit…",
       menu: [
         [
           {
@@ -146,6 +147,7 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
   return itemAction("edit", {
     disabled: !editor && !access.characters,
     loading: busy,
+    working: "Writing Edit…",
     onOpen: writing ? steps.load : undefined,
     menu: writing
       ? assistMenu({
