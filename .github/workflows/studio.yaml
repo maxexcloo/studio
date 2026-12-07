@@ -1,86 +1,118 @@
 name: Studio
 
+# Pull requests get quick checks. Main runs as the merge train: it verifies main together with every
+# pull request labelled `train` whose own checks passed, merges them once the full suite passes and
+# releases the result.
 on:
   pull_request:
   push:
     branches: [main]
+  # Verified and Queue start the train; on another branch this runs the full suite alone.
+  workflow_dispatch:
+    inputs:
+      pulls:
+        description: Queued pull requests to try, when not all of them
+        required: false
 
 permissions:
   contents: read
 
-# A newer push supersedes a pull request's run; main runs never wait for each other.
+# A newer push supersedes a pull request's run; branch runs take turns, the newest waiting run
+# replacing any older one.
 concurrency:
-  cancel-in-progress: true
-  group: studio-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: studio-${{ github.ref }}
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}
   # Radiance's model and LoRA downloader, released only when its inputs change (Release).
   DOWNLOADER_IMAGE: ghcr.io/${{ github.repository }}-downloader
   KUBELAB_REPOSITORY: maxexcloo/kubelab
-  # Fork pull requests cannot write packages.
-  PUBLISH: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
   plan:
     name: Plan
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      screenshots: ${{ steps.plan.outputs.screenshots }}
+      pulls: ${{ steps.plan.outputs.pulls }}
+      sha: ${{ steps.plan.outputs.sha }}
       tree: ${{ steps.plan.outputs.tree }}
-      verified: ${{ steps.plan.outputs.verified }}
-      verified-downloader: ${{ steps.plan.outputs.verified-downloader }}
       version: ${{ steps.plan.outputs.version }}
     permissions:
-      contents: read
+      contents: write
       packages: read
+      pull-requests: read
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          ref: ${{ github.ref }}
       - name: Log In to GHCR
-        if: github.event_name == 'push'
         uses: docker/login-action@v4
         with:
           password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
-      - name: Find Verified Image
+      - name: Assemble Train
         id: plan
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          PULLS: ${{ inputs.pulls }}
         run: |
-          tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
-          # Screenshots run for pull requests that change the web app, its harness or the fake Radiance.
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-            gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --paginate --jq '.files[].filename' |
-            grep -E '^(frontend/|web/|internal/radiancefake/|cmd/fake-radiance/|package-lock\.json$)' >/dev/null; then
-            echo "screenshots=true" >> "$GITHUB_OUTPUT"
-          fi
-          echo "tree=$tree" >> "$GITHUB_OUTPUT"
-          echo "version=$(date -u +%Y.%-m.%-d).$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
-          # A pull request run tags the image it verified with its merge tree, which main reuses.
-          if [[ "$GITHUB_EVENT_NAME" == push ]] &&
-            digest="$(docker buildx imagetools inspect "$IMAGE_NAME:tree-$tree" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
-            echo "verified=$IMAGE_NAME@$digest" >> "$GITHUB_OUTPUT"
-            if digest="$(docker buildx imagetools inspect "$DOWNLOADER_IMAGE:tree-$tree" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
-              echo "verified-downloader=$DOWNLOADER_IMAGE@$digest" >> "$GITHUB_OUTPUT"
+          picked=()
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git config user.name "github-actions[bot]"
+            # Oldest first, so stacks merge in order; after a failed train, `pulls` narrows the next.
+            gh pr list --base main --label train --limit 100 --json number,headRefOid,isDraft,statusCheckRollup |
+              jq -r --arg pulls " $PULLS " 'sort_by(.number)[]
+                | select((.isDraft | not) and any(.statusCheckRollup[]; .name == "Verified" and .conclusion == "SUCCESS"))
+                | select($pulls == "  " or ($pulls | contains(" \(.number) ")))
+                | "\(.number) \(.headRefOid)"' > queued
+            while read -r number head; do
+              git fetch --quiet origin "$head"
+              if git merge --squash --quiet "$head" && git commit --quiet --message "#$number"; then
+                picked+=("$number:$head")
+              else
+                git reset --quiet --hard
+                echo "::warning::#$number conflicts with main or a pull request ahead of it."
+              fi
+            done < queued
+            # Release tags each tree it ships, so with nothing queued a tagged tree leaves nothing to do.
+            if (( ${#picked[@]} )); then
+              git push --force --quiet origin HEAD:refs/heads/train
+            elif docker buildx imagetools inspect "$IMAGE_NAME:tree-$(git rev-parse 'HEAD^{tree}')" > /dev/null 2>&1; then
+              echo "::notice::Nothing is queued and main is released."
+              exit 0
             fi
           fi
+          {
+            echo "pulls=${picked[*]}"
+            echo "sha=$(git rev-parse HEAD)"
+            echo "tree=$(git rev-parse 'HEAD^{tree}')"
+            echo "version=$(date -u +%Y.%-m.%-d).$GITHUB_RUN_NUMBER"
+          } >> "$GITHUB_OUTPUT"
 
   check:
     name: Check
     needs: plan
-    if: ${{ !needs.plan.outputs.verified }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.plan.outputs.sha) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # The race detector makes the Go tests about ten times slower, so only the full suite uses it.
+      GOFLAGS: ${{ github.event_name != 'pull_request' && '-race' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          ref: ${{ needs.plan.outputs.sha }}
       - uses: actions/cache@v6
         with:
-          key: check-${{ hashFiles('go.sum', 'package-lock.json') }}
+          key: go-${{ github.event_name != 'pull_request' && 'race-' || '' }}${{ hashFiles('go.sum', 'package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -97,7 +129,7 @@ jobs:
   image:
     name: Image
     needs: plan
-    if: ${{ !needs.plan.outputs.verified }}
+    if: needs.plan.outputs.sha
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -110,9 +142,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          ref: ${{ needs.plan.outputs.sha }}
       - uses: actions/cache@v6
         with:
-          key: image-${{ hashFiles('go.sum', 'package-lock.json') }}
+          key: go-${{ hashFiles('go.sum', 'package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -123,19 +156,15 @@ jobs:
           project-tools: true
       - name: Build Studio
         env:
+          SHA: ${{ needs.plan.outputs.sha }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           mise run setup
           npm run build -w frontend
           mkdir -p .studio-ci/data
-          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X 'main.version=$VERSION (${GITHUB_SHA::7})'" -o .studio-ci/studio ./cmd/studio
-      - name: Check Server Contract
-        env:
-          STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/studio
-        run: npm run test:server -w web
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X 'main.version=$VERSION (${SHA::7})'" -o .studio-ci/studio ./cmd/studio
       - uses: docker/setup-buildx-action@v4
       - name: Log In to GHCR
-        if: env.PUBLISH == 'true'
         uses: docker/login-action@v4
         with:
           password: ${{ secrets.GITHUB_TOKEN }}
@@ -150,17 +179,16 @@ jobs:
           context: .
           labels: |
             org.opencontainers.image.licenses=AGPL-3.0-only
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ needs.plan.outputs.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          load: ${{ env.PUBLISH != 'true' }}
           platforms: linux/amd64
-          provenance: ${{ env.PUBLISH == 'true' && 'mode=max' || 'false' }}
-          push: ${{ env.PUBLISH == 'true' }}
-          sbom: ${{ env.PUBLISH == 'true' }}
-          tags: ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+          provenance: mode=max
+          push: true
+          sbom: true
+          tags: ${{ env.IMAGE_NAME }}:sha-${{ needs.plan.outputs.sha }}
       - name: Smoke-Test Candidate
         env:
-          IMAGE: ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+          IMAGE: ${{ env.IMAGE_NAME }}:sha-${{ needs.plan.outputs.sha }}
         run: |
           printf '%s\n' 'server: { host: "0.0.0.0", port: 8787, public-url: "http://127.0.0.1:8787" }' 'data-dir: /data' \
             'auth: { mode: single-user }' 'radiance: { url: "http://127.0.0.1:9", api-key-env: RADIANCE_API_KEY }' > "$RUNNER_TEMP/studio.yaml"
@@ -188,19 +216,18 @@ jobs:
           context: .
           labels: |
             org.opencontainers.image.licenses=AGPL-3.0-only
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ needs.plan.outputs.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             studio.downloader.inputs=${{ steps.inputs.outputs.hash }}
-          load: ${{ env.PUBLISH != 'true' }}
           platforms: linux/amd64
-          provenance: ${{ env.PUBLISH == 'true' && 'mode=max' || 'false' }}
-          push: ${{ env.PUBLISH == 'true' }}
-          sbom: ${{ env.PUBLISH == 'true' }}
-          tags: ${{ env.DOWNLOADER_IMAGE }}:sha-${{ github.sha }}
+          provenance: mode=max
+          push: true
+          sbom: true
+          tags: ${{ env.DOWNLOADER_IMAGE }}:sha-${{ needs.plan.outputs.sha }}
           target: downloader
       - name: Smoke-Test Downloader Candidate
         env:
-          IMAGE: ${{ env.DOWNLOADER_IMAGE }}:sha-${{ github.sha }}
+          IMAGE: ${{ env.DOWNLOADER_IMAGE }}:sha-${{ needs.plan.outputs.sha }}
         run: |
           docker run --cap-drop=ALL --detach --name downloader-smoke --network host --read-only \
             --security-opt=no-new-privileges --tmpfs /tmp -e K=smoke "$IMAGE" --listen 127.0.0.1:8790 --lora-dir /tmp --model-dir /tmp --key-env K
@@ -212,7 +239,6 @@ jobs:
           exit 1
       - name: Record Candidates
         id: candidate
-        if: env.PUBLISH == 'true'
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
           DOWNLOADER_DIGEST: ${{ steps.downloader.outputs.digest }}
@@ -220,24 +246,26 @@ jobs:
           echo "candidate=$IMAGE_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
           echo "downloader=$DOWNLOADER_IMAGE@$DOWNLOADER_DIGEST" >> "$GITHUB_OUTPUT"
 
-  # Functional browser specs against Studio and the fake Radiance, one job per project.
+  # Functional browser specs against Studio and the fake Radiance, one job per project. Pull requests
+  # run desktop's; the full suite runs every project.
   browser:
     name: Browser (${{ matrix.project }})
     needs: plan
-    if: ${{ !needs.plan.outputs.verified }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.plan.outputs.sha) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        project: [desktop, phone, phone-webkit]
+        project: ${{ fromJSON(github.event_name == 'pull_request' && '["desktop"]' || '["desktop", "phone", "phone-webkit"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          ref: ${{ needs.plan.outputs.sha }}
       - uses: actions/cache@v6
         with:
-          key: browser-${{ hashFiles('go.sum', 'package-lock.json') }}
+          key: go-${{ hashFiles('go.sum', 'package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -250,89 +278,92 @@ jobs:
       - env:
           PROJECT: ${{ matrix.project }}
         run: frontend/e2e/container.sh --project "$PROJECT"
+      - name: Check Server Contract
+        if: matrix.project == 'desktop'
+        env:
+          STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/e2e/studio
+        run: npm run test:server -w web
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
           name: browser-${{ matrix.project }}
           path: frontend/test-results/
 
-  # Reports differences from the committed baseline without failing; only a screen that fails to
-  # render fails. `mise run screenshots:update` regenerates the baseline.
-  screenshots:
-    name: Screenshots
-    needs: plan
-    if: ${{ needs.plan.outputs.screenshots == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/cache@v6
-        with:
-          key: screenshots-${{ hashFiles('go.sum', 'package-lock.json') }}
-          path: |
-            ~/.cache/go-build
-            ~/.npm
-            ~/go/pkg/mod
-      - name: Set Up Project Tools
-        uses: maxexcloo/dotfiles/.github/actions/mise@main
-        with:
-          project-tools: true
-      - run: mise run setup
-      - run: mise run screenshots
-      - name: Summarise Screenshots
-        if: ${{ !cancelled() && hashFiles('frontend/test-results/screenshots.md') != '' }}
-        run: cat frontend/test-results/screenshots.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: screenshots
-          path: frontend/test-results/
-
   verified:
     name: Verified
     needs: [browser, check, image, plan]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.plan.outputs.sha) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
+    outputs:
+      landed: ${{ steps.land.outputs.landed }}
     permissions:
-      packages: write
+      actions: write
+      contents: write
+      pull-requests: write
     steps:
       - name: Check Required Results
+        id: results
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e '
-            .plan.result == "success" and
-            (((.plan.outputs.verified // "") == "" | if . then "success" else "skipped" end) as $expected
-              | all(.browser, .check, .image; .result == $expected))
-          ' <<< "$RESULTS" > /dev/null
-      - name: Log In to GHCR
-        if: env.PUBLISH == 'true' && github.event_name == 'pull_request'
-        uses: docker/login-action@v4
-        with:
-          password: ${{ secrets.GITHUB_TOKEN }}
-          registry: ghcr.io
-          username: ${{ github.actor }}
-      - name: Tag Verified Tree
-        if: env.PUBLISH == 'true' && github.event_name == 'pull_request'
+          jq -e --arg event "$GITHUB_EVENT_NAME" '[.browser, .check] + if $event == "pull_request" then [] else [.image] end
+            | all(.result == "success")' <<< "$RESULTS" > /dev/null
+      - name: Start Train
+        if: github.event_name == 'pull_request'
         env:
-          CANDIDATE: ${{ needs.image.outputs.candidate }}
-          DOWNLOADER: ${{ needs.image.outputs.downloader }}
-          TREE: ${{ needs.plan.outputs.tree }}
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          docker buildx imagetools create --tag "$IMAGE_NAME:tree-$TREE" "$CANDIDATE"
-          docker buildx imagetools create --tag "$DOWNLOADER_IMAGE:tree-$TREE" "$DOWNLOADER"
+          if [[ "$(gh pr view "$NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq 'any(.labels[]; .name == "train")')" == true ]]; then
+            gh workflow run studio.yaml --repo "$GITHUB_REPOSITORY" --ref main
+          fi
+      - name: Land
+        id: land
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULLS: ${{ needs.plan.outputs.pulls }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          for pull in $PULLS; do
+            gh pr merge "${pull%:*}" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "${pull#*:}" || break
+          done
+          # Release only what this run verified: main may have moved, or a pull request changed.
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .commit.tree.sha)" == \
+            "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$SHA" --jq .tree.sha)" ]]; then
+            echo "landed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Main no longer matches what this run verified; the next train verifies it."
+            next=true
+          fi
+          # Pull requests left behind or queued meanwhile take the next train.
+          if [[ -n "${next:-}" || -n "$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --label train --json number --jq '.[]')" ]]; then
+            gh workflow run studio.yaml --repo "$GITHUB_REPOSITORY" --ref main
+          fi
+      - name: Dequeue
+        if: failure() && steps.results.outcome == 'failure' && github.ref == 'refs/heads/main' && needs.plan.outputs.pulls
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULLS: ${{ needs.plan.outputs.pulls }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          read -ra pulls <<< "$PULLS"
+          if (( ${#pulls[@]} == 1 )); then
+            number="${pulls[0]%:*}"
+            gh pr edit "$number" --repo "$GITHUB_REPOSITORY" --remove-label train
+            gh pr comment "$number" --repo "$GITHUB_REPOSITORY" \
+              --body "The train failed with only this pull request ($RUN), so it left the queue. Label it \`train\` again once it's fixed."
+          else
+            # Narrow the failure down: the next train tries the older half alone.
+            half="$(printf '%s\n' "${pulls[@]%:*}" | head -n "$(( (${#pulls[@]} + 1) / 2 ))" | xargs)"
+            gh workflow run studio.yaml --repo "$GITHUB_REPOSITORY" --ref main -f pulls="$half"
+          fi
 
-  # Release applies Verified's rule itself rather than waiting for that job.
   release:
     name: Release
-    needs: [browser, check, image, plan]
-    if: >-
-      ${{ !cancelled() && github.event_name == 'push' && needs.plan.result == 'success' &&
-        (needs.plan.outputs.verified != '' || (needs.browser.result == 'success' && needs.check.result == 'success' &&
-          needs.image.result == 'success')) }}
+    needs: [image, plan, verified]
+    if: needs.verified.outputs.landed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -349,12 +380,12 @@ jobs:
           username: ${{ github.actor }}
       - name: Tag Version
         env:
-          SOURCE: ${{ needs.plan.outputs.verified || needs.image.outputs.candidate }}
+          SOURCE: ${{ needs.image.outputs.candidate }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: docker buildx imagetools create --tag "$IMAGE_NAME:$VERSION" --tag "$IMAGE_NAME:latest" "$SOURCE"
       - name: Deploy Through Kubelab
         env:
-          DOWNLOADER: ${{ needs.plan.outputs.verified-downloader || needs.image.outputs.downloader }}
+          DOWNLOADER: ${{ needs.image.outputs.downloader }}
           GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
@@ -364,7 +395,7 @@ jobs:
           cd kubelab
           # Chart values give the tag on the line after the repository.
           deployed="$(git grep -h -A1 -e "repository: $IMAGE_NAME\$" | sed -n 's/.*tag: //p' | sort -V | tail -1)"
-          # Runs finish out of order; never replace the same or a newer release.
+          # A rerun of an older run never replaces the same or a newer release.
           if [[ "$(printf '%s\n' "$deployed" "$VERSION" | sort -V | tail -1)" == "$deployed" ]]; then
             echo "::notice::kubelab already deploys $deployed."
             exit 0
@@ -414,3 +445,8 @@ jobs:
           done
           echo "::error::kubelab#$pr hasn't merged; check its Check run."
           exit 1
+      - name: Mark Tree Released
+        env:
+          SOURCE: ${{ needs.image.outputs.candidate }}
+          TREE: ${{ needs.plan.outputs.tree }}
+        run: docker buildx imagetools create --tag "$IMAGE_NAME:tree-$TREE" "$SOURCE"
