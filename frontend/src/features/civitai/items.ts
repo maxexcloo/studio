@@ -16,19 +16,26 @@ const object = (value: JSONValue | undefined): Meta =>
 export const text = (value: JSONValue | undefined) =>
   typeof value === "string" || typeof value === "number" ? String(value) : "";
 
-/**
- * A smaller rendition for tiles: Civitai's image host takes its size in the path, and still
- * frames for videos.
- */
-export function civitaiThumb(url: string, width = 450) {
+/** A Civitai media URL with its image host's options (`width=450`) in place of any it had. */
+function civitaiSized(url: string, options: string) {
   if (!url.startsWith("https://image.civitai.com/")) return url;
-  const size = `anim=false,width=${width}`;
   const parts = url.split("/");
-  const at = parts.findIndex((part) => /^(width|original|anim)=/.test(part));
-  if (at >= 0) parts[at] = size;
-  else parts.splice(parts.length - 1, 0, size);
+  const at = parts.findIndex((part) => /^(width|original|anim|transcode)=/.test(part));
+  if (at >= 0) parts[at] = options;
+  else parts.splice(parts.length - 1, 0, options);
   return parts.join("/");
 }
+
+/**
+ * A smaller rendition for tiles: Civitai's image host takes its size in the path, sends images
+ * as WebP when optimised, and still frames for videos.
+ */
+export const civitaiThumb = (url: string, width = 450) =>
+  civitaiSized(url, `anim=false,width=${width},optimized=true`);
+
+/** A video transcoded to a width, a fraction of the original's size; Import keeps the original. */
+export const civitaiVideo = (url: string, width: number) =>
+  civitaiSized(url, `transcode=true,width=${width}`);
 
 export const picture = (item: {
   url: string;
