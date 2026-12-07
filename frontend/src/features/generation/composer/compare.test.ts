@@ -19,6 +19,7 @@ const model = (id: string, family: string, maxPixels?: number): Profile => ({
   loras: true,
   maxPixels,
   name: id,
+  negative: false,
   references: 0,
   samplers: [],
   status: "",
