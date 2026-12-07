@@ -92,7 +92,7 @@ const animator = (profiles: Profile[], kind: string) =>
 
 /** The selection's Animate ▾: Length, Modifiers, then a theme queues each finished image. */
 export function useSelectionAnimate(
-  images: StoreMedia[],
+  images: number[],
   run: (work: () => Promise<unknown>) => void,
   busy: boolean,
 ): Action | false {
@@ -116,11 +116,7 @@ export function useSelectionAnimate(
           run(() =>
             api.request("POST /api/plugins/chat/animate", {
               body: {
-                ...choices.body(
-                  images.map((image) => image.id),
-                  video.id,
-                  writer,
-                ),
+                ...choices.body(images, video.id, writer),
                 theme: style.id,
               },
             }),

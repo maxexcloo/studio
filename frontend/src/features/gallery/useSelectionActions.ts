@@ -10,6 +10,7 @@ import type { StoreJob } from "studio-web/types";
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
+import { plural } from "../../ui/plural";
 import { usePhone } from "../../ui/usePhone";
 import { useAccess } from "../generation/composer/access";
 import { useProfiles } from "../generation/composer/models";
@@ -40,11 +41,12 @@ const compareLimit = 26;
 export function useSelectionActions(selection: GallerySelection, trash: boolean) {
   const phone = usePhone();
   const [confirming, setConfirming] = useState<"delete" | "purge" | null>(null);
-  const items = selection.items;
+  const { ids, items, jobs } = selection;
   const [upscaleShown] = useUpscaleShown();
-  const jobs = selection.jobs;
-  const images = items.filter((item) => item.kind === "image");
-  const recreatable = images.filter(canRecreate);
+  // Select All selects items not loaded yet, known by ID alone.
+  const loaded = new Map(items.map((item) => [item.id, item]));
+  const images = selection.kind === "image" ? ids : [];
+  const recreatable = images.filter((id) => canRecreate(loaded.get(id)));
   const retryable = jobs.filter((job) => job.status === "failed" && job.retryable);
   const stoppable = jobs.filter((job) => job.status === "queued" || job.status === "running");
   /** Ends the selection unless the selection moved on meanwhile; keeps the failures selected. */
@@ -58,10 +60,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
   });
   const bulk = (action: BulkAction, then?: (refused: number[]) => void) =>
     run.mutate(async () => {
-      const refused = await bulkMedia(
-        action,
-        items.map((item) => item.id),
-      );
+      const refused = await bulkMedia(action, ids);
       then?.(refused);
       return refused.map(mediaKey);
     });
@@ -84,28 +83,31 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
       });
     });
   const { profiles } = useProfiles();
-  /** Recreates what it can, up to the limit; the rest stay selected. */
+  /** Recreates what it can, up to the limit, and the rest stay selected; uploads are left out. */
   const recreate = (model?: string) =>
     run.mutate(async () => {
       const batch = recreatable.slice(0, recreateLimit);
-      await api.request("POST /api/media/recreate", {
-        body: { ids: batch.map((item) => item.id), ...(model && { model }) },
+      const { skipped } = await api.request("POST /api/media/recreate", {
+        body: { ids: batch, ...(model && { model }) },
       });
-      return images.filter((item) => !batch.includes(item)).map((item) => mediaKey(item.id));
+      const left = images.length - recreatable.length + (skipped?.length ?? 0);
+      if (left)
+        notifications.show({ message: `Left out ${plural(left, "upload")} with no prompt.` });
+      return recreatable.slice(recreateLimit).map(mediaKey);
     });
   const access = useAccess();
   const navigate = useNavigate();
   const recreateOn = (model: string) =>
     run.mutate(async () => {
-      const { last, left } = await recreateOnCompared(images, model);
+      const { last, left } = await recreateOnCompared(images, loaded, model);
       if (last !== undefined) void navigate(`/compare/${last}`);
-      return left.map((item) => mediaKey(item.id));
+      return left.map(mediaKey);
     });
   const compare = () =>
     !tooMany(compareLimit) &&
     run.mutate(async () => {
       const { id } = await api.request("POST /api/plugins/compare/comparisons", {
-        body: { mediaIds: images.map((item) => item.id), prompt: "" },
+        body: { mediaIds: images, prompt: "" },
       });
       void navigate(`/compare/${id}`);
     });
@@ -113,25 +115,26 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
   const openComposer = useOpenComposer();
   const placeReferences = () =>
     run.mutate(async () => {
-      for (const image of images) references.addGallery({ id: image.id, type: "image" });
+      for (const id of images) references.addGallery({ id, type: "image" });
       openComposer("image", { returnToSource: true });
     });
   const tooMany = (limit: number) => {
-    if (items.length <= limit) return false;
+    if (ids.length <= limit) return false;
     notifications.show({ message: `Choose up to ${limit} items at a time.` });
     return true;
   };
-  const download = () => !tooMany(exportLimit) && run.mutate(() => exportZip(items, upscaleShown));
+  const download = () => !tooMany(exportLimit) && run.mutate(() => exportZip(ids, upscaleShown));
   const share = () => !tooMany(shareLimit) && run.mutate(() => shareFiles(items, upscaleShown));
+  const rated = (rating: "dislike" | "like") =>
+    ids.length === items.length && items.every((item) => item.verdict === rating);
   const rate = (rating: "dislike" | "like") => {
-    const all = items.every((item) => item.verdict === rating);
-    const was = new Map(items.map((item) => [item.id, item.verdict]));
+    const all = rated(rating);
     bulk(all ? "neutral" : rating, () => {
       if (all || rating !== "dislike") return;
-      // Undo gives each item back the rating it had.
-      showUndo(items.length === 1 ? "Disliked" : `${items.length} disliked`, () => {
+      // Undo gives each item back the rating it had, unrated where it wasn't loaded.
+      showUndo(ids.length === 1 ? "Disliked" : `${ids.length} disliked`, () => {
         for (const verdict of ["like", "neutral"] as const) {
-          const back = items.filter((item) => was.get(item.id) === verdict).map((item) => item.id);
+          const back = ids.filter((id) => (loaded.get(id)?.verdict ?? "neutral") === verdict);
           if (back.length) void bulkMedia(verdict, back);
         }
       });
@@ -139,7 +142,6 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
   };
   const collections = useQuery(queries.collections()).data ?? [];
   const [naming, setNaming] = useState(false);
-  const ids = items.map((item) => item.id);
   const addTo = (collection: string) =>
     run.mutate(async () => {
       await api.request("POST /api/gallery/collections/{collection}/media", {
@@ -160,13 +162,12 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
   const queue = (work: () => Promise<unknown>) => run.mutate(async () => void (await work()));
   const animate = useSelectionAnimate(images, queue, busy);
   const upscale = useSelectionUpscale(images, queue, busy);
-  const canShare = phone && "share" in navigator && items.length > 0;
+  const canShare = phone && "share" in navigator && ids.length > 0;
   const person = useSelectionPerson(selection, images);
   const actions: (Action | false)[] = trash
     ? [
-        items.length > 0 &&
-          itemAction("restore", { disabled: busy, onClick: () => bulk("restore") }),
-        items.length > 0 &&
+        ids.length > 0 && itemAction("restore", { disabled: busy, onClick: () => bulk("restore") }),
+        ids.length > 0 &&
           itemAction("delete", { disabled: busy, onClick: () => setConfirming("purge") }),
       ]
     : [
@@ -215,7 +216,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
             onClick: placeReferences,
           }),
         person.action,
-        items.length > 0 &&
+        ids.length > 0 &&
           (canShare
             ? itemAction("share", {
                 loading: busy,
@@ -232,7 +233,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
                 disabled: busy,
                 onClick: download,
               })),
-        items.length > 0 &&
+        ids.length > 0 &&
           itemAction("collection", {
             loading: busy,
             menu: [
@@ -251,19 +252,19 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
               ],
             ],
           }),
-        items.length > 0 &&
+        ids.length > 0 &&
           itemAction("like", {
-            pressed: items.every((item) => item.verdict === "like"),
+            pressed: rated("like"),
             disabled: busy,
             onClick: () => rate("like"),
           }),
-        items.length > 0 &&
+        ids.length > 0 &&
           itemAction("dislike", {
-            pressed: items.every((item) => item.verdict === "dislike"),
+            pressed: rated("dislike"),
             disabled: busy,
             onClick: () => rate("dislike"),
           }),
-        items.length > 0 &&
+        ids.length > 0 &&
           itemAction("delete", { disabled: busy, onClick: () => setConfirming("delete") }),
       ];
   return {
@@ -277,7 +278,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
       setConfirming(null);
       bulk(action);
     },
-    deletable: items.length,
+    deletable: ids.length,
     /** Save Person's dialog, holding the images. */
     person: person.dialog,
     /** New Collection's dialog, holding the selection. */

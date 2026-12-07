@@ -1,5 +1,4 @@
 import { useState } from "react";
-import type { StoreMedia } from "studio-web/types";
 
 import { useAccess } from "../generation/composer/access";
 import { maxImages } from "../library/PersonImages";
@@ -11,7 +10,7 @@ import type { GallerySelection } from "./useGallerySelection";
  * The selection's Discover ▾ › Save Person…: when everything selected is a finished image, up to a
  * person's limit, they become one person, the first their cover. Saving ends the selection.
  */
-export function useSelectionPerson(selection: GallerySelection, images: StoreMedia[]) {
+export function useSelectionPerson(selection: GallerySelection, images: number[]) {
   const { characters } = useAccess();
   const [saving, setSaving] = useState<number[] | null>(null);
   const fits =
@@ -27,7 +26,7 @@ export function useSelectionPerson(selection: GallerySelection, images: StoreMed
           [
             itemAction("savePerson", {
               label: "Save Person…",
-              onClick: () => setSaving(images.map((image) => image.id)),
+              onClick: () => setSaving(images),
             }),
           ],
         ],
