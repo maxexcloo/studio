@@ -131,6 +131,11 @@ func (a API) Handler() http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
+		// Single-user Studio answers only this computer; health checks still reach it.
+		if a.Auth != nil && a.Auth.SingleUser() && r.URL.Path != "/api/ping" && r.URL.Path != "/api/ready" && !auth.ThisComputer(r, a.PublicURL) {
+			problem(w, http.StatusForbidden, "Single-user Studio opens only on the computer it runs on")
+			return
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !a.sameOrigin(r) {
 			problem(w, http.StatusForbidden, "Request must come from Studio's origin")
 			return

@@ -48,6 +48,25 @@ func TestSingleUserSession(t *testing.T) {
 	if first.ID == 0 || second.ID != first.ID || f.client.Jar.Cookies(u)[0].Value == cookies[0].Value {
 		t.Fatal("single-user mode did not create a fresh session for the local account")
 	}
+	// Single-user Studio answers only this computer: not through a proxy, and not at another site's
+	// name rebound to this machine. Health checks still answer.
+	request(t, f, "GET", "/api/me", "", map[string]string{"X-Forwarded-For": "192.0.2.7"}, 403).Body.Close()
+	rebound, err := http.NewRequest("GET", f.url+"/api/me", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rebound.Host = "attacker.example"
+	for path, want := range map[string]int{"/api/me": 403, "/api/ping": 200} {
+		rebound.URL.Path = path
+		res, err := f.client.Do(rebound)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Fatalf("%s at another host returned %d", path, res.StatusCode)
+		}
+	}
 }
 
 // oidcStudio serves Studio with sign-in through a fake OpenID Connect issuer. The
