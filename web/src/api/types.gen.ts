@@ -2500,7 +2500,7 @@ export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "nam
 
 export type HttpapiUsageSettingInput = { "enabled": boolean; };
 
-export type LegacyStats = { "accounts": number; "galleryRows": number; "groups": number; "history": number; "info"?: Record<string, number>; "library": number; "lineage": number; "media": number; "mismatchKeys"?: Record<string, Array<string> | null>; "mismatches"?: Record<string, number>; "removed": number; "shares": number; "skipped": number; "unfinished": number; "verdicts": number; "views": number; };
+export type LegacyStats = { "accounts": number; "copied": number; "copiedBytes": number; "galleryRows": number; "groups": number; "history": number; "info"?: Record<string, number>; "library": number; "lineage": number; "media": number; "mismatchKeys"?: Record<string, Array<string> | null>; "mismatches"?: Record<string, number>; "removed": number; "shares": number; "skipped": number; "unfinished": number; "verdicts": number; "views": number; };
 
 export type LegacySyncResult = { "error"?: string; "finishedAt": number; "outcome": string; "startedAt": number; "stats": LegacyStats; };
 

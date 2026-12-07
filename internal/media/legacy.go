@@ -2,8 +2,11 @@ package media
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -11,29 +14,82 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Import copies a legacy original into Studio's storage and records it; Synced announces it.
-func (f *Files) Import(ctx context.Context, ref store.LegacyRef, input Input) (int64, error) {
-	batch, err := f.NewBatch()
+// CopyLegacy copies each original media name in the legacy media folder into Studio's storage,
+// with the thumbnail and display copy made of it, and points the media at the copy. It tells
+// report each original's bytes, or why it could not read the original, which it passes over.
+func (f *Files) CopyLegacy(ctx context.Context, report func(path string, size int64, err error)) error {
+	paths, err := f.db.LegacyPaths(ctx)
 	if err != nil {
-		input.Body.Close()
+		return err
+	}
+	for _, path := range paths {
+		size, err := f.copyLegacy(ctx, path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrPermission) {
+			return err
+		}
+		report(path, size, err)
+	}
+	return nil
+}
+
+func (f *Files) copyLegacy(ctx context.Context, from string) (int64, error) {
+	source, err := f.Open(store.Media{Path: from}, false)
+	if err != nil {
 		return 0, err
 	}
-	defer batch.Close()
-	if err := batch.Add(ctx, input); err != nil {
+	defer source.Close()
+	dir, err := os.MkdirTemp(f.root, ".staging-")
+	if err != nil {
 		return 0, err
 	}
-	item := batch.items[0]
+	defer os.RemoveAll(dir)
+	staged := filepath.Join(dir, "original")
+	file, err := os.Create(staged)
+	if err != nil {
+		return 0, err
+	}
+	hash := sha256.New()
+	size, err := io.Copy(io.MultiWriter(file, hash), source)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return 0, err
+	}
+	digest := hex.EncodeToString(hash.Sum(nil))
+	to := filepath.Join(digest[:2], digest)
+	thumb := f.thumbPath(from)
+	if _, err := os.Stat(thumb); errors.Is(err, os.ErrNotExist) {
+		// The reaper may have removed it; an original ffmpeg can't read stays without one.
+		thumb = filepath.Join(dir, "thumb.webp")
+		if f.thumbnail(ctx, staged, thumb) != nil && ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.installPending(ctx, batch, []store.Media{item.record}); err != nil {
+	if err := f.db.RecordPendingBlobs(ctx, []store.Media{{Path: to}}); err != nil {
 		return 0, err
 	}
-	if err := f.record(ctx, ref, &item.record); err != nil {
-		_ = f.cleanBlob(context.WithoutCancel(ctx), item.record.Path)
+	if err := os.MkdirAll(filepath.Join(f.root, digest[:2]), 0o700); err != nil {
 		return 0, err
 	}
-	f.queueDisplays(item.record)
-	return item.record.ID, nil
+	if err := os.Link(staged, filepath.Join(f.root, to)); err != nil && !errors.Is(err, os.ErrExist) {
+		return 0, err
+	}
+	bytes := size
+	for old, name := range map[string]string{thumb: f.thumbPath(to), f.derivedPath(from, displaySuffix): f.derivedPath(to, displaySuffix)} {
+		if err := os.Link(old, name); err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrExist) {
+			return 0, err
+		}
+	}
+	if thumb, err := os.Stat(f.thumbPath(to)); err == nil {
+		bytes += thumb.Size()
+	}
+	if err := f.db.MoveMedia(ctx, from, to, bytes); err != nil {
+		return 0, err
+	}
+	return size, f.cleanBlob(ctx, from)
 }
 
 // Reference records a legacy original where it lies, once LegacyThumbnail has made its

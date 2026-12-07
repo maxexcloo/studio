@@ -25,14 +25,14 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 			record.SetID = "another"
 			record.Prompt = "City streets"
 		}
-		id, err := f.files.Import(t.Context(), store.LegacyRef{Key: fmt.Sprint(index), ItemID: fmt.Sprint(index)}, media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media"))})
+		item, err := f.files.Ingest(t.Context(), fmt.Sprint(index), media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media"))})
 		if err != nil {
 			t.Fatal(err)
 		}
-		ids = append(ids, id)
+		ids = append(ids, item.ID)
 	}
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(t.Context(), "UPDATE media SET parent_id=? WHERE id=?", ids[0], ids[2])
+		_, err := tx.ExecContext(t.Context(), "UPDATE media SET parent_id=? WHERE id=?; UPDATE media SET created_at=id*1000", ids[0], ids[2])
 		return err
 	}); err != nil {
 		t.Fatal(err)

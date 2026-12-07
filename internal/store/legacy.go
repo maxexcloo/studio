@@ -133,3 +133,33 @@ func (s *Store) RemoveLegacyMedia(ctx context.Context, keep []string) ([]Media, 
 	})
 	return removed, err
 }
+
+// LegacyPaths lists the originals media name in the legacy media folder, of hidden and trashed
+// media too.
+func (s *Store) LegacyPaths(ctx context.Context) ([]string, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT DISTINCT path FROM media WHERE path LIKE 'legacy:%' ORDER BY path")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var paths []string
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, err
+		}
+		paths = append(paths, path)
+	}
+	return paths, rows.Err()
+}
+
+// MoveMedia points the media naming the original at from to its copy at to, of bytes with its thumbnail.
+func (s *Store) MoveMedia(ctx context.Context, from, to string, bytes int64) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE media SET path=?, bytes=? WHERE path=?", to, bytes, from); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM media_garbage WHERE path=?", to)
+		return err
+	})
+}

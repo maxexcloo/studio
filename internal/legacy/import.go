@@ -41,6 +41,8 @@ type Stats struct {
 	GalleryRows int            `json:"galleryRows"`
 	Unfinished  int            `json:"unfinished"`
 	Removed     int            `json:"removed"`
+	Copied      int            `json:"copied"`
+	CopiedBytes int64          `json:"copiedBytes"`
 	Info        map[string]int `json:"info,omitempty"`
 	Mismatches  map[string]int `json:"mismatches,omitempty"`
 	// MismatchKeys names the legacy records of each mismatch, up to maxKeys per reason.
@@ -62,6 +64,9 @@ func (s Stats) Report(w io.Writer, dry bool) {
 	}
 	if s.Removed > 0 {
 		fmt.Fprintf(w, "Removed: %d records no longer in legacy\n", s.Removed)
+	}
+	if s.Copied > 0 {
+		fmt.Fprintf(w, "Copied: %d originals, %d bytes\n", s.Copied, s.CopiedBytes)
 	}
 	fmt.Fprintf(w, "Gallery rows: %d (%d unfinished)\nMismatches: %d\n", s.GalleryRows, s.Unfinished, s.MismatchCount())
 	reportCounts(w, s.Mismatches, s.MismatchKeys)
@@ -123,11 +128,8 @@ type importer struct {
 	hashes, hashed map[hashKey]string
 	// unknown lists Library kinds and ID prefixes whose legacy source is missing.
 	unknown [][2]string
-	// failed holds the rows whose thumbnail failed in earlier passes, by key and hash, and
-	// failures those failing in this one.
-	failed, failures map[string]string
-	seen             []string
-	views            [][2]any
+	seen    []string
+	views   [][2]any
 	// sets holds each legacy result set's first non-empty title, keyed by account and Studio set ID.
 	sets map[setRef]string
 	// links holds the IDs of the shares legacy result links map to.
@@ -173,8 +175,8 @@ type upscale struct {
 }
 
 // Run imports a stopped legacy installation or a snapshot into the Studio data directory
-// to, copying its media into Studio's storage. With dry, it only reads and reports, and
-// snapshots the database under TMPDIR.
+// to, then copies every original Studio's media name in its media folder into Studio's
+// storage. With dry, it only reads and reports, and snapshots the database under TMPDIR.
 func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (Stats, error) {
 	if dry {
 		return run(ctx, options{from: from, scratch: os.TempDir(), progress: progress})
@@ -195,6 +197,7 @@ func Run(ctx context.Context, from, to string, dry bool, progress io.Writer) (St
 	if err != nil {
 		return Stats{}, err
 	}
+	files.UseLegacy(from)
 	return run(ctx, options{from: from, scratch: scratch, db: db, files: files, copy: true, progress: progress})
 }
 
@@ -204,11 +207,9 @@ type options struct {
 	files         *media.Files
 	copy          bool
 	progress      io.Writer
-	// failed carries thumbnail failures from pass to pass, so an unchanged row is not retried.
-	failed map[string]string
 }
 
-func run(ctx context.Context, o options) (_ Stats, err error) {
+func run(ctx context.Context, o options) (Stats, error) {
 	start := time.Now()
 	src, err := openSource(ctx, o.from, o.scratch)
 	if err != nil {
@@ -224,15 +225,7 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 	i := importer{source: src, dry: o.db == nil, copy: o.copy, db: o.db, files: o.files, progress: o.progress,
 		owners: map[string]int64{}, items: map[itemRef]int64{}, jobs: map[itemRef]int64{}, outputs: map[outputRef]int64{},
 		keys: map[itemRef]int64{}, finished: map[itemRef]bool{}, models: map[string]string{}, profiles: map[string]library.Entry{}, ran: map[string]ranModel{}, seen: []string{}, views: [][2]any{}, sets: map[setRef]string{}, links: []string{}, compared: []string{},
-		failed: o.failed, failures: map[string]string{}, synced: map[int64][]int64{}}
-	if o.failed != nil {
-		defer func() {
-			if err == nil {
-				clear(o.failed)
-			}
-			maps.Copy(o.failed, i.failures)
-		}()
-	}
+		synced: map[int64][]int64{}}
 	// Ownerless gallery rows also make a legacy Studio single-user; the gallery scan finds them.
 	var local bool
 	err = src.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM studio_documents
@@ -335,9 +328,30 @@ func run(ctx context.Context, o options) (_ Stats, err error) {
 			return i.stats, err
 		}
 	}
+	if i.copy {
+		if err := i.copyOriginals(ctx); err != nil {
+			return i.stats, fmt.Errorf("copy legacy originals: %w", err)
+		}
+	}
 	slog.Info("Legacy pass timings", "snapshot", snapshot, "setup", scan.Sub(start.Add(snapshot)), "scan", scanTime, "thumbnails", i.thumbnailTime,
 		"writes", i.writeTime, "finish", library.Sub(finish), "library", prune.Sub(library), "prune", time.Since(prune))
 	return i.stats, nil
+}
+
+// copyOriginals copies the originals Studio's media, of any row, still name in the legacy
+// media folder, so the folder can go.
+func (i *importer) copyOriginals(ctx context.Context) error {
+	return i.files.CopyLegacy(ctx, func(path string, size int64, err error) {
+		if err != nil {
+			i.mismatch("legacy original not copied", path)
+			return
+		}
+		i.stats.Copied++
+		i.stats.CopiedBytes += size
+		if i.stats.Copied%100 == 0 {
+			fmt.Fprintf(i.progress, "Copied %d originals\n", i.stats.Copied)
+		}
+	})
 }
 
 func differentTarget(from, to string) error {
@@ -454,9 +468,7 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		profile, _ := strings.CutPrefix(item.Model, "custom:")
 		i.ran[p.record.Model] = ranModel{first(r.kind, item.Type), first(r.profile, profile), settings.ProfileName}
 	}
-	if !i.copy {
-		p.record.Path = media.LegacyPrefix + name
-	}
+	p.record.Path = media.LegacyPrefix + name
 	i.pending = append(i.pending, p)
 	up, err := legacyItem{ID: item.ID, Type: item.Type, URL: item.Upscale.URL}.mediaName()
 	if err == nil && item.Upscale.Status == "done" {
@@ -468,10 +480,7 @@ func (i *importer) addItem(ctx context.Context, key, value string, item legacyIt
 		record := store.Media{AccountID: owner, Kind: item.Type, Origin: p.record.Origin, OriginRef: p.record.OriginRef,
 			OriginDetail: p.record.OriginDetail, Action: "upscale", Width: item.Upscale.Width, Height: item.Upscale.Height,
 			MIME: mediaMIME(item.Type, up), Prompt: p.record.Prompt, Model: p.record.Model, Params: params, CreatedAt: p.record.CreatedAt,
-			Verdict: "neutral", Tags: []string{}}
-		if !i.copy {
-			record.Path = media.LegacyPrefix + up
-		}
+			Verdict: "neutral", Tags: []string{}, Path: media.LegacyPrefix + up}
 		i.pending = append(i.pending, pendingItem{ref: store.LegacyRef{Key: key + upscaleSuffix, Hash: p.ref.Hash}, item: item, name: up,
 			record: record, upscaleOf: key})
 	}
@@ -513,7 +522,7 @@ const thumbnailBatch = 64
 // flush makes the pending rows' missing thumbnails in parallel, then records the rows in gallery order.
 func (i *importer) flush(ctx context.Context) error {
 	start := time.Now()
-	if !i.dry && !i.copy {
+	if !i.dry {
 		i.thumbnails(ctx)
 	}
 	// A shutdown stops the pass between batches; a thumbnail it cut short is not a failure.
@@ -557,10 +566,6 @@ func (i *importer) thumbnails(ctx context.Context) {
 			continue
 		}
 		paths[p.record.Path] = true
-		if i.failed[p.ref.Key] == p.ref.Hash {
-			p.thumbnail = media.ErrThumbnail
-			continue
-		}
 		jobs <- p
 	}
 	close(jobs)
@@ -603,8 +608,8 @@ func (i *importer) add(ctx context.Context, p pendingItem) error {
 	return nil
 }
 
-// store records a gallery row unless Studio already holds this version of it. Imports
-// copy the original into Studio's storage; syncs reference it in the legacy media folder.
+// store records a gallery row, referencing its original in the legacy media folder, unless
+// Studio already holds this version of it.
 func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error) {
 	ref, record := p.ref, p.record
 	if i.current(ref) {
@@ -619,8 +624,7 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 		i.skip("unsupported media file extension", ref.Key)
 		return 0, false, nil
 	}
-	file, err := i.source.media(p.name, i.copy)
-	switch {
+	switch err := i.source.media(p.name); {
 	case errors.Is(err, os.ErrNotExist):
 		i.skip("media file missing", ref.Key)
 		return 0, false, nil
@@ -635,19 +639,6 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 	}
 	if i.dry {
 		return int64(i.stats.Media + 1), true, nil
-	}
-	if i.copy {
-		n, err := i.files.Import(ctx, ref, media.Input{Record: record, Body: file})
-		if errors.Is(err, media.ErrThumbnail) {
-			i.thumbnailFailed(p)
-			return 0, false, nil
-		}
-		if err != nil {
-			return 0, false, fmt.Errorf("copy and thumbnail legacy media record %d: %w", i.stats.Media+1, err)
-		}
-		i.synced[record.AccountID] = append(i.synced[record.AccountID], n)
-		i.written++
-		return n, true, nil
 	}
 	// A row Studio can't thumbnail is still recorded, so it can be seen and deleted in Studio.
 	thumbless := errors.Is(p.thumbnail, media.ErrThumbnail)
@@ -677,7 +668,8 @@ func (i *importer) store(ctx context.Context, p pendingItem) (int64, bool, error
 
 // current reports whether Studio keeps its media for a gallery row as it is: legacy has not
 // changed the row, or Studio holds its own copy of the original. A sync never repoints a copy
-// at legacy, and an import replaces only a copy an earlier import made of an older row.
+// at legacy, and an import repoints only a copy an earlier import made of an older row, which
+// it then copies again.
 func (i *importer) current(ref store.LegacyRef) bool {
 	old, ok := i.known[ref.Key]
 	if !ok || old.Deleted {
@@ -687,7 +679,7 @@ func (i *importer) current(ref store.LegacyRef) bool {
 	if !strings.HasPrefix(old.Path, media.LegacyPrefix) {
 		return !i.copy || old.Hash == "" || same
 	}
-	return !i.copy && same
+	return same
 }
 
 func (item legacyItem) record(owner int64, name string) store.Media {
@@ -815,12 +807,6 @@ func (i *importer) skipDeleted(key string, item legacyItem) {
 	if item.JobID != "" {
 		i.deleted[itemRef{item.OwnerID, item.JobID}] = true
 	}
-}
-
-// thumbnailFailed skips a row whose thumbnail ffmpeg could not make until legacy changes it.
-func (i *importer) thumbnailFailed(p pendingItem) {
-	i.skip("media thumbnail failed", p.ref.Key+" ("+p.name+")")
-	i.failures[p.ref.Key] = p.ref.Hash
 }
 
 func (i *importer) skip(reason, key string) {

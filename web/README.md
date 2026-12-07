@@ -40,7 +40,11 @@ Import it into the data directory, copying its media into Studio's storage:
 studio --config studio.yaml import-legacy --from <legacy data dir>
 ```
 
-Until cutover, sync a live legacy Studio by mounting its data folder read-only and setting the `legacy` block shown in `config/studio.example.yaml`. `GET /api/admin/legacy-sync` reports the last sync and `POST /api/admin/legacy-sync` starts one. At cutover, stop the legacy Studio, run the import against the mount, then remove the `legacy` block and the mount.
+Until cutover, sync a live legacy Studio by mounting its data folder read-only and setting the `legacy` block shown in `config/studio.example.yaml`. `GET /api/admin/legacy-sync` reports the last sync and `POST /api/admin/legacy-sync` starts one. At cutover, stop the legacy Studio and Studio, run the import against the mount, which also copies every original Studio still reads from the mount, check the copy, then remove the `legacy` block and the mount:
+
+```sh
+studio --config studio.yaml verify-legacy-copy --from <legacy data dir> --samples 50
+```
 
 ## Radiance Fixtures
 

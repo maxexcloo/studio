@@ -56,7 +56,7 @@ func main() {
 	}
 }
 
-const usage = "usage: studio --config <studio.yaml> [--check | healthcheck | import-legacy <options>]"
+const usage = "usage: studio --config <studio.yaml> [--check | healthcheck | import-legacy <options> | verify-legacy-copy <options>]"
 
 func run() error {
 	flags := flag.NewFlagSet("studio", flag.ContinueOnError)
@@ -73,6 +73,9 @@ func run() error {
 	args := flags.Args()
 	if len(args) > 0 && args[0] == "import-legacy" && !*check {
 		return importLegacy(ctx, *path, args[1:], os.Stdout, os.Stderr)
+	}
+	if len(args) > 0 && args[0] == "verify-legacy-copy" && !*check {
+		return verifyLegacyCopy(ctx, *path, args[1:], os.Stdout, os.Stderr)
 	}
 	cfg, err := config.Load(*path)
 	if err != nil {
