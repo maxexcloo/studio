@@ -1,4 +1,13 @@
-import { expect, generate, isPhone, test, tile, unique, viewer } from "./fixtures";
+import {
+  expect,
+  generate,
+  isPhone,
+  test,
+  tile,
+  unique,
+  viewer,
+  withActiveFilters,
+} from "./fixtures";
 
 test("Search narrows the gallery to matching prompts", async ({ page, request }) => {
   const fox = unique("A copper fox");
@@ -41,7 +50,9 @@ test("Like in the viewer, then the Liked filter keeps only liked items", async (
   await page.keyboard.press("Escape");
   await expect(tile(page, liked)).toBeVisible();
   await expect(tile(page, other)).toBeHidden();
-  await page.getByRole("button", { name: "Remove Liked Filter", exact: true }).click();
+  await withActiveFilters(page, (chips) =>
+    chips.getByRole("button", { name: "Remove Liked Filter", exact: true }).click(),
+  );
   await expect(tile(page, other)).toBeVisible();
 });
 

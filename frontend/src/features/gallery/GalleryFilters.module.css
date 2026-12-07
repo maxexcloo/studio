@@ -31,7 +31,7 @@
 }
 
 /* The chips take the row's free width and scroll sideways, so filters never change its height.
-   Phones, short of room, give them a row of their own. */
+   Phones show them in the Filter popup instead. */
 .chips {
   flex: 1;
   min-width: 0;
@@ -45,6 +45,7 @@
 
 .wrappedChips :global(.mantine-Button-label) {
   display: block;
+  height: auto;
   text-overflow: ellipsis;
 }
 
