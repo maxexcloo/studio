@@ -22,7 +22,7 @@ import {
   useStanding,
 } from "./assistStore";
 import { type Draft, getDraft, setDraft, useDraft } from "./draft";
-import { useChatModel } from "./models";
+import { readsNegative, useChatModel } from "./models";
 import { useComposerProfile } from "./profile";
 import { composerMutations } from "./settled";
 
@@ -59,6 +59,7 @@ export function usePromptAssist(): PromptAssist {
   const prompt = useDraft((draft) => draft.prompt);
   const kind = useDraft((draft) => draft.kind);
   const referenced = useDraft((draft) => draft.references.length > 0);
+  const guidance = useDraft((draft) => draft.settings.guidance_scale);
   const standing = useStanding(prompt);
   const [asking, setAsking] = useState(false);
   const [request, setRequest] = useState("");
@@ -138,7 +139,7 @@ export function usePromptAssist(): PromptAssist {
     choices.refresh();
   };
   const busy = assist.isPending ? working[assist.variables?.input.action ?? ""] : undefined;
-  const negative = Boolean(available && profile && !profile.cloud);
+  const negative = available && readsNegative(profile, { guidance_scale: guidance });
   const empty = !typed.trim();
   const suggestionGroup = {
     error: choices.error?.message,

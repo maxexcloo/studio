@@ -88,7 +88,10 @@ function ModelFields({ data, onChange }: FieldsProps) {
               </>
             )}
           </SimpleGrid>
-          <TextField {...field} field="negative_prompt" label="Negative Prompt" multiline />
+          {(Number(defaults.guidance_scale ?? defaults.true_cfg_scale) > 1 ||
+            Boolean(defaults.negative_prompt)) && (
+            <TextField {...field} field="negative_prompt" label="Negative Prompt" multiline />
+          )}
         </SettingGroup>
       )}
     </Stack>

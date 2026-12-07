@@ -24,6 +24,10 @@ export type Profile = {
   familyName?: string;
   /** Takes LoRAs: its family names the adapters that fit. */
   loras?: boolean;
+  /** Applies a negative prompt at its default guidance. */
+  negative: boolean;
+  /** The only step count a distilled model takes, so neither Steps nor Quality applies. */
+  fixedSteps?: number;
   /** The largest image it makes, as width × height, and the number each side divides by. */
   maxPixels?: number;
   sizeMultiple?: number;
@@ -107,6 +111,7 @@ function useCloudModels(enabled: boolean): Profile[] {
             inpaint: false,
             kind,
             name: modelName(model.id),
+            negative: false,
             references: 0,
             samplers: [],
             status: "Cloud",
@@ -162,6 +167,8 @@ export function useProfiles() {
               familyName: familyName || spelt(family || recordFamily!),
             }),
             loras: Boolean(capabilities.loras),
+            negative: Boolean(capabilities.negative),
+            fixedSteps: capabilities.fixedSteps,
             maxPixels: capabilities.maxPixels,
             sizeMultiple: capabilities.sizeMultiple,
             frames: video?.frames ?? { end: false, start: false },
@@ -194,6 +201,12 @@ export function useProfiles() {
 export function useChatModel() {
   const models = useQuery(queries.models()).data?.data ?? [];
   return models.find(({ card }) => object(object(card).capabilities).chat === true)?.id;
+}
+
+/** Whether a run reads a negative prompt: Radiance applies one only with guidance above 1. */
+export function readsNegative(profile: Profile | undefined, settings: { guidance_scale?: number }) {
+  if (!profile || profile.cloud) return false;
+  return settings.guidance_scale === undefined ? profile.negative : settings.guidance_scale > 1;
 }
 
 /** Whether the model takes reference pictures in any of its ways. */
