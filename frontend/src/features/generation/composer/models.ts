@@ -3,7 +3,7 @@
 // events refresh the lists; nothing refetches on a timer.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { queries } from "studio-web";
+import { composerQueries, queries } from "studio-web";
 import { cloudQueries } from "studio-web/cloud";
 import { libraryQueries } from "studio-web/library";
 import type { JSONValue, QueueVideoLength } from "studio-web/types";
@@ -200,10 +200,20 @@ export function useProfiles() {
   return { error: models.error, isPending: models.isPending, profiles };
 }
 
-/** The first chat model, which writes for the prompt assistant. */
+/** The first of `models` whose ID is among `ids`, in that order, else the first model. */
+export const preferred = <Model extends { id: string }>(
+  models: Model[],
+  ...ids: (string | undefined)[]
+) => ids.flatMap((id) => models.filter((model) => id && model.id === id))[0] ?? models[0];
+
+/** The model that writes text: Where Work Runs' Default Text Model, else the first chat model. */
 export function useChatModel() {
   const models = useQuery(queries.models()).data?.data ?? [];
-  return models.find(({ card }) => object(object(card).capabilities).chat === true)?.id;
+  const chosen = useQuery(composerQueries.work()).data?.textModel;
+  return preferred(
+    models.filter(({ capabilities }) => capabilities.kind === "chat"),
+    chosen,
+  )?.id;
 }
 
 /** Whether a run reads a negative prompt: Radiance applies one only with guidance above 1. */

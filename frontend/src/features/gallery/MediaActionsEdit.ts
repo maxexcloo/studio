@@ -9,6 +9,7 @@ import { useFlash } from "../../ui/useFlash";
 import { useStyles } from "../generation/composer/assistData";
 import { assistMenu, styleTemplates } from "../generation/composer/assistMenu";
 import { draftFor } from "../generation/composer/draft";
+import { preferred } from "../generation/composer/models";
 import { itemDraft } from "../generation/openComposer";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
@@ -67,9 +68,9 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
   const templates = useStyles("change", access.library && writing && item.kind === "image");
   const [saved, flash] = useFlash<string>();
   const review = useReviewFirst(false);
-  // The image's own model when it edits, else the first that does.
+  // Where Work Runs' Default Edit Model, else the image's own model when it edits, else the first.
   const editors = profiles.filter((profile) => profile.kind === "image" && profile.references);
-  const editor = editors.find((profile) => profile.id === item.model) ?? editors[0];
+  const editor = preferred(editors, context.work?.editModel, item.model);
   const edit = (change: { change?: string; template?: string }, label: string) =>
     context.propose && review.review
       ? context.propose({ label, mode: "edit", model: editor!.id, ...change })
