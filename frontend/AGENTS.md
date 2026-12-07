@@ -71,6 +71,7 @@ Use Mantine for standard controls, forms, dialogs, menus, notifications and focu
 - Confirm before a preset replaces unsaved work. Assistant proposals replace text in place with a short summary of the change and Undo; suggestions need a choice and are prepared before the menu opens when the next surface is known.
 - Report actual endpoint health, not configuration; a parked worker reads Stopped, an unexpectedly unavailable one fails.
 - Stop requests cancellation, but accepted work stays visible until the provider confirms or results save. Clear Failed removes queue entries, not records.
+- Decks, cards and judging views put the title and metadata in a fixed-height row above the media and side names below it, never over it.
 - The viewer fills the viewport, keeps the current image until the next loads, stops at the first and last item, and on close reveals and focuses the current tile; hiding chrome gives its space to the media. `useVersions` alone groups versions. Display, thumbnails, sharing and downloads respect the saved original or upscale through `shownId`.
 - Reserve media dimensions, virtualise large galleries, lazy-load images and never autoplay tile videos. Only Dream's top card plays, in step, sound on by default, with the viewer's mute choice remembered; a comparison plays audio from the selected side only. Retry silently when sound blocks autoplay, then offer Play. Release closed players and pause when the tab hides. Heavy tools load when opened. Paging keeps loaded results and retries on failure.
 
