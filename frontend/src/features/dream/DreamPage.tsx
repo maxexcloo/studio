@@ -12,6 +12,7 @@ import { useEffect, useId, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { type DreamState, api, dreamKeys, dreamQueries } from "studio-web";
 
+import { iconSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
@@ -132,7 +133,11 @@ export function DreamPage() {
                   disabled={pause.isPending}
                   onClick={() => pause.mutate(!data.paused)}
                 >
-                  {data.paused ? <icons.resume size={18} /> : <icons.pause size={18} />}
+                  {data.paused ? (
+                    <icons.resume size={iconSizes.lg} />
+                  ) : (
+                    <icons.pause size={iconSizes.lg} />
+                  )}
                 </ActionIcon>
               </Tooltip>
             )}
@@ -147,13 +152,13 @@ export function DreamPage() {
               <PopupTooltip label="Dream Menu">
                 <Menu.Target>
                   <ActionIcon variant="subtle" color="gray" aria-label="Dream Menu">
-                    <icons.more size={18} />
+                    <icons.more size={iconSizes.lg} />
                   </ActionIcon>
                 </Menu.Target>
               </PopupTooltip>
               <Menu.Dropdown>
                 <Menu.Item
-                  leftSection={<icons.settings size={16} />}
+                  leftSection={<icons.settings size={iconSizes.md} />}
                   onClick={() => setSetting(true)}
                 >
                   Dream Settings…
@@ -162,7 +167,7 @@ export function DreamPage() {
                   component={Link}
                   to="/settings#taste"
                   state={{ backgroundLocation: location }}
-                  leftSection={<icons.taste size={16} />}
+                  leftSection={<icons.taste size={iconSizes.md} />}
                 >
                   Taste
                 </Menu.Item>
