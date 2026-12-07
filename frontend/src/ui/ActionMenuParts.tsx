@@ -121,6 +121,7 @@ export function MenuRows({
         if (action.choice)
           return (
             <div key={id} className={classes.choice}>
+              <Menu.Label>{label}</Menu.Label>
               <SegmentedControl
                 size="xs"
                 fullWidth
