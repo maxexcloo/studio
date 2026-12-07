@@ -212,12 +212,6 @@ export function readsNegative(profile: Profile | undefined, settings: { guidance
   return settings.guidance_scale === undefined ? profile.negative : settings.guidance_scale > 1;
 }
 
-/** Whether the model takes reference pictures in any of its ways. */
-export const takesReferences = (profile: Profile | undefined) =>
-  Boolean(
-    profile && (profile.references > 0 || profile.frames.start || profile.videoReferences > 0),
-  );
-
 /** A family identifier spelt out ("qwen_image" reads "Qwen Image") where no model names it. */
 const spelt = (family: string) => modelName(family.replace(/_/g, " "));
 
