@@ -29,6 +29,7 @@ export function Sessions() {
     <SettingGroup title="Sessions">
       <DataTable
         label="Sessions"
+        preview
         compact
         rows={rows}
         rowKey={(session) => session.id}

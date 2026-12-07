@@ -89,6 +89,7 @@ export function InterfaceUsage() {
           <DataTable
             label="Interface Usage"
             compact
+            preview
             rows={rows}
             rowKey={(row) => [row.action, row.surface, row.outcome, row.wait].join(":")}
             rowName={(row) =>

@@ -48,6 +48,7 @@ function KeepRates({
     <SettingGroup title={title}>
       <DataTable
         label={title}
+        preview
         compact
         rows={rates}
         rowKey={(rate) => rate.name}

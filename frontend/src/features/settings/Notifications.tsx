@@ -109,6 +109,7 @@ export function Devices() {
     <SettingGroup title="Devices">
       <DataTable
         label="Notification Devices"
+        preview
         compact
         rows={devices.data?.devices ?? []}
         rowKey={(device) => device.id}

@@ -103,6 +103,7 @@ export function UsageStatistics({ heading }: { heading: ReactNode }) {
         </SettingRow>
         <DataTable
           label="Generation Usage"
+          preview
           compact
           rows={rows}
           rowKey={(row) => `${row.kind}:${row.model}`}
