@@ -1,4 +1,4 @@
-import type { Page, Response } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique, upload } from "./fixtures";
 
@@ -127,39 +127,33 @@ test("Studio switches follow at once and settle back after a failed save @shared
 });
 
 test("Dream Policy saves a number on Enter and a switch at once @shared", async ({ page }) => {
+  // Studio's policy is shared, so the saves are answered here and change nothing.
+  const saved: { version: number }[] = [];
+  await page.route("**/api/plugins/dream/policy", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    const body = route.request().postDataJSON() as { version: number };
+    saved.push(body);
+    return route.fulfill({ json: { ...body, version: body.version + 1 } });
+  });
   await page.goto("/settings#dream-policy");
   const policy = section(page, "Dream Policy");
   const delay = policy.getByRole("textbox", { name: "Video Idle Delay", exact: true });
   const ceiling = policy.getByRole("switch", { name: "Enforce Daily Ceilings", exact: true });
   await expect(delay).not.toHaveValue("");
-  const [minutes, enforced] = [await delay.inputValue(), await ceiling.isChecked()];
-  const next = String((Number(minutes) + 1) % 120);
-  // Two quick changes queue, so neither waits for the other and both save.
-  const change = async (value: string) => {
-    const answers: number[] = [];
-    const listen = (response: Response) => {
-      if (
-        response.url().endsWith("/api/plugins/dream/policy") &&
-        response.request().method() === "PUT"
-      )
-        answers.push(response.status());
-    };
-    page.on("response", listen);
-    await delay.fill(value);
-    await delay.press("Enter");
-    await flip(page, "Enforce Daily Ceilings");
-    await expect.poll(() => answers).toEqual([200, 200]);
-    page.off("response", listen);
-  };
-  await change(next);
-  await page.reload();
-  await expect(delay).toHaveValue(next);
+  const enforced = await ceiling.isChecked();
+  const next = (Number(await delay.inputValue()) + 1) % 120;
+  await delay.fill(String(next));
+  await delay.press("Enter");
+  await flip(page, "Enforce Daily Ceilings");
+  // Two quick changes queue, each over the version the save before it returned.
+  await expect.poll(() => saved.length).toBe(2);
+  expect(saved[1]).toMatchObject({
+    hardCeiling: !enforced,
+    version: saved[0]!.version + 1,
+    videoIdleMinutes: next,
+  });
+  await expect(delay).toHaveValue(String(next));
   await expect(ceiling).toBeChecked({ checked: !enforced });
-  // Other specs share this Studio's policy, so it goes back as it was.
-  await change(minutes);
-  await page.reload();
-  await expect(delay).toHaveValue(minutes);
-  await expect(ceiling).toBeChecked({ checked: enforced });
 });
 
 test("Where Work Runs keeps the owner order and saves each choice for everyone @shared", async ({
