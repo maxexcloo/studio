@@ -40,9 +40,9 @@ export function lorasOf(params: Params): LoraUse[] {
 
 /** The gallery items a run took as references, with a video's role for each. */
 export function referencesOf(params: Params): { id: number; role: string }[] {
-  return (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap((each) => {
-    if (typeof each === "number") return [{ id: each, role: "Reference" }];
-    const { id, role } = object(each);
+  const roles = Array.isArray(params.referenceRoles) ? params.referenceRoles : [];
+  return (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap((each, index) => {
+    const { id, role } = typeof each === "number" ? { id: each, role: roles[index] } : object(each);
     const name = role === "start" ? "Start Frame" : role === "end" ? "End Frame" : "Reference";
     return typeof id === "number" ? [{ id, role: name }] : [];
   });
