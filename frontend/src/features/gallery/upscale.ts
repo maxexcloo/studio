@@ -191,6 +191,8 @@ export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action |
       };
   return itemAction("upscale", {
     disabled: choices.unavailable,
+    // Radiance serves no restoration model until its fleet declares one.
+    ...(choices.unavailable && { description: "Not available yet" }),
     loading: Boolean(running),
     pressed: Boolean(view?.shown && item.upscaleId),
     menu: [settings, copy, [run]].filter((group) => group.length),
