@@ -1,6 +1,6 @@
 // The data and sync layer the web app builds on. The service worker's page side is in
 // src/pwa/register.ts (`studio-web/pwa`).
-export { api, StudioError, type StudioClient } from "./api/client.ts";
+export { api, StudioError } from "./api/client.ts";
 export {
   useFavourite,
   useMarks,

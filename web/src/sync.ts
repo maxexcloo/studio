@@ -39,17 +39,16 @@ export function startSync(client: QueryClient) {
   const stream = openStream({
     fetch: studioFetch,
     lifecycle: pageLifecycle,
-    // A throwing handler is reported without breaking the stream.
+    // A throwing handler is reported without stopping the others or the stream.
     receive: (event) => {
-      try {
-        applyEvent(client, event);
-        applyComposerEvent(client, event);
-        registry.handle(client, event);
-      } catch (error) {
-        queueMicrotask(() => {
-          throw error;
-        });
-      }
+      for (const apply of [applyEvent, applyComposerEvent, registry.handle])
+        try {
+          apply(client, event);
+        } catch (error) {
+          queueMicrotask(() => {
+            throw error;
+          });
+        }
     },
     url: "/api/events",
   });
