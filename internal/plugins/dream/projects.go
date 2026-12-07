@@ -102,6 +102,9 @@ type projectInput struct {
 	Version  int64 `json:"version,omitempty"`
 }
 
+// maxDescription is the longest a brief's description may be, in bytes.
+const maxDescription = 8192
+
 func validNames(values []string, limit int) bool {
 	return len(values) <= 20 && !slices.ContainsFunc(values, func(v string) bool { return strings.TrimSpace(v) == "" || len(v) > limit })
 }
@@ -119,7 +122,7 @@ func (f *projectInput) valid() bool {
 		}
 	}
 	return f.Name != "" && utf8.RuneCountInString(f.Name) <= 100 && f.Brief.Description != "" &&
-		len(f.Brief.Description) <= 8192 && len(f.Brief.Styles) <= 2048 && len(f.Brief.Avoid) <= 2048 &&
+		len(f.Brief.Description) <= maxDescription && len(f.Brief.Styles) <= 2048 && len(f.Brief.Avoid) <= 2048 &&
 		validNames(f.Brief.LoRAs, 256) && validNames(c.Models, 256) && validNames(c.LoRAs, 256) &&
 		!(c.NoLoRAs && len(c.LoRAs) > 0) && validNames(c.Resolutions, 16) &&
 		!slices.ContainsFunc(c.Resolutions, func(v string) bool { return !resolution.MatchString(v) }) &&

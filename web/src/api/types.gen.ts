@@ -1540,6 +1540,14 @@ export interface StudioRoutes {
     response: CompareSubmission;
     transport: "json";
   };
+  "POST /api/plugins/compare/comparisons/recreate": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "mediaId": number; "model": string; };
+    response: CompareComparison;
+    transport: "json";
+  };
   "POST /api/plugins/compare/comparisons/{id}/again": {
     params: { "id": string; };
     query: Record<string, never>;
