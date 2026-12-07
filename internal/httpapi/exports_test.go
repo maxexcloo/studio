@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -29,6 +31,13 @@ func TestVideoDownloadsAsGIF(t *testing.T) {
 		res.Header.Get("Content-Disposition") != `attachment; filename="gum tree.gif"` || string(body) != "fixture thumb" {
 		t.Fatalf("GIF download: %v %v %q", res.Header, err, body)
 	}
+	// ffmpeg failing is Studio's fault, not the clip's.
+	broken := t.TempDir()
+	if err := os.WriteFile(filepath.Join(broken, "ffmpeg"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", broken+string(os.PathListSeparator)+os.Getenv("PATH"))
+	request(t, f, "GET", path, "", nil, 500).Body.Close()
 }
 
 func TestExportPacksUpscaledCopies(t *testing.T) {

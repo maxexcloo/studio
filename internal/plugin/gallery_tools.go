@@ -269,7 +269,7 @@ func refusalText(err error) string {
 	switch {
 	case errors.As(err, &refused):
 		return refused.Message
-	case errors.Is(err, media.ErrFrame), errors.Is(err, media.ErrVideoEdit), errors.Is(err, media.ErrNoVideo),
+	case errors.Is(err, media.ErrFrame), errors.As(err, new(media.EditRefusal)), errors.Is(err, media.ErrEditBusy), errors.Is(err, media.ErrNoVideo),
 		errors.Is(err, media.ErrFramePosition), errors.Is(err, store.ErrDetails), errors.Is(err, store.ErrIssue):
 		return err.Error()
 	}

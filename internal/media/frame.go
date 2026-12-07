@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -31,8 +32,6 @@ func (f *Files) Frame(ctx context.Context, item store.Media, seconds float64) ([
 	return data.Bytes(), err
 }
 
-var ErrGIF = errors.New("Studio could not make a GIF of this video")
-
 // GIF makes a looping GIF of a video's first 15 seconds at 12 frames per second, at most 480 pixels wide.
 // The open file outlives its staging directory, which is gone when GIF returns.
 func (f *Files) GIF(ctx context.Context, item store.Media) (*os.File, error) {
@@ -40,25 +39,21 @@ func (f *Files) GIF(ctx context.Context, item store.Media) (*os.File, error) {
 	defer cancel()
 	source, err := f.original(item)
 	if err != nil {
-		return nil, ErrGIF
+		return nil, err
 	}
 	dir, err := os.MkdirTemp(f.root, ".staging-gif-")
 	if err != nil {
-		return nil, ErrGIF
+		return nil, err
 	}
 	defer os.RemoveAll(dir)
 	target := filepath.Join(dir, "video.gif")
-	if exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "1",
+	if err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "1",
 		"-t", "15", "-i", source, "-map", "0:v:0", "-an", "-filter_threads", "1", "-vf",
 		"fps=12,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer",
-		"-loop", "0", "-f", "gif", target).Run() != nil {
-		return nil, ErrGIF
+		"-loop", "0", "-f", "gif", target).Run(); err != nil {
+		return nil, fmt.Errorf("ffmpeg gif: %w", err)
 	}
-	file, err := os.Open(target)
-	if err != nil {
-		return nil, ErrGIF
-	}
-	return file, nil
+	return os.Open(target)
 }
 
 // SaveFrame adds one frame of a video to the gallery as an image that keeps the video's prompt.
