@@ -377,7 +377,7 @@ func (s Steering) Lines() []string {
 	return lines
 }
 
-var errArea = errors.New("unknown taste area")
+var errArea = errors.New("Unknown taste area")
 
 // SteeringFor reads an account's steering for one area (dream, suggestions, writing or chats).
 func SteeringFor(ctx context.Context, db *store.Store, account int64, area string) (Steering, error) {

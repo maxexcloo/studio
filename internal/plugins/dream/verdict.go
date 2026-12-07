@@ -27,7 +27,7 @@ type feedback struct {
 	Reason   string            `json:"reason,omitempty"`
 }
 
-var errVerdict = errors.New("invalid verdict for this Dream card")
+var errVerdict = errors.New("Invalid verdict for this Dream card")
 
 // Not My Taste and a plain Dislike (skip) dislike a result; Too Similar and Glitch discard it
 // without saying anything about taste.

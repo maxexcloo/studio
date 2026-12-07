@@ -19,9 +19,9 @@ type AccountProvider interface {
 	Credits(store.Job) int
 }
 
-var ErrInvalidJob = errors.New("invalid generation request")
+var ErrInvalidJob = errors.New("Invalid generation request")
 
-var ErrDailyLimit = errors.New("your daily cloud generation limit has been reached")
+var ErrDailyLimit = errors.New("Your daily cloud generation limit has been reached")
 
 // Prepare completes a job's request before admission: Library fills in the model's defaults
 // beneath the supplied settings and expands @-mentioned people.

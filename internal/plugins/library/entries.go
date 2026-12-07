@@ -14,8 +14,8 @@ const modelKind = "models"
 const presetKind = "presets"
 const peopleKind = "people"
 
-var errConflict = errors.New("this Library record changed since it was loaded")
-var errInvalid = errors.New("provide a name and valid Library data")
+var errConflict = errors.New("This Library record changed since it was loaded")
+var errInvalid = errors.New("Provide a name and valid Library data")
 
 type Entry struct {
 	Owner       int64           `json:"-"`

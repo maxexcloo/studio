@@ -20,8 +20,8 @@ import (
 )
 
 var (
-	errNothing = errors.New("no Dream card fits today's allowance")
-	errLimits  = errors.New("no configured Dream model meets the project's limits")
+	errNothing = errors.New("No Dream card fits today's allowance")
+	errLimits  = errors.New("No configured Dream model meets the project's limits")
 	errSource  = errors.New("Dream couldn't read the last frame of the clip to continue")
 )
 

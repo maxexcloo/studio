@@ -55,8 +55,8 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	}, nil
 }
 
-var errInput = errors.New("invalid comparison input")
-var errConflict = errors.New("comparison is archived or has too many variants")
+var errInput = errors.New("Invalid comparison input")
+var errConflict = errors.New("Comparison is archived or has too many variants")
 
 func respond(w http.ResponseWriter, err error) bool {
 	switch {

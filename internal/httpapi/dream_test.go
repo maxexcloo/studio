@@ -92,7 +92,7 @@ func TestDreamNamesTheMissingFeature(t *testing.T) {
 		t.Fatal(err)
 	}
 	refusal := readJSON[struct{ Error string }](t, request(t, f, "GET", dreamAPI+"/cards", "", nil, 403))
-	if refusal.Error != "your account does not have access to Dream" {
+	if refusal.Error != "Your account does not have access to Dream" {
 		t.Fatalf("Dream refused with %q", refusal.Error)
 	}
 }

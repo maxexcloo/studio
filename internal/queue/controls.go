@@ -10,9 +10,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var ErrJobState = errors.New("the job cannot be changed in its current state")
+var ErrJobState = errors.New("The job cannot be changed in its current state")
 
-var ErrLinkedJob = errors.New("this job belongs to a Dream card or comparison; run it again there")
+var ErrLinkedJob = errors.New("This job belongs to a Dream card or comparison; run it again there")
 
 // dispatch starts a committed job unless a pause or hold keeps it waiting. When the hold can't be
 // read, the job stays queued: a later resume or release starts it.

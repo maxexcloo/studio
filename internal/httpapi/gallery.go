@@ -69,7 +69,7 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 		}
 	}
 	if !a.filterValid(f) {
-		return f, errors.New("invalid gallery filter")
+		return f, errors.New("Invalid gallery filter")
 	}
 	return f, nil
 }

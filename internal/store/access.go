@@ -11,8 +11,8 @@ import (
 const Administrator = "administrator"
 const User = "user"
 
-var ErrForbidden = errors.New("administrator access required")
-var ErrAccountConflict = errors.New("account or group conflicts with existing access settings")
+var ErrForbidden = errors.New("Administrator access required")
+var ErrAccountConflict = errors.New("Account or group conflicts with existing access settings")
 
 // features names each feature a group can grant, as its refusal names it.
 var features = map[string]string{"characters": "characters", "cloudModels": "cloud models", "dream": "Dream",
@@ -22,7 +22,7 @@ var features = map[string]string{"characters": "characters", "cloudModels": "clo
 type FeatureError string
 
 func (f FeatureError) Error() string {
-	return "your account does not have access to " + features[string(f)]
+	return "Your account does not have access to " + features[string(f)]
 }
 
 type Group struct {
@@ -135,7 +135,7 @@ func (s *Store) SetPersonalFeatures(ctx context.Context, id int64, off map[strin
 	return a, err
 }
 
-var ErrModelAccess = errors.New("your account does not have access to this model")
+var ErrModelAccess = errors.New("Your account does not have access to this model")
 
 func (s *Store) CheckModel(ctx context.Context, a Account, model string) error {
 	if !a.AllowsModel(model) {

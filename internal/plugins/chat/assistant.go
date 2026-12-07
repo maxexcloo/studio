@@ -52,8 +52,8 @@ var assistantInstructions = map[string]string{
 	"song":     "This video model makes sound with the picture. Write the soundtrack direction for the supplied video prompt in one or two sentences to add to it: the music's genre, tempo, instruments and mood, and the sounds the action makes. Return only that text.",
 }
 
-var errReply = errors.New("the chat model returned an unusable reply")
-var errGeneration = errors.New("choose a Radiance generation model that supports this action")
+var errReply = errors.New("The chat model returned an unusable reply")
+var errGeneration = errors.New("Choose a Radiance generation model that supports this action")
 
 type assistantInput struct {
 	Action          string `json:"action"`

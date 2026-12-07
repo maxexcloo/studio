@@ -51,7 +51,7 @@ func (g StyleGroup) valid() bool {
 	return false
 }
 
-var ErrStyle = errors.New("choose a known Library style")
+var ErrStyle = errors.New("Choose a known Library style")
 
 func styleOf(e Entry) (Style, bool) {
 	var data struct {

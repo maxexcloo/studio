@@ -17,7 +17,7 @@ import (
 //go:embed migrations/*.sql
 var schema embed.FS
 
-var errConflict = errors.New("the Dream card or settings changed")
+var errConflict = errors.New("The Dream card or settings changed")
 var errQuota = errors.New("Dream daily quota reached")
 
 type Plugin struct{}
