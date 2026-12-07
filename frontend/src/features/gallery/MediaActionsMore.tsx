@@ -14,12 +14,10 @@ import { useChatAbout } from "../chat/links";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
 import { detailText } from "./MediaDetailsRows";
+import { issues } from "./ReportDialog";
 import { useShownId } from "./upscale";
 import { useVersionPending, versionPendingReason } from "./versionPending";
 import type { GalleryState } from "./viewerLink";
-
-/** Report's preset issues: its menu's choices. */
-const issues = ["Anatomy", "Artefacts", "Face", "Hands", "Text", "Wrong Subject"];
 
 /** A dislike hides the item, so it leaves a brief Undo; the gallery's Disliked view keeps it. */
 function showDisliked(undo: () => void) {
@@ -122,17 +120,7 @@ export function useReportAction(item: StoreMedia, context: ItemContext): Action 
           label: "Other Issue…",
           icon: icons.custom,
           disabled: busy,
-          onClick: () =>
-            dialogs.open({
-              kind: "text",
-              request: {
-                title: "Report",
-                action: "Report",
-                label: "Issue",
-                placeholder: "What is wrong with it",
-                send: report,
-              },
-            }),
+          onClick: () => dialogs.open({ kind: "report", send: report }),
         },
       ],
     ],
