@@ -106,7 +106,7 @@ export function ReportDialog({
         }}
       >
         <Chip.Group multiple value={picked} onChange={setPicked}>
-          <Group gap={6} role="group" aria-label="What’s Wrong">
+          <Group gap="xs" role="group" aria-label="What’s Wrong">
             {issues.map((label) => (
               <Chip key={label} value={label} size="xs" variant="light">
                 {label}
