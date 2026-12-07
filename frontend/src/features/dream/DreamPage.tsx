@@ -65,12 +65,13 @@ function useVisit(skip: boolean) {
         (state) => state && { ...state, lastVisit: visitedAt },
       ),
   });
+  const send = visit.mutate;
   const [sent, setSent] = useState(false);
   useEffect(() => {
     if (skip || sent) return;
     setSent(true);
-    visit.mutate();
-  }, [skip, sent]);
+    send();
+  }, [skip, sent, send]);
 }
 
 /** Dream's deck of unseen results, and the views around it. */

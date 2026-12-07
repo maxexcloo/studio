@@ -109,9 +109,10 @@ export function RecentButton(): ReactNode {
   const likeCurrent = () =>
     current && !current.pinned && pin.mutate({ id: current.id, pinned: true });
   const optionsKey = prompts.map((record) => record.id).join(",");
+  const selectFirstOption = combobox.selectFirstOption;
   useEffect(() => {
-    if (opened) combobox.selectFirstOption();
-  }, [opened, optionsKey]);
+    if (opened) selectFirstOption();
+  }, [opened, optionsKey, selectFirstOption]);
   return (
     <ChipPopup
       title="Recent"

@@ -56,8 +56,7 @@ export function useRedlibFrame(origin: string, views: Record<RedlibKind, RedlibV
   const frame = useRef<HTMLIFrameElement>(null);
   const [page, setPage] = useState<{ path: string; post?: RedlibPost }>();
   const [history, setHistory] = useState({ index: -1, last: -1 });
-  const index = useRef(history.index);
-  index.current = history.index;
+  const index = useRef(-1);
   const [loading, setLoading] = useState(true);
   const [ready, setReady] = useState(false);
   // A page that never identifies itself has no bridge to import through.
@@ -78,6 +77,7 @@ export function useRedlibFrame(origin: string, views: Record<RedlibKind, RedlibV
       setSilent(false);
       setReady(true);
       setPage({ path, post: readPost(data.postId, data.post) });
+      index.current = entry;
       // A new page drops the entries ahead of it, as the frame's history does.
       setHistory(({ last }) => ({ index: entry, last: fresh ? entry : Math.max(last, entry) }));
     };

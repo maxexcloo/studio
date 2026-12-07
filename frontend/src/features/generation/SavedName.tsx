@@ -125,9 +125,10 @@ export function SavedName<T extends SavedItem>({
       ? "No matches."
       : `No saved ${noun.toLowerCase()}s.`;
   const shared = (name: string) => records.filter((record) => record.name === name).length > 1;
+  const selectFirstOption = combobox.selectFirstOption;
   useEffect(() => {
-    if (text !== null) combobox.selectFirstOption();
-  }, [text]);
+    if (text !== null) selectFirstOption();
+  }, [text, selectFirstOption]);
   const submit = async (value: string) => {
     combobox.closeDropdown();
     if (value === "\0update") {

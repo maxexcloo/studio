@@ -62,7 +62,7 @@ export function ReviewDeck({
   useEffect(() => {
     if (cards.length <= ahead && hasNextPage && !isFetchingNextPage && !isFetchNextPageError)
       void fetchNextPage();
-  }, [cards.length, hasNextPage, isFetchingNextPage, isFetchNextPageError]);
+  }, [cards.length, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
   return (
     <div className={classes.review}>
       <DreamDeck

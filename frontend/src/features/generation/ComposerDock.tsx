@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   memo,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -86,8 +87,7 @@ export const ComposerDock = memo(function ComposerDock({
   }, [compose, open]);
   // An action staging a draft (`useOpenComposer`) opens the composer with its prompt focused, even
   // when it is already open; phones bring up the sheet and leave the keyboard down.
-  useEffect(() => {
-    if (!opening) return;
+  const openForDraft = useEffectEvent(() => {
     leavingSource.current = false;
     focusIntent.current = "[data-expanded-prompt]";
     open();
@@ -98,6 +98,9 @@ export const ComposerDock = memo(function ComposerDock({
         ?.focus({ preventScroll: true }),
     );
     return () => cancelAnimationFrame(frame);
+  });
+  useEffect(() => {
+    if (opening) return openForDraft();
   }, [opening]);
   const shareRetry = input.shareError && (
     <Alert color="red" title="Couldn't Add Shared Image">
