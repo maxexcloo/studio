@@ -12,6 +12,7 @@ import { useAccess } from "./access";
 import { compareAxes, comparisonVariants, maxVariants, newComparison } from "./compare";
 import { CompareFields } from "./CompareFields";
 import { type CompareSetup, getDraft, updateDraft, useDraft } from "./draft";
+import { useLoraCatalogue } from "./loraData";
 import { useComposerProfile } from "./profile";
 
 type Remembered = Partial<Omit<CompareSetup, "axis">>;
@@ -29,8 +30,9 @@ export const CompareChip = memo(function CompareChip() {
   const setup = useDraft((draft) => draft.compare);
   // While comparing, the variant count follows the prompt (each line is one on the Prompt axis).
   const draft = useDraft((each) => (each.compare ? each : null));
+  const catalogue = useLoraCatalogue(Boolean(setup));
   if (!access.compare || !profile || profile.cloud) return null;
-  const count = draft ? comparisonVariants(draft, profile, profiles).length : 0;
+  const count = draft ? comparisonVariants(draft, profile, profiles, catalogue).length : 0;
   const apply = (next: CompareSetup | null) => {
     updateDraft({ compare: next });
     if (next) {

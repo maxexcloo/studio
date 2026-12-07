@@ -534,7 +534,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/chat/conversations": {
     params: Record<string, never>;
-    query: { "after"?: string; };
+    query: { "after"?: string; "q"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "items": Array<ChatConversation> | null; "nextAfter": string; };
@@ -1440,7 +1440,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "allowGeneration": boolean; "content": string; "images"?: Array<number> | null; };
+    request: { "allowGeneration": boolean; "content": string; "images"?: Array<number> | null; "model"?: string; };
     response: ChatConversation;
     transport: "json";
   };
@@ -2072,7 +2072,7 @@ export interface StudioRoutes {
     params: { "id": string; "messageId": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "allowGeneration"?: boolean; "content": string; "images"?: Array<number> | null; };
+    request: { "allowGeneration"?: boolean; "content": string; "images"?: Array<number> | null; "model"?: string; };
     response: ChatConversation;
     transport: "json";
   };
@@ -2231,6 +2231,7 @@ export interface StudioEventMap {
   "chat.messages.removed": { "after": number; "conversationId": string; };
   "chat.next-steps": ChatNextStepsWritten;
   "chat.recreation": ChatRecreation;
+  "chat.thinking": { "conversationId": string; "text": string; "turn": string; };
   "chat.turn": { "conversationId": string; "error": string; "status": string; "turn": string; };
   "civitai.bookmark.changed": { "action": string; "id": number; "kind": string; };
   "civitai.imported": { "id": string; "kind": string; };
@@ -2376,7 +2377,7 @@ export type CloudFallbackModel = { "kind": string; "model": string; };
 
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
 
-export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "label": string; "provider": string; "reason"?: string; };
+export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "label": string; "provider": string; "reason"?: string; "resetsAt"?: string; "used"?: number; };
 
 export type CompareChange = { "action": string; "id": number; };
 
@@ -2530,7 +2531,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "inpaint"?: boolean; "kind": string; "loras"?: boolean; "maxPixels"?: number; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
+export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
@@ -2586,8 +2587,6 @@ export type StoreGalleryPeriod = { "items": number; "period": string; };
 
 export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": string; "latest": number; "members": number; "model": string; "name": string; "origin": string; "originDetail"?: string; "originRef"?: string; "title"?: string; };
 
-export type StoreGalleryWork = "none" | "queued" | "running";
-
 export type StoreGroup = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
@@ -2606,9 +2605,9 @@ export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
-export type StorePreferences = { "appearance"?: StoreAppearance; "galleryWork"?: StoreGalleryWork; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
 
-export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "galleryWork"?: StoreGalleryWork | null; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
+export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
 
 export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
 

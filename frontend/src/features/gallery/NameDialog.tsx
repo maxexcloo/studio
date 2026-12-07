@@ -1,10 +1,12 @@
-import { Button, Modal, Stack, TextInput } from "@mantine/core";
+import { Button, FocusTrap, Stack, TextInput } from "@mantine/core";
 import { useId, useState } from "react";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
+import { usePhone } from "../../ui/usePhone";
 
-/** A record's one-field name dialog: Save View, Rename View, New Collection. */
+/** A record's one-field name dialog: Save View, Rename View, New Collection, Save as Preset. */
 export function NameDialog({
   opened,
   title,
@@ -30,6 +32,7 @@ export function NameDialog({
   onClose: () => void;
 }) {
   const id = useId();
+  const phone = usePhone();
   const [name, setName] = useState(initial);
   const trimmed = name.trim();
   const duplicate = Boolean(trimmed) && taken(trimmed);
@@ -37,11 +40,13 @@ export function NameDialog({
     if (trimmed && !duplicate && !pending) onSave(trimmed);
   };
   return (
-    <Modal id={id} opened={opened} onClose={closeWhenTop(id, onClose)} title={title}>
+    <PhoneModal id={id} opened={opened} onClose={closeWhenTop(id, onClose)} title={title}>
+      {/* Phones keep the keyboard down until the field is tapped. */}
+      {phone && <FocusTrap.InitialFocus />}
       <Stack gap="md">
         <TextInput
           aria-label="Name"
-          data-autofocus
+          data-autofocus={!phone || undefined}
           maxLength={80}
           value={name}
           error={(duplicate && `A ${noun} has this name`) || error}
@@ -56,6 +61,6 @@ export function NameDialog({
           </Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }

@@ -14,17 +14,12 @@ const [About] = lazyLoaded(() => import("./AboutStudio").then((m) => m.AboutStud
 export const [Account, preloadAccount] = lazyLoaded(() =>
   import("./Account").then((m) => m.Account),
 );
-const [Dream] = lazyLoaded(() => import("./DreamPreferences").then((m) => m.DreamPreferences));
 const [DreamPolicy] = lazyLoaded(() => import("./DreamPolicy").then((m) => m.DreamPolicy));
 const [Groups] = lazyLoaded<Heading>(() => import("./GroupsAdmin").then((m) => m.GroupsAdmin));
-const [Learnt] = lazyLoaded<Heading>(() =>
-  import("../taste/LearntTaste").then((m) => m.LearntTaste),
-);
 const [Preferences] = lazyLoaded(() => import("./Preferences").then((m) => m.Preferences));
 const [Studio] = lazyLoaded(() => import("./StudioSettings").then((m) => m.StudioSettings));
-const [Taste] = lazyLoaded(() => import("../taste/TasteProfile").then((m) => m.TasteProfile));
-const [Usage] = lazyLoaded<Heading>(() =>
-  import("./UsageStatistics").then((m) => m.UsageStatistics),
+const [Taste] = lazyLoaded<Heading>(() =>
+  import("../taste/TasteProfile").then((m) => m.TasteProfile),
 );
 const [Users] = lazyLoaded<Heading>(() => import("./UsersAdmin").then((m) => m.UsersAdmin));
 const [WhereWorkRuns] = lazyLoaded(() => import("./WhereWorkRuns").then((m) => m.WhereWorkRuns));
@@ -42,15 +37,12 @@ export function SettingsPage() {
         about: <About />,
         account: <Account />,
         appearance: <AppearanceSettings />,
-        dream: <Dream />,
         "dream-policy": <DreamPolicy />,
         groups: (heading) => <Groups heading={heading} />,
-        "learnt-taste": (heading) => <Learnt heading={heading} />,
         preferences: <Preferences />,
         shortcuts: <KeyboardShortcuts />,
         studio: <Studio />,
-        taste: <Taste />,
-        "usage-statistics": (heading) => <Usage heading={heading} />,
+        taste: (heading) => <Taste heading={heading} />,
         users: (heading) => <Users heading={heading} />,
         "where-work-runs": <WhereWorkRuns />,
         workers: (heading) => <Workers heading={heading} />,

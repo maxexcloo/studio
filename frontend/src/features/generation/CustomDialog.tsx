@@ -68,7 +68,14 @@ export function CustomDialog({
           autosize={!phone}
           minRows={3}
           inline
-          submit={phone ? [{ label: action, disabled: !trimmed, onSubmit: submit }] : undefined}
+          submit={
+            phone
+              ? [
+                  { label: "Cancel", disabled: false, onSubmit: onClose, cancel: true },
+                  { label: action, disabled: !trimmed, onSubmit: submit },
+                ]
+              : undefined
+          }
           data-autofocus={!phone || undefined}
           value={request}
           onChange={draft?.onChange ?? setText}

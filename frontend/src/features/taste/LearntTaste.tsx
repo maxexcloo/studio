@@ -1,17 +1,12 @@
-import { SimpleGrid, Stack, Text } from "@mantine/core";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { api, dreamQueries, keepRateMinimum } from "studio-web";
-import { type TasteTrait, tasteQueries } from "studio-web/taste";
+import { SimpleGrid, Text } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
+import { dreamQueries, keepRateMinimum } from "studio-web";
+import type { TasteProfile as Taste, TasteTrait } from "studio-web/taste";
 import type { DreamKeepRate } from "studio-web/types";
 
 import { DataTable } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
-import { icons } from "../../ui/icons";
-import { LoadFailed } from "../../ui/LoadFailed";
-import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
-import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { modelName } from "../generation/composer/models";
@@ -37,7 +32,7 @@ function KeepRates({
   title: string;
   kind: MarkKind;
   rates: DreamKeepRate[];
-  taste: NonNullable<ReturnType<typeof useTaste>["data"]>;
+  taste: Taste;
 }) {
   const name = (rate: DreamKeepRate) => (kind === "models" ? modelName(rate.name) : rate.name);
   if (!rates.length) return null;
@@ -73,32 +68,18 @@ function KeepRates({
   );
 }
 
-const useTaste = () => useQuery(tasteQueries.profile());
-
 /**
- * Settings › Learnt From Your Ratings: what Studio learnt from likes, comparisons and Dream
- * verdicts, each value with actions that move it into the person's own rules.
+ * Settings › Taste's first part: what Studio learnt from likes, comparisons and Dream verdicts,
+ * each value with actions that move it into the person's own rules.
  */
-export function LearntTaste({ heading }: { heading: ReactNode }) {
+export function LearntTaste({ taste }: { taste: Taste }) {
   const dream = usePlugin("dream");
-  const taste = useTaste();
   const rates = useQuery({ ...dreamQueries.keepRates(), enabled: dream });
-  // Taste's events refresh what it learnt once the refresh finishes.
-  const refresh = useMutation({
-    mutationFn: () => api.request("POST /api/plugins/taste/refresh"),
-  });
-  const data = taste.data?.learnt;
-  const samples = data?.samples ?? 0;
-  const liked = learnt(data?.liked);
-  const disliked = learnt(data?.disliked);
-  const body = !taste.data ? (
-    taste.error ? (
-      <LoadFailed error={taste.error}>Couldn't load your taste.</LoadFailed>
-    ) : (
-      <LoadingState fill label="Loading Taste" />
-    )
-  ) : (
-    <Stack gap="lg">
+  const samples = taste.learnt?.samples ?? 0;
+  const liked = learnt(taste.learnt?.liked);
+  const disliked = learnt(taste.learnt?.disliked);
+  return (
+    <>
       <SettingGroup>
         <SettingRow
           label="Summary"
@@ -112,9 +93,9 @@ export function LearntTaste({ heading }: { heading: ReactNode }) {
       {liked.length + disliked.length > 0 ? (
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
           {disliked.length > 0 && (
-            <LearntValues label="Leans Away From" values={disliked} taste={taste.data} />
+            <LearntValues label="Leans Away From" values={disliked} taste={taste} />
           )}
-          {liked.length > 0 && <LearntValues label="Likes" values={liked} taste={taste.data} />}
+          {liked.length > 0 && <LearntValues label="Likes" values={liked} taste={taste} />}
         </SimpleGrid>
       ) : (
         samples > 0 && <EmptyState inline>No details yet.</EmptyState>
@@ -126,36 +107,16 @@ export function LearntTaste({ heading }: { heading: ReactNode }) {
             title="Dream LoRAs"
             kind="loras"
             rates={rates.data.loras ?? []}
-            taste={taste.data}
+            taste={taste}
           />
           <KeepRates
             title="Dream Models"
             kind="models"
             rates={rates.data.profiles ?? []}
-            taste={taste.data}
+            taste={taste}
           />
         </>
       )}
-    </Stack>
-  );
-  return (
-    <Stack gap="md">
-      <SectionHeader heading={heading}>
-        <SectionToolbar
-          label="Learnt From Your Ratings"
-          actions={
-            <ToolbarAction
-              label="Refresh"
-              aria-label="Refresh Taste Summary"
-              icon={icons.refresh}
-              variant="default"
-              disabled={refresh.isPending || !samples}
-              onClick={() => refresh.mutate()}
-            />
-          }
-        />
-      </SectionHeader>
-      {body}
-    </Stack>
+    </>
   );
 }

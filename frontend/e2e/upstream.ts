@@ -59,6 +59,14 @@ function civitai(path: string, query: URLSearchParams, response: ServerResponse)
   if (path === "/models/7") return json(response, model);
   if (path === "/model-versions/70")
     return json(response, { ...version, modelId: 7, model: { name: "Ink Wash", type: "LORA" } });
+  if (path === "/images" && query.get("username") === "prolific") {
+    // Three pages of thirty, for scrolling.
+    const page = Number(query.get("cursor") || 0);
+    return json(response, {
+      items: Array.from({ length: 30 }, (_, index) => image(1000 + page * 30 + index, "image")),
+      metadata: page < 2 ? { nextCursor: String(page + 1) } : {},
+    });
+  }
   if (path === "/images") {
     const id = Number(query.get("imageId"));
     const items =

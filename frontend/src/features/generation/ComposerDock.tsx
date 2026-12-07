@@ -128,7 +128,9 @@ export const ComposerDock = memo(function ComposerDock({
   };
   const submitted = ({ comparison }: { comparison?: number }) => {
     if (comparison === undefined) {
+      // Phones close the sheet back to the bar, uncovering the run's tiles in the gallery.
       if (onBack) leave();
+      else if (phone) collapse(false);
       return;
     }
     collapse();

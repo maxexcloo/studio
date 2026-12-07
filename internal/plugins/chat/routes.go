@@ -28,7 +28,12 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 			}
 			at, id = n, token
 		}
-		items, err := s.list(r.Context(), a.ID, at, id, 101)
+		query := strings.TrimSpace(r.URL.Query().Get("q"))
+		if len(query) > 200 {
+			respond(w, errInput)
+			return
+		}
+		items, err := s.list(r.Context(), a.ID, query, at, id, 101)
 		if !respond(w, err) {
 			return
 		}
@@ -106,8 +111,11 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 			respond(w, errInput)
 			return
 		}
-		if _, err := s.model(ctx, a, form.Model); !respond(w, err) {
-			return
+		// Renaming keeps a model that has since gone.
+		if form.Model != c.Model {
+			if _, err := s.model(ctx, a, form.Model); !respond(w, err) {
+				return
+			}
 		}
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
@@ -170,6 +178,9 @@ func (s *service) callTool(w http.ResponseWriter, r *http.Request, a store.Accou
 		return
 	}
 	result, err := tool.Call(queue.WithOrigin(r.Context(), store.Origin{Kind: "chat"}, ""), a, raw)
+	if images, ok := result.(plugin.Images); ok {
+		result = images.Value
+	}
 	if respond(w, err) {
 		plugin.JSON(w, 200, result)
 	}

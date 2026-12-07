@@ -13,7 +13,7 @@ func (s Services) accountTools() map[string]Tool {
 		"preferences": {Title: "Preferences", Call: s.preferences, InputSchema: Schema("", ""),
 			Description: "Read the user's Studio preferences, role and access."},
 		"set_preferences": {Title: "Change Preferences", Mutates: true, Call: s.setPreferences, InputSchema: Schema(
-			`"changes":{"type":"object","additionalProperties":false,"description":"Preferences to change.","properties":{"galleryWork":{"type":"string","enum":["none","running","queued"],"description":"Which unfinished work the gallery shows."},"promptHistory":{"type":"boolean","description":"Keep submitted prompts in Recent."},"tileCaptions":{"type":"boolean","description":"Show captions on gallery tiles."}}}`, `"changes"`),
+			`"changes":{"type":"object","additionalProperties":false,"description":"Preferences to change.","properties":{"promptHistory":{"type":"boolean","description":"Keep submitted prompts in Recent."},"tileCaptions":{"type":"boolean","description":"Show captions on gallery tiles."}}}`, `"changes"`),
 			Description: "Change the user's Studio preferences when the user asks."},
 		"accounts": {Title: "Accounts", Admin: true, Call: s.accounts, InputSchema: Schema("", ""),
 			Description: "Read users, groups, feature grants and the default access policy."},

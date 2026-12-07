@@ -1,6 +1,8 @@
 .scroller {
   flex: 1;
   min-height: 0;
+  /* Pages arriving below would otherwise pull the view down to keep the loader in place. */
+  overflow-anchor: none;
   overflow-y: auto;
   padding: var(--mantine-spacing-md);
   padding-bottom: var(--studio-browser-room);

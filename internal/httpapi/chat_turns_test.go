@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -133,4 +134,27 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 	if h = reply("other-chat read 1 images"); len(h.Messages) != 4 || h.Conversation.Model != "other-chat" {
 		t.Fatalf("regenerate should rerun the last turn on the new model: %+v", h)
 	}
+
+	// A message or an edit may name the model to answer on, as when the conversation's is gone.
+	request(t, f, "POST", path+"/messages", `{"content":"again","model":"chat-fixture"}`, nil, 202).Body.Close()
+	if h = reply("chat-fixture read 0 images"); h.Conversation.Model != "chat-fixture" {
+		t.Fatalf("a message should answer on the model it names: %+v", h.Conversation)
+	}
+	request(t, f, "PUT", fmt.Sprintf("%s/messages/%d", path, h.Messages[len(h.Messages)-2].ID), `{"content":"again","model":"other-chat"}`, nil, 202).Body.Close()
+	eventOf(t, ev, "chat.messages.removed")
+	if h = reply("other-chat read 0 images"); h.Conversation.Model != "other-chat" {
+		t.Fatalf("an edit should answer on the model it names: %+v", h.Conversation)
+	}
+
+	// A conversation whose model has gone still renames, and answers on another.
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='gone-chat'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f, "PUT", path, `{"title":"Renamed","model":"gone-chat"}`, nil, 200).Body.Close()
+	request(t, f, "POST", path+"/messages", `{"content":"again"}`, nil, 400).Body.Close()
+	request(t, f, "POST", path+"/messages", `{"content":"again","model":"chat-fixture"}`, nil, 202).Body.Close()
+	reply("chat-fixture read 0 images")
 }

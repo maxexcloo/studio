@@ -10,6 +10,16 @@ import (
 // interleaves them, so the ideas differ in kind rather than in wording.
 var motionApproaches = []string{"dialogue", "action", "camera", "twist", "sequence", "mood"}
 
+// motionIdeasInstruction asks for next-steps' motion ideas: complete clip directions of different kinds.
+const motionIdeasInstruction = `Under "motion", suggest four ideas for a video clip of about 5 to 10 seconds, with sound, that starts from this image as its first frame. First note from the details below who and what it shows, the setting, the props within reach and the light. Make the four different kinds, each built on a different detail of this image, choosing from:
+- "dialogue": someone in the frame says one or two short, natural lines, quoted in double quotes, to someone in or just out of frame, and gets a reply or a reaction. Only when a person is in the frame.
+- "action": a committed physical action with the setting, a prop or another person or animal in frame, with its impact and follow-through.
+- "camera": a cinematic camera piece: a named move (dolly in, push in, pull out, orbit, crane up, whip pan, tracking shot, rack focus, handheld) with a reason, ending on a framing that reveals or isolates something.
+- "twist": a surprise this scene makes plausible (something darts in from out of frame, a prop misbehaves, an unseen sound) and the reaction to it.
+- "sequence": two or three shots joined by cuts (such as a wide, an insert of a detail, then a reaction), each shot named by its size and what it adds.
+- "mood": the light or weather changes for a reason the place supplies (a lamp switched on, lightning, the sun breaking through) and the scene answers it.
+Each request is a complete direction of at most 50 words in the present tense: who acts and how, the shot sizes and camera, any cut, any spoken line in quotes, and the key sound. Keep everyone's identity and outfit and the place, add no new main character, and keep physics believable unless the image is stylized. Skip idle motion (breathing, swaying, hair in the wind) and smiling or looking at the camera.`
+
 // cameraMoves are the camera moves a camera idea must name.
 var cameraMoves = []string{"push in", "push-in", "pushes in", "dolly", "dollies", "pull back", "pulls back", "pull out",
 	"pulls out", "pan", "pans", "whip pan", "whip pans", "whip-pans", "tilt", "tilts", "tracking", "tracks", "truck", "trucks",

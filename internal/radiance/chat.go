@@ -89,6 +89,14 @@ func Loading(ctx context.Context) func(model string) {
 
 type loadingKey struct{}
 
+// WithThinking has chat calls made with ctx pass the reasoning a model streams before its reply to
+// thinking, piece by piece.
+func WithThinking(ctx context.Context, thinking func(text string)) context.Context {
+	return context.WithValue(ctx, thinkingKey{}, thinking)
+}
+
+type thinkingKey struct{}
+
 // WithMaxTokens caps the reply chat calls made with ctx write, on Radiance or the cloud gateway.
 func WithMaxTokens(ctx context.Context, tokens int) context.Context {
 	return context.WithValue(ctx, maxTokensKey{}, tokens)
@@ -131,6 +139,7 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 		return err
 	}
 	loading := Loading(ctx)
+	thinking, _ := ctx.Value(thinkingKey{}).(func(string))
 	body, err := c.request(ctx, http.MethodPost, "/v1/chat/completions", payload)
 	if err != nil {
 		return reply, silent(err)
@@ -165,7 +174,10 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 			Choices []struct {
 				Delta struct {
 					Content string
-					Calls   []struct {
+					// Reasoning servers send one or both spellings of the same text.
+					ReasoningContent string `json:"reasoning_content"`
+					Reasoning        string
+					Calls            []struct {
 						ChatCall
 						Index int
 					} `json:"tool_calls"`
@@ -183,6 +195,9 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 			continue
 		}
 		choice := chunk.Choices[0]
+		if text := cmp.Or(choice.Delta.ReasoningContent, choice.Delta.Reasoning); text != "" && thinking != nil {
+			thinking(text)
+		}
 		if choice.Delta.Content != "" {
 			content.WriteString(choice.Delta.Content)
 			if delta != nil {

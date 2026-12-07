@@ -22,6 +22,14 @@ Use Mantine for standard controls, forms, dialogs, menus, notifications and focu
 - Chrome (header, toolbars, docks, viewer controls), small chip popups, popovers and tooltips are glass; menus, wide chip popups and centred dialogs take the solid raised surface, since blur under scrolling or animating content costs frames. Glass stays readable over media in both schemes.
 - Motion uses the shared tokens and animates only transform and opacity: no layout jumps, flashes, blocked input or decorative hover movement. Page, tab and section navigation is immediate.
 
+### Spacing & Alignment
+
+- Spacing is the 4 px scale in `tokens.ts` (`3xs` 2 px for nudges, `2xs` 4, `xs` 8, `sm` 12, `md` 16, `lg` 20, `xl` 24); icons take `iconSizes`, thumbnails `thumbSizes`, corners the radius steps. `theme/spacing.test.ts` rejects new raw values outside `theme/`; its baseline only shrinks.
+- A page, section or dialog has one left edge: headings, toolbars, rows and footers share its inset, and nested content indents by a scale step, never a nudge.
+- Icons centre on the text beside them; a row's icon, label and actions align on one centre line.
+- Bars (toolbars, action rows, dialog headers) are the bar height; list rows are at least the form height with the same block padding throughout a list. Touch raises both to 44 px.
+- Repeated layouts (rows, section headers, toolbars, card bodies, dialog footers) come from one shared component, so a spacing fix lands once.
+
 ### Theme & Layout
 
 - Each view has one filled primary action; other actions are secondary or subtle.
@@ -42,7 +50,7 @@ Use Mantine for standard controls, forms, dialogs, menus, notifications and focu
 - Search clears only its query; filters keep it. Every Library section's toolbar has search, even while empty: a field where there is room, otherwise an icon. Library and Settings Filter popovers show choices inline as `FilterChoices` chips, All first, sections A–Z.
 - Named controls that open a picker or menu show a small ▾ (Animate ▾, Copy ▾), except the gallery's Filter and Import and ⋯. Icon-only controls have accessible names and tooltips.
 - Menus run settings (segmented choices, switches, checked options), then choices, then after a divider the action that runs or leaves the menu. The usual action comes first, Delete last. An action's settings sit in its menu, not a dialog. Ambiguous options carry a one-line `description`, except in item action menus. A chosen option shows a check after its name in every list (`ChosenMark`).
-- Order: Images, Videos, Text, with Cloud after Videos where it is their peer; sized choices small to large; other peers A–Z, except settings first, Like before Dislike, and Name A–Z, Name Z–A, Refresh, Custom… and Delete last. Settings and Library pages and groups sort A–Z, except Where Work Runs (Images, Videos, Dream, Text), About last, Insights above Personal, and Installed leading the view selector it defaults. Rows put settings before actions, with the Danger Zone last.
+- Order: Images, Videos, Text, with Cloud after Videos where it is their peer; sized choices small to large; other peers A–Z, except settings first, Like before Dislike, and Name A–Z, Name Z–A, Refresh, Custom… and Delete last. Settings and Library pages and groups sort A–Z, except Where Work Runs (Images, Videos, Dream, Text), Taste (what was learnt, Your Rules, Use My Taste In), About last with its usage statistics after its own groups, and Installed leading the view selector it defaults. Rows put settings before actions, with the Danger Zone last.
 - Labels are the verb alone where the context names the target (Upscale, Clear), adding a word only where ambiguous (Stop Upscale, Edit in Composer). One action keeps one label everywhere. Clear and Reset become Undo until the text next changes. A menu item opening a dialog that asks for more ends in … (Rename…), but not Edit, confirmations or toolbar buttons.
 - Item actions keep the same groups and order on tiles, context menus, the viewer and the selection bar: `MediaActions.tsx` owns availability, `itemActions.ts` labels, icons, groups and order; there is no ⋯ More. Context menus show Discover and Share in unlabelled sections. Desktop menus open options in side submenus on hover or keyboard; scrollable and phone menus move into options with Back.
 - Assistant menus share `assistMenu`: settings, then templates in group submenus (General for ungrouped, groups A–Z), then suggestions as plain items, with Custom… and Refresh after the divider. An empty prompt offers only ideas. They open, apply, Undo and close the same on every surface, phone editor included.
