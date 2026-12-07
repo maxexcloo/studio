@@ -1,13 +1,4 @@
-import {
-  expandComposer,
-  expect,
-  finishTyping,
-  generate,
-  test,
-  tile,
-  unique,
-  viewer,
-} from "./fixtures";
+import { expandComposer, expect, finishTyping, generate, test, unique, viewer } from "./fixtures";
 
 // The assistant writes through the fake Radiance's chat model, which always gives the same reply.
 
@@ -72,7 +63,15 @@ test("With Review Prompt off, an improved prompt runs at once @shared", async ({
   await expect(review).toHaveAttribute("aria-checked", "false");
   // Library's seeded styles are Improve Prompt's choices, each checkable; Enhance leads General.
   await menu.getByRole("menuitem", { name: "General", exact: true }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Enhance", exact: true }).click();
   // The fake chat model's reply becomes the prompt, which runs without a second step.
-  await expect(tile(page, "A deterministic Studio fixture reply.").first()).toBeVisible();
+  const queued = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/jobs" &&
+      String(request.postDataJSON()?.request?.prompt).startsWith(
+        "A deterministic Studio fixture reply",
+      ),
+  );
+  await page.getByRole("menuitemcheckbox", { name: "Enhance", exact: true }).click();
+  await queued;
 });
