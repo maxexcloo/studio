@@ -1,0 +1,61 @@
+import type { APIRequestContext, Page } from "@playwright/test";
+
+import { expect, generate, test, unique, viewer } from "./fixtures";
+
+/** Opens a new image in the viewer and its Animate menu. */
+async function openAnimate(page: Page, request: APIRequestContext) {
+  const [media] = (await generate(request, { prompt: unique("An animated jetty") })).results;
+  await page.goto(`/images/${media}`);
+  await viewer(page).getByRole("button", { name: "Animate", exact: true }).click();
+  return { media: media!, menu: page.getByRole("menu", { name: "Animate", exact: true }) };
+}
+
+/** The videos made from `media`, by the prompt and length each was asked for. */
+const videos = async (request: APIRequestContext, media: number) =>
+  (
+    (await (await request.get(`/api/media/${media}/versions`)).json()) as {
+      kind: string;
+      params: { prompt: string; seconds?: string };
+    }[]
+  )
+    .filter((each) => each.kind === "video")
+    .map(({ params }) => ({ prompt: params.prompt, seconds: params.seconds }));
+
+test("An Animate theme queues a video of the chosen Length from the image", async ({
+  page,
+  request,
+}) => {
+  const { media, menu } = await openAnimate(page, request);
+  await menu.getByText("6 s", { exact: true }).click();
+  await menu.getByRole("menuitem", { name: "General", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Reveal/ }).click();
+  // The chat model writes the motion prompt, which the video model runs.
+  await expect
+    .poll(() => videos(request, media))
+    .toEqual([{ prompt: "A deterministic Studio fixture reply.", seconds: "6" }]);
+});
+
+test("Custom… animates the motion it is given and Length is remembered @shared", async ({
+  page,
+  request,
+}) => {
+  const first = await openAnimate(page, request);
+  await first.menu.getByText("4 s", { exact: true }).click();
+  const { media, menu } = await openAnimate(page, request);
+  await expect(menu.getByRole("radio", { name: "4 s", exact: true })).toBeChecked();
+  const sent = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/plugins/chat/animate",
+  );
+  await menu.getByRole("menuitem", { name: "Custom…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Custom Motion", exact: true });
+  await dialog.getByRole("textbox", { name: "Motion", exact: true }).fill("The tide rolls in");
+  await dialog.getByRole("button", { name: "Animate", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect((await sent).postDataJSON()).toMatchObject({
+    ids: [media],
+    instruction: "The tide rolls in",
+    seconds: 4,
+    theme: "custom",
+  });
+  await expect.poll(async () => (await videos(request, media)).length).toBe(1);
+});
