@@ -6,11 +6,15 @@ import (
 	"encoding/binary"
 	"log/slog"
 	"math"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
 func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
@@ -141,4 +145,20 @@ func mediaRow(t *testing.T, tx *sql.Tx, account int64, vector []float32) int64 {
 		}
 	}
 	return id
+}
+
+// Without the list of uncensored LoRAs (here the Library's table is missing), Dream offers none.
+func TestLoRACatalogueFailsClosed(t *testing.T) {
+	db, a := dreamStore(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s := &service{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "fixture")}}
+	a.Access.Features = map[string]bool{"loras": true}
+	if got := s.loraCatalogue(t.Context(), a, []string{radiancefake.ImageModel}); len(got) != 0 {
+		t.Fatalf("offered LoRAs without knowing which are uncensored: %v", got)
+	}
+	a.Access.Features["uncensoredModels"] = true
+	if got := s.loraCatalogue(t.Context(), a, []string{radiancefake.ImageModel}); len(got[radiancefake.ImageModel]) == 0 {
+		t.Fatalf("an account with uncensored access lost its LoRAs: %v", got)
+	}
 }
