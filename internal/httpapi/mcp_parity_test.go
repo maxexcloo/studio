@@ -31,12 +31,11 @@ func TestMCPToolsKeepThePreviousAppsReach(t *testing.T) {
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "compare": compare.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "compare": {Enabled: true}})
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Grok"}`, nil, 201)).Token
-	// A client that takes only a URL sends no Authorization header.
-	headers := map[string]string{"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+	headers := map[string]string{"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
 	call := func(name, arguments string, target any) {
 		t.Helper()
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, arguments)
-		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp/"+token, body, headers, 200)).Result
+		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
 		if reply.IsError || len(reply.Content) == 0 {
 			t.Fatalf("%s failed: %+v", name, reply)
 		}
@@ -44,7 +43,6 @@ func TestMCPToolsKeepThePreviousAppsReach(t *testing.T) {
 			t.Fatalf("%s returned %s: %v", name, reply.Content[0].Text, err)
 		}
 	}
-	request(t, f, "POST", "/mcp/studio_mcp_wrong", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, headers, 401).Body.Close()
 
 	var link struct{ URL string }
 	call("upload_link", `{}`, &link)

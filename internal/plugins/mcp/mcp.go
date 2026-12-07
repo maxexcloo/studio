@@ -54,7 +54,6 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Tools: s.tools(),
 		Mounts: []plugin.Mount{
 			{Pattern: "/mcp", Methods: []string{"POST"}, Handler: s.authenticate(http.HandlerFunc(s.serve))},
-			{Pattern: "POST /mcp/{token}", Handler: s.authenticate(http.HandlerFunc(s.serve))},
 			{Pattern: "GET /mcp/media/{id}/{kind}", Handler: http.HandlerFunc(s.asset)},
 			{Pattern: "GET /mcp/export", Handler: http.HandlerFunc(s.export)},
 			{Pattern: "GET /mcp/upload", Handler: http.HandlerFunc(s.uploadForm)},

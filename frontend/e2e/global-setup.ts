@@ -69,7 +69,6 @@ plugins:
   compare: { enabled: true }
   dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
   library: { enabled: true }
-  mcp: { enabled: true, signing-key-env: MCP_SIGNING_KEY }
   reddit: { enabled: true, redlib-embed-url: "${redlib.origin}", redlib-url: "${redlib.origin}" }
   taste: { enabled: true, embedding-model: fixture-embed }
 `;
@@ -79,7 +78,6 @@ plugins:
       PATH: `${dir}${delimiter}${process.env.PATH}`,
       RADIANCE_API_KEY: "fixture-key",
       PROVIDER_TOKEN: "fixture-token",
-      MCP_SIGNING_KEY: "fixture-signing-key-of-32-bytes!",
     },
     stdio: ["ignore", "inherit", "inherit"],
   });

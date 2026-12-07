@@ -96,7 +96,7 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 	case path == "/api/events":
 		w.media = "event-stream"
 		w.output = map[string]bool{"StudioEvent": true}
-	case path == "/mcp" || path == "/mcp/{token}":
+	case path == "/mcp":
 		w.media = "json-rpc"
 		w.output = map[string]bool{"StudioRPCResponse | void": true}
 		if method == "POST" {
