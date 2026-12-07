@@ -11,9 +11,7 @@ import (
 	_ "image/png"
 	"io"
 	"math"
-	"net/http"
 	"slices"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -41,20 +39,19 @@ type upscaleInput struct {
 	Target int `json:"target,omitempty"`
 }
 
-// Upscale runs upscale jobs on Radiance's /v1/upscales; the job's model is the restoration model.
+// Upscale runs upscale jobs on Radiance's /v1/images/edits; the job's model is the upscaler.
 type Upscale struct {
-	db       *store.Store
-	files    *media.Files
-	client   *radiance.Client
-	interval time.Duration
+	db     *store.Store
+	files  *media.Files
+	client *radiance.Client
 }
 
-func NewUpscale(db *store.Store, files *media.Files, client *radiance.Client, interval time.Duration) *Upscale {
-	return &Upscale{db, files, client, interval}
+func NewUpscale(db *store.Store, files *media.Files, client *radiance.Client) *Upscale {
+	return &Upscale{db, files, client}
 }
 
-// UpscaleOptions lists the restoration models on the account's catalogue, offering each target
-// whose square fits the model's output.
+// UpscaleOptions lists the upscalers on the account's catalogue, offering each target whose
+// square fits the model's output.
 func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOptions, error) {
 	p := q.providers["upscale"].(*Upscale)
 	models, err := p.client.Catalogue(ctx, p.db, a)
@@ -63,10 +60,10 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 	}
 	engines := []UpscaleEngine{}
 	for _, model := range models {
-		if restoration := model.Capabilities.Restoration; restoration != nil {
+		if model.Capabilities.ImageUpscale {
 			targets := []int{}
 			for _, target := range upscaleTargets {
-				if target*target <= restoration.MaxOutputPixels {
+				if fits(model, target*target) {
 					targets = append(targets, target)
 				}
 			}
@@ -106,22 +103,26 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrUpscaleUnavailable, err)
 	}
-	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == job.Model && m.Capabilities.Restoration != nil })
+	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == job.Model && m.Capabilities.ImageUpscale })
 	if i < 0 {
 		return FieldError{"model", fmt.Errorf("%w: choose a model that upscales", ErrInvalidJob)}
 	}
-	restoration := models[i].Capabilities.Restoration
 	width, height := upscaleSize(source, request.Target)
 	scale := upscaleScale(source, width, height)
 	switch {
 	case request.Target != 0 && request.Target <= max(source.Width, source.Height):
 		return FieldError{"request.target", fmt.Errorf("%w: the image is already %d px on its long side", ErrInvalidJob, max(source.Width, source.Height))}
-	case !slices.Contains(restoration.Scales, scale):
+	case !slices.Contains(models[i].Capabilities.UpscaleScales, scale):
 		return FieldError{"request.target", fmt.Errorf("%w: %s can't enlarge this image to %dx%d", ErrInvalidJob, job.Model, width, height)}
-	case source.Width*source.Height*scale*scale > restoration.MaxOutputPixels:
+	case !fits(models[i], source.Width*source.Height*scale*scale):
 		return FieldError{"request.target", fmt.Errorf("%w: %dx%d is more than %s makes", ErrInvalidJob, width, height, job.Model)}
 	}
 	return nil
+}
+
+// fits says whether an upscaler restores to pixels; a card without a limit states none.
+func fits(model radiance.Model, pixels int) bool {
+	return model.Capabilities.ImageMaxPixels == 0 || pixels <= model.Capabilities.ImageMaxPixels
 }
 
 // upscaleScale is the factor Radiance restores at before resizing to width x height: the smallest of
@@ -154,7 +155,7 @@ func upscaleRequest(params map[string]json.RawMessage) (upscaleInput, error) {
 }
 
 // upscaleSize is the size an upscale makes: the target long side at the source's aspect ratio,
-// rounded as Radiance allows, or twice the source without one.
+// or twice the source without one.
 func upscaleSize(source store.Media, target int) (int, int) {
 	w, h := max(1, source.Width), max(1, source.Height)
 	switch {
@@ -165,6 +166,15 @@ func upscaleSize(source store.Media, target int) (int, int) {
 	default:
 		return max(1, int(math.Round(float64(target*w)/float64(h)))), target
 	}
+}
+
+// upscaleFactor is how many times the source Radiance resizes to: the target over the long side,
+// or 2 without a target.
+func upscaleFactor(source store.Media, target int) float64 {
+	if target == 0 {
+		return 2
+	}
+	return float64(target) / float64(max(1, source.Width, source.Height))
 }
 
 func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
@@ -179,83 +189,26 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 	if err != nil {
 		return fmt.Errorf("the upscale's source image is no longer in the gallery: %w", err)
 	}
-	id := job.RadianceID
-	if id == "" {
-		// A job queued before a release, or before Radiance changed its fleet, is checked again, so
-		// only a model that restores images is ever asked.
-		account, err := p.db.EnabledAccount(ctx, job.AccountID)
-		if err != nil {
-			return err
-		}
-		if err := p.check(ctx, account, job, requestParams(job.Request)); err != nil {
-			return err
-		}
-		png, err := p.files.PNG(ctx, source)
-		if err != nil {
-			return fmt.Errorf("Studio could not read the image to upscale: %w", err)
-		}
-		width, height := upscaleSize(source, request.Target)
-		for {
-			id, err = reporter.Submit(func(ctx context.Context) (string, error) {
-				upscale, err := p.client.StartUpscale(ctx, job.Model, png, fmt.Sprintf("%dx%d", width, height))
-				if err == nil && upscale.ID == "" {
-					err = errors.New("Radiance returned no upscale job ID")
-				}
-				return upscale.ID, err
-			})
-			if !radiance.Busy(err) {
-				break
-			}
-			// The model runs one upscale at a time.
-			delay := p.interval
-			if refused := (*radiance.HTTPError)(nil); errors.As(err, &refused) {
-				delay = max(delay, refused.RetryAfter)
-			}
-			if err := wait(ctx, delay); err != nil {
-				return err
-			}
-		}
-		if err != nil {
-			return fmt.Errorf("Upscale failed: %w", err)
-		}
-	}
-	for {
-		upscale, err := p.client.Upscale(ctx, id)
-		var response *radiance.HTTPError
-		switch {
-		case errors.As(err, &response) && response.Status == http.StatusNotFound:
-			return errors.New("Radiance no longer has the upscale, which a restart or an hour's wait does")
-		case err != nil && !radiance.Temporary(err):
-			return fmt.Errorf("Upscale failed: %w", err)
-		case err != nil:
-		case upscale.Status == "completed":
-			return p.save(ctx, job, id, request, source, reporter)
-		case upscale.Status == "failed":
-			return fmt.Errorf("Upscale failed: %s", upscale.Error)
-		case upscale.Status == "cancelled":
-			return errors.New("Upscale cancelled")
-		case upscale.Status == "in_progress":
-			if err := reporter.Progress(upscale.Progress); err != nil {
-				return err
-			}
-		case upscale.Status != "queued" && upscale.Status != "cancelling":
-			return fmt.Errorf("Radiance returned an unknown upscale status %q", upscale.Status)
-		}
-		if err := wait(ctx, p.interval); err != nil {
-			return err
-		}
-	}
-}
-
-func (p *Upscale) save(ctx context.Context, job store.Job, id string, request upscaleInput, source store.Media, reporter *Reporter) error {
-	body, err := p.client.UpscaleContent(ctx, id)
+	// A job queued before a release, or before Radiance changed its fleet, is checked again, so
+	// only a model that upscales is ever asked.
+	account, err := p.db.EnabledAccount(ctx, job.AccountID)
 	if err != nil {
 		return err
 	}
-	data, err := io.ReadAll(io.LimitReader(body, 512<<20))
-	body.Close()
-	if err != nil {
+	if err := p.check(ctx, account, job, requestParams(job.Request)); err != nil {
 		return err
+	}
+	png, err := p.files.PNG(ctx, source)
+	if err != nil {
+		return fmt.Errorf("Studio could not read the image to upscale: %w", err)
+	}
+	width, height := upscaleSize(source, request.Target)
+	// Radiance answers only once the image is done, so the job reports no progress until then,
+	// and cancelling it closes the request.
+	reporter.Submitted()
+	data, err := p.client.UpscaleImage(ctx, job.Model, png, upscaleScale(source, width, height), upscaleFactor(source, request.Target))
+	if err != nil {
+		return fmt.Errorf("Upscale failed: %w", err)
 	}
 	size, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || format != "png" {
@@ -267,19 +220,13 @@ func (p *Upscale) save(ctx context.Context, job store.Job, id string, request up
 	if err != nil {
 		return err
 	}
-	err = reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
+	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
 		AccountID: job.AccountID, Kind: "image", MIME: "image/png", Width: size.Width, Height: size.Height,
 		Prompt: source.Prompt, Model: source.Model, Params: params,
 	}})
-	// Radiance keeps a finished upscale for an hour, among a few dozen; Studio removes it only
-	// once its copy is saved.
-	reporter.AfterCommit(func() { _ = p.client.DeleteUpscale(context.WithoutCancel(ctx), id) })
-	return err
 }
 
-func (p *Upscale) Cancel(ctx context.Context, job store.Job) error {
-	return p.client.DeleteUpscale(ctx, job.RadianceID)
-}
+func (*Upscale) Cancel(context.Context, store.Job) error { return nil }
 
 func requestParams(raw json.RawMessage) map[string]json.RawMessage {
 	params := map[string]json.RawMessage{}

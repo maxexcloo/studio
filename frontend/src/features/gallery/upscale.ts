@@ -1,5 +1,5 @@
-// Upscale: an image's upscale job on Radiance's /v1/upscales (`kind: "upscale"`, the restoration
-// model as its model, the image as its parent), which keeps the result as the image's hidden copy
+// Upscale: an image's upscale job on Radiance's /v1/images/edits (`kind: "upscale"`, the upscaler
+// as its model, the image as its parent), which keeps the result as the image's hidden copy
 // (`upscaleId`). Show Upscale (`mediaSource.ts`) puts that copy in the original's place; the viewer
 // can also compare the two.
 import { useQuery } from "@tanstack/react-query";
@@ -191,7 +191,7 @@ export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action |
       };
   return itemAction("upscale", {
     disabled: choices.unavailable,
-    // Radiance serves no restoration model until its fleet declares one.
+    // Radiance serves no upscaler until its fleet declares one.
     ...(choices.unavailable && { description: "Not available yet" }),
     loading: Boolean(running),
     pressed: Boolean(view?.shown && item.upscaleId),

@@ -61,8 +61,11 @@ type Model struct {
 		Tools      bool `json:"tools"`
 		Embedding  bool `json:"embedding"`
 		Rerank     bool `json:"rerank"`
-		// Restoration is a model that upscales on /v1/upscales.
-		Restoration *Restoration `json:"restoration"`
+		// ImageUpscale is a model that upscales stills on /v1/images/edits, restoring at one of
+		// UpscaleScales; ImageMaxPixels bounds what it restores to, unbounded at 0. Provisional
+		// names, from upstream #909.
+		ImageUpscale  bool  `json:"image_upscale"`
+		UpscaleScales []int `json:"upscale_scales"`
 	} `json:"capabilities"`
 	Card json.RawMessage `json:"-"`
 	// Family is the model family its Library entry names; Radiance's card states none.
