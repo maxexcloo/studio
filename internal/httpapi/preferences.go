@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/store"
@@ -50,6 +52,12 @@ func (a API) sessions(w http.ResponseWriter, r *http.Request, session auth.Sessi
 
 func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	ctx, account := r.Context(), session.Account.ID
+	// Recent keeps the prompt's and the negative prompt's apart; the prompt's unless named.
+	field := cmp.Or(r.URL.Query().Get("field"), "prompt")
+	if field != "prompt" && field != "negative" {
+		problem(w, 400, "Choose the prompt or the negative prompt")
+		return
+	}
 	switch r.Method {
 	case "GET":
 		q := r.URL.Query().Get("q")
@@ -57,9 +65,25 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 			problem(w, 400, "Prompt search is too long")
 			return
 		}
-		rows, err := a.DB.Prompts(ctx, account, q)
+		rows, err := a.DB.Prompts(ctx, account, field, q)
 		if lookup(w, err) {
 			send(w, 200, rows)
+		}
+	case "POST":
+		var form struct {
+			Prompt string `json:"prompt"`
+		}
+		if !decode(w, r, &form) {
+			return
+		}
+		if prompt := strings.TrimSpace(form.Prompt); prompt == "" || len(prompt) > 16384 {
+			problem(w, 400, "Write a prompt to like")
+			return
+		}
+		record, err := a.DB.LikePrompt(ctx, account, field, form.Prompt)
+		if lookup(w, err) {
+			a.Events.Publish(account, "prompt.changed", record)
+			send(w, 200, record)
 		}
 	case "PATCH":
 		n, ok := id(w, r)
@@ -86,7 +110,7 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 			}
 			err = a.DB.ForgetPrompt(ctx, account, n)
 		} else {
-			err = a.DB.ClearPrompts(ctx, account)
+			err = a.DB.ClearPrompts(ctx, account, field)
 		}
 		if lookup(w, err) {
 			a.Events.Publish(account, "prompt.removed", struct {

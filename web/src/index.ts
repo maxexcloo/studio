@@ -10,7 +10,7 @@ export {
   useTrash,
   useVerdict,
 } from "./cache/hooks.ts";
-export { composerKeys, composerQueries } from "./cache/composer.ts";
+export { composerKeys, composerQueries, type PromptField } from "./cache/composer.ts";
 export { submitMutation } from "./cache/mutations.ts";
 export {
   keys,

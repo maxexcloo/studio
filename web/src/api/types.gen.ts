@@ -246,7 +246,7 @@ export interface StudioRoutes {
   };
   "DELETE /api/prompts": {
     params: Record<string, never>;
-    query: Record<string, never>;
+    query: { "field"?: string; };
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -254,7 +254,7 @@ export interface StudioRoutes {
   };
   "DELETE /api/prompts/{id}": {
     params: { "id": string; };
-    query: Record<string, never>;
+    query: { "field"?: string; };
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -1030,7 +1030,7 @@ export interface StudioRoutes {
   };
   "GET /api/prompts": {
     params: Record<string, never>;
-    query: { "q"?: string; };
+    query: { "field"?: string; "q"?: string; };
     headers: Record<string, never>;
     request: void;
     response: Array<StorePromptRecord> | null;
@@ -1262,7 +1262,7 @@ export interface StudioRoutes {
   };
   "PATCH /api/prompts/{id}": {
     params: { "id": string; };
-    query: Record<string, never>;
+    query: { "field"?: string; };
     headers: Record<string, never>;
     request: { "pinned": boolean; };
     response: StorePromptRecord;
@@ -1866,6 +1866,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
+    transport: "json";
+  };
+  "POST /api/prompts": {
+    params: Record<string, never>;
+    query: { "field"?: string; };
+    headers: Record<string, never>;
+    request: { "prompt": string; };
+    response: StorePromptRecord;
     transport: "json";
   };
   "POST /api/push/seen": {
@@ -2649,7 +2657,7 @@ export type StorePreferences = { "appearance"?: StoreAppearance; "promptHistory"
 
 export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
 
-export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
+export type StorePromptRecord = { "field": string; "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; "uses": number; };
 
 export type StorePushDevice = { "id": string; "label": string; "subscribedAt": number; };
 

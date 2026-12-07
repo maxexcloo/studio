@@ -16,7 +16,8 @@ test("Write Negative fills the negative prompt and its Undo takes it back", asyn
   await settings.getByRole("textbox", { name: "Guidance", exact: true }).fill("4");
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
-  await composer.getByRole("button", { name: "Write Negative", exact: true }).click();
+  await composer.getByRole("button", { name: "AI for Negative Prompt", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Write Negative", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "Negative prompt written" }),
   ).toBeVisible();
@@ -39,7 +40,8 @@ test("The assistant sees the draft's references @shared", async ({ page, request
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings.getByRole("textbox", { name: "Guidance", exact: true }).fill("4");
   await page.keyboard.press("Escape");
-  await composer.getByRole("button", { name: "Write Negative", exact: true }).click();
+  await composer.getByRole("button", { name: "AI for Negative Prompt", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Write Negative", exact: true }).click();
   // The fake chat model answers images by counting them.
   await expect(composer.getByRole("textbox", { name: "Negative Prompt", exact: true })).toHaveValue(
     /^I see 1 image\./,

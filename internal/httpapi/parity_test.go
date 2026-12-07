@@ -271,6 +271,24 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if changed := eventOf(t, events, "prompt.changed"); !strings.Contains(string(changed.data), `"prompt":"fixture recent"`) {
 		t.Fatalf("submitting a prompt did not update Recent: %s", changed.data)
 	}
+	// The same prompt in another case counts as another use; the negative prompt keeps its own Recent.
+	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"Fixture Recent ","negative_prompt":"blurry"}}`,
+		radiancefake.ImageModel), nil, 202).Body.Close()
+	eventOf(t, events, "prompt.changed")
+	if recent := readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts?q=recent", "", nil, 200)); len(recent) != 1 || recent[0].Uses != 2 {
+		t.Fatalf("a prompt differing only in case should count as one with two uses: %+v", recent)
+	}
+	negative := readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts?field=negative", "", nil, 200))
+	if len(negative) != 1 || negative[0].Prompt != "blurry" {
+		t.Fatalf("the negative prompt should have its own Recent: %+v", negative)
+	}
+	if liked := readJSON[store.PromptRecord](t, request(t, f, "POST", "/api/prompts?field=negative", `{"prompt":"watermark"}`, nil, 200)); !liked.Pinned || liked.Uses != 0 {
+		t.Fatalf("liking an unsent negative prompt should keep it liked: %+v", liked)
+	}
+	request(t, f, "DELETE", "/api/prompts?field=negative", "", nil, 204).Body.Close()
+	if negative = readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts?field=negative", "", nil, 200)); len(negative) != 1 || negative[0].Prompt != "watermark" {
+		t.Fatalf("clearing the negative Recent should keep its likes alone: %+v", negative)
+	}
 	request(t, f, "PATCH", fmt.Sprint("/api/prompts/", history[0].ID), `{"pinned":true}`, nil, 200).Body.Close()
 	request(t, f, "DELETE", "/api/prompts", "", nil, 204).Body.Close()
 	history = readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts", "", nil, 200))
