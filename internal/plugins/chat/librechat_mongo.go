@@ -69,10 +69,7 @@ func (m *mongoLibreChat) conversations(ctx context.Context, subjects []string, s
 	if len(found) == 0 {
 		return out, nil
 	}
-	var messages []struct {
-		Conversation     string `bson:"conversationId"`
-		libreChatMessage `bson:",inline"`
-	}
+	var messages []libreChatMessage
 	err := m.find(ctx, "messages", bson.D{{Key: "conversationId", Value: bson.D{{Key: "$in", Value: conversations}}},
 		{Key: "user", Value: bson.D{{Key: "$in", Value: ids}}}}, &messages, options.Find().SetSort(bson.D{{Key: "createdAt", Value: 1}}))
 	if err != nil {
@@ -80,7 +77,7 @@ func (m *mongoLibreChat) conversations(ctx context.Context, subjects []string, s
 	}
 	for _, message := range messages {
 		i := index[message.Conversation]
-		out[i].Messages = append(out[i].Messages, message.libreChatMessage)
+		out[i].Messages = append(out[i].Messages, message)
 	}
 	return out, nil
 }
