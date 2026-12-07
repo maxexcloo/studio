@@ -1240,7 +1240,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "scope": string; };
+    request: void;
     response: GalleryStatus;
     transport: "json";
   };
@@ -2040,7 +2040,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: Record<string, boolean> | null;
+    request: { "uncensoredModels": boolean; };
     response: StoreAccount;
     transport: "json";
   };
@@ -2471,7 +2471,7 @@ export type DreamWeekResult = { "cardId": number; "kind": string; "mediaId": num
 
 export type DreamWeeklyCount = { "created": number; "decided": number; "kept": number; "kind": string; };
 
-export type GalleryStatus = { "captions": StoreDescriptionCounts; "captionsOn": boolean; "failed": number; "vectors": StoreDescriptionCounts; "vectorsOn": boolean; };
+export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "vectors": number; "vectorsOn": boolean; };
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
@@ -2568,8 +2568,6 @@ export type StoreColourScheme = "auto" | "dark" | "light";
 export type StoreCorners = "round" | "soft" | "square";
 
 export type StoreDensity = "comfortable" | "compact" | "standard";
-
-export type StoreDescriptionCounts = { "all": number; "missing": number; "outdated": number; };
 
 export type StoreFacetValue = { "count": number; "value": string; };
 

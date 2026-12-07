@@ -43,7 +43,7 @@ type Service struct {
 	embedding  string
 	// assistant chooses the chat model that outlines finished results.
 	assistant *radiance.Assistant
-	// Version names the caption instructions and model; a pass redoes captions from others.
+	// Version names the caption instructions and model each caption is written under.
 	Version string
 	// wakes holds the caption and vector passes' wake channels.
 	wakes [2]chan struct{}
