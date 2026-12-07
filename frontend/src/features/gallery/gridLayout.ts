@@ -34,7 +34,8 @@ export const lineHeight = 20;
 export const lineMinWidth = 150;
 
 /**
- * A masonry of `columns` lanes: each tile joins the shortest lane, with room under it for its line.
+ * A masonry of `columns` lanes: each tile joins the leftmost of the shortest lanes, with room under
+ * it for its line.
  * Entries with a day start below the previous day's longest lane, under its heading.
  */
 export function layOut(
@@ -52,7 +53,10 @@ export function layOut(
       layout.sections.push({ day: entry.day, first: index, top });
       lanes = Array(columns).fill(top + (entry.day ? headingHeight : 0));
     }
-    const lane = lanes.indexOf(Math.min(...lanes));
+    // Lanes within a gap of the shortest count as level, so a few pixels' difference doesn't
+    // send the row under the shorter lanes and leave a hole at the left.
+    const shortest = Math.min(...lanes);
+    const lane = lanes.findIndex((top) => top <= shortest + gap);
     const height = (cell * (entry.height || 1024)) / (entry.width || 1024);
     layout.tiles.push({ top: lanes[lane], left: lane * (cell + gap), height });
     lanes[lane] += height + gap + (entry.line && cell >= lineMinWidth ? lineHeight : 0);
