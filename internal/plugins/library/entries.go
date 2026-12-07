@@ -46,7 +46,7 @@ const createItem = `INSERT INTO library_items VALUES (?1,?2,?3,?4,?5,?6,?7,
 
 func scope(kind string, account store.Account) (int64, bool) {
 	switch kind {
-	case modelKind, "styles", "guides", "guide-bindings", "instructions", "templates", "shared-presets":
+	case modelKind, "styles", "guides", "guide-bindings", "shared-presets":
 		return 0, true
 	case "loras":
 		return 0, account.Access.Features["loras"]

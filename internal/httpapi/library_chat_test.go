@@ -137,14 +137,14 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	}
 	eventOf(t, ev, "library.item.saved")
 	request(t, f, "PUT", target, edit, nil, 409).Body.Close()
-	p := readJSON[struct{ ID string }](t, request(t, f, "POST", base+"/proposals", `{"kind":"templates","id":"scene","name":"Forest Scene","data":{"instruction":"Describe the setting."}}`, nil, 201))
+	p := readJSON[struct{ ID string }](t, request(t, f, "POST", base+"/proposals", `{"kind":"guides","id":"scene","name":"Forest Scene","data":{"instruction":"Describe the setting."}}`, nil, 201))
 	request(t, f, "POST", base+"/proposals/"+p.ID+"/decision", `{"version":1,"decision":"accept"}`, nil, 200).Body.Close()
 	request(t, f, "POST", base+"/proposals/"+p.ID+"/decision", `{"version":1,"decision":"decline"}`, nil, 409).Body.Close()
-	list := readJSON[pages[libraryItem]](t, request(t, f, "GET", base+"/items/templates?q=Forest", "", nil, 200))
+	list := readJSON[pages[libraryItem]](t, request(t, f, "GET", base+"/items/guides?q=Forest", "", nil, 200))
 	if len(list.Items) != 1 || list.Items[0].ID != "scene" {
 		t.Fatalf("proposal created wrong result: %+v", list.Items)
 	}
-	request(t, f, "DELETE", base+"/items/templates/scene?version=1", "", nil, 204).Body.Close()
+	request(t, f, "DELETE", base+"/items/guides/scene?version=1", "", nil, 204).Body.Close()
 	request(t, f, "GET", base+"/loras?model=qwen-image-2.1-iq8r", "", nil, 200).Body.Close()
 	request(t, f, "PUT", base+"/items/presets/crisp", `{"name":"Crisp","data":{"model":"qwen-image-2.1-iq8r","settings":{"size":"384x384"}}}`, nil, 201).Body.Close()
 	withPresets := readJSON[struct {
