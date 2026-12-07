@@ -35,9 +35,10 @@ func legacySamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, er
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
 	}
+	// Two EXISTS so each uses its index; one with OR scans the account's media per signal.
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT j.value->>'itemId' FROM json_each(?1,'$.signals') j
-		WHERE EXISTS (SELECT 1 FROM media WHERE account_id=?2 AND
-			(legacy_item_id=j.value->>'itemId' OR legacy_key=j.value->>'itemId'))`, string(raw), account)
+		WHERE EXISTS (SELECT 1 FROM media WHERE account_id=?2 AND legacy_item_id=j.value->>'itemId')
+		   OR EXISTS (SELECT 1 FROM media WHERE account_id=?2 AND legacy_key=j.value->>'itemId')`, string(raw), account)
 	if err != nil {
 		return nil, err
 	}

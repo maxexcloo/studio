@@ -484,6 +484,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/media/{id}/gif": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
   "GET /api/media/{id}/shares": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -964,14 +972,6 @@ export interface StudioRoutes {
     response: { "items": Array<TasteSuggestion> | null; };
     transport: "json";
   };
-  "GET /api/plugins/taste/explain": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: Record<string, JSONValue> | null;
-    transport: "json";
-  };
   "GET /api/plugins/taste/profile": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1288,7 +1288,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: HttpapiMediaSelectionInput;
+    request: { "ids": Array<number> | null; "upscaled"?: boolean; };
     response: Blob;
     transport: "binary";
   };
@@ -1540,6 +1540,14 @@ export interface StudioRoutes {
     response: CompareSubmission;
     transport: "json";
   };
+  "POST /api/plugins/compare/comparisons/recreate": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "mediaId": number; "model": string; };
+    response: CompareComparison;
+    transport: "json";
+  };
   "POST /api/plugins/compare/comparisons/{id}/again": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1698,14 +1706,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "description": string; };
-    transport: "json";
-  };
-  "POST /api/plugins/library/imports/profiles/{id}/draft": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "kind": string; "model": string; };
-    response: LibraryProposal;
     transport: "json";
   };
   "POST /api/plugins/library/loras/activation": {
@@ -2604,7 +2604,7 @@ export type StoreMediaMarksInput = { "favourite"?: boolean | null; "review"?: st
 
 export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
-export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "videos": number; };
+export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
 export type StorePreferences = { "appearance"?: StoreAppearance; "galleryWork"?: StoreGalleryWork; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
 
@@ -2654,6 +2654,8 @@ export type TasteAreaEditInput = { "guidance"?: string | null; "taste"?: boolean
 
 export type TasteAreas = { "chats": TasteArea; "dream": TasteArea; "suggestions": TasteArea; "writing": TasteArea; };
 
+export type TasteLearnt = { "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; "summary": string; };
+
 export type TasteListEditInput = { "add"?: Array<string> | null; "remove"?: Array<string> | null; };
 
 export type TasteMarks = { "loras": Array<string> | null; "models": Array<string> | null; "shapes": Array<string> | null; "tags": Array<string> | null; "words": Array<string> | null; };
@@ -2666,8 +2668,10 @@ export type TastePreferenceEditInput = { "areas"?: Record<string, TasteAreaEditI
 
 export type TastePreferences = { "areas": TasteAreas; "exclusions": Array<string> | null; "favourites": TasteMarks; "less": TasteMarks; "notes": string; };
 
-export type TasteProfile = { "learnt": Record<string, JSONValue> | null; "preferences": TastePreferences; };
+export type TasteProfile = { "learnt": TasteLearnt; "preferences": TastePreferences; };
 
 export type TasteRatingInput = { "otherId"?: number; "score"?: number; "setId"?: string; "winnerId"?: number; };
 
 export type TasteSuggestion = { "id": number; "score": number; };
+
+export type TasteTrait = { "kind": string; "name": string; "score": number; };

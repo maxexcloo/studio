@@ -4,6 +4,7 @@ import { cloudQueries } from "studio-web/cloud";
 import type { CloudCreditAmount } from "studio-web/types";
 
 import { compareNames } from "../../ui/compareNames";
+import { PreviewList } from "../../ui/PreviewList";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 
 const formatAmount = (currency: string, amount: number) =>
@@ -54,28 +55,34 @@ export function CloudCredits() {
   if (!rows.length) return null;
   return (
     <SettingGroup title="Cloud Credits">
-      {rows.map(({ label, description, value, dashboardUrl }) => (
-        <SettingRow key={label} label={label} description={description}>
-          {value && (
-            <Text size="sm" c={value === "Unavailable" ? "dimmed" : undefined}>
-              {value}
-            </Text>
-          )}
-          {dashboardUrl && (
-            <Button
-              component="a"
-              href={dashboardUrl}
-              target="_blank"
-              rel="noreferrer"
-              size="compact-sm"
-              variant="default"
-              aria-label={`Open ${label} Dashboard`}
-            >
-              Open Dashboard
-            </Button>
-          )}
-        </SettingRow>
-      ))}
+      <PreviewList items={rows}>
+        {(shown) => (
+          <div>
+            {shown.map(({ label, description, value, dashboardUrl }) => (
+              <SettingRow key={label} label={label} description={description}>
+                {value && (
+                  <Text size="sm" c={value === "Unavailable" ? "dimmed" : undefined}>
+                    {value}
+                  </Text>
+                )}
+                {dashboardUrl && (
+                  <Button
+                    component="a"
+                    href={dashboardUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    size="compact-sm"
+                    variant="default"
+                    aria-label={`Open ${label} Dashboard`}
+                  >
+                    Open Dashboard
+                  </Button>
+                )}
+              </SettingRow>
+            ))}
+          </div>
+        )}
+      </PreviewList>
     </SettingGroup>
   );
 }

@@ -261,6 +261,9 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		if err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, "UPDATE media SET job_id = ? WHERE id IN (SELECT value FROM json_each(?))", j.ID, string(data)); err != nil {
+			return err
+		}
 		completed, err = scanJob(tx.QueryRowContext(ctx, `
 			UPDATE jobs SET status = 'done', progress = 100, result_ids = ?, updated_at = ?
 			WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobStateColumns,

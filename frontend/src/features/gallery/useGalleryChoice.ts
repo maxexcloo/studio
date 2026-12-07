@@ -18,7 +18,7 @@ import { galleryKind, galleryRouteView } from "./viewerLink";
 /** The gallery's remembered order, which the header's tabs warm their list with. */
 export const useGallerySort = () => useRemembered<Sort>("gallery-sort", "newest");
 
-/** Review starts on items not yet viewed, as legacy did. */
+/** Review starts on items not yet viewed. */
 const reviewFilters: GalleryFilters = { ...emptyFilters, viewed: "unviewed" };
 export const useReviewFilters = () =>
   useRemembered<GalleryFilters>("gallery-review-filters", reviewFilters);

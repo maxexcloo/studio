@@ -93,13 +93,21 @@ func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account
 	if !ok {
 		return
 	}
-	list, err := s.read(r.Context(), a.ID, listOptions{id: id, cursor: math.MaxInt64})
+	out, err := s.one(r.Context(), a.ID, id)
+	if respond(w, err) {
+		plugin.JSON(w, http.StatusOK, out)
+	}
+}
+
+func (s *service) one(ctx context.Context, account, id int64) (comparison, error) {
+	list, err := s.read(ctx, account, listOptions{id: id, cursor: math.MaxInt64})
 	if err == nil && len(list) == 0 {
 		err = sql.ErrNoRows
 	}
-	if respond(w, err) {
-		plugin.JSON(w, http.StatusOK, list[0])
+	if err != nil {
+		return comparison{}, err
 	}
+	return list[0], nil
 }
 
 func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]comparison, error) {

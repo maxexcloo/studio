@@ -68,6 +68,7 @@ export function DataTable<T>({
   loading,
   minWidth,
   pageSize,
+  preview = false,
 }: {
   label: string;
   rows: T[];
@@ -94,6 +95,8 @@ export function DataTable<T>({
   /** For editable grids that cannot drop columns: scroll sideways below this width. */
   minWidth?: number;
   pageSize?: number;
+  /** Shows the first rows with Show More, for a short list within a section (`PreviewList`). */
+  preview?: boolean;
 }) {
   const [sortOverride, setSort] = useState<Sort>();
   const sort = sortOverride ?? initialSort;
@@ -126,12 +129,12 @@ export function DataTable<T>({
       : matching;
   const pages = pageSize ? Math.ceil(sorted.length / pageSize) : 1;
   const currentPage = Math.min(page, pages);
-  const visible = pageSize
+  const paged = pageSize
     ? sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize)
     : sorted;
   const keys = selection ? matching.map(rowKey) : [];
   const allSelected = Boolean(selection && keys.every((key) => selection.selected.has(key)));
-  const table = (
+  const table = (visible: T[]) => (
     <Table
       aria-label={label}
       verticalSpacing="xs"
@@ -258,14 +261,16 @@ export function DataTable<T>({
       </Table.Tbody>
     </Table>
   );
-  const content = minWidth ? (
-    <Table.ScrollContainer minWidth={minWidth}>{table}</Table.ScrollContainer>
-  ) : (
-    table
-  );
+  const content = (visible: T[]) =>
+    minWidth ? (
+      <Table.ScrollContainer minWidth={minWidth}>{table(visible)}</Table.ScrollContainer>
+    ) : (
+      table(visible)
+    );
+  if (preview) return <PreviewList items={sorted}>{content}</PreviewList>;
   return pages > 1 ? (
     <Stack gap="sm">
-      {content}
+      {content(paged)}
       <Pagination
         aria-label={`${label} Pages`}
         total={pages}
@@ -276,11 +281,6 @@ export function DataTable<T>({
       />
     </Stack>
   ) : (
-    content
+    content(paged)
   );
-}
-
-/** Keeps recent history compact and expands the same table in place. */
-export function HistoryTable<T>({ rows, ...table }: Parameters<typeof DataTable<T>>[0]) {
-  return <PreviewList items={rows}>{(shown) => <DataTable {...table} rows={shown} />}</PreviewList>;
 }

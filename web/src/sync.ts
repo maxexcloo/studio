@@ -1,7 +1,7 @@
 // Connects the account event stream to the query cache and any loaded plugins.
 import { MutationCache, QueryClient } from "@tanstack/react-query";
 
-import { StudioError, studioFetch } from "./api/client.ts";
+import { restarting, StudioError, studioFetch } from "./api/client.ts";
 import { applyComposerEvent } from "./cache/composer.ts";
 import { applyEvent } from "./cache/events.ts";
 import { createBus } from "./events/bus.ts";
@@ -22,10 +22,13 @@ export function createQueryClient(onMutationError: (error: Error) => void) {
       queries: {
         refetchOnReconnect: false,
         refetchOnWindowFocus: false,
+        // The client already rides out a restart and network failures; other server errors
+        // get two more tries.
         retry: (failures, error) =>
           failures < 2 &&
           error instanceof StudioError &&
-          (error.status === 0 || error.status >= 500),
+          error.status >= 500 &&
+          !restarting.has(error.status),
         staleTime: Infinity,
       },
     },

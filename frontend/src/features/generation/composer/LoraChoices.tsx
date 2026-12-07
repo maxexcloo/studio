@@ -1,4 +1,6 @@
 import { ActionIcon, Alert, Group, ScrollArea, Stack, Tooltip } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
+import { dreamQueries, keepRateMinimum } from "studio-web";
 
 import { compareNames } from "../../../ui/compareNames";
 import { EmptyState } from "../../../ui/EmptyState";
@@ -6,6 +8,7 @@ import { FilterChoices } from "../../../ui/FilterChoices";
 import { icons } from "../../../ui/icons";
 import { LoadingState } from "../../../ui/LoadingState";
 import { nameSortLabels, SortMenu } from "../../../ui/SortMenu";
+import { usePlugin } from "../../auth/AccountGate";
 import { PickerHeader } from "../Picker";
 import { PickerGrid } from "../PickerGrid";
 import { PickerTile } from "../PickerTile";
@@ -52,6 +55,18 @@ function LoraRatings({ name, title, rating }: { name: string; title: string; rat
   );
 }
 
+/** "Kept 63%" by LoRA, from recent Dream verdicts that back it enough to mean something. */
+function useKeptLabels() {
+  const rates = useQuery({ ...dreamQueries.keepRates(), enabled: usePlugin("dream") }).data;
+  return new Map(
+    (rates?.loras ?? []).flatMap((rate) =>
+      rate.decided >= keepRateMinimum
+        ? [[rate.name, `Kept ${Math.round((100 * rate.kept) / rate.decided)}%`] as const]
+        : [],
+    ),
+  );
+}
+
 /**
  * The LoRAs the model offers to choose from, searched by name, file and trigger words and
  * filtered by family, the model's own by default. Clicking a row adds or removes it.
@@ -78,6 +93,7 @@ export function LoraChoices({
   onBrowse: (patch: Partial<LoraBrowsing>) => void;
 }) {
   const familyLabel = useFamilyLabel();
+  const kept = useKeptLabels();
   const loras = useDraft((draft) => draft.loras);
   const chosen = new Set(loras.map((lora) => lora.name));
   const familyOf = (id: string) =>
@@ -182,14 +198,17 @@ export function LoraChoices({
                   label={title(id)}
                   title={title(id)}
                   detail={
-                    (!lora && modelFamily
-                      ? "Unknown family: set it in Library › LoRAs"
-                      : [
-                          lora && familyLabel(lora),
-                          info && !info.triggers.length ? "" : info?.triggers.join(", "),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")) || undefined
+                    [
+                      ...(!lora && modelFamily
+                        ? ["Unknown family: set it in Library › LoRAs"]
+                        : [
+                            lora && familyLabel(lora),
+                            info && !info.triggers.length ? "" : info?.triggers.join(", "),
+                          ]),
+                      kept.get(id),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || undefined
                   }
                   placeholder={icons.loras}
                   selected={chosen.has(id)}

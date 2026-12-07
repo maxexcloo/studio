@@ -241,7 +241,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			}
 			counts[category(source)]++
 		}
-		rows.Close()
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
 		for _, group := range deckOrder(counts, current.Effective) {
 			if full(group) {
 				continue
@@ -567,12 +569,12 @@ func (b builder) remaster() (card, error) {
 	}
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,j.request->'$.referenceIds',
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
-		FROM media m JOIN jobs j ON j.account_id=m.account_id AND EXISTS(SELECT 1 FROM json_each(j.result_ids) r WHERE r.value=m.id)
+		FROM media m JOIN jobs j ON j.id=m.job_id
 		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
 		AND json_array_length(j.request,'$.referenceIds')>0
 		AND (m.verdict='like' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
-			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs k ON k.id=d.job_id, json_each(k.result_ids) r WHERE d.card_id=c.id AND r.value=m.id)))
+			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=c.id AND d.job_id=m.job_id)))
 		ORDER BY m.verdict='like' DESC,m.id DESC LIMIT 20`, b.account.ID)
 	if err != nil {
 		return card{}, err
