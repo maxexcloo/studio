@@ -2,7 +2,7 @@ import { ActionIcon, Divider, Text, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { queries } from "studio-web";
+import { queries, useStreamState } from "studio-web";
 
 import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
@@ -34,6 +34,14 @@ export function StatusAction() {
   const jobs = useQuery(queries.queueJobs()).data ?? [];
   const services = useQuery(queries.services());
   const summary = serviceSummary(services);
+  // Lost events leave the queue and service states as they were; say so until they resume.
+  const stream = useStreamState();
+  const stale =
+    stream.status === "offline"
+      ? "Offline"
+      : stream.status === "waiting" || (stream.status === "connecting" && stream.retrying)
+        ? "Reconnecting…"
+        : "";
   const held = state && (state.paused || state.held);
   // The header's count is the popup's: every row it lists.
   const count = queueEntries(jobs, state?.done).length;
@@ -117,6 +125,11 @@ export function StatusAction() {
           </Suspense>
         </div>
         <Divider />
+        {stale && (
+          <Text size="sm" c="dimmed">
+            {stale}
+          </Text>
+        )}
         {status}
       </div>
     </ChipPopup>

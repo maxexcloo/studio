@@ -24,3 +24,17 @@ test("A queue row expands to its details and collapses again @shared", async ({ 
   await failure.click();
   await expect(failure).toHaveAttribute("aria-expanded", "false");
 });
+
+test.describe(() => {
+  // Routes reach the event stream only past the service worker.
+  test.use({ serviceWorkers: "block" });
+
+  test("Status says it is reconnecting while the event stream is down @shared", async ({
+    page,
+  }) => {
+    await page.route("**/api/events", (route) => route.abort());
+    await page.goto("/images");
+    const queue = await openQueue(page);
+    await expect(queue.getByText("Reconnecting…", { exact: true })).toBeVisible();
+  });
+});
