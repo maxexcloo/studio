@@ -49,7 +49,6 @@ const fullScreenContent = {
 const join = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
 
 export const overlays = ({
-  bar,
   dialogTransition,
   popupTransition,
   touch,
@@ -106,7 +105,7 @@ export const overlays = ({
       middlewares: { ...popupMiddlewares, size: { padding: 12 } },
     },
     classNames: { dropdown: `${classes.menuDropdown} ${classes.solidSurface}` },
-    styles: { dropdown, item: { minHeight: touch ? bar : 36 } },
+    styles: { dropdown, item: { minHeight: "var(--studio-form-height)" } },
   } satisfies ExtendComponent<MenuFactory>,
   // Dialogs sit centred on a raised plane: a dimmed backdrop (a blur there halves the frame rate),
   // a clear border and a deep shadow. Full-screen dialogs fill the viewport instead.

@@ -51,7 +51,7 @@ export const controls = ({
   // their own: tiles and the viewer show dozens at once, and each blur layer stalls slow phones.
   ActionIcon: {
     classNames: (_theme, props) => ({
-      root: `${classes.actionIcon} ${touch && props.size === bar ? classes.phoneIcons : ""}`,
+      root: `${classes.actionIcon} ${props.size === bar ? `${classes.barIcon} ${touch ? classes.phoneIcons : ""}` : ""}`,
     }),
     defaultProps: { size: bar, radius: "xl" },
     styles: { icon: controlMotion },
