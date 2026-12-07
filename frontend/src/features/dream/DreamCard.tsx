@@ -12,6 +12,7 @@ import { CardPane } from "./CardPane";
 import { inputsOf, isMulti, memberName, sourceLabels } from "./cards";
 import { CardThumbnails } from "./CardThumbnails";
 import type { DeckCard } from "./deck";
+import type { Original } from "./DeckParts";
 import { resultHeading } from "./heading";
 import { deckShortcuts } from "./shortcuts";
 import type { useDreamCardMotion } from "./useDreamCardMotion";
@@ -74,6 +75,7 @@ export function DreamCard({
   label,
   swipe,
   playback,
+  original,
   extras,
   hint,
   onDisplayed,
@@ -93,6 +95,8 @@ export function DreamCard({
   label: string;
   swipe?: ReturnType<typeof useDreamCardMotion>;
   playback?: ReturnType<typeof useDreamPlayback>;
+  /** The image the result was made from, shown in its place while chosen. */
+  original?: Original;
   extras?: ReactNode;
   hint?: ReactNode;
   onDisplayed?: (item: MediaPicture) => void;
@@ -107,7 +111,7 @@ export function DreamCard({
 }) {
   const { profiles } = useProfiles();
   const multi = isMulti(card);
-  const { members } = card;
+  const members = original?.shown ? [original.picture] : card.members;
   const solo = phone || view.solo || members.length === 1;
   const side = multi ? Math.min(view.side, members.length - 1) : 0;
   const reason = cardReason(card, members[side]!);
@@ -150,7 +154,7 @@ export function DreamCard({
               picked={view.picked.includes(index)}
               liked={view.liked.includes(index)}
               bare={view.bare}
-              onDisplayed={onDisplayed}
+              onDisplayed={original?.shown ? undefined : onDisplayed}
               togglePick={togglePick}
               toggleLike={toggleLike}
               setSolo={setSolo}
@@ -202,7 +206,7 @@ export function DreamCard({
             onClick={pickAll}
           />
         )}
-        {multi && solo && (
+        {multi && solo ? (
           <CardThumbnails
             members={members}
             marks={marks}
@@ -214,6 +218,16 @@ export function DreamCard({
             togglePick={togglePick}
             label="Members"
           />
+        ) : (
+          original && (
+            <CardThumbnails
+              members={[original.picture, card.members[0]!]}
+              side={original.shown ? 0 : 1}
+              names={["Original", "Current"]}
+              setSide={(index) => original.show(index === 0)}
+              label="Image Versions"
+            />
+          )
         )}
         {top && playback?.controls}
         {top && extras}

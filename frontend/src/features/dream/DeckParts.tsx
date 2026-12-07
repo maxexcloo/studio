@@ -1,11 +1,13 @@
 import { Kbd, Stack, Text } from "@mantine/core";
-import { type ComponentProps, useRef } from "react";
-import { useMarks } from "studio-web";
+import { useQuery } from "@tanstack/react-query";
+import { type ComponentProps, useRef, useState } from "react";
+import { queries, useMarks } from "studio-web";
 
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { MediaDetails } from "../gallery/MediaDetails";
+import { useUpscaleShown } from "../gallery/upscale";
 import { ViewerDetails } from "../gallery/ViewerDetails";
-import type { MediaPicture } from "../gallery/ViewerPicture";
+import { type MediaPicture, mediaPicture } from "../gallery/ViewerPicture";
 import { useProfiles } from "../generation/composer/models";
 import { isMulti } from "./cards";
 import type { DeckCard } from "./deck";
@@ -95,3 +97,22 @@ export function DeckDetails({
     </ViewerDetails>
   );
 }
+
+/**
+ * The image a single card's image was made from, which the card can show in its place as Original
+ * beside Current.
+ */
+export function useOriginal(card: DeckCard | undefined) {
+  const [upscaleShown] = useUpscaleShown();
+  const [shownFor, setShownFor] = useState<string>();
+  const media = card && !isMulti(card) ? card.members[0]!.media : undefined;
+  const parentId = media?.kind === "image" ? media.parentId : undefined;
+  const original = useQuery({ ...queries.item(parentId ?? 0), enabled: parentId !== undefined });
+  if (!card || !parentId || original.data?.kind !== "image" || original.data.deletedAt) return;
+  return {
+    picture: mediaPicture(original.data, upscaleShown),
+    shown: shownFor === card.key,
+    show: (shown: boolean) => setShownFor(shown ? card.key : undefined),
+  };
+}
+export type Original = ReturnType<typeof useOriginal>;

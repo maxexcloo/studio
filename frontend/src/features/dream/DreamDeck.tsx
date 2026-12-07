@@ -9,7 +9,7 @@ import { usePhone } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import type { DislikeReason } from "./cards";
 import { type DeckCard, deckPrefetch } from "./deck";
-import { DeckDetails, DeckHint, cardLabel, useMarkDisplayed } from "./DeckParts";
+import { DeckDetails, DeckHint, cardLabel, useMarkDisplayed, useOriginal } from "./DeckParts";
 import { CardExtras, DreamCard } from "./DreamCard";
 import { DreamVideo, DreamVideoSlots, useVideoSlots } from "./DreamVideo";
 import { useCardAssistant } from "./useCardAssistant";
@@ -99,6 +99,7 @@ export function DreamDeck({
     setHistory((previous) => [...previous, judgement]);
   });
   const onDisplayed = useMarkDisplayed();
+  const original = useOriginal(top);
   const slots = useVideoSlots();
   const videos = top?.members.filter((item) => item.type === "video") ?? [];
   const playback = useDreamPlayback(
@@ -219,6 +220,7 @@ export function DreamDeck({
               label={cardLabel(top, true)}
               swipe={swipe}
               playback={playback}
+              original={original}
               hint={<DeckHint card={top} picked={picked} solo={phone || deck.view.solo} />}
               extras={
                 !phone && (
