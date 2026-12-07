@@ -27,13 +27,8 @@ function useListPatch() {
 }
 
 export function useRecentChanges() {
-  const client = useQueryClient();
   const patch = useListPatch();
-  const settle = () => void client.invalidateQueries({ queryKey: composerKeys.promptLists });
-  const optimistic = {
-    onError: (_e: unknown, _v: unknown, undo?: () => void) => undo?.(),
-    onSettled: settle,
-  };
+  const optimistic = { onError: (_e: unknown, _v: unknown, undo?: () => void) => undo?.() };
   const pin = useMutation({
     mutationFn: ({ id, pinned }: { id: number; pinned: boolean }) =>
       api.request("PATCH /api/prompts/{id}", { body: { pinned }, params: { id: String(id) } }),

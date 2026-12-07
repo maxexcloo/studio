@@ -3,7 +3,7 @@ import { Button, Group, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { api, keys, queries, useFavourite, useVerdict } from "studio-web";
+import { api, queries, useFavourite, useVerdict } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
@@ -225,7 +225,6 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
     const share =
       existing?.find((each) => each.url) ??
       (await api.request("POST /api/media/{id}/shares", { params: { id: String(shown) } }));
-    void client.invalidateQueries({ queryKey: keys.shares(shown) });
     return share.url!;
   };
   return itemAction("share", {
