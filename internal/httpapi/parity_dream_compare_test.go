@@ -221,8 +221,8 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	request(t, f, "PUT", project, `{"name":"Stale","enabled":true,"version":5,"brief":{"description":"a moonlit reef"}}`, nil, 409).Body.Close()
 	request(t, f, "POST", dreamAPI+"/visit", "", nil, 200).Body.Close()
 	visited := readJSON[struct{ Since *int64 }](t, request(t, f, "POST", dreamAPI+"/visit", "", nil, 200))
-	if visited.Since == nil {
-		t.Fatal("the previous visit was not recorded")
+	if visited.Since != nil {
+		t.Fatal("views moments apart should be one visit")
 	}
 	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":1}`, nil, 200).Body.Close()
 	events := stream(t, f, "")

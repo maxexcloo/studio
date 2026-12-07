@@ -55,10 +55,10 @@ function useVisit(skip: boolean) {
   const visit = useMutation({
     mutationFn: () => api.request("POST /api/plugins/dream/visit"),
     meta: { inlineError: true },
-    onSuccess: ({ visitedAt }) =>
+    onSuccess: ({ since }) =>
       client.setQueryData<DreamState>(
         dreamKeys.state,
-        (state) => state && { ...state, lastVisit: visitedAt },
+        (state) => state && { ...state, lastVisit: since },
       ),
   });
   const send = visit.mutate;

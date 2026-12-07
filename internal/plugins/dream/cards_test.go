@@ -95,3 +95,33 @@ func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
 		t.Fatalf("Dream off should show no unseen cards: %d", got)
 	}
 }
+
+func TestVisitsCloseTogetherAreOne(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	s := &service{Services: plugin.Services{Store: db}}
+	visit := func() *int64 {
+		w := httptest.NewRecorder()
+		s.visit(w, httptest.NewRequestWithContext(ctx, "POST", "/visit", nil), a)
+		var out struct{ Since *int64 }
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(w.Body.String())
+		}
+		return out.Since
+	}
+	if visit() != nil || visit() != nil {
+		t.Fatal("views within one visit should have no visit before them")
+	}
+	const earlier = 1000
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE dream_visits SET visited_at=? WHERE account_id=?", earlier, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if since := visit(); since == nil || *since != earlier {
+			t.Fatalf("a new visit should answer when the last one ended: %v", since)
+		}
+	}
+}
