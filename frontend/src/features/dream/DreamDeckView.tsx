@@ -36,6 +36,7 @@ function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
       }),
   });
   const retry = useMutation({ mutationFn: () => api.request("POST /api/plugins/dream/retry") });
+  const resume = useMutation({ mutationFn: () => api.request("POST /api/plugins/dream/resume") });
   if (!state.effective.enabled)
     return (
       <EmptyState
@@ -57,7 +58,23 @@ function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
         Dream is off.
       </EmptyState>
     );
-  if (state.paused) return <EmptyState fill>Dream is paused.</EmptyState>;
+  if (state.paused)
+    return (
+      <EmptyState
+        fill
+        action={
+          <Button
+            leftSection={<icons.resume size={16} />}
+            disabled={resume.isPending}
+            onClick={() => resume.mutate()}
+          >
+            Resume
+          </Button>
+        }
+      >
+        Dream is paused.
+      </EmptyState>
+    );
   const { failed, pending } = state.counts[kind];
   const quota = dreamQuota(state);
   return (
