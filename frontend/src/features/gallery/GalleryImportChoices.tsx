@@ -48,7 +48,14 @@ export function ImportChoices({
               ]
             : []),
           ...(reddit.available
-            ? [{ id: "browse-reddit", label: "Reddit…", icon: icons.browse, onClick: reddit.open }]
+            ? [
+                {
+                  id: "browse-reddit",
+                  label: "Reddit…",
+                  icon: icons.browse,
+                  onClick: () => reddit.open(),
+                },
+              ]
             : []),
         ],
         [
@@ -97,7 +104,7 @@ export function ImportLinkDialog({ upload, close }: { upload: Upload; close: () 
         <Stack>
           <Text size="sm" c="dimmed">
             {reddit.available
-              ? "Save an image, a video or a Reddit post to your private Uploads."
+              ? "Save an image or a video to your private Uploads, or open a Reddit post to import it."
               : "Save an image or a video to your private Uploads."}
           </Text>
           <TextInput

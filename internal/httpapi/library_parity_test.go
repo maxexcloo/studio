@@ -134,7 +134,6 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 	fakeFFmpeg(t)
 	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-token")
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		post := `{"data":{"children":[{"data":{"id":"po12","title":"Gum Tree","author":"fixture","subreddit":"AustralianPlants","url_overridden_by_dest":"http://` + r.Host + `/gum.png"}}],"after":"t3_next"}}`
 		query := r.URL.Query()
 		switch r.URL.Path {
 		case "/v1/models":
@@ -149,15 +148,7 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 			io.WriteString(w, `{"id":42,"name":"Fixture","type":"LORA","nsfw":false,"modelVersions":[{"id":38,"files":[{"name":"fixture.safetensors","type":"Model"}]}]}`)
 		case "/civitai/model-versions/38":
 			io.WriteString(w, `{"id":38,"modelId":42,"model":{"name":"Fixture","type":"LORA","nsfw":false},"files":[{"name":"fixture.safetensors","type":"Model"}]}`)
-		case "/r/AustralianPlants/search.json":
-			if query.Get("q") != "gum" || query.Get("sort") != "top" || query.Get("t") != "month" || query.Get("restrict_sr") != "on" {
-				http.Error(w, "missing search filters", 400)
-				return
-			}
-			io.WriteString(w, post)
-		case "/comments/po12.json":
-			io.WriteString(w, "["+post+"]")
-		case "/gum.png":
+		case "/img/gum.png":
 			w.Header().Set("Content-Type", "image/png")
 			io.Copy(w, base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))
 		default:
@@ -170,7 +161,7 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 		map[string]config.Plugin{
 			"library": {Enabled: true},
 			"civitai": {Enabled: true, Settings: map[string]any{"url": provider.URL + "/civitai", "api-token-env": "STUDIO_TEST_CIVITAI"}},
-			"reddit":  {Enabled: true, Settings: map[string]any{"url": provider.URL}},
+			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-embed-url": "https://redlib.example", "redlib-url": provider.URL}},
 		})
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
 	c := "/api/plugins/civitai"
@@ -194,16 +185,9 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 		t.Fatalf("Civitai bookmark not found: %+v", saved)
 	}
 	r := "/api/plugins/reddit"
-	posts := readJSON[struct {
-		Items []struct{ ID string }
-		After string
-	}](t, request(t, f, "GET", r+"/search?subreddit=AustralianPlants&q=gum&sort=top&period=month", "", nil, 200))
-	if len(posts.Items) != 1 || posts.Items[0].ID != "po12" || posts.After != "t3_next" {
-		t.Fatalf("unexpected Reddit search result: %+v", posts)
-	}
-	request(t, f, "GET", r+"/resolve?url=https%3A%2F%2Fredd.it%2Fpo12", "", nil, 200).Body.Close()
 	// Recreate with AI imports the post's image without a prompt, titled as the post.
-	imported := readJSON[store.Media](t, request(t, f, "POST", r+"/posts/po12/import", `{"index":0}`, nil, 201))
+	imported := readJSON[store.Media](t, request(t, f, "POST", r+"/posts/po12/import",
+		`{"index":0,"kind":"image","path":"/img/gum.png","title":"Gum Tree","author":"fixture","subreddit":"AustralianPlants"}`, nil, 201))
 	if imported.Prompt != "" || imported.Title != "Gum Tree" || imported.Kind != "image" {
 		t.Fatalf("unexpected Reddit import: %+v", imported)
 	}

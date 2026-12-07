@@ -13,6 +13,7 @@ import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { chipProps } from "../generation/chip";
+import { redditLinkPath } from "../reddit/redlib";
 import { useRedditLink } from "../reddit/useRedditLink";
 import { mediaMimes } from "./mediaMimes";
 
@@ -44,47 +45,27 @@ async function entryFiles(entry: FileSystemEntry): Promise<File[]> {
   return (await Promise.all(children.map(entryFiles))).flat();
 }
 
-const redditPost = /^https?:\/\/(?:[\w-]+\.)?(?:reddit\.com|redd\.it)\//i;
-
-/** Saves every image and video of a Reddit post, reporting any it couldn't. */
-async function importRedditPost(url: string) {
-  const post = await api.request("GET /api/plugins/reddit/resolve", { query: { url } });
-  const media = post.media ?? [];
-  const results = await Promise.allSettled(
-    media.map((_, index) =>
-      api.request("POST /api/plugins/reddit/posts/{id}/import", {
-        params: { id: post.id },
-        body: { index },
-      }),
-    ),
-  );
-  const failed = results.flatMap((result) =>
-    result.status === "rejected" ? [(result.reason as Error).message] : [],
-  );
-  if (failed.length === media.length) throw new Error(`Nothing was imported. ${failed[0]}`);
-  if (failed.length)
-    throw new Error(
-      `${plural(media.length - failed.length, "item")} added to Uploads. ${failed[0]}`,
-    );
-}
-
 /**
  * Uploads each supported image and video in turn to the account's Uploads, reporting failures or
- * skipped files, and imports links: a Reddit post's media where the Reddit plugin runs, else the
- * image or video linked. `onUploaded` hears when at least one arrived; the gallery shows it
+ * skipped files, and imports links: the image or video linked, or a Reddit link opened in Reddit,
+ * where the Reddit plugin runs, to import from there. `onUploaded` hears when at least one arrived; the gallery shows it
  * through its event.
  */
 export function useGalleryUpload(onUploaded: () => void) {
   const [uploading, setUploading] = useState(false);
-  const reddit = useRedditLink().available;
+  const reddit = useRedditLink();
   const link = useMutation({
     meta: { inlineError: true },
     mutationFn: async (url: string) => {
       const trimmed = url.trim();
-      if (reddit && redditPost.test(trimmed)) await importRedditPost(trimmed);
+      const page = reddit.available ? redditLinkPath(trimmed) : undefined;
+      if (page) reddit.open(page);
       else await api.request("POST /api/media/import/url", { body: { url: trimmed } });
+      return Boolean(page);
     },
-    onSuccess: onUploaded,
+    onSuccess: (opened) => {
+      if (!opened) onUploaded();
+    },
   });
   async function upload(files: File[]) {
     const chosen = files.filter((file) => mediaMimes.includes(file.type));
@@ -132,8 +113,8 @@ const [ImportLinkDialog] = lazyLoaded(() =>
 );
 
 /**
- * The gallery toolbar's Import: Civitai and Reddit to browse, files and folders uploaded, a link (a Reddit post, an image or
- * video, or for administrators a Civitai or Hugging Face model) or the clipboard's images or link,
+ * The gallery toolbar's Import: Civitai and Reddit to browse, files and folders uploaded, a link (an image or
+ * video, a Reddit post to open, or for administrators a Civitai or Hugging Face model) or the clipboard's images or link,
  * saved as the account's private uploads. Its choices and link dialog load as it nears.
  */
 export function GalleryImport({ upload }: { upload: ReturnType<typeof useGalleryUpload> }) {

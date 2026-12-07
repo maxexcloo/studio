@@ -162,9 +162,7 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	fakeFFmpeg(t)
 	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
-	post := `{"data":{"children":[{"data":{"id":"po12","title":"Gum Tree","author":"fixture","subreddit":"AustralianPlants","gallery_data":{"items":[{"media_id":"one"},{"media_id":"two"}]},"media_metadata":{"one":{"status":"valid","s":{"u":"ORIGIN/image.png","x":1,"y":1}},"two":{"status":"valid","s":{"u":"ORIGIN/second.png","x":2,"y":2}}},"secure_media":{"reddit_video":{"fallback_url":"ORIGIN/clip.mp4","width":400,"height":200}}}}],"after":"t3_next"}}`
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origin := "http://" + r.Host
 		if strings.HasPrefix(r.URL.Path, "/civitai/") && r.Header.Get("Authorization") != "Bearer fixture-civitai" {
 			http.Error(w, "auth required", 403)
 			return
@@ -180,11 +178,7 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 			io.WriteString(w, `{"id":42,"name":"Fixture LoRA","type":"LORA","modelVersions":[{"id":11,"baseModel":"SDXL","files":[{"name":"fixture_lora.safetensors","type":"Model"}]}]}`)
 		case "/civitai/images":
 			io.WriteString(w, `{"items":[{"id":7,"url":"https://fixtures.invalid/a.png","nsfwLevel":1,"meta":{"prompt":"fixture"}}]}`)
-		case "/r/AustralianPlants/new.json", "/user/fixture/submitted.json":
-			io.WriteString(w, strings.ReplaceAll(post, "ORIGIN", origin))
-		case "/comments/po12.json":
-			io.WriteString(w, "["+strings.ReplaceAll(post, "ORIGIN", origin)+"]")
-		case "/image.png":
+		case "/img/image.png":
 			data := strings.NewReader(png)
 			io.Copy(w, base64.NewDecoder(base64.StdEncoding, data))
 		default:
@@ -194,7 +188,7 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/civitai", "api-token-env": "STUDIO_TEST_CIVITAI"}},
-			"reddit": {Enabled: true, Settings: map[string]any{"url": upstream.URL}}, "library": {Enabled: true}})
+			"reddit": {Enabled: true, Settings: map[string]any{"redlib-embed-url": "https://redlib.example", "redlib-url": upstream.URL}}, "library": {Enabled: true}})
 	request(t, f, "GET", "/api/plugins/civitai/models?kind=lora", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/models/42", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/media?modelId=42", "", nil, 200).Body.Close()
@@ -203,19 +197,12 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	if libraryItem.Name != "Fixture LoRA" {
 		t.Fatal("reference not imported")
 	}
-	for _, feed := range []string{"subreddits/AustralianPlants", "users/fixture"} {
-		posts := readJSON[struct {
-			Items []struct{ Media []struct{ Kind string } }
-			After string
-		}](t, request(t, f, "GET", "/api/plugins/reddit/"+feed, "", nil, 200))
-		if len(posts.Items) != 1 || len(posts.Items[0].Media) != 3 || posts.Items[0].Media[2].Kind != "video" || posts.After != "t3_next" {
-			t.Fatal("unexpected normalised post")
-		}
-	}
 	ev := stream(t, f, "")
-	first := readJSON[store.Media](t, request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", `{"index":0}`, nil, 201))
+	const gum = `{"index":0,"kind":"image","path":"/img/image.png","title":"Gum Tree","author":"fixture","subreddit":"AustralianPlants"}`
+	request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", strings.Replace(gum, "/img/", "/r/", 1), nil, 400).Body.Close()
+	first := readJSON[store.Media](t, request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", gum, nil, 201))
 	eventOf(t, ev, "media.created")
-	second := readJSON[store.Media](t, request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", `{"index":0}`, nil, 201))
+	second := readJSON[store.Media](t, request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", gum, nil, 201))
 	if first.ID == 0 || first.ID != second.ID || second.Title != "Gum Tree" {
 		t.Fatalf("Reddit retry duplicated media: %+v %+v", first, second)
 	}

@@ -1,36 +1,24 @@
 import { useLocation, useNavigate } from "react-router";
 
+import { iosStandalone } from "../../ui/installedApp";
 import { usePlugin } from "../auth/AccountGate";
-import { useRemembered } from "../auth/useRemembered";
-import { type RedditPage, redditDefaultViews, redditPage, redditPath } from "./pages";
+import { redlibPath } from "./redlib";
 
-/** The account's view for each kind of Reddit listing, which each opens in. */
-export const useRedditViews = () => useRemembered("redditViews", redditDefaultViews);
-
-/**
- * How many Reddit pages before this one the visit has history entries for, and whether it opened
- * over the page beneath, which closing returns to.
- */
-type RedditState = { redditDepth?: number; redditOpened?: boolean };
-
-const isReddit = (url: string | null | undefined, pathname: string) => {
-  const next = url ? new URL(url) : undefined;
-  return next?.pathname === pathname && next.searchParams.has("reddit");
-};
+/** Whether Reddit opened over the page beneath, which closing returns to. */
+type RedditState = { redditOpened?: boolean };
 
 /**
- * Reddit opens over any page as its `?reddit=` page, so a link to it works and closing it leaves
- * the page beneath as it was. Each page it opens is a history entry, so the device's Back and
- * Forward move through them too.
+ * Reddit opens over any page as its `?reddit=` link, naming the Redlib page it starts on, so a
+ * link to it works and closing it leaves the page beneath as it was. The pages it then browses
+ * are the frame's own history entries.
  */
 export function useRedditLink() {
   const location = useLocation();
   const navigate = useNavigate();
   const state = location.state as RedditState | null;
-  const depth = state?.redditDepth;
-  const to = (page?: RedditPage) => {
+  const to = (path?: string) => {
     const next = new URLSearchParams(location.search);
-    if (page) next.set("reddit", redditPath(page));
+    if (path) next.set("reddit", path);
     else next.delete("reddit");
     return {
       pathname: location.pathname,
@@ -38,26 +26,16 @@ export function useRedditLink() {
       hash: location.hash,
     };
   };
-  const visit = (page: RedditPage, next: RedditState) =>
-    void navigate(to(page), { state: { ...state, ...next } });
-  const shown = new URLSearchParams(location.search).get("reddit");
-  const ahead = navigation.entries()[navigation.currentEntry!.index + 1];
   return {
     /** Studio runs the Reddit plugin for this account. */
     available: usePlugin("reddit"),
-    page: redditPage(shown),
-    open: () => visit({ place: { kind: "front" } }, { redditDepth: 0, redditOpened: true }),
-    /** Opens another page, which Back returns from. */
-    follow: (page: RedditPage) => {
-      if (redditPath(page) !== shown) visit(page, { redditDepth: (depth ?? 0) + 1 });
+    start: redlibPath(new URLSearchParams(location.search).get("reddit")),
+    open: (path = "/") => void navigate(to(path), { state: { ...state, redditOpened: true } }),
+    /** Closes past the frame's `depth` entries back to the page Reddit opened over. */
+    close: (depth: number) => {
+      if (!state?.redditOpened) navigate(to(), { replace: true, state: location.state });
+      else if (iosStandalone) navigate(-1);
+      else window.history.go(-(depth + 1));
     },
-    /** Shows the same page another way, such as in another sort. */
-    show: (page: RedditPage) => void navigate(to(page), { replace: true, state: location.state }),
-    back: depth ? () => void navigate(-1) : undefined,
-    forward: isReddit(ahead?.url, location.pathname) ? () => void navigate(1) : undefined,
-    close: () =>
-      state?.redditOpened
-        ? void navigate(-(depth! + 1))
-        : void navigate(to(), { replace: true, state: location.state }),
   };
 }

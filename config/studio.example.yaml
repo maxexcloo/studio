@@ -139,13 +139,10 @@ plugins:
     signing-key-env: STUDIO_MCP_SIGNING_KEY
   reddit:
     enabled: false
-    url: https://oauth.reddit.com
-    api-token-env: STUDIO_REDDIT_API_TOKEN
-    # Image hosts Studio may download post media from, to import it.
-    # media-hosts: [i.redd.it, preview.redd.it]
-    # A Redlib site Import embeds to browse Reddit, and optionally the address it links to.
-    # redlib-embed-url: https://redlib.example.com
-    # redlib-url: https://reddit.example.com
+    # The Redlib site Import frames to browse Reddit, serving the Studio bridge, and the Redlib
+    # Studio's server downloads imported post media through (which may be the same site).
+    redlib-embed-url: https://redlib.example.com
+    redlib-url: https://redlib.example.com
   taste:
     enabled: false
     # Set to your Radiance embedding model when enabled.

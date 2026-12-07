@@ -1,87 +1,76 @@
 import type { Page } from "@playwright/test";
 
-import { chooseView, expect, test, tile, unique } from "./fixtures";
+import { expect, test, unique } from "./fixtures";
 
+// Reddit frames the Redlib stand-in (redlib.ts), whose bridge answers as the real one does.
 const browser = (page: Page) => page.getByRole("dialog", { name: "Reddit", exact: true });
+const redlib = (page: Page) => page.frameLocator('iframe[title="Redlib"]');
+const showing = (page: Page, title: string) =>
+  expect(redlib(page).getByRole("heading", { name: title, exact: true })).toBeVisible();
+const button = (page: Page, name: string) =>
+  browser(page).getByRole("button", { name, exact: true });
 
-test("Reddit opens from Import and a gallery post imports as a run", async ({ page }) => {
+async function openReddit(page: Page) {
   await page.goto("/images");
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "Reddit…", exact: true }).click();
-  await expect(page).toHaveURL(/reddit=%2F/);
-  await browser(page).getByRole("button", { name: "A flock over the bay" }).click();
-  await expect(browser(page).getByRole("heading", { name: "A flock over the bay" })).toBeVisible();
-  await expect(browser(page).getByText("2 Images", { exact: true })).toBeVisible();
-  await browser(page).getByRole("button", { name: "Import", exact: true }).click();
-  await browser(page).getByRole("button", { name: "Open Run", exact: true }).click();
+  await showing(page, "Front page");
+}
+
+test("Reddit opens Redlib from Import and a gallery post imports as a run", async ({ page }) => {
+  await openReddit(page);
+  await redlib(page).getByRole("link", { name: "A flock over the bay" }).click();
+  await showing(page, "A flock over the bay");
+  await button(page, "Import").click();
+  await button(page, "Open Run").click();
   await expect(browser(page)).toHaveCount(0);
   await expect(page.getByText("This Run", { exact: true })).toBeVisible();
 });
 
-test("Reddit's pages are history entries that Back, Forward and Close move through", async ({
-  page,
-}) => {
-  const heron = browser(page).getByRole("button", { name: "A heron at dawn" });
-  await page.goto("/images");
-  await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Reddit…", exact: true }).click();
-  await heron.click();
-  await browser(page).getByRole("button", { name: "u/heronwatcher", exact: true }).click();
-  await expect(page).toHaveURL(/reddit=%2Fu%2Fheronwatcher/);
-  await page.goBack();
-  await expect(page).toHaveURL(/reddit=%2Fcomments%2Fheron1/);
-  await browser(page).getByRole("button", { name: "Back", exact: true }).click();
-  await expect(heron).toBeVisible();
-  await expect(browser(page).getByRole("button", { name: "Back", exact: true })).toBeDisabled();
-  await browser(page).getByRole("button", { name: "Forward", exact: true }).click();
-  await expect(page).toHaveURL(/reddit=%2Fcomments%2Fheron1/);
-  await page.goForward();
-  await expect(page).toHaveURL(/reddit=%2Fu%2Fheronwatcher/);
-  await expect(browser(page).getByRole("button", { name: "Forward", exact: true })).toBeDisabled();
-  await browser(page).getByRole("button", { name: "Close", exact: true }).click();
+test("Back and Forward follow the frame's own history, and Close leaves it", async ({ page }) => {
+  await openReddit(page);
+  await expect(button(page, "Back")).toBeDisabled();
+  await redlib(page).getByRole("link", { name: "A heron at dawn" }).click();
+  await showing(page, "A heron at dawn");
+  await redlib(page).getByRole("link", { name: "u/heronwatcher" }).click();
+  await showing(page, "u/heronwatcher");
+  await button(page, "Back").click();
+  await showing(page, "A heron at dawn");
+  // The device's Back steps through the same history; Playwright's would wait for a page load.
+  await page.evaluate(() => history.back());
+  await showing(page, "Front page");
+  await expect(button(page, "Back")).toBeDisabled();
+  await button(page, "Forward").click();
+  await showing(page, "A heron at dawn");
+  await page.evaluate(() => history.forward());
+  await showing(page, "u/heronwatcher");
+  await expect(button(page, "Forward")).toBeDisabled();
+  await button(page, "Close").click();
   await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/images$/);
-  await page.goForward();
-  await expect(page).toHaveURL(/reddit=%2F/);
 });
 
-test("Reddit's subreddits and users open from a post, and search lists matches @shared", async ({
-  page,
-}) => {
-  await page.goto(`/images?${new URLSearchParams({ reddit: "/comments/heron1" })}`);
-  await browser(page).getByRole("button", { name: "u/heronwatcher", exact: true }).click();
-  await expect(page).toHaveURL(/reddit=%2Fu%2Fheronwatcher/);
-  await expect(browser(page).getByRole("button", { name: "A heron at dawn" })).toBeVisible();
-  await browser(page).getByRole("textbox", { name: "Search Reddit" }).fill("heron");
-  await browser(page).getByRole("textbox", { name: "Search Reddit" }).press("Enter");
-  await expect(page).toHaveURL(/reddit=%2Fsearch%3Fq%3Dheron/);
-  await expect(browser(page).getByRole("button", { name: "A heron at dawn" })).toBeVisible();
-  await expect(browser(page).getByRole("button", { name: "A flock over the bay" })).toHaveCount(0);
-  await browser(page).getByRole("button", { name: "Back", exact: true }).click();
-  await expect(page).toHaveURL(/reddit=%2Fu%2Fheronwatcher/);
-});
-
-test("A new feed flags unreadable subreddits and opens once created @shared", async ({ page }) => {
+test("Search and a new feed open their pages in the frame @shared", async ({ page }) => {
   const name = unique("Wading Birds");
   await page.goto(`/images?${new URLSearchParams({ reddit: "/" })}`);
-  await browser(page).getByRole("button", { name: "Lists", exact: true }).click();
+  await showing(page, "Front page");
+  await browser(page).getByRole("textbox", { name: "Search Reddit" }).fill("heron");
+  await browser(page).getByRole("textbox", { name: "Search Reddit" }).press("Enter");
+  await showing(page, "Search results");
+  await button(page, "Lists").click();
   await page.getByRole("button", { name: "New Feed", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New Feed", exact: true });
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
-  await dialog
-    .getByRole("textbox", { name: "Subreddits" })
-    .fill("r/birds, closedbirds https://www.reddit.com/r/herons/");
-  await dialog.getByRole("button", { name: "Check Availability", exact: true }).click();
-  await expect(dialog.getByRole("row", { name: /r\/closedbirds/ })).toContainText("Private");
-  await expect(dialog.getByRole("row", { name: /r\/birds/ })).not.toContainText("Private");
+  await dialog.getByRole("textbox", { name: "Subreddits" }).fill("r/birds, herons");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page).toHaveURL(/reddit=%2Ff%2F/);
+  await showing(page, "r/birds");
   await expect(browser(page).getByText(name, { exact: true })).toBeVisible();
-  await expect(browser(page).getByRole("button", { name: "A heron at dawn" })).toBeVisible();
+  await button(page, "Back").click();
+  await showing(page, "Search results");
 });
 
-test("Import From URL saves a Reddit post's media", async ({ page }) => {
+test("Import From URL opens a Reddit post in Reddit", async ({ page }) => {
   await page.goto("/images");
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "From URL…", exact: true }).click();
@@ -91,17 +80,16 @@ test("Import From URL saves a Reddit post's media", async ({ page }) => {
     .fill("https://www.reddit.com/r/birds/comments/heron1/a_heron_at_dawn/");
   await dialog.getByRole("button", { name: "Import", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  // Imports join the gallery, not Uploads, which holds files uploaded from this device.
-  await chooseView(page, "Gallery");
-  await expect(tile(page, "A heron at dawn").first()).toBeVisible();
+  await showing(page, "A heron at dawn");
+  await expect(button(page, "Import")).toBeEnabled();
 });
 
 test("Recreate with AI imports a single-image post and opens the composer with a written prompt @shared", async ({
   page,
 }) => {
-  await page.goto(`/images?${new URLSearchParams({ reddit: "/" })}`);
-  await browser(page).getByRole("button", { name: "A heron at dawn" }).click();
-  await browser(page).getByRole("button", { name: "Recreate with AI", exact: true }).click();
+  await page.goto(`/images?${new URLSearchParams({ reddit: "/r/birds/comments/heron1/" })}`);
+  await showing(page, "A heron at dawn");
+  await button(page, "Recreate with AI").click();
   // The fake Radiance reads the imported image and writes a fixed prompt for it.
   await expect(browser(page)).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
