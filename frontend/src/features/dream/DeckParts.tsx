@@ -1,11 +1,16 @@
-import { Kbd, Text } from "@mantine/core";
-import { useRef } from "react";
+import { Kbd, Stack, Text } from "@mantine/core";
+import { type ComponentProps, useRef } from "react";
 import { useMarks } from "studio-web";
 
 import { usePhone, useTouch } from "../../ui/usePhone";
+import { MediaDetails } from "../gallery/MediaDetails";
+import { ViewerDetails } from "../gallery/ViewerDetails";
 import type { MediaPicture } from "../gallery/ViewerPicture";
+import { useProfiles } from "../generation/composer/models";
 import { isMulti } from "./cards";
 import type { DeckCard } from "./deck";
+import { DreamWhy } from "./DreamWhy";
+import { resultHeading } from "./heading";
 
 import classes from "./Deck.module.css";
 
@@ -69,4 +74,24 @@ export function useMarkDisplayed() {
     sent.current.add(id);
     marks.mutate({ id, marks: { viewed: true } });
   };
+}
+
+/** Details for the result shown: why Dream made it, then the result's own details. */
+export function DeckDetails({
+  card,
+  shown,
+  ...props
+}: { card: DeckCard; shown: MediaPicture } & Omit<
+  ComponentProps<typeof ViewerDetails>,
+  "heading" | "children"
+>) {
+  const { profiles } = useProfiles();
+  return (
+    <ViewerDetails heading={resultHeading(shown, profiles)} {...props}>
+      <Stack gap="lg">
+        {card.card && <DreamWhy card={card.card} media={shown.media.id} />}
+        <MediaDetails item={shown.media} />
+      </Stack>
+    </ViewerDetails>
+  );
 }
