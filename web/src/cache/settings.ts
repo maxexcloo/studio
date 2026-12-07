@@ -8,7 +8,6 @@ export const settingsKeys = {
   descriptions: ["settings", "descriptions"],
   diagnostics: ["settings", "diagnostics"],
   failed: ["settings", "failed"],
-  legacySync: ["settings", "legacy-sync"],
   maintenance: ["settings", "maintenance"],
   owners: ["settings", "owners"],
   sessions: ["settings", "sessions"],
@@ -33,13 +32,6 @@ export const settingsQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/admin/failed", { signal }),
       queryKey: settingsKeys.failed,
-    }),
-  /** The last sync of a live legacy Studio; Studio answers 404 when none is configured. */
-  legacySync: () =>
-    queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/admin/legacy-sync", { signal }),
-      queryKey: settingsKeys.legacySync,
-      retry: false,
     }),
   /** Schema versions and the unfinished work across every account. */
   maintenance: () =>

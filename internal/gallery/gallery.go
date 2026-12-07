@@ -78,7 +78,7 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, assistant: assistant,
 		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, finished: make(chan store.Job, 64), vectors: newVectorCache(4)}
 	// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
-	for _, event := range []string{"media.created", "media.restored", "legacy.imported", "dream.card", "job.done", "job.failed", "job.cancelled"} {
+	for _, event := range []string{"media.created", "media.restored", "dream.card", "job.done", "job.failed", "job.cancelled"} {
 		hub.Observe(event, func(int64, any) { s.signal() })
 	}
 	// A full queue leaves the rest to the vision pass.
