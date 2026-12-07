@@ -13,7 +13,7 @@ type Data = (Choice | { group: string; items: Choice[] })[];
 const sizes: Data = (["image", "video"] as const).map((kind) => ({
   group: kind === "image" ? "Images" : "Videos",
   items: resolutions[kind].flatMap((resolution) =>
-    aspects.map((aspect) => {
+    aspects[kind].map((aspect) => {
       const size = sizeOf(aspect, resolution);
       return { value: size, label: sizeLabel(size, kind) };
     }),

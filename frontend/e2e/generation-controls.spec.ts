@@ -109,6 +109,21 @@ test("Transparent Background shows only for a model whose card says it makes one
   expect(await transparent(/^Fixture Image/)).toBe(0);
 });
 
+test("A video's Size & Aspect offers aspects at each resolution @shared", async ({ page }) => {
+  await page.goto("/videos");
+  const composer = await expandComposer(page);
+  const chip = composer.getByRole("button", { name: "Aspect", exact: true });
+  // The model's own size reads Auto, and the popup opens on 720p.
+  await expect(chip).toHaveText("Auto");
+  await chip.click();
+  await expect(page.getByRole("radio", { name: "720p", exact: true })).toBeChecked();
+  await page
+    .getByRole("group", { name: "Aspect Presets" })
+    .getByRole("button", { name: /^9:16/ })
+    .click();
+  await expect(chip).toHaveText("9:16 · 720p");
+});
+
 test("A queued run shows among the gallery's media before it starts @shared", async ({ page }) => {
   const prompt = unique("A waiting kettle");
   // The fake Radiance finishes at once, so the queue's list also holds a run still waiting.
