@@ -64,7 +64,7 @@ export function CivitaiSelection({
     selection.set(ids);
   };
   return (
-    <Group gap={2} wrap="nowrap" aria-label="Civitai Selection">
+    <Group gap="3xs" wrap="nowrap" aria-label="Civitai Selection">
       <ActionIcon
         aria-label="Exit Selection"
         variant="subtle"
@@ -72,7 +72,7 @@ export function CivitaiSelection({
         disabled={importing}
         onClick={selection.end}
       >
-        <icons.clear size={18} />
+        <icons.clear />
       </ActionIcon>
       <SelectAll
         selected={allSelected || (items.some(({ id }) => selected.has(id)) && "mixed")}
