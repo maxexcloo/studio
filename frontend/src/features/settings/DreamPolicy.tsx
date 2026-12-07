@@ -123,8 +123,8 @@ export function DreamPolicy() {
         </SettingRow>
         {number(
           "unseenLimit",
-          "Pause After Unseen",
-          "The most unseen cards Dream allows before pausing. Set 0 to disable the cap.",
+          "Unseen Limit",
+          "The most unseen cards a person may let Dream make before it pauses. Set 0 for no limit.",
         )}
       </SettingGroup>
     </Stack>

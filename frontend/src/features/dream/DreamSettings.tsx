@@ -1,13 +1,17 @@
-import { SegmentedControl, Stack, Switch, Text } from "@mantine/core";
+import { Button, SegmentedControl, Stack, Switch, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { useId } from "react";
 import { type DreamState, api, dreamKeys, dreamQueries } from "studio-web";
 import type { DreamPersonal } from "studio-web/types";
 
+import { DialogFooter } from "../../ui/ConfirmDialog";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { NumberSetting } from "../../ui/NumberSetting";
+import { PhoneModal } from "../../ui/PhoneModal";
+import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { useSave } from "./useSave";
+import { useSave } from "../settings/useSave";
 
 type Mix = "mixComparisons" | "mixExisting" | "mixNew";
 type Choice = "comparisonSize" | "exploration" | "imageSeries" | "videoRemasters";
@@ -20,8 +24,21 @@ const choices: Record<Choice, Record<string, string>> = {
   videoRemasters: { never: "Never", whenEligible: "When Eligible" },
 };
 
-/** Settings › Dream: the account's own Dream, within the administrator's Dream Policy. */
-export function DreamPreferences() {
+/** Dream › Dream Settings…: the account's own Dream, within the administrator's Dream Policy. */
+export function DreamSettings({ onClose }: { onClose: () => void }) {
+  const id = useId();
+  return (
+    <PhoneModal id={id} opened title="Dream Settings" size="lg" onClose={closeWhenTop(id, onClose)}>
+      <DreamSettingsForm />
+      <DialogFooter>
+        <Button onClick={onClose}>Done</Button>
+      </DialogFooter>
+    </PhoneModal>
+  );
+}
+
+/** Each setting saves as it changes. */
+function DreamSettingsForm() {
   const state = useQuery(dreamQueries.state());
   const save = useSave<DreamState, Partial<DreamPersonal>>({
     queryKey: dreamKeys.state,
@@ -115,7 +132,7 @@ export function DreamPreferences() {
       <SettingGroup title="General">
         {(data.paused || data.error) && (
           <Text size="xs" c="dimmed" role="status" aria-label="Dream Status">
-            {data.paused ? "Dream is paused. Resume it from Dream." : data.error}
+            {data.paused ? "Dream is paused." : data.error}
           </Text>
         )}
         {toggle("enabled", "Dream", "Make new media while Studio is idle.")}
