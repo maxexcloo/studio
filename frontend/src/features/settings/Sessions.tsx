@@ -38,7 +38,7 @@ export function Sessions() {
         columns={[
           {
             key: "session",
-            header: "Session",
+            header: "",
             main: true,
             cell: (session) => (
               <TableRecord
