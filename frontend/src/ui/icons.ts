@@ -46,6 +46,8 @@ export const icons = {
   clearFailed: Lucide.ListX,
   /** A hand-picked gallery collection, and adding items to one. */
   collection: Lucide.FolderPlus,
+  /** A Reddit post's comments, which open in Redlib. */
+  comments: Lucide.MessagesSquare,
   /** Comparing variants: Compare runs and the composer's Compare. */
   compare: Lucide.Blend,
   /** Two versions side by side (Compare Upscale). */

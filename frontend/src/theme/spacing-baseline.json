@@ -16,7 +16,6 @@
   "features/civitai/CivitaiBrowser.tsx": 1,
   "features/civitai/CivitaiMedia.tsx": 2,
   "features/civitai/CivitaiModel.tsx": 6,
-  "features/civitai/CivitaiSelection.tsx": 2,
   "features/dream/CardPane.tsx": 2,
   "features/dream/CardThumbnails.module.css": 4,
   "features/dream/CardThumbnails.tsx": 2,
