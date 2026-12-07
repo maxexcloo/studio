@@ -292,11 +292,6 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if err == nil {
 		job, err = q.files.Commit(ctx, job, batch)
 	}
-	if err == nil {
-		for _, done := range reporter.committed {
-			done()
-		}
-	}
 	active.mu.Lock()
 	defer active.mu.Unlock()
 	defer func() { active.finishing = false }()
