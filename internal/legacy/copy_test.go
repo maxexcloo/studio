@@ -1,9 +1,12 @@
 package legacy
 
 import (
+	"bytes"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -48,4 +51,16 @@ func TestImportCopiesEveryLegacyOriginal(t *testing.T) {
 		t.Fatalf("second copy: %+v %v", again, err)
 	}
 
+	var out bytes.Buffer
+	if err := Verify(t.Context(), h.from, h.to, 100, &out); err != nil || !strings.Contains(out.String(), "Spot checks: 13 of 13 passed") {
+		t.Fatalf("verify: %v\n%s", err, out.String())
+	}
+	copied := filepath.Join(h.to, "studio", h.next(`SELECT path FROM media WHERE legacy_key='clip'`))
+	if err := os.WriteFile(copied, []byte("altered"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := Verify(t.Context(), h.from, h.to, 100, &out); err == nil || !strings.Contains(out.String(), "- clip: copy") {
+		t.Fatalf("verify passed an altered copy: %v\n%s", err, out.String())
+	}
 }

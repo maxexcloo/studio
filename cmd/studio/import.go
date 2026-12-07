@@ -52,3 +52,24 @@ func importLegacy(ctx context.Context, configPath string, args []string, out, pr
 	}
 	return nil
 }
+
+func verifyLegacyCopy(ctx context.Context, configPath string, args []string, out, progress io.Writer) error {
+	flags := flag.NewFlagSet("verify-legacy-copy", flag.ContinueOnError)
+	flags.SetOutput(progress)
+	from := flags.String("from", "", "legacy data directory")
+	samples := flags.Int("samples", 20, "random copies to compare with their legacy originals")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if *from == "" || flags.NArg() != 0 {
+		return fmt.Errorf("usage: studio --config <studio.yaml> verify-legacy-copy --from <legacy data dir> [--samples N]")
+	}
+	target, err := config.DataDirectory(configPath)
+	if err != nil {
+		return err
+	}
+	return legacy.Verify(ctx, *from, target, *samples, out)
+}
