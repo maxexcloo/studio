@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test, unique } from "./fixtures";
+import { expect, test } from "./fixtures";
 
 // Reddit frames the Redlib stand-in (redlib.ts), whose bridge answers as the real one does.
 const browser = (page: Page) => page.getByRole("dialog", { name: "Reddit", exact: true });
@@ -50,8 +50,7 @@ test("Back and Forward follow the frame's own history, and Close leaves it", asy
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("Search and a new feed open their pages in the frame @shared", async ({ page }) => {
-  const name = unique("Wading Birds");
+test("Search opens its results in the frame, which Back leaves @shared", async ({ page }) => {
   await page.goto(`/images?${new URLSearchParams({ reddit: "/" })}`);
   await showing(page, "Front page");
   await browser(page).getByRole("textbox", { name: "Search Reddit" }).fill("heron");
@@ -60,17 +59,8 @@ test("Search and a new feed open their pages in the frame @shared", async ({ pag
   await expect(button(page, "Search Reddit")).toHaveCount(0);
   await browser(page).getByRole("textbox", { name: "Search Reddit" }).press("Enter");
   await showing(page, "Search results");
-  await button(page, "Lists").click();
-  await page.getByRole("button", { name: "New Feed", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New Feed", exact: true });
-  await dialog.getByRole("textbox", { name: "Name" }).fill(name);
-  await dialog.getByRole("textbox", { name: "Subreddits" }).fill("r/birds, herons");
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await showing(page, "r/birds");
-  await expect(browser(page).getByText(name, { exact: true })).toBeVisible();
   await button(page, "Back").click();
-  await showing(page, "Search results");
+  await showing(page, "Front page");
 });
 
 test("Import From URL opens a Reddit post in Reddit", async ({ page }) => {

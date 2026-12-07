@@ -20,12 +20,15 @@ const feedId = (name: string) =>
 /** New Feed or Edit Feed: its name and subreddits, written as names, r/ paths or links. */
 export function RedditFeedDialog({
   feed,
+  subreddits: initial,
   names,
   save,
   onSave,
   onClose,
 }: {
   feed?: RedditFeed;
+  /** A new feed's first subreddits. */
+  subreddits?: string[];
   /** The account's other feeds' names, which this one must not repeat. */
   names: string[];
   save: UseMutationResult<unknown, Error, RedditFeed[]>;
@@ -33,7 +36,7 @@ export function RedditFeedDialog({
   onClose: () => void;
 }) {
   const [name, setName] = useState(feed?.name ?? "");
-  const [text, setText] = useState((feed?.subreddits ?? []).join("\n"));
+  const [text, setText] = useState((feed?.subreddits ?? initial ?? []).join("\n"));
   const subreddits = subredditsOf(text);
   const invalid = subreddits.find((entry) => !isSubreddit(entry));
   const clash = names.some((other) => other.toLowerCase() === name.trim().toLowerCase());
