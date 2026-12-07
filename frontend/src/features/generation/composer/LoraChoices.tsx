@@ -98,8 +98,10 @@ export function LoraChoices({
   const chosen = new Set(loras.map((lora) => lora.name));
   const familyOf = (id: string) =>
     offered.find((each) => each.id === id)?.family ?? catalogue.get(id)?.family;
-  // A LoRA the Library hides isn't offered.
-  const available = offered.filter(({ id }) => !catalogue.get(id)?.hidden).map(({ id }) => id);
+  // A LoRA the Library hides, or a speed LoRA, isn't offered.
+  const available = offered
+    .filter(({ id }) => !catalogue.get(id)?.hidden && !catalogue.get(id)?.speed)
+    .map(({ id }) => id);
   const families = [...new Set(available.flatMap((id) => familyOf(id) ?? []))].sort((a, b) =>
     compareNames(familyLabel(a), familyLabel(b)),
   );
