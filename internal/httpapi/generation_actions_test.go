@@ -168,9 +168,9 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		t.Fatalf("More Like This queued the wrong prompts: %+v", more)
 	}
 
-	reported := readJSON[store.Media](t, request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", item.ID), `{"issue":"Hands: six fingers"}`, nil, 200))
+	reported := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"dislike","issue":"Hands: six fingers"}`, nil, 200))
 	if reported.Verdict != "dislike" || reported.Review != "reported" || reported.ReviewNote != "Hands: six fingers" {
-		t.Fatalf("report was not recorded: %+v", reported)
+		t.Fatalf("the disliked issue was not recorded: %+v", reported)
 	}
 }
 
@@ -421,6 +421,58 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 	request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":"fixture-large","mediaId":%d,"mode":"edit"}`, item.ID), nil, 503).Body.Close()
 	if models := calls(); len(models) != 1 {
 		t.Fatalf("next steps loaded a model: %v", models)
+	}
+}
+
+func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) {
+	fakeFFmpeg(t)
+	fake := radiancefake.New()
+	var mu sync.Mutex
+	var system string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			var body struct {
+				Messages []struct{ Role, Content string }
+			}
+			data, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(data, &body)
+			if len(body.Messages) > 0 && body.Messages[0].Role == "system" {
+				mu.Lock()
+				system = body.Messages[0].Content
+				mu.Unlock()
+			}
+			r.Body = io.NopCloser(bytes.NewReader(data))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}},
+		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
+	item := generated(t, f, `fixture:reply {"steps":[{"label":"Bite","request":"Take a bite out of it."}]}`)
+	if _, err := f.db.Describe(t.Context(), item.ID, "test", store.Description{Title: "Red Apple",
+		Caption: "A small red apple on a white table.", Tags: []string{"red apple", "white table"}}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"notes":"Cobbled lanes at dusk."}`, nil, 200).Body.Close()
+	writer := func(mode string) string {
+		t.Helper()
+		request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode), nil, 200).Body.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		return system
+	}
+	for _, mode := range []string{"edit", "recreate"} {
+		on := mode == "edit"
+		if !on {
+			request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"suggestions":{"taste":false}}}`, nil, 200).Body.Close()
+		}
+		input := writer(mode)
+		if !strings.Contains(input, "What it shows: A small red apple on a white table.") || !strings.Contains(input, "Tags: red apple, white table") {
+			t.Errorf("%s next steps don't see the item:\n%s", mode, input)
+		}
+		if strings.Contains(input, "Cobbled lanes") != on {
+			t.Errorf("%s next steps with Suggestions taste %v:\n%s", mode, on, input)
+		}
 	}
 }
 

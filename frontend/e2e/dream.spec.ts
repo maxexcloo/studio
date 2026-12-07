@@ -66,17 +66,17 @@ test("The Dream deck judges cards with its buttons and keys, and Undo takes one 
   await expect(shown(prompts[0]!)).toBeVisible();
   await page.getByRole("button", { name: "Like", exact: true }).click();
   await expect(shown(prompts[1]!)).toBeVisible();
-  // Phones pass with the button; desktop also answers X.
-  if (isPhone(page)) await page.getByRole("button", { name: "Pass", exact: true }).click();
-  else await page.keyboard.press("x");
+  // Phones dislike with the button; desktop also answers D, as the viewer does.
+  if (isPhone(page)) await page.getByRole("button", { name: "Dislike", exact: true }).click();
+  else await page.keyboard.press("d");
   await expect(shown(prompts[1]!)).toBeHidden();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(shown(prompts[1]!)).toBeVisible();
   await expect
     .poll(() => sent)
     .toEqual([
-      ["PUT", 9101, { action: "love" }],
-      ["PUT", 9102, { action: "pass" }],
+      ["PUT", 9101, { action: "like" }],
+      ["PUT", 9102, { action: "dislike" }],
       ["DELETE", 9102, null],
     ]);
 });

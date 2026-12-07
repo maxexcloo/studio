@@ -68,11 +68,22 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 		Tools    []ChatTool `json:"tools,omitempty"`
 		Stream   bool       `json:"stream"`
 		Max      int        `json:"max_completion_tokens"`
-	}{model, Wire(messages), tools, true, cmp.Or(MaxTokens(ctx), 4096)})
+		Priority int        `json:"priority,omitempty"`
+	}{model, Wire(messages), tools, true, cmp.Or(MaxTokens(ctx), 4096), priority(ctx)})
 	if err != nil {
 		return ChatMessage{}, err
 	}
 	return c.stream(ctx, payload, delta)
+}
+
+type backgroundKey struct{}
+
+// priority is a chat call's place in Radiance's queue: background work below what people wait for.
+func priority(ctx context.Context) int {
+	if ctx.Value(backgroundKey{}) != nil {
+		return -1
+	}
+	return 0
 }
 
 // WithLoading has chat calls made with ctx call loading, once per call, with the model Radiance

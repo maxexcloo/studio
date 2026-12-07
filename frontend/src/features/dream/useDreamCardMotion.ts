@@ -4,7 +4,7 @@ import { easing } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
 import { type SwipeDrag, useSwipe } from "../../ui/useSwipe";
 
-/** A verdict swipe: left Pass, right Accept, up Like. */
+/** A verdict swipe: left Dislike, right Accept or Skip, up Like. */
 export type Direction = "left" | "right" | "up";
 /** Flies the card out in a direction; resolves once it has left. */
 export type Fly = (direction: Direction) => Promise<void>;

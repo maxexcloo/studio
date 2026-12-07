@@ -142,7 +142,7 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 	}
 	defer func() { <-b.turn }()
 	b.hold(model, "")
-	err := call(ctx)
+	err := call(context.WithValue(ctx, backgroundKey{}, true))
 	b.finish(err)
 	return err
 }
@@ -221,7 +221,8 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 	return 0, ""
 }
 
-// embeddingRoom is the free memory a card needs before background work loads an embedding model.
+// embeddingRoom is the free memory a card needs before background work loads an embedding model
+// whose charge Radiance doesn't know yet, as it learns a model's charge when it first loads.
 const embeddingRoom = 5 << 29 // 2.5 GiB
 
 // room reports whether loading m would evict nothing: m is cold or parked, no model runs or waits,
@@ -236,7 +237,8 @@ func (f Fleet) room(m FleetModel) bool {
 			return false
 		}
 	}
-	return slices.ContainsFunc(f.Cards, func(c FleetCard) bool { return c.FreeBytes >= embeddingRoom })
+	need := cmp.Or(m.Charge, embeddingRoom)
+	return slices.ContainsFunc(f.Cards, func(c FleetCard) bool { return c.FreeBytes >= need })
 }
 
 func (b *Background) finish(err error) {

@@ -11,43 +11,53 @@ const deck = (kind: DeckCard["kind"], ids: number[]) =>
     title: "A lake at dawn",
   }) as DeckCard;
 
-const judged = (card: DeckCard, action: "pass" | "like" | "accept", state = {}) =>
+const judged = (card: DeckCard, action: "dislike" | "like" | "keep", state = {}) =>
   dreamFeedback({ card, action, side: 0, picked: [], liked: [], ...state });
 
-test("a single result passes with its reason, likes as love and accepts as keep", () => {
+test("a single result dislikes with its reason, likes and accepts as keep", () => {
   const card = deck("dream", [1]);
-  expect(judged(card, "pass", { reason: "glitch" })).toEqual({
-    action: "pass",
+  expect(judged(card, "dislike", { reason: "glitch" })).toEqual({
+    action: "dislike",
     reason: "glitch",
   });
-  expect(judged(card, "like")).toEqual({ action: "love" });
-  expect(judged(card, "accept")).toEqual({ action: "keep" });
+  expect(judged(card, "like")).toEqual({ action: "like" });
+  expect(judged(card, "keep")).toEqual({ action: "keep" });
+  expect(verdictNames(card, 0, [])).toEqual({ dislike: "Dislike", like: "Like", keep: "Accept" });
+});
+
+test("Gallery Review names its third answer Skip", () => {
+  expect(verdictNames(deck("library", [1]), 0, [])).toEqual({
+    dislike: "Dislike",
+    like: "Like",
+    keep: "Skip",
+  });
 });
 
 test("a set with nothing picked keeps every member and likes the one shown", () => {
   const card = deck("set", [1, 2]);
-  expect(judged(card, "pass")).toEqual({ action: "pass" });
+  expect(judged(card, "dislike")).toEqual({ action: "dislike" });
   expect(judged(card, "like", { side: 1 })).toEqual({
     action: "members",
     members: { 1: "keep", 2: "like" },
   });
   expect(verdictNames(card, 1, [])).toEqual({
-    pass: "Pass Both",
+    dislike: "Dislike Both",
     like: "Like 2",
-    accept: "Accept Both",
+    keep: "Accept Both",
   });
 });
 
-test("a set keeps its picks, passes the rest and keeps side likes whatever the verdict", () => {
+test("a set keeps its picks, discards the rest and keeps side likes whatever the verdict", () => {
   const card = deck("set", [1, 2, 3]);
-  expect(judged(card, "accept")).toEqual({ action: "keep" });
-  expect(judged(card, "accept", { picked: [0, 2] })).toEqual({
+  expect(judged(card, "keep")).toEqual({ action: "keep" });
+  expect(judged(card, "keep", { picked: [0, 2] })).toEqual({
     action: "members",
     members: { 1: "keep", 2: "pass", 3: "keep" },
   });
-  expect(judged(card, "pass", { liked: [1] })).toEqual({
+  expect(judged(card, "dislike", { liked: [1] })).toEqual({
     action: "members",
     members: { 1: "pass", 2: "like", 3: "pass" },
+    reason: "skip",
   });
-  expect(verdictNames(card, 0, [], [1]).pass).toBe("Pass Rest");
+  expect(verdictNames(card, 0, [], [1]).dislike).toBe("Dislike Rest");
 });

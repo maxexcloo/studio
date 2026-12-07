@@ -10,8 +10,6 @@ import (
 )
 
 // Capabilities is what a job request can set for a Radiance model, read from its model card.
-// The card states no result count, steps, guidance or video length, so those are left out and
-// Radiance checks them when the job runs.
 type Capabilities struct {
 	// Kind is image, video, chat, embedding (rerankers included) or unknown, for a model whose card
 	// Studio has never seen and no Library model names.
@@ -37,6 +35,26 @@ type Capabilities struct {
 	Guidance     float64 `json:"guidance,omitempty"`
 	FixedSteps   int     `json:"fixedSteps,omitempty"`
 	DefaultSteps int     `json:"defaultSteps,omitempty"`
+	// Length is the clip lengths a video model makes, once its card says.
+	Length *VideoLength `json:"length,omitempty"`
+}
+
+// VideoLength is a video model's clips: MinFrames to MaxFrames frames in steps of FrameStep,
+// played at FPS. Radiance rounds a requested length up to the next clip it makes.
+type VideoLength struct {
+	MinFrames int     `json:"minFrames"`
+	MaxFrames int     `json:"maxFrames"`
+	FrameStep int     `json:"frameStep"`
+	FPS       float64 `json:"fps"`
+}
+
+func videoLength(m radiance.Model) *VideoLength {
+	c := m.Capabilities
+	if c.VideoMaxFrames <= 0 || c.VideoFrameStep <= 0 || c.VideoFPSNum <= 0 || c.VideoFPSDen <= 0 {
+		return nil
+	}
+	return &VideoLength{MinFrames: c.VideoMinFrames, MaxFrames: c.VideoMaxFrames, FrameStep: c.VideoFrameStep,
+		FPS: float64(c.VideoFPSNum) / float64(c.VideoFPSDen)}
 }
 
 func ModelCapabilities(m radiance.Model) Capabilities {
@@ -60,7 +78,8 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			references = 1
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
-			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: m.Family != ""}
+			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: m.Family != "",
+			Length: videoLength(m)}
 	case m.Capabilities.Chat:
 		return Capabilities{Kind: "chat"}
 	case m.Capabilities.Embedding || m.Capabilities.Rerank:

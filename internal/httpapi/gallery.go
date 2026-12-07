@@ -199,20 +199,41 @@ func (a API) verdict(w http.ResponseWriter, r *http.Request, session auth.Sessio
 		return
 	}
 	var value *string
+	var issue string
 	if r.Method == http.MethodPut {
-		var form struct{ Verdict string }
+		// Issue gives a dislike its reason, which Taste and Dream read as a signal.
+		var form struct {
+			Verdict string `json:"verdict"`
+			Issue   string `json:"issue,omitempty"`
+		}
 		if !decode(w, r, &form) {
 			return
 		}
-		if !validVerdict(form.Verdict) {
-			problem(w, http.StatusBadRequest, "Choose like, dislike or neutral")
+		if !validVerdict(form.Verdict) || (form.Issue != "" && form.Verdict != "dislike") {
+			problem(w, http.StatusBadRequest, "Choose like, dislike or neutral, with an issue only for dislike")
 			return
+		}
+		if form.Issue != "" {
+			var err error
+			if issue, err = store.CleanIssue(form.Issue); err != nil {
+				problem(w, http.StatusBadRequest, err.Error())
+				return
+			}
 		}
 		value = &form.Verdict
 	}
-	item, err := a.DB.Verdict(r.Context(), session.Account.ID, n, value)
+	var item store.Media
+	var err error
+	if issue != "" {
+		item, err = a.DB.ReportMedia(r.Context(), session.Account.ID, n, issue)
+	} else {
+		item, err = a.DB.Verdict(r.Context(), session.Account.ID, n, value)
+	}
 	if lookup(w, err) {
 		a.Events.Publish(session.Account.ID, "media.verdict", item)
+		if issue != "" {
+			a.Events.Publish(session.Account.ID, "media.marked", item)
+		}
 		send(w, http.StatusOK, item)
 	}
 }

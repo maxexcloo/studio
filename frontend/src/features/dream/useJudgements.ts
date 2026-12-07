@@ -14,8 +14,8 @@ const mediaParams = (card: DeckCard) => ({ id: card.members[0]!.id });
 const cardParams = (card: DeckCard) => ({ id: String(card.card!.id) });
 
 /**
- * Sends a judgement. A Dream card's verdict keeps or passes its results; a gallery item under
- * Review is liked, disliked, or kept unrated as reviewed, as the gallery rates it. A card gone
+ * Sends a judgement. A Dream card's verdict keeps, likes or dislikes its results; a gallery item
+ * under Review is liked, disliked, or skipped (left unrated, marked reviewed). A card gone
  * since it was drawn just leaves the deck; other failures put it back.
  */
 export function useJudge(onFailed: (judgement: Judgement) => void) {
@@ -23,13 +23,13 @@ export function useJudge(onFailed: (judgement: Judgement) => void) {
     mutationFn: async (judgement: Judgement): Promise<unknown> => {
       const { card, action } = judgement;
       if (card.kind === "library")
-        return action === "accept"
+        return action === "keep"
           ? api.request("PATCH /api/media/{id}/marks", {
               body: { review: "reviewed" },
               params: mediaParams(card),
             })
           : api.request("PUT /api/media/{id}/verdict", {
-              body: { verdict: action === "pass" ? "dislike" : "like" },
+              body: { verdict: action === "dislike" ? "dislike" : "like" },
               params: mediaParams(card),
             });
       if (action === "more")
@@ -59,7 +59,7 @@ export function useUndoJudgement(onFailed: (judgement: Judgement) => void) {
   return useMutation({
     mutationFn: async ({ card, action }: Judgement): Promise<unknown> =>
       card.kind === "library"
-        ? action === "accept"
+        ? action === "keep"
           ? api.request("PATCH /api/media/{id}/marks", {
               body: { review: "pending" },
               params: mediaParams(card),

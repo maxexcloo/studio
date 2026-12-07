@@ -49,7 +49,7 @@ export function CompareSplit({ sides, winnerId }: { sides: Sides; winnerId?: num
             onClick: () => sides.select(side.index),
           };
           return sides.images.length > 2 ? (
-            <Group key={name} gap={4} wrap="nowrap" miw={0}>
+            <Group key={name} gap="2xs" wrap="nowrap" miw={0}>
               <Select
                 aria-label={name}
                 flex={1}
@@ -71,7 +71,7 @@ export function CompareSplit({ sides, winnerId }: { sides: Sides; winnerId?: num
                   variant={pressed ? "light" : "subtle"}
                   color={pressed ? undefined : "gray"}
                 >
-                  <Check size={18} />
+                  <Check />
                 </ActionIcon>
               </Tooltip>
             </Group>

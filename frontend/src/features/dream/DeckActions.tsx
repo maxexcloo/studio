@@ -10,7 +10,7 @@ import { useAnimateAction } from "../gallery/animateMenu";
 import { useItemContext } from "../gallery/MediaActionsContext";
 import { useItemDialogs } from "../gallery/MediaActionsDialogs";
 import { useEditAction } from "../gallery/MediaActionsEdit";
-import { useReportAction } from "../gallery/MediaActionsMore";
+import { useDislikeIssues } from "../gallery/MediaActionsMore";
 import { useRecreateAction } from "../gallery/MediaActionsRecreate";
 
 import classes from "./VerdictPill.module.css";
@@ -51,15 +51,11 @@ function useDeckContext(item: StoreMedia) {
   return useItemContext({ dialogs: useItemDialogs(item) });
 }
 
-export function DeckReport({ item }: { item: StoreMedia }) {
-  const context = useDeckContext(item);
-  const report = useReportAction(item, context);
-  return (
-    <>
-      <DeckActionMenu action={report} />
-      {context.dialogs.dialogs}
-    </>
-  );
+/** Dislike's issues for the result shown, as the gallery's Dislike ▾ offers them, with their dialog. */
+export function useDeckIssues(item: StoreMedia | undefined) {
+  const context = useItemContext({ dialogs: useItemDialogs(item) });
+  const issues = useDislikeIssues(item, context);
+  return { groups: item ? issues.groups : [], dialogs: context.dialogs.dialogs };
 }
 
 /** Animate stays on this result, so the deck's verdicts, Undo and order are kept. */
