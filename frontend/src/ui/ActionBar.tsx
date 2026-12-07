@@ -74,7 +74,7 @@ export function ActionBarGroups({
       setFitted({ key, room, dropped: dropped + 1 });
     else if (fitted.room !== room) setFitted({ key, room, dropped });
     else lastFit = fitted;
-  });
+  }, [fit, key, fitted, wrap, dropped, stacked, equal, scroll, menuPosition]);
   useEffect(() => {
     if (!fit) return;
     // Its first report is the size the layout effect has already fitted.
@@ -89,13 +89,13 @@ export function ActionBarGroups({
       void document.fonts.ready.then(() => setFitted((last) => ({ ...last, room: 0 })));
     return () => observer.disconnect();
   }, [fit]);
-  const setTip = useRef<SetTip>(() => {});
+  const setTipRef = useRef<SetTip>(() => {});
   const tooltip = useMemo(
     () => ({
       show: (target: HTMLElement, label: ReactNode) =>
-        setTip.current({ target, label, opened: true }),
+        setTipRef.current({ target, label, opened: true }),
       hide: (target: HTMLElement) =>
-        setTip.current((tip) => (tip?.target === target ? { ...tip, opened: false } : tip)),
+        setTipRef.current((tip) => (tip?.target === target ? { ...tip, opened: false } : tip)),
     }),
     [],
   );
@@ -134,7 +134,7 @@ export function ActionBarGroups({
           );
         })}
       </BarTooltip>
-      <BarTip setTip={setTip} />
+      <BarTip setTipRef={setTipRef} />
     </div>
   );
 }
@@ -143,9 +143,11 @@ type Tip = { target: HTMLElement; label: ReactNode; opened: boolean } | undefine
 type SetTip = (tip: Tip | ((tip: Tip) => Tip)) => void;
 
 /** The bar's one tooltip, held apart so showing it renders nothing else. */
-function BarTip({ setTip }: { setTip: { current: SetTip } }) {
+function BarTip({ setTipRef }: { setTipRef: { current: SetTip } }) {
   const [tip, set] = useState<Tip>();
-  setTip.current = set;
+  useLayoutEffect(() => {
+    setTipRef.current = set;
+  }, [setTipRef]);
   return tip ? (
     <Tooltip target={tip.target} opened={tip.opened} label={tip.label} hideDetached />
   ) : null;
