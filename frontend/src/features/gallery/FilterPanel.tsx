@@ -6,6 +6,8 @@ import { compareNames } from "../../ui/compareNames";
 import { FilterChoices } from "../../ui/FilterChoices";
 import { icons } from "../../ui/icons";
 import { chipProps } from "../generation/chip";
+import { type Profile, useProfiles } from "../generation/composer/models";
+import { pickerGroups } from "../generation/composer/pickerGroups";
 import { useFacetNames } from "./facetNames";
 import type { FilterChip } from "./FilterChips";
 import {
@@ -17,7 +19,7 @@ import {
 } from "./galleryState";
 import { originName } from "./origins";
 
-type Option = { value: string; label: string; count?: number };
+type Option = { value: string; label: string; count?: number; group?: string };
 
 const facetLabels: Record<Facet, string> = {
   aspects: "Aspect Ratio",
@@ -73,7 +75,22 @@ const valueLabel = (names: Namer, facet: Facet, value: string) =>
       ? originName(value)
       : (valueLabels[value] ?? value);
 
+/** Model choices grouped as the model pickers group them; a gone model sits under Other. */
+function byFamily(options: Option[], profiles: Profile[]) {
+  const known = new Map(profiles.map((profile) => [profile.id, profile]));
+  const models = options.map((option) => ({
+    ...(known.get(option.value) ?? { build: true, cloud: false }),
+    id: option.value,
+    name: option.label,
+  })) as Profile[];
+  const byId = new Map(options.map((option) => [option.value, option]));
+  return pickerGroups(models).flatMap(({ group, items }) =>
+    items.map((model) => ({ ...byId.get(model.id)!, group })),
+  );
+}
+
 function optionsOf(
+  profiles: Profile[],
   names: Namer,
   facet: Facet,
   values: StoreFacetValue[] | null | undefined,
@@ -86,6 +103,7 @@ function optionsOf(
       .filter((value) => !listed.some((each) => each.value === value))
       .map((value) => ({ label: valueLabel(names, facet, value), value })),
   ];
+  if (facet === "models") return byFamily(options, profiles);
   return facet === "sizes"
     ? options.sort((a, b) => sized.indexOf(a.value) - sized.indexOf(b.value))
     : options.sort((a, b) => compareNames(a.label, b.label));
@@ -156,6 +174,7 @@ export function FilterPanel({
   rating: boolean;
 }) {
   const names = useFacetNames(Boolean(facetCounts.data?.loras?.length));
+  const { profiles } = useProfiles();
   const single = (
     key: "comparison" | "date" | "rating" | "viewed",
     title: string,
@@ -202,7 +221,7 @@ export function FilterPanel({
       : []),
   ];
   for (const facet of facets) {
-    const options = optionsOf(names, facet, facetCounts.data?.[facet], value[facet]);
+    const options = optionsOf(profiles, names, facet, facetCounts.data?.[facet], value[facet]);
     // One origin alone wouldn't narrow the list, until it is chosen.
     const narrows = facet !== "origins" || options.length > 1 || value.origins.length > 0;
     if (!options.length || !narrows) continue;
