@@ -1,6 +1,6 @@
 import { Button, Stack, Text } from "@mantine/core";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { type SetStateAction, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { type DreamState, api, dreamQueries, queries } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
@@ -118,11 +118,22 @@ function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
   );
 }
 
-/** Dream's deck of one kind: its ready cards, each once its results have loaded, oldest first. */
+/**
+ * Dream's deck of one kind: its ready cards, each once its results have loaded, newest first. Each
+ * kind keeps its own Undo history while the other shows.
+ */
 export function DreamDeckView({ kind, state }: { kind: DreamKind; state: DreamState }) {
   const cards = useQuery({ ...dreamQueries.cards(kind), enabled: state.effective.enabled });
   const [decided, setDecided] = useState<Set<string>>(() => new Set());
-  const [history, setHistory] = useState<Judgement[]>([]);
+  const [histories, setHistories] = useState<Record<DreamKind, Judgement[]>>({
+    image: [],
+    video: [],
+  });
+  const setHistory = (update: SetStateAction<Judgement[]>) =>
+    setHistories((previous) => ({
+      ...previous,
+      [kind]: typeof update === "function" ? update(previous[kind]) : update,
+    }));
   const [upscaleShown] = useUpscaleShown();
   const ready = useMemo(
     () => (cards.data?.cards ?? []).filter((card) => card.status === "ready"),
@@ -152,7 +163,7 @@ export function DreamDeckView({ kind, state }: { kind: DreamKind; state: DreamSt
       cards={state.effective.enabled ? deck : []}
       waiting={deck.length === 0 && waiting.length > 0}
       empty={<Empty state={state} kind={kind} />}
-      history={history}
+      history={histories[kind]}
       setHistory={setHistory}
       setDecided={setDecided}
     />

@@ -202,7 +202,7 @@ export function DreamPage() {
       ) : state.isError ? (
         <LoadFailed error={state.error}>Couldn't load Dream.</LoadFailed>
       ) : (
-        <DreamDeckView key={kind} kind={kind} state={state.data} />
+        <DreamDeckView kind={kind} state={state.data} />
       )}
     </div>
   );
