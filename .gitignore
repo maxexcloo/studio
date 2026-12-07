@@ -12,7 +12,6 @@ node_modules/
 *.log
 *.tsbuildinfo
 studio-vapid.json
-*.p8
 .studio-vapid-*
 .env
 .env.*
