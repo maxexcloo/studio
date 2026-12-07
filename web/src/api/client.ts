@@ -73,7 +73,7 @@ function split(route: StudioRoute) {
 }
 
 /** Answers a gateway gives while Studio restarts for a deploy. */
-const restarting = new Set([502, 503, 504]);
+export const restarting = new Set([502, 503, 504]);
 /** Methods safe to send again; Studio's writes by POST and PATCH carry no idempotency key. */
 const repeatable = new Set(["DELETE", "GET", "HEAD", "PUT"]);
 /** How long a repeatable request keeps retrying through a restart. */

@@ -20,13 +20,14 @@ test("A failed single sign-on keeps Studio behind Sign In @shared", async ({ pag
 test("An unreachable Studio offers Retry, which opens it once it answers @shared", async ({
   page,
 }) => {
+  test.slow();
   await page.route("**/api/me", (route) =>
     route.fulfill({ status: 503, json: { title: "Studio is starting" } }),
   );
   await page.goto("/images");
   const alert = page.getByRole("alert").filter({ hasText: "Can't Reach Studio" });
-  // Studio retries a server error twice before saying so.
-  await expect(alert).toBeVisible({ timeout: 15_000 });
+  // Studio rides out a restart for 20 s before saying so.
+  await expect(alert).toBeVisible({ timeout: 30_000 });
   await page.unroute("**/api/me");
   await alert.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Creative Modes" })).toBeVisible();
