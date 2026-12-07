@@ -121,7 +121,10 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 	if replyError(w, err) {
 		if len(out.Cards) > limit {
 			out.Cards = out.Cards[:limit]
-			out.NextCursor = strconv.FormatInt(out.Cards[limit-1].ID, 10)
+			// The deck deals its newest cards first and doesn't page.
+			if view != "active" {
+				out.NextCursor = strconv.FormatInt(out.Cards[limit-1].ID, 10)
+			}
 		}
 		plugin.JSON(w, http.StatusOK, out)
 	}
@@ -143,7 +146,7 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 					WHERE dm.card_id=c.id AND dm.choice='pass' AND m.hidden AND m.deleted_at IS NULL)
 			WHEN 'review' THEN c.status IN ('ready','decided','failed') AND c.id<?5
 			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
-		ORDER BY CASE WHEN ?3 IN ('active','comparisons') THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
+		ORDER BY CASE WHEN ?3='comparisons' THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
 	if err != nil {
 		return nil, err
 	}
