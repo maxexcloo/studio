@@ -195,15 +195,18 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
 
 /**
  * Share: copy the details or prompt, download the file, or copy a public link to it. The link and
- * download are of the upscale while Show Upscale is on.
+ * download are of the upscale while Show Upscale is on. A download keeps the name the original
+ * came with, read as the menu opens.
  */
 export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const client = useQueryClient();
   const chatAbout = useChatAbout();
   const shown = useShownId(item);
+  const original = useQuery({ ...queries.detail(item.id), enabled: false }).data?.fileName;
+  const stem = original?.replace(/\.[^.]+$/, "") ?? `studio-${item.id}`;
+  const extension = item.mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
   // An upscale is always a PNG (internal/queue/upscale.go).
-  const extension =
-    shown === item.id ? (item.mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin") : "png";
+  const name = shown === item.id ? (original ?? `${stem}.${extension}`) : `${stem}.png`;
   const link = async () => {
     const existing = await client.fetchQuery(queries.shares(shown));
     const share =
@@ -213,6 +216,7 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
     return share.url!;
   };
   return itemAction("share", {
+    onOpen: () => void client.prefetchQuery(queries.detail(item.id)),
     menu: [
       [
         ...(chatAbout
@@ -250,7 +254,7 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
           icon: icons.download,
           link: {
             href: api.url("GET /api/media/{id}/file", { params: { id: String(shown) } }),
-            download: `studio-${item.id}.${extension}`,
+            download: name,
           },
         },
       ],
