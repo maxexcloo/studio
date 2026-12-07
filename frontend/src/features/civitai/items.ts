@@ -131,6 +131,7 @@ export function mediaQuery(page: CivitaiSearch) {
     period: page.period,
     rating: rating ? String(rating) : undefined,
     sort: page.sort,
+    tagId: page.tagId ? String(page.tagId) : undefined,
     username: page.username || undefined,
     versionId: page.modelVersionId ? String(page.modelVersionId) : undefined,
   };

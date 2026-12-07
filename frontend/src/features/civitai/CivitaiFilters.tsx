@@ -61,8 +61,8 @@ function ListingSearch({
 }
 
 /**
- * Filter Civitai: base models, the version a listing is of, ratings the account may see, a model
- * tag and model types, each as chips. Clearing keeps the search, sort, period and creator.
+ * Filter Civitai: base models, the version a listing is of, ratings the account may see, a tag
+ * (typed for models, chosen from a media item's tags for media) and model types, each as chips. Clearing keeps the search, sort, period and creator.
  */
 export function CivitaiFilters({
   search,
@@ -106,7 +106,7 @@ export function CivitaiFilters({
       value={search.ratings}
       onChange={(ratings) => change({ ratings })}
     />,
-    search.view === "models" && (
+    search.view === "models" ? (
       <ListingSearch
         key="tag"
         label="Search Tags"
@@ -115,6 +115,16 @@ export function CivitaiFilters({
         maxLength={60}
         onChange={(tag) => change({ tag })}
       />
+    ) : (
+      search.tagId && (
+        <FilterChoices
+          key="tag"
+          label="Tag"
+          data={[{ value: String(search.tagId), label: search.tag || `Tag ${search.tagId}` }]}
+          value={String(search.tagId)}
+          onChange={(tag) => !tag && change({ tag: "", tagId: undefined })}
+        />
+      )
     ),
     search.view === "models" && (
       <FilterChoices

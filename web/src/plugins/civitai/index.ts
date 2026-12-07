@@ -1,4 +1,4 @@
-// Civitai's own changes: bookmarks refresh the saved list; an import or a link changes what its
+// Civitai's own changes: bookmarks and pages refresh the saved lists; an import or a link changes what its
 // models show as imported or installed, and adds a Library entry. The keys are written out so
 // these handlers load without the queries.
 import type { QueryClient } from "@tanstack/react-query";
@@ -19,6 +19,7 @@ export default {
     "civitai.model.linked": (payload, client) => {
       for (const key of [models, listings]) refresh(key)(payload, client);
     },
+    "civitai.pages.changed": refresh(["plugin", "civitai", "pages"]),
     // A finished update check marks outdated LoRAs in Library.
     "civitai.updates.checked": (payload, client) => {
       client.setQueryData(["plugin", "civitai", "checking"], false);

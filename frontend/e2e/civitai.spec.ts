@@ -61,6 +61,21 @@ test("Civitai's filters narrow the listing by type and rating @shared", async ({
   await expect(page).toHaveURL(/types%3Dlora/);
 });
 
+test("Civitai opens a media listing filtered by a tag @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  const asked: URL[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/plugins/civitai/media") asked.push(url);
+  });
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/images?tag=moss&tagId=77" })}`);
+  await expect.poll(() => asked.at(-1)?.searchParams.get("tagId")).toBe("77");
+  await browser(page).getByRole("button", { name: "Filter Civitai" }).click();
+  await expect(
+    page.getByRole("radiogroup", { name: "Tag" }).getByRole("radio", { name: "moss" }),
+  ).toBeChecked();
+});
+
 test("Civitai adds a model version to Library for administrators @shared", async ({ page }) => {
   await civitaiPictures(page);
   await page.goto(`/images?${new URLSearchParams({ civitai: "/models/7" })}`);
@@ -87,6 +102,28 @@ test("Civitai's videos open in a player and Recreate loads the prompt into the c
   await expect(page).toHaveURL(/\/videos/);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a heron in ink wash",
+  );
+});
+
+test("Civitai saves a creator's page and opens it from Lists @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  const creator = new URLSearchParams({ username: "painter", sort: "Newest", period: "AllTime" });
+  await page.goto(`/images?${new URLSearchParams({ civitai: `/videos?${creator}` })}`);
+  const bookmark = browser(page).getByRole("button", {
+    name: "Bookmark painter's Videos",
+    exact: true,
+  });
+  if ((await bookmark.getAttribute("aria-pressed")) !== "true") await bookmark.click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/models" })}`);
+  await browser(page).getByRole("button", { name: "Lists", exact: true }).click();
+  await page.getByRole("button", { name: "Creators", exact: true }).click();
+  await page
+    .getByRole("row", { name: "painter's Videos" })
+    .getByRole("button", { name: "painter's Videos", exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    /civitai=%2Fvideos%3Fsort%3DNewest%26period%3DAllTime%26username%3Dpainter/,
   );
 });
 

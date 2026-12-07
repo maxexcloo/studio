@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -62,6 +63,7 @@ func (i *importer) documents(ctx context.Context) error {
 			LoRAs            *bool
 			TileCaptions     *bool
 			UncensoredModels *bool
+			CivitaiBookmarks []civitai.LegacyPage
 			RedlibFeeds      []reddit.LegacyFeed
 			GalleryViews     []struct {
 				ID, Name, Search, Sort string
@@ -107,6 +109,19 @@ func (i *importer) documents(ctx context.Context) error {
 				if _, err := i.db.PatchPreferences(ctx, owner, store.Preferences{Appearance: &appearance}); err != nil {
 					return err
 				}
+			}
+		}
+		var pages []civitai.LegacyPage
+		for _, page := range preferences.CivitaiBookmarks {
+			if !page.Valid() {
+				i.mismatch("invalid Civitai page", name+": "+page.ID)
+			} else if !i.dry && i.changed("civitai-page", fmt.Sprintf("%d:%s", owner, page.ID), rowHash(page.Name, page.Path)) {
+				pages = append(pages, page)
+			}
+		}
+		if len(pages) > 0 {
+			if err := civitai.ImportPages(ctx, i.db, owner, pages); err != nil {
+				return err
 			}
 		}
 		var feeds []reddit.LegacyFeed

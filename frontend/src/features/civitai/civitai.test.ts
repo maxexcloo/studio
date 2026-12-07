@@ -12,6 +12,7 @@ test("pages round-trip through their paths and refuse what Civitai's browser doe
     "/models?tag=base+model",
     "/videos?username=bob",
     "/videos?prompt=blue+water&rating=2&rating=4",
+    "/images?tag=moss&tagId=77",
   ])
     expect(civitaiPath(civitaiPage(path)!)).toBe(path);
   for (const path of [
@@ -21,6 +22,7 @@ test("pages round-trip through their paths and refuse what Civitai's browser doe
     "/models?types=Wildcards",
     "/images?query=fox",
     "/videos?tag=anime",
+    "/videos?tagId=moss",
     "/images?modelVersionId=abc",
     "/images?rating=32",
     "/models?username=a%20b",

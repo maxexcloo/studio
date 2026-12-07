@@ -26,6 +26,13 @@ type item struct {
 	Meta      json.RawMessage `json:"meta"`
 	CreatedAt string          `json:"createdAt,omitempty"`
 	Source    string          `json:"source"`
+	Tags      []mediaTag      `json:"tags,omitempty"`
+}
+
+// mediaTag is one of Civitai's tags on an image or video, which its listings filter by ID.
+type mediaTag struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 type mediaPage struct {
@@ -59,6 +66,14 @@ func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account
 			return
 		}
 		query.Set("modelVersionId", strconv.FormatInt(id, 10))
+	}
+	if value := r.URL.Query().Get("tagId"); value != "" {
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || id <= 0 {
+			plugin.Problem(w, 400, "Choose a Civitai tag ID")
+			return
+		}
+		query.Set("tags", strconv.FormatInt(id, 10))
 	}
 	kind := r.URL.Query().Get("kind")
 	if kind == "image" || kind == "video" {
@@ -135,6 +150,7 @@ func levelBits(level string) int {
 func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (mediaPage, error) {
 	query.Set("browsingLevel", strconv.Itoa(levels))
 	query.Set("withMeta", "true")
+	query.Set("withTags", "true")
 	var list struct {
 		Items []struct {
 			ID            int64
@@ -146,6 +162,7 @@ func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (
 			Username      string
 			Meta          json.RawMessage
 			CreatedAt     string
+			Tags          []mediaTag
 		}
 		Metadata struct{ NextPage, NextCursor string }
 	}
@@ -170,9 +187,15 @@ func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (
 		if levelBits(level)&levels == 0 {
 			continue
 		}
+		var tags []mediaTag
+		for _, tag := range raw.Tags {
+			if tag.ID > 0 && tag.Name != "" {
+				tags = append(tags, tag)
+			}
+		}
 		result.Items = append(result.Items, item{ID: raw.ID, URL: link.String(), Kind: kind, Width: raw.Width,
 			Height: raw.Height, NSFWLevel: level, Username: raw.Username, Meta: raw.Meta, CreatedAt: raw.CreatedAt,
-			Source: fmt.Sprintf("https://civitai.com/images/%d", raw.ID)})
+			Source: fmt.Sprintf("https://civitai.com/images/%d", raw.ID), Tags: tags})
 	}
 	return result, nil
 }
