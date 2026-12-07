@@ -150,7 +150,7 @@ test("Library › Models shows each model's runs over the last 30 days @shared",
   request,
 }) => {
   await generate(request, { prompt: unique("Counted run") });
-  await page.goto("/library#models");
+  await page.goto("/library#profiles");
   await expect(page.getByRole("row", { name: "Fixture Image", exact: true })).toContainText(
     /\d+ Runs?/,
   );
