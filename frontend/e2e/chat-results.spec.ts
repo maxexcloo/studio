@@ -1,4 +1,13 @@
-import { chatRuns, expect, openDetails, test, tile, unique, viewer } from "./fixtures";
+import {
+  chatRuns,
+  expect,
+  openDetails,
+  test,
+  tile,
+  unique,
+  viewer,
+  withActiveFilters,
+} from "./fixtures";
 
 test("A chat turn's Show in Gallery and the chat's results lead to what it made", async ({
   page,
@@ -11,7 +20,9 @@ test("A chat turn's Show in Gallery and the chat's results lead to what it made"
   const shows = page.getByRole("link", { name: "Show in Gallery (1)", exact: true });
   await expect(shows).toHaveCount(2);
   await shows.first().click();
-  await expect(page.getByText("This Run", { exact: true })).toBeVisible();
+  await withActiveFilters(page, (chips) =>
+    expect(chips.getByText("This Run", { exact: true })).toBeVisible(),
+  );
   await expect(tile(page, first)).toBeVisible();
   await expect(tile(page, second)).toBeHidden();
 
@@ -21,7 +32,9 @@ test("A chat turn's Show in Gallery and the chat's results lead to what it made"
     .first()
     .click();
   await page.getByRole("menuitem", { name: "Results From This Chat", exact: true }).click();
-  await expect(page.getByText(`Chat · ${title}`, { exact: true })).toBeVisible();
+  await withActiveFilters(page, (chips) =>
+    expect(chips.getByText(`Chat · ${title}`, { exact: true })).toBeVisible(),
+  );
   await expect(tile(page, first)).toBeVisible();
   await expect(tile(page, second)).toBeVisible();
 

@@ -18,7 +18,13 @@ import { InterfaceUsage } from "./InterfaceUsage";
 
 type ModelUsage = Omit<StoreUsageRecord, "day">;
 const periods = [7, 30, 90].map((days) => ({ value: String(days), label: `${days} Days` }));
-const kinds: Record<string, string> = { image: "Images", video: "Videos" };
+const kinds: Record<string, string> = {
+  "cloud.image": "Images",
+  "cloud.video": "Videos",
+  image: "Images",
+  upscale: "Upscales",
+  video: "Videos",
+};
 
 /** Per-day rows summed by model and kind. */
 function byModel(rows: StoreUsageRecord[]): ModelUsage[] {
@@ -103,6 +109,7 @@ export function UsageStatistics({ heading }: { heading: ReactNode }) {
         </SettingRow>
         <DataTable
           label="Generation Usage"
+          preview
           compact
           rows={rows}
           rowKey={(row) => `${row.kind}:${row.model}`}

@@ -1,6 +1,7 @@
 package radiance
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -9,14 +10,39 @@ import (
 // model or adapter the Library has no name for.
 func ModelName(id string) string {
 	words := strings.FieldsFunc(id, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("-_/:", r) })
+	out := make([]string, 0, len(words))
 	for n, word := range words {
-		if len(word) <= 5 && strings.ContainsFunc(word, unicode.IsDigit) && strings.ContainsFunc(word, unicode.IsLetter) {
-			words[n] = strings.ToUpper(word)
-		} else {
-			words[n] = strings.ToUpper(word[:1]) + word[1:]
+		switch brand, known := modelBrands[strings.ToLower(word)]; {
+		case known:
+			out = append(out, brand)
+		case qwenVersion.MatchString(word):
+			out = append(out, "Qwen "+word[len("qwen"):])
+		case quantisation.MatchString(word):
+			out = append(out, "("+strings.ToUpper(word)+")")
+		case strings.EqualFold(word, "step") && n > 0 && isNumber(words[n-1]):
+			// "8-step" reads as one word, "8-Step".
+			out[len(out)-1] += "-Step"
+		case len(word) <= 5 && strings.ContainsFunc(word, unicode.IsDigit) && strings.ContainsFunc(word, unicode.IsLetter):
+			out = append(out, strings.ToUpper(word))
+		default:
+			out = append(out, strings.ToUpper(word[:1])+word[1:])
 		}
 	}
-	return strings.Join(words, " ")
+	return strings.Join(out, " ")
+}
+
+// qwenVersion is a Qwen generation run into its name, "qwen3.5"; quantisation is a weight format
+// such as "iq8r", shown apart from the name.
+var (
+	qwenVersion  = regexp.MustCompile(`(?i)^qwen\d+(\.\d+)*$`)
+	quantisation = regexp.MustCompile(`(?i)^iq\d+[a-z]*$`)
+)
+
+// modelBrands are names in model IDs that capitalising can't spell.
+var modelBrands = map[string]string{"fasth3": "FastH3", "kromafine": "KromaFine"}
+
+func isNumber(word string) bool {
+	return word != "" && !strings.ContainsFunc(word, func(r rune) bool { return !unicode.IsDigit(r) })
 }
 
 // cloudBrands are the brands cloud chat model IDs can't spell.

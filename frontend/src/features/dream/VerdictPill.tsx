@@ -1,4 +1,4 @@
-import { ActionIcon, type MantineColor, Menu, Popover, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, type MantineColor, Menu, Popover, Tooltip } from "@mantine/core";
 import { Check, X } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import type { StoreMedia } from "studio-web/types";
@@ -16,10 +16,10 @@ import type { DeckVerdict } from "./verdicts";
 import classes from "./VerdictPill.module.css";
 
 const looks: Record<DeckVerdict, { glyph: ReactNode; color?: MantineColor }> = {
-  pass: { glyph: <X size={28} strokeWidth={2.5} />, color: "red" },
+  pass: { glyph: <X size={22} strokeWidth={2.5} />, color: "red" },
   // Like takes the primary colour, as a pressed Like does in the gallery.
-  like: { glyph: <icons.like size={26} strokeWidth={2.5} /> },
-  accept: { glyph: <Check size={28} strokeWidth={2.5} />, color: "green" },
+  like: { glyph: <icons.like size={20} strokeWidth={2.5} /> },
+  accept: { glyph: <Check size={22} strokeWidth={2.5} />, color: "green" },
 };
 
 export function DeckUndo({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
@@ -38,7 +38,7 @@ export function DeckUndo({ disabled, onClick }: { disabled: boolean; onClick: ()
   );
 }
 
-/** A round verdict with its live name under it. */
+/** A round verdict named by its live name, which its tooltip shows with what it does. */
 export function VerdictButton({
   verdict,
   label,
@@ -58,28 +58,23 @@ export function VerdictButton({
   if (disabled) description = versionPendingReason;
   const { consumeClick: _consume, ...handlers } = hold ?? {};
   return (
-    <div className={classes.verdict} data-verdict={verdict}>
-      <Tooltip label={description}>
-        <ActionIcon
-          className={classes.answer}
-          data-touch-target
-          variant={verdict === "accept" ? "filled" : "light"}
-          color={looks[verdict].color}
-          radius="50%"
-          aria-label={label}
-          aria-description={description}
-          aria-keyshortcuts={verdict === "pass" && hold ? "Shift+F10" : undefined}
-          disabled={disabled}
-          {...handlers}
-          onClick={onClick}
-        >
-          {looks[verdict].glyph}
-        </ActionIcon>
-      </Tooltip>
-      <Text component="span" className={classes.verdictLabel} aria-hidden>
-        {label}
-      </Text>
-    </div>
+    <Tooltip label={disabled ? description : `${label}: ${description}`}>
+      <ActionIcon
+        className={classes.answer}
+        data-touch-target
+        variant={verdict === "accept" ? "filled" : "light"}
+        color={looks[verdict].color}
+        radius="50%"
+        aria-label={label}
+        aria-description={description}
+        aria-keyshortcuts={verdict === "pass" && hold ? "Shift+F10" : undefined}
+        disabled={disabled}
+        {...handlers}
+        onClick={onClick}
+      >
+        {looks[verdict].glyph}
+      </ActionIcon>
+    </Tooltip>
   );
 }
 
@@ -150,9 +145,9 @@ function PassButton({
 }
 
 /**
- * The verdicts in one floating pill at the same place for every card: Undo and Report, then Pass,
- * Like and Accept with their live names, then Animate and AI, the four flanking controls one size.
- * Nothing folds into a menu; small screens shrink the controls instead.
+ * The verdicts in one compact floating pill at the same place for every card: Undo and Report,
+ * then Pass, Like and Accept, named by their live names, then Animate and AI, every control one
+ * gap apart. Nothing folds into a menu; small screens shrink the controls instead.
  */
 export function VerdictPill({
   card,

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, test, withActiveFilters } from "./fixtures";
 
 // Reddit frames the Redlib stand-in (redlib.ts), whose bridge answers as the real one does.
 const browser = (page: Page) => page.getByRole("dialog", { name: "Reddit", exact: true });
@@ -24,7 +24,9 @@ test("Reddit opens Redlib from Import and a gallery post imports as a run", asyn
   await button(page, "Import").click();
   await button(page, "Open Run").click();
   await expect(browser(page)).toHaveCount(0);
-  await expect(page.getByText("This Run", { exact: true })).toBeVisible();
+  await withActiveFilters(page, (chips) =>
+    expect(chips.getByText("This Run", { exact: true })).toBeVisible(),
+  );
 });
 
 test("Back and Forward follow the frame's own history, and Close leaves it", async ({ page }) => {

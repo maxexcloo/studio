@@ -8,7 +8,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -163,7 +166,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 		t.Fatalf("love variation should wait for quota: %+v, jobs %d", cards, jobs.Load())
 	}
 	variationID := cards[0].ID
-	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 3 {
+	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 3 {
 		t.Fatalf("love did not contribute feedback: %+v", e)
 	}
 	if q := readJSON[struct{ Limit, Used int }](t, request(t, f, "POST", dreamAPI+"/accounts/1/quota", `{"kind":"image","additional":2}`, nil, 200)); q.Limit != 4 || q.Used != 2 {
@@ -174,17 +177,26 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	if len(cards) != 1 || cards[0].ID != variationID || len(cards[0].Jobs) != 2 || jobs.Load() != 5 {
 		t.Fatalf("raised quota did not release the variations: %+v", cards)
 	}
+	variation := cards[0]
 	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
 	request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
 	cards = dreamComparisons(t, f)
 	if len(cards) != 1 || cards[0].ID != c.ID || cards[0].Status != "ready" {
 		t.Fatalf("undo did not withdraw the variations: %+v", cards)
 	}
-	if e := readJSON[struct{ Samples int }](t, request(t, f, "GET", "/api/plugins/taste/explain", "", nil, 200)); e.Samples != 1 {
+	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 1 {
 		t.Fatalf("undo retained feedback: %+v", e)
 	}
 	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
 		t.Fatal("undo left gallery items visible")
+	}
+	// The withdrawn variations' finished results go to Trash rather than staying hidden for good.
+	for _, job := range variation.Jobs {
+		for _, id := range job.MediaIDs {
+			if item := readJSON[struct{ DeletedAt *int64 }](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", id), "", nil, 200)); item.DeletedAt == nil {
+				t.Fatalf("a withdrawn variation's result stayed out of Trash: %+v", item)
+			}
+		}
 	}
 	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"winner","winnerId":%d}`, mediaID), nil, 204).Body.Close()
 	if list := readJSON[pages[struct{ ID int64 }]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 2 || list.Items[0].ID != mediaID || list.Items[1].ID != liked {
@@ -258,5 +270,70 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	}
 	if got := seconds.Load(); got != "8" {
 		t.Fatalf("Dream did not ask for Where Work Runs' video length: %v", got)
+	}
+}
+
+func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
+	root := t.TempDir()
+	// The clip's last frame comes back on stdout; other ffmpeg runs write a stand-in derivative.
+	script := "#!/bin/sh\nfor path do :; done\nif [ \"$path\" = pipe:1 ]; then printf 'fixture frame'; else printf 'fixture thumb' > \"$path\"; fi\n"
+	if err := os.WriteFile(filepath.Join(root, "ffmpeg"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var starts []bool
+	var mu sync.Mutex
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			dreamModels(w)
+		case "POST /v1/videos":
+			body, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			starts = append(starts, strings.Contains(string(body), "input_reference"))
+			mu.Unlock()
+			io.WriteString(w, `{"id":"fixture-video-job","status":"queued"}`)
+		case "GET /v1/videos/fixture-video-job":
+			io.WriteString(w, `{"id":"fixture-video-job","status":"completed","seconds":"12","size":"16x16"}`)
+		case "GET /v1/videos/fixture-video-job/content":
+			io.WriteString(w, "synthetic video")
+		case "POST /v1/embeddings":
+			dreamEmbeddings(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"video-models": []string{"fixture-video"}, "video-daily-limit": 5}},
+		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+	})
+	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":25}`, nil, 400).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":true,"mixNew":100,"mixComparisons":0,"mixExisting":0,"clipContinuations":0,"targetLength":20}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	ready := func() dreamCard {
+		t.Helper()
+		until(t, events, func(e event) bool {
+			return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)
+		})
+		cards := dreamCards(t, f)
+		if len(cards) != 1 || len(cards[0].Jobs) != 1 {
+			t.Fatalf("expected one ready clip: %+v", cards)
+		}
+		request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"keep"}`, nil, 204).Body.Close()
+		return cards[0]
+	}
+	ready()
+	if continued := ready(); !strings.HasPrefix(continued.Reason, "Continuing a clip you kept") {
+		t.Fatalf("a kept 12 s clip below a 20 s target should be continued: %+v", continued)
+	}
+	if next := ready(); strings.HasPrefix(next.Reason, "Continuing") {
+		t.Fatalf("a 24 s chain should not be continued past a 20 s target: %+v", next)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(starts) != 3 || starts[0] || !starts[1] || starts[2] {
+		t.Fatalf("only the continuation should start from the kept clip's last frame: %v", starts)
 	}
 }

@@ -1,5 +1,5 @@
 import { icons } from "../../ui/icons";
-import { WorkspaceSectionSelect, visibleSections } from "../../ui/WorkspaceSections";
+import { visibleSections } from "../../ui/WorkspaceSections";
 import { useIsAdmin, useMultiUser, usePlugin } from "../auth/AccountGate";
 
 // Insights, personal settings and administration, each by name, with About last.
@@ -107,8 +107,4 @@ export function useSettingsNavigation() {
       (key) => (multi || !multiUserOnly.has(key)) && (!pluginOf[key] || plugins[pluginOf[key]!]),
     ).map((section) => (section.value === "account" ? { ...section, initial: true } : section)),
   };
-}
-export function SettingsTitle() {
-  const { options } = useSettingsNavigation();
-  return <WorkspaceSectionSelect label="Settings" sections={options} />;
 }

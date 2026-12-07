@@ -18,17 +18,21 @@ import (
 
 // personal holds an account's own Dream choices, as legacy's Dream settings did.
 type personal struct {
-	Enabled          bool   `json:"enabled"`
-	Images           bool   `json:"images"`
-	Videos           bool   `json:"videos"`
-	PauseAfterUnseen int    `json:"pauseAfterUnseen"`
-	MixNew           int    `json:"mixNew"`
-	MixComparisons   int    `json:"mixComparisons"`
-	MixExisting      int    `json:"mixExisting"`
-	ComparisonSize   string `json:"comparisonSize"`
-	Exploration      string `json:"exploration"`
-	ImageSeries      string `json:"imageSeries"`
-	VideoRemasters   string `json:"videoRemasters"`
+	Enabled          bool `json:"enabled"`
+	Images           bool `json:"images"`
+	Videos           bool `json:"videos"`
+	PauseAfterUnseen int  `json:"pauseAfterUnseen"`
+	MixNew           int  `json:"mixNew"`
+	MixComparisons   int  `json:"mixComparisons"`
+	MixExisting      int  `json:"mixExisting"`
+	// ClipContinuations is the percentage of Existing Work clips that extend a kept or liked clip.
+	ClipContinuations int `json:"clipContinuations"`
+	// TargetLength is the length in seconds Dream continues a clip to after each Keep or Like; 0 is off.
+	TargetLength   int    `json:"targetLength"`
+	ComparisonSize string `json:"comparisonSize"`
+	Exploration    string `json:"exploration"`
+	ImageSeries    string `json:"imageSeries"`
+	VideoRemasters string `json:"videoRemasters"`
 }
 
 var (
@@ -36,13 +40,14 @@ var (
 	explorations    = []string{"adaptive", "familiar", "adventurous"}
 	seriesChoices   = []string{"off", "occasional", "moreOften"}
 	remasterChoices = []string{"never", "whenEligible"}
+	targetLengths   = []int{0, 20, 30}
 )
 
 const mixBudget = 100
 
 func (s *service) defaults(state accountState) personal {
 	return personal{
-		Enabled: true, PauseAfterUnseen: 60, MixNew: 40, MixComparisons: 30, MixExisting: 30,
+		Enabled: true, PauseAfterUnseen: 60, MixNew: 40, MixComparisons: 30, MixExisting: 30, ClipContinuations: 35,
 		Images: len(s.models("image", state.provider("image"))) > 0, Videos: len(s.models("video", state.provider("video"))) > 0,
 		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible",
 	}
@@ -88,8 +93,12 @@ func (s *service) validSettings(p personal, state accountState, patch map[string
 	if slices.Min(mix) < 0 || mix[0]+mix[1]+mix[2] > mixBudget {
 		return "Set the Dream mix to whole numbers totalling at most 100"
 	}
+	if p.ClipContinuations < 0 || p.ClipContinuations > 100 {
+		return "Set Clip Continuations to a whole percentage from 0 to 100"
+	}
 	if !slices.Contains(comparisonSizes, p.ComparisonSize) || !slices.Contains(explorations, p.Exploration) ||
-		!slices.Contains(seriesChoices, p.ImageSeries) || !slices.Contains(remasterChoices, p.VideoRemasters) {
+		!slices.Contains(seriesChoices, p.ImageSeries) || !slices.Contains(remasterChoices, p.VideoRemasters) ||
+		!slices.Contains(targetLengths, p.TargetLength) {
 		return "Choose one of the offered Dream settings"
 	}
 	return ""

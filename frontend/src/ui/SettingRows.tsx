@@ -52,7 +52,8 @@ export function SettingGroup({
 }
 
 /**
- * One setting: its label and description, then its control or value, which wraps below on phones.
+ * One setting: its label and description, then its control or value at the row's end, which
+ * wraps below it, still at the end, only where the row is too narrow for both.
  * A `wide` row's control (a Select, or a full-width segmented choice, which every segmented row
  * uses) has one width on desktop and the full row on phones, so such rows line up. On phones any
  * row with a picker gives it and its buttons one full-width row: the picker fills it, the buttons
@@ -72,7 +73,7 @@ export function SettingRow({
   const phone = usePhone();
   return (
     <Group className={classes.row} justify="space-between" gap="xs" py="sm">
-      <Stack gap={2} miw={0} flex="1 1 14rem">
+      <Stack gap={2} miw={0} flex="1 1 12rem">
         <Text size="sm" fw={500}>
           {label}
         </Text>

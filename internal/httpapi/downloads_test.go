@@ -169,10 +169,17 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 		t.Fatalf("listed %v, want %v", got, want)
 	}
 
-	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Gum Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-video", `{"name":"Fixture Video","data":{"kind":"video","family":"ltx"}}`, nil, 201).Body.Close()
 	// fixture-video-frames has no record, so its type comes from the card Studio last saw.
-	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	// Each model carries the Library record's name, else its ID read as words.
+	named := map[string]string{}
+	for _, m := range readJSON[struct{ Data []struct{ ID, Name string } }](t, request(t, f, "GET", "/api/models", "", nil, 200)).Data {
+		named[m.ID] = m.Name
+	}
+	if named["fixture-image"] != "Gum Image" || named["fixture-video-frames"] != "Fixture Video Frames" {
+		t.Fatalf("model names: %v", named)
+	}
 	files := readJSON[downloader.Listing](t, request(t, f, "GET", "/api/plugins/library/files", "", nil, 200))
 	got = nil
 	for _, file := range files.Files {

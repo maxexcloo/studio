@@ -72,8 +72,8 @@ type Timing struct {
 // its params, or nil for media without either.
 func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, error) {
 	var t Timing
-	err := s.read.QueryRowContext(ctx, `SELECT * FROM (SELECT j.created_at, j.started_at, j.updated_at FROM jobs j, json_each(j.result_ids) r
-		WHERE j.account_id = ?1 AND j.status = 'done' AND r.value = ?2 ORDER BY j.id DESC LIMIT 1)
+	err := s.read.QueryRowContext(ctx, `SELECT j.created_at, j.started_at, j.updated_at FROM media m JOIN jobs j ON j.id = m.job_id
+		WHERE m.account_id = ?1 AND m.id = ?2 AND j.status = 'done'
 		UNION ALL SELECT params->>'$.timing.queuedAt', params->>'$.timing.startedAt', params->>'$.timing.finishedAt' FROM media
 		WHERE account_id = ?1 AND id = ?2 AND params->>'$.timing.finishedAt' IS NOT NULL LIMIT 1`, account, id).
 		Scan(&t.QueuedAt, &t.StartedAt, &t.FinishedAt)
@@ -89,7 +89,11 @@ const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.
 	media.verdict, media.hidden, media.favourite, media.viewed_at, media.review, media.review_note, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id,
 	coalesce((SELECT title FROM set_titles WHERE account_id = media.account_id AND set_id = media.set_id), ''),
-	media.id IN (SELECT media_id FROM compared_media)`
+	` + compared
+
+// compared says a comparison includes the item or the job that made it.
+const compared = `(EXISTS (SELECT 1 FROM compared_media WHERE media_id = media.id)
+	OR EXISTS (SELECT 1 FROM compared_media WHERE job_id = media.job_id))`
 
 type scanner interface {
 	Scan(...any) error
@@ -139,6 +143,13 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
 	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id = ? AND id = ?", account, id))
+}
+
+// MediaFile reads only what serving an item's files needs: its path, kind and MIME type.
+func (s *Store) MediaFile(ctx context.Context, account, id int64) (Media, error) {
+	m := Media{ID: id, AccountID: account}
+	err := s.read.QueryRowContext(ctx, "SELECT path, kind, mime FROM media WHERE account_id = ? AND id = ?", account, id).Scan(&m.Path, &m.Kind, &m.MIME)
+	return m, err
 }
 
 // MaxSelection caps the media one request may select.
