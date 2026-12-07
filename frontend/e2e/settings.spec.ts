@@ -1,6 +1,6 @@
 import type { Page, Response } from "@playwright/test";
 
-import { expect, isPhone, test, unique } from "./fixtures";
+import { expect, isPhone, test, unique, upload } from "./fixtures";
 
 // Settings › Administration on the spec Studio. It runs single-user, so Groups and Users show only
 // once its deployment reads multi-user; their records are the spec's own, made through the page.
@@ -213,4 +213,17 @@ test("Usage Statistics counts each model's results, named on phones", async ({ p
       /GPU Time/,
     ]);
   await expect(usage.getByRole("region", { name: "Danger Zone", exact: true })).toBeVisible();
+});
+
+test("Usage Statistics names upscales as their kind", async ({ page, request }) => {
+  const media = await upload(request, `${unique("Gum")}.png`, [90, 120, 60], [1024, 768]);
+  await request.post("/api/jobs", {
+    data: { kind: "upscale", model: "fixture-seedvr2", parentId: media, request: { target: 2048 } },
+  });
+  await page.goto("/settings#usage-statistics");
+  const table = section(page, "Usage Statistics").getByRole("table", {
+    name: "Generation Usage",
+    exact: true,
+  });
+  await expect(table).toContainText("Upscales");
 });

@@ -93,7 +93,7 @@ export function Notifications() {
   );
 }
 
-/** Settings › Account › Devices: every browser and app Studio notifies, each removable. */
+/** Settings › Account › Devices: every browser Studio notifies, each removable. */
 export function Devices() {
   const devices = useQuery(queries.pushDevices());
   const [removing, setRemoving] = useState<StorePushDevice | null>(null);
