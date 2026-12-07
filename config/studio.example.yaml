@@ -90,7 +90,14 @@ radiance:
 
 plugins:
   # Enable Chat and Library when their API endpoints are needed.
-  chat: { enabled: false }
+  chat:
+    enabled: false
+    # Import administrators' LibreChat conversations that called Studio's MCP tools, matched by
+    # OIDC subject, as chats. Set the variable to LibreChat's MongoDB URL, naming its database;
+    # Studio only reads it.
+    # librechat:
+    #   mongo-url-env: LIBRECHAT_MONGO_URL
+    #   interval: 15m
   civitai:
     enabled: false
     url: https://civitai.com/api/v1
