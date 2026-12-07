@@ -1,7 +1,7 @@
 import { ActionIcon, AspectRatio, Center, Menu, UnstyledButton } from "@mantine/core";
 import type { Ref } from "react";
 
-import { menuWidth } from "../../theme";
+import { iconSizes, menuWidth } from "../../theme";
 import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionMenu";
 import type { ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
@@ -78,7 +78,7 @@ export function ComparisonCard({
             <AspectRatio ratio={4 / 3}>
               {cover === undefined ? (
                 <Center c="dimmed">
-                  <icons.compare size={24} />
+                  <icons.compare size={iconSizes.xl} />
                 </Center>
               ) : (
                 <div className={classes.pair} data-paired={companion !== undefined || undefined}>
@@ -114,9 +114,9 @@ export function ComparisonCard({
                       className={`${tileClasses.control} ${tileClasses.more} ${classes.more}`}
                       aria-label={`Actions for ${title}`}
                       variant="default"
-                      size={28}
+                      size="md"
                     >
-                      <icons.more size={16} />
+                      <icons.more size={iconSizes.md} />
                     </ActionIcon>
                   </Menu.Target>
                 </PopupTooltip>

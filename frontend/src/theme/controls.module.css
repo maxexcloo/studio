@@ -39,6 +39,21 @@
   margin-inline-start: var(--button-padding-x);
 }
 
+/* An icon takes the size of the control it sits in, whatever size the call gives it: a bar icon's
+   is `lg`, a button's leading icon `md` and a compact button's `sm`. A ▾ keeps its own size. */
+.barIcon :where(:global(svg.lucide:not(.lucide-chevron-down))) {
+  width: var(--studio-icon-lg);
+  height: var(--studio-icon-lg);
+}
+.button :where(:global(.mantine-Button-section[data-position="left"] svg.lucide)) {
+  width: var(--studio-icon-md);
+  height: var(--studio-icon-md);
+}
+.compact :where(:global(.mantine-Button-section[data-position="left"] svg.lucide)) {
+  width: var(--studio-icon-sm);
+  height: var(--studio-icon-sm);
+}
+
 /* Touch screens raise bar and form controls to 44 px touch targets; their icons grow to match. A
    button's ▾, and anything else in its right section, keeps its size. */
 .phoneIcons
