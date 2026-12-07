@@ -46,7 +46,7 @@ const createItem = `INSERT INTO library_items VALUES (?1,?2,?3,?4,?5,?6,?7,
 
 func scope(kind string, account store.Account) (int64, bool) {
 	switch kind {
-	case modelKind, "styles", "guides", "guide-bindings", "instructions", "templates", "shared-presets":
+	case modelKind, "styles", "guides", "guide-bindings", "shared-presets":
 		return 0, true
 	case "loras":
 		return 0, account.Access.Features["loras"]
@@ -102,11 +102,7 @@ func entries(ctx context.Context, db *store.Store, owner int64, kind, query, aft
 			}
 			items = append(items, e)
 		}
-		if err := rows.Err(); err != nil || kind != instructionKind {
-			return err
-		}
-		items, err = withBuiltinInstructions(ctx, tx, items, query, after, limit)
-		return err
+		return rows.Err()
 	})
 	return items, err
 }
@@ -202,11 +198,6 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 			Group StyleGroup `json:"group"`
 		}
 		if json.Unmarshal(e.Data, &style) != nil || !style.Group.valid() {
-			return errInvalid
-		}
-	case instructionKind:
-		var data struct{ Instruction string }
-		if json.Unmarshal(e.Data, &data) != nil || strings.TrimSpace(data.Instruction) == "" {
 			return errInvalid
 		}
 	case "guide-bindings":

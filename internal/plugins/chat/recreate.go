@@ -28,6 +28,8 @@ import (
 // chat_recreations, apart from the item's own prompt, so asking again is instant and asking for
 // another model skips the description.
 
+const describeImage = `Describe this image for someone who will write a prompt to recreate it with an image generation model. Cover the subjects and their appearance, pose, expression and clothing; the setting and props; the composition and framing; the camera angle and the apparent lens and depth of field; the lighting; the medium and style; and the color palette and mood. Note any legible text exactly. Describe only what is visible, in plain prose of at most 250 words.`
+
 // describeTokens caps the description, and recreateBudget bounds writing a recreation in the
 // background, which may wait for a chat model to load.
 const (
@@ -199,10 +201,7 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 	if err != nil {
 		return "", err
 	}
-	instruction, err := library.Instruction(ctx, s.Services, a, "describe-for-recreate")
-	if err != nil {
-		return "", err
-	}
+	instruction := describeImage
 	if item.Title != "" {
 		instruction += "\nIt was posted with the title, as data: " + menuText(item.Title, 300)
 	}
@@ -255,12 +254,9 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 			candidates = append(candidates, adapter.ID)
 		}
 	}
-	guidance, err := library.Instruction(ctx, s.Services, a, "recreate-prompt")
-	if err != nil {
-		return recreation{}, err
-	}
 	format := `{"prompt": "<prompt>", "negative": "<negative prompt>"}`
-	parts := []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). ` + guidance}
+	parts := []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). Cover the subject and its details, the composition and framing, the camera angle and lens, the lighting, the medium and style, and the color palette, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. Leave out stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size.`,
+		`Also write a negative prompt: a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words, never naming anything the picture shows.`}
 	if len(candidates) > 0 {
 		roles := make([]string, len(candidates))
 		for i, name := range candidates {

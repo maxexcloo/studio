@@ -227,8 +227,6 @@ export const icons = {
   winner: Lucide.Trophy,
   /** GPU workers and services (Settings › Workers). */
   workers: Lucide.Server,
-  /** The writers' instructions and the rules every writer follows (Library › Instructions). */
-  writing: Lucide.SpellCheck,
   /** Zooming in, or larger gallery tiles. */
   zoomIn: Lucide.Plus,
   /** Zooming out, or smaller gallery tiles. */
