@@ -17,7 +17,7 @@ type pastResult struct {
 	Prompt    string `json:"prompt"`
 	Choice    string `json:"choice"`
 	DecidedAt int64  `json:"decidedAt"`
-	// Hidden is a discarded result Keep can still bring into the gallery.
+	// Hidden is a discarded result Accept can still bring into the gallery.
 	Hidden bool `json:"hidden"`
 }
 

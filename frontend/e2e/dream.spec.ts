@@ -124,7 +124,7 @@ test("A paused deck offers Resume, which resumes Dream @shared", async ({ page }
   await resumed;
 });
 
-test("Dream's views are Dream, Projects and Past, and Past filters and keeps a discard @shared", async ({
+test("Dream's views are Dream, Projects and Past, and Past filters and accepts a discard @shared", async ({
   page,
   request,
 }) => {
@@ -170,7 +170,7 @@ test("Dream's views are Dream, Projects and Past, and Past filters and keeps a d
   await expect(past.getByRole("img", { name: prompts[1] })).toBeVisible();
   await page.getByText("Discarded", { exact: true }).click();
   await expect(past.getByRole("img", { name: prompts[0] })).toBeHidden();
-  await past.getByRole("button", { name: `Keep ${prompts[1]}`, exact: true }).click();
+  await past.getByRole("button", { name: `Accept ${prompts[1]}`, exact: true }).click();
   await kept;
   expect(asked).toContain("discarded");
 });

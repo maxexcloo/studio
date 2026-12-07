@@ -27,7 +27,7 @@ const empty: Record<DreamPastChoice, string> = {
 
 /**
  * Dream › Past: decided results of one kind, newest first, under the week's counts. A discarded
- * result stays hidden until Keep brings it into the gallery or Delete All Discards deletes it.
+ * result stays hidden until Accept brings it into the gallery or Delete All Discards deletes it.
  */
 export function DreamPast({ kind }: { kind: DreamKind }) {
   const phone = usePhone();
@@ -50,7 +50,12 @@ export function DreamPast({ kind }: { kind: DreamKind }) {
   const hidden = new Set(results.flatMap((result) => (result.hidden ? [result.mediaId] : [])));
   return (
     <ScrollArea flex={1} mih={0}>
-      <Group gap="sm" pb="sm" wrap={phone ? "wrap" : "nowrap"}>
+      {week && (
+        <Text size="sm" c="dimmed" pb="xs">
+          This week: {week.made} made · {week.decided} decided · {week.kept} kept
+        </Text>
+      )}
+      <Group gap="sm" pb="sm" wrap="nowrap">
         <SegmentedControl
           aria-label="Past Verdicts"
           size={phone ? "xs" : "sm"}
@@ -58,11 +63,6 @@ export function DreamPast({ kind }: { kind: DreamKind }) {
           onChange={(value) => setChoice(value as DreamPastChoice)}
           data={choices}
         />
-        {week && (
-          <Text size="sm" c="dimmed" flex={1}>
-            This week: {week.made} made · {week.decided} decided · {week.kept} kept
-          </Text>
-        )}
         {choice === "discarded" && results.length > 0 && (
           <Button
             variant="subtle"
@@ -113,7 +113,7 @@ export function DreamPast({ kind }: { kind: DreamKind }) {
             hidden.has(result.media)
               ? {
                   id: "keep",
-                  label: "Keep",
+                  label: "Accept",
                   icon: icons.keep,
                   disabled: keep.isPending && keep.variables === result.media,
                   onClick: () => keep.mutate(result.media),
