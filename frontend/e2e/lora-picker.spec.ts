@@ -57,6 +57,16 @@ test("LoRA search narrows the choices and Remove empties the stack", async ({ pa
   if (!isPhone(page)) await closeLoras(page);
 });
 
+test("The LoRAs chip stays to report a model's LoRA list that failed @shared", async ({ page }) => {
+  await page.route(/\/api\/plugins\/library\/loras\?model=/, (route) =>
+    route.fulfill({ json: { error: "Radiance is unreachable." }, status: 422 }),
+  );
+  await page.goto("/images");
+  const composer = await expandComposer(page);
+  await composer.getByRole("button", { name: "Choose LoRAs", exact: true }).click();
+  await expect(page.getByRole("alert").getByText("Radiance is unreachable.")).toBeVisible();
+});
+
 test("The LoRAs chip holds its place greyed out while the model's list loads @shared", async ({
   page,
 }) => {
