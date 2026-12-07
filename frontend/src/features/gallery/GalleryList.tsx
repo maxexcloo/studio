@@ -85,10 +85,7 @@ export function GalleryList({
   const chips = useGalleryChips(gallery, listing, facetsWanted[0]);
   const labels = chips.labels.join("\n");
   useEffect(() => onChips(labels ? labels.split("\n") : []), [labels, onChips]);
-  const upload = useGalleryUpload(() => {
-    gallery.setUploads(true);
-    gallery.setTransient({ collection: undefined, trash: undefined });
-  });
+  const upload = useGalleryUpload(gallery.showUploads);
   const selectButton = useRef<HTMLButtonElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
@@ -117,7 +114,7 @@ export function GalleryList({
         : plural(timeline.total, choice.kind === "video" ? "Video" : "Image");
   const title = route
     ? "Review"
-    : transient.trash
+    : choice.trash
       ? "Trash"
       : choice.uploads
         ? "Uploads"
@@ -128,7 +125,7 @@ export function GalleryList({
     ? "No similar items yet."
     : choice.query || narrowed
       ? "No matches."
-      : transient.trash
+      : choice.trash
         ? "Trash is empty."
         : `No ${title.toLowerCase()}.`;
   const arrived = useNewResults(entries, listing.scope);
@@ -197,7 +194,7 @@ export function GalleryList({
           review={route === "review"}
           actions={
             <>
-              {!transient.trash && <GalleryImport upload={upload} />}
+              {!choice.trash && <GalleryImport upload={upload} />}
               <SelectToggle
                 chip
                 {...(phone ? iconChipProps : chipProps)}
@@ -213,7 +210,7 @@ export function GalleryList({
           <Suspense fallback={null}>
             <GallerySelectionBar
               selection={{ ...selection, end: doneSelecting }}
-              trash={Boolean(transient.trash)}
+              trash={Boolean(choice.trash)}
               menu={menu}
               onMenuClose={() => setMenu(null)}
             />

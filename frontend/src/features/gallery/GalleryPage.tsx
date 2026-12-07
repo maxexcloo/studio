@@ -25,6 +25,7 @@ import { useGalleryChoice } from "./useGalleryChoice";
 import { type ListRoute, useGalleryListing } from "./useGalleryListing";
 import { type GalleryView, useGalleryViews } from "./useGalleryViews";
 import {
+  type GalleryRouteView,
   galleryPath,
   galleryRouteView,
   galleryViewPath,
@@ -106,10 +107,9 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const [chipLabels, setChipLabels] = useState<string[]>([]);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
-  /** Shows a view: route views push an entry Back leaves; list views change state in place. */
+  /** Shows a view: a route view from the gallery pushes an entry Back leaves; others replace. */
   const showView = (view: GalleryView, saved?: ShownChoice) => {
-    const base = galleryPath(kind);
-    const keep = (change: Partial<PageState>) =>
+    const keep = (change: Partial<PageState>, base = galleryPath(kind)) =>
       void navigate(base, {
         replace: Boolean(route),
         state: {
@@ -121,19 +121,17 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           ...change,
         },
       });
-    if (view === "review" || view === "runs" || view === "comparisons") {
-      void navigate(galleryViewPath(kind, view), { replace: Boolean(route) });
-      return;
-    }
     if (saved) {
       gallery.show(saved);
-      return keep({ collection: undefined, trash: undefined });
+      return keep(
+        { collection: undefined },
+        saved.uploads ? galleryViewPath(kind, "uploads") : undefined,
+      );
     }
-    if (view.startsWith("collection:"))
-      return keep({ collection: view.slice(11), trash: undefined });
-    if (view === "trash") return keep({ collection: undefined, trash: true });
-    gallery.show({ ...homeChoice(choice.sort), uploads: view === "uploads" });
-    keep({ collection: undefined, trash: undefined });
+    if (view.startsWith("collection:")) return keep({ collection: view.slice(11) });
+    if (view === "gallery" || view === "uploads") gallery.show(homeChoice(choice.sort));
+    if (view === "gallery") return keep({ collection: undefined });
+    void navigate(galleryViewPath(kind, view as GalleryRouteView), { replace: Boolean(route) });
   };
   const views = useGalleryViews({
     choice,
@@ -204,8 +202,10 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const openItem = useCallback(
     (item: StoreMedia) => {
       setFocusKey(null);
+      const { pathname, state } = latest.current.location;
+      const list = galleryRouteView(pathname) ?? (state as PageState | null)?.list;
       void navigate(viewerPath({ id: String(item.id), type: item.kind as Kind }), {
-        state: { ...(latest.current.location.state as object), viewer: true },
+        state: { ...(state as object), list, viewer: true },
       });
     },
     [navigate],
@@ -221,8 +221,10 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const closeViewer = useCallback(() => {
     const current = latest.current;
     if (current.activeRouteKey !== current.location.key) return;
-    if ((current.location.state as PageState | null)?.viewer) void navigate(-1);
-    else void navigate(galleryPath(kind), { replace: true, state: current.location.state });
+    const state = current.location.state as PageState | null;
+    const list = state?.list ? galleryViewPath(kind, state.list) : galleryPath(kind);
+    if (state?.viewer) void navigate(-1);
+    else void navigate(list, { replace: true, state });
   }, [navigate, kind]);
   // The viewer nearing the last loaded item loads the next page, so navigation carries on.
   const { older } = listing.list;
@@ -237,7 +239,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     )
       loadOlder();
   }, [shownIndex, listing.items.length, older.hasNextPage, older.isFetching]);
-  const dock = !selecting && !route && (
+  const dock = !selecting && (!route || route === "trash" || route === "uploads") && (
     <ComposerDock
       compose={Boolean(state.compose)}
       shared={state.shared ?? ""}

@@ -74,6 +74,8 @@ export interface Transient {
   home?: boolean;
   /** A hand-picked collection. */
   collection?: string;
+  /** The list view, Trash or Uploads, an item opened from: it stays listed under its viewer. */
+  list?: "trash" | "uploads";
   /** A caption tag's search, from Details. */
   q?: string;
   /** A set shown alone. */
@@ -82,7 +84,6 @@ export interface Transient {
   similar?: string;
   /** One chat's, MCP conversation's, Dream project's or comparison's results. */
   thread?: Thread;
-  trash?: boolean;
   /** The date scrubber's jump: items made before this instant, with newer ones above. */
   until?: number;
 }
@@ -97,6 +98,8 @@ export interface GalleryChoice {
   sort: Sort;
   strictness: Strictness;
   transient: Transient;
+  /** Trash and Uploads, which their routes show. */
+  trash: boolean;
   uploads: boolean;
 }
 
@@ -134,11 +137,12 @@ export function filterOf({
   sort,
   strictness,
   transient,
+  trash,
   uploads,
 }: GalleryChoice) {
   const filter: MediaFilter = { kind, ...filterParams(filters) };
   if (uploads) filter.origin = uploadOrigins;
-  if (transient.trash) filter.trash = "true";
+  if (trash) filter.trash = "true";
   if (transient.collection) filter.collection = transient.collection;
   if (transient.set) filter.set = transient.set;
   if (transient.thread) {
@@ -165,7 +169,7 @@ export const homeChoice = (sort: Sort): ShownChoice => ({
 
 /** The list a mode's tab opens, which the header warms as the pointer or focus reaches it. */
 export const homeFilter = (kind: Kind, sort: Sort, transient: Transient) =>
-  filterOf({ ...homeChoice(sort), kind, strictness: "similar", transient });
+  filterOf({ ...homeChoice(sort), kind, strictness: "similar", transient, trash: false });
 
 /** Whether the list runs by date, so it has day sections and a date scrubber. */
 export const byDate = ({ sort, transient }: GalleryChoice) =>

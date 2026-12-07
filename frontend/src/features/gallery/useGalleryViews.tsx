@@ -31,11 +31,17 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** How many items each built-in list holds, read once the menu opens, by the lists' own filters. */
 function useCounts(kind: Kind, wanted: boolean) {
   const [reviewChoices] = useReviewFilters();
-  const home = { ...homeChoice("newest"), kind, strictness: "similar" as const, transient: {} };
+  const home = {
+    ...homeChoice("newest"),
+    kind,
+    strictness: "similar" as const,
+    transient: {},
+    trash: false,
+  };
   const lists: MediaFilter[] = [
     filterOf(home),
     filterOf({ ...home, uploads: true }),
-    filterOf({ ...home, transient: { trash: true } }),
+    filterOf({ ...home, trash: true }),
     routeFilter({ ...home, filters: reviewChoices }, "review"),
   ].map(summaryFilter);
   const counts = useQueries({
@@ -77,18 +83,17 @@ export function useGalleryViews({
   // Comparisons holds the Compare plugin's and Dream's.
   const comparing = Boolean(plugins?.includes("compare") || plugins?.includes("dream"));
   const { transient } = choice;
+  // Trash and Uploads are routes too, but a saved view may show Uploads narrowed.
   const value: GalleryView =
-    route && route !== "chats"
+    route === "comparisons" || route === "review" || route === "runs" || route === "trash"
       ? route
       : transient.collection
         ? `collection:${transient.collection}`
         : saved.current
           ? `saved:${saved.current}`
-          : transient.trash
-            ? "trash"
-            : choice.uploads
-              ? "uploads"
-              : "gallery";
+          : choice.uploads
+            ? "uploads"
+            : "gallery";
   const menu = (
     <ViewMenu<GalleryView>
       label="Gallery View"
@@ -117,7 +122,7 @@ export function useGalleryViews({
             ]
           : []),
       ]}
-      actions={route || transient.trash || transient.collection ? [] : saved.actions}
+      actions={(route && route !== "uploads") || transient.collection ? [] : saved.actions}
       onChange={(next) => onChange(next, next.startsWith("saved:") ? saved.open(next) : undefined)}
     />
   );
