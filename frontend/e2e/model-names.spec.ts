@@ -15,8 +15,12 @@ test.beforeEach(async ({ request }) => {
 
 test("Workers names a model by its Library record and keeps its ID beside it", async ({ page }) => {
   await page.goto("/settings#workers");
-  const row = page
-    .getByRole("region", { name: "Settings: Workers", exact: true })
+  const workers = page.getByRole("region", { name: "Settings: Workers", exact: true });
+  await workers
+    .getByRole("region", { name: "Models", exact: true })
+    .getByRole("button", { name: /^Show More/ })
+    .click();
+  const row = workers
     .getByRole("table", { name: "Models", exact: true })
     .getByRole("row", { name, exact: true });
   await expect(row).toContainText(model);
