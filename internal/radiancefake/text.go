@@ -333,3 +333,20 @@ func vector(text string) []float64 {
 	}
 	return values
 }
+
+// inputTokens counts a chat request's prompt as a token per four bytes of its messages and tools.
+func inputTokens(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Model    string          `json:"model"`
+		Messages json.RawMessage `json:"messages"`
+		Tools    json.RawMessage `json:"tools"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	if input.Model != ChatModel {
+		problem(w, http.StatusNotFound, "unknown chat model")
+		return
+	}
+	respond(w, http.StatusOK, map[string]any{"object": "response.input_tokens", "input_tokens": (len(input.Messages) + len(input.Tools)) / 4})
+}
