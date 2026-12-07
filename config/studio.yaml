@@ -1,0 +1,7 @@
+# Studio's settings for compose.yaml: the secrets and the downloader. The app sets the rest, and
+# studio.example.yaml lists every key.
+radiance:
+  api-key-env: RADIANCE_API_KEY
+downloader:
+  url: http://localhost:8790
+  api-key-env: STUDIO_DOWNLOADER_KEY

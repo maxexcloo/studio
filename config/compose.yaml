@@ -4,14 +4,14 @@ configs:
   radiance:
     file: ${RADIANCE_CONFIG:?set RADIANCE_CONFIG to the Radiance fleet YAML file}
   studio:
-    file: ${STUDIO_CONFIG_FILE:?set STUDIO_CONFIG_FILE to your Studio YAML file}
+    file: studio.yaml
 
 volumes:
   studio-data:
 
 services:
   radiance:
-    image: ${RADIANCE_IMAGE:-docker.io/stilldeadcode/radiance:2.5.0}
+    image: ${RADIANCE_IMAGE:-docker.io/stilldeadcode/radiance:2.6.0}
     init: true
     restart: unless-stopped
     user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
@@ -36,6 +36,8 @@ services:
         target: /etc/radiance/radiance.yaml
     command: --config /etc/radiance/radiance.yaml
     stop_grace_period: 60s
+    ports:
+      - "127.0.0.1:8000:8000"
     healthcheck:
       test: ["CMD", "busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/health"]
       interval: 30s
@@ -43,8 +45,23 @@ services:
       retries: 3
       start_period: 15m
 
-  # Studio's Reddit browser reads this plain Redlib's RSS (plugins.reddit.redlib-url:
-  # http://redlib:8080); a signed-in Reddit cookie lets it list NSFW subreddits.
+  # Fetches model and LoRA files into Radiance's models for Studio's administrators. Its LoRA
+  # folder is Radiance's lora-dir.
+  downloader:
+    image: ghcr.io/maxexcloo/studio-downloader:2026.12.7.763
+    restart: unless-stopped
+    user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
+    environment:
+      CIVITAI_API_TOKEN:
+      STUDIO_DOWNLOADER_KEY: ${STUDIO_DOWNLOADER_KEY:?set STUDIO_DOWNLOADER_KEY in .env}
+    command: --listen :8790 --model-dir /models --lora-dir /models/loras --key-env STUDIO_DOWNLOADER_KEY --civitai-token-env CIVITAI_API_TOKEN
+    ports:
+      - "127.0.0.1:8790:8790"
+    volumes:
+      - ${RADIANCE_MODELS:?set RADIANCE_MODELS in .env}:/models
+
+  # Studio's Reddit browser, turned on in Settings › Configuration with Redlib at
+  # http://localhost:8080. A signed-in Reddit cookie lets it list NSFW subreddits.
   redlib:
     image: ghcr.io/nachtalb/redlib:latest
     restart: unless-stopped
@@ -53,13 +70,16 @@ services:
       REDLIB_ENABLE_RSS: "on"
       REDLIB_REDDIT_COOKIE:
       REDLIB_ROBOTS_DISABLE_INDEXING: "on"
+    ports:
+      - "127.0.0.1:8080:8080"
 
   studio:
     image: ghcr.io/maxexcloo/studio:latest
     restart: unless-stopped
-    environment:
-      RADIANCE_API_KEY: ${RADIANCE_API_KEY:?set RADIANCE_API_KEY in .env}
-      STUDIO_OIDC_CLIENT_SECRET:
+    # Single-user mode answers only this computer, which a published port would hide; Studio
+    # listens on 127.0.0.1:8787 and reaches the others through their ports.
+    network_mode: host
+    env_file: .env
     configs:
       - source: studio
         target: /etc/studio/studio.yaml
@@ -69,9 +89,8 @@ services:
       interval: 15s
       timeout: 4s
     depends_on:
+      - downloader
       - radiance
       - redlib
-    ports:
-      - "127.0.0.1:8787:8787"
     volumes:
       - studio-data:/data
