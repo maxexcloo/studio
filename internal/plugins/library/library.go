@@ -177,12 +177,8 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, errConflict):
 		plugin.Problem(w, http.StatusConflict, err.Error())
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, http.StatusNotFound, "Library record not found")
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
-		plugin.Problem(w, http.StatusForbidden, err.Error())
 	default:
-		plugin.Internal(w, err)
+		return plugin.Respond(w, err, "Library record not found")
 	}
 	return false
 }

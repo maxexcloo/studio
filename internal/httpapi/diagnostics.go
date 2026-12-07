@@ -140,7 +140,7 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		return
 	}
 	job, err := a.Queue.Prepare(r.Context(), session.Account, store.Job{Kind: form.Kind, Model: form.Model, Request: form.Request})
-	if !jobResult(w, err) {
+	if !lookup(w, err) {
 		return
 	}
 	history, err := a.DB.RecentTimings(r.Context(), session.Account.ID, form.Kind, form.Model)
