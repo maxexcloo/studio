@@ -10,9 +10,10 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { type ReactNode, useId, useState } from "react";
-import { usePreviews, useCancelJob } from "studio-web";
+import { api, usePreviews, useCancelJob } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 
+import { thumbSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 import { NameWithFlags } from "../../ui/NameWithFlags";
 import { PopupTooltip } from "../../ui/PopupTooltip";
@@ -61,9 +62,28 @@ function JobDetails({ job, reason }: { job: StoreJob; reason: string }) {
           {reason}
         </Text>
       )}
+      {job.requestSummary?.negativePrompt && (
+        <Text size="xs" c="dimmed" className={classes.text}>
+          Negative: {job.requestSummary.negativePrompt}
+        </Text>
+      )}
       <Text size="xs" c="dimmed">
         {settingChips(job).join(" · ")}
       </Text>
+      {!!job.requestSummary?.references?.length && (
+        <Group gap="xs" aria-label="References">
+          {job.requestSummary.references.map((id, index) => (
+            <Image
+              key={`${index}:${id}`}
+              src={api.url("GET /api/media/{id}/thumb", { params: { id: String(id) } })}
+              alt={`Reference ${index + 1}`}
+              h={thumbSizes.sm}
+              w={thumbSizes.sm}
+              radius="sm"
+            />
+          ))}
+        </Group>
+      )}
     </Stack>
   );
 }

@@ -36,7 +36,7 @@ export function StatusAction() {
   const summary = serviceSummary(services);
   const held = state && (state.paused || state.held);
   // The header's count is the popup's: every row it lists.
-  const count = queueEntries(jobs).length;
+  const count = queueEntries(jobs, state?.done).length;
   const failing = (state?.failed ?? 0) > 0;
   const tooltip =
     [

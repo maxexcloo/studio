@@ -252,14 +252,30 @@ test("a failed job marks the failed list stale and queue state replaces the cach
   client.setQueryData(keys.failedJobs, pages([[]]));
   send(client, { payload: { ...job(4), status: "failed" }, type: "job.failed" });
   expect(client.getQueryState(keys.failedJobs)?.isInvalidated).toBe(true);
-  const state = { failed: 1, held: false, heldGroups: [], paused: true, queued: 2, running: 0 };
+  const state = {
+    done: null,
+    failed: 1,
+    held: false,
+    heldGroups: [],
+    paused: true,
+    queued: 2,
+    running: 0,
+  };
   send(client, { payload: state, type: "queue.state" });
   expect(client.getQueryData(keys.queue)).toEqual(state);
 });
 
 test("queue counts go stale when a job changes state, not on its progress", () => {
   const client = new QueryClient();
-  const state = { failed: 0, held: false, heldGroups: [], paused: false, queued: 1, running: 0 };
+  const state = {
+    done: null,
+    failed: 0,
+    held: false,
+    heldGroups: [],
+    paused: false,
+    queued: 1,
+    running: 0,
+  };
   client.setQueryData(keys.jobs, pages([[job(4)]]));
   client.setQueryData(keys.queue, state);
   send(client, { payload: { ...job(4), status: "running" }, type: "job.progress" });
@@ -278,7 +294,15 @@ test("the queue lists unfinished and failed jobs and refetches when counts disag
   expect(listed()).toEqual([5]);
   send(client, { payload: { ...job(5), status: "failed" }, type: "job.failed" });
   expect(listed()).toEqual([5]);
-  const state = { failed: 1, held: false, heldGroups: [], paused: false, queued: 0, running: 0 };
+  const state = {
+    done: null,
+    failed: 1,
+    held: false,
+    heldGroups: [],
+    paused: false,
+    queued: 0,
+    running: 0,
+  };
   send(client, { payload: state, type: "queue.state" });
   expect(client.getQueryState(keys.queueJobs)?.isInvalidated).toBe(false);
   // A retry archived the failed job; only the counts say so.

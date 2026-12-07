@@ -51,6 +51,10 @@ type JobRequestSummary struct {
 	Seed        *string `json:"seed,omitempty"`
 	Steps       *int64  `json:"steps,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
+	// NegativePrompt, Loras ("name:strength") and References (media IDs) are as the job asked.
+	NegativePrompt *string  `json:"negativePrompt,omitempty"`
+	Loras          []string `json:"loras,omitempty"`
+	References     []int64  `json:"references,omitempty"`
 }
 
 const jobPrefix = "id, account_id, kind, model, "
@@ -63,7 +67,10 @@ const requestSummary = `, coalesce(CASE WHEN json_type(request,'$.prompt')='text
 		'seed', CASE WHEN json_type(request,'$.seed')='integer' THEN '' || (request->'$.seed') END,
 		'steps', coalesce(CASE WHEN typeof(request->>'$.num_inference_steps')='integer' THEN request->>'$.num_inference_steps' END,
 			CASE WHEN typeof(request->>'$.steps')='integer' THEN request->>'$.steps' END),
-		'count', CASE WHEN typeof(request->>'$.n')='integer' THEN request->>'$.n' END)`
+		'count', CASE WHEN typeof(request->>'$.n')='integer' THEN request->>'$.n' END,
+		'negativePrompt', CASE WHEN json_type(request,'$.negative_prompt')='text' THEN substr(request->>'$.negative_prompt',1,4096) END,
+		'loras', json((SELECT json_group_array(value) FROM json_each(request,'$.loras') WHERE type='text')),
+		'references', json((SELECT json_group_array(value) FROM json_each(request,'$.referenceIds') WHERE type='integer')))`
 const jobColumns = jobPrefix + "request" + jobFields + requestSummary
 const jobSummaryColumns = jobPrefix + "'null'" + jobFields + requestSummary
 const jobStateColumns = jobPrefix + "'null'" + jobFields + ", '', 'null'"
