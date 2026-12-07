@@ -280,36 +280,23 @@ func (item legacyItem) mediaName() (string, error) {
 	return path.Join(dir, name), nil
 }
 
-// media opens a legacy original, or with open false only checks it.
-func (s *source) media(name string, open bool) (*os.File, error) {
+// media checks a legacy original is a non-empty file.
+func (s *source) media(name string) error {
 	root := s.mediaRoot
 	if file, ok := strings.CutPrefix(name, media.LegacyImports); ok {
 		root, name = s.importsRoot, file
 	}
 	if root == nil {
-		return nil, os.ErrNotExist
+		return os.ErrNotExist
 	}
-	name = filepath.FromSlash(name)
-	if !open {
-		info, err := root.Stat(name)
-		if err != nil {
-			return nil, err
-		}
-		if !info.Mode().IsRegular() || info.Size() == 0 {
-			return nil, os.ErrInvalid
-		}
-		return nil, nil
-	}
-	file, err := root.Open(name)
+	info, err := root.Stat(filepath.FromSlash(name))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-		file.Close()
-		return nil, errors.Join(err, os.ErrInvalid)
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return os.ErrInvalid
 	}
-	return file, nil
+	return nil
 }
 
 type legacyAccounts struct {

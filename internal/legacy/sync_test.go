@@ -229,7 +229,7 @@ func TestSyncSafeguards(t *testing.T) {
 	h.file("media/broken.png", "broken")
 	// A cutover copied r0 before the sync began; one from before legacy rows were hashed has no hash.
 	stats, err := Run(t.Context(), h.from, h.to, false, io.Discard)
-	if err != nil || !slices.Equal(stats.MismatchKeys["media thumbnail failed"], []string{"broken (broken.png)"}) || stats.Media != 8 {
+	if err != nil || stats.Info["media recorded without a thumbnail"] != 1 || stats.Media != 9 || stats.Copied != 2 {
 		t.Fatalf("cutover with a failing thumbnail: %+v %v", stats, err)
 	}
 	if entries, err := os.ReadDir(filepath.Join(h.to, snapshots)); err != nil || len(entries) != 0 {
@@ -343,8 +343,8 @@ func TestSyncResumesAfterShutdown(t *testing.T) {
 	if got := h.next(`SELECT count(*) FROM media WHERE legacy_key LIKE 'b%'`) + " " + h.next(`SELECT count(*) FROM media WHERE legacy_key='gone'`); got != "64 1" {
 		t.Fatalf("interrupted sync kept the wrong rows or pruned: %s", got)
 	}
-	if h.syncer.fingerprint != synced || len(h.syncer.failed) != 0 {
-		t.Fatalf("interrupted sync recorded its fingerprint or failures %v", h.syncer.failed)
+	if h.syncer.fingerprint != synced {
+		t.Fatal("interrupted sync recorded its fingerprint")
 	}
 	if entries, err := os.ReadDir(filepath.Join(h.to, snapshots)); err != nil || len(entries) != 0 {
 		t.Fatalf("interrupted sync left snapshots: %v %v", entries, err)

@@ -24,9 +24,8 @@ type Syncer struct {
 	files           *media.Files
 	hub             *events.Hub
 	trigger         chan struct{}
-	// fingerprint and failed are touched only by the running sync.
+	// fingerprint is touched only by the running sync.
 	fingerprint string
-	failed      map[string]string
 	mu          sync.Mutex
 	status      SyncStatus
 }
@@ -46,7 +45,7 @@ type SyncResult struct {
 }
 
 func NewSyncer(source, dataDir string, interval time.Duration, db *store.Store, files *media.Files, hub *events.Hub) *Syncer {
-	return &Syncer{source: source, dataDir: dataDir, interval: interval, db: db, files: files, hub: hub, trigger: make(chan struct{}, 1), failed: map[string]string{}}
+	return &Syncer{source: source, dataDir: dataDir, interval: interval, db: db, files: files, hub: hub, trigger: make(chan struct{}, 1)}
 }
 
 func (s *Syncer) Status() SyncStatus {
@@ -149,7 +148,7 @@ func (s *Syncer) sync(ctx context.Context) (Stats, bool, error) {
 	if err != nil {
 		return Stats{}, false, err
 	}
-	stats, err := run(ctx, options{from: s.source, scratch: scratch, db: s.db, files: s.files, progress: progressLog{}, failed: s.failed})
+	stats, err := run(ctx, options{from: s.source, scratch: scratch, db: s.db, files: s.files, progress: progressLog{}})
 	if err == nil {
 		s.fingerprint = fingerprint
 	}

@@ -46,11 +46,12 @@ func addItems(t *testing.T, f fixture, items []fixtureItem) []int64 {
 		record := store.Media{AccountID: 1, Kind: item.kind, MIME: item.kind + "/png", Prompt: item.prompt, Model: "fixture",
 			SetID: item.set, Verdict: "neutral", Params: []byte(item.params), Width: item.width, Height: item.height, CreatedAt: item.created}
 		key := fmt.Sprintf("finding-%d", i)
-		id, err := f.files.Import(t.Context(), store.LegacyRef{Key: key, ItemID: key}, media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media " + key))})
+		created, err := f.files.Ingest(t.Context(), key, media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media " + key))})
 		if err != nil {
 			t.Fatal(err)
 		}
-		ids = append(ids, id)
+		exec(t, f, "UPDATE media SET created_at=? WHERE id=?", item.created, created.ID)
+		ids = append(ids, created.ID)
 	}
 	return ids
 }
@@ -247,6 +248,8 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	d := describedStudio(t, radiance.Window{}, radiancefake.New(), radiancefake.ChatModel, nil)
 	f := d.fixture
 	events := stream(t, f, "")
+	// Work waits while a job runs, then starts when it ends.
+	exec(t, f, "INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','running',0,0)")
 	now := time.Now().UnixMilli()
 	items := addItems(t, f, []fixtureItem{
 		{"image", "Gum trees", "", "{}", 64, 64, now},
@@ -265,8 +268,6 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Work waits while a job runs, then starts when it ends.
-	exec(t, f, "INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','running',0,0)")
 	d.hub.Publish(1, "legacy.imported", nil)
 	time.Sleep(100 * time.Millisecond)
 	if status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions.Missing != 4 {

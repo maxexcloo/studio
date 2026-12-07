@@ -75,13 +75,18 @@ Info:
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	original, err := os.Stat(filepath.Join(from, "media", "studio", "synthetic.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported := strings.Replace(want, "\n", fmt.Sprintf("\nCopied: 1 originals, %d bytes\n", original.Size()), 1)
 	run := func() {
 		t.Helper()
 		out.Reset()
 		if err := importLegacy(ctx, config, []string{"--from", from}, &out, &progress); err != nil {
 			t.Fatal(err)
 		}
-		if strings.TrimSpace(out.String()) != strings.Replace(want, "Dry run", "Import", 1) {
+		if strings.TrimSpace(out.String()) != strings.Replace(imported, "Dry run", "Import", 1) {
 			t.Fatalf("unexpected import: %s", out.String())
 		}
 	}
