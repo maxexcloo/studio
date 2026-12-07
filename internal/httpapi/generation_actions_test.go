@@ -424,6 +424,58 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 	}
 }
 
+func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) {
+	fakeFFmpeg(t)
+	fake := radiancefake.New()
+	var mu sync.Mutex
+	var system string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			var body struct {
+				Messages []struct{ Role, Content string }
+			}
+			data, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(data, &body)
+			if len(body.Messages) > 0 && body.Messages[0].Role == "system" {
+				mu.Lock()
+				system = body.Messages[0].Content
+				mu.Unlock()
+			}
+			r.Body = io.NopCloser(bytes.NewReader(data))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}},
+		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
+	item := generated(t, f, `fixture:reply {"steps":[{"label":"Bite","request":"Take a bite out of it."}]}`)
+	if _, err := f.db.Describe(t.Context(), item.ID, "test", store.Description{Title: "Red Apple",
+		Caption: "A small red apple on a white table.", Tags: []string{"red apple", "white table"}}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"notes":"Cobbled lanes at dusk."}`, nil, 200).Body.Close()
+	writer := func(mode string) string {
+		t.Helper()
+		request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode), nil, 200).Body.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		return system
+	}
+	for _, mode := range []string{"edit", "recreate"} {
+		on := mode == "edit"
+		if !on {
+			request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"suggestions":{"taste":false}}}`, nil, 200).Body.Close()
+		}
+		input := writer(mode)
+		if !strings.Contains(input, "What it shows: A small red apple on a white table.") || !strings.Contains(input, "Tags: red apple, white table") {
+			t.Errorf("%s next steps don't see the item:\n%s", mode, input)
+		}
+		if strings.Contains(input, "Cobbled lanes") != on {
+			t.Errorf("%s next steps with Suggestions taste %v:\n%s", mode, on, input)
+		}
+	}
+}
+
 // cloudSteps is a Studio whose assistant model is answered by a gateway, and Radiance's chat
 // models. ask asks for an image's next steps in a mode and returns its edit and motion labels,
 // local lists the models Radiance was asked to chat with, and busy has Radiance report no resident

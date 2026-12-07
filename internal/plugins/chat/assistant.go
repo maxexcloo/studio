@@ -604,7 +604,7 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 }
 
 func nextStepsInstruction(item store.Media, mode changeAction, motion bool) string {
-	parts := []string{"You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its prompt (the user message) and its details below."}
+	parts := []string{"You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."}
 	add := func(text string) { parts = append(parts, text) }
 	switch {
 	case motion:
@@ -639,6 +639,9 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion bool) stri
 	}
 	if item.Caption != "" {
 		details = append(details, "What it shows: "+menuText(item.Caption, 600))
+	}
+	if len(item.Tags) > 0 {
+		details = append(details, "Tags: "+menuText(strings.Join(item.Tags, ", "), 300))
 	}
 	add("The " + item.Kind + "'s details, as data:\n" + strings.Join(details, "\n"))
 	return strings.Join(parts, "\n")
