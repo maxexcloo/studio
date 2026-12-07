@@ -37,6 +37,35 @@ test("An Animate theme queues a video of the chosen Length from the image", asyn
     .toEqual([{ prompt: "A deterministic Studio fixture reply.", seconds: "5.0625" }]);
 });
 
+test("Animate's Model is remembered, offers that model's lengths and runs the video", async ({
+  page,
+  request,
+}) => {
+  // model-names.spec.ts may have named this model in the Library meanwhile.
+  const frames = /^(Fixture Video Frames|Keyframe Motion)$/;
+  const first = await openAnimate(page, request);
+  await first.menu.getByRole("menuitem", { name: "Model", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: frames }).click();
+  const { media, menu } = await openAnimate(page, request);
+  await menu.getByRole("menuitem", { name: "Model", exact: true }).click();
+  const chosen = page.getByRole("menuitemradio", { name: frames });
+  await expect(chosen).toBeChecked();
+  await chosen.click();
+  // Its card starts at 9 frames of 23.976 fps.
+  await menu.getByText("0.4 s", { exact: true }).click();
+  const sent = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/plugins/chat/animate",
+  );
+  await menu.getByRole("menuitem", { name: "Custom…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Custom Motion", exact: true });
+  await dialog.getByRole("textbox", { name: "Motion", exact: true }).fill("The tide rolls in");
+  await dialog.getByRole("button", { name: "Animate", exact: true }).click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    generationModel: "fixture-video-frames",
+    ids: [media],
+  });
+});
+
 test("Custom… animates the motion it is given and Length is remembered @shared", async ({
   page,
   request,
