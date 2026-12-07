@@ -10,7 +10,7 @@ STUDIO_BINARY=/path/to/studio npm run test:server -w web
 
 ## Client Contract
 
-Run `go generate ./cmd/studiocontract` from the repository root after changing a Go handler or event payload. Studio Next CI checks that `web/src/api/types.gen.ts` matches the Go source. Import `StudioRequest<"METHOD /path">` and `StudioResponse<"METHOD /path">` for JSON bodies, or look up the path parameters, query and transport in `StudioRoutes`. Provider-defined JSON is represented by `JSONValue`.
+Run `go generate ./cmd/studiocontract` from the repository root after changing a Go handler or event payload. Studio CI checks that `web/src/api/types.gen.ts` matches the Go source. Import `StudioRequest<"METHOD /path">` and `StudioResponse<"METHOD /path">` for JSON bodies, or look up the path parameters, query and transport in `StudioRoutes`. Provider-defined JSON is represented by `JSONValue`.
 
 ## Service Worker
 
