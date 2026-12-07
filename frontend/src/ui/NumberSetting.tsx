@@ -23,6 +23,7 @@ export function NumberSetting({
 }) {
   const [draft, setDraft] = useState<string | number | null>(null);
   const commit = () => {
+    if (draft === null) return;
     const next = Number(draft);
     if (Number.isInteger(next) && next >= min && next <= max && next !== value) onSave(next);
     setDraft(null);
@@ -38,7 +39,6 @@ export function NumberSetting({
       clampBehavior="strict"
       disabled={disabled}
       onChange={setDraft}
-      onFocus={() => setDraft(value)}
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key !== "Enter") return;
