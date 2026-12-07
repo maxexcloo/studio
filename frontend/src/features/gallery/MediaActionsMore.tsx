@@ -10,6 +10,7 @@ import type { Action } from "../../ui/actions";
 import { copyText } from "../../ui/clipboard";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
+import { usePlugin } from "../auth/AccountGate";
 import { useChatAbout } from "../chat/links";
 import { issues } from "./IssueDialog";
 import { itemAction } from "./itemActions";
@@ -153,7 +154,7 @@ export function useDislikeIssues(item: StoreMedia | undefined, context: ItemCont
 export function useDiscoverAction(item: StoreMedia, context: ItemContext): Action | null {
   const { access, dialogs, queued, writer, writes, writing } = context;
   const navigate = useNavigate();
-  const taste = useQuery(queries.me()).data?.enabledPlugins?.includes("taste");
+  const taste = usePlugin("taste");
   const more = (scope: "image" | "set") =>
     writes.more.mutate({ count: 2, id: item.id, model: writer!, scope }, { onSuccess: queued });
   const image = item.kind === "image";

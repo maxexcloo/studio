@@ -6,8 +6,9 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
+import { useAccess } from "../generation/composer/access";
 import { mediaThumb } from "../generation/composer/referenceMedia";
-import { autoId, useLibraryAccess, useSaveEntry } from "./entries";
+import { autoId, useSaveEntry } from "./entries";
 import { personIdeasQuery } from "./NameIdeas";
 import { maxImages } from "./PersonImages";
 
@@ -26,7 +27,7 @@ export function SavePersonDialog({
 }) {
   const dialog = useId();
   const ids = images.slice(0, maxImages);
-  const { assistant } = useLibraryAccess();
+  const { assistant } = useAccess();
   const ideas = useQuery({ ...personIdeasQuery(ids), enabled: assistant, retry: false });
   const [name, setName] = useState<string>();
   const [description, setDescription] = useState("");

@@ -2,7 +2,7 @@
 // and deciding drafts. The Library plugin's events refresh the lists; nothing refetches here.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { api, queries } from "studio-web";
+import { api } from "studio-web";
 import { type LibraryEntry, type LibraryProposal, libraryQueries } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
@@ -114,20 +114,6 @@ export const useMergeEntries = () =>
         params: { kind },
       }),
   });
-
-/** What this account may see and change in the Library. */
-export function useLibraryAccess() {
-  const me = useQuery(queries.me()).data;
-  const features = me?.access.features ?? {};
-  const plugins = me?.enabledPlugins ?? [];
-  return {
-    admin: me?.role === "administrator",
-    assistant: Boolean(features.promptAssistant && plugins.includes("chat")),
-    characters: Boolean(features.characters),
-    loras: Boolean(features.loras),
-    uncensored: Boolean(features.uncensoredModels),
-  };
-}
 
 /** A record's ID from its name: "Soft Light" reads "soft-light". */
 export const idFromName = (name: string) =>
