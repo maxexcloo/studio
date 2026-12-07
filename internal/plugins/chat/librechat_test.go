@@ -45,9 +45,12 @@ func TestImportLibreChat(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
 		t.Fatal(err)
 	}
-	var owner int64
+	var owner, member int64
 	err = db.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('https://id.example owner','Owner','administrator') RETURNING id").Scan(&owner)
+		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('https://id.example owner','Owner','administrator') RETURNING id").Scan(&owner); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('https://id.example member','Member','user') RETURNING id").Scan(&member)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +65,7 @@ func TestImportLibreChat(t *testing.T) {
 		{ID: "plain", Subject: "owner", Title: "Just Talk", UpdatedAt: start, Messages: []libreChatMessage{
 			{ID: "u1", Parent: "00000000-0000-0000-0000-000000000000", Mine: true, Text: "Hello"}, {ID: "a1", Parent: "u1", Text: "Hi"}}},
 		{ID: "theirs", Subject: "someone", Title: "Their Fox", UpdatedAt: start, Messages: studio.Messages},
+		{ID: "members", Subject: "member", Title: "Member's Fox", UpdatedAt: start, Messages: studio.Messages},
 	}
 	s := &service{Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }}, libreChat: fixture}
 	since, err := s.importLibreChat(ctx, time.Time{})
@@ -77,6 +81,10 @@ func TestImportLibreChat(t *testing.T) {
 	}
 	if got := conversations(); len(got) != 1 || got[0].ID != "fox" || got[0].Title != "Fox Pictures" || got[0].UpdatedAt != start.UnixMilli() {
 		t.Fatalf("conversations = %+v", got)
+	}
+	// Every account's conversations are its own, whatever its role.
+	if got, err := s.list(ctx, member, 0, "", 10); err != nil || len(got) != 1 || got[0].ID != "members" {
+		t.Fatalf("member's conversations = %+v, %v", got, err)
 	}
 	messages, err := s.records(ctx, owner, "fox", 0, false)
 	if err != nil {
@@ -157,6 +165,31 @@ func TestLibreChatMessagesDecodeAsStored(t *testing.T) {
 	out, ok := libreChatThread(libreChatConversation{ID: "c1", Messages: messages})
 	if !ok || messages[1].Conversation != "c1" || len(out) != 4 || out[1].Calls[0].Function.Name != "generate" || out[2].Content != legacyResult ||
 		out[3].Content != "Queued." {
+		t.Fatalf("thread %v: %+v", ok, out)
+	}
+}
+
+// LibreChat can save a user message again after its reply, so the newest message is not always the latest branch's end.
+func TestLibreChatThreadEndsAtTheNewestLeaf(t *testing.T) {
+	out, ok := libreChatThread(libreChatConversation{ID: "c1", Messages: []libreChatMessage{
+		{ID: "a1", Parent: "u1", Content: []libreChatPart{toolPart("studio-generate_mcp_studio", `{"prompt":"a fox"}`, `{}`)}},
+		{ID: "u1", Parent: "00000000-0000-0000-0000-000000000000", Mine: true, Text: "Make a fox"},
+	}})
+	if !ok || len(out) != 3 || out[0].Content != "Make a fox" || out[1].Calls[0].Function.Name != "generate" {
+		t.Fatalf("thread %v: %+v", ok, out)
+	}
+}
+
+// A newer branch without Studio calls leaves the newest branch that has them.
+func TestLibreChatThreadKeepsTheNewestBranchWithStudioCalls(t *testing.T) {
+	root := "00000000-0000-0000-0000-000000000000"
+	out, ok := libreChatThread(libreChatConversation{ID: "c1", Messages: []libreChatMessage{
+		{ID: "u1", Parent: root, Mine: true, Text: "Make a fox"},
+		{ID: "a1", Parent: "u1", Content: []libreChatPart{toolPart("generate_mcp_studio", `{"prompt":"a fox"}`, `{}`)}},
+		{ID: "u2", Parent: root, Mine: true, Text: "Just talk"},
+		{ID: "a2", Parent: "u2", Text: "Sure."},
+	}})
+	if !ok || len(out) != 3 || out[0].Content != "Make a fox" || out[1].Calls[0].Function.Name != "generate" {
 		t.Fatalf("thread %v: %+v", ok, out)
 	}
 }

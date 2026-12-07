@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 // libreChat reads LibreChat's conversations; Studio never writes to it.
@@ -72,7 +71,7 @@ func studioTool(name, server string) (string, bool, bool) {
 // legacyResult stands in for a legacy Studio tool's output, whose IDs name legacy records.
 const legacyResult = "Legacy Studio ran this tool; its result is not available here."
 
-// syncLibreChat imports Studio administrators' LibreChat conversations that called Studio's tools,
+// syncLibreChat imports each Studio account's LibreChat conversations that called Studio's tools,
 // at once and then each interval after the last pass finishes.
 func (s *service) syncLibreChat(ctx context.Context) {
 	var since time.Time
@@ -99,7 +98,7 @@ func (s *service) syncLibreChat(ctx context.Context) {
 func (s *service) importLibreChat(ctx context.Context, since time.Time) (time.Time, error) {
 	owners := map[string]int64{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id,subject FROM accounts WHERE role=? AND NOT disabled AND NOT deleted", store.Administrator)
+		rows, err := tx.QueryContext(ctx, "SELECT id,subject FROM accounts WHERE NOT disabled AND NOT deleted")
 		if err != nil {
 			return err
 		}
@@ -149,23 +148,35 @@ func (s *service) importLibreChat(ctx context.Context, since time.Time) (time.Ti
 	return next, nil
 }
 
-// libreChatThread is a conversation's latest branch as chat messages, each in the turn Studio's MCP
-// server ran its tools under (the user message's parent, LibreChat's
-// {{LIBRECHAT_BODY_PARENTMESSAGEID}}), or false when the branch called no Studio tool. Calls to
-// other MCP servers' tools are left out.
+// libreChatThread is a conversation's newest branch that called a Studio tool, as chat messages,
+// each in the turn Studio's MCP server ran its tools under (the user message's parent, LibreChat's
+// {{LIBRECHAT_BODY_PARENTMESSAGEID}}), or false when no branch did. A branch ends at a leaf, a
+// message without replies; LibreChat can save a user message after its reply, so the newest
+// message need not end the newest branch. Calls to other MCP servers' tools are left out.
 func libreChatThread(c libreChatConversation) ([]Message, bool) {
-	if len(c.Messages) == 0 {
-		return nil, false
-	}
-	byID := map[string]libreChatMessage{}
+	byID, parents := map[string]libreChatMessage{}, map[string]bool{}
 	for _, m := range c.Messages {
-		byID[m.ID] = m
+		byID[m.ID], parents[m.Parent] = m, true
 	}
-	var branch []libreChatMessage
-	for m, ok := c.Messages[len(c.Messages)-1], true; ok; m, ok = byID[m.Parent] {
-		branch = append([]libreChatMessage{m}, branch...)
-		delete(byID, m.ID)
+	for i := len(c.Messages) - 1; i >= 0; i-- {
+		if parents[c.Messages[i].ID] {
+			continue
+		}
+		var branch []libreChatMessage
+		seen := map[string]bool{}
+		for m, ok := c.Messages[i], true; ok && !seen[m.ID]; m, ok = byID[m.Parent] {
+			branch = append([]libreChatMessage{m}, branch...)
+			seen[m.ID] = true
+		}
+		if out, ok := libreChatBranch(branch); ok {
+			return out, true
+		}
 	}
+	return nil, false
+}
+
+// libreChatBranch converts a branch, oldest first, reporting whether it called a Studio tool.
+func libreChatBranch(branch []libreChatMessage) ([]Message, bool) {
 	var out []Message
 	var turn string
 	studio := false
