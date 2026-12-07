@@ -143,6 +143,7 @@ func (s *Service) dream(account int64, value any) {
 	}
 }
 
+// enqueue skips accounts with an open event stream: an open app shows the event itself.
 func (s *Service) enqueue(item pending) {
 	if s.hub.HasConnections(item.account) {
 		return
