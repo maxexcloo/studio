@@ -75,7 +75,8 @@ func (q *Queue) stopStalled(active *run, stop error) error {
 	return q.update(active, job, "job.failed")
 }
 
-// retryStalled submits a stalled job's one automatic retry through Retry, which archives it.
+// retryStalled submits the one automatic retry of a job that stalled or a restart interrupted,
+// through Retry, which archives it.
 func (q *Queue) retryStalled(job store.Job) {
 	a, err := q.db.EnabledAccount(q.ctx, job.AccountID)
 	var retry store.Job

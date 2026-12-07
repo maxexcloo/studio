@@ -88,7 +88,10 @@ func (q *Queue) Resume() error {
 		case job.Status == "running" && job.RadianceID == "":
 			job.Status = "failed"
 			job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart before a resumable job ID was available", job.Kind)
-			err = q.update(&run{job: job}, job, "job.failed")
+			interrupted := &run{job: job}
+			if err = q.update(interrupted, job, "job.failed"); err == nil && interrupted.job.Retryable && !job.Retried {
+				q.retryStalled(interrupted.job)
+			}
 		default:
 			q.launch(job, false)
 		}
