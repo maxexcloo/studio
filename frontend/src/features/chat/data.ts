@@ -27,8 +27,6 @@ export function useStreaming(id: string | undefined) {
   return useQuery({ ...chatQueries.drafts(), select: (drafts) => drafts[id ?? ""] }).data;
 }
 
-export type Streaming = ReturnType<typeof useStreaming>;
-
 export type ChatModel = { id: string; name: string; cloud: boolean };
 
 const titled = (word: string) => {

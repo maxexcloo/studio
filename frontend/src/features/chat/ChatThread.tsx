@@ -23,7 +23,6 @@ import {
   useChatModels,
   useCreateConversation,
   useSendMessage,
-  useStreaming,
   useThread,
   useUpdateConversation,
 } from "./data";
@@ -45,7 +44,6 @@ export function ChatThread({ id }: { id?: string }) {
   const client = useQueryClient();
   const thread = useThread(id);
   const models = useChatModels();
-  const streaming = useStreaming(id);
   const create = useCreateConversation();
   const send = useSendMessage();
   const update = useUpdateConversation();
@@ -92,9 +90,10 @@ export function ChatThread({ id }: { id?: string }) {
     following.current = true;
     toEnd();
   }, [id, loaded]);
-  useLayoutEffect(() => {
+  const follow = useCallback(() => {
     if (following.current) toEnd();
-  }, [messages.length, streaming, conversation?.status]);
+  }, []);
+  useLayoutEffect(follow, [follow, messages.length, conversation?.status]);
 
   if (thread.error instanceof StudioError && thread.error.status === 404)
     return <Navigate to="/chat" replace />;
@@ -169,7 +168,7 @@ export function ChatThread({ id }: { id?: string }) {
             conversation={conversation}
             model={model}
             messages={messages}
-            streaming={streaming}
+            onStream={follow}
             open={(item, items) => setViewing({ id: item.id, items })}
           />
         )}

@@ -1,4 +1,4 @@
-import { Alert, Anchor, Loader, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { Link } from "react-router";
@@ -8,9 +8,9 @@ import type { ChatMessage, StoreGallerySet } from "studio-web/types";
 import { type GalleryState, galleryPath } from "../gallery/viewerLink";
 import { ChatImageStrip } from "./ChatImages";
 import { ChatMessageActions, ChatMessageEditor } from "./ChatMessageActions";
-import { ChatThinking } from "./ChatThinking";
+import { StreamingReply } from "./ChatStreaming";
 import { type OpenMedia, ChatTool } from "./ChatTool";
-import type { Conversation, Streaming } from "./data";
+import type { Conversation } from "./data";
 import { useEditMessage, useRegenerate } from "./turns";
 
 import classes from "./Chat.module.css";
@@ -38,14 +38,15 @@ export function ChatMessages({
   conversation,
   model,
   messages,
-  streaming,
+  onStream,
   open,
 }: {
   conversation?: Conversation;
   /** The model a regenerated or edited turn answers on. */
   model?: string;
   messages: ChatMessage[];
-  streaming?: Streaming;
+  /** Called as streamed text arrives; stable, so a delta renders only the streaming reply. */
+  onStream: () => void;
   open: OpenMedia;
 }) {
   const results = new Map(
@@ -148,20 +149,7 @@ export function ChatMessages({
           </Stack>
         );
       })}
-      {streaming?.thinking && (
-        <ChatThinking text={streaming.thinking} answering={Boolean(streaming.text)} />
-      )}
-      {streaming?.text ? (
-        <div className={`${classes.reply} ${classes.text}`}>{streaming.text}</div>
-      ) : (
-        replying &&
-        !streaming?.thinking && (
-          <Text size="sm" c="dimmed" className={classes.replying}>
-            <Loader size={12} color="gray" type="dots" aria-hidden />
-            Replying…
-          </Text>
-        )
-      )}
+      <StreamingReply id={conversation?.id} replying={replying} onText={onStream} />
       {conversation?.status === "failed" && conversation.error && (
         <Alert color="red" variant="light" className={classes.reply}>
           {conversation.error}
