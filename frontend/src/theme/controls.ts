@@ -31,11 +31,11 @@ import { ChevronDown } from "lucide-react";
 import { createElement } from "react";
 
 import type { ThemeContext } from "./index";
-import { easing } from "./tokens";
+import { easing, iconSizes } from "./tokens";
 
 import classes from "./controls.module.css";
 
-const chevron = createElement(ChevronDown, { size: 16 });
+const chevron = createElement(ChevronDown, { size: iconSizes.md });
 // The keyboard's current option takes the light selection tint, as chosen chips and segments do.
 const option = { option: classes.option };
 
@@ -101,7 +101,9 @@ export const controls = ({
   } satisfies ExtendComponent<CheckboxFactory>,
   // Close buttons of dialogs, drawers and sheets are touch targets on touch screens.
   CloseButton: {
-    vars: () => ({ root: touch ? { "--cb-size": rem(bar), "--cb-icon-size": rem(20) } : {} }),
+    vars: () => ({
+      root: touch ? { "--cb-size": rem(bar), "--cb-icon-size": rem(iconSizes.xl) } : {},
+    }),
   } satisfies ExtendComponent<CloseButtonFactory>,
   Collapse: {
     defaultProps: { transitionDuration: motionDuration, transitionTimingFunction: easing.enter },

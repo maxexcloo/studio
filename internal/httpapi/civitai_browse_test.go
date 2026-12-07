@@ -64,9 +64,10 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 				} `json:"modelVersions"`
 			}
 		}](t, request(t, f, "GET", path, "", nil, 200))
-		if len(list.Items) != 1 || list.Items[0].Stats.DownloadCount != 9 || list.Items[0].Versions[0].TrainedWords[0] != "gum tree" ||
-			len(list.Items[0].Versions[0].Images) != 1 || list.Items[0].Versions[0].Images[0].URL != "https://image.civitai.com/pg.png" {
-			t.Fatalf("model detail fields missing: %+v", list)
+		if len(list.Items) != 1 || list.Items[0].Stats.DownloadCount != 9 || list.Items[0].Description != "" ||
+			list.Items[0].Versions[0].TrainedWords != nil || len(list.Items[0].Versions[0].Images) != 1 ||
+			list.Items[0].Versions[0].Images[0].URL != "https://image.civitai.com/pg.png" {
+			t.Fatalf("listing should keep only tile fields: %+v", list)
 		}
 	}
 	if models.Load() != 1 {

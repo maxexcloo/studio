@@ -1,7 +1,8 @@
-import { Alert, Button, Modal, Select, Stack } from "@mantine/core";
+import { Alert, Button, Select, Stack } from "@mantine/core";
 import { useState } from "react";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
+import { PhoneModal } from "../../ui/PhoneModal";
 import {
   type LibraryEntry,
   dataOf,
@@ -47,7 +48,7 @@ export function GuideDialog({
       );
   };
   return (
-    <Modal opened onClose={close} title={`${name} Guide`}>
+    <PhoneModal opened onClose={close} title={`${name} Guide`}>
       <Stack gap="md">
         {error && <Alert color="red">{error.message}</Alert>}
         <Select
@@ -69,6 +70,6 @@ export function GuideDialog({
           </Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }

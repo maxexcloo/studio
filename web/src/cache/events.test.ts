@@ -289,12 +289,6 @@ test("the queue lists unfinished and failed jobs and refetches when counts disag
 test("changed preferences replace the cached ones", () => {
   const client = new QueryClient();
   client.setQueryData(keys.preferences, { promptHistory: true });
-  send(client, {
-    payload: { galleryWork: "queued", tileCaptions: true },
-    type: "preferences.changed",
-  });
-  expect(client.getQueryData(keys.preferences)).toEqual({
-    galleryWork: "queued",
-    tileCaptions: true,
-  });
+  send(client, { payload: { tileCaptions: true }, type: "preferences.changed" });
+  expect(client.getQueryData(keys.preferences)).toEqual({ tileCaptions: true });
 });

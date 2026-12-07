@@ -123,8 +123,8 @@ func seedListPlugins(t *testing.T, path string) {
 		for _, statement := range []string{
 			`WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i+1<250)
 			INSERT INTO library_items SELECT CASE WHEN i%250>=210 THEN 1 ELSE 0 END,
-				CASE WHEN i<20 THEN 'models' WHEN i<100 THEN 'loras' WHEN i<160 THEN 'styles' WHEN i<190 THEN 'guides'
-					WHEN i<210 THEN 'templates' ELSE 'presets' END,
+				CASE WHEN i<20 THEN 'models' WHEN i<100 THEN 'loras' WHEN i<160 THEN 'styles' WHEN i<210 THEN 'guides'
+					ELSE 'presets' END,
 				CASE WHEN i=0 THEN '` + radiancefake.ImageModel + `' ELSE printf('fixture-%03d', i) END,
 				'Fixture ' || i, 'A Library entry for measuring lists, with a description of moderate length.',
 				CASE WHEN i<20 THEN json_object('kind', 'image', 'family', 'qwen', 'defaults', json_object('num_inference_steps', 28))

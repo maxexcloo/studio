@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -211,25 +209,9 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 	}
 }
 
-// builtin is a writer's built-in instruction.
-func builtin(t testing.TB, id string) string {
-	t.Helper()
-	text, err := library.Instruction(t.Context(), plugin.Services{Enabled: func(string) bool { return false }}, store.Account{}, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return text
-}
-
-// builtinBrief is an animate brief with the writer's built-in instructions.
-func builtinBrief(t testing.TB, brief animateBrief) animateBrief {
-	brief.scene, brief.direction, brief.continuation = builtin(t, "animate-scene"), builtin(t, "animate-direction"), builtin(t, "animate-continue")
-	return brief
-}
-
 func TestMotionInstructionFollowsTheModel(t *testing.T) {
 	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
-	brief := builtinBrief(t, animateBrief{theme: "Reveal.", seconds: 8, family: h3Family, video: queue.Capabilities{Kind: "video", Audio: true}})
+	brief := animateBrief{theme: "Reveal.", seconds: 8, family: h3Family, video: queue.Capabilities{Kind: "video", Audio: true}}
 	h3 := brief.instruction("MiniMax H3", item)
 	for _, want := range []string{"caption, tags and source prompt", "a small scene with intent", "up to 3 shots", "at least two unless",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
@@ -255,7 +237,7 @@ func TestMotionInstructionFollowsTheModel(t *testing.T) {
 	if !strings.HasPrefix(written, h3FirstFrame+"\n\n") || (animateBrief{family: h3Family}).finish(written) != written {
 		t.Errorf("H3 prompt lacks one first-frame line:\n%s", written)
 	}
-	ideas := nextStepsInstruction(item, builtin(t, "motion-ideas"), true)
+	ideas := nextStepsInstruction(item, "", true)
 	for _, want := range []string{`"approach": "dialogue|action|camera|twist|sequence|mood"`, "four different kinds", "at most 50 words", "What it shows: An older man"} {
 		if !strings.Contains(ideas, want) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)

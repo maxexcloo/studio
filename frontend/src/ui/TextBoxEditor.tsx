@@ -176,12 +176,24 @@ export function EditorField({
   );
 }
 
-export type TextSend = { label: string; disabled: boolean; onSubmit: () => void };
+/** A send above the keyboard; a `cancel` one makes the row a dialog's footer: Cancel, then the verb. */
+export type TextSend = { label: string; disabled: boolean; onSubmit: () => void; cancel?: boolean };
 
 /** An in-place phone box's sends above the keyboard: icons, then the named primary last. */
 function TextSends({ submit }: { submit: TextSend[] }) {
+  const dialog = submit.some((each) => each.cancel);
   return submit.map((each, index) =>
-    index < submit.length - 1 ? (
+    each.cancel ? (
+      <Button
+        key={each.label}
+        variant="default"
+        disabled={each.disabled}
+        onPointerDown={keepFocus}
+        onClick={each.onSubmit}
+      >
+        {each.label}
+      </Button>
+    ) : index < submit.length - 1 ? (
       <Tooltip key={each.label} label={each.label}>
         <ActionIcon
           aria-label={each.label}
@@ -198,8 +210,8 @@ function TextSends({ submit }: { submit: TextSend[] }) {
       <Button
         key={each.label}
         aria-label={each.label}
-        radius="xl"
-        rightSection={<ArrowUp size={16} />}
+        radius={dialog ? undefined : "xl"}
+        rightSection={dialog ? undefined : <ArrowUp size={16} />}
         disabled={each.disabled}
         // Sending before the keyboard drops keeps the text's blur from closing first.
         onPointerDown={keepFocus}

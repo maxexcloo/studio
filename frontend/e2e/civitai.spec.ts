@@ -142,3 +142,32 @@ test("Civitai bookmarks a model and opens it from Lists @shared", async ({ page 
     .click();
   await expect(browser(page).getByRole("heading", { name: "Ink Wash" })).toBeVisible();
 });
+
+test("Civitai's listing stays where it was scrolled as further pages arrive", async ({ page }) => {
+  await civitaiPictures(page);
+  // Later pages wait until the listing is scrolled, so they arrive below a view that has moved.
+  let release!: () => void;
+  const scrolledAway = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/plugins/civitai/media?**", async (route) => {
+    if (new URL(route.request().url()).searchParams.has("cursor")) await scrolledAway;
+    await route.continue();
+  });
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/images?username=prolific" })}`);
+  const list = browser(page).getByRole("list", { name: "Images" });
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  const scroller = browser(page)
+    .locator("[data-scroll-owner]")
+    .filter({ has: page.getByRole("list", { name: "Images" }) });
+  const height = () => scroller.evaluate((element) => element.scrollHeight);
+  const before = await height();
+  const scrolled = await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight - element.clientHeight;
+    return element.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  release();
+  await expect.poll(height).toBeGreaterThan(before);
+  // Within a pixel, as fractional positions round; a pull to the loader moves it by a screen.
+  const after = await scroller.evaluate((element) => element.scrollTop);
+  expect(Math.abs(after - scrolled)).toBeLessThanOrEqual(1);
+});

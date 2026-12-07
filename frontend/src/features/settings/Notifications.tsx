@@ -1,6 +1,6 @@
-import { Menu, Switch } from "@mantine/core";
+import { Menu, Switch, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api, keys, queries, useDisablePush, useEnablePush, usePushStatus } from "studio-web";
 import type { StorePushDevice, StorePushPreferences } from "studio-web/types";
 
@@ -54,6 +54,10 @@ export function Notifications() {
     apply: (_, next) => next,
   });
   const pushing = status === "on" || status === "off";
+  const devices = useQuery(queries.pushDevices()).data;
+  // The events choose what devices are told, so they wait for one.
+  const deviceless = devices !== undefined && !devices.devices?.length;
+  const reason = useId();
   return (
     <SettingGroup title="Notifications">
       <SettingRow
@@ -75,6 +79,11 @@ export function Notifications() {
           />
         )}
       </SettingRow>
+      {preferences && deviceless && (
+        <Text id={reason} size="xs" c="dimmed">
+          These apply once a device gets notifications.
+        </Text>
+      )}
       {preferences &&
         kinds
           .filter((kind) => dream || !kind.dream)
@@ -82,6 +91,8 @@ export function Notifications() {
             <SettingRow key={key} label={label}>
               <Switch
                 aria-label={label}
+                aria-describedby={deviceless ? reason : undefined}
+                disabled={deviceless}
                 checked={preferences[key]}
                 onChange={(event) =>
                   save.mutate({ ...preferences, [key]: event.currentTarget.checked })

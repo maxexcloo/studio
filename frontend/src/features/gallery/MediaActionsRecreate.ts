@@ -82,12 +82,11 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
             icon: icons.preset,
             onClick: () =>
               dialogs.open({
-                kind: "text",
+                kind: "name",
                 request: {
                   title: "Save as Preset",
                   action: "Save",
-                  label: "Name",
-                  placeholder: "Preset name",
+                  label: "Preset",
                   value: profiles.find((profile) => profile.id === item.model)?.name ?? "",
                   send: (name) =>
                     put.mutate({
