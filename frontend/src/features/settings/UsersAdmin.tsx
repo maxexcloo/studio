@@ -1,15 +1,17 @@
-import { Badge, Group, Select, Stack, Text } from "@mantine/core";
+import { Badge, Menu, Select, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { api, keys, queries, settingsQueries } from "studio-web";
 import type { StoreAdminAccount, StoreAdminState, StoreOwnerStats } from "studio-web/types";
 
 import { formatBytes } from "../../ui/bytes";
+import { copyText } from "../../ui/clipboard";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
+import { ChosenMark } from "../../ui/NameWithFlags";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
@@ -158,21 +160,19 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
             header: "Name",
             main: true,
             sortValue: (account) => account.name,
+            // Phones keep the sign-in identity and the group in the row's menu.
             cell: (account) => (
-              <Group gap="xs" wrap="nowrap" justify="space-between">
-                <TableRecord
-                  name={account.name}
-                  flags={
-                    (account.disabled || account.role === "administrator") && (
-                      <Badge color={account.disabled ? "red" : "gray"}>
-                        {account.disabled ? "Disabled" : "Administrator"}
-                      </Badge>
-                    )
-                  }
-                  detail={account.identity}
-                />
-                {phone && groupCell(account)}
-              </Group>
+              <TableRecord
+                name={account.name}
+                flags={
+                  (account.disabled || account.role === "administrator") && (
+                    <Badge color={account.disabled ? "red" : "gray"}>
+                      {account.disabled ? "Disabled" : "Administrator"}
+                    </Badge>
+                  )
+                }
+                detail={phone ? undefined : account.identity}
+              />
             ),
           },
           {
@@ -206,14 +206,42 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
           },
         ]}
         rowActions={(account) => (
-          <UserMenu
-            account={account}
-            own={account.id === self}
-            taste={taste}
-            items={items(account)}
-            onAct={(action) => setActing({ action, account })}
-            onEnable={() => change.mutate({ id: account.id, patch: { disabled: false } })}
-          />
+          <>
+            {phone && account.role !== "administrator" && (
+              <>
+                <Menu.Label>Access Group</Menu.Label>
+                {(data.groups ?? []).map((group) => (
+                  <Menu.Item
+                    key={group.id}
+                    rightSection={<ChosenMark chosen={group.id === account.groupId} />}
+                    onClick={() =>
+                      group.id !== account.groupId &&
+                      change.mutate({ id: account.id, patch: { groupId: group.id } })
+                    }
+                  >
+                    {group.name}
+                  </Menu.Item>
+                ))}
+                <Menu.Divider />
+              </>
+            )}
+            {phone && (
+              <Menu.Item
+                leftSection={<icons.copy size={16} />}
+                onClick={() => void copyText(account.identity, "Sign-In ID")}
+              >
+                Copy Sign-In ID
+              </Menu.Item>
+            )}
+            <UserMenu
+              account={account}
+              own={account.id === self}
+              taste={taste}
+              items={items(account)}
+              onAct={(action) => setActing({ action, account })}
+              onEnable={() => change.mutate({ id: account.id, patch: { disabled: false } })}
+            />
+          </>
         )}
       />
       <PhoneModal opened={creating} onClose={() => setCreating(false)} title="New User">
