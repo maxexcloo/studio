@@ -928,6 +928,42 @@ func TestGuidePacksBecomeInstructions(t *testing.T) {
 	}
 }
 
+// Legacy kept guide packs as free-form JSON: an AI draft's sampling is an object, an edited pack
+// may hold a rule as a string or an example as an object, and a pack may hold no guidance.
+func TestSyncImportsGuidePacksOfEveryLegacyShape(t *testing.T) {
+	h := newHarness(t)
+	drafted := `{"name":"Moss","summary":"Plain scenes.","patterns":["Subject, then setting."],"rules":["Name the light."],
+		"sampling":{"cfg":1,"steps":8},"pitfalls":["Tag lists."],"example":"A fern at dawn.",
+		"negative":{"effect":"none"},"sources":["https://example.com"]}`
+	edited := `{"name":"Moss","summary":"Plain scenes.","rules":"Name the light.","example":{"prompt":"A fern."}}`
+	h.file("guides/prompting.json", `{"packs":{"moss":`+edited+`,"blank":{},
+		"minimax-h3-image":{"name":"MiniMax H3","summary":"Timeline prompts.","default_mode":"text","sampling":{"fps":24},
+			"modes":{"frame":{"name":"Frame","rules":"Keep the pinned frame.","frame_example":"[Shot 1] <Picture 1> turns."},
+			"text":{"name":"Text","rules":["Use sections."],"example":{"shots":["[Shot 1] A cat."]}}}}}}`)
+	for n, pack := range []string{drafted, `{}`, edited} {
+		h.file(fmt.Sprintf("history/guides/moss/%d.json", n+1), fmt.Sprintf(`{"packId":"moss","version":%d,"at":"2026-01-0%dT00:00:00.000Z","pack":%s}`,
+			n+1, n+1, pack))
+	}
+	got := h.sync().Stats
+	if len(got.Mismatches) != 0 || got.Info["empty legacy guide"] != 1 || got.Info["empty legacy guide version"] != 1 {
+		t.Fatalf("sync: %+v %+v", got.Mismatches, got.Info)
+	}
+	versions := `SELECT group_concat(version||'='||(data->>'instruction'),' | ') FROM
+		(SELECT * FROM library_item_versions WHERE id='legacy:moss' ORDER BY version)`
+	if got := h.next(versions); got != "1=Plain scenes.\n\nPatterns:\n- Subject, then setting.\n\nRules:\n- Name the light.\n\nPitfalls:\n- Tag lists."+
+		"\n\nExample:\nA fern at dawn.\n\nSettings:\n- cfg: 1\n- steps: 8 | 2=Plain scenes.\n\nRules:\n- Name the light.\n\nExample:\n{\"prompt\":\"A fern.\"}" {
+		t.Fatalf("versions: %q", got)
+	}
+	if got := h.next(`SELECT data->>'instruction' FROM library_items WHERE id='legacy:minimax-h3-image'`); got != "Timeline prompts."+
+		"\n\nText mode.\n\nText rules:\n- Use sections.\n\nExample:\n{\"shots\":[\"[Shot 1] A cat.\"]}"+
+		"\n\nFrame mode.\n\nFrame rules:\n- Keep the pinned frame.\n\nExample from a pinned frame:\n[Shot 1] <Picture 1> turns.\n\nSettings:\n- fps: 24" {
+		t.Fatalf("minimax-h3-image: %q", got)
+	}
+	if got := h.next(`SELECT count(*) FROM library_items WHERE id='legacy:blank'`); got != "0" {
+		t.Fatalf("blank guide imported: %s", got)
+	}
+}
+
 func TestSyncImportsGuideVersions(t *testing.T) {
 	h := newHarness(t)
 	h.file("guides/prompting.json", `{"packs":{"krea2":{"name":"Krea 2","text":"four"}}}`)

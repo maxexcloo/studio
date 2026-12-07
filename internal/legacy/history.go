@@ -151,6 +151,10 @@ func (i *importer) historyEntries(source fs.FS) (versions, models map[string][]l
 						e = instructionEntry(dir.Name(), v.Text)
 					}
 				}
+				if errors.Is(err, errEmptyGuide) {
+					i.note("empty legacy guide version")
+					continue
+				}
 				if err != nil {
 					i.mismatch("invalid legacy Library version", path.Join("history", kind, dir.Name()))
 					continue

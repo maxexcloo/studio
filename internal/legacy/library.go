@@ -1,6 +1,7 @@
 package legacy
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -457,13 +458,19 @@ func (i *importer) guideEntries(source fs.FS, models []library.Entry) ([]library
 	_ = json.Unmarshal(whole["families"], &doc.Families)
 	_ = json.Unmarshal(whole["profiles"], &doc.Profiles)
 	var records []library.Entry
+	imported := map[string]bool{}
 	for id, raw := range doc.Packs {
 		e, err := guideEntry(id, raw)
+		if errors.Is(err, errEmptyGuide) {
+			i.note("empty legacy guide")
+			continue
+		}
 		if err != nil {
 			i.unreadable("record: guides", "guides", legacyID(id))
 			continue
 		}
 		records = append(records, e)
+		imported[id] = true
 	}
 	bound := map[string]bool{}
 	for _, model := range models {
@@ -472,7 +479,7 @@ func (i *importer) guideEntries(source fs.FS, models []library.Entry) ([]library
 		_ = json.Unmarshal(model.Data, &profile)
 		_ = json.Unmarshal(doc.Profiles["custom:"+profile.LegacyProfile], &binding)
 		pack := first(binding.Pack, doc.Families[first(profile.Family, "custom")][profile.Kind])
-		if pack == "" || doc.Packs[pack] == nil || bound[model.ID] {
+		if !imported[pack] || bound[model.ID] {
 			continue
 		}
 		bound[model.ID] = true
@@ -482,26 +489,26 @@ func (i *importer) guideEntries(source fs.FS, models []library.Entry) ([]library
 	return records, nil
 }
 
+// errEmptyGuide is a legacy guide pack, or a version of one, that holds nothing.
+var errEmptyGuide = errors.New("empty legacy guide")
+
 // guideEntry maps a legacy guide pack to a guide whose instruction is the pack's guidance as text,
 // as Studio's writers and Library editor read it. Legacy packs can contain administrator-authored
-// material without flags.
+// material without flags. Legacy kept a pack as free-form JSON and read it as its compactGuide
+// did: a text field is a string or a list of them, and an example of another shape is its JSON.
 func guideEntry(id string, raw []byte) (library.Entry, error) {
-	e, err := entry("guides", legacyID(id), id, raw)
-	if err != nil {
-		return e, err
+	var pack map[string]json.RawMessage
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &pack); err != nil {
+			return library.Entry{}, err
+		}
 	}
-	var pack struct {
-		Instruction, Text, Summary string
-		DefaultMode                string `json:"default_mode"`
-		Rules, Sampling            []string
-		Modes                      map[string]json.RawMessage
-	}
-	if err := json.Unmarshal(raw, &pack); err != nil {
-		return e, err
+	if len(pack) == 0 {
+		return library.Entry{}, errEmptyGuide
 	}
 	var parts []string
-	add := func(heading string, lines ...string) {
-		lines = slices.DeleteFunc(slices.Clone(lines), func(line string) bool { return strings.TrimSpace(line) == "" })
+	add := func(heading string, lines []string) {
+		lines = slices.DeleteFunc(lines, func(line string) bool { return strings.TrimSpace(line) == "" })
 		if len(lines) == 0 {
 			return
 		}
@@ -511,38 +518,91 @@ func guideEntry(id string, raw []byte) (library.Entry, error) {
 		}
 		parts = append(parts, strings.Join(lines, "\n"))
 	}
-	add("", pack.Instruction, pack.Text, pack.Summary)
-	add("Rules", pack.Rules...)
-	// The default mode leads, then the others by name.
-	keys := slices.Sorted(maps.Keys(pack.Modes))
-	if i := slices.Index(keys, pack.DefaultMode); i > 0 {
-		keys = append([]string{pack.DefaultMode}, slices.Delete(keys, i, i+1)...)
-	}
-	for _, key := range keys {
-		var m struct {
-			Name, Summary, Example string
-			FrameExample           string `json:"frame_example"`
-			ReferenceExample       string `json:"reference_example"`
-			Rules, Pitfalls        []string
+	// guidance adds a pack's or a named mode's lists and examples.
+	guidance := func(name string, fields map[string]json.RawMessage) {
+		for _, list := range []string{"patterns", "rules", "pitfalls"} {
+			heading := strings.ToUpper(list[:1]) + list[1:]
+			if name != "" {
+				heading = name + " " + list
+			}
+			add(heading, texts(fields[list]))
 		}
-		if json.Unmarshal(pack.Modes[key], &m) != nil {
-			continue
-		}
-		name := first(m.Name, key)
-		add("", strings.TrimSpace(name+" mode. "+m.Summary))
-		add(name+" rules", m.Rules...)
-		add(name+" pitfalls", m.Pitfalls...)
-		for _, example := range [][2]string{{"Example", m.Example}, {"Example from a pinned frame", m.FrameExample},
-			{"Example with references", m.ReferenceExample}} {
-			if example[1] != "" {
-				parts = append(parts, example[0]+":\n"+example[1])
+		for _, example := range [][2]string{{"Example", "example"}, {"Example from a pinned frame", "frame_example"},
+			{"Example with references", "reference_example"}} {
+			if text := asText(fields[example[1]]); strings.TrimSpace(text) != "" {
+				parts = append(parts, example[0]+":\n"+text)
 			}
 		}
 	}
-	add("Settings", pack.Sampling...)
+	add("", slices.Concat(texts(pack["instruction"]), texts(pack["text"]), texts(pack["summary"])))
+	guidance("", pack)
+	var modes map[string]json.RawMessage
+	var defaultMode string
+	_ = json.Unmarshal(pack["modes"], &modes)
+	_ = json.Unmarshal(pack["default_mode"], &defaultMode)
+	// The default mode leads, then the others by name.
+	keys := slices.Sorted(maps.Keys(modes))
+	if i := slices.Index(keys, defaultMode); i > 0 {
+		keys = append([]string{defaultMode}, slices.Delete(keys, i, i+1)...)
+	}
+	for _, key := range keys {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(modes[key], &m) != nil {
+			continue
+		}
+		name := first(strings.Join(texts(m["name"]), " "), key)
+		add("", []string{strings.TrimSpace(name + " mode. " + strings.Join(texts(m["summary"]), " "))})
+		guidance(name, m)
+	}
+	add("Settings", settings(pack["sampling"]))
+	e, err := entry("guides", legacyID(id), id, raw)
+	if err != nil {
+		return e, err
+	}
 	e.Data, _ = json.Marshal(map[string]string{"instruction": strings.Join(parts, "\n\n")})
 	e.Uncensored = true
 	return e, nil
+}
+
+// texts reads a legacy guide field that is a string or a list, keeping the strings.
+func texts(raw json.RawMessage) []string {
+	var one string
+	if json.Unmarshal(raw, &one) == nil {
+		return []string{one}
+	}
+	var list []any
+	_ = json.Unmarshal(raw, &list)
+	var out []string
+	for _, item := range list {
+		if s, ok := item.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// asText is a legacy guide value as text: a string as it is, anything else as its JSON.
+func asText(raw json.RawMessage) string {
+	var s string
+	if len(raw) == 0 || json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var b bytes.Buffer
+	_ = json.Compact(&b, raw)
+	return b.String()
+}
+
+// settings reads a legacy guide's sampling: a list of notes, or the settings an AI draft gave by name.
+func settings(raw json.RawMessage) []string {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return texts(raw)
+	}
+	var lines []string
+	for _, key := range slices.Sorted(maps.Keys(fields)) {
+		lines = append(lines, key+": "+asText(fields[key]))
+	}
+	return lines
 }
 
 func (i *importer) collectionFile(source fs.FS, kind, name, key string) ([]library.Entry, error) {
