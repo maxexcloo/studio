@@ -2785,7 +2785,7 @@ export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt
 
 export type StoreUsageEventInput = { "action": string; "outcome": string; "surface": string; "wait": string; };
 
-export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "milliseconds": number; "model": string; "outputs": number; };
+export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "liked": number; "milliseconds": number; "model": string; "outputs": number; "rated": number; };
 
 export type StoreUsageTotal = { "action": string; "count": number; "outcome": string; "surface": string; "wait": string; };
 

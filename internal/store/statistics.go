@@ -17,6 +17,9 @@ type UsageRecord struct {
 	Outputs   int64  `json:"outputs"`
 	// Milliseconds is the time providers spent on the finished jobs.
 	Milliseconds int64 `json:"milliseconds"`
+	// Liked and Rated count the outputs liked and those liked or disliked.
+	Liked int64 `json:"liked"`
+	Rated int64 `json:"rated"`
 }
 
 type JobTiming struct {
@@ -28,7 +31,9 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-days).UnixMilli()
 	rows, err := s.read.QueryContext(ctx, `SELECT date(created_at/1000,'unixepoch'),model,kind,
 	  sum(status='done'),sum(status='failed'),sum(json_array_length(result_ids)),
-	  sum(CASE WHEN status='done' AND updated_at>started_at THEN updated_at-started_at ELSE 0 END)
+	  sum(CASE WHEN status='done' AND updated_at>started_at THEN updated_at-started_at ELSE 0 END),
+	  sum((SELECT count(*) FROM json_each(result_ids) r JOIN media m ON m.id=r.value WHERE m.verdict='like')),
+	  sum((SELECT count(*) FROM json_each(result_ids) r JOIN media m ON m.id=r.value WHERE m.verdict<>'neutral'))
 	  FROM jobs WHERE account_id=? AND created_at>=?
 	  GROUP BY 1,2,3 ORDER BY 1 DESC,3,2 LIMIT 5000`, account, start)
 	if err != nil {
@@ -38,7 +43,7 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 	items := []UsageRecord{}
 	for rows.Next() {
 		var row UsageRecord
-		if err := rows.Scan(&row.Day, &row.Model, &row.Kind, &row.Completed, &row.Failed, &row.Outputs, &row.Milliseconds); err != nil {
+		if err := rows.Scan(&row.Day, &row.Model, &row.Kind, &row.Completed, &row.Failed, &row.Outputs, &row.Milliseconds, &row.Liked, &row.Rated); err != nil {
 			return nil, err
 		}
 		items = append(items, row)
