@@ -1,6 +1,7 @@
 import { Loader, Text } from "@mantine/core";
 import { useLayoutEffect } from "react";
 
+import { iconSizes } from "../../theme/tokens";
 import { ChatThinking } from "./ChatThinking";
 import { useStreaming } from "./data";
 
@@ -32,7 +33,7 @@ export function StreamingReply({
         replying &&
         !streaming?.thinking && (
           <Text size="sm" c="dimmed" className={classes.replying}>
-            <Loader size={12} color="gray" type="dots" aria-hidden />
+            <Loader size={iconSizes.xs} color="gray" type="dots" aria-hidden />
             Replying…
           </Text>
         )
