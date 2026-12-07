@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { civitaiPage, civitaiPath, civitaiSiteUrl } from "./civitai.ts";
-import { civitaiThumb, civitaiVideo } from "./items.ts";
+import { civitaiVideo } from "./items.ts";
 
 test("pages round-trip through their paths and refuse what Civitai's browser doesn't show", () => {
   for (const path of [
@@ -37,16 +37,9 @@ test("mature pages open on civitai.red", () => {
   expect(civitaiSiteUrl("/images/9", true)).toBe("https://civitai.red/images/9");
 });
 
-test("tiles ask for small optimised stills and the viewer for a transcoded video", () => {
-  const video = "https://image.civitai.com/key/uuid/original=true/uuid.mp4";
-  expect(civitaiThumb(video)).toBe(
-    "https://image.civitai.com/key/uuid/anim=false,width=450,optimized=true/uuid.mp4",
-  );
-  expect(civitaiVideo(video, 720)).toBe(
+test("the viewer asks for a transcoded video", () => {
+  expect(civitaiVideo("https://image.civitai.com/key/uuid/original=true/uuid.mp4", 720)).toBe(
     "https://image.civitai.com/key/uuid/transcode=true,width=720/uuid.mp4",
   );
-  expect(civitaiThumb("https://image.civitai.com/key/uuid/uuid.jpeg")).toBe(
-    "https://image.civitai.com/key/uuid/anim=false,width=450,optimized=true/uuid.jpeg",
-  );
-  expect(civitaiThumb("https://example.com/a.png")).toBe("https://example.com/a.png");
+  expect(civitaiVideo("https://example.com/a.mp4", 720)).toBe("https://example.com/a.mp4");
 });

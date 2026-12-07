@@ -26,7 +26,7 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 				http.Error(w, "unexpected model filters "+r.URL.RawQuery, 400)
 				return
 			}
-			io.WriteString(w, `{"items":[{"id":42,"name":"Fixture","type":"LoCon","description":"<p>Gum trees</p>","stats":{"downloadCount":9,"thumbsUpCount":3,"rating":4.5,"ratingCount":2},"allowDerivatives":true,"modelVersions":[{"id":11,"baseModel":"SDXL 1.0","trainedWords":["gum tree"],"images":[{"url":"https://image.civitai.com/pg.png","nsfwLevel":1},{"url":"https://image.civitai.com/r.png","nsfwLevel":4},{"url":"https://image.civitai.com/x.png","nsfwLevel":8}]}]}]}`)
+			io.WriteString(w, `{"items":[{"id":42,"name":"Fixture","type":"LoCon","description":"<p>Gum trees</p>","stats":{"downloadCount":9,"thumbsUpCount":3,"rating":4.5,"ratingCount":2},"allowDerivatives":true,"modelVersions":[{"id":11,"baseModel":"SDXL 1.0","trainedWords":["gum tree"],"images":[{"url":"https://image.civitai.test/pg.png","nsfwLevel":1},{"url":"https://image.civitai.test/r.png","nsfwLevel":4},{"url":"https://image.civitai.test/x.png","nsfwLevel":8}]}]}]}`)
 		case "/images":
 			images.Add(1)
 			if q.Get("browsingLevel") == "31" {
@@ -38,10 +38,10 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 					http.Error(w, "unexpected tag filter "+r.URL.RawQuery, 400)
 					return
 				}
-				io.WriteString(w, `{"items":[{"id":3,"url":"https://image.civitai.com/c.png","nsfwLevel":1,"tags":[{"id":77,"name":"moss"},{"id":0,"name":"broken"}]}]}`)
+				io.WriteString(w, `{"items":[{"id":3,"url":"https://image.civitai.test/c.png","nsfwLevel":1,"tags":[{"id":77,"name":"moss"},{"id":0,"name":"broken"}]}]}`)
 				return
 			}
-			io.WriteString(w, `{"items":[{"id":1,"url":"https://image.civitai.com/a.png","nsfwLevel":1},{"id":2,"url":"https://image.civitai.com/b.png","nsfwLevel":8}]}`)
+			io.WriteString(w, `{"items":[{"id":1,"url":"https://image.civitai.test/a.png","nsfwLevel":1},{"id":2,"url":"https://image.civitai.test/b.png","nsfwLevel":8}]}`)
 		case "/enums":
 			io.WriteString(w, `{"ActiveBaseModel":["SDXL 1.0","Flux.1 D"]}`)
 		default:
@@ -66,7 +66,7 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 		}](t, request(t, f, "GET", path, "", nil, 200))
 		if len(list.Items) != 1 || list.Items[0].Stats.DownloadCount != 9 || list.Items[0].Description != "" ||
 			list.Items[0].Versions[0].TrainedWords != nil || len(list.Items[0].Versions[0].Images) != 1 ||
-			list.Items[0].Versions[0].Images[0].URL != "https://image.civitai.com/pg.png" {
+			list.Items[0].Versions[0].Images[0].URL != "https://image.civitai.test/pg.png" {
 			t.Fatalf("listing should keep only tile fields: %+v", list)
 		}
 	}

@@ -644,6 +644,14 @@ export interface StudioRoutes {
     response: { "items": Array<CivitaiSavedPage> | null; };
     transport: "json";
   };
+  "GET /api/plugins/civitai/thumb": {
+    params: Record<string, never>;
+    query: { "src"?: string; };
+    headers: { "Range"?: string; };
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
   "GET /api/plugins/cloud/fallbacks": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2347,7 +2355,7 @@ export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number;
 
 export type CivitaiCreator = { "image"?: string; "username": string; };
 
-export type CivitaiItem = { "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "tags"?: Array<CivitaiMediaTag>; "url": string; "username": string; "width": number; };
+export type CivitaiItem = { "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
 
 export type CivitaiMediaPage = { "hasNext": boolean; "items": Array<CivitaiItem> | null; "nextCursor": string; };
 
@@ -2367,7 +2375,7 @@ export type CivitaiSavedPage = { "id": string; "name": string; "path": string; }
 
 export type CivitaiVersionDetail = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "model": { "name": string; "nsfw": boolean | null; "type": string; }; "modelId": number; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
-export type CivitaiVersionImage = { "height": number; "nsfwLevel"?: JSONValue; "type"?: string; "url": string; "width": number; };
+export type CivitaiVersionImage = { "height": number; "nsfwLevel"?: JSONValue; "thumbnail": string; "type"?: string; "url": string; "width": number; };
 
 export type CloudCreditAmount = { "available": number; "balance"?: number; "currency": string; "granted"?: number; "keyLimit"?: number; "keySpent"?: number; "reserved"?: number; "toppedUp"?: number; };
 
