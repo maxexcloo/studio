@@ -1,4 +1,11 @@
-import { type ImgHTMLAttributes, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ImgHTMLAttributes,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 /**
  * The picture a zoomable image shows: `src`, or `original` once zoom passes the copy's pixels,
@@ -59,14 +66,15 @@ export function useZoomSource({
     setLoading(false);
   }
 
+  const showDecoded = useEffectEvent(show);
+  const settle = useEffectEvent(() => {
+    if (displayed.mediaId !== mediaId) setDisplayed({ src: wanted, mediaId, alt });
+    setSwitching(false);
+    setVersionFailed(false);
+    if (image.current?.naturalWidth) setFailed(false);
+  });
   useEffect(() => {
-    if (wanted === displayedSrc) {
-      if (displayed.mediaId !== mediaId) setDisplayed({ src: wanted, mediaId, alt });
-      setSwitching(false);
-      setVersionFailed(false);
-      if (image.current?.naturalWidth) setFailed(false);
-      return;
-    }
+    if (wanted === displayedSrc) return settle();
     let current = true;
     const replacement = new window.Image();
     setSwitching(true);
@@ -76,7 +84,7 @@ export function useZoomSource({
     void replacement
       .decode()
       .then(() => {
-        if (current) show(replacement, wanted);
+        if (current) showDecoded(replacement, wanted);
       })
       .catch(() => {
         if (current) setVersionFailed(true);
@@ -94,8 +102,8 @@ export function useZoomSource({
     const ready = new window.Image();
     if (referrerPolicy) ready.referrerPolicy = referrerPolicy;
     ready.src = wanted;
-    if (ready.complete && ready.naturalWidth) show(ready, wanted);
-  }, [wanted, mediaId, referrerPolicy]);
+    if (ready.complete && ready.naturalWidth) showDecoded(ready, wanted);
+  }, [wanted, displayedSrc, mediaId, referrerPolicy]);
   useEffect(() => {
     if (!loading && !failed && mediaId && displayed.mediaId === mediaId) onDisplayed?.();
   }, [loading, failed, mediaId, displayed.mediaId, onDisplayed]);
@@ -110,8 +118,9 @@ export function useZoomSource({
     setLoading(false);
   }
   // A cached image shows in the first frame rather than after its load event.
+  const loadedEarly = useEffectEvent(loaded);
   useLayoutEffect(() => {
-    if (image.current?.complete && image.current.naturalWidth) loaded(image.current);
+    if (image.current?.complete && image.current.naturalWidth) loadedEarly(image.current);
   }, [displayedSrc]);
   // The placeholder takes its own shape (the gallery has it decoded already), so a recorded size
   // that differs from the picture never stretches it before the image loads.
@@ -131,7 +140,7 @@ export function useZoomSource({
     return () => {
       thumbnail.onload = null;
     };
-  }, [loading, placeholder]);
+  }, [loading, placeholder, width, height]);
 
   return {
     image,

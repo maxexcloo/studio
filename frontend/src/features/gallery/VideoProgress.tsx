@@ -12,6 +12,19 @@ function showPosition(input: HTMLInputElement) {
   );
 }
 
+/** Shows the video's length and position on its scrubber. */
+function follow(input: HTMLInputElement, video?: HTMLVideoElement) {
+  const duration = video && Number.isFinite(video.duration) ? video.duration : 0;
+  input.disabled = !duration || Boolean(video?.error);
+  input.max = String(duration);
+  input.value = String(video?.currentTime ?? 0);
+  showPosition(input);
+}
+
+function seekTo(video: HTMLVideoElement, time: number) {
+  video.currentTime = time;
+}
+
 /** A native scrubber styled as a track so the browser handles pointer, touch and keyboard input. */
 export function VideoProgress({
   video,
@@ -30,13 +43,7 @@ export function VideoProgress({
   useVideoFrame(framed ? video : undefined, element);
   useLayoutEffect(() => {
     if (!element) return;
-    const update = () => {
-      const duration = video && Number.isFinite(video.duration) ? video.duration : 0;
-      element.disabled = !duration || Boolean(video?.error);
-      element.max = String(duration);
-      element.value = String(video?.currentTime ?? 0);
-      showPosition(element);
-    };
+    const update = () => follow(element, video);
     const events = ["durationchange", "timeupdate", "seeking", "emptied", "error"] as const;
     events.forEach((event) => video?.addEventListener(event, update));
     update();
@@ -50,7 +57,7 @@ export function VideoProgress({
       onChange={(event) => {
         const time = event.currentTarget.valueAsNumber;
         if (seek) seek(time);
-        else if (video) video.currentTime = time;
+        else if (video) seekTo(video, time);
         showPosition(event.currentTarget);
       }}
       onClick={(event) => event.stopPropagation()}

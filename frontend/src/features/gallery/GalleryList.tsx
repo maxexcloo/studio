@@ -5,6 +5,7 @@ import {
   Suspense,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -73,7 +74,8 @@ export function GalleryList({
   const { older, newer } = list;
   const shown = useDifferences(entries);
   const selection = useGallerySelection(entries, listing.scope, listing.loadAll);
-  useEffect(() => onSelecting(selection.selecting), [selection.selecting]);
+  const reportSelecting = useEffectEvent(onSelecting);
+  useEffect(() => reportSelecting(selection.selecting), [selection.selecting]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const tiles = useTileRenderer({
     entries,
@@ -83,7 +85,9 @@ export function GalleryList({
   });
   const facetsWanted = useState(false);
   const chips = useGalleryChips(gallery, listing, facetsWanted[0]);
-  useEffect(() => onChips(chips.labels), [chips.labels.join("\n")]);
+  const chipLabels = chips.labels.join("\n");
+  const reportChips = useEffectEvent(() => onChips(chips.labels));
+  useEffect(() => reportChips(), [chipLabels]);
   const upload = useGalleryUpload(() => {
     gallery.setUploads(true);
     gallery.setTransient({ collection: undefined, trash: undefined });
@@ -293,7 +297,10 @@ function FacetsOpen({
   onOpen: (open: boolean) => void;
   children: ReactNode;
 }) {
-  useEffect(() => onOpen(true), []);
-  useEffect(() => () => onOpen(false), []);
+  const report = useEffectEvent(onOpen);
+  useEffect(() => {
+    report(true);
+    return () => report(false);
+  }, []);
   return children;
 }

@@ -3,6 +3,7 @@ import {
   type RefObject,
   memo,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -90,6 +91,7 @@ export const DateScrubber = memo(function DateScrubber({
     });
   };
 
+  const jumpToSection = useEffectEvent(scrollToSection);
   useLayoutEffect(() => {
     if (jumpDay === undefined || seekPending) {
       handled.current = undefined;
@@ -98,7 +100,7 @@ export const DateScrubber = memo(function DateScrubber({
     const key = JSON.stringify([results, jumpDay]);
     if (handled.current === key || !sections.length) return;
     handled.current = key;
-    scrollToSection(
+    jumpToSection(
       Math.max(
         sections.findIndex(({ day }) => day === jumpDay),
         0,

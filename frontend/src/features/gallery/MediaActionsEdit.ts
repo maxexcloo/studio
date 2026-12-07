@@ -67,6 +67,22 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
   const templates = useStyles("change", access.library && writing && item.kind === "image");
   const [saved, flash] = useFlash<string>();
   const review = useReviewFirst(false);
+  // The image's own model when it edits, else the first that does.
+  const editors = profiles.filter((profile) => profile.kind === "image" && profile.references);
+  const editor = editors.find((profile) => profile.id === item.model) ?? editors[0];
+  const edit = (change: { change?: string; template?: string }, label: string) =>
+    context.propose && review.review
+      ? context.propose({ label, mode: "edit", model: editor!.id, ...change })
+      : writes.edit.mutate(
+          {
+            generationModel: editor!.id,
+            id: item.id,
+            mode: "edit",
+            model: writer,
+            ...change,
+          },
+          { onSuccess: ({ jobs }) => queued(jobs) },
+        );
   const steps = useNextSteps(item, "edit", (change, label) => edit({ change }, label));
   if (item.kind === "video") {
     const { keepFrame, videoEdit } = writes;
@@ -100,23 +116,7 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
       ],
     });
   }
-  // The image's own model when it edits, else the first that does.
-  const editors = profiles.filter((profile) => profile.kind === "image" && profile.references);
-  const editor = editors.find((profile) => profile.id === item.model) ?? editors[0];
   const busy = writes.edit.isPending;
-  const edit = (change: { change?: string; template?: string }, label: string) =>
-    context.propose && review.review
-      ? context.propose({ label, mode: "edit", model: editor!.id, ...change })
-      : writes.edit.mutate(
-          {
-            generationModel: editor!.id,
-            id: item.id,
-            mode: "edit",
-            model: writer,
-            ...change,
-          },
-          { onSuccess: ({ jobs }) => queued(jobs) },
-        );
   const last: Action[] = [
     {
       id: "edit-image",

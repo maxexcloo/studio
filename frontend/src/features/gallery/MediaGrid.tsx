@@ -95,7 +95,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   const span = useWindowSpan(host, layout?.height || 0, null, overscan, measureWindow);
   const places = useMemo(
     () => layout && new Map(layout.tiles.map((tile, index) => [entries[index].key, tile.top])),
-    [layout],
+    [layout, entries],
   );
   useScrollAnchor(host, places, `${columns}:${width}:${results}`, leading);
   const latest = useRef({ entries, layout });
@@ -148,7 +148,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
         ? { start: gridTop(host.current) + tile.top, size: tile.height }
         : undefined;
     });
-  }, [layout]);
+  }, [layout, anchor, host]);
   // A removal passes focus to the next tile without moving the gallery.
   const focused = useRef<string | null>(null);
   const shown = useRef(entries);
@@ -160,7 +160,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
     const index = before.findIndex((entry) => entry.key === was);
     const next = index < 0 ? undefined : entries[Math.min(index, entries.length - 1)];
     if (next) focusTile(next.key);
-  }, [entries]);
+  }, [entries, focusTile]);
   // The tile the viewer closed on comes into view once, not whenever the layout changes.
   const shownFocus = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -171,7 +171,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
     shownFocus.current = focusKey;
     scrollToTile(index);
     focusTile(focusKey);
-  }, [focusKey, focusTile, layout]);
+  }, [focusKey, focusTile, layout, scrollToTile]);
   const firstTile = layout ? firstAt(layout.tiles, span.top - layout.tallest) : 0;
   const lastTile = layout ? firstAt(layout.tiles, span.bottom) : 0;
   const within = (top: number, height: number) => top < span.bottom && top + height > span.top;

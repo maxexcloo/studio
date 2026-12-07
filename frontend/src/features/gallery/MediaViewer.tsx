@@ -134,20 +134,20 @@ export function MediaViewer({
   const [shownRun, setShownRun] = useState<{ from: number; job: number }>();
   const showingRun = useRun(shownRun?.from === item.id ? shownRun.job : undefined);
   // A finished run gives way to its first result.
-  useEffect(() => {
+  const runFinished = useEffectEvent(() => {
     const result = showingRun?.mediaIds[0];
     if (result === undefined) return;
     setShownRun(undefined);
     void client.fetchQuery(queries.item(result)).then((made) => (navigate ?? follow)?.(made));
-  }, [showingRun?.phase]);
+  });
+  useEffect(() => runFinished(), [showingRun?.phase]);
   useMarkViewed(item);
   usePrefetchNextSteps(item);
   const restore = useRef(true);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
-  // A proposal fills its item's field, keeping what was typed there for Undo.
   const review = useProposals((shown, proposal) => {
-    review.set(shown.id, { ...proposal, typed: drafts[shown.id] });
     setDrafts((all) => ({ ...all, [shown.id]: proposal.prompt }));
+    return drafts[shown.id];
   });
   const dialogs = useItemDialogs(item, close);
   const groups = useRef<ActionGroups>([]);

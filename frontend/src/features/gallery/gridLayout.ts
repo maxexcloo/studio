@@ -83,7 +83,7 @@ export function useWindowSpan(
   height: number,
   root: HTMLElement | null = null,
   overscan = 1,
-  measure?: RefObject<(() => void) | null>,
+  measureRef?: RefObject<(() => void) | null>,
 ) {
   const [span, setSpan] = useState({ top: 0, bottom: 0 });
   const measured = useRef(span);
@@ -106,8 +106,8 @@ export function useWindowSpan(
     const schedule = () => {
       frame ||= window.requestAnimationFrame(update);
     };
-    if (measure)
-      measure.current = () => {
+    if (measureRef)
+      measureRef.current = () => {
         window.cancelAnimationFrame(frame);
         update();
       };
@@ -115,12 +115,12 @@ export function useWindowSpan(
     scroller.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     return () => {
-      if (measure) measure.current = null;
+      if (measureRef) measureRef.current = null;
       window.cancelAnimationFrame(frame);
       scroller.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, [host, height, root, overscan, measure]);
+  }, [host, height, root, overscan, measureRef]);
   return span;
 }
 

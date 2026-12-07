@@ -1,6 +1,6 @@
 import { ActionIcon, Button, Group, Transition } from "@mantine/core";
 import { useFocusWithin, useHover, useMergedRef } from "@mantine/hooks";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 
 import { useMotionDuration } from "../../ui/Appearance";
@@ -119,15 +119,16 @@ export function useMediaZoom<Picture extends HTMLElement = HTMLButtonElement>({
     if (direction < 0) void transform.current?.zoomOut(0.2, duration);
     else void transform.current?.zoomIn(0.2, duration);
   }
+  const layOut = useEffectEvent(layout);
   useLayoutEffect(() => {
     changeMode(rest);
-    layout(rest, 0);
+    layOut(rest, 0);
   }, [resetKey, rest]);
   // Lays out while the image loads too, so its placeholder already sits where the image will.
   useLayoutEffect(() => {
-    const observer = new ResizeObserver(() => layout(modeRef.current, 0));
+    const observer = new ResizeObserver(() => layOut(modeRef.current, 0));
     observer.observe(viewport.current!);
-    layout(modeRef.current, 0);
+    layOut(modeRef.current, 0);
     return () => observer.disconnect();
   }, [disabled, width, height, fitAtTop]);
   useSurfaceKeys(viewport, {

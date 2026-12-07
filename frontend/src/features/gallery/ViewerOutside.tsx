@@ -41,7 +41,7 @@ export function ViewerOutside<T extends Picture>({
   item,
   onReturnFocus,
   close,
-  gesture,
+  gestureRef,
   restore,
   after,
   children,
@@ -52,7 +52,7 @@ export function ViewerOutside<T extends Picture>({
   onReturnFocus?: (item: T) => void;
   close: () => void;
   /** Set when a swipe ends, so the click a release can cause doesn't close the viewer. */
-  gesture: RefObject<boolean>;
+  gestureRef: RefObject<boolean>;
   /** False once an action has left for another surface, which takes focus itself. */
   restore?: RefObject<boolean>;
   /** Layers after the layout, such as the phone's Details sheet. */
@@ -105,7 +105,7 @@ export function ViewerOutside<T extends Picture>({
         // A press anywhere but the prompt leaves it, keeping its edit: the zoom library cancels
         // mouse down to pan, and touch and WebKit presses on a button leave focus in the text.
         onPointerDownCapture={() => {
-          gesture.current = false;
+          gestureRef.current = false;
         }}
         onPointerDown={(event) => {
           const target = event.target as Element;
@@ -121,10 +121,10 @@ export function ViewerOutside<T extends Picture>({
             });
         }}
         onClickCapture={(event) => {
-          if (!gesture.current || event.detail === 0) return;
+          if (!gestureRef.current || event.detail === 0) return;
           event.preventDefault();
           event.stopPropagation();
-          gesture.current = false;
+          gestureRef.current = false;
         }}
         onClick={(event) => {
           if (!nearControl(event)) close();

@@ -44,8 +44,13 @@ export function useReviewFirst(menu: boolean) {
   return { review, setting };
 }
 
-/** Each item's proposal while the viewer is open, and `ask`, which fetches one. */
-export function useProposals(onProposed: (item: StoreMedia, proposal: Proposal) => void) {
+/**
+ * Each item's proposal while the viewer is open, and `ask`, which fetches one. `onProposed` fills
+ * the item's field and returns what was typed there, which the proposal keeps for Undo.
+ */
+export function useProposals(
+  onProposed: (item: StoreMedia, proposal: Proposal) => string | undefined,
+) {
   const writer = useChatModel();
   const [proposals, setProposals] = useState<Record<number, Proposal>>({});
   const asking = useMutation({
@@ -63,12 +68,14 @@ export function useProposals(onProposed: (item: StoreMedia, proposal: Proposal) 
         throw new Error("That change doesn't alter what the image shows.");
       return { ...rest, prompt };
     },
-    onSuccess: (proposal, { item }) => onProposed(item, proposal),
+    onSuccess: (proposal, { item }) =>
+      set(item.id, { ...proposal, typed: onProposed(item, proposal) }),
   });
+  const set = (id: number, proposal: Proposal | undefined) =>
+    setProposals(({ [id]: _, ...rest }) => (proposal ? { ...rest, [id]: proposal } : rest));
   return {
     proposals,
-    set: (id: number, proposal: Proposal | undefined) =>
-      setProposals(({ [id]: _, ...rest }) => (proposal ? { ...rest, [id]: proposal } : rest)),
+    set,
     ask: (item: StoreMedia, ask: ChangeAsk) => asking.mutate({ item, ask }),
     /** The item whose proposal is being asked for. */
     asking: asking.isPending ? asking.variables?.item.id : undefined,
