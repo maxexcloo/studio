@@ -7,6 +7,7 @@ import type { ChatMessage, StoreGallerySet } from "studio-web/types";
 
 import { type GalleryState, galleryPath } from "../gallery/viewerLink";
 import { ChatImageStrip } from "./ChatImages";
+import { ChatMarkdown } from "./ChatMarkdown";
 import { ChatMessageActions, ChatMessageEditor } from "./ChatMessageActions";
 import { ChatThinking } from "./ChatThinking";
 import { type OpenMedia, ChatTool } from "./ChatTool";
@@ -115,7 +116,7 @@ export function ChatMessages({
         const run = last ? runs.get(message.turn) : undefined;
         return (
           <Stack key={message.id} gap="xs" className={classes.reply}>
-            {message.content && <div className={classes.text}>{message.content}</div>}
+            {message.content && <ChatMarkdown text={message.content} />}
             {message.tool_calls?.map((call) => (
               <ChatTool
                 key={call.id}
@@ -152,7 +153,9 @@ export function ChatMessages({
         <ChatThinking text={streaming.thinking} answering={Boolean(streaming.text)} />
       )}
       {streaming?.text ? (
-        <div className={`${classes.reply} ${classes.text}`}>{streaming.text}</div>
+        <div className={classes.reply}>
+          <ChatMarkdown text={streaming.text} />
+        </div>
       ) : (
         replying &&
         !streaming?.thinking && (
