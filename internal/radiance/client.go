@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -23,15 +22,7 @@ type Client struct {
 	// Silence is how long a chat stream may send nothing, Radiance's keepalives while it loads the
 	// model included, before Studio gives up on it.
 	Silence time.Duration
-	// down is set when Radiance could not be reached or answered 5xx, as it does through the proxy
-	// while restarting, so the next other answer counts as a reconnect.
-	down        atomic.Bool
-	reconnected func()
 }
-
-// OnReconnect runs f, in its own goroutine, whenever Radiance answers after being down.
-// Set it before the client is used.
-func (c *Client) OnReconnect(f func()) { c.reconnected = f }
 
 // LoadWait bounds a call that Radiance answers only after loading a cold model without streaming
 // keepalives, such as listing LoRAs; it matches the fleet's scheduler.load-timeout in kubelab.
@@ -101,15 +92,7 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		if ctx.Err() == nil {
-			c.down.Store(true)
-		}
 		return nil, err
-	}
-	if res.StatusCode >= 500 {
-		c.down.Store(true)
-	} else if c.down.CompareAndSwap(true, false) && c.reconnected != nil {
-		go c.reconnected()
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		defer res.Body.Close()
