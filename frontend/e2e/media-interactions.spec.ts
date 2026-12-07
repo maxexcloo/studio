@@ -124,8 +124,10 @@ test("A result made from a reference lists it in Details and Recreate brings it 
   await page.goto(`/images/${media}`);
   await viewer(page).getByRole("button", { name: "Recreate", exact: true }).click();
   await page.getByRole("menuitem", { name: "Recreate in Composer", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
+  // The viewer's own Prompt stays until its close finishes, so the composer is named.
+  const composer = page.getByRole("region", { name: "Generate", exact: true });
+  await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
   await expect(
-    page.getByRole("button", { name: "Choose References", exact: true }).getByRole("img"),
+    composer.getByRole("button", { name: "Choose References", exact: true }).getByRole("img"),
   ).toHaveCount(1);
 });

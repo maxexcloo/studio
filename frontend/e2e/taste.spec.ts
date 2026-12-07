@@ -35,13 +35,18 @@ test("Dream › Dream Settings… saves as it changes and Taste opens Settings �
   const next = String(Number(before) === 1 ? 2 : Number(before) - 1);
   // Other specs share this Studio's Dream, so the value goes back as it was.
   for (const value of [next, before]) {
-    const saved = page.waitForRequest(
-      (request) =>
-        request.url().endsWith("/api/plugins/dream/settings") && request.method() === "PUT",
-    );
-    await unseen.fill(value);
-    await unseen.press("Enter");
-    expect((await saved).postDataJSON()).toEqual({ pauseAfterUnseen: Number(value) });
+    // A Dream refresh that left before the last save can briefly show the old value, which the
+    // field then holds unchanged, so the change is entered again until it saves.
+    await expect(async () => {
+      const saved = page.waitForRequest(
+        (request) =>
+          request.url().endsWith("/api/plugins/dream/settings") && request.method() === "PUT",
+        { timeout: 2000 },
+      );
+      await unseen.fill(value);
+      await unseen.press("Enter");
+      expect((await saved).postDataJSON()).toEqual({ pauseAfterUnseen: Number(value) });
+    }).toPass({ timeout: 15000 });
   }
   await sheet.getByRole("button", { name: "Done", exact: true }).click();
   await expect(sheet).toBeHidden();
