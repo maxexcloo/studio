@@ -105,6 +105,7 @@ export function useSelectionAnimate(
   if (!images.length || !writing || !video || !choices.themes.length) return false;
   return itemAction("animate", {
     loading: busy,
+    working: "Writing Motion…",
     menu: assistMenu({
       settings: choices.settings,
       templates: choices.themes.map((style) => ({
@@ -196,6 +197,7 @@ export function useAnimateAction(item: StoreMedia, context: ItemContext): Action
   return itemAction("animate", {
     disabled: !video,
     loading: busy,
+    working: writes.motionPrompt.isPending ? "Writing Motion Prompt…" : "Writing Motion…",
     onOpen: image ? motion.load : undefined,
     menu: assistMenu({
       settings: choices.settings,
