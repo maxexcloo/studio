@@ -70,9 +70,10 @@ const spec: KindSpec = {
   noun: "Person",
 };
 
-/** Library › People: the account's people, newest first, as cards with their ⋯ menu. */
+/** Library › People: the account's people, last saved first, as cards with their ⋯ menu. */
 export function PeopleSection({ heading }: { heading: ReactNode }) {
   const people = useAllEntries("people");
+  const newest = [...people.items].sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
   const [query, setQuery] = useState("");
   const records = useRecords(spec, {
     canEdit: true,
@@ -80,7 +81,7 @@ export function PeopleSection({ heading }: { heading: ReactNode }) {
     duplicate: false,
     ids: people.items.map(({ id }) => id),
   });
-  const { rows, toolbar } = useListFilters(people.items, {
+  const { rows, toolbar } = useListFilters(newest, {
     Images: (person) => (personImages(dataOf(person)).length ? "With Images" : "Without Images"),
   });
   const words = query.trim().toLocaleLowerCase();
