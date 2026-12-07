@@ -1296,7 +1296,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: HttpapiMediaSelectionInput;
+    request: { "ids": Array<number> | null; "upscaled"?: boolean; };
     response: Blob;
     transport: "binary";
   };
