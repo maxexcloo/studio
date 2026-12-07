@@ -630,7 +630,7 @@ func nextStepsWriter(kind string, mode changeAction) string {
 // nextStepsInstruction sets the guidance next steps follow for an item among its details and the
 // reply format of its changes or, for motion, its motion ideas.
 func nextStepsInstruction(item store.Media, guidance string, motion bool) string {
-	parts := []string{"You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its prompt (the user message) and its details below.", guidance}
+	parts := []string{"You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message).", guidance}
 	add := func(text string) { parts = append(parts, text) }
 	format := `{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`
 	if motion {
@@ -646,6 +646,9 @@ func nextStepsInstruction(item store.Media, guidance string, motion bool) string
 	}
 	if item.Caption != "" {
 		details = append(details, "What it shows: "+menuText(item.Caption, 600))
+	}
+	if len(item.Tags) > 0 {
+		details = append(details, "Tags: "+menuText(strings.Join(item.Tags, ", "), 300))
 	}
 	add("The " + item.Kind + "'s details, as data:\n" + strings.Join(details, "\n"))
 	return strings.Join(parts, "\n")
