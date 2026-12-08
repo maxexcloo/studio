@@ -17,3 +17,11 @@ func TestModelNamesReadAsPeopleWrite(t *testing.T) {
 		}
 	}
 }
+
+func TestFamilyNamesReadAsPublished(t *testing.T) {
+	for family, want := range map[string]string{"ltx2": "LTX-2", "krea2": "Krea 2", "qwen_image_21": "Qwen-Image 2.1"} {
+		if got := FamilyName(family); got != want {
+			t.Errorf("%s: %q, want %q", family, got, want)
+		}
+	}
+}
