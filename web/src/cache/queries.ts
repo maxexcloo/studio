@@ -15,6 +15,7 @@ export const keys = {
   admin: ["admin"],
   collections: ["collections"],
   deployment: ["deployment"],
+  derived: (id: number) => ["item", id, "derived"],
   detail: (id: number) => ["item", id, "detail"],
   facets: (filter: FacetFilter) => ["gallery-facets", filter],
   facetLists: ["gallery-facets"],
@@ -81,6 +82,13 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/settings/deployment", { signal }),
       queryKey: keys.deployment,
+    }),
+  /** The results that took an item as a reference without being made from it. */
+  derived: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/media/{id}/derived", { params: { id: String(id) }, signal }),
+      queryKey: keys.derived(id),
     }),
   /** An item's original file and timing, which only the item's own read carries. */
   detail: (id: number) =>

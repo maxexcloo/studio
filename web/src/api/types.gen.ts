@@ -492,6 +492,14 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
+  "GET /api/media/{id}/derived": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreMedia> | null;
+    transport: "json";
+  };
   "GET /api/media/{id}/file": {
     params: { "id": string; };
     query: { "size"?: string; };
