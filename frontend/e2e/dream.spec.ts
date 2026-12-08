@@ -4,7 +4,6 @@ import { expect, generate, isPhone, test, unique } from "./fixtures";
 
 // Dream runs paused on the spec Studio, so these serve its deck: two cards over the spec's own
 // generations, which the deck names by their prompts, with Dream on for the account.
-test.use({ serviceWorkers: "block" });
 
 const card = (id: number, prompt: string, mediaId: number) => ({
   choices: [],

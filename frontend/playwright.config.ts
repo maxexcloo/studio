@@ -56,6 +56,8 @@ export default defineConfig({
     locale: "en-AU",
     reducedMotion: "reduce",
     screenshot: "only-on-failure",
+    // Once Studio's service worker takes the page, WebKit sends its requests past `page.route`.
+    serviceWorkers: "block",
     timezoneId: "Australia/Sydney",
     trace: "retain-on-failure",
   },

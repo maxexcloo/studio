@@ -172,24 +172,20 @@ test("Civitai's listing stays where it was scrolled as further pages arrive", as
   expect(Math.abs(after - scrolled)).toBeLessThanOrEqual(1);
 });
 
-test.describe(() => {
-  // Playwright's routes don't see a service worker's requests in WebKit.
-  test.use({ serviceWorkers: "block" });
-  test("A Civitai image becomes a composer reference once imported", async ({ page, request }) => {
-    await civitaiPictures(page);
-    // Studio's server can't reach the stand-in's picture host, so the import answers with an upload.
-    const id = await upload(request, "civitai-heron.png", [40, 90, 160]);
-    const imported = await (await request.get(`/api/media/${id}`)).json();
-    let imports = 0;
-    await page.route("**/api/media/import/url", (route) => {
-      imports++;
-      return route.fulfill({ json: imported });
-    });
-    await page.goto(`/images?${new URLSearchParams({ civitai: "/images" })}`);
-    await browser(page).getByRole("button", { name: "Image by painter" }).first().click();
-    const viewer = page.getByRole("dialog", { name: "Image by painter" });
-    await viewer.getByRole("button", { name: "Reference in Composer", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Edit Image", exact: true })).toBeVisible();
-    expect(imports).toBe(1);
+test("A Civitai image becomes a composer reference once imported", async ({ page, request }) => {
+  await civitaiPictures(page);
+  // Studio's server can't reach the stand-in's picture host, so the import answers with an upload.
+  const id = await upload(request, "civitai-heron.png", [40, 90, 160]);
+  const imported = await (await request.get(`/api/media/${id}`)).json();
+  let imports = 0;
+  await page.route("**/api/media/import/url", (route) => {
+    imports++;
+    return route.fulfill({ json: imported });
   });
+  await page.goto(`/images?${new URLSearchParams({ civitai: "/images" })}`);
+  await browser(page).getByRole("button", { name: "Image by painter" }).first().click();
+  const viewer = page.getByRole("dialog", { name: "Image by painter" });
+  await viewer.getByRole("button", { name: "Reference in Composer", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Edit Image", exact: true })).toBeVisible();
+  expect(imports).toBe(1);
 });
