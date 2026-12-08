@@ -8,8 +8,9 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { ofKind, useProfiles } from "../generation/composer/models";
 import { EditSetting } from "./EditSetting";
-import { useSettingChoices } from "./settingChoices";
+import { modelSource, useSettingChoices } from "./settingChoices";
 import { SettingControl } from "./SettingControl";
 import { useSave } from "./useSave";
 
@@ -57,6 +58,13 @@ export function Configuration() {
   });
   const list = query.data;
   const choices = useSettingChoices(list ?? []);
+  const { profiles } = useProfiles();
+  // Single image and video model settings pick as the composer does.
+  const profilesFor = (s: Setting) => {
+    const source = s.options?.startsWith("models:") ? modelSource(s.options) : undefined;
+    if (s.kind !== "text" || (source?.kind !== "image" && source?.kind !== "video")) return;
+    return ofKind(profiles, source.kind).filter((p) => (p.cloud ? source.cloud : source.local));
+  };
   if (!list)
     return query.error ? (
       <LoadFailed error={query.error}>Couldn't load Configuration.</LoadFailed>
@@ -105,6 +113,7 @@ export function Configuration() {
                       setting={s}
                       label={label}
                       choices={choices.get(s.key)}
+                      profiles={profilesFor(s)}
                       onSave={(value) => save.mutate({ key: s.key, value })}
                       onEdit={() => setEditing(s)}
                     />

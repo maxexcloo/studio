@@ -2,6 +2,8 @@ import { Button, MultiSelect, Select, Switch, Text } from "@mantine/core";
 import type { HttpapiAppSetting as Setting } from "studio-web/types";
 
 import { NumberSetting } from "../../ui/NumberSetting";
+import { ModelSelect } from "../generation/composer/ModelPicker";
+import { modelName, type Profile } from "../generation/composer/models";
 import type { Choice } from "./settingChoices";
 
 type Value = Setting["value"];
@@ -30,16 +32,36 @@ export function SettingControl({
   setting: s,
   label,
   choices,
+  profiles,
   onSave,
   onEdit,
 }: {
   setting: Setting;
   label: string;
   choices?: Choice[];
+  /** The image or video models a single model setting picks from, as the composer shows them. */
+  profiles?: Profile[];
   onSave: (value: Value) => void;
   onEdit: () => void;
 }) {
   const locked = s.source === "file";
+  if (profiles && s.kind === "text") {
+    const value = typeof s.value === "string" ? s.value : null;
+    return (
+      <ModelSelect
+        field
+        name={label}
+        profiles={profiles}
+        value={value}
+        disabled={locked}
+        onChange={(profile) => onSave(profile.id)}
+        onClear={locked ? undefined : () => onSave(null)}
+        {...(!profiles.some((profile) => profile.id === value) && {
+          label: value ? modelName(value) : "Not set",
+        })}
+      />
+    );
+  }
   if (s.kind === "switch")
     return (
       <Switch

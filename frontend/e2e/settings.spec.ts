@@ -162,7 +162,8 @@ test("Configuration offers each setting's choices, disables what studio.yaml set
   await expect(vision).toHaveValue("Fixture Chat");
 
   // Other specs share this Studio, so the setting goes back to unset, which Studio runs with.
-  await models.getByRole("button", { name: "Clear Vision", exact: true }).click();
+  // Mantine hides its clear button from the accessibility tree, as the field itself clears.
+  await models.locator('button[aria-label="Clear Vision"]').click();
   await expect(vision).toHaveValue("");
   await expect(configuration.getByRole("button", { name: "Restart", exact: true })).toHaveCount(0);
 });

@@ -13,7 +13,7 @@ import { modelName, object } from "../generation/composer/models";
 export type Choice = { value: string; label: string; group: string };
 
 /** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>+cloud`. */
-function modelSource(options: string) {
+export function modelSource(options: string) {
   const spec = options.slice("models:".length);
   const cloudOnly = spec.startsWith("cloud:");
   const kind = spec.replace("cloud:", "").replace("+cloud", "");
