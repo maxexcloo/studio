@@ -27,7 +27,7 @@ type Capabilities struct {
 	// card says.
 	MaxPixels    int `json:"maxPixels,omitempty"`
 	SizeMultiple int `json:"sizeMultiple,omitempty"`
-	// LoRAs is a generation model of a Library family, whose LoRAs Studio matches by family.
+	// LoRAs is a generation model that offers LoRAs, as takesLoRAs decides.
 	LoRAs bool `json:"loras,omitempty"`
 	// Negative is a model that applies a negative prompt; unknown reads as false, so a negative
 	// prompt is offered only where it works.
@@ -66,7 +66,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	case m.Capabilities.Image:
 		c := m.Capabilities
 		out := Capabilities{Kind: "image", References: c.ImageMaxRefs, Edit: c.ImageEdit, Inpaint: inpaints(m),
-			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: m.Family != "",
+			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: takesLoRAs(m),
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps, Transparent: c.ImageTransparent}
 		if c.ImageGuidance != nil {
 			out.Guidance = *c.ImageGuidance
@@ -82,7 +82,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			references = 1
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
-			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: m.Family != "",
+			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: takesLoRAs(m),
 			Length: videoLength(m)}
 	case m.Capabilities.Chat:
 		return Capabilities{Kind: "chat"}
@@ -92,6 +92,12 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		return Capabilities{Kind: "other"}
 	}
 	return Capabilities{Kind: "unknown"}
+}
+
+// takesLoRAs says whether a model offers LoRAs: one of a Library family, whose LoRAs Studio
+// matches by family, unless its card says it applies none.
+func takesLoRAs(m radiance.Model) bool {
+	return m.Family != "" && (m.Capabilities.LoRAs == nil || *m.Capabilities.LoRAs)
 }
 
 // Generates reports whether the model makes media from a job request.

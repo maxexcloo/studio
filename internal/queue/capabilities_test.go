@@ -53,3 +53,26 @@ func TestVideoStartSlotFollowsTheCard(t *testing.T) {
 		}
 	}
 }
+
+func TestLoRAsFollowTheCardWithinALibraryFamily(t *testing.T) {
+	for card, want := range map[string]bool{
+		`{"image_generation":true}`:               true,
+		`{"image_generation":true,"loras":true}`:  true,
+		`{"image_generation":true,"loras":false}`: false,
+		`{"video_generation":true,"loras":false}`: false,
+	} {
+		var model radiance.Model
+		if err := json.Unmarshal([]byte(card), &model.Capabilities); err != nil {
+			t.Fatal(err)
+		}
+		model.Family = "krea2"
+		if got := queue.ModelCapabilities(model).LoRAs; got != want {
+			t.Errorf("%s: LoRAs %v, want %v", card, got, want)
+		}
+		// LoRAs match by family, so a model without one offers none, whatever its card says.
+		model.Family = ""
+		if queue.ModelCapabilities(model).LoRAs {
+			t.Errorf("%s without a family offers LoRAs", card)
+		}
+	}
+}

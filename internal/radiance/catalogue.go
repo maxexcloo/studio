@@ -78,6 +78,8 @@ type Model struct {
 		UpscaleMaxFrames    int   `json:"upscale_max_frames"`
 		UpscaleMaxClipSide  int   `json:"upscale_max_clip_side"`
 		UpscaleClipMultiple int   `json:"upscale_clip_size_multiple"`
+		// LoRAs says whether a generation model applies LoRAs; nil while the card doesn't say.
+		LoRAs *bool `json:"loras"`
 	} `json:"capabilities"`
 	Card json.RawMessage `json:"-"`
 	// Family is the model family its Library entry names; Radiance's card states none.
