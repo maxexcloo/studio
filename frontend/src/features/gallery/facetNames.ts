@@ -1,7 +1,7 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
 import { useLoraCatalogue } from "../generation/composer/loraData";
-import { modelName, useProfiles } from "../generation/composer/models";
+import { modelName as idName, useModelName } from "../generation/composer/models";
 
 const file = (value: string) => value.replace(/^custom:/, "").replace(/\.safetensors$/, "");
 
@@ -10,17 +10,13 @@ const file = (value: string) => value.replace(/^custom:/, "").replace(/\.safeten
  * its catalogue entry. Others are spelt out.
  */
 export function useFacetNames(loras: boolean) {
-  const { profiles } = useProfiles();
+  const modelName = useModelName();
   const catalogue = useLoraCatalogue(loras);
-  const models = useMemo(
-    () => new Map(profiles.map((profile) => [profile.id, profile.name])),
-    [profiles],
-  );
   return useCallback(
     (facet: string, value: string) =>
       facet === "models"
-        ? (models.get(value) ?? modelName(file(value)))
-        : ((catalogue.get(value) ?? catalogue.get(file(value)))?.name ?? modelName(file(value))),
-    [models, catalogue],
+        ? modelName(file(value))
+        : ((catalogue.get(value) ?? catalogue.get(file(value)))?.name ?? idName(file(value))),
+    [modelName, catalogue],
   );
 }

@@ -2,7 +2,7 @@
 // cards joined with their Library records, then the cloud plugin's models. Account and model
 // events refresh the lists; nothing refetches on a timer.
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { queries } from "studio-web";
 import { cloudQueries } from "studio-web/cloud";
 import { libraryQueries } from "studio-web/library";
@@ -76,7 +76,7 @@ export const modelState = (state: unknown) =>
 /** The picker's groups in order. */
 export const modelGroups = ["Ready", "Loading", "Loads on Use", "Cloud", "Unavailable"];
 
-/** "flux-3-image-klein-iq8r" reads "Flux 3 Image Klein IQ8R" until the Library names it. */
+/** "flux-3-image-klein-iq8r" reads "Flux 3 Image Klein IQ8R", for a model Radiance doesn't list. */
 export const modelName = (id: string) =>
   id
     .split(/[-_\s/:]+/)
@@ -87,6 +87,16 @@ export const modelName = (id: string) =>
         : word[0]!.toUpperCase() + word.slice(1),
     )
     .join(" ");
+
+/** A model's name everywhere Studio shows one: Studio's name for it, else one read from its ID. */
+export function useModelName() {
+  const models = useQuery(queries.models()).data?.data;
+  const names = useMemo(
+    () => new Map((models ?? []).map(({ id, name }) => [id, name] as const)),
+    [models],
+  );
+  return useCallback((id: string) => names.get(id) || modelName(id), [names]);
+}
 
 /** The cloud plugin's day of use against the account's limit, which `cloud.quota` keeps current. */
 export function useCloudUsage(enabled: boolean) {
@@ -148,6 +158,7 @@ export function useProfiles() {
   const models = useQuery(queries.models());
   // The Library plugin's events refresh its records.
   const records = useQuery({ ...libraryQueries.models(), enabled: access.library });
+  const nameOf = useModelName();
   const clouds = useCloudModels(access.cloud);
   const profiles = useMemo(() => {
     const rows = new Map(
@@ -186,7 +197,7 @@ export function useProfiles() {
             inpaint: Boolean(capabilities.inpaint),
             kind,
             length: capabilities.length,
-            name: record?.name || modelName(id),
+            name: nameOf(id),
             // Studio's queue sends an editing model up to four pictures.
             references:
               kind !== "image"
@@ -204,7 +215,7 @@ export function useProfiles() {
     return [...local, ...clouds].sort(
       (a, b) => order(a) - order(b) || a.name.localeCompare(b.name),
     );
-  }, [models.data, records.data, clouds]);
+  }, [models.data, records.data, nameOf, clouds]);
   return { error: models.error, isPending: models.isPending, profiles };
 }
 

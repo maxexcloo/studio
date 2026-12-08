@@ -5,6 +5,7 @@ import type { Preview } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 
 import { icons } from "../../ui/icons";
+import { useModelName } from "../generation/composer/models";
 import { jobReason, jobStatus, jobTitle } from "../shell/queueModel";
 import { JobProgressBar } from "../shell/QueueParts";
 import type { TileSlot } from "./MediaGrid";
@@ -40,6 +41,7 @@ export const WorkTile = memo(function WorkTile({
   onRetry: (job: StoreJob) => void;
   onToggle: (key: string) => void;
 }) {
+  const modelName = useModelName();
   const cancel = useCancelJob();
   const failed = job.status === "failed";
   const title = jobTitle(job);
@@ -62,7 +64,7 @@ export const WorkTile = memo(function WorkTile({
             <Loader size="sm" color="gray" />
           )}
           <Text size="sm" fw={600} c={failed ? "red" : undefined} lineClamp={3}>
-            {failed ? "Failed" : jobStatus(job)}
+            {failed ? "Failed" : jobStatus(job, modelName)}
           </Text>
           <Text size="xs" c="dimmed" lineClamp={2} title={jobReason(job) || undefined}>
             {jobReason(job) || title}

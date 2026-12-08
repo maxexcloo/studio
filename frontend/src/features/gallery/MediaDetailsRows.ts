@@ -4,7 +4,7 @@ import type { JSONValue, StoreMedia } from "studio-web/types";
 
 import { formatBytes } from "../../ui/bytes";
 import { formatDateTime } from "../../ui/dates";
-import { object, type Profile } from "../generation/composer/models";
+import { modelName as idName, object, type Profile } from "../generation/composer/models";
 import { durationLabel } from "./ViewerPicture";
 
 type Params = Record<string, JSONValue>;
@@ -56,9 +56,9 @@ function elapsed(ms: number) {
     : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** The model's Library name, else its ID. */
+/** The model's name as its profile reads (`useModelName`), else one read from its ID. */
 export const modelName = (item: Pick<StoreMedia, "model">, profiles: Profile[]) =>
-  profiles.find((profile) => profile.id === item.model)?.name ?? item.model;
+  profiles.find((profile) => profile.id === item.model)?.name ?? idName(item.model);
 
 /** Details › Model: its name, with Cloud for a model that runs there ("Grok Imagine · Cloud"). */
 export function modelLabel(item: StoreMedia, profiles: Profile[]) {
