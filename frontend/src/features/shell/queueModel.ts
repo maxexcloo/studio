@@ -1,5 +1,6 @@
 // The queue's rows from the jobs Studio lists: their dispatch order, the groups submitted together,
 // which ones can move, and the status line each shows.
+import type { Profile } from "studio-web";
 import type { StoreJob, StoreQueueState } from "studio-web/types";
 
 import { plural } from "../../ui/plural";
@@ -184,10 +185,15 @@ export function groupSummary(jobs: StoreJob[], held: boolean, done = 0) {
 }
 
 /** What a run asked for in short: model, size, length, steps, seed, LoRAs and outputs. */
-export function settingChips(job: StoreJob, modelName: (id: string) => string) {
+export function settingChips(
+  job: StoreJob,
+  modelName: (id: string) => string,
+  profiles: Profile[],
+) {
   const summary = job.requestSummary ?? {};
   const model = modelName(job.model);
-  const steps = summary.steps && !new RegExp(`\\b${summary.steps}\\s*steps?\\b`, "i").test(model);
+  const steps =
+    summary.steps && !profiles.some(({ fixedSteps, id }) => id === job.model && fixedSteps);
   return [
     model,
     summary.size?.replace("x", " × ") || summary.aspectRatio,
