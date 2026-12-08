@@ -8,9 +8,9 @@ import { redlibPath } from "./redlib";
 type RedditState = { redditOpened?: boolean };
 
 /**
- * Reddit opens over any page as its `?reddit=` link, naming the Redlib page it starts on, so a
- * link to it works and closing it leaves the page beneath as it was. The pages it then browses
- * are the frame's own history entries.
+ * Reddit opens over any page as its `?reddit=` link, naming the Redlib page it shows, so a link to
+ * it works and closing it leaves the page beneath as it was. Its pages replace that one entry; a
+ * post's comments page adds Redlib's own entries.
  */
 export function useRedditLink() {
   const location = useLocation();
@@ -31,6 +31,8 @@ export function useRedditLink() {
     available: usePlugin("reddit"),
     start: redlibPath(new URLSearchParams(location.search).get("reddit")),
     open: (path = "/") => void navigate(to(path), { state: { ...state, redditOpened: true } }),
+    /** Shows another page in place of this one. */
+    show: (path: string) => void navigate(to(path), { replace: true, state: location.state }),
     /** Closes past the frame's `depth` entries back to the page Reddit opened over. */
     close: (depth: number) => {
       if (!state?.redditOpened) navigate(to(), { replace: true, state: location.state });

@@ -89,7 +89,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 
 	base := "/api/plugins/taste"
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"taste": taste.Plugin{}}, map[string]config.Plugin{
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"taste": {Enabled: true},
 	})
 	put := func(account int64, prompt string) store.Media {
 		t.Helper()
@@ -231,7 +231,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	defer upstream.Close()
 	base := "/api/plugins/taste"
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"chat": {Enabled: true}, "taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"chat": {Enabled: true}, "taste": {Enabled: true},
 	})
 	like := func(account int64, prompt string) {
 		t.Helper()

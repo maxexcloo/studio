@@ -3,6 +3,7 @@ package httpapi
 import (
 	"crypto/rand"
 	"errors"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -15,9 +16,9 @@ import (
 func adminResult(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, store.ErrForbidden):
-		problem(w, http.StatusForbidden, "Administrator access required")
+		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
 	case errors.Is(err, store.ErrAccountConflict):
-		problem(w, http.StatusConflict, "The account or group is in use, conflicts with another identity, or is your own account")
+		plugin.Problem(w, http.StatusConflict, "The account or group is in use, conflicts with another identity, or is your own account")
 	default:
 		return lookup(w, err)
 	}
@@ -38,7 +39,7 @@ func (a API) notifyAccess(r *http.Request, kind string, account int64, group str
 func (a API) admin(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	state, err := a.DB.Admin(r.Context(), session.Account.ID)
 	if adminResult(w, err) {
-		send(w, http.StatusOK, state)
+		plugin.JSON(w, http.StatusOK, state)
 	}
 }
 
@@ -50,7 +51,7 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 	var target store.AdminAccount
 	var ok bool
 	if r.Method != http.MethodPost {
-		target.ID, ok = id(w, r)
+		target.ID, ok = plugin.PathID(w, r, "id", "account")
 		if !ok {
 			return
 		}
@@ -68,7 +69,7 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 			GroupID  *string `json:"groupId,omitempty"`
 			Disabled *bool   `json:"disabled,omitempty"`
 		}
-		if !decode(w, r, &form) {
+		if !plugin.Decode(w, r, &form) {
 			return
 		}
 		if form.Name != nil {
@@ -77,7 +78,7 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 		patch := store.AccountPatch{Name: form.Name, Role: form.Role, GroupID: form.GroupID, Disabled: form.Disabled,
 			Subject: a.Auth.Identity(strings.TrimSpace(form.Subject))}
 		if (form.Subject != "" && patch.Subject == "") || len(form.Subject) > 512 || (r.Method == http.MethodPost && patch.Subject == "") {
-			problem(w, http.StatusBadRequest, "Provide a configured OIDC subject for new accounts")
+			plugin.Problem(w, http.StatusBadRequest, "Provide a configured OIDC subject for new accounts")
 			return
 		}
 		if r.Method == http.MethodPost {
@@ -102,7 +103,7 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 		}
 	}
 	if errors.Is(err, store.ErrInvalidAccount) {
-		problem(w, http.StatusBadRequest, "Provide a name of up to 128 characters and a valid role")
+		plugin.Problem(w, http.StatusBadRequest, "Provide a name of up to 128 characters and a valid role")
 		return
 	}
 	if !adminResult(w, err) {
@@ -114,9 +115,9 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 	case http.MethodDelete:
 		w.WriteHeader(http.StatusNoContent)
 	case http.MethodPost:
-		send(w, http.StatusCreated, saved)
+		plugin.JSON(w, http.StatusCreated, saved)
 	default:
-		send(w, http.StatusOK, saved)
+		plugin.JSON(w, http.StatusOK, saved)
 	}
 }
 
@@ -134,23 +135,23 @@ func (a API) adminGroup(w http.ResponseWriter, r *http.Request, session auth.Ses
 		return
 	}
 	var group store.Group
-	if !decode(w, r, &group) {
+	if !plugin.Decode(w, r, &group) {
 		return
 	}
 	group.Name = strings.TrimSpace(group.Name)
 	if group.Name == "" || len(group.Name) > 80 || len(group.Models) > 500 {
-		problem(w, http.StatusBadRequest, "Provide a group name and valid model grants")
+		plugin.Problem(w, http.StatusBadRequest, "Provide a group name and valid model grants")
 		return
 	}
 	for _, model := range group.Models {
 		if strings.TrimSpace(model) == "" || len(model) > 256 {
-			problem(w, http.StatusBadRequest, "Invalid model grant")
+			plugin.Problem(w, http.StatusBadRequest, "Invalid model grant")
 			return
 		}
 	}
 	for key := range group.Features {
 		if !slices.Contains([]string{"characters", "cloudModels", "dream", "loras", "promptAssistant", "uncensoredModels"}, key) {
-			problem(w, http.StatusBadRequest, "Unknown group feature")
+			plugin.Problem(w, http.StatusBadRequest, "Unknown group feature")
 			return
 		}
 	}
@@ -162,13 +163,13 @@ func (a API) adminGroup(w http.ResponseWriter, r *http.Request, session auth.Ses
 	group.ID = key
 	if adminResult(w, a.DB.SaveGroup(r.Context(), session.Account.ID, group)) {
 		a.notifyAccess(r, "group.changed", 0, key)
-		send(w, status, group)
+		plugin.JSON(w, status, group)
 	}
 }
 
 func (a API) adminDefault(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct{ GroupID string }
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	if adminResult(w, a.DB.SetDefaultGroup(r.Context(), session.Account.ID, form.GroupID)) {
@@ -182,13 +183,13 @@ func (a API) personalFeatures(w http.ResponseWriter, r *http.Request, session au
 	var off struct {
 		UncensoredModels bool `json:"uncensoredModels"`
 	}
-	if !decode(w, r, &off) {
+	if !plugin.Decode(w, r, &off) {
 		return
 	}
 	account, err := a.DB.SetPersonalFeatures(r.Context(), session.Account.ID, map[string]bool{"uncensoredModels": off.UncensoredModels})
 	if lookup(w, err) {
 		a.Events.Publish(account.ID, "account.changed", map[string]int64{"accountId": account.ID})
-		send(w, http.StatusOK, account)
+		plugin.JSON(w, http.StatusOK, account)
 	}
 }
 
@@ -197,11 +198,11 @@ func (a API) adminModelPolicy(w http.ResponseWriter, r *http.Request, session au
 		Model      string
 		Uncensored bool
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	if form.Model == "" || len(form.Model) > 256 {
-		problem(w, http.StatusBadRequest, "Provide a model ID")
+		plugin.Problem(w, http.StatusBadRequest, "Provide a model ID")
 		return
 	}
 	if adminResult(w, a.DB.SetRestrictedModel(r.Context(), session.Account.ID, form.Model, form.Uncensored)) {

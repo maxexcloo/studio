@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// A generate call queues at most 100 jobs and, as legacy allowed, 500 results.
+// A generate call queues at most 100 jobs and 500 results.
 const (
 	maxToolJobs    = 100
 	maxToolResults = 500
@@ -325,7 +325,7 @@ func (s Services) modelDefaults(ctx context.Context, kind string) (map[string]Mo
 	return s.Library.Models(ctx, kind)
 }
 
-// tierOf reads a model's speed from its default steps, as legacy did: up to 4 is turbo, up to
+// tierOf reads a model's speed from its default steps: up to 4 is turbo, up to
 // 16 fast and more quality; a model without default steps is standard.
 func tierOf(steps int) string {
 	switch {

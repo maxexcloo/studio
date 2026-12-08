@@ -147,7 +147,7 @@ func (s *service) proposeProject(w http.ResponseWriter, r *http.Request, a store
 func validReason(reason string) bool { return utf8.RuneCountInString(reason) <= maxReason }
 
 func (s *service) decideProposal(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -240,7 +240,7 @@ func (s *service) clearInbox(w http.ResponseWriter, r *http.Request, a store.Acc
 }
 
 func (s *service) undoProposal(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}

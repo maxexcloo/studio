@@ -56,6 +56,15 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if input.GenerationModel == "" {
 		return editResult{}, plugin.ToolError{Message: "This image has no model: name a generation model that edits images"}
 	}
+	if input.Mode == "edit" {
+		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+		if err != nil {
+			return editResult{}, err
+		}
+		if c, err := generation(models, input.GenerationModel); err != nil || !c.Edit {
+			return editResult{}, plugin.ToolError{Message: "Choose a model that edits images"}
+		}
+	}
 	model, err := s.writer(ctx, a, input.Model)
 	if err != nil {
 		return editResult{}, err

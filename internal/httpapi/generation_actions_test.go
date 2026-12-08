@@ -38,7 +38,7 @@ func actionStudio(t *testing.T) fixture {
 	return pluginStudio(t, upstream.URL,
 		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
-			"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
+			"taste": {Enabled: true}})
 }
 
 func generated(t *testing.T, f fixture, prompt string) store.Media {
@@ -147,10 +147,14 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		return readJSON[map[string]string](t, request(t, f, "POST", change, fmt.Sprintf(`{"id":%d,"model":"fixture-chat",%s}`, item.ID, fields), nil, status))
 	}
 	// A failed or empty rewrite queues nothing rather than rerunning the source without it.
-	if refused := changed(`"template":"change:relight"`, 502); refused["error"] != "the chat model returned an unusable reply" {
+	if refused := changed(`"template":"change:relight"`, 502); refused["error"] != "The chat model returned an unusable reply" {
 		t.Fatalf("failed edit hid the assistant's reason: %+v", refused)
 	}
 	changed(`"change":"fixture:reply {}"`, 400)
+	// An edit runs only on a model whose card says it edits, rather than failing on Radiance.
+	if refused := changed(`"mode":"edit","generationModel":"`+radiancefake.FramesVideoModel+`","change":"relight"`, 400); refused["error"] != "Choose a model that edits images" {
+		t.Fatalf("an edit on a model that doesn't edit: %+v", refused)
+	}
 	if after := jobs(); after != before {
 		t.Fatalf("a failed edit queued %d jobs", after-before)
 	}
@@ -447,7 +451,7 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 	}))
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}},
-		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
+		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true}})
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Bite","request":"Take a bite out of it."}]}`)
 	if _, err := f.db.Describe(t.Context(), item.ID, "test", store.Description{Title: "Red Apple",
 		Caption: "A small red apple on a white table.", Tags: []string{"red apple", "white table"}}); err != nil {
@@ -698,7 +702,7 @@ func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	problem := readJSON[struct{ Error string }](t, request(t, c.f, "GET", saved, "", nil, 503))
-	if !strings.HasPrefix(written.Error, "not available yet") || problem.Error != written.Error || len(c.local()) != 0 {
+	if !strings.HasPrefix(written.Error, "Not available yet") || problem.Error != written.Error || len(c.local()) != 0 {
 		t.Fatalf("next steps event %+v then %+v after asking Radiance %v, want not available yet", written, problem, c.local())
 	}
 }

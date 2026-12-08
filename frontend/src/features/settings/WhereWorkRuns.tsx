@@ -9,7 +9,7 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
 import { ModelSelect } from "../generation/composer/ModelPicker";
-import { type Kind, modelName, object, useProfiles } from "../generation/composer/models";
+import { type Kind, modelName, object, ofKind, useProfiles } from "../generation/composer/models";
 import { useSave } from "./useSave";
 
 type Work = StoreWorkDefaults;
@@ -56,9 +56,7 @@ export function WhereWorkRuns() {
       <LoadingState fill label="Loading Where Work Runs" />
     );
   const modelRow = (key: ModelKey, kind: Kind, label: string, unset: string, edits = false) => {
-    const offered = profiles.filter(
-      (profile) => profile.kind === kind && (!edits || profile.references > 0),
-    );
+    const offered = ofKind(profiles, kind).filter((profile) => !edits || profile.references > 0);
     const chosen = offered.find((profile) => profile.id === data[key]);
     return (
       <ModelSelect

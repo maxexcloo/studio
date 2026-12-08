@@ -63,15 +63,12 @@ test("New Person saves a description and a gallery image, then is edited and del
   await expect(person).toBeHidden();
 });
 
-test("Save Person keeps a result as a person from the viewer's Discover", async ({
-  page,
-  request,
-}) => {
+test("Save Person keeps a result as a person from the viewer's Edit", async ({ page, request }) => {
   const prompt = unique("A ranger at the gate");
   const name = unique("Ranger");
   const [media] = (await generate(request, { prompt })).results;
   await page.goto(`/images/${media}`);
-  await viewer(page).getByRole("button", { name: "Discover", exact: true }).click();
+  await viewer(page).getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Save Person…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Save Person", exact: true });
   await expect(dialog).toContainText("Name them with @ in any prompt or chat.");
@@ -95,7 +92,7 @@ test("Save Person keeps a selection of images as one person", async ({ page, req
   await page.getByRole("button", { name: `Select image: ${side}`, exact: true }).click();
   await page
     .getByRole("group", { name: "Selected Item Actions", exact: true })
-    .getByRole("button", { name: "Discover", exact: true })
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Save Person…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Save Person", exact: true });

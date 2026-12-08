@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var ErrToolArguments = errors.New("invalid Studio tool arguments")
+var ErrToolArguments = errors.New("Invalid Studio tool arguments")
 
 // Schema is an object schema that allows only the named properties.
 func Schema(properties, required string) json.RawMessage {

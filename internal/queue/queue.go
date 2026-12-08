@@ -19,8 +19,8 @@ type Provider interface {
 	Cancel(context.Context, store.Job) error
 }
 
-var ErrUnknownKind = errors.New("unknown job kind")
-var ErrFinishing = errors.New("job results are being saved")
+var ErrUnknownKind = errors.New("Unknown job kind")
+var ErrFinishing = errors.New("Job results are being saved")
 
 type Preview struct {
 	MIME string

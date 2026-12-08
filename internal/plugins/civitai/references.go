@@ -248,9 +248,8 @@ type versionDetail struct {
 
 func (s *service) loadVersion(w http.ResponseWriter, r *http.Request, a store.Account) (versionDetail, bool) {
 	var v versionDetail
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Choose a Civitai version ID")
+	id, ok := plugin.PathID(w, r, "id", "Civitai version")
+	if !ok {
 		return v, false
 	}
 	if err := s.get(r.Context(), "/model-versions/"+strconv.FormatInt(id, 10), &v); err != nil {

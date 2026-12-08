@@ -30,11 +30,15 @@ type service struct {
 	router http.Handler
 }
 
-func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		SigningEnv string `yaml:"signing-key-env"`
-	}
-	if err := plugin.Settings(settings, &cfg); err != nil {
+type settings struct {
+	SigningEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign MCP tokens." example:"STUDIO_MCP_SIGNING_KEY"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
+func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	var cfg settings
+	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
 	key, err := plugin.Env("signing-key-env", cfg.SigningEnv)
@@ -43,9 +47,6 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	}
 	if len(key) < 32 {
 		return plugin.Contribution{}, errors.New("the MCP signing key must have at least 32 bytes")
-	}
-	if deps.PublicURL == "" || deps.Media == nil || deps.Queue == nil {
-		return plugin.Contribution{}, errors.New("MCP requires a public URL, media and the queue")
 	}
 	s := &service{Services: deps, key: []byte(key)}
 	files, _ := fs.Sub(schema, "migrations")
@@ -89,7 +90,7 @@ func (s *service) init(context.Context) error {
 	return nil
 }
 
-// tasteLines are the account's chat taste from Settings › Taste, framed as data, as legacy did.
+// tasteLines are the account's chat taste from Settings › Taste, framed as data.
 func (s *service) tasteLines(ctx context.Context, a store.Account) string {
 	if !s.Enabled("taste") {
 		return ""
@@ -171,7 +172,7 @@ func refusal(err error) string {
 	case errors.As(err, &field):
 		return field.Field + ": " + err.Error()
 	case errors.Is(err, queue.ErrDailyLimit), errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference),
-		errors.Is(err, queue.ErrUnknownKind), errors.Is(err, queue.ErrAdapterAccess), errors.Is(err, queue.ErrJobState),
+		errors.Is(err, queue.ErrUnknownKind), errors.As(err, new(store.FeatureError)), errors.Is(err, queue.ErrJobState),
 		errors.Is(err, queue.ErrLinkedJob), errors.Is(err, store.ErrModelAccess), errors.Is(err, store.ErrForbidden),
 		errors.Is(err, plugin.ErrToolArguments):
 		return err.Error()
