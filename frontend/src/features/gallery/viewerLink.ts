@@ -10,7 +10,7 @@ export const isResultNumber = (id: string) => /^[1-9]\d{0,8}$/.test(id);
 export const galleryPath = (kind: MediaKind) => (kind === "video" ? "/videos" : "/images");
 
 /** The gallery's views with their own address. Comparisons hold images only. */
-const galleryRouteViews = ["chats", "comparisons", "review", "runs"] as const;
+const galleryRouteViews = ["chats", "comparisons", "review", "runs", "trash", "uploads"] as const;
 export type GalleryRouteView = (typeof galleryRouteViews)[number];
 export const isCollectionView = (view: string | undefined): view is "chats" | "runs" =>
   view === "chats" || view === "runs";
