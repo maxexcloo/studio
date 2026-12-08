@@ -5,6 +5,7 @@ import { queries } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { CopyDetail, DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
+import { ComparisonLink } from "../compare/ComparisonLink";
 import { useAccess } from "../generation/composer/access";
 import { useProfiles } from "../generation/composer/models";
 import { dataOf, personImages, useAllEntries } from "../library/entries";
@@ -124,6 +125,7 @@ export function MediaDetails({
               {chat && item.setId.startsWith("chat:") ? "Results From This Turn" : "Show Run"}
             </Anchor>
           )}
+          <ComparisonLink item={item} />
           {chat && (
             <Anchor
               component={Link}

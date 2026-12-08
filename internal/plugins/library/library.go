@@ -80,6 +80,7 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
 			{Method: "GET", Path: "/guides/bound", Handler: l.guides},
 			{Method: "POST", Path: "/imports/media/{id}/describe", Handler: l.describe},
+			{Method: "POST", Path: "/people/describe", Handler: l.personLooks},
 			{Method: "POST", Path: "/people/ideas", Handler: l.personIdeas},
 			{Method: "GET", Path: "/styles/{kind}", Handler: l.styles},
 			{Method: "GET", Path: "/items/{kind}", Handler: l.list},

@@ -123,6 +123,10 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	if len(names.Options) != 1 || names.Options[0] != "Rowan" {
 		t.Fatalf("character suggestions ignored preferences: %+v", names.Options)
 	}
+	looks := readJSON[struct{ Description string }](t, request(t, f, "POST", base+"/people/describe", fmt.Sprintf(`{"mediaId":%d}`, image.ID), nil, 200))
+	if looks.Description == "" {
+		t.Fatal("a person's looks were not described")
+	}
 }
 
 func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {

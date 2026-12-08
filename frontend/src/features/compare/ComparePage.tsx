@@ -96,16 +96,25 @@ function Workspace({ comparison }: { comparison: Comparison }) {
         sides={sides}
         winnerId={comparison.winnerId}
         saved
-        header={
+        header={(shortcuts) => (
           <CompareHeader
             title={titleOf(comparison)}
             summary={<ComparisonSummary comparison={comparison} />}
+            shortcuts={shortcuts}
             actions={<ComparisonActions comparison={comparison} menu={menu} />}
             sides={sides}
           />
-        }
+        )}
         pick={archived(comparison) ? undefined : pick}
         picking={actions.winner.isPending}
+        retry={
+          archived(comparison)
+            ? undefined
+            : {
+                pending: actions.retry.isPending,
+                run: (position) => actions.retry.mutate({ id: comparison.id, position }),
+              }
+        }
       />
       {menu.dialogs}
     </>

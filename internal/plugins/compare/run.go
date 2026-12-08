@@ -1,6 +1,7 @@
 package compare
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -301,13 +302,67 @@ func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int,
 			return err
 		}
 		out.JobIDs = append(out.JobIDs, job.ID)
-		// The comparison asked for the work, and its variants' results are one run.
-		_, err = tx.ExecContext(ctx, "UPDATE jobs SET origin='compare', origin_ref=?1, result_set='compare:'||?1 WHERE id=?2", strconv.FormatInt(out.ID, 10), job.ID)
-		if err != nil {
+		if err := claim(ctx, tx, out.ID, job.ID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// claim marks a job as the comparison's: the comparison asked for the work, and its variants'
+// results are one run.
+func claim(ctx context.Context, tx *sql.Tx, comparison, job int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE jobs SET origin='compare', origin_ref=?1, result_set='compare:'||?1 WHERE id=?2", strconv.FormatInt(comparison, 10), job)
+	return err
+}
+
+// retryVariant runs a variant that failed, was cancelled or was cleared from the queue again, in
+// its place. The queue can't retry it, since a fresh job of its own wouldn't join the comparison.
+func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := plugin.PathID(w, r, "id", "comparison")
+	if !ok {
+		return
+	}
+	position, err := strconv.Atoi(r.PathValue("position"))
+	if err != nil || position < 0 {
+		plugin.Problem(w, http.StatusBadRequest, "Invalid variant position")
+		return
+	}
+	ctx := r.Context()
+	var job store.Job
+	var old *int64
+	var request string
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT v.kind,v.model,v.request,v.job_id,c.source_id FROM comparison_variants v
+			JOIN comparisons c ON c.id=v.comparison_id LEFT JOIN jobs j ON j.id=v.job_id
+			WHERE c.account_id=? AND c.id=? AND v.position=? AND c.archived_at IS NULL AND v.media_id IS NULL
+			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, id, position).Scan(&job.Kind, &job.Model, &request, &old, &job.ParentID)
+	})
+	if !respond(w, err) {
+		return
+	}
+	job.Request = json.RawMessage(request)
+	out := submission{ID: id, JobIDs: []int64{}}
+	err = s.Queue.AdmitBatch(ctx, a, []store.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+		result, err := tx.ExecContext(ctx, "UPDATE comparison_variants SET job_id=? WHERE comparison_id=? AND position=? AND job_id IS ?",
+			jobs[0].ID, id, position, old)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return cmp.Or(err, errConflict)
+		}
+		// The failed attempt leaves the queue's failed list, as a queue retry's does.
+		if _, err := tx.ExecContext(ctx, "UPDATE jobs SET archived_at=? WHERE id=? AND archived_at IS NULL", time.Now().UnixMilli(), old); err != nil {
+			return err
+		}
+		out.JobIDs = append(out.JobIDs, jobs[0].ID)
+		return claim(ctx, tx, id, jobs[0].ID)
+	})
+	if respond(w, err) {
+		s.changed(a.ID, id, "variants")
+		plugin.JSON(w, http.StatusAccepted, out)
+	}
 }
 
 func (s *service) again(w http.ResponseWriter, r *http.Request, a store.Account) {
