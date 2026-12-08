@@ -414,7 +414,10 @@ func setVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *str
 		}
 	}
 	item.Verdict = next
-	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", next, id)
+	if next != "dislike" {
+		item.Issue = ""
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=?1, issue=CASE WHEN ?1='dislike' THEN issue ELSE '' END WHERE id=?2", next, id)
 	return item, err
 }
 

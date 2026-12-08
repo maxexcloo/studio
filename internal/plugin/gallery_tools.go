@@ -33,7 +33,7 @@ func (s Services) galleryTools() map[string]Tool {
 "origins":{"type":"array","items":{"enum":["composer","chat","mcp","dream","compare","upload","share","import","civitai","reddit"]},"description":"Only items from these origins: Studio's composer, its chat, an MCP client, Dream, Compare, or files uploaded, shared, imported from a URL, Civitai or Reddit. Uploads and shares list only when asked for."},
 "comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},
 "originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
-"review":{"enum":["pending","reviewed","reported"],"description":"Only items in this review state."},
+"review":{"enum":["pending","reviewed"],"description":"Only items in this review state."},
 "favourite":{"type":"boolean","description":"Only favourites, or only others."},
 "viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
 "set":{"type":"string","description":"Only one result set."},
@@ -63,7 +63,7 @@ func (s Services) galleryTools() map[string]Tool {
 "title":{"type":"string","description":"details: the new title."},
 "notes":{"type":"string","description":"details: the new notes."},
 "issue":{"type":"string","description":"dislike: what is wrong, such as Hands: six fingers."},
-"review":{"enum":["pending","reviewed","reported"],"description":"review: the new review state."},
+"review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action","ids"`),
 			Description: "Act on gallery items: like, or dislike with an optional issue, favourite, mark viewed, restore from the trash, set the title and notes, set review state, save a video frame or edit a video."},
@@ -378,8 +378,8 @@ func (s Services) galleryAction(ctx context.Context, a store.Account, id int64, 
 	case "viewed":
 		return mark(store.MediaMarks{Viewed: &yes})
 	case "review":
-		if args.Review != "pending" && args.Review != "reviewed" && args.Review != "reported" {
-			return nil, invalid("choose pending, reviewed or reported")
+		if args.Review != "pending" && args.Review != "reviewed" {
+			return nil, invalid("choose pending or reviewed")
 		}
 		return mark(store.MediaMarks{Review: &args.Review})
 	case "restore":
