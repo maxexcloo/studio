@@ -50,7 +50,10 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		return plugin.Contribution{}, err
 	}
 	l := library{Services: services, adapterPaths: cfg.AdapterPaths}
-	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames}
+	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames,
+		Guides: func(ctx context.Context, a store.Account, model string) ([]string, error) {
+			return GuideTexts(ctx, l.Store, a, model, "rewrite")
+		}}
 	var tasks []func(context.Context)
 	if l.Downloader != nil {
 		shared.Download = l.download

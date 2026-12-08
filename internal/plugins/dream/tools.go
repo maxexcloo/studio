@@ -43,16 +43,18 @@ func (s *service) tools() map[string]plugin.Tool {
 "action":{"enum":["status","cards","inbox"],"description":"Read Dream's state, the deck's cards or the Inbox."},
 "kind":{"enum":["image","video"],"description":"cards: only this kind."}`, `"action"`),
 			Description: "Read the user's Dream state, the cards in their deck and their Inbox suggestions."},
-		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss"),
+		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings"),
 			InputSchema: plugin.Schema(`
-"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict, write notes, pause or resume Dream, or decide an Inbox suggestion."},
+"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss","clear_inbox","settings"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict, write notes, pause or resume Dream, decide an Inbox suggestion or clear the Inbox, or change the user's Dream settings."},
 `+card+`,
+"reason":{"enum":["taste","similar","glitch","skip"],"description":"dislike or neither: why. taste and skip teach taste; similar and glitch only discard."},
+"settings":{"type":"object","description":"settings: the fields of status's settings to change; others keep their value."},
 "media":{"type":"integer","description":"more: the kept member of a pair or set to steer toward."},
 "winner":{"type":"integer","description":"winner: the preferred media ID of a pair."},
 "ratings":{"type":"object","additionalProperties":{"type":"number","minimum":-1,"maximum":1},"description":"rate: media ID to a score from -1 to 1, for a set."},
 "notes":{"type":"string","description":"notes: the card's notes."},
 "proposal":{"type":"integer","description":"accept or dismiss: the Inbox suggestion."}`, `"action"`),
-			Description: "Keep, like or dislike a Dream card, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, and accept or dismiss Inbox suggestions."},
+			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, accept, dismiss or clear Inbox suggestions, and change the user's Dream settings."},
 		"dream_policy": {Title: "Dream Policy", Admin: true, Call: s.policyTool(false), InputSchema: plugin.Schema("", ""),
 			Description: "Read Dream's policy for everyone: daily image and video limits, the unseen limit and hard ceiling, the on/off override and the idle and switch delays."},
 		"set_dream_policy": {Title: "Change Dream Policy", Admin: true, Mutates: true, Call: s.policyTool(true), InputSchema: plugin.Schema(`
@@ -102,6 +104,8 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		Proposal int64             `json:"proposal"`
 		Media    int64             `json:"media"`
 		Count    int               `json:"count"`
+		Reason   string            `json:"reason"`
+		Settings json.RawMessage   `json:"settings"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -122,7 +126,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	case "cards":
 		return call(s.cards, http.MethodGet, "/?kind="+args.Kind, nil, nil)
 	case "keep", "like", "dislike", "tie", "neither", "winner", "rate":
-		return call(s.verdict, http.MethodPut, "/", card, feedback{Action: args.Action, WinnerID: args.Winner, Ratings: args.Ratings})
+		return call(s.verdict, http.MethodPut, "/", card, feedback{Action: args.Action, WinnerID: args.Winner, Ratings: args.Ratings, Reason: args.Reason})
 	case "more":
 		return call(s.more, http.MethodPost, "/", card, map[string]int64{"mediaId": args.Media})
 	case "variations":
@@ -135,6 +139,10 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		return call(s.pause, http.MethodPost, "/"+args.Action, nil, nil)
 	case "inbox":
 		return call(s.inbox, http.MethodGet, "/", nil, nil)
+	case "clear_inbox":
+		return call(s.clearInbox, http.MethodPost, "/", nil, map[string]string{})
+	case "settings":
+		return call(s.configure, http.MethodPut, "/", nil, args.Settings)
 	case "accept", "dismiss":
 		return call(s.decideProposal, http.MethodPut, "/", map[string]string{"id": strconv.FormatInt(args.Proposal, 10)},
 			map[string]string{"action": args.Action})

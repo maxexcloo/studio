@@ -1180,6 +1180,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /mcp/upload": {
+    params: Record<string, never>;
+    query: { "expires"?: string; "object"?: string; "sig"?: string; "token"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: string;
+    transport: "html";
+  };
   "GET /share/{token}": {
     params: { "token": string; };
     query: Record<string, never>;
