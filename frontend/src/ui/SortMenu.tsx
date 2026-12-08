@@ -1,6 +1,6 @@
 import { ActionIcon, Button, Menu } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
-import { Fragment } from "react";
+import { type ComponentPropsWithRef, Fragment } from "react";
 
 import { iconSizes, menuWidth } from "../theme";
 import { icons } from "./icons";
@@ -14,10 +14,14 @@ export const nameSortLabels = {
 };
 
 /** A sort menu's trigger: the chosen sort's name and ▾ on desktop, the sort icon alone on phones. */
-export function SortButton({ label, shown }: { label: string; shown: string }) {
+export function SortButton({
+  label,
+  shown,
+  ...props
+}: { label: string; shown: string } & ComponentPropsWithRef<"button">) {
   const phone = usePhone();
   return phone ? (
-    <ActionIcon variant="default" aria-label={label}>
+    <ActionIcon variant="default" {...props} aria-label={label}>
       <icons.sort />
     </ActionIcon>
   ) : (
@@ -25,6 +29,7 @@ export function SortButton({ label, shown }: { label: string; shown: string }) {
       variant="default"
       size="sm"
       radius="xl"
+      {...props}
       aria-label={label}
       rightSection={<ChevronDown size={iconSizes.sm} />}
     >
