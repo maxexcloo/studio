@@ -22,6 +22,13 @@ func TestMigrationNamesIncrease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	library, err := fs.Glob(os.DirFS(".."), "library/migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckMigrationNames(library); err != nil {
+		t.Error(err)
+	}
 	sets := map[string][]string{}
 	for _, name := range plugins {
 		dir := path.Dir(name)

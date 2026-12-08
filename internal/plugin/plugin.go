@@ -47,7 +47,7 @@ type Services struct {
 	Queue      *queue.Queue
 	Store      *store.Store
 	Publish    func(account int64, event string, payload any) error
-	// Library is filled in when the Library plugin loads; its functions stay nil otherwise.
+	// Library is filled in when Library, part of every Studio, loads.
 	Library *Library
 	// Cloud is filled in when the Cloud plugin loads with a chat gateway; its functions stay nil
 	// otherwise.
@@ -173,14 +173,16 @@ func (t Tool) Allowed(a store.Account) bool {
 	return !t.Admin || a.Role == store.Administrator
 }
 
-func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub) (map[string]Contribution, error) {
+// Load configures the enabled plugins, offering Studio's core tools beside theirs.
+func Load(ctx context.Context, registered map[string]Plugin, configs map[string]config.Plugin, services Services, hub *events.Hub,
+	core func(Services) map[string]Tool) (map[string]Contribution, error) {
 	loaded := make(map[string]Contribution)
 	services.PublishCore = hub.Publish
 	services.Library = &Library{}
 	services.Cloud = &Cloud{}
 	services.Posts = &Posts{}
 	services.Enabled = func(id string) bool { return configs[id].Enabled }
-	services.Tools = services.studioTools()
+	services.Tools = core(services)
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
 		cfg := configs[id]
 		if !cfg.Enabled {

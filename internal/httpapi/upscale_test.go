@@ -15,7 +15,7 @@ import (
 )
 
 func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	// refusal, when set, answers the next upscale before the fake sees it; hold keeps the next
 	// one open until Studio closes it, then closes closed.
 	var mu sync.Mutex
@@ -181,7 +181,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 }
 
 func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -229,6 +229,7 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 }
 
 func TestUpscaleIsOffWhileNoModelUpscales(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/models" {
 			http.NotFound(w, r)

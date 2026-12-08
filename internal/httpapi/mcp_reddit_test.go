@@ -35,7 +35,6 @@ func TestMCPImportsAWholeRedditPostFromItsLink(t *testing.T) {
 		}
 	}))
 	defer redlib.Close()
-	t.Setenv("STUDIO_TEST_SIGNING", strings.Repeat("test", 8))
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 			"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": redlib.URL}}})

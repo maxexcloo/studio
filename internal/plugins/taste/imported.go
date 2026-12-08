@@ -7,20 +7,20 @@ import (
 	"strings"
 )
 
-type legacyChoice struct {
+type importedChoice struct {
 	ItemID, JobID, Prompt, Title, ProfileID, Caption string
 	Tags                                             []string
 	LoRAs                                            []struct{ Name string }
 	Settings                                         struct{ Aspect, Width, Height float64 }
 }
 
-type legacySignal struct {
-	legacyChoice
+type importedSignal struct {
+	importedChoice
 	Kind        string
-	Also, Third legacyChoice
+	Also, Third importedChoice
 }
 
-func legacySamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, error) {
+func importedSamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, error) {
 	var raw []byte
 	err := tx.QueryRowContext(ctx, `SELECT value FROM legacy_import_records
 		WHERE account_id=?1 AND kind='taste' AND NOT EXISTS (SELECT 1 FROM taste_resets WHERE account_id=?1)
@@ -31,7 +31,7 @@ func legacySamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, er
 	if err != nil {
 		return nil, err
 	}
-	var data struct{ Signals []legacySignal }
+	var data struct{ Signals []importedSignal }
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func legacySamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, er
 		if len(out) >= 160 {
 			return out[:160], nil
 		}
-		weight := legacyWeight(signal.Kind)
+		weight := importedWeight(signal.Kind)
 		if signal.Kind == "like" || signal.Kind == "dislike" || signal.Kind == "unlike" || signal.Kind == "undislike" {
 			key := signal.ItemID
 			if key == "" {
@@ -79,7 +79,7 @@ func legacySamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, er
 		if weight == 0 {
 			continue
 		}
-		for _, c := range []legacyChoice{signal.legacyChoice, signal.Also, signal.Third} {
+		for _, c := range []importedChoice{signal.importedChoice, signal.Also, signal.Third} {
 			prompt := c.Prompt
 			if prompt == "" {
 				prompt = c.Caption
@@ -103,7 +103,7 @@ func legacySamples(ctx context.Context, tx *sql.Tx, account int64) ([]sample, er
 	return out[:min(len(out), 160)], nil
 }
 
-func legacyWeight(kind string) float64 {
+func importedWeight(kind string) float64 {
 	switch kind {
 	case "like", "preferred", "compare", "keep":
 		return 1

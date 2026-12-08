@@ -21,7 +21,7 @@ import (
 )
 
 func TestCompareRunVoteAndReuse(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
@@ -33,7 +33,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		EnabledPlugins []string
 		Version        string
 	}](t, request(t, f, "GET", "/api/me", "", nil, 200))
-	if me.ID == 0 || !slices.Equal(me.EnabledPlugins, []string{"compare", "taste"}) || me.Version != "fixture" {
+	if me.ID == 0 || !slices.Equal(me.EnabledPlugins, []string{"compare", "library", "taste"}) || me.Version != "fixture" {
 		t.Fatalf("plugin registry: %+v", me)
 	}
 	url := "/api/plugins/compare/comparisons"
@@ -130,11 +130,10 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	request(t, f, "POST", variant, "", nil, 404).Body.Close()
 }
 
-// Dream runs where Settings › Where Work Runs says, and a change there alone moves it, withdrawing
+// Dream runs where Settings › Defaults says, and a change there alone moves it, withdrawing
 // cards waiting for the old backend even while Dream waits on unseen cards.
 func TestDreamFollowsWhereWorkRuns(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_DREAM_CLOUD", "fixture")
+	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())
 	defer radiance.Close()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -177,10 +176,9 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	}
 }
 
-// An account without cloud models dreams on Radiance when Where Work Runs says cloud.
+// An account without cloud models dreams on Radiance when Settings › Defaults says cloud.
 func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_DREAM_CLOUD", "fixture")
+	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())
 	defer radiance.Close()
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
@@ -203,7 +201,7 @@ func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 }
 
 func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
@@ -292,7 +290,7 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 
 // With no image model where Dream runs, only a change to Make Images is refused.
 func TestDreamRefusesOnlyImagesWithoutImageModels(t *testing.T) {
-	t.Setenv("STUDIO_TEST_DREAM_CLOUD", "fixture")
+	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())
 	defer radiance.Close()
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{

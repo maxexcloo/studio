@@ -83,7 +83,7 @@ export function useFacets(filter: MediaFilter, enabled: boolean) {
  * started, so a run shows where its results will land as soon as it is queued. Dream's own work
  * stays in Dream.
  */
-export function useWork(kind: string, enabled: boolean) {
+export function useWorkTiles(kind: string, enabled: boolean) {
   const jobs = useQuery({ ...queries.queueJobs(), enabled }).data;
   const previews = usePreviews();
   return useMemo(() => {

@@ -27,11 +27,11 @@ function useTextModels() {
 }
 
 /**
- * Settings › Where Work Runs: how new work starts for everyone. Each kind's default model decides
+ * Settings › Defaults: how new work starts for everyone. Each kind's default model decides
  * where it runs; a model someone picks in the composer, or a length they choose in Animate, still
  * wins for them.
  */
-export function WhereWorkRuns() {
+export function Defaults() {
   const client = useQueryClient();
   const work = useQuery(composerQueries.work());
   const { profiles } = useProfiles();
@@ -50,9 +50,9 @@ export function WhereWorkRuns() {
   const data = work.data;
   if (!data)
     return work.error ? (
-      <LoadFailed error={work.error}>Couldn't load Where Work Runs.</LoadFailed>
+      <LoadFailed error={work.error}>Couldn't load Defaults.</LoadFailed>
     ) : (
-      <LoadingState fill label="Loading Where Work Runs" />
+      <LoadingState fill label="Loading Defaults" />
     );
   const modelRow = (key: ModelKey, kind: Kind, label: string, unset: string, edits = false) => {
     const offered = ofKind(profiles, kind).filter((profile) => !edits || profile.edit);

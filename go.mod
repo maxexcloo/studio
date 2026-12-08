@@ -7,10 +7,10 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	go.mongodb.org/mongo-driver/v2 v2.10.1
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.60.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/tools v0.53.0
-	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 )
 

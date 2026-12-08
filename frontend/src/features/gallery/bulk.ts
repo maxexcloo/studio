@@ -4,6 +4,7 @@ import { api } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { failure } from "../../ui/notify";
+import { saveBlob } from "../../ui/saveBlob";
 
 export type BulkAction = "dislike" | "like" | "neutral" | "purge" | "restore" | "trash";
 
@@ -30,9 +31,7 @@ export async function bulkMedia(action: BulkAction, ids: number[]) {
 /** Packs the files, each an upscale while Show Upscale is on. */
 export async function exportZip(ids: number[], upscaled: boolean) {
   const zip = await api.request("POST /api/gallery/export", { body: { ids, upscaled } });
-  const href = URL.createObjectURL(zip);
-  Object.assign(document.createElement("a"), { href, download: "Studio Export.zip" }).click();
-  setTimeout(() => URL.revokeObjectURL(href), 60_000);
+  saveBlob(zip, "Studio Export.zip");
 }
 
 /** Studio recreates up to this many items at once (internal/queue/reuse.go). */

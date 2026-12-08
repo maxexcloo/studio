@@ -83,7 +83,7 @@ export function ComposerEditor({
   const { blockedReason } = submit;
   const inputs = (
     <>
-      <ChipRail />
+      <ChipRail onKindChange={onKindChange} />
       {submit.estimate && (
         <Text size="xs" c="dimmed">
           {submit.estimate}

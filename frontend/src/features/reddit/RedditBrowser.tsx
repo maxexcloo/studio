@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Stack, Tooltip } from "@mantine/core";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { type RedditPost, redditQueries } from "studio-web/reddit";
@@ -12,6 +12,7 @@ import { useRemembered } from "../auth/useRemembered";
 import { BrowserSelection, useBrowserSelection } from "../gallery/BrowserSelection";
 import { useGalleryColumns } from "../gallery/useGalleryLayout";
 import { ZoomSlider } from "../gallery/ZoomSlider";
+import { RedditLinks } from "./RedditLinks";
 import { useRedditLists } from "./RedditLists";
 import { importPost } from "./RedditPostActions";
 import { RedditPosts } from "./RedditPosts";
@@ -85,7 +86,14 @@ export function RedditBrowser() {
       <RedditThread id={post.id} subreddit={post.subreddit} onOpen={open} onClose={leave} />
     ) : (
       <BrowserFrame title="Reddit" onClose={() => link.close(0)}>
-        <EmptyState action={<Button onClick={() => open("/")}>Front Page</Button>}>
+        <EmptyState
+          action={
+            <Stack align="center" gap="xs">
+              <Button onClick={() => open("/")}>Front Page</Button>
+              <RedditLinks path={path} />
+            </Stack>
+          }
+        >
           Studio can't show this Reddit page.
         </EmptyState>
       </BrowserFrame>

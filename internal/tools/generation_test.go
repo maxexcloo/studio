@@ -1,4 +1,4 @@
-package plugin
+package tools
 
 import (
 	"testing"
@@ -7,7 +7,7 @@ import (
 )
 
 func TestSizeForKeepsWithinTheCard(t *testing.T) {
-	s := Services{}
+	s := services{}
 	for _, c := range []struct {
 		args generateArgs
 		card queue.Capabilities

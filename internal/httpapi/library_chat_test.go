@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/tools"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -18,10 +19,10 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -36,6 +37,11 @@ func libraryStudio(t *testing.T, url string) fixture {
 
 func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin, flags map[string]config.Plugin, options ...func(*plugin.Services)) fixture {
 	t.Helper()
+	// Library runs in every Studio, as main adds it.
+	if _, ok := registered["library"]; !ok {
+		registered["library"] = library.Plugin{}
+	}
+	flags["library"] = config.Plugin{Enabled: true}
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	dir := t.TempDir()
@@ -64,7 +70,7 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	for _, option := range options {
 		option(&services)
 	}
-	enabled, err := plugin.Load(ctx, registered, flags, services, hub)
+	enabled, err := plugin.Load(ctx, registered, flags, services, hub, tools.Studio)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +102,7 @@ type libraryItem struct {
 }
 
 func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
@@ -168,7 +175,7 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 }
 
 func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
@@ -300,6 +307,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 }
 
 func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
@@ -341,6 +349,7 @@ func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
 }
 
 func TestPromptAssistantWaitsForAColdChatModel(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.Cold(200*time.Millisecond, 10*time.Millisecond))
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)

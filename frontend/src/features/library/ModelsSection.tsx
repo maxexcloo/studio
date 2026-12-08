@@ -5,10 +5,11 @@ import { icons } from "../../ui/icons";
 import { ToolbarAction } from "../../ui/SectionToolbar";
 import { usePhone } from "../../ui/usePhone";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
-import { modelName, modelState, object, useFamilyLabel } from "../generation/composer/models";
+import { modelName, modelState, useFamilyLabel } from "../generation/composer/models";
 import { DuplicatesDialog, useDuplicates } from "./DuplicatesDialog";
 import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts } from "./entries";
 import { useGuideUsers } from "./GuidesSection";
+import { cardKind } from "./ModelCard";
 import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
 import { summary, useModelUse } from "./modelUse";
@@ -19,6 +20,7 @@ import {
   updatedColumn,
   versionColumn,
 } from "./RecordSection";
+import { useInComposer } from "./useInComposer";
 import { useLibraryModels } from "./useLibraryModels";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
@@ -41,14 +43,7 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
   const saved = new Set(records.items.map(({ id }) => id));
   // A Radiance model without a record shows as one to create, named from its ID.
   const unsaved: LibraryEntry[] = radiance.rows.flatMap(({ card, id }) => {
-    const can = object(card.capabilities);
-    const kind = can.video_generation
-      ? "video"
-      : can.image_generation
-        ? "image"
-        : can.chat
-          ? "chat"
-          : undefined;
+    const kind = cardKind(card);
     // Embedding and other models have no Library record.
     if (!kind || saved.has(id)) return [];
     const data = { defaults: {}, kind };
@@ -83,11 +78,18 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
     const [status, , color] = modelState(card.state);
     return [status, color] as const;
   };
-  const kindOf = (row: Row) => kindLabels[textOf(dataOf(row.entry).kind)] ?? "Image";
+  const kindOf = (row: Row) =>
+    kindLabels[cardKind(cards.get(row.entry.id)) ?? textOf(dataOf(row.entry).kind)] ?? "Image";
   const familyOf = (row: Row) => {
     const family = textOf(dataOf(row.entry).family);
     return family ? familyLabel(family) : undefined;
   };
+  // Chat models have no composer.
+  const outputOf = (id: string) => {
+    const kind = cardKind(cards.get(id));
+    return kind === "chat" ? undefined : kind;
+  };
+  const inComposer = useInComposer();
   const recordSet = useRecords(modelSpec, { canEdit: true, duplicate: false, ids: [...saved] });
   return (
     <>
@@ -190,8 +192,9 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
           </>
         }
         onOpen={recordSet.open}
-        menu={(row) =>
-          recordSet.menu(
+        menu={(row) => {
+          const output = outputOf(row.entry.id);
+          return recordSet.menu(
             row,
             cards.has(row.entry.id) && (
               <Menu.Item
@@ -201,8 +204,9 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
                 Guide…
               </Menu.Item>
             ),
-          )
-        }
+            output && inComposer.model(output, row.entry.id),
+          );
+        }}
       />
       {recordSet.dialogs}
       {merging && <DuplicatesDialog kind="models" close={() => setMerging(false)} />}

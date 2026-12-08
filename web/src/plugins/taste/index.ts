@@ -10,5 +10,4 @@ const refresh = (_payload: unknown, client: QueryClient) =>
 export default {
   events: { "taste.changed": refresh, "taste.vectors": refresh },
   id: "taste",
-  title: "Taste",
 } satisfies StudioPlugin;

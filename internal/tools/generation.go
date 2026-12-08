@@ -1,10 +1,11 @@
-package plugin
+package tools
 
 import (
 	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"math"
 	"slices"
 	"strconv"
@@ -79,12 +80,12 @@ const generateSchema = `"prompt":{"type":"string","description":"A finished prom
 "scheduler":{"type":"string","description":"A scheduler the model lists."},
 "settings":{"type":"object","description":"Other Radiance request fields."}`
 
-func (s Services) generationTools() map[string]Tool {
+func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Gallery item IDs."}`
-	return map[string]Tool{
-		"generate": {Title: "Generate", Generates: true, Mutates: true, InputSchema: Schema(generateSchema, ""), Call: s.generate,
+	return map[string]plugin.Tool{
+		"generate": {Title: "Generate", Generates: true, Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
 			Description: "Queue images or videos from finished prompts on one or more models, with references, saved people, LoRAs and a speed tier. Returns the queued jobs; results arrive in the background."},
-		"reuse": {Title: "Reuse Result", Generates: true, Mutates: true, Call: s.reuse, InputSchema: Schema(ids+`,
+		"reuse": {Title: "Reuse Result", Generates: true, Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
 "prompt":{"type":"string","description":"A revised finished prompt."},
 "model":{"type":"string","description":"Recreate on another model."},
@@ -92,14 +93,14 @@ func (s Services) generationTools() map[string]Tool {
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"Results per item."},
 "settings":{"type":"object","description":"Radiance request fields to change."}`, `"ids"`),
 			Description: "Run gallery items again: with a new seed, the same seed, a revised prompt, on another model, or as a reference image."},
-		"models": {Title: "Models", Call: s.models, InputSchema: Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
+		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
 			Description: "List the Radiance models this account may use, with what each accepts, its speed tier and the prompting guides to follow when writing its prompts."},
 	}
 }
 
-func (s Services) generate(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) generate(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args generateArgs
-	if err := Arguments(raw, &args); err != nil {
+	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	prompts := args.Prompts
@@ -131,7 +132,7 @@ func (s Services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if kind == "image" && len(args.References) > 0 {
 			kind = "edit"
 		}
-		model, err := s.PickModel(ctx, a, kind, args.Tier)
+		model, err := s.pickModel(ctx, a, kind, args.Tier)
 		if err != nil {
 			return nil, err
 		}
@@ -246,15 +247,15 @@ func (r *recentCalls) put(key string, result map[string]any) {
 }
 
 // people checks the saved people a generate call names and returns their saved names.
-func (s Services) people(ctx context.Context, a store.Account, names []string) ([]string, error) {
+func (s services) people(ctx context.Context, a store.Account, names []string) ([]string, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
 	if len(names) > maxToolPeople {
-		return nil, ToolError{fmt.Sprintf("Name at most %d saved people", maxToolPeople)}
+		return nil, plugin.ToolError{Message: fmt.Sprintf("Name at most %d saved people", maxToolPeople)}
 	}
 	if !a.Access.Features["characters"] || s.Library.People == nil {
-		return nil, ToolError{"Saved people aren't available to this account: " + strings.Join(names, ", ")}
+		return nil, plugin.ToolError{Message: "Saved people aren't available to this account: " + strings.Join(names, ", ")}
 	}
 	saved, err := s.Library.People(ctx, a)
 	if err != nil {
@@ -264,7 +265,7 @@ func (s Services) people(ctx context.Context, a store.Account, names []string) (
 	for _, name := range names {
 		index := slices.IndexFunc(saved, func(saved string) bool { return strings.EqualFold(saved, strings.TrimSpace(name)) })
 		if index < 0 {
-			return nil, ToolError{fmt.Sprintf("No saved person is named %s", name)}
+			return nil, plugin.ToolError{Message: fmt.Sprintf("No saved person is named %s", name)}
 		}
 		out = append(out, saved[index])
 	}
@@ -272,7 +273,7 @@ func (s Services) people(ctx context.Context, a store.Account, names []string) (
 }
 
 // requestSettings turns the tool's named controls into a Radiance request for one model.
-func (s Services) requestSettings(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (map[string]json.RawMessage, error) {
+func (s services) requestSettings(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (map[string]json.RawMessage, error) {
 	settings := map[string]json.RawMessage{}
 	for key, value := range args.Settings {
 		settings[key] = value
@@ -340,7 +341,7 @@ func (s Services) requestSettings(ctx context.Context, args generateArgs, model 
 
 // sizeFor scales the model's default canvas, or a video's named resolution, to the requested
 // aspect, within the pixels and multiple of side the model's card states.
-func (s Services) sizeFor(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (string, error) {
+func (s services) sizeFor(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (string, error) {
 	ratio := 1.0
 	if args.Kind == "video" {
 		ratio = 16.0 / 9
@@ -384,9 +385,9 @@ func (s Services) sizeFor(ctx context.Context, args generateArgs, model string, 
 }
 
 // modelDefaults reads Library's model defaults, or none when Library is off.
-func (s Services) modelDefaults(ctx context.Context, kind string) (map[string]ModelDefaults, error) {
+func (s services) modelDefaults(ctx context.Context, kind string) (map[string]plugin.ModelDefaults, error) {
 	if s.Library == nil || s.Library.Models == nil {
-		return map[string]ModelDefaults{}, nil
+		return map[string]plugin.ModelDefaults{}, nil
 	}
 	return s.Library.Models(ctx, kind)
 }
@@ -415,7 +416,7 @@ type modelEntry struct {
 	Guides []string `json:"guides,omitempty"`
 }
 
-func (s Services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
+func (s services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return nil, err
@@ -437,11 +438,11 @@ func (s Services) catalogue(ctx context.Context, a store.Account, kind string) (
 	return out, nil
 }
 
-// PickModel chooses the account's model of a kind: image, edit (an image model that takes
-// references), video or chat. Without a tier it takes the kind's default from Where Work Runs, an
+// pickModel chooses the account's model of a kind: image, edit (an image model that takes
+// references), video or chat. Without a tier it takes the kind's default from Settings › Defaults, an
 // edit falling back to the image default. Otherwise it takes the tier, or the fastest sensible one:
 // fast, turbo, standard, then quality. An empty standard tier falls back to quality and turbo to fast.
-func (s Services) PickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {
+func (s services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {
 	if tier == "" {
 		work, _, err := s.Store.Work(ctx)
 		if err != nil {
@@ -482,12 +483,12 @@ func (s Services) PickModel(ctx context.Context, a store.Account, kind, tier str
 			}
 		}
 	}
-	return "", ToolError{fmt.Sprintf("No %s model fits; name one from models", kind)}
+	return "", plugin.ToolError{Message: fmt.Sprintf("No %s model fits; name one from models", kind)}
 }
 
-func (s Services) models(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) models(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct{ Kind string }
-	if err := Arguments(raw, &args); err != nil {
+	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	models, err := s.catalogue(ctx, a, args.Kind)
@@ -514,7 +515,7 @@ type queuedJob struct {
 }
 
 // queued reports jobs a tool queued with their estimates and the gallery their results join.
-func (s Services) queued(ctx context.Context, a store.Account, jobs []store.Job) (map[string]any, error) {
+func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job) (map[string]any, error) {
 	out := make([]queuedJob, 0, len(jobs))
 	history := map[[2]string][]store.JobTiming{}
 	gallery := "/images"
@@ -540,7 +541,7 @@ func (s Services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 		"note": "Queued: results arrive in the user's Studio gallery, which gallery links to. Don't poll; read a job with queue only when asked."}, nil
 }
 
-func (s Services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		IDs      []int64                    `json:"ids"`
 		Mode     string                     `json:"mode"`
@@ -550,7 +551,7 @@ func (s Services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		Count    int                        `json:"count"`
 		Settings map[string]json.RawMessage `json:"settings"`
 	}
-	if err := Arguments(raw, &args); err != nil {
+	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings}

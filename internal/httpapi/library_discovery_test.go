@@ -11,17 +11,17 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
@@ -58,9 +58,9 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 		}
 	}))
 	defer provider.Close()
-	f := pluginStudio(t, provider.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{
-		"library": {Enabled: true, Settings: map[string]any{"adapter-paths": map[string]string{"fixture-adapter": "/worker/adapters/fixture.safetensors"}}},
-	}, func(s *plugin.Services) { s.Models.Vision = "vision-fixture" })
+	f := pluginStudio(t, provider.URL,
+		map[string]plugin.Plugin{"library": library.Plugin{AdapterPaths: map[string]string{"fixture-adapter": "/worker/adapters/fixture.safetensors"}}},
+		map[string]config.Plugin{}, func(s *plugin.Services) { s.Models.Vision = "vision-fixture" })
 	base := "/api/plugins/library"
 	request(t, f, "PUT", base+"/items/models/image-fixture", `{"name":"Forest","data":{"kind":"image","target":1}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", base+"/items/models/vision-fixture", `{"name":"Forest","data":{"kind":"image","fromSource":2}}`, nil, 201).Body.Close()
@@ -134,9 +134,8 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	}
 }
 
-func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-token")
+func TestCivitaiAndRedditDiscovery(t *testing.T) {
+	t.Parallel()
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		switch r.URL.Path {
@@ -203,7 +202,7 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 }
 
 func TestLoRAValidationAndAssistantInspection(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)

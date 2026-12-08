@@ -16,11 +16,11 @@ export function LibraryPage() {
       label="Library"
       sections={options}
       content={{
-        characters: (heading) => <PeopleSection heading={heading} />,
         files: (heading) => <FilesSection heading={heading} />,
         guides: (heading) => <GuidesSection heading={heading} />,
         loras: (heading) => <LorasSection heading={heading} />,
         models: (heading) => <ModelsSection heading={heading} />,
+        people: (heading) => <PeopleSection heading={heading} />,
         presets: (heading) => <PresetsSection heading={heading} />,
         templates: (heading) => <TemplatesSection heading={heading} />,
       }}

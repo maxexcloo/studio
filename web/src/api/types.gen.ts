@@ -561,7 +561,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "family"?: string; "familyName"?: string; "id": string; "name": string; }> | null; "object": string; };
+    response: { "data": Array<{ "capabilities": QueueCapabilities; "card": JSONValue; "family"?: string; "familyName"?: string; "id": string; "name": string; "state": string; }> | null; "object": string; };
     transport: "json";
   };
   "GET /api/ping": {
@@ -650,6 +650,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: CivitaiItem;
+    transport: "json";
+  };
+  "GET /api/plugins/civitai/media/{id}/metadata": {
+    params: { "id": string; };
+    query: { "type"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "metadata": MediaAIMetadata | null; };
     transport: "json";
   };
   "GET /api/plugins/civitai/model-versions/{id}": {
@@ -1004,12 +1012,28 @@ export interface StudioRoutes {
     response: RedditListingPage;
     transport: "json";
   };
+  "GET /api/plugins/reddit/metadata": {
+    params: Record<string, never>;
+    query: { "path"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "metadata": MediaAIMetadata | null; };
+    transport: "json";
+  };
   "GET /api/plugins/reddit/posts/{id}": {
     params: { "id": string; };
     query: { "subreddit"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "comments": Array<RedditComment> | null; "post": RedditPost | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/reddit/site": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "redlibUrl": string; };
     transport: "json";
   };
   "GET /api/plugins/reddit/thumb": {
@@ -1137,7 +1161,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "signIn": string; "singleUser": boolean; };
+    response: { "connectRadiance": boolean; "downloader": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/notifications": {
@@ -2667,6 +2691,8 @@ export type LibraryStyleGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Se
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
 
+export type MediaAIMetadata = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
+
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
 export type PushBrowserSubscriptionInput = { "endpoint": string; "expirationTime"?: number | null; "keys": PushBrowserKeysInput; };
@@ -2677,7 +2703,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "edit"?: boolean; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "length"?: QueueVideoLength; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "transparent"?: boolean; };
+export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "length"?: QueueVideoLength; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "startFrame"?: boolean; "transparent"?: boolean; "videoReferences"?: number; "vision"?: boolean; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 

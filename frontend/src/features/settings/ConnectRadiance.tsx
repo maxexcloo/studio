@@ -7,9 +7,9 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 
 /**
- * A new Studio's first question, for an administrator: where Radiance runs, starting from its
- * default. Saving stores it and, when it differs from the address Studio started with, restarts
- * Studio with it.
+ * A new Studio's first question, for an administrator: where Radiance runs, starting from the
+ * address that answers, else the default. Studio saves an address only when Radiance answers
+ * there, then restarts with it when it differs from the one Studio started with.
  */
 export function ConnectRadiance() {
   const client = useQueryClient();
@@ -33,7 +33,7 @@ export function ConnectRadiance() {
     onSuccess: () => client.invalidateQueries({ queryKey: queries.deployment().queryKey }),
   });
   if (!deployment?.connectRadiance || !setting) return null;
-  const value = url ?? String(setting.value ?? "");
+  const value = url ?? (deployment.radianceUrl || String(setting.value ?? ""));
   return (
     <PhoneModal opened onClose={() => {}} withCloseButton={false} title="Connect to Radiance">
       <form

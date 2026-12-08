@@ -10,6 +10,7 @@ import type { Action } from "../../ui/actions";
 import { copyText } from "../../ui/clipboard";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
+import { mediaFile } from "../generation/composer/referenceMedia";
 import { issues } from "./IssueDialog";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
@@ -211,7 +212,7 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
     shown === item.id
       ? (original ?? `${stem}.${extension}`)
       : `${stem}.${upscaleMime.split("/")[1]}`;
-  const file = api.url("GET /api/media/{id}/file", { params: { id: String(shown) } });
+  const file = mediaFile(shown);
   const native = useShareFile(
     file,
     name,

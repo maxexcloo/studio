@@ -26,7 +26,7 @@ import (
 // writes the prompt for the chosen model with its prompting guide in the background, sizes it
 // within the model's limits, and keeps both so asking again is instant.
 func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var described, wrote int
@@ -122,8 +122,7 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 // A cloud assistant.vision-model reads the image through the Cloud plugin's chat gateway, as
 // content parts, in place of Radiance's.
 func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	t.Parallel()
 	var mu sync.Mutex
 	var cloudModels []string
 	localVision := 0

@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -27,7 +27,10 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	type entry struct {
 		ID string `json:"id"`
 		// Name is the Library record's name for the model, else its ID read as words.
-		Name         string             `json:"name"`
+		Name string `json:"name"`
+		// State is the model's place in Radiance's router: cold, loading, resident, closing,
+		// failed or parked.
+		State        string             `json:"state"`
 		Card         json.RawMessage    `json:"card"`
 		Capabilities queue.Capabilities `json:"capabilities"`
 		Family       string             `json:"family,omitempty"`
@@ -36,28 +39,30 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	// Some video models run without a lora-dir (FastH3), so a video model whose card doesn't say
 	// takes LoRAs only where the Library has LoRAs for its family.
 	families, names, guidance := map[string]bool{}, map[string]string{}, map[string]float64{}
-	if _, ok := a.Plugins["library"]; ok {
-		if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {
-			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
-			return
-		}
-		if names, err = library.ModelNames(r.Context(), a.DB); err != nil {
-			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
-			return
-		}
-		if guidance, err = library.ModelGuidance(r.Context(), a.DB); err != nil {
-			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
-			return
-		}
+	if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {
+		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
+		return
+	}
+	if names, err = library.ModelNames(r.Context(), a.DB); err != nil {
+		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
+		return
+	}
+	if guidance, err = library.ModelGuidance(r.Context(), a.DB); err != nil {
+		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
+		return
 	}
 	entries := make([]entry, 0, len(models))
 	for _, model := range models {
+		// An adapter or virtual name runs on its parent, which is the model to choose.
+		if model.Parent != "" {
+			continue
+		}
 		capabilities := queue.ModelCapabilities(model).WithLibraryGuidance(model, guidance[model.ID])
 		if capabilities.Kind == "video" && model.Capabilities.LoRAs == nil && !families[strings.ToLower(model.Family)] {
 			capabilities.LoRAs = false
 		}
 		name := cmp.Or(names[model.ID], radiance.ModelName(model.ID))
-		entries = append(entries, entry{model.ID, name, model.Card, capabilities, model.Family, radiance.FamilyName(model.Family)})
+		entries = append(entries, entry{model.ID, name, model.State, model.Card, capabilities, model.Family, radiance.FamilyName(model.Family)})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }

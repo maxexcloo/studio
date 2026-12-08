@@ -78,16 +78,15 @@ func seedLists(t *testing.T, path string) {
 			`INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) SELECT 'share-'||id, hex(randomblob(16)), id, created_at, 'salt'
 				FROM media WHERE id%60=0`,
 			// One job per set: most done, some failed or cancelled, some failures archived.
-			`INSERT INTO jobs(account_id,kind,model,request,status,error,result_ids,created_at,updated_at,started_at,archived_at,result_set,origin)
+			`INSERT INTO jobs(account_id,kind,model,request,status,error,created_at,updated_at,started_at,archived_at,result_set,origin)
 				SELECT account_id, min(kind), min(model), json_object('prompt', min(prompt), 'size', '1024x1024', 'n', count(*), 'seed', min(id),
 					'num_inference_steps', 28),
 				CASE min(id)%40 WHEN 0 THEN 'failed' WHEN 1 THEN 'failed' WHEN 2 THEN 'cancelled' ELSE 'done' END,
 				CASE WHEN min(id)%40<2 THEN 'Radiance rejected the request' ELSE '' END,
-				CASE WHEN min(id)%40<3 THEN '[]' ELSE json_group_array(id) END,
 				min(created_at)-30000, min(created_at), min(created_at)-20000, CASE WHEN min(id)%40=1 THEN min(created_at)+1000 END,
 				set_id, min(origin)
 				FROM media WHERE set_id<>'' AND origin NOT IN ('upload','import') GROUP BY set_id ORDER BY min(id)`,
-			`UPDATE media SET job_id = j.id FROM jobs j, json_each(j.result_ids) r WHERE r.value = media.id`,
+			`UPDATE media SET job_id = j.id FROM jobs j WHERE j.status = 'done' AND j.result_set = media.set_id`,
 			`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,queue_position)
 				SELECT 1, 'image', 'qwen-image', json_object('prompt', 'queued fixture ' || value, 'n', 1), 'queued', ?2, ?2, value
 				FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')`,
@@ -178,7 +177,7 @@ func TestStudioListLatency(t *testing.T) {
 		Server: loopbackServer(t), DataDir: dir, Auth: config.Auth{Mode: "single-user"},
 		Radiance:   config.Radiance{URL: fake.URL, APIKey: "fixture"},
 		Background: config.Background{MaxPerMinute: 12},
-		Plugins:    map[string]config.Plugin{"library": {Enabled: true}, "compare": {Enabled: true}},
+		Plugins:    map[string]config.Plugin{"compare": {Enabled: true}},
 	}
 	run := func() func() {
 		ctx, stop := context.WithCancel(t.Context())
