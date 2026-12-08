@@ -4,7 +4,7 @@ import { type CSSProperties, type RefObject, useState } from "react";
 import { VideoDurationBadge } from "./VideoDurationBadge";
 import { type Picture, shownPicture } from "./ViewerPicture";
 
-import classes from "./MediaViewer.module.css";
+import classes from "./ViewerSides.module.css";
 
 const aspect = ({ width, height }: Picture) => (width && height ? width / height : 1);
 

@@ -24,7 +24,7 @@ Use Mantine for standard controls, forms, dialogs, menus, notifications and focu
 
 ### Spacing & Alignment
 
-- Spacing is the 4 px scale in `tokens.ts` (`3xs` 2 px for nudges, `2xs` 4, `xs` 8, `sm` 12, `md` 16, `lg` 20, `xl` 24); icons take `iconSizes`, thumbnails `thumbSizes`, corners the radius steps. `theme/spacing.test.ts` rejects new raw values outside `theme/`; its baseline only shrinks.
+- Spacing is the 4 px scale in `tokens.ts` (`3xs` 2 px for nudges, `2xs` 4, `xs` 8, `sm` 12, `md` 16, `lg` 20, `xl` 24); icons take `iconSizes`, thumbnails `thumbSizes`, corners the radius steps. `theme/spacing.test.ts` holds the exact count of raw values left in each file outside `theme/`; a change that removes some lowers it in the same commit.
 - A page, section or dialog has one left edge: headings, toolbars, rows and footers share its inset, and nested content indents by a scale step, never a nudge.
 - Icons centre on the text beside them; a row's icon, label and actions align on one centre line.
 - Bars (toolbars, action rows, dialog headers) are the bar height; list rows are at least the form height with the same block padding throughout a list. Touch raises both to 44 px.

@@ -8,7 +8,7 @@ import { type PlaybackFailure, playVideo, useVideoFrame, videoLifecycle } from "
 import { VideoControls, VideoPlayButton } from "./VideoPlayButton";
 import { VideoProgress } from "./VideoProgress";
 
-import classes from "./MediaViewer.module.css";
+import classes from "./ViewerVideo.module.css";
 
 /**
  * The opened video reveals its progress when the pointer moves over or taps it.
