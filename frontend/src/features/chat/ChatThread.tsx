@@ -13,6 +13,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
 import { MediaViewer } from "../gallery/lazyMedia";
+import { useWork } from "../generation/composer/profile";
 import { useAttachments, useReadsImages } from "./attachments";
 import { useChatActions } from "./ChatActions";
 import { ChatComposer } from "./ChatComposer";
@@ -77,8 +78,11 @@ export function ChatThread({ id }: { id?: string }) {
   }, [draftKey, handed, location.pathname, navigate, setDraft]);
   const [chosen, setChosen] = useRemembered<string | null>("chat-model", null);
   const available = models.data ?? [];
-  const fallback = available.find(({ id }) => id === chosen)?.id ?? available[0]?.id;
-  // A conversation whose model is gone answers on the remembered or first available one.
+  const textModel = useWork()?.textModel;
+  // A new chat takes the model last chatted on, else Studio's text model, else the first listed.
+  const listed = (id?: string | null) => available.find((each) => each.id === id)?.id;
+  const fallback = listed(chosen) ?? listed(textModel) ?? available[0]?.id;
+  // A conversation whose model is gone answers on the same fallback.
   const model =
     conversation && (!models.isSuccess || available.some(({ id }) => id === conversation.model))
       ? conversation.model
@@ -108,6 +112,7 @@ export function ChatThread({ id }: { id?: string }) {
 
   const submit = async (content: string) => {
     if (!model) return;
+    if (model !== chosen) setChosen(model);
     const images = attachments.ids;
     setDraft(draftKey, "");
     attachments.set([]);
