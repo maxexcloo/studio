@@ -172,7 +172,9 @@ export function MediaViewer({
       restore.current = false;
     },
     // A new version shows its progress in the stage, under Versions, and opens once it saves.
+    // A run that queues after the viewer has been left for the composer is not followed back.
     onQueued: (jobs) => {
+      if (!restore.current) return;
       const run = jobs.find((job) => job.parentId === item.id);
       if (!run) return;
       show.setShow("versions");
