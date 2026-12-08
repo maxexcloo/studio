@@ -12,6 +12,7 @@
 
 :root[data-phone] {
   --studio-floating-gap: 0.5rem;
+  --studio-header-height: calc(3.5rem * var(--mantine-scale) + var(--studio-safe-top));
   --studio-overlay-rise: 8px;
   --studio-overlay-scale: 1;
 }
