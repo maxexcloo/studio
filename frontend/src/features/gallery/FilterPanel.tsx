@@ -1,5 +1,5 @@
 import { Button, Divider, Stack } from "@mantine/core";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, startTransition, useOptimistic } from "react";
 import type { StoreFacetValue, StoreGalleryFacets } from "studio-web/types";
 
 import { compareNames } from "../../ui/compareNames";
@@ -154,8 +154,8 @@ export function useFilterChips(
 
 /** The gallery's Filter popup: each filter's choices as chips, sections A–Z. */
 export function FilterPanel({
-  value,
-  onChange,
+  value: applied,
+  onChange: apply,
   facetCounts,
   compare,
   rating,
@@ -173,6 +173,13 @@ export function FilterPanel({
   /** Review offers no Rating. */
   rating: boolean;
 }) {
+  // A chip shows as chosen at once while the gallery behind it updates without blocking input.
+  const [value, show] = useOptimistic(applied);
+  const onChange = (next: GalleryFilters) =>
+    startTransition(() => {
+      show(next);
+      apply(next);
+    });
   const names = useFacetNames(Boolean(facetCounts.data?.loras?.length));
   const { profiles } = useProfiles();
   const single = (
