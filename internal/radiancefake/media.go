@@ -135,6 +135,8 @@ type video struct {
 	Model    string            `json:"model"`
 	Status   string            `json:"status"`
 	Progress int               `json:"progress"`
+	Done     int               `json:"steps_done"`
+	Total    int               `json:"steps_total"`
 	Seconds  string            `json:"seconds"`
 	Size     string            `json:"size"`
 	Seed     uint64            `json:"seed"`
@@ -175,6 +177,8 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 		size, refused = upscaleVideo(capabilities, fields, parts)
 	}
 	switch {
+	case refused == "" && !validPriority(fields["priority"]):
+		problem(w, http.StatusBadRequest, "expected an integer priority")
 	case refused != "":
 		problem(w, http.StatusBadRequest, refused)
 	case !upscaler && model != VideoModel && model != FramesVideoModel:
@@ -219,13 +223,13 @@ func (v *videoJobs) status(w http.ResponseWriter, r *http.Request) {
 	if found {
 		switch job.Status {
 		case "queued":
-			job.Status, job.Progress = "in_progress", 50
+			job.Status, job.Progress, job.Done, job.Total = "in_progress", 50, 1, 4
 		case "in_progress":
 			if job.fail {
 				job.Status = "failed"
 				job.Error = map[string]string{"message": "fixture video generation failed"}
 			} else {
-				job.Status, job.Progress = "completed", 100
+				job.Status, job.Progress, job.Done = "completed", 100, 4
 			}
 		}
 		v.jobs[id] = job

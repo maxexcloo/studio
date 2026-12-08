@@ -233,6 +233,9 @@ func upscaleFactor(source store.Media, request upscaleInput) float64 {
 }
 
 func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
+	if job.Origin == "dream" {
+		ctx = radiance.WithBackground(ctx)
+	}
 	request, err := upscaleRequest(requestParams(job.Request))
 	if err != nil {
 		return err
