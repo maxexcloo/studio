@@ -189,14 +189,8 @@ func (a API) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func lookup(w http.ResponseWriter, err error) bool {
-	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, http.StatusNotFound, "Item not found")
-	} else if err != nil {
-		plugin.Internal(w, err)
-	}
-	return err == nil
-}
+// lookup answers a failed request as every feature does, naming a missing record as an item.
+func lookup(w http.ResponseWriter, err error) bool { return plugin.Respond(w, err, "Item not found") }
 
 func positive(value string) (int64, error) {
 	n, err := strconv.ParseInt(value, 10, 64)

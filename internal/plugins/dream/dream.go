@@ -2,7 +2,6 @@ package dream
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 	"errors"
 	"io/fs"
@@ -58,7 +57,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, errors.New("cloud Dream models require the Cloud plugin")
 	}
 	if len(cfg.ImageModels)+len(cfg.VideoModels)+len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) == 0 {
-		return plugin.Contribution{}, errors.New("image-models or video-models is required")
+		return plugin.Contribution{}, errors.New("image-models, video-models, cloud-image-models or cloud-video-models is required")
 	}
 	if len(cfg.ImageModels)+len(cfg.CloudImageModels) > 0 && cfg.ImageLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit is required")
@@ -138,16 +137,12 @@ func replyError(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, 404, "Dream card or account not found")
 	case errors.Is(err, errConflict):
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errQuota):
 		plugin.Problem(w, 429, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.As(err, new(store.FeatureError)):
-		plugin.Problem(w, 403, err.Error())
 	default:
-		plugin.Internal(w, err)
+		return plugin.Respond(w, err, "Dream card or account not found")
 	}
 	return false
 }
