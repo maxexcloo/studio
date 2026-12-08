@@ -2,12 +2,14 @@ import { Box, Image, Text } from "@mantine/core";
 import { type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { iconSizes } from "../../theme";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { FilterButton } from "../../ui/FilterButton";
 import { ScrollingSegments } from "../../ui/ScrollingSegments";
 import { SearchInput } from "../../ui/SearchInput";
 import { usePhone } from "../../ui/usePhone";
 
+import chipClasses from "./ChipContent.module.css";
 import classes from "./Picker.module.css";
 
 /**
@@ -158,13 +160,13 @@ export function ChipContent({
 }) {
   const max = 3;
   return (
-    <span className={classes.chipContent}>
-      <span className={classes.stack}>
+    <span className={chipClasses.chipContent}>
+      <span className={chipClasses.stack}>
         {items.length ? (
           items.slice(0, max).map((item, index) => (
             <span
               key={item.key}
-              className={classes.thumb}
+              className={chipClasses.thumb}
               data-off={item.off || undefined}
               title={item.label}
               style={{ zIndex: max - index, translate: `${index * 2}px 0` }}
@@ -172,15 +174,15 @@ export function ChipContent({
               {item.src ? (
                 <Image src={item.src} alt={item.label} fallbackSrc="" />
               ) : (
-                <Icon size={14} aria-label={item.label} />
+                <Icon size={iconSizes.sm} aria-label={item.label} />
               )}
             </span>
           ))
         ) : (
-          <Icon size={16} />
+          <Icon size={iconSizes.md} />
         )}
         {items.length > 1 && (
-          <span className={classes.count} aria-hidden>
+          <span className={chipClasses.count} aria-hidden>
             {items.length}
           </span>
         )}

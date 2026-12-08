@@ -9,14 +9,14 @@
   display: flex;
   flex: 1 1 var(--picker-thumbnail-size);
   flex-direction: column;
-  gap: 6px;
+  gap: var(--mantine-spacing-xs);
   min-width: 0;
 }
 
 .cells {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--picker-thumbnail-size), 1fr));
-  gap: 6px;
+  gap: var(--mantine-spacing-xs);
 }
 
 .group[data-many],
