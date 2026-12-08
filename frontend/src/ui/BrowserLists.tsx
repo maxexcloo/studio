@@ -94,7 +94,7 @@ export function BrowserLists({
               variant="subtle"
               color="gray"
               size="compact-sm"
-              leftSection={<ChevronLeft size={14} />}
+              leftSection={<ChevronLeft />}
               onClick={() => setListId(undefined)}
             >
               Back to Lists
@@ -118,7 +118,7 @@ export function BrowserLists({
           aria-label="Lists"
           onClick={() => setOpened(!opened)}
         >
-          <icons.bookmarks size={18} />
+          <icons.bookmarks />
         </ActionIcon>
       }
     >

@@ -15,7 +15,7 @@ export function CopyButton({
   return (
     <Button
       variant="default"
-      leftSection={copied ? <Check size={16} /> : <icons.copy size={16} />}
+      leftSection={copied ? <Check /> : <icons.copy />}
       disabled={disabled || !text}
       onClick={() => copy(text)}
       {...props}

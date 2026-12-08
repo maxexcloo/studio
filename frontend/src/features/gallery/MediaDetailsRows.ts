@@ -4,7 +4,7 @@ import type { JSONValue, StoreMedia } from "studio-web/types";
 
 import { formatBytes } from "../../ui/bytes";
 import { formatDateTime } from "../../ui/dates";
-import { object, type Profile } from "../generation/composer/models";
+import { modelName as idName, object, type Profile } from "../generation/composer/models";
 import { durationLabel } from "./ViewerPicture";
 
 type Params = Record<string, JSONValue>;
@@ -40,9 +40,9 @@ export function lorasOf(params: Params): LoraUse[] {
 
 /** The gallery items a run took as references, with a video's role for each. */
 export function referencesOf(params: Params): { id: number; role: string }[] {
-  return (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap((each) => {
-    if (typeof each === "number") return [{ id: each, role: "Reference" }];
-    const { id, role } = object(each);
+  const roles = Array.isArray(params.referenceRoles) ? params.referenceRoles : [];
+  return (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap((each, index) => {
+    const { id, role } = typeof each === "number" ? { id: each, role: roles[index] } : object(each);
     const name = role === "start" ? "Start Frame" : role === "end" ? "End Frame" : "Reference";
     return typeof id === "number" ? [{ id, role: name }] : [];
   });
@@ -56,9 +56,9 @@ function elapsed(ms: number) {
     : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** The model's Library name, else its ID. */
+/** The model's name as its profile reads (`useModelName`), else one read from its ID. */
 export const modelName = (item: Pick<StoreMedia, "model">, profiles: Profile[]) =>
-  profiles.find((profile) => profile.id === item.model)?.name ?? item.model;
+  profiles.find((profile) => profile.id === item.model)?.name ?? idName(item.model);
 
 /** Details › Model: its name, with Cloud for a model that runs there ("Grok Imagine · Cloud"). */
 export function modelLabel(item: StoreMedia, profiles: Profile[]) {

@@ -8,10 +8,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -44,9 +44,8 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 // resend replaces a user message and everything after it with the edited message, and answers it,
 // on another model when the form names one.
 func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("messageId"), 10, 64)
-	if err != nil {
-		respond(w, errInput)
+	id, ok := plugin.PathID(w, r, "messageId", "message")
+	if !ok {
 		return
 	}
 	var form struct {
@@ -113,7 +112,8 @@ func (s *service) stop(w http.ResponseWriter, r *http.Request, a store.Account) 
 // userMessage is a user message with its content and images, which must be the account's own.
 func (s *service) userMessage(ctx context.Context, account int64, content string, images []int64) (Message, error) {
 	content = strings.TrimSpace(content)
-	if content == "" && len(images) == 0 || len(content) > 16<<10 {
+	// Up to 64 KB of text, room for an attached text file.
+	if content == "" && len(images) == 0 || len(content) > 64<<10 {
 		return Message{}, errInput
 	}
 	if len(images) > 8 {
@@ -225,15 +225,15 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
-	history := []radiance.ChatMessage{{Role: "system", Content: instruction + steering}}
-	for _, m := range records {
+	system := radiance.ChatMessage{Role: "system", Content: instruction + steering}
+	for i, m := range records {
 		if model.Capabilities.ImageInput {
-			if m.ChatMessage.Images, err = s.imageURLs(ctx, account, m.Images); err != nil {
+			if records[i].ChatMessage.Images, err = s.imageURLs(ctx, account, m.Images); err != nil {
 				return nil, err
 			}
 		}
-		history = append(history, m.ChatMessage)
 	}
+	contextFrom := c.ContextFrom
 	generations := 0
 	for range 4 {
 		a, err := s.Store.EnabledAccount(ctx, account)
@@ -257,6 +257,29 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}})
 			}
 		}
+		// Each round sends what fits the model's context, from the newest messages back.
+		prompt := func(start int) []radiance.ChatMessage {
+			history := []radiance.ChatMessage{system}
+			for _, m := range records[start:] {
+				history = append(history, m.ChatMessage)
+			}
+			return history
+		}
+		limit := model.MaxModelLen
+		if radiance.CloudModel(c.Model) {
+			limit = 0
+		}
+		start, err := fit(records, limit, func(start int) (int, error) {
+			return s.Radiance.InputTokens(ctx, c.Model, prompt(start), offered)
+		})
+		if err != nil {
+			return nil, err
+		}
+		history := prompt(start)
+		if from := records[start].ID; from != contextFrom {
+			contextFrom = from
+			s.markContext(ctx, account, c.ID, from)
+		}
 		deltas := batchDeltas(func(text string) {
 			s.Publish(account, "delta", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
 		})
@@ -264,7 +287,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.Publish(account, "thinking", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
 		})
 		var written strings.Builder
-		reply, err := s.chat(radiance.WithThinking(ctx, thinking.add), c.Model, history, offered, func(text string) {
+		// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
+		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(ctx, thinking.add), radiance.Uncapped), c.Model, history, offered, func(text string) {
 			written.WriteString(text)
 			deltas.add(text)
 		})
@@ -299,7 +323,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID}, "chat:"+c.ID+":"+c.Turn), a, json.RawMessage(call.Function.Arguments))
 					if err != nil {
 						message := "Studio could not complete this tool"
-						if errors.Is(err, plugin.ErrToolArguments) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) {
+						if errors.Is(err, plugin.ErrToolArguments) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) ||
+							errors.As(err, new(store.FeatureError)) {
 							message = err.Error()
 						}
 						result = map[string]string{"error": message}
@@ -329,14 +354,30 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		for _, m := range saved {
 			s.Publish(account, "message", map[string]any{"conversationId": c.ID, "message": m})
 		}
-		for _, m := range items {
-			history = append(history, m.ChatMessage)
-		}
+		records = append(records, saved...)
 		if len(seen) > 0 {
-			history = append(history, radiance.ChatMessage{Role: "user", Content: "The images the tools returned, in order.", Images: seen})
+			// Unsaved, it has no ID, so a later round never starts its context here.
+			records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "The images the tools returned, in order.", Images: seen}})
 		}
 	}
 	return nil, errors.New("Chat reached its tool-round limit")
+}
+
+// markContext records the oldest message a turn sent its model, so the thread can show where
+// earlier ones fell outside the model's context.
+func (s *service) markContext(ctx context.Context, account int64, id string, from int64) {
+	var c Conversation
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET context_from=? WHERE id=? AND account_id=? RETURNING `+fields,
+			from, id, account))
+		return err
+	})
+	if err != nil {
+		slog.Warn("Save where a chat's context starts", "conversation", id, "error", err)
+		return
+	}
+	s.Publish(account, "conversation.changed", c)
 }
 
 // imageURLs are the images as data URLs of their thumbnails, leaving out any purged since.

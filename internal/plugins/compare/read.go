@@ -89,7 +89,7 @@ func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) 
 }
 
 func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := parseID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {
 		return
 	}

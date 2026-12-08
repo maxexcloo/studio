@@ -47,7 +47,7 @@ export function FilterChoices(
     >
       {option.label}
       {option.count !== undefined && (
-        <Text span size="xs" c="dimmed" ml={4}>
+        <Text span size="xs" c="dimmed" ml="2xs">
           {option.count}
         </Text>
       )}
@@ -55,8 +55,8 @@ export function FilterChoices(
   );
   const chips = (all: ReactNode, choices: ReactNode) => (
     <Group
-      gap={6}
-      mt={4}
+      gap="xs"
+      mt="2xs"
       role={props.multiple ? "group" : "radiogroup"}
       aria-label={label}
       className={searchable ? classes.longChoices : undefined}
@@ -74,7 +74,7 @@ export function FilterChoices(
     <Input.Wrapper label={label} labelElement="div">
       {searchable && (
         <SearchInput
-          mt={4}
+          mt="2xs"
           size="xs"
           aria-label={`Search ${label}`}
           value={search}
@@ -107,7 +107,7 @@ export function FilterChoices(
         </Chip.Group>
       )}
       {atLimit && (
-        <Text size="xs" c="dimmed" mt={4} role="status">
+        <Text size="xs" c="dimmed" mt="2xs" role="status">
           Up to {choiceLimit} choices. Remove one to choose another.
         </Text>
       )}

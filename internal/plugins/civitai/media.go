@@ -110,9 +110,8 @@ func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account
 }
 
 func (s *service) mediaDetail(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Choose a Civitai media ID")
+	id, ok := plugin.PathID(w, r, "id", "Civitai media")
+	if !ok {
 		return
 	}
 	query := url.Values{"imageId": {strconv.FormatInt(id, 10)}, "limit": {"1"}}

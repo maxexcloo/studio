@@ -9,7 +9,7 @@ const dreamMenu = async (page: Page, item: string) => {
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 };
 
-test("Settings › Taste shows what was learnt, then Your Rules, then where taste applies", async ({
+test("Settings › Taste shows what was learnt, then Your Rules, then where taste applies @shared", async ({
   page,
 }) => {
   await page.goto("/settings#taste");
@@ -31,18 +31,17 @@ test("Dream › Dream Settings… saves as it changes and Taste opens Settings �
   const sheet = page.getByRole("dialog", { name: "Dream Settings", exact: true });
   const unseen = sheet.getByRole("textbox", { name: "Pause After Unseen", exact: true });
   await expect(unseen).not.toHaveValue("");
-  const before = await unseen.inputValue();
-  const next = String(Number(before) === 1 ? 2 : Number(before) - 1);
-  // Other specs share this Studio's Dream, so the value goes back as it was.
-  for (const value of [next, before]) {
-    const saved = page.waitForRequest(
-      (request) =>
-        request.url().endsWith("/api/plugins/dream/settings") && request.method() === "PUT",
-    );
-    await unseen.fill(value);
-    await unseen.press("Enter");
-    expect((await saved).postDataJSON()).toEqual({ pauseAfterUnseen: Number(value) });
-  }
+  const before = Number(await unseen.inputValue());
+  const next = String(before === 1 ? 2 : before - 1);
+  // Other specs share this Studio's Dream, so the save is answered here and changes nothing.
+  const saved: unknown[] = [];
+  await page.route("**/api/plugins/dream/settings", (route) => {
+    saved.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await unseen.fill(next);
+  await unseen.press("Enter");
+  await expect.poll(() => saved).toEqual([{ pauseAfterUnseen: Number(next) }]);
   await sheet.getByRole("button", { name: "Done", exact: true }).click();
   await expect(sheet).toBeHidden();
   await dreamMenu(page, "Taste");

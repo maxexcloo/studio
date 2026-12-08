@@ -41,9 +41,8 @@ func (examplePlugin) Configure(s plugin.Services, settings map[string]any) (plug
 			CREATE TABLE example_greeting (value TEXT);
 			INSERT INTO example_greeting VALUES ('hello');
 		`)}},
-		SettingsSchema: json.RawMessage(`{"type":"object","properties":{"message":{"type":"string"}}}`),
-		Events:         []string{"ready"},
-		Jobs:           map[string]queue.Provider{"sample": exampleJob{}},
+		Events: []string{"ready"},
+		Jobs:   map[string]queue.Provider{"sample": exampleJob{}},
 		Tasks: []func(context.Context){func(ctx context.Context) {
 			_ = s.Publish(1, "ready", message)
 			<-ctx.Done()
@@ -92,8 +91,8 @@ func TestPluginContributions(t *testing.T) {
 		t.Fatalf("plugin migration was reapplied: %v", err)
 	}
 	part := enabled["example"]
-	if !json.Valid(part.SettingsSchema) || len(enabled) != 1 {
-		t.Fatal("plugin settings or enablement were lost")
+	if len(enabled) != 1 {
+		t.Fatal("plugin enablement was lost")
 	}
 	services, err := auth.New(ctx, db, config.Auth{Mode: "single-user"}, "http://localhost")
 	if err != nil {

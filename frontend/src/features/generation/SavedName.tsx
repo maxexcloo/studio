@@ -12,7 +12,7 @@ import {
 } from "@mantine/core";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { menuWidth } from "../../theme";
+import { iconSizes, menuWidth } from "../../theme";
 import { compareNames } from "../../ui/compareNames";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
@@ -232,7 +232,7 @@ export function SavedName<T extends SavedItem>({
           <PopupTooltip label={`Actions for ${noun}`}>
             <Menu.Target>
               <ActionIcon variant="subtle" color="gray" aria-label={`Actions for ${noun}`}>
-                <icons.more size={18} />
+                <icons.more />
               </ActionIcon>
             </Menu.Target>
           </PopupTooltip>
@@ -244,7 +244,7 @@ export function SavedName<T extends SavedItem>({
               </>
             )}
             <Menu.Item
-              leftSection={<icons.rename size={16} />}
+              leftSection={<icons.rename size={iconSizes.md} />}
               disabled={!current}
               onClick={() => naming.name("rename")}
             >
@@ -253,7 +253,7 @@ export function SavedName<T extends SavedItem>({
             <Menu.Divider />
             <Menu.Item
               color="red"
-              leftSection={<icons.delete size={16} />}
+              leftSection={<icons.delete size={iconSizes.md} />}
               disabled={!current}
               onClick={() => current && onDelete(current)}
             >

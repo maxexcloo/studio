@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// personal holds an account's own Dream choices, as legacy's Dream settings did.
+// personal holds an account's own Dream choices.
 type personal struct {
 	Enabled          bool `json:"enabled"`
 	Images           bool `json:"images"`
@@ -73,7 +73,7 @@ func (p personal) unseen(rules policy) int {
 // wait apart from the feed, so they count apart from the feed's unseen limit.
 const comparisonUnseen = 20
 
-// validUnseen follows legacy: from 1 to the administrator's limit, or only 0 (never wait) when the limit is 0.
+// validUnseen allows from 1 to the administrator's limit, or only 0 (never wait) when the limit is 0.
 func validUnseen(n int, rules policy) bool {
 	if rules.UnseenLimit == 0 {
 		return n == 0

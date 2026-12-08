@@ -53,7 +53,7 @@ test("The model chip lists Radiance's models for the output", async ({ page }) =
   const image = page.getByRole("option", { name: /^Fixture Image/ });
   // The Ready heading names its state; each row gives its family and what it takes.
   await expect(page.getByRole("group", { name: "Ready" })).toContainText("Fixture Image");
-  await expect(image).toContainText("SDXL · 4 References · Edit · Inpaint");
+  await expect(image).toContainText("SDXL · 4 References · Edit");
   await expect(image.getByText("Ready", { exact: true })).toHaveCount(0);
   // Video models belong to the Videos composer.
   await expect(page.getByRole("option", { name: /^Fixture Video/ })).toHaveCount(0);
@@ -86,6 +86,27 @@ test("A model's card limits its references and sizes @shared", async ({ page }) 
   await composer.getByRole("button", { name: "Aspect", exact: true }).click();
   const presets = page.getByRole("group", { name: "Aspect Presets" });
   await expect(presets.getByRole("button", { name: /^1:1/ })).toBeDisabled();
+});
+
+test("Transparent Background shows only for a model whose card says it makes one @shared", async ({
+  page,
+}) => {
+  await page.goto("/images");
+  const composer = await expandComposer(page);
+  const transparent = (model: RegExp) =>
+    test.step(`${model}`, async () => {
+      await composer.getByRole("combobox", { name: "Model", exact: true }).click();
+      await page.getByRole("option", { name: model }).click();
+      await composer.getByRole("button", { name: "Settings", exact: true }).click();
+      const toggle = page.getByRole("switch", { name: "Transparent Background" });
+      await expect(page.getByLabel("Seed", { exact: true })).toBeVisible();
+      const count = await toggle.count();
+      await page.keyboard.press("Escape");
+      return count;
+    });
+  // The fake Radiance's inpainting card says image_transparent; its plain image card doesn't.
+  expect(await transparent(/^Fixture Inpaint/)).toBe(1);
+  expect(await transparent(/^Fixture Image/)).toBe(0);
 });
 
 test("A queued run shows among the gallery's media before it starts @shared", async ({ page }) => {

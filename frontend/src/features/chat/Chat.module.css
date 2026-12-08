@@ -76,15 +76,11 @@
   padding-block: var(--mantine-spacing-md) var(--mantine-spacing-xl);
 }
 
-.text {
+.mine {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: var(--mantine-font-size-md);
   line-height: var(--mantine-line-height-md);
-}
-
-.mine {
-  composes: text;
   align-self: flex-end;
   max-width: 85%;
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);

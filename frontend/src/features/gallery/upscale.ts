@@ -117,7 +117,7 @@ function useUpscaleChoices(enabled: boolean) {
 
 /** The selection's Upscale ▾: its settings, then Upscale queues each image. */
 export function useSelectionUpscale(
-  images: StoreMedia[],
+  images: number[],
   run: (work: () => Promise<unknown>) => void,
   busy: boolean,
 ): Action | false {
@@ -135,9 +135,7 @@ export function useSelectionUpscale(
           onClick: () =>
             run(() =>
               Promise.all(
-                images.map((image) =>
-                  api.request("POST /api/jobs", { body: choices.request(image.id) }),
-                ),
+                images.map((id) => api.request("POST /api/jobs", { body: choices.request(id) })),
               ),
             ),
         },

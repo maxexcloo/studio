@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -17,7 +18,10 @@ import (
 type Model struct {
 	ID string `json:"id"`
 	// State is the model's place in Radiance's router: cold, loading, resident, closing, failed or parked.
-	State        string `json:"state"`
+	State string `json:"state"`
+	// MaxModelLen is a text model's context in tokens, prompt and reply together; 0 where the card
+	// doesn't say.
+	MaxModelLen  int `json:"max_model_len"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
 		ImageEdit bool `json:"image_edit"`
@@ -29,6 +33,9 @@ type Model struct {
 		ImageMaxRefs      int `json:"image_max_ref_images"`
 		ImageMaxPixels    int `json:"image_max_output_pixels"`
 		ImageSizeMultiple int `json:"image_size_multiple"`
+		// ImageTransparent says whether an image model makes a transparent background; false
+		// while the card doesn't say.
+		ImageTransparent bool `json:"image_transparent"`
 		// ImageNegative says whether an image model applies a negative prompt, nil while the card
 		// doesn't say. ImageGuidance is its default guidance, omitted for an unguided model;
 		// ImageFixedSteps is the only step count a distilled model takes, else ImageDefaultSteps
@@ -92,35 +99,51 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]json.RawMessage{}
-	models := []Model{}
+	type listed struct {
+		model  Model
+		fields map[string]json.RawMessage
+	}
+	cards := []listed{}
+	own := map[string]json.RawMessage{}
 	for _, card := range envelope.Data {
-		var model Model
-		var fields map[string]json.RawMessage
-		if json.Unmarshal(card, &model) != nil || json.Unmarshal(card, &fields) != nil || model.ID == "" {
+		var each listed
+		if json.Unmarshal(card, &each.model) != nil || json.Unmarshal(card, &each.fields) != nil || each.model.ID == "" {
 			continue
 		}
-		// A cold card carries no capabilities, so it takes those last seen resident or, for a model
-		// never seen resident, those of the kind its Library entry names.
-		stored := known[model.ID].Capabilities
-		if kind := kindCapabilities[known[model.ID].Kind]; stored == nil && kind != "" {
-			stored = json.RawMessage(`{"` + kind + `":true}`)
+		each.model.Card = card
+		own[each.model.ID] = present(each.fields["capabilities"])
+		cards = append(cards, each)
+	}
+	seen := map[string]json.RawMessage{}
+	models := []Model{}
+	for _, each := range cards {
+		model, fields := each.model, each.fields
+		// An alias (chat/<id>) or virtual name serves the model it routes to, so it takes that
+		// model's capabilities while its own card lists none; an adapter (base:adapter) does not.
+		var target struct {
+			RoutesTo string `json:"routes_to"`
+			Parent   string `json:"parent"`
 		}
-		if capabilities := present(fields["capabilities"]); capabilities != nil {
-			if !bytes.Equal(capabilities, known[model.ID].Capabilities) {
-				seen[model.ID] = capabilities
-			}
-		} else if stored != nil {
-			fields["capabilities"] = stored
-			if card, err = json.Marshal(fields); err != nil {
+		_ = json.Unmarshal(model.Card, &target)
+		if !strings.Contains(model.ID, ":") {
+			target.RoutesTo = cmp.Or(target.RoutesTo, target.Parent)
+		}
+		if capabilities := own[target.RoutesTo]; own[model.ID] == nil && capabilities != nil {
+			fields["capabilities"] = capabilities
+			card, err := json.Marshal(fields)
+			if err != nil {
 				return nil, err
 			}
-			if err := json.Unmarshal(stored, &model.Capabilities); err != nil {
+			if err := json.Unmarshal(capabilities, &model.Capabilities); err != nil {
 				return nil, err
 			}
+			model.Card = card
+		}
+		if capabilities := present(fields["capabilities"]); capabilities != nil && !bytes.Equal(capabilities, known[model.ID].Capabilities) {
+			seen[model.ID] = capabilities
 		}
 		if account.AllowsModel(model.ID) && !restricted[model.ID] {
-			model.Card, model.Family = card, known[model.ID].Family
+			model.Family = known[model.ID].Family
 			models = append(models, model)
 		}
 	}
@@ -130,6 +153,15 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		}
 	}
 	return models, nil
+}
+
+// Stated reports whether the model's card lists capabilities, which Radiance learns of a model
+// only once it has opened.
+func (m Model) Stated() bool {
+	var card struct {
+		Capabilities json.RawMessage `json:"capabilities"`
+	}
+	return json.Unmarshal(m.Card, &card) == nil && present(card.Capabilities) != nil
 }
 
 // ResidentChat is a chat model already open on Radiance: preferred when it is, else the first.
@@ -147,8 +179,6 @@ func ResidentChat(models []Model, preferred string) (string, bool) {
 	}
 	return first, first != ""
 }
-
-var kindCapabilities = map[string]string{"chat": "chat", "image": "image_generation", "video": "video_generation"}
 
 // present compacts a card's capabilities object, or returns nil when the card states none.
 func present(raw json.RawMessage) json.RawMessage {

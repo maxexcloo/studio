@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -30,7 +32,7 @@ type uploadProblem struct {
 // so a request over the limit stores nothing, and gives large uploads longer than the server's
 // usual read deadline.
 func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int64, origin string) ([]uploadResult, *uploadProblem) {
-	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTime))
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, 4*media.MaxUpload)
 	multi, err := r.MultipartReader()
 	if err != nil {
@@ -82,9 +84,6 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 	return results, nil
 }
 
-// uploadTime is how long an upload of up to four maximum-size files may take to arrive.
-const uploadTime = 15 * time.Minute
-
 func saveTo(path string, body io.Reader) error {
 	file, err := os.Create(path)
 	if err != nil {
@@ -97,33 +96,43 @@ func saveTo(path string, body io.Reader) error {
 func (a API) uploadMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	results, failed := a.receiveUploads(w, r, session.Account.ID, "upload")
 	if failed != nil {
-		problem(w, failed.status, failed.message)
+		plugin.Problem(w, failed.status, failed.message)
 		return
 	}
-	send(w, 201, results)
+	plugin.JSON(w, 201, results)
 }
 
 func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct {
 		URL string `json:"url"`
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	item, err := a.Media.ImportURL(r.Context(), session.Account.ID, form.URL)
 	var refused media.ImportError
 	if errors.As(err, &refused) {
-		problem(w, refused.Status, refused.Message)
+		plugin.Problem(w, refused.Status, refused.Message)
 		return
 	}
 	if lookup(w, err) {
-		send(w, 201, item)
+		plugin.JSON(w, 201, item)
 	}
 }
 
 // shareTarget takes files shared into the installed app and opens the composer with the first,
-// or tells the gallery the share failed.
-func (a API) shareTarget(w http.ResponseWriter, r *http.Request, session auth.Session) {
+// or with the gallery's note that the share failed. A signed-out share lands on the gallery's
+// sign-in.
+func (a API) shareTarget(w http.ResponseWriter, r *http.Request) {
+	session, err := a.Auth.Authenticate(w, r)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Redirect(w, r, "/images", http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
 	results, _ := a.receiveUploads(w, r, session.Account.ID, "share")
 	for _, result := range results {
 		if result.Media != nil {
@@ -131,5 +140,5 @@ func (a API) shareTarget(w http.ResponseWriter, r *http.Request, session auth.Se
 			return
 		}
 	}
-	http.Redirect(w, r, "/images?shareFailed=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/images?compose=1&shareFailed=1", http.StatusSeeOther)
 }

@@ -2,9 +2,16 @@ import { type Page } from "@playwright/test";
 
 import { expandComposer, expect, generate, isPhone, test, unique, viewer } from "./fixtures";
 
-/** Opens Library › People searched for `name`, on phones from the search button. */
+/**
+ * Opens Library › People searched for `name`, on phones from the search button. Already there, it
+ * searches in place; elsewhere a closing dialog's own navigation can interrupt the visit, which
+ * then runs again.
+ */
 async function findPerson(page: Page, name: string) {
-  await page.goto("/library#characters");
+  if (new URL(page.url()).pathname !== "/library")
+    await expect(async () => {
+      await page.goto("/library#characters");
+    }).toPass();
   const search = page.getByRole("textbox", { name: "Search People", exact: true });
   if (isPhone(page) && !(await search.isVisible()))
     await page.getByRole("button", { name: "Search People", exact: true }).click();
@@ -63,15 +70,12 @@ test("New Person saves a description and a gallery image, then is edited and del
   await expect(person).toBeHidden();
 });
 
-test("Save Person keeps a result as a person from the viewer's Discover", async ({
-  page,
-  request,
-}) => {
+test("Save Person keeps a result as a person from the viewer's Edit", async ({ page, request }) => {
   const prompt = unique("A ranger at the gate");
   const name = unique("Ranger");
   const [media] = (await generate(request, { prompt })).results;
   await page.goto(`/images/${media}`);
-  await viewer(page).getByRole("button", { name: "Discover", exact: true }).click();
+  await viewer(page).getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Save Person…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Save Person", exact: true });
   await expect(dialog).toContainText("Name them with @ in any prompt or chat.");
@@ -95,7 +99,7 @@ test("Save Person keeps a selection of images as one person", async ({ page, req
   await page.getByRole("button", { name: `Select image: ${side}`, exact: true }).click();
   await page
     .getByRole("group", { name: "Selected Item Actions", exact: true })
-    .getByRole("button", { name: "Discover", exact: true })
+    .getByRole("button", { name: "Edit", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Save Person…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Save Person", exact: true });
@@ -126,20 +130,4 @@ test("@ lists saved people in the prompt and inserts the one picked", async ({ p
   await prompt.press("Enter");
   await expect(people).toBeHidden();
   await expect(prompt).toHaveValue(`@${name} `);
-});
-
-test("Typing @ in the prompt offers saved people and inserts the chosen name @shared", async ({
-  page,
-  request,
-}) => {
-  const name = unique("Mira Okafor");
-  const id = name.toLowerCase().replace(/ /g, "-");
-  await request.put(`/api/plugins/library/items/people/${id}`, { data: { name, data: {} } });
-  await page.goto("/images");
-  const composer = await expandComposer(page);
-  const prompt = composer.getByRole("textbox", { name: "Prompt", exact: true });
-  await prompt.fill("A portrait of @");
-  await prompt.pressSequentially(name.slice(0, 4));
-  await page.getByRole("listbox", { name: "People" }).getByRole("option", { name }).click();
-  await expect(prompt).toHaveValue(`A portrait of @${name} `);
 });

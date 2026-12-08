@@ -9,7 +9,7 @@ import baseline from "./spacing-baseline.json";
 
 const source = join(import.meta.dirname, "..");
 const length = String.raw`-?\d*\.?\d+(?:px|r?em)`;
-const hairline = /^-?(?:0|1px)$/;
+const hairline = /^-?(?:0(?:px|r?em)?|1px)$/;
 
 // CSS spacing and radius declarations with a literal length other than 0 or a 1px hairline.
 const cssDeclaration =

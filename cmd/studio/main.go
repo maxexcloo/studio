@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sync"
@@ -55,7 +57,7 @@ func main() {
 	}
 }
 
-const usage = "usage: studio --config <studio.yaml> [--check | healthcheck]"
+const usage = "usage: studio [--config <studio.yaml>] [--check | healthcheck]"
 
 func run() error {
 	flags := flag.NewFlagSet("studio", flag.ContinueOnError)
@@ -70,12 +72,20 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	args := flags.Args()
-	cfg, err := config.Load(*path)
+	file, err := config.Read(*path)
+	if err != nil {
+		return err
+	}
+	settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins))}
+	cfg, err := file.Resolve(settings.List, nil)
 	if err != nil {
 		return err
 	}
 	switch {
 	case *check && len(args) == 0:
+		if err := checkStored(ctx, settings, cfg.DataDir); err != nil {
+			return err
+		}
 		fmt.Println("Studio configuration is valid")
 		return nil
 	case !*check && len(args) == 1 && args[0] == "healthcheck":
@@ -83,10 +93,24 @@ func run() error {
 	case *check || len(args) != 0:
 		return errors.New(usage)
 	}
-	return serve(ctx, cfg, store.Open)
+	ctx, restart := context.WithCancelCause(ctx)
+	settings.Restart = func() { restart(errRestart) }
+	if err := serve(ctx, cfg, store.Open, settings); err != nil || !errors.Is(context.Cause(ctx), errRestart) {
+		return err
+	}
+	slog.Info("Studio restarting")
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(exe, os.Args, os.Environ())
 }
 
-func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error)) error {
+var errRestart = errors.New("restart")
+
+// serve runs Studio. Given settings, the app settings stored in its database fill what the file
+// leaves out of cfg.
+func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -97,10 +121,28 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		return err
 	}
 	defer db.Close()
+	if settings != nil {
+		stored, err := db.Settings(ctx)
+		if err != nil {
+			return err
+		}
+		if err := db.KeepSettings(ctx, settings.File.Kept(settings.List, stored)); err != nil {
+			return err
+		}
+		if cfg, err = settings.File.Resolve(settings.List, stored); err != nil {
+			return err
+		}
+		settings.Running = settings.File.Values(settings.List, stored)
+	}
 	hub := events.New()
 	pushService, err := push.New(cfg.DataDir, cfg.Server.PublicURL, db, hub)
 	if err != nil {
 		return err
+	}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		slog.Warn("Studio makes thumbnails and edits video with ffmpeg and ffprobe; install ffmpeg", "error", err)
+	} else if _, err := exec.LookPath("ffprobe"); err != nil {
+		slog.Warn("Studio makes thumbnails and edits video with ffmpeg and ffprobe; install ffmpeg", "error", err)
 	}
 	files, err := media.New(filepath.Join(cfg.DataDir, "studio"), db, hub)
 	if err != nil {
@@ -113,13 +155,6 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		return err
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
-	learnFleet := func() {
-		if err := client.LearnFleet(ctx, db); err != nil && ctx.Err() == nil {
-			slog.Warn("Studio could not read model capabilities from Radiance's fleet", "error", err)
-		}
-	}
-	client.OnReconnect(learnFleet)
-	go learnFleet()
 	providers := queue.RadianceProviders(client, time.Second)
 	providers["upscale"] = queue.NewUpscale(db, files, client, 2*time.Second)
 	jobCtx, stopJobs := context.WithCancel(context.Background())
@@ -131,21 +166,26 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL,
-		Assistant: &radiance.Assistant{Model: cfg.AssistantModel, Fallback: cfg.AssistantFallbackModel, Vision: cfg.AssistantVisionModel}}
+		Models: cfg.Models, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Fallback: cfg.Assistant.FallbackModel, Vision: cfg.Assistant.VisionModel}}
 	if d := cfg.Downloader; d != nil {
-		services.Downloader = downloader.NewClient(d.URL, d.Key)
+		services.Downloader = downloader.NewClient(d.URL, d.APIKey)
 	}
+	described := gallery.New(db, files, client, background, hub, cfg.Models.Vision, cfg.Models.Embedding, services.Assistant)
+	services.Gallery = described
 	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, services, hub)
 	if err != nil {
 		return err
 	}
 	plugin.AddProviders(providers, enabled)
-	if radiance.CloudModel(cfg.AssistantModel) || radiance.CloudModel(cfg.AssistantVisionModel) {
-		cloud := enabled["cloud"].Cloud
-		if cloud == nil {
-			return errors.New("assistant-model and assistant-vision-model: a cloud model needs plugins.cloud.chat")
-		}
-		services.Assistant.CloudChat = cloud.Chat
+	gateway := enabled["cloud"].Cloud
+	if err := assistantCloud(cfg, gateway); err != nil {
+		return err
+	}
+	if gateway != nil {
+		services.Assistant.CloudChat = gateway.Chat
+	}
+	if settings != nil {
+		settings.Check = func(c config.Config) error { return checkPlugins(c, services) }
 	}
 	if part, ok := enabled["library"]; ok {
 		jobs.SetPrepare(part.Prepare)
@@ -158,11 +198,10 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if cfg.Shares != nil {
 		shareKey = []byte(cfg.Shares.SigningKey)
 	}
-	described := gallery.New(db, files, client, background, hub, cfg.Gallery.VisionModel, cfg.Gallery.EmbeddingModel, services.Assistant)
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Version: version,
-		ShareKey: shareKey,
+		ShareKey: shareKey, Settings: settings,
 	})
 	var tasks sync.WaitGroup
 	if described != nil {
@@ -199,6 +238,47 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		err := server.Shutdown(shutdown)
 		jobs.Drain(shutdown)
 		return err
+	}
+	return nil
+}
+
+// checkStored checks the file with the settings stored in its database, if there is one yet, as
+// Studio would start with them.
+func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string) error {
+	var stored map[string]json.RawMessage
+	path := filepath.Join(dataDir, "studio.sqlite")
+	if _, err := os.Stat(path); err == nil {
+		db, err := store.Open(ctx, path)
+		if err != nil {
+			return err
+		}
+		stored, err = db.Settings(ctx)
+		db.Close()
+		if err != nil {
+			return err
+		}
+	}
+	cfg, err := settings.File.Resolve(settings.List, stored)
+	if err != nil {
+		return err
+	}
+	return checkPlugins(cfg, plugin.Services{PublicURL: cfg.Server.PublicURL})
+}
+
+// checkPlugins configures cfg's enabled plugins as Studio's start does and checks the assistant.
+func checkPlugins(cfg config.Config, services plugin.Services) error {
+	services.PublicURL, services.Models = cfg.Server.PublicURL, cfg.Models
+	gateway, err := plugin.Check(plugins, cfg.Plugins, services)
+	if err == nil {
+		err = assistantCloud(cfg, gateway)
+	}
+	return err
+}
+
+// assistantCloud checks a cloud assistant model has the Cloud plugin's chat gateway.
+func assistantCloud(cfg config.Config, gateway *plugin.Cloud) error {
+	if (radiance.CloudModel(cfg.Assistant.Model) || radiance.CloudModel(cfg.Assistant.VisionModel)) && gateway == nil {
+		return errors.New("assistant.model and assistant.vision-model: a cloud model needs plugins.cloud.chat")
 	}
 	return nil
 }

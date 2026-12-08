@@ -109,8 +109,11 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 		w.media = "redirect"
 		w.input = map[string]bool{"FormData": true}
 		w.output = map[string]bool{"void": true}
-	case path == "/mcp/upload":
+	case path == "/mcp/upload" && method == "POST":
 		w.input = map[string]bool{"Blob": true}
+	case path == "/mcp/upload":
+		w.media = "html"
+		w.output = map[string]bool{"string": true}
 	case path == "/api/gallery/export" || path == "/mcp/export" || strings.HasSuffix(path, "/frame") || strings.HasSuffix(path, "/gif"):
 		w.media = "binary"
 		w.output = map[string]bool{"Blob": true}
@@ -123,7 +126,8 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 		w.media = "redirect"
 		w.output = map[string]bool{"void": true}
 	case strings.HasPrefix(path, "/mcp/media/") || path == "/api/shares/{token}/{part}" ||
-		strings.Contains(path, "/previews/") || strings.HasSuffix(path, "/file") || strings.HasSuffix(path, "/thumb"):
+		strings.Contains(path, "/previews/") || strings.HasSuffix(path, "/file") || strings.HasSuffix(path, "/file/{path...}") ||
+		strings.HasSuffix(path, "/thumb"):
 		w.media = "binary"
 		w.output = map[string]bool{"Blob": true}
 		w.headers["Range"] = "string"
@@ -303,15 +307,15 @@ func methodTest(pkg *packages.Package, e ast.Expr, method string, conditions map
 func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
 	fn := name(n.Fun)
 	switch fn {
-	case "send", "JSON":
+	case "JSON":
 		if len(n.Args) == 3 && name(n.Args[0]) == "w" {
 			w.output[g.expression(pkg, n.Args[2], false)] = true
 		}
 		return
-	case "lookup", "problem", "Problem", "internal", "Internal", "respond", "upstream", "replyError", "adminResult", "jobResult":
+	case "lookup", "Problem", "Internal", "respond", "upstream", "replyError", "adminResult", "jobResult":
 		return
-	case "Decode", "decode":
-		if len(n.Args) == 3 || len(n.Args) == 1 && name(n.Fun) == "Decode" {
+	case "Decode":
+		if len(n.Args) == 3 || len(n.Args) == 1 {
 			last := n.Args[len(n.Args)-1]
 			if ref, ok := last.(*ast.UnaryExpr); ok && ref.Op.String() == "&" {
 				w.input[g.expression(pkg, ref.X, true)] = true

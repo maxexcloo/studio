@@ -9,6 +9,9 @@ test("A painted mask survives zoom, Hand pan, Undo and Redo, and its edit runs @
   await page.goto(`/images/${media}`);
   await viewer(page).getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit in Composer", exact: true }).click();
+  // Only a model whose card says its edits take a mask offers Paint Mask.
+  await page.getByRole("combobox", { name: "Model", exact: true }).click();
+  await page.getByRole("option", { name: /^Fixture Inpaint/ }).click();
   await page.getByRole("button", { name: "Paint Mask", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Paint the Area to Edit", exact: true });
   const canvas = dialog.getByLabel("Mask Painting", { exact: true });

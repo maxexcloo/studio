@@ -1,6 +1,6 @@
 // The data and sync layer the web app builds on. The service worker's page side is in
 // src/pwa/register.ts (`studio-web/pwa`).
-export { api, createClient, StudioError, type StudioClient } from "./api/client.ts";
+export { api, createClient, StudioError, type StudioClient, unreachable } from "./api/client.ts";
 export {
   useFavourite,
   useMediaItem,
@@ -10,7 +10,7 @@ export {
   useTrash,
   useVerdict,
 } from "./cache/hooks.ts";
-export { composerKeys, composerQueries } from "./cache/composer.ts";
+export { composerKeys, composerQueries, type PromptField } from "./cache/composer.ts";
 export { submitMutation } from "./cache/mutations.ts";
 export {
   keys,
@@ -34,7 +34,6 @@ export {
   type DreamCards,
   type DreamKind,
   type DreamState,
-  type DreamView,
 } from "./plugins/dream/queries.ts";
 export {
   type ComposerTool,

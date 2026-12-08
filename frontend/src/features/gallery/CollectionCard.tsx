@@ -20,7 +20,7 @@ export function CollectionCard({
   trailing?: ReactNode;
 }) {
   return (
-    <Stack gap={4} miw={0}>
+    <Stack gap="2xs" miw={0}>
       {cover}
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Stack gap={0} miw={0}>

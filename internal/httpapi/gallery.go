@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"io"
 	"net/http"
 	"net/url"
@@ -21,7 +22,7 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10))
 	d.DisallowUnknownFields()
 	if d.Decode(target) != nil || !errors.Is(d.Decode(new(any)), io.EOF) {
-		problem(w, http.StatusBadRequest, "Invalid JSON request")
+		plugin.Problem(w, http.StatusBadRequest, "Invalid JSON request")
 		return false
 	}
 	return true
@@ -68,31 +69,17 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 		}
 	}
 	if !a.filterValid(f) {
-		return f, errors.New("invalid gallery filter")
+		return f, errors.New("Invalid gallery filter")
 	}
 	return f, nil
 }
 
 // position reads a page cursor: "time.id" for chronological pages, otherwise an offset.
-func position(raw string, chronological bool) (*store.GalleryPosition, bool) {
-	if raw == "" {
-		return nil, true
-	}
-	if !chronological {
-		n, err := strconv.Atoi(raw)
-		return &store.GalleryPosition{Offset: n}, err == nil && n > 0
-	}
-	created, id, ok := strings.Cut(raw, ".")
-	date, e1 := strconv.ParseInt(created, 10, 64)
-	n, e2 := positive(id)
-	return &store.GalleryPosition{Time: date, ID: n}, ok && e1 == nil && e2 == nil
-}
-
 func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	query := r.URL.Query()
 	f, err := a.parseGallery(query)
 	if err != nil || (f.Sort == "random" || f.Sort == "variety") && f.Seed == "" {
-		problem(w, http.StatusBadRequest, "Invalid gallery filter; random and variety sorts need a seed")
+		plugin.Problem(w, http.StatusBadRequest, "Invalid gallery filter; random and variety sorts need a seed")
 		return
 	}
 	if set := r.PathValue("set"); set != "" {
@@ -104,8 +91,10 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	owner := session.Account.ID
 	result := struct {
-		Items      []store.Media `json:"items"`
-		NextCursor string        `json:"nextCursor,omitempty"`
+		Items []store.Media `json:"items"`
+		// IDs answers ids=true: every match's ID, in no order, without the items.
+		IDs        []int64 `json:"ids,omitempty"`
+		NextCursor string  `json:"nextCursor,omitempty"`
 		// Pending means Similar's item hasn't been read yet.
 		Pending bool `json:"pending,omitempty"`
 	}{Items: []store.Media{}}
@@ -113,7 +102,7 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		source, err := positive(raw)
 		strictness := cmp.Or(query.Get("strictness"), "similar")
 		if err != nil || gallery.Strictness[strictness] == 0 {
-			problem(w, http.StatusBadRequest, "Choose an item and a strictness of close, similar or loose")
+			plugin.Problem(w, http.StatusBadRequest, "Choose an item and a strictness of close, similar or loose")
 			return
 		}
 		if _, err := a.DB.Media(r.Context(), owner, source); !lookup(w, err) {
@@ -121,21 +110,28 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		}
 		f.IDs, result.Pending, err = a.Gallery.Similar(r.Context(), owner, source, strictness)
 		if errors.Is(err, gallery.ErrOff) {
-			problem(w, http.StatusConflict, "Similar needs a gallery embedding model")
+			plugin.Problem(w, http.StatusConflict, "Similar needs a gallery embedding model")
 			return
 		}
 		if !lookup(w, err) {
 			return
 		}
 		if len(f.IDs) == 0 {
-			send(w, http.StatusOK, result)
+			plugin.JSON(w, http.StatusOK, result)
 			return
 		}
 	}
+	if query.Get("ids") == "true" {
+		result.IDs, err = a.DB.GalleryIDs(r.Context(), owner, f)
+		if lookup(w, err) {
+			plugin.JSON(w, http.StatusOK, result)
+		}
+		return
+	}
 	chronological := store.ChronologicalSort(f.Sort) && len(f.IDs) == 0
-	cursor, ok := position(query.Get("cursor"), chronological)
+	cursor, ok := store.ParseGalleryCursor(query.Get("cursor"), chronological)
 	if !ok {
-		problem(w, http.StatusBadRequest, "Invalid cursor")
+		plugin.Problem(w, http.StatusBadRequest, "Invalid cursor")
 		return
 	}
 	items, err := a.DB.Gallery(r.Context(), owner, f, cursor, limit+1)
@@ -144,23 +140,14 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	result.Items = items
 	if len(items) > limit {
-		last := items[limit-1]
 		result.Items = items[:limit]
-		if chronological {
-			result.NextCursor = strconv.FormatInt(last.CreatedAt, 10) + "." + strconv.FormatInt(last.ID, 10)
-		} else {
-			offset := 0
-			if cursor != nil {
-				offset = cursor.Offset
-			}
-			result.NextCursor = strconv.Itoa(offset + limit)
-		}
+		result.NextCursor = store.NextGalleryCursor(items[limit-1], cursor, limit, chronological)
 	}
-	send(w, http.StatusOK, result)
+	plugin.JSON(w, http.StatusOK, result)
 }
 
 func (a API) versions(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
@@ -169,32 +156,32 @@ func (a API) versions(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 	versions, err := a.DB.Versions(r.Context(), session.Account.ID, n)
 	if lookup(w, err) {
-		send(w, http.StatusOK, versions)
+		plugin.JSON(w, http.StatusOK, versions)
 	}
 }
 
 func (a API) editMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
 	var form struct{ Title, Notes *string }
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	if err := store.CheckDetails(form.Title, form.Notes); err != nil {
-		problem(w, http.StatusBadRequest, err.Error())
+		plugin.Problem(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	item, err := a.DB.EditMedia(r.Context(), session.Account.ID, n, form.Title, form.Notes)
 	if lookup(w, err) {
 		a.Events.Publish(session.Account.ID, "media.updated", item)
-		send(w, http.StatusOK, item)
+		plugin.JSON(w, http.StatusOK, item)
 	}
 }
 
 func (a API) verdict(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
@@ -206,17 +193,17 @@ func (a API) verdict(w http.ResponseWriter, r *http.Request, session auth.Sessio
 			Verdict string `json:"verdict"`
 			Issue   string `json:"issue,omitempty"`
 		}
-		if !decode(w, r, &form) {
+		if !plugin.Decode(w, r, &form) {
 			return
 		}
 		if !validVerdict(form.Verdict) || (form.Issue != "" && form.Verdict != "dislike") {
-			problem(w, http.StatusBadRequest, "Choose like, dislike or neutral, with an issue only for dislike")
+			plugin.Problem(w, http.StatusBadRequest, "Choose like, dislike or neutral, with an issue only for dislike")
 			return
 		}
 		if form.Issue != "" {
 			var err error
 			if issue, err = store.CleanIssue(form.Issue); err != nil {
-				problem(w, http.StatusBadRequest, err.Error())
+				plugin.Problem(w, http.StatusBadRequest, err.Error())
 				return
 			}
 		}
@@ -234,7 +221,7 @@ func (a API) verdict(w http.ResponseWriter, r *http.Request, session auth.Sessio
 		if issue != "" {
 			a.Events.Publish(session.Account.ID, "media.marked", item)
 		}
-		send(w, http.StatusOK, item)
+		plugin.JSON(w, http.StatusOK, item)
 	}
 }
 
@@ -244,7 +231,7 @@ func (a API) listSets(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	query.Del("sort")
 	f, err := a.parseGallery(query)
 	if err != nil || !store.ValidSetSort(sort) {
-		problem(w, http.StatusBadRequest, "Invalid set filter")
+		plugin.Problem(w, http.StatusBadRequest, "Invalid set filter")
 		return
 	}
 	f.Sort = sort
@@ -252,9 +239,9 @@ func (a API) listSets(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if !ok {
 		return
 	}
-	cursor, ok := position(query.Get("cursor"), false)
+	cursor, ok := store.ParseGalleryCursor(query.Get("cursor"), false)
 	if !ok {
-		problem(w, http.StatusBadRequest, "Invalid cursor")
+		plugin.Problem(w, http.StatusBadRequest, "Invalid cursor")
 		return
 	}
 	offset := 0
@@ -273,17 +260,17 @@ func (a API) listSets(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		result.Items = items[:limit]
 		result.NextCursor = strconv.Itoa(offset + limit)
 	}
-	send(w, http.StatusOK, result)
+	plugin.JSON(w, http.StatusOK, result)
 }
 
 func (a API) titleSet(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct{ Title string }
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	title := strings.TrimSpace(form.Title)
 	if len(title) > store.MaxTitle {
-		problem(w, http.StatusBadRequest, "Keep the set title within its length limit")
+		plugin.Problem(w, http.StatusBadRequest, "Keep the set title within its length limit")
 		return
 	}
 	filter := store.GalleryFilter{Set: r.PathValue("set")}
@@ -299,6 +286,6 @@ func (a API) titleSet(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 	if lookup(w, err) {
 		a.Events.Publish(session.Account.ID, "set.updated", found[0])
-		send(w, http.StatusOK, found[0])
+		plugin.JSON(w, http.StatusOK, found[0])
 	}
 }

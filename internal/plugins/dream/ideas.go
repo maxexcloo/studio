@@ -9,7 +9,6 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -20,8 +19,8 @@ import (
 )
 
 var (
-	errNothing = errors.New("no Dream card fits today's allowance")
-	errLimits  = errors.New("no configured Dream model meets the project's limits")
+	errNothing = errors.New("No Dream card fits today's allowance")
+	errLimits  = errors.New("No configured Dream model meets the project's limits")
 	errSource  = errors.New("Dream couldn't read the last frame of the clip to continue")
 )
 
@@ -113,8 +112,7 @@ func category(source string) string {
 	return "new"
 }
 
-// deckOrder lists the mix categories furthest below their share of the recent deck first, as
-// legacy's deckOrder did.
+// deckOrder lists the mix categories furthest below their share of the recent deck first.
 func deckOrder(counts map[string]int, p personal) []string {
 	mix := map[string]int{"new": p.MixNew, "comparison": p.MixComparisons, "existing": p.MixExisting}
 	sum := float64(p.MixNew + p.MixComparisons + p.MixExisting)
@@ -190,8 +188,11 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	if err != nil {
 		return card{}, err
 	}
+	// The card is drafted in a read, which may take a while over a large gallery, and written
+	// afterwards only if Dream's state hasn't changed meanwhile.
 	var c card
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+	var dropSteers bool
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, a)
 		if err != nil {
 			return err
@@ -201,7 +202,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		}
 		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
 			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: steering,
-			learnt: learnt{families: families}}
+			learnt: learnt{families: families}, dropSteers: &dropSteers}
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
 			Scan(&b.count, &b.kindCount); err != nil {
 			return err
@@ -215,8 +216,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
 			return err
 		}
-		// More Like This, series, continuations and remasters take their turns before the mix, as
-		// legacy's did, while the feed has room. A mix category with no room is skipped.
+		// More Like This, series, continuations and remasters take their turns before the mix
+		// while the feed has room. A mix category with no room is skipped.
 		for _, first := range []func() (card, error){b.steered, b.series, b.continuation, b.remaster} {
 			if full("") {
 				break
@@ -225,7 +226,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return err
 			}
 			if c.Prompt != "" {
-				return b.insert(&c)
+				b.finish(&c)
+				return nil
 			}
 		}
 		counts := map[string]int{}
@@ -260,15 +262,41 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return err
 			}
 			if c.Prompt != "" && c.Members <= available {
-				return b.insert(&c)
+				b.finish(&c)
+				return nil
 			}
 		}
 		return errNothing
 	})
+	if err != nil {
+		return card{}, err
+	}
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		current, err := s.readState(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		if current.Paused || current.Version != state.Version {
+			return errConflict
+		}
+		if dropSteers {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM dream_steers WHERE account_id=?`, a.ID); err != nil {
+				return err
+			}
+		}
+		if c.Source == "steer" {
+			if _, err := tx.ExecContext(ctx, `UPDATE dream_steers SET remaining=remaining-1 WHERE account_id=?`, a.ID); err != nil {
+				return err
+			}
+		}
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,kind,status,prompt,reason,source_id,created_at,project_id,provider,inputs)
+			VALUES (?,?,?,?,?,?,'pending',?,?,?,?,?,?,?) RETURNING id`, a.ID, c.Format, c.Members, c.Source, c.Question, c.Kind,
+			c.Prompt, c.Reason, c.SourceID, c.CreatedAt, c.ProjectID, c.Provider, string(c.Inputs)).Scan(&c.ID)
+	})
 	return c, err
 }
 
-// builder writes one new card for an account inside the proposing transaction.
+// builder drafts one new card for an account inside the proposing read.
 type builder struct {
 	s         *service
 	tx        *sql.Tx
@@ -286,6 +314,8 @@ type builder struct {
 	steering  taste.Steering
 	count     int
 	kindCount int
+	// dropSteers is set when More Like This's result names a Taste exclusion.
+	dropSteers *bool
 }
 
 // excluded reports whether a prompt names one of the account's Taste exclusions.
@@ -302,10 +332,8 @@ func (b builder) usable(bases []base) []base {
 	})
 }
 
-func (b builder) insert(c *card) error {
-	if c.Prompt == "" {
-		return nil
-	}
+// finish fills in what every card has, before it's written.
+func (b builder) finish(c *card) {
 	c.Kind, c.Provider, c.CreatedAt = b.kind, b.provider, time.Now().UnixMilli()
 	if c.Format == "" {
 		c.Format = "single"
@@ -319,9 +347,6 @@ func (b builder) insert(c *card) error {
 	if len(c.Inputs) == 0 {
 		c.Inputs = json.RawMessage("{}")
 	}
-	return b.tx.QueryRowContext(b.ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,kind,status,prompt,reason,source_id,created_at,project_id,provider,inputs)
-		VALUES (?,?,?,?,?,?,'pending',?,?,?,?,?,?,?) RETURNING id`, b.account.ID, c.Format, c.Members, c.Source, c.Question, c.Kind,
-		c.Prompt, c.Reason, c.SourceID, c.CreatedAt, c.ProjectID, c.Provider, string(c.Inputs)).Scan(&c.ID)
 }
 
 func withInputs(c card, in inputs) card {
@@ -345,11 +370,8 @@ func (b builder) steered() (card, error) {
 		return card{}, err
 	}
 	if excluded(prompt, b.steering.Exclusions) {
-		_, err := b.tx.ExecContext(b.ctx, `DELETE FROM dream_steers WHERE account_id=?`, b.account.ID)
-		return card{}, err
-	}
-	if _, err := b.tx.ExecContext(b.ctx, `UPDATE dream_steers SET remaining=remaining-1 WHERE account_id=?`, b.account.ID); err != nil {
-		return card{}, err
+		*b.dropSteers = true
+		return card{}, nil
 	}
 	c := card{Source: "steer", SourceID: &mediaID, Reason: "More like a result you kept",
 		Prompt: trimPrompt(prompt) + "\nExplore a fresh take on this idea with " + framing[b.count%len(framing)] + "."}
@@ -422,8 +444,8 @@ func (b builder) projectIdea(p project) (card, error) {
 	return withInputs(c, in), nil
 }
 
-// comparison is a kept or liked image made two or three ways with one seed, varying one thing,
-// as legacy's comparisons were; its project's limits bound every side.
+// comparison is a kept or liked image made two or three ways with one seed, varying one thing;
+// its project's limits bound every side.
 func (b builder) comparison() (card, error) {
 	if b.kind != "image" || b.available < 2 {
 		return card{}, nil
@@ -464,13 +486,10 @@ func (b builder) project(id *int64) (*project, error) {
 	return &p, err
 }
 
-// seriesShare is the percent of image turns that start a series from a liked or kept image, as legacy's.
+// seriesShare is the percent of image turns that start a series from a liked or kept image.
 var seriesShare = map[string]float64{"off": 0, "occasional": .02, "moreOften": .08}
 
-// stop is a place and time on a series' outing.
-type stop struct{ title, place, time string }
-
-// outings are legacy's series outings: a night out or a day out through its own places and times.
+// outings are the series outings: a night out or a day out through its own places and times.
 var outings = []struct {
 	title         string
 	places, times [][2]string
@@ -562,7 +581,7 @@ func (b builder) existing() (card, error) {
 const remasterShare = .1
 
 // remaster remakes a kept or liked clip from its own start frame on a model of a stronger tier, or
-// one framing it at least remasterScale times larger, as legacy's remasters did; never a downgrade.
+// one framing it at least remasterScale times larger; never a downgrade.
 func (b builder) remaster() (card, error) {
 	if b.kind != "video" || b.settings.VideoRemasters != "whenEligible" || !turn(b.kindCount, remasterShare) {
 		return card{}, nil
@@ -758,7 +777,7 @@ type shape struct {
 // remasterScale is the least a remaster's frame grows its source's pixels on a model of the same tier.
 const remasterScale = 1.25
 
-// tierRank ranks a model by its default steps as legacy's tiers did: up to 4 steps is Turbo, up to
+// tierRank ranks a model by its default steps: up to 4 steps is Turbo, up to
 // 16 Fast, more Quality; without steps it is Standard.
 func tierRank(steps float64) int {
 	switch {
@@ -806,273 +825,4 @@ func (s *service) shapes(ctx context.Context, a store.Account, kind string, mode
 		out[model] = shape{rank: tierRank(steps), width: width, height: height}
 	}
 	return out
-}
-
-func labels(c card) []string {
-	var in inputs
-	_ = json.Unmarshal(c.Inputs, &in)
-	out := make([]string, c.Members)
-	for i := range out {
-		if i < len(in.Sides) {
-			out[i] = in.Sides[i].Label
-		}
-	}
-	return out
-}
-
-// makeJobs builds a card's jobs, keeping a project card within its project's limits, and the
-// inputs it adds to the card's Why.
-func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, seconds int, catalogue map[string][]string) ([]store.Job, string, error) {
-	var in inputs
-	if len(c.Inputs) > 0 {
-		if err := json.Unmarshal(c.Inputs, &in); err != nil {
-			return nil, "", err
-		}
-	}
-	var p *project
-	var scores map[string]float64
-	var loras library.LoRAs
-	families, err := s.families(ctx)
-	if err != nil {
-		return nil, "", err
-	}
-	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		var err error
-		if loras, err = s.readLoRAs(ctx, tx); err != nil {
-			return err
-		}
-		if scores, err = axisScores(ctx, tx, a.ID); err != nil || c.ProjectID == nil {
-			return err
-		}
-		found, err := getProject(ctx, tx, a.ID, *c.ProjectID)
-		// An archived project no longer constrains its cards.
-		if err == nil && !found.Archived {
-			p = &found
-		}
-		if errors.Is(err, sql.ErrNoRows) {
-			err = nil
-		}
-		return err
-	})
-	if err != nil {
-		return nil, "", err
-	}
-	if p != nil && len(p.Constraints.Models) > 0 {
-		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
-		if len(models) == 0 {
-			return nil, "", errLimits
-		}
-	}
-	// A remaster's model is its point; a side's model is what its comparison asks about; an extend
-	// continues its clip on the clip's own model.
-	fixed := in.Idea == "remaster" || in.Idea == "comparison" || in.Idea == "extend"
-	if in.Model != "" && fixed && !slices.Contains(models, in.Model) {
-		return nil, "", errLimits
-	}
-	if in.Idea == "extend" {
-		// The clip is extended from its real last frame, kept in the gallery as its reference.
-		clip, err := s.Store.Media(ctx, a.ID, in.SourceID)
-		if err != nil || clip.DeletedAt != nil {
-			return nil, "", errSource
-		}
-		frame, err := s.Media.SaveFrame(ctx, clip, -0.1)
-		if err != nil {
-			return nil, "", errSource
-		}
-		in.References = []int64{frame.ID}
-	}
-	jobs := make([]store.Job, 0, c.Members)
-	seed := rand.Uint32()
-	kind := jobKind(c.Kind, c.Provider)
-	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
-	if err != nil {
-		return nil, "", err
-	}
-	// What comparisons taught steers ideas only while Dream's taste is on.
-	learnt := steering.On && (in.Idea == "taste" || in.Idea == "explore")
-	model := pickModel(models, scores)
-	used := []string{}
-	for i := range c.Members {
-		params := map[string]any{}
-		for key, value := range in.Params {
-			params[key] = value
-		}
-		memberModel := model
-		if c.Members > 1 && len(in.Sides) == 0 && in.Model == "" {
-			memberModel = models[(slices.Index(models, model)+i)%len(models)]
-		}
-		if in.Model != "" && slices.Contains(models, in.Model) {
-			memberModel = in.Model
-		}
-		memberSeed := uint64(seed) + uint64(i)
-		prompt := c.Prompt
-		if i < len(in.Sides) {
-			memberSeed = uint64(seed)
-			if in.Sides[i].Model != "" {
-				if !slices.Contains(models, in.Sides[i].Model) {
-					return nil, "", errLimits
-				}
-				memberModel = in.Sides[i].Model
-			}
-			for key, value := range in.Sides[i].Params {
-				params[key] = value
-			}
-		}
-		if i < len(in.Prompts) {
-			prompt = in.Prompts[i]
-		}
-		if learnt && c.Kind == "image" {
-			prefer(params, memberModel, scores, catalogue[memberModel], rand.Float64())
-		}
-		fitLoRAs(params, loras, prompt, families[memberModel])
-		params["prompt"], params["seed"] = prompt, memberSeed
-		if c.Kind == "video" && seconds > 0 {
-			params["seconds"] = strconv.Itoa(seconds)
-		}
-		if len(in.References) > 0 {
-			params["referenceIds"] = in.References
-		}
-		request, err := json.Marshal(params)
-		if err != nil {
-			return nil, "", fmt.Errorf("encode Dream input: %w", err)
-		}
-		job := store.Job{Kind: kind, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID), Origin: "dream",
-			Action: cardActions[c.Source]}
-		if c.ProjectID != nil {
-			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
-		}
-		if p != nil {
-			if job, err = s.constrain(ctx, a, job, *p, i); err != nil {
-				return nil, "", err
-			}
-		}
-		jobs = append(jobs, job)
-		if !slices.Contains(used, memberModel) {
-			used = append(used, memberModel)
-		}
-	}
-	why, _ := json.Marshal(map[string]any{"models": used, "seed": seed})
-	return jobs, string(why), nil
-}
-
-// constrain keeps a project card's request within the project's limits.
-func (s *service) constrain(ctx context.Context, a store.Account, job store.Job, p project, index int) (store.Job, error) {
-	prepared, err := s.Queue.Prepare(ctx, a, job)
-	if err != nil {
-		return job, err
-	}
-	var params map[string]any
-	if err := json.Unmarshal(prepared.Request, &params); err != nil {
-		return job, err
-	}
-	kind := strings.TrimPrefix(job.Kind, "cloud.")
-	applyLimits(params, p, kind, a.Access.Features["loras"], index)
-	job.Request, err = json.Marshal(params)
-	return job, err
-}
-
-// applyLimits sets a request's LoRAs (adding a favourite when none is set), ranges, size and
-// transparency from a project's limits, whether or not the model's defaults name them.
-func applyLimits(params map[string]any, p project, kind string, loraAccess bool, index int) {
-	c := p.Constraints
-	loras, _ := params["loras"].([]any)
-	if c.NoLoRAs {
-		loras = nil
-	} else if len(c.LoRAs) > 0 {
-		loras = slices.DeleteFunc(loras, func(l any) bool {
-			entry, _ := l.(map[string]any)
-			name, _ := entry["name"].(string)
-			return !slices.Contains(c.LoRAs, name)
-		})
-	}
-	if len(loras) == 0 && !c.NoLoRAs && loraAccess {
-		for _, favourite := range p.Brief.LoRAs {
-			if len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, favourite) {
-				loras = []any{map[string]any{"name": favourite, "weight": 1}}
-				break
-			}
-		}
-	}
-	if len(loras) > 0 {
-		params["loras"] = loras
-	} else {
-		delete(params, "loras")
-		delete(params, "lora")
-	}
-	for name, r := range c.Ranges {
-		key := rangeParams[name]
-		if key == "n" || (key == "seconds") != (kind == "video") {
-			continue
-		}
-		value, known := number(params[key])
-		switch {
-		case !known && r.Min != nil && r.Max != nil:
-			value = (*r.Min + *r.Max) / 2
-		case !known && r.Min != nil:
-			value = *r.Min
-		case !known:
-			value = *r.Max
-		}
-		if r.Min != nil {
-			value = max(value, *r.Min)
-		}
-		if r.Max != nil {
-			value = min(value, *r.Max)
-		}
-		if key == "guidance_scale" {
-			params[key] = math.Round(value*10) / 10
-		} else if key == "seconds" {
-			params[key] = strconv.Itoa(int(math.Round(value)))
-		} else {
-			params[key] = math.Round(value)
-		}
-	}
-	if len(c.Resolutions) > 0 {
-		params["size"] = c.Resolutions[index%len(c.Resolutions)]
-	} else if len(c.Aspects) > 0 {
-		size, _ := params["size"].(string)
-		width, height := radiance.Size(size)
-		if width == 0 || height == 0 {
-			width, height = 1024, 1024
-		}
-		params["size"] = aspectSize(width*height, c.Aspects[index%len(c.Aspects)])
-	}
-	if c.Transparent != nil && kind == "image" {
-		params["background"] = map[bool]string{true: "transparent", false: "opaque"}[*c.Transparent]
-	}
-}
-
-// number reads a request number, which seconds carry as text.
-func number(value any) (float64, bool) {
-	switch v := value.(type) {
-	case float64:
-		return v, true
-	case string:
-		n, err := strconv.ParseFloat(v, 64)
-		return n, err == nil
-	}
-	return 0, false
-}
-
-// countWithin keeps a variations count within a project's count range.
-func countWithin(count int, c constraints) int {
-	r, ok := c.Ranges["count"]
-	if !ok {
-		return count
-	}
-	if r.Min != nil {
-		count = max(count, int(math.Ceil(*r.Min)))
-	}
-	if r.Max != nil {
-		count = min(count, int(*r.Max))
-	}
-	return max(1, min(8, count))
-}
-
-// aspectSize is a size of about this many pixels in an orientation, in multiples of 16.
-func aspectSize(area int, aspect string) string {
-	ratio := map[string]float64{"landscape": 3.0 / 2, "portrait": 2.0 / 3, "square": 1}[aspect]
-	width := math.Round(math.Sqrt(float64(area)*ratio)/16) * 16
-	height := math.Round(float64(area)/width/16) * 16
-	return fmt.Sprintf("%dx%d", int(width), int(height))
 }

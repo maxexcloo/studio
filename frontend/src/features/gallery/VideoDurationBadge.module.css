@@ -18,5 +18,5 @@
   top: 2px;
   left: 2px;
   max-width: calc(100% - 4px);
-  padding-inline: 3px;
+  padding-inline: var(--mantine-spacing-3xs);
 }

@@ -95,11 +95,17 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 		default:
 		}
 	}
-	job := store.Job{ID: 20, ResultIDs: []int64{90}}
+	job := store.Job{ID: 20, Kind: "image", ResultIDs: []int64{90}}
 	publish("job.done", job)
 	flush()
-	if len(sent) != 0 {
-		t.Fatal("notifications should be off for a new account")
+	if len(sent) != 1 || sent[0].URL != "/images/90" || sent[0].Badge != 1 {
+		t.Fatalf("a new account should hear about finished generations: %+v", sent)
+	}
+	publish("job.done", store.Job{ID: 21, Kind: "image", Origin: "dream", ResultIDs: []int64{91}})
+	empty()
+	sent = nil
+	if err = db.ClearPushUnread(ctx, owner.ID); err != nil {
+		t.Fatal(err)
 	}
 	prefs := store.PushPreferences{JobDone: true, JobFailed: true, DreamQuota: true, DreamPaused: true}
 	if err = db.SetPushPreferences(ctx, owner.ID, prefs); err != nil {
@@ -113,12 +119,12 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	defer disconnectOther()
 	publish("job.done", job)
 	flush()
-	if len(sent) != 1 || sent[0].URL != "/jobs/20" || sent[0].ThumbnailURL != "/api/media/90/thumb" {
+	if len(sent) != 1 || sent[0].URL != "/images/90" || sent[0].ThumbnailURL != "/api/media/90/thumb" {
 		t.Fatalf("bad job notification: %+v", sent)
 	}
 	publish("job.failed", job)
 	flush()
-	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation failed" {
+	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation failed" || sent[1].URL != "/images" {
 		t.Fatalf("bad failure notification: %+v", sent)
 	}
 	if sent[0].Badge != 1 || sent[1].Badge != 2 {
@@ -188,7 +194,7 @@ func TestVAPIDKeysPersistAndTransportEncrypts(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusCreated, Body: http.NoBody}, nil
 	}))
-	result, err := send(t.Context(), testSubscription(t, "fixture-phone"), Notification{Title: "fixture notification", URL: "/jobs/1"})
+	result, err := send(t.Context(), testSubscription(t, "fixture-phone"), Notification{Title: "fixture notification", URL: "/images/1"})
 	if err != nil || result != (Result{Status: http.StatusCreated}) {
 		t.Fatalf("fake Web Push returned %+v %v", result, err)
 	}

@@ -19,12 +19,13 @@ import { SelectToggle } from "../../ui/SelectToggle";
 import { usePhone } from "../../ui/usePhone";
 import { chipProps, iconChipProps } from "../generation/chip";
 import { useDifferences } from "./differences";
+import { FacetsOpen } from "./FacetsOpen";
 import { FilterPanel } from "./FilterPanel";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GalleryReview } from "./GalleryReview";
 import { narrows } from "./galleryState";
 import { GalleryMediaToolbar } from "./GalleryToolbar";
-import { endOfDay } from "./itemLabels";
+import { dayOf, endOfDay } from "./itemLabels";
 import { MediaGrid } from "./MediaGrid";
 import { MorePages } from "./MorePages";
 import { useGalleryChips } from "./useGalleryChips";
@@ -71,8 +72,10 @@ export function GalleryList({
   const { transient } = choice;
   const { entries, list, timeline } = listing;
   const { older, newer } = list;
+  const stale = older.isPlaceholderData || Boolean(newer?.isPlaceholderData);
+  const paused = viewer || stale;
   const shown = useDifferences(entries);
-  const selection = useGallerySelection(entries, listing.scope, listing.loadAll);
+  const selection = useGallerySelection(entries, listing.filter);
   useEffect(() => onSelecting(selection.selecting), [selection.selecting, onSelecting]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const tiles = useTileRenderer({
@@ -191,6 +194,7 @@ export function GalleryList({
                 onChange={gallery.setFilters}
                 facetCounts={chips.facets}
                 compare={chips.compare}
+                rating={chips.rating}
               />
             </FacetsOpen>
           }
@@ -239,21 +243,21 @@ export function GalleryList({
       ) : route === "review" ? (
         <GalleryReview listing={listing} narrowed={Boolean(choice.query) || narrowed} />
       ) : entries.length ? (
-        <div className={classes.results} data-stale={older.isPlaceholderData || undefined}>
+        <div className={classes.results} data-stale={stale || undefined}>
           {arrived && (
             <div className={classes.incoming}>
               <Button
                 variant="default"
                 size="compact-sm"
                 radius="xl"
-                leftSection={<ArrowUp size={14} />}
+                leftSection={<ArrowUp />}
                 onClick={() => window.scrollTo({ top: 0 })}
               >
                 New Results
               </Button>
             </div>
           )}
-          {newer && <MorePages above listing={newer} results={listing.scope} paused={viewer} />}
+          {newer && <MorePages above listing={newer} results={listing.scope} paused={paused} />}
           <MediaGrid
             entries={shown}
             results={listing.scope}
@@ -261,7 +265,8 @@ export function GalleryList({
             focusKey={focusKey}
             timeline={listing.byDay ? timeline.days : undefined}
             onDate={jumpTo}
-            jumpDay={undefined}
+            jumpDay={transient.until ? dayOf(transient.until - 1) : undefined}
+            seekPending={stale}
             {...tiles.grid}
           />
         </div>
@@ -279,21 +284,8 @@ export function GalleryList({
           {empty}
         </EmptyState>
       )}
-      <MorePages listing={older} results={listing.scope} paused={viewer} />
+      <MorePages listing={older} results={listing.scope} paused={paused} />
       {dock}
     </Stack>
   );
-}
-
-/** Reads the facet counts while the Filter popup shows its panel. */
-function FacetsOpen({
-  onOpen,
-  children,
-}: {
-  onOpen: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  useEffect(() => onOpen(true), [onOpen]);
-  useEffect(() => () => onOpen(false), [onOpen]);
-  return children;
 }

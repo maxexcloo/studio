@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Suspense, useState } from "react";
 import { api } from "studio-web";
 
-import { menuWidth } from "../../theme";
+import { iconSizes, menuWidth } from "../../theme";
 import { icons } from "../../ui/icons";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { failure } from "../../ui/notify";
@@ -133,14 +133,14 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           <Menu.Target>
             <Button
               {...chipProps}
-              px={phone ? 4 : undefined}
+              px={phone ? "2xs" : undefined}
               aria-label="Import"
               disabled={upload.uploading || (upload.link.isPending && !importing)}
-              leftSection={phone ? undefined : <icons.import size={15} />}
+              leftSection={phone ? undefined : <icons.import />}
               onPointerEnter={preloadImport}
               onFocus={preloadImport}
             >
-              {phone ? <icons.import size={16} /> : "Import"}
+              {phone ? <icons.import size={iconSizes.md} /> : "Import"}
             </Button>
           </Menu.Target>
         </PopupTooltip>

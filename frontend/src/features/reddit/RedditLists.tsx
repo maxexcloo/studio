@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { RedditFeed } from "studio-web/reddit";
 
+import { iconSizes } from "../../theme";
 import { OptionsMenu } from "../../ui/ActionMenu";
 import type { Action } from "../../ui/actions";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -172,7 +173,7 @@ export function useRedditLists({
             color="gray"
             size="compact-sm"
             miw={0}
-            rightSection={<ChevronDown size={12} />}
+            rightSection={<ChevronDown size={iconSizes.sm} />}
           >
             <Text fw={500} size="sm" truncate>
               {name}
@@ -228,7 +229,7 @@ export function useRedditLists({
           <Menu.Target>
             {phone ? (
               <ActionIcon variant="subtle" color="gray" aria-label={addTo.label}>
-                <icons.bookmarkFeed size={18} />
+                <icons.bookmarkFeed />
               </ActionIcon>
             ) : (
               <Button
@@ -236,8 +237,8 @@ export function useRedditLists({
                 color="gray"
                 size="compact-sm"
                 aria-label={addTo.label}
-                leftSection={<icons.bookmarkFeed size={16} />}
-                rightSection={<ChevronDown size={12} />}
+                leftSection={<icons.bookmarkFeed />}
+                rightSection={<ChevronDown size={iconSizes.sm} />}
               >
                 Add to List
               </Button>

@@ -2,6 +2,7 @@ import { Badge, Button, Center, Checkbox, Text, UnstyledButton } from "@mantine/
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { iconSizes } from "../../theme";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
@@ -18,6 +19,8 @@ export interface BrowserPicture {
   type: "image" | "video";
   width: number;
   height: number;
+  /** How many pictures it leads, such as a Reddit gallery's. */
+  count?: number;
 }
 
 interface BrowserTile {
@@ -42,10 +45,20 @@ export function BrowserThumbnail({ picture }: { picture?: BrowserPicture }) {
           referrerPolicy="no-referrer"
         />
       )}
-      {picture?.type === "video" && (
+      {picture?.type === "video" ? (
         <Badge className={classes.badge} variant="default" leftSection={<icons.video size={12} />}>
           Video
         </Badge>
+      ) : (
+        (picture?.count ?? 0) > 1 && (
+          <Badge
+            className={classes.badge}
+            variant="default"
+            leftSection={<icons.gallery size={iconSizes.xs} />}
+          >
+            {picture!.count}
+          </Badge>
+        )
       )}
     </span>
   );

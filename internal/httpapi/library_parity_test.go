@@ -59,8 +59,8 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	}))
 	defer provider.Close()
 	f := pluginStudio(t, provider.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{
-		"library": {Enabled: true, Settings: map[string]any{"adapter-paths": map[string]string{"fixture-adapter": "/worker/adapters/fixture.safetensors"}, "vision-model": "vision-fixture"}},
-	})
+		"library": {Enabled: true, Settings: map[string]any{"adapter-paths": map[string]string{"fixture-adapter": "/worker/adapters/fixture.safetensors"}}},
+	}, func(s *plugin.Services) { s.Models.Vision = "vision-fixture" })
 	base := "/api/plugins/library"
 	request(t, f, "PUT", base+"/items/models/image-fixture", `{"name":"Forest","data":{"kind":"image","target":1}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", base+"/items/models/vision-fixture", `{"name":"Forest","data":{"kind":"image","fromSource":2}}`, nil, 201).Body.Close()
@@ -155,8 +155,8 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 		map[string]plugin.Plugin{"library": library.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{
 			"library": {Enabled: true},
-			"civitai": {Enabled: true, Settings: map[string]any{"url": provider.URL + "/civitai", "api-token-env": "STUDIO_TEST_CIVITAI"}},
-			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-embed-url": "https://redlib.example", "redlib-url": provider.URL}},
+			"civitai": {Enabled: true, Settings: map[string]any{"url": provider.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
+			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": provider.URL}},
 		})
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
 	c := "/api/plugins/civitai"
