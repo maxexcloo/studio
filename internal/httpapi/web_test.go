@@ -7,6 +7,7 @@ import (
 )
 
 func TestWebServesPrecompressedCopies(t *testing.T) {
+	t.Parallel()
 	files := fstest.MapFS{
 		"index.html":                  {Data: []byte("page")},
 		"index.html.br":               {Data: []byte("br page")},

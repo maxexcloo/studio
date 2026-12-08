@@ -126,7 +126,7 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 	result := []card{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.format,c.members,c.source,c.question,c.kind,c.status,c.prompt,c.reason,c.error,c.verdict,c.created_at,c.source_id,c.parent_card,
 		c.provider,c.project_id,c.notes,c.review_score,c.review_note,c.pass_reason,c.inputs,
-		(SELECT json_group_array(json_object('id',j.id,'model',j.model,'label',d.label,'status',j.status,'progress',j.progress,'mediaIds',json(j.result_ids)) ORDER BY j.id)
+		(SELECT json_group_array(json_object('id',j.id,'model',j.model,'label',d.label,'status',j.status,'progress',j.progress,'mediaIds',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))) ORDER BY j.id)
 		FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1),
 		(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'reviewScore',m.review_score,'reviewNote',m.review_note) ORDER BY m.media_id)
 		FROM dream_members m WHERE m.card_id=c.id)

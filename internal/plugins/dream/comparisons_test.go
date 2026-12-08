@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -115,8 +115,8 @@ func comparisonCard(t *testing.T, tx *sql.Tx, account int64, status, inputs stri
 	for _, vector := range sides {
 		media := mediaRow(t, tx, account, vector)
 		var job int64
-		if err := tx.QueryRow(`INSERT INTO jobs(account_id,kind,model,request,status,result_ids,created_at,updated_at)
-			VALUES (?,'image','a','{}','done',json_array(?),0,0) RETURNING id`, account, media).Scan(&job); err != nil {
+		if err := tx.QueryRow(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+			VALUES (?,'image','a','{}','done',0,0) RETURNING id`, account).Scan(&job); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec("UPDATE media SET job_id=? WHERE id=?", job, media); err != nil {

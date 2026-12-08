@@ -1,0 +1,131 @@
+package agent
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const fleetFixture = `# The fleet.
+server:
+  port: 8000
+models:
+  # A chat model.
+  chat-model:
+    model: /models/chat.rad
+    aliases: ["chat/chat-model"]
+    tp: 2
+  image-model: &image
+    model: /models/image.rad
+    variants: {fast: {tp: 2}}
+  image-model-cpu:
+    <<: *image
+    tp: 1
+`
+
+func TestRenameChecksumAndMetadata(t *testing.T) {
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
+	d := finished(t, f, Request{URL: f.civitai.URL + "/file", Directory: "loras", Name: "style.safetensors",
+		Metadata: json.RawMessage(`{"model_name":"Ink","studio":{"family":"flux"}}`)})
+	if d.State != Done {
+		t.Fatalf("download: %+v", d)
+	}
+	merged, err := f.client.PatchLoRAMetadata(t.Context(), "style.safetensors", map[string]any{"civitai": map[string]any{"trainedWords": []string{"ink"}}, "studio": map[string]any{"family": nil}})
+	if err != nil || merged["model_name"] != "Ink" || merged["studio"].(map[string]any)["family"] != nil || merged["civitai"] == nil {
+		t.Fatalf("merge kept other keys and removed nulls: %v %v", merged, err)
+	}
+	moved, err := f.client.Rename(t.Context(), "loras", "style.safetensors", "flux/ink.safetensors")
+	if err != nil || moved.Name != "flux/ink.safetensors" || !strings.Contains(string(moved.Metadata), "ink") {
+		t.Fatalf("rename: %+v %v", moved, err)
+	}
+	if _, err := os.Stat(filepath.Join(f.loras, "style.metadata.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the metadata stayed behind")
+	}
+	sum, err := f.client.Checksum(t.Context(), "loras", "flux/ink.safetensors")
+	if err != nil || sum != checksum(content) {
+		t.Fatalf("checksum %q %v", sum, err)
+	}
+	listing, err := f.client.List(t.Context())
+	if err != nil || len(listing.Files) != 1 || len(listing.Disks) != 2 || listing.Disks[0].Total == 0 {
+		t.Fatalf("listing: %+v %v", listing, err)
+	}
+	if err := f.client.Remove(t.Context(), "loras", "flux/ink.safetensors"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.loras, "flux", "ink.metadata.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("removing a LoRA left its metadata")
+	}
+}
+
+func TestFleetEdits(t *testing.T) {
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
+	path := filepath.Join(f.models, "radiance.yaml")
+	if err := os.WriteFile(filepath.Join(f.models, "new.rad"), []byte("weights"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fleet, err := f.client.Fleet(t.Context())
+	if err != nil || len(fleet.Models) != 3 || fleet.Models[0].TP != 2 {
+		t.Fatalf("fleet: %+v %v", fleet, err)
+	}
+	var refusal *Error
+	if _, err := f.client.SetFleetModel(t.Context(), "stale", FleetModel{Name: "chat-model"}); !errors.As(err, &refusal) || refusal.Status != 412 {
+		t.Fatalf("wrote over a changed file: %v", err)
+	}
+	for _, m := range []FleetModel{
+		{Name: "chat-model", TP: 1},
+		{Name: "chat-model", Model: f.models + "/new.rad"},
+		{Name: "missing", Model: f.models + "/absent.rad"},
+		{Name: "outside", Model: "/etc/passwd"},
+	} {
+		if _, err := f.client.SetFleetModel(t.Context(), fleet.Version, m); !errors.As(err, &refusal) || refusal.Status != 400 {
+			t.Errorf("%+v: expected a refusal, got %v", m, err)
+		}
+	}
+
+	pin := true
+	if text, err := f.client.PreviewRemoveFleetModel(t.Context(), fleet.Version, "image-model-cpu"); err != nil || strings.Contains(text, "image-model-cpu") {
+		t.Fatalf("preview: %q %v", text, err)
+	}
+	fleet, err = f.client.SetFleetModel(t.Context(), fleet.Version, FleetModel{Name: "chat-model", Pin: &pin,
+		Aliases: []string{"chat/chat-model", "chat"}, Metadata: map[string]any{"family": "qwen"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fleet, err = f.client.SetFleetModel(t.Context(), fleet.Version, FleetModel{Name: "a-model", Model: f.models + "/new.rad", TP: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	text := string(raw)
+	for _, want := range []string{"# The fleet.", "# A chat model.", "aliases: [chat/chat-model, chat]", "variants: {fast: {tp: 2}}", "    <<: *image\n",
+		"family: qwen", "pin: true", "  a-model:\n    model: " + f.models + "/new.rad\n    tp: 1\n  # A chat model."} {
+		if !strings.Contains(text, want) {
+			t.Errorf("fleet file lacks %q:\n%s", want, text)
+		}
+	}
+
+	// Radiance refusing the edit puts the previous text back.
+	if err := f.client.RestoreFleet(t.Context(), fleet.Version); err != nil {
+		t.Fatal(err)
+	}
+	if fleet, err = f.client.Fleet(t.Context()); err != nil || len(fleet.Models) != 3 {
+		t.Fatalf("restored: %+v %v", fleet, err)
+	}
+	if fleet, err = f.client.RemoveFleetModel(t.Context(), fleet.Version, "chat-model"); err != nil || len(fleet.Models) != 2 {
+		t.Fatalf("remove: %+v %v", fleet, err)
+	}
+	noTemps(t, f.models)
+}
+
+func TestStartInProcess(t *testing.T) {
+	client, err := Start(t.Context(), Config{Directories: map[string]string{"loras": t.TempDir(), "models": t.TempDir()}, MaxBytes: MaxBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.List(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}

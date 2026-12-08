@@ -6,6 +6,7 @@
 }
 
 .chip {
+  --button-height: var(--studio-chip-height);
   max-width: 100%;
   font-weight: 500;
   transition:

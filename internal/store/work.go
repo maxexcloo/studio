@@ -15,7 +15,7 @@ const (
 	BackendRadiance Backend = "radiance"
 )
 
-// WorkDefaults are Settings › Where Work Runs: each kind's default model, where Dream runs for
+// WorkDefaults are Settings › Defaults: each kind's default model, where Dream runs for
 // every account and the starting video length, Dream's too (0 for each model's own). Blank models
 // leave the choice to the client.
 type WorkDefaults struct {
@@ -28,21 +28,21 @@ type WorkDefaults struct {
 	VideoSeconds      int     `json:"videoSeconds"`
 }
 
-// SavedWork is Where Work Runs as an administrator saved it, with the version a later save names.
+// SavedWork is Settings › Defaults as an administrator saved it, with the version a later save names.
 type SavedWork struct {
 	Work    WorkDefaults `json:"work"`
 	Version int64        `json:"version"`
 }
 
-// ErrWorkDefaults explains what Where Work Runs accepts.
+// ErrWorkDefaults explains what Settings › Defaults accepts.
 var ErrWorkDefaults = errors.New("Choose model IDs, radiance or cloud for Dream, and a video length of 0, 5, 8, 10 or 15 seconds")
 
-// DefaultWork is Where Work Runs before an administrator saves it: Dream runs on Radiance.
+// DefaultWork is Settings › Defaults before an administrator saves it: Dream runs on Radiance.
 func DefaultWork() WorkDefaults {
 	return WorkDefaults{DreamImageBackend: BackendRadiance, DreamVideoBackend: BackendRadiance}
 }
 
-// Work reads Where Work Runs and its version.
+// Work reads Settings › Defaults and its version.
 func (s *Store) Work(ctx context.Context) (WorkDefaults, int64, error) {
 	work := DefaultWork()
 	version, err := s.Setting(ctx, "work", &work)

@@ -1,7 +1,7 @@
 import { useClickOutside } from "@mantine/hooks";
 import { type FocusEvent, type KeyboardEvent, type RefObject, useRef } from "react";
 
-import { closingPopup, layerAbove, popupLayer } from "../../../ui/popupClicks";
+import { layerAbove, popupLayer } from "../../../ui/popupClicks";
 
 const composerLayers = `[role="dialog"], [data-composer-layer], ${popupLayer}`;
 
@@ -33,8 +33,7 @@ export function useDockDismiss({
   const ref = useClickOutside<HTMLDivElement>(
     (event) => {
       // A layer over the composer, such as Compare or a confirmation, takes the press itself.
-      if (closingPopup() || inLayer(event.target as HTMLElement) || layerAbove(dock.current))
-        return;
+      if (inLayer(event.target as HTMLElement) || layerAbove(dock.current)) return;
       leave(false);
       // The click that closes the composer does nothing else, such as opening what lies under it.
       const swallow = (click: Event) => {

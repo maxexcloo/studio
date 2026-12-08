@@ -196,6 +196,8 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
       // both following Density and raised to the touch target on touch screens.
       "--studio-bar-height": rem(bar),
       "--studio-form-height": form,
+      // Chips (filters, composer options) sit a step shorter than the bar they live in.
+      "--studio-chip-height": `calc(${rem(bar)} - 0.5rem)`,
       ...Object.fromEntries(
         Object.entries(iconSizes).map(([size, px]) => [`--studio-icon-${size}`, rem(px)]),
       ),

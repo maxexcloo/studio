@@ -3,9 +3,11 @@ import type { StoreMedia } from "studio-web/types";
 
 import { formatDate, formatShortDate, formatTime } from "../../ui/dates";
 
-/** Its title, else the prompt's first phrase, else Untitled. */
-export const itemTitle = (item: Pick<StoreMedia, "prompt" | "title">) =>
-  item.title || item.prompt.split(/[.,\n]/, 1)[0]?.trim() || "Untitled";
+const firstPhrase = (text = "") => text.split(/[.,\n]/, 1)[0]?.trim();
+
+/** Its title, else the first phrase of its prompt or, for an upload, its caption, else Untitled. */
+export const itemTitle = (item: Pick<StoreMedia, "prompt" | "title"> & { caption?: string }) =>
+  item.title || firstPhrase(item.prompt) || firstPhrase(item.caption) || "Untitled";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 

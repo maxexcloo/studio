@@ -31,7 +31,9 @@ type GalleryFilter struct {
 	// Comparison is compared or standalone; it needs the Compare plugin.
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
-	Verdict    string `json:"verdict,omitempty"`
+	// Finished leaves unfinished and failed work out; only the client merges work in.
+	Finished bool   `json:"finished,omitempty"`
+	Verdict  string `json:"verdict,omitempty"`
 	// ExcludeDisliked leaves disliked items out.
 	ExcludeDisliked bool   `json:"excludeDisliked,omitempty"`
 	From            *int64 `json:"from,omitempty"`
@@ -338,6 +340,15 @@ func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, err
 		ORDER BY created_at, id`, item, account, account, account)
 }
 
+// Derived lists the account's results that took an item as a reference without being made from
+// it, so they are not among its versions.
+func (s *Store) Derived(ctx context.Context, account, item int64) ([]Media, error) {
+	return s.galleryRows(ctx, `
+		SELECT `+mediaColumns+` FROM media WHERE account_id = ? AND parent_id IS NOT ? AND hidden = 0 AND deleted_at IS NULL
+			AND EXISTS (SELECT 1 FROM json_each(media.params, '$.referenceIds') WHERE value = ?)
+		ORDER BY created_at, id`, account, item, item)
+}
+
 func (s *Store) galleryRows(ctx context.Context, query string, args ...any) ([]Media, error) {
 	rows, err := s.read.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -356,13 +367,14 @@ func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string)
 	var item Media
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		item, err = setVerdict(ctx, tx, account, id, verdict)
+		item, err = SetVerdict(ctx, tx, account, id, verdict)
 		return err
 	})
 	return item, err
 }
 
-func setVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *string) (Media, error) {
+// SetVerdict records a media verdict inside a transaction, keeping its undo history.
+func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *string) (Media, error) {
 	item, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id=? AND id=?", account, id))
 	if err != nil {
 		return item, err
@@ -387,7 +399,10 @@ func setVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *str
 		}
 	}
 	item.Verdict = next
-	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", next, id)
+	if next != "dislike" {
+		item.Issue = ""
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=?1, issue=CASE WHEN ?1='dislike' THEN issue ELSE '' END WHERE id=?2", next, id)
 	return item, err
 }
 

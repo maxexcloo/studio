@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -143,14 +144,20 @@ func (s *Service) Similar(ctx context.Context, account, id int64, strictness str
 
 // Status is what the background description has left.
 func (s *Service) Status(ctx context.Context) (Status, error) {
-	counts, err := s.db.DescriptionStatus(ctx, s.embedding)
-	return Status{Captions: s.vision != "", Vectors: s.embedding != "", DescriptionStatus: counts}, err
+	counts, err := s.db.DescriptionStatus(ctx, s.embedding, s.Version)
+	status := Status{Captions: s.vision != "", Vectors: s.embedding != "", DescriptionStatus: counts}
+	if next := s.background.NextOpen(); !next.IsZero() {
+		status.NextRun = next.Format(time.RFC3339)
+	}
+	return status, err
 }
 
 type Status struct {
 	// Captions and Vectors report whether each model is configured.
 	Captions bool `json:"captionsOn"`
 	Vectors  bool `json:"vectorsOn"`
+	// NextRun is when the background window next opens, empty while it is open or unset.
+	NextRun string `json:"nextRun,omitempty"`
 	store.DescriptionStatus
 }
 

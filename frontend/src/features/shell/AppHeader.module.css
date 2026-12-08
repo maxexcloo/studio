@@ -94,6 +94,28 @@
   width: min(42px, 9vw);
 }
 
+/* The active mode names itself in place of its icon, so a moon or a frame isn't left to guess at;
+   a narrower phone keeps the icon. */
+.name {
+  display: none;
+  font-size: var(--mantine-font-size-xs);
+}
+
+@media (min-width: 380px) {
+  :where(:root[data-phone]) .header .modes .mode[aria-current="page"] {
+    width: auto;
+    padding-inline: var(--mantine-spacing-xs);
+  }
+
+  :where(:root[data-phone]) .icon {
+    display: none;
+  }
+
+  :where(:root[data-phone]) .name {
+    display: inline;
+  }
+}
+
 /* Reserve room for the queue count so the modes keep their place as work comes and goes. */
 :where(:root[data-phone]) .header button[data-queue-count] {
   justify-content: flex-start;

@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +33,32 @@ func RadianceProviders(client *radiance.Client, videoInterval time.Duration) map
 	}
 }
 
+// poolMember names a pool's -refs member in a request with 4 or more reference pictures. It is a
+// workaround for Radiance routing such a request to the pool's -1card member, which fails; remove
+// it when Radiance fixes that.
+func (p imageProvider) poolMember(ctx context.Context, model string, request map[string]json.RawMessage) error {
+	var images []json.RawMessage
+	_ = json.Unmarshal(request["images"], &images)
+	if len(images) < MaxReferences {
+		return nil
+	}
+	raw, err := p.client.Models(ctx)
+	if err != nil {
+		return err
+	}
+	var catalogue struct{ Data []radiance.Model }
+	if err := json.Unmarshal(raw, &catalogue); err != nil {
+		return err
+	}
+	for _, card := range catalogue.Data {
+		if member := model + "-refs"; card.ID == model && slices.Contains(card.Pool, member) {
+			request["model"], err = json.Marshal(member)
+			return err
+		}
+	}
+	return nil
+}
+
 func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	request, err := parameters(job)
 	if err != nil {
@@ -48,6 +75,9 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		request["partial_images"] = json.RawMessage("3")
 	}
 	delete(request, "response_format")
+	if err := p.poolMember(ctx, job.Model, request); err != nil {
+		return err
+	}
 	n := 1
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
@@ -69,10 +99,11 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 					return err
 				}
 				reporter.Partial(image.Index, image.Step, Preview{MIME: mime, Data: data})
-				// Radiance counts previews per image, starting at one.
-				return reporter.Progress(100 * (image.Index*(previews+1) + image.Step) / max(1, n*(previews+1)))
+				// Radiance renders a request's images as one batch, so its preview steps, counted from
+				// one, advance them all together.
+				return reporter.Progress(100 * image.Step / (previews + 1))
 			}
-			record, err := result(job, request, "image", mime, image.Size, 0, image.Seed)
+			record, err := result(job, request, "image", mime, image.Size, 0, image.Seed, image.Served)
 			if err != nil {
 				return err
 			}
@@ -86,7 +117,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 			}); err != nil {
 				return err
 			}
-			return reporter.Progress(100 * completed / max(1, n))
+			return reporter.Progress(100 * (previews*n + completed) / ((previews + 1) * n))
 		})
 		// A request Radiance couldn't take yet goes again, unless some images were already saved.
 		delay, again := radiance.Again(err)
@@ -105,6 +136,8 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 
 func (imageProvider) Cancel(context.Context, store.Job) error { return nil }
 
+func (imageProvider) startsOnEvent() {}
+
 func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	request, err := parameters(job)
 	if err != nil {
@@ -121,7 +154,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	}
 	return followVideo(ctx, p.client, p.interval, id, submit, reporter, func(video radiance.Video) (store.Media, error) {
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
-		return result(job, request, "video", "video/mp4", video.Size, duration, video.Seed)
+		return result(job, request, "video", "video/mp4", video.Size, duration, video.Seed, "")
 	})
 }
 
@@ -148,17 +181,22 @@ func submitVideo(ctx context.Context, reporter *Reporter, start func(context.Con
 }
 
 // followVideo polls Radiance's video job id, reporting its progress, until it saves the finished
-// clip as record describes it. Radiance forgets its video jobs when it restarts, so a lost one is
-// submitted again, a few times.
+// clip as record describes it.
 func followVideo(ctx context.Context, client *radiance.Client, interval time.Duration, id string, submit func() (string, error),
 	reporter *Reporter, record func(radiance.Video) (store.Media, error)) error {
-	resubmits := 0
 	for {
 		video, err := client.Video(ctx, id)
 		var response *radiance.HTTPError
 		switch {
-		case errors.As(err, &response) && response.Status == http.StatusNotFound && resubmits < 3:
-			resubmits++
+		// Radiance forgets its video jobs when it restarts, so a lost one is submitted again, once.
+		case errors.As(err, &response) && response.Status == http.StatusNotFound:
+			again, claimErr := reporter.Resubmit()
+			if claimErr != nil {
+				return claimErr
+			}
+			if !again {
+				return fmt.Errorf("Radiance lost this video again after Studio sent it once more: %w", err)
+			}
 			if id, err = submit(); err != nil {
 				return err
 			}
@@ -183,7 +221,11 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				}
 			case "queued":
 			case "in_progress":
-				if err := reporter.Progress(video.Progress); err != nil {
+				progress := video.Progress
+				if video.StepsTotal > 0 {
+					progress = 100 * video.StepsDone / video.StepsTotal
+				}
+				if err := reporter.Progress(progress); err != nil {
 					return err
 				}
 			default:
@@ -224,7 +266,7 @@ func parameters(job store.Job) (map[string]json.RawMessage, error) {
 	return request, err
 }
 
-func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64) (store.Media, error) {
+func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64, served string) (store.Media, error) {
 	params := make(map[string]json.RawMessage, len(request))
 	for key, value := range request {
 		switch {
@@ -237,6 +279,9 @@ func result(job store.Job, request map[string]json.RawMessage, kind, mime, size 
 	}
 	if seed != nil {
 		params["seed"] = json.RawMessage(strconv.FormatUint(*seed, 10))
+	}
+	if served != "" && served != job.Model {
+		params["served"], _ = json.Marshal(served)
 	}
 	var prompt string
 	_ = json.Unmarshal(request["prompt"], &prompt)

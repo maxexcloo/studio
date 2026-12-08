@@ -26,6 +26,9 @@ type Video struct {
 	Seconds  string  `json:"seconds"`
 	Size     string  `json:"size"`
 	Seed     *uint64 `json:"seed"`
+	// StepsDone and StepsTotal count a job's steps, which a clip upscale reports instead of progress.
+	StepsDone  int `json:"steps_done"`
+	StepsTotal int `json:"steps_total"`
 }
 
 // StartVideo queues a video. Radiance reads keyframes and reference media only as file parts, so

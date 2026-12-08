@@ -27,6 +27,8 @@ type service struct {
 	client   *remote.Client
 	cache    *answers
 	checking atomic.Bool
+	// download fetches media originals, from public addresses only.
+	download *http.Client
 }
 
 type model struct {
@@ -113,7 +115,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}}
+	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
@@ -123,6 +125,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
 			{Method: "GET", Path: "/media/{id}", Handler: s.mediaDetail},
+			{Method: "POST", Path: "/media/{id}/import", Handler: s.importMedia},
+			{Method: "GET", Path: "/media/{id}/metadata", Handler: s.metadata},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
 			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},
@@ -338,10 +342,6 @@ func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account
 func (s *service) importReference(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if a.Role != store.Administrator {
 		plugin.Problem(w, 403, "Administrator access required")
-		return
-	}
-	if !s.Enabled("library") {
-		plugin.Problem(w, 409, "Enable the Library plugin to import references")
 		return
 	}
 	m, ok := s.load(w, r, a)

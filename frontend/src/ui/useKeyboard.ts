@@ -9,9 +9,14 @@ import surfaces from "../theme/surfaces.module.css";
  * scrolls the page to the focused text) and how much of the layout viewport's bottom lies below it,
  * behind the keyboard. A full-screen phone `surface` being typed into moves down by `top` instead,
  * so `inset` is how much of the moved surface lies below it, even before the surface mounts. The
- * page returns where it was afterwards.
+ * page returns where it was afterwards, unless `restore` is off for a page that keeps its own
+ * place, as a chat thread follows its newest message.
  */
-export function useKeyboard(active: boolean, surface?: RefObject<HTMLElement | null>) {
+export function useKeyboard(
+  active: boolean,
+  surface?: RefObject<HTMLElement | null>,
+  restore = true,
+) {
   const [keyboard, setKeyboard] = useState({ top: 0, inset: 0 });
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -30,33 +35,10 @@ export function useKeyboard(active: boolean, surface?: RefObject<HTMLElement | n
       viewport.removeEventListener("resize", resize);
       viewport.removeEventListener("scroll", resize);
       setKeyboard({ top: 0, inset: 0 });
-      if (window.scrollY !== scrolled) window.scrollTo({ top: scrolled });
+      if (restore && window.scrollY !== scrolled) window.scrollTo({ top: scrolled });
     };
-  }, [active, surface]);
+  }, [active, surface, restore]);
   return keyboard;
-}
-
-/**
- * Calls `onDrop` once the keyboard, having risen while `active`, drops again while its text keeps
- * focus (Android's Back): the gap between the window and the visible viewport, which a keyboard
- * opens by several hundred pixels, closes. A browser's toolbar folding away above the keyboard or
- * iOS scrolling to the text changes the gap far less, so neither reads as the keyboard dropping.
- */
-export function useKeyboardDrop(active: boolean, onDrop: () => void) {
-  const drop = useEffectEvent(onDrop);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!active || !viewport) return;
-    let risen = false;
-    const resize = () => {
-      const gap = window.innerHeight - viewport.height;
-      if (gap > 200) risen = true;
-      // A keyboard dropping because its text lost focus, such as to a tool's menu, is not Back.
-      else if (risen && gap < 100 && document.activeElement?.matches("input, textarea")) drop();
-    };
-    viewport.addEventListener("resize", resize);
-    return () => viewport.removeEventListener("resize", resize);
-  }, [active]);
 }
 
 /**

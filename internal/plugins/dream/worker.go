@@ -314,6 +314,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	provider := state.provider(kind)
 	selected := slices.Clone(s.models(kind, provider))
+	cards := map[string]queue.Capabilities{}
 	if provider == store.BackendRadiance {
 		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 		if err != nil {
@@ -322,6 +323,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		available := map[string]bool{}
 		for _, model := range models {
 			available[model.ID] = (kind == "image" && model.Capabilities.Image) || (kind == "video" && model.Capabilities.Video)
+			cards[model.ID] = queue.ModelCapabilities(model)
 		}
 		selected = slices.DeleteFunc(selected, func(name string) bool { return !available[name] })
 	}
@@ -339,7 +341,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if i >= 0 {
 		pending = v.pending[i]
 	} else {
-		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, jobKind(kind, provider), selected), full)
+		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, jobKind(kind, provider), selected, cards), full)
 		if errors.Is(err, errNothing) && (feedFull || comparisonsFull) {
 			return s.transition(ctx, id, state.Version, waiting, unseen)
 		}

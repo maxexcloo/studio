@@ -205,7 +205,7 @@ func (a API) retryJob(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		return
 	}
 	job, err := a.Queue.Retry(r.Context(), session.Account, n)
-	if jobResult(w, err) {
+	if lookup(w, err) {
 		plugin.JSON(w, 202, job)
 	}
 }
@@ -222,34 +222,9 @@ func (a API) moveJob(w http.ResponseWriter, r *http.Request, session auth.Sessio
 		return
 	}
 	job, err := a.Queue.Move(r.Context(), session.Account.ID, n, form.Position)
-	if jobResult(w, err) {
+	if lookup(w, err) {
 		plugin.JSON(w, 200, job)
 	}
-}
-
-// jobResult answers a refused job with its status and, for a request field, that field's path.
-func jobResult(w http.ResponseWriter, err error) bool {
-	status := 0
-	switch {
-	case errors.Is(err, queue.ErrJobState) || errors.Is(err, queue.ErrLinkedJob) || errors.Is(err, queue.ErrFinishing):
-		status = 409
-	case errors.Is(err, queue.ErrDailyLimit):
-		status = 429
-	case errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) || errors.As(err, new(store.FeatureError)):
-		status = 403
-	case errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrUnknownKind) || errors.Is(err, queue.ErrReference):
-		status = 400
-	case errors.Is(err, queue.ErrUpscaleUnavailable):
-		status = 503
-	default:
-		return lookup(w, err)
-	}
-	body := map[string]string{"error": err.Error()}
-	if field, ok := errors.AsType[queue.FieldError](err); ok {
-		body["field"] = field.Field
-	}
-	plugin.JSON(w, status, body)
-	return false
 }
 
 func (a API) recreateMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -261,7 +236,7 @@ func (a API) recreateMedia(w http.ResponseWriter, r *http.Request, session auth.
 		return
 	}
 	jobs, skipped, err := a.Queue.Recreate(r.Context(), session.Account, form.IDs, form.Reuse)
-	if jobResult(w, err) {
+	if lookup(w, err) {
 		// Skipped are the items Studio can't run again, such as uploads with no prompt.
 		plugin.JSON(w, 202, struct {
 			Jobs    []store.Job `json:"jobs"`
@@ -293,7 +268,7 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 		return
 	}
 	job, err := queue.ReuseJob(items[0], queue.Reuse{Prompt: form.Prompt, Count: form.Count})
-	if !jobResult(w, err) {
+	if !lookup(w, err) {
 		return
 	}
 	job.ResultSet = set
@@ -303,7 +278,7 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 			jobs = append(jobs, job)
 		}
 	}
-	if jobResult(w, a.Queue.AdmitBatch(ctx, session.Account, jobs, nil)) {
+	if lookup(w, a.Queue.AdmitBatch(ctx, session.Account, jobs, nil)) {
 		plugin.JSON(w, 202, jobs)
 	}
 }

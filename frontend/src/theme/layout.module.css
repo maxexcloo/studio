@@ -6,11 +6,6 @@
   backdrop-filter: none;
 }
 
-.mediaBackdrop.mediaBackdrop {
-  -webkit-backdrop-filter: blur(8px) !important;
-  backdrop-filter: blur(8px) !important;
-}
-
 .stickyBar {
   --studio-shell-sticky-top: var(--app-shell-header-offset, var(--app-shell-header-height));
   position: sticky;

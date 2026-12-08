@@ -118,7 +118,7 @@ func TestImportLibreChat(t *testing.T) {
 func TestStudioToolNamesAsLibreChatRecordsThem(t *testing.T) {
 	for _, c := range []struct {
 		name, server, tool string
-		legacy, studio     bool
+		earlier, studio    bool
 	}{
 		{"studio-generate_mcp_studio", "studio", "generate", true, true},
 		{"studio-Generate_mcp_studio", "", "generate", true, true},
@@ -128,9 +128,9 @@ func TestStudioToolNamesAsLibreChatRecordsThem(t *testing.T) {
 		{"executeToolCode_mcp_kubernetes", "kubernetes", "", false, false},
 		{"web_search", "", "", false, false},
 	} {
-		tool, legacy, studio := studioTool(c.name, c.server)
-		if tool != c.tool || legacy != c.legacy || studio != c.studio {
-			t.Errorf("%s (%s): %q %v %v", c.name, c.server, tool, legacy, studio)
+		tool, earlier, studio := studioTool(c.name, c.server)
+		if tool != c.tool || earlier != c.earlier || studio != c.studio {
+			t.Errorf("%s (%s): %q %v %v", c.name, c.server, tool, earlier, studio)
 		}
 	}
 }

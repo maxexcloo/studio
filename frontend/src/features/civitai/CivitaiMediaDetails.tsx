@@ -4,8 +4,18 @@ import { type CivitaiItem, civitaiQueries } from "studio-web/civitai";
 
 import { formatDateTime } from "../../ui/dates";
 import { DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
+import { AIMetadataBadge, AIMetadataDetails } from "../gallery/AIMetadata";
 import { civitaiRating, civitaiSiteUrl } from "./civitai";
-import { type CivitaiResource, mature, metaOf, ratingBits, resourcesOf, text } from "./items";
+import {
+  type CivitaiResource,
+  count,
+  mature,
+  metaOf,
+  ratingBits,
+  reactionsOf,
+  resourcesOf,
+  text,
+} from "./items";
 
 function Resource({ item }: { item: CivitaiResource }) {
   const version = useQuery({
@@ -61,8 +71,14 @@ export function CivitaiMediaDetails({
   const resources = resourcesOf(item);
   const size = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height}` : undefined;
   const generatedSize = text(meta.Size).replace("x", " × ") || undefined;
+  const reactions = item.stats && reactionsOf(item.stats);
+  const embedded = useQuery({
+    ...civitaiQueries.metadata(item.id),
+    enabled: item.kind === "image",
+  }).data?.metadata;
   return (
     <>
+      <AIMetadataBadge metadata={embedded} />
       <DetailTable
         title="Media Details"
         rows={[
@@ -74,9 +90,11 @@ export function CivitaiMediaDetails({
               </Anchor>
             ),
           ],
+          ["Base Model", item.baseModel],
           ["Date", item.createdAt && formatDateTime(item.createdAt)],
           ["Model", text(meta.Model) || undefined],
           ["NSFW Rating", civitaiRating(ratingBits(item.nsfwLevel))],
+          ["Reactions", reactions ? count.format(reactions) : undefined],
           ["Size", size],
           [
             "Source",
@@ -106,6 +124,8 @@ export function CivitaiMediaDetails({
         <DetailSection title="Prompt" copy={prompt}>
           <DetailText>{prompt}</DetailText>
         </DetailSection>
+      ) : embedded?.prompt ? (
+        <AIMetadataDetails metadata={embedded} />
       ) : (
         <Text size="sm" c="dimmed">
           Civitai has no prompt for this {item.kind}.

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -329,9 +329,9 @@ func seedReef(ctx context.Context, tx *sql.Tx, account int64, reports int) error
 		var media, card int64
 		review, note := "pending", ""
 		if i < reports {
-			review, note = "reported", "Hands are wrong"
+			review, note = "reviewed", "Hands are wrong"
 		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,review,review_note)
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,review,issue)
 			VALUES (?,'image','x',1,1,0,'image/png','reef','m','{}','',?,?,?) RETURNING id`, account, now, review, note).Scan(&media); err != nil {
 			return err
 		}

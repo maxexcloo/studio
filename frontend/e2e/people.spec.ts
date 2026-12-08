@@ -10,7 +10,7 @@ import { expandComposer, expect, generate, isPhone, test, unique, viewer } from 
 async function findPerson(page: Page, name: string) {
   if (new URL(page.url()).pathname !== "/library")
     await expect(async () => {
-      await page.goto("/library#characters");
+      await page.goto("/library#people");
     }).toPass();
   const search = page.getByRole("textbox", { name: "Search People", exact: true });
   if (isPhone(page) && !(await search.isVisible()))
@@ -37,7 +37,7 @@ test("New Person saves a description and a gallery image, then is edited and del
   const renamed = unique("Mara Vale");
   await generate(request, { prompt: source });
   // A phone's open search hides the toolbar's actions, so New Person comes first.
-  await page.goto("/library#characters");
+  await page.goto("/library#people");
   await page.getByRole("button", { name: "New Person", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "New Person", exact: true });
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill(name);
@@ -161,8 +161,11 @@ test("@ lists saved people in the prompt and inserts the one picked", async ({ p
   await savePerson(page, name);
   await page.goto("/images");
   const composer = await expandComposer(page);
-  const prompt = composer.getByRole("textbox", { name: "Prompt", exact: true });
-  await prompt.click();
+  await composer.getByRole("textbox", { name: "Prompt", exact: true }).click();
+  // A phone edits in the full-screen editor.
+  const prompt = (
+    isPhone(page) ? page.getByRole("dialog", { name: "Prompt", exact: true }) : composer
+  ).getByRole("textbox", { name: "Prompt", exact: true });
   await prompt.pressSequentially(`@${name.slice(0, 8)}`);
   const people = page.getByRole("listbox", { name: "People", exact: true });
   await expect(people.getByRole("option")).toHaveCount(1);

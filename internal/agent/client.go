@@ -1,0 +1,266 @@
+// Package agent manages Radiance's model and LoRA files and its fleet file for Studio: downloads,
+// renames, checksums, LoRA metadata and fleet entries. The server runs beside Radiance
+// (cmd/studio-agent) or inside Studio (Start); Studio reaches it through Client.
+package agent
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Download states.
+const (
+	Queued      = "queued"
+	Downloading = "downloading"
+	Done        = "done"
+	Failed      = "failed"
+	Cancelled   = "cancelled"
+)
+
+// Request asks for one file from a source URL into a directory.
+type Request struct {
+	URL       string `json:"url"`
+	Directory string `json:"directory"`
+	Name      string `json:"name"`
+	// SHA256 is the checksum the source publishes, when the caller knows it.
+	SHA256 string `json:"sha256,omitempty"`
+	// Metadata is a LoRA's facts, written beside it as JSON once it lands.
+	Metadata json.RawMessage `json:"metadata,omitempty"`
+}
+
+type Download struct {
+	ID        string `json:"id"`
+	URL       string `json:"url"`
+	Directory string `json:"directory"`
+	Name      string `json:"name"`
+	// Path is where the file lands inside the pod, the path Radiance sees.
+	Path     string `json:"path"`
+	State    string `json:"state"`
+	Received int64  `json:"received"`
+	Total    int64  `json:"total,omitempty"`
+	SHA256   string `json:"sha256,omitempty"`
+	// Verified reports that the file matched a checksum its source published.
+	Verified bool   `json:"verified"`
+	Error    string `json:"error,omitempty"`
+	Started  int64  `json:"started"`
+	Finished int64  `json:"finished,omitempty"`
+}
+
+// Active reports whether a download is still queued or running.
+func (d Download) Active() bool { return d.State == Queued || d.State == Downloading }
+
+type File struct {
+	Directory string `json:"directory"`
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	Size      int64  `json:"size"`
+	Modified  int64  `json:"modified"`
+	// Metadata is a LoRA's metadata file, a JSON object.
+	Metadata json.RawMessage `json:"metadata,omitempty"`
+	// Type and Family are what Studio's Library records say of the file; the agent sets neither.
+	Type   string `json:"type,omitempty"`
+	Family string `json:"family,omitempty"`
+}
+
+// Disk is the space on the disk a directory is on.
+type Disk struct {
+	Directory string `json:"directory"`
+	Free      int64  `json:"free"`
+	Total     int64  `json:"total"`
+}
+
+type Listing struct {
+	Files     []File     `json:"files"`
+	Downloads []Download `json:"downloads"`
+	Disks     []Disk     `json:"disks"`
+}
+
+// Error is the agent's refusal, with its message.
+type Error struct {
+	Status  int
+	Message string
+}
+
+func (e *Error) Error() string {
+	return fmt.Sprintf("studio-agent returned HTTP %d: %s", e.Status, e.Message)
+}
+
+type Client struct {
+	base string
+	key  string
+	http *http.Client
+}
+
+func NewClient(base, key string) *Client {
+	return &Client{base: strings.TrimRight(base, "/"), key: key, http: &http.Client{}}
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
+	return c.call(ctx, method, path, "", body, out)
+}
+
+// call sends a JSON request, naming the fleet file's version when ifMatch is set.
+func (c *Client) call(ctx context.Context, method, path, ifMatch string, body, out any) error {
+	var reader io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		reader = bytes.NewReader(raw)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	res, err := c.send(ctx, method, path, ifMatch, reader)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(res.Body).Decode(out)
+}
+
+func (c *Client) send(ctx context.Context, method, path, ifMatch string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if ifMatch != "" {
+		req.Header.Set("If-Match", `"`+ifMatch+`"`)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode >= 300 {
+		defer res.Body.Close()
+		var problem struct{ Error string }
+		_ = json.NewDecoder(io.LimitReader(res.Body, 4<<10)).Decode(&problem)
+		return nil, &Error{Status: res.StatusCode, Message: problem.Error}
+	}
+	return res, nil
+}
+
+func (c *Client) List(ctx context.Context) (Listing, error) {
+	var listing Listing
+	return listing, c.do(ctx, http.MethodGet, "/v1/files", nil, &listing)
+}
+
+func (c *Client) Start(ctx context.Context, r Request) (Download, error) {
+	var d Download
+	return d, c.do(ctx, http.MethodPost, "/v1/downloads", r, &d)
+}
+
+// Cancel stops a download in flight, or forgets a finished one.
+func (c *Client) Cancel(ctx context.Context, id string) (Download, error) {
+	var d Download
+	return d, c.do(ctx, http.MethodDelete, "/v1/downloads/"+url.PathEscape(id), nil, &d)
+}
+
+func (c *Client) Remove(ctx context.Context, directory, name string) error {
+	return c.do(ctx, http.MethodDelete, "/v1/files/"+url.PathEscape(directory)+"/"+escapeName(name), nil, nil)
+}
+
+// Rename moves a file to another name in its directory.
+func (c *Client) Rename(ctx context.Context, directory, name, to string) (File, error) {
+	var f File
+	return f, c.do(ctx, http.MethodPatch, "/v1/files/"+url.PathEscape(directory)+"/"+escapeName(name), map[string]string{"name": to}, &f)
+}
+
+// Checksum reads a file through for its SHA-256, which takes as long as the disk needs.
+func (c *Client) Checksum(ctx context.Context, directory, name string) (string, error) {
+	var out struct{ SHA256 string }
+	res, err := c.send(ctx, http.MethodPost, "/v1/checksums", "",
+		strings.NewReader(fmt.Sprintf(`{"directory":%q,"name":%q}`, directory, name)))
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	return out.SHA256, json.NewDecoder(res.Body).Decode(&out)
+}
+
+// PatchLoRAMetadata merges a JSON merge patch into a LoRA's metadata file and answers the result.
+func (c *Client) PatchLoRAMetadata(ctx context.Context, name string, patch map[string]any) (map[string]any, error) {
+	var merged map[string]any
+	return merged, c.do(ctx, http.MethodPatch, "/v1/metadata/loras/"+escapeName(name), patch, &merged)
+}
+
+// Fleet reads the model entries of Radiance's fleet file; a 404 Error means the agent has none.
+func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
+	var f Fleet
+	return f, c.do(ctx, http.MethodGet, "/v1/fleet", nil, &f)
+}
+
+// SetFleetModel adds or replaces a fleet entry's editable keys at the file's version.
+func (c *Client) SetFleetModel(ctx context.Context, version string, m FleetModel) (Fleet, error) {
+	var f Fleet
+	return f, c.call(ctx, http.MethodPut, "/v1/fleet/models/"+url.PathEscape(m.Name), version, m, &f)
+}
+
+// PreviewFleetModel answers the fleet file SetFleetModel would write, writing nothing.
+func (c *Client) PreviewFleetModel(ctx context.Context, version string, m FleetModel) (string, error) {
+	var p Preview
+	return p.Text, c.call(ctx, http.MethodPut, "/v1/fleet/models/"+url.PathEscape(m.Name)+"?preview=1", version, m, &p)
+}
+
+func (c *Client) RemoveFleetModel(ctx context.Context, version, name string) (Fleet, error) {
+	var f Fleet
+	return f, c.call(ctx, http.MethodDelete, "/v1/fleet/models/"+url.PathEscape(name), version, nil, &f)
+}
+
+// PreviewRemoveFleetModel answers the fleet file RemoveFleetModel would write, writing nothing.
+func (c *Client) PreviewRemoveFleetModel(ctx context.Context, version, name string) (string, error) {
+	var p Preview
+	return p.Text, c.call(ctx, http.MethodDelete, "/v1/fleet/models/"+url.PathEscape(name)+"?preview=1", version, nil, &p)
+}
+
+// RestoreFleet puts the fleet file's previous text back, from the version a change left.
+func (c *Client) RestoreFleet(ctx context.Context, version string) error {
+	return c.call(ctx, http.MethodPost, "/v1/fleet/restore", version, nil, nil)
+}
+
+// Follow calls update with each state of a download until it finishes or the stream ends.
+func (c *Client) Follow(ctx context.Context, id string, update func(Download)) error {
+	res, err := c.send(ctx, http.MethodGet, "/v1/downloads/"+url.PathEscape(id)+"/events", "", nil)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	lines := bufio.NewScanner(res.Body)
+	for lines.Scan() {
+		var d Download
+		if err := json.Unmarshal(lines.Bytes(), &d); err != nil {
+			return err
+		}
+		update(d)
+		if !d.Active() {
+			return nil
+		}
+	}
+	if err := lines.Err(); err != nil {
+		return err
+	}
+	return io.ErrUnexpectedEOF
+}
+
+func escapeName(name string) string {
+	parts := strings.Split(name, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	return strings.Join(parts, "/")
+}

@@ -2,14 +2,17 @@ package plugin
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 
-	"github.com/maxexcloo/studio/internal/downloader"
+	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -29,8 +32,47 @@ func Internal(w http.ResponseWriter, err error) {
 	Problem(w, http.StatusInternalServerError, "Studio could not complete the request")
 }
 
+// Respond answers the errors Studio's features share, naming a missing record with notFound,
+// and reports whether err is nil. A feature answers its own errors before calling it. A refused
+// request field is named as the body's field.
+func Respond(w http.ResponseWriter, err error, notFound string) bool {
+	status := http.StatusInternalServerError
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, sql.ErrNoRows):
+		Problem(w, http.StatusNotFound, notFound)
+		return false
+	case errors.As(err, new(*radiance.HTTPError)):
+		Upstream(w, err)
+		return false
+	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing):
+		status = http.StatusConflict
+	case errors.Is(err, queue.ErrDailyLimit):
+		status = http.StatusTooManyRequests
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
+		status = http.StatusForbidden
+	case errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrUnknownKind), errors.Is(err, queue.ErrReference),
+		errors.Is(err, ErrToolArguments), errors.As(err, new(ToolError)):
+		status = http.StatusBadRequest
+	case errors.Is(err, queue.ErrUpscaleUnavailable):
+		status = http.StatusServiceUnavailable
+	default:
+		Internal(w, err)
+		return false
+	}
+	body := map[string]string{"error": err.Error()}
+	if field, ok := errors.AsType[queue.FieldError](err); ok {
+		body["field"] = field.Field
+	}
+	JSON(w, status, body)
+	return false
+}
+
 // Upstream answers a failed Radiance call with Radiance's own message: its refusals (4xx) as
-// they stand, 503 while a model cannot be served yet, and any other failure as 502.
+// they stand, 503 while a model cannot be served yet, 424 when Radiance cannot be reached at all
+// (unlike the gateway's 502, 503 and 504, which the web client retries as a Studio restart), and
+// any other failure as 502.
 func Upstream(w http.ResponseWriter, err error) {
 	var response *radiance.HTTPError
 	switch {
@@ -42,6 +84,8 @@ func Upstream(w http.ResponseWriter, err error) {
 		Problem(w, http.StatusBadGateway, response.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		Problem(w, http.StatusGatewayTimeout, "Radiance did not answer in time")
+	case errors.As(err, new(*net.OpError)):
+		Problem(w, http.StatusFailedDependency, "Radiance isn't answering")
 	default:
 		slog.Warn("Radiance request", "error", err)
 		Problem(w, http.StatusBadGateway, "Radiance could not complete the request")
@@ -54,7 +98,7 @@ func (s Services) Downloads(w http.ResponseWriter, a store.Account) bool {
 	switch {
 	case a.Role != store.Administrator:
 		Problem(w, http.StatusForbidden, "Administrator access required")
-	case s.Downloader == nil:
+	case s.Agent == nil:
 		Problem(w, http.StatusServiceUnavailable, "Model downloads are unavailable")
 	default:
 		return true
@@ -62,16 +106,16 @@ func (s Services) Downloads(w http.ResponseWriter, a store.Account) bool {
 	return false
 }
 
-// DownloadFailed answers a failed downloader call with its refusal (4xx) as it stands, and any
+// DownloadFailed answers a failed studio-agent call with its refusal (4xx) as it stands, and any
 // other failure, including a rejected Studio key, as 502.
 func DownloadFailed(w http.ResponseWriter, err error) {
-	var refusal *downloader.Error
+	var refusal *agent.Error
 	if errors.As(err, &refusal) && refusal.Status >= 400 && refusal.Status < 500 && refusal.Status != http.StatusUnauthorized {
 		Problem(w, refusal.Status, refusal.Message)
 		return
 	}
-	slog.Warn("Studio downloader request", "error", err)
-	Problem(w, http.StatusBadGateway, "The downloader could not complete the request")
+	slog.Warn("studio-agent request", "error", err)
+	Problem(w, http.StatusBadGateway, "studio-agent could not complete the request")
 }
 
 // PathID reads a positive integer path value, answering 400 when it is not one.

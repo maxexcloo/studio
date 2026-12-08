@@ -2,7 +2,6 @@ import { Button, Loader, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { type ImgHTMLAttributes, useEffect, useId, useRef } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 
-import { closingPopup } from "../../ui/popupClicks";
 import { type SwipeGesture, useSwipe } from "../../ui/useSwipe";
 import { MediaZoomControls, useMediaZoom } from "./MediaZoom";
 import { useZoomSource } from "./ZoomImageSource";
@@ -111,7 +110,7 @@ export function ZoomImage({
         const { clientX, clientY } = event;
         // Let the zoom library finish its native touchend pan before starting the tap zoom.
         pendingTap.current = window.setTimeout(() => zoom.toggleAt(clientX, clientY), 0);
-      } else if (onTap && event.timeStamp - press.at < 500 && !closingPopup())
+      } else if (onTap && event.timeStamp - press.at < 500)
         pendingTap.current = window.setTimeout(onTap, doubleTap);
     },
   });
@@ -197,11 +196,11 @@ export function ZoomImage({
               event.stopPropagation();
               if (event.detail === 0 || (!touched.current && !onTap && !doubleClickZoom))
                 zoom.cycle();
-              else if (!touched.current && onTap && event.detail === 1 && !closingPopup())
+              else if (!touched.current && onTap && event.detail === 1)
                 pendingTap.current = window.setTimeout(onTap, doubleTap);
             }}
             onDoubleClick={(event) => {
-              if ((!onTap && !doubleClickZoom) || touched.current || closingPopup()) return;
+              if ((!onTap && !doubleClickZoom) || touched.current) return;
               clearTimeout(pendingTap.current);
               zoom.toggleAt(event.clientX, event.clientY);
             }}

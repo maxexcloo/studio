@@ -56,7 +56,7 @@ type JobRequestSummary struct {
 }
 
 const jobPrefix = "id, account_id, kind, model, "
-const jobFields = ", parent_id, status, progress, error, radiance_id, result_ids, created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), coalesce(request->>'$.fallbackFrom.message',''), origin, origin_detail, origin_ref, action"
+const jobFields = ", parent_id, status, progress, error, radiance_id, (SELECT json_group_array(id ORDER BY id) FROM media WHERE job_id = jobs.id), created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), coalesce(request->>'$.fallbackFrom.message',''), origin, origin_detail, origin_ref, action"
 const requestSummary = `, coalesce(CASE WHEN json_type(request,'$.prompt')='text' THEN substr(request->>'$.prompt',1,4096) END,''),
 	json_object(
 		'size', CASE WHEN json_type(request,'$.size')='text' THEN substr(request->>'$.size',1,32) END,
@@ -168,6 +168,17 @@ func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) (
 }
 
 // StartJob records when the provider took the job, the start of its run time.
+// ClaimResubmit reports whether a job may be sent again after a restart, marking that it was:
+// each job is sent again at most once.
+func (s *Store) ClaimResubmit(ctx context.Context, id int64) (bool, error) {
+	result, err := s.write.ExecContext(ctx, "UPDATE jobs SET resubmitted = 1 WHERE id = ? AND resubmitted = 0", id)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
 func (s *Store) StartJob(ctx context.Context, id int64) error {
 	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET started_at = ? WHERE id = ? AND started_at IS NULL", time.Now().UnixMilli(), id)
 	return err
@@ -261,9 +272,9 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			return err
 		}
 		completed, err = scanJob(tx.QueryRowContext(ctx, `
-			UPDATE jobs SET status = 'done', progress = 100, result_ids = ?, updated_at = ?
+			UPDATE jobs SET status = 'done', progress = 100, updated_at = ?
 			WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobStateColumns,
-			string(data), time.Now().UnixMilli(), j.ID, j.AccountID))
+			time.Now().UnixMilli(), j.ID, j.AccountID))
 		return err
 	})
 	completed.Prompt, completed.RequestSummary = j.Prompt, j.RequestSummary

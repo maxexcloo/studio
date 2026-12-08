@@ -23,11 +23,13 @@ type Service struct {
 	db           *store.Store
 	adminSubject string
 	issuer       string
-	local        bool
-	secure       bool
-	client       *http.Client
-	oauth        oauth2.Config
-	verifier     *oidc.IDTokenVerifier
+	// mode is single-user, local or oidc; local means the single-user account.
+	mode     string
+	local    bool
+	secure   bool
+	client   *http.Client
+	oauth    oauth2.Config
+	verifier *oidc.IDTokenVerifier
 }
 
 type Session struct {
@@ -38,10 +40,14 @@ type Session struct {
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
 	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject,
 		secure: strings.HasPrefix(publicURL, "https://")}
-	if cfg.Mode == "single-user" {
+	s.mode = cfg.Mode
+	switch cfg.Mode {
+	case "single-user":
 		_, err := db.Account(ctx, "local", "Studio")
 		s.local = true
 		return s, err
+	case "local":
+		return s, nil
 	}
 	s.client = &http.Client{Timeout: 10 * time.Second}
 	provider, err := oidc.NewProvider(oidc.ClientContext(ctx, s.client), cfg.Issuer)
@@ -135,6 +141,8 @@ func (s *Service) Identity(subject string) string {
 		return ""
 	case s.local:
 		return "local " + subject
+	case s.mode == "local":
+		return "user " + subject
 	}
 	return s.issuer + " " + subject
 }

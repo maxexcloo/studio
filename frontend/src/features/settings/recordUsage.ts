@@ -1,7 +1,7 @@
 import { api } from "studio-web";
 import type { StoreUsageEventInput } from "studio-web/types";
 
-/** Where a suggestion was picked, as Settings › About › Interface Usage names it. */
+/** Where a suggestion was picked, as Settings › Usage › Interface Usage names it. */
 export type SuggestionSurface = "animate" | "composer" | "viewer";
 
 /**

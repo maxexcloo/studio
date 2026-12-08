@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -16,204 +15,163 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Marks are what Favourites and Prefer Less name: learnt words, models, LoRAs, shapes
-// (width-over-height ratios such as "0.67") and caption tags.
-type Marks struct {
-	Words  []string `json:"words"`
-	Models []string `json:"models"`
-	LoRAs  []string `json:"loras"`
-	Shapes []string `json:"shapes"`
-	Tags   []string `json:"tags"`
+// A Ref is something the person likes or dislikes, named as learnt traits name it: kind is "words",
+// "models" (an ID), "loras" (a name), "shapes" (a width-over-height ratio such as "0.67") or "tags".
+// A disliked one marked never is a hard rule, applied everywhere: a word or tag is never included
+// and a model, LoRA or shape never used.
+type Ref struct {
+	Kind  string `json:"kind"`
+	ID    string `json:"id"`
+	Never bool   `json:"never,omitempty"`
 }
 
-// Area is where taste applies: whether it uses what Studio learnt and the notes, and the
-// guidance always sent with its work.
-type Area struct {
-	Taste    bool   `json:"taste"`
-	Guidance string `json:"guidance"`
+// A Side is what the person likes or dislikes: their own words and the values they pick.
+type Side struct {
+	Text string `json:"text"`
+	Refs []Ref  `json:"refs"`
 }
 
-type Areas struct {
-	Dream       Area `json:"dream"`
-	Suggestions Area `json:"suggestions"`
-	Writing     Area `json:"writing"`
-	Chats       Area `json:"chats"`
-}
-
-// Preferences are the person's own steering. Exclusions apply everywhere, whatever an area's switch.
+// Preferences are the person's own steering. Dislikes marked never apply everywhere; the rest of
+// Likes, Dislikes and what Studio learnt apply only in the areas listed.
 type Preferences struct {
-	Notes      string   `json:"notes"`
-	Favourites Marks    `json:"favourites"`
-	Less       Marks    `json:"less"`
-	Exclusions []string `json:"exclusions"`
-	Areas      Areas    `json:"areas"`
+	Likes    Side     `json:"likes"`
+	Dislikes Side     `json:"dislikes"`
+	Areas    []string `json:"areas"`
 }
 
 const (
-	maxPhrase     = 80
-	maxNotes      = 2000
-	maxGuidance   = 300
-	maxExclusions = 40
+	maxPhrase = 80
+	maxText   = 4000
+	maxRefs   = 100
 )
 
-var markLimits = map[string]int{"words": 12, "models": 8, "loras": 8, "shapes": 6, "tags": 12}
+// How many of each kind of learnt trait show.
+var traitLimits = map[string]int{"words": 12, "models": 8, "loras": 8, "shapes": 6, "tags": 12}
+
+var areaNames = []string{"chats", "dream", "suggestions", "writing"}
 
 func defaultPreferences() Preferences {
-	return Preferences{Areas: Areas{Dream: Area{Taste: true}, Suggestions: Area{Taste: true}}}
-}
-
-func (a *Areas) area(name string) (*Area, bool) {
-	switch name {
-	case "dream":
-		return &a.Dream, true
-	case "suggestions":
-		return &a.Suggestions, true
-	case "writing":
-		return &a.Writing, true
-	case "chats":
-		return &a.Chats, true
-	}
-	return nil, false
-}
-
-func (m *Marks) lists() map[string]*[]string {
-	return map[string]*[]string{"words": &m.Words, "models": &m.Models, "loras": &m.LoRAs, "shapes": &m.Shapes, "tags": &m.Tags}
+	return Preferences{Likes: Side{Refs: []Ref{}}, Dislikes: Side{Refs: []Ref{}}, Areas: []string{"dream", "suggestions"}}
 }
 
 func readPreferences(ctx context.Context, tx *sql.Tx, account int64) (Preferences, error) {
 	p := defaultPreferences()
 	var raw string
 	err := tx.QueryRowContext(ctx, "SELECT value FROM taste_profiles WHERE account_id=?", account).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, nil
+	}
 	if err == nil {
 		err = json.Unmarshal([]byte(raw), &p)
-	} else if errors.Is(err, sql.ErrNoRows) {
-		err = nil
-	}
-	for _, list := range append(slices.Collect(maps.Values(p.Favourites.lists())), append(slices.Collect(maps.Values(p.Less.lists())), &p.Exclusions)...) {
-		if *list == nil {
-			*list = []string{}
-		}
 	}
 	return p, err
-}
-
-// clean trims entries, drops blanks and case-insensitive repeats, lowercases tags and rounds
-// shapes to two places; it fails on a long entry or a shape that isn't a positive ratio.
-func clean(kind string, values []string) ([]string, bool) {
-	out := []string{}
-	for _, v := range values {
-		v = strings.Join(strings.Fields(v), " ")
-		if kind == "tags" {
-			v = strings.ToLower(v)
-		}
-		if kind == "shapes" && v != "" {
-			ratio, err := strconv.ParseFloat(v, 64)
-			if err != nil || !(ratio > 0) || ratio > 100 {
-				return nil, false
-			}
-			v = strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64)
-		}
-		if len([]rune(v)) > maxPhrase {
-			return nil, false
-		}
-		if v != "" && !hasFold(out, v) {
-			out = append(out, v)
-		}
-	}
-	return out, true
 }
 
 func hasFold(list []string, v string) bool {
 	return slices.ContainsFunc(list, func(o string) bool { return strings.EqualFold(o, v) })
 }
 
-// change removes entries, then adds new ones; it fails past limit.
-func change(list []string, add, remove []string, limit int) ([]string, bool) {
-	list = slices.DeleteFunc(slices.Clone(list), func(v string) bool { return hasFold(remove, v) })
-	for _, v := range add {
-		if !hasFold(list, v) {
-			list = append(list, v)
+// ids lists a side's references of one kind.
+func (s Side) ids(kind string) []string {
+	var out []string
+	for _, r := range s.Refs {
+		if r.Kind == kind {
+			out = append(out, r.ID)
 		}
 	}
-	return list, len(list) <= limit
+	return out
 }
 
-// listEdit adds and removes single entries, so an edit from a stale view never drops others.
-type listEdit struct {
-	Add    []string `json:"add,omitempty"`
-	Remove []string `json:"remove,omitempty"`
+// split separates the references marked never from the rest.
+func (s Side) split() (never, rest Side) {
+	for _, r := range s.Refs {
+		if r.Never {
+			never.Refs = append(never.Refs, r)
+		} else {
+			rest.Refs = append(rest.Refs, r)
+		}
+	}
+	rest.Text = s.Text
+	return never, rest
 }
 
-type marksEdit struct {
-	Add    Marks `json:"add"`
-	Remove Marks `json:"remove"`
+// phrases lists the words and tags a side marks never.
+func (s Side) phrases() []string {
+	var out []string
+	for _, r := range s.Refs {
+		if r.Never && (r.Kind == "words" || r.Kind == "tags") {
+			out = append(out, r.ID)
+		}
+	}
+	return out
 }
 
-// preferenceEdit changes only the fields it carries.
+// preferenceEdit replaces only the fields it carries.
 type preferenceEdit struct {
-	Notes      *string             `json:"notes,omitempty"`
-	Favourites *marksEdit          `json:"favourites,omitempty"`
-	Less       *marksEdit          `json:"less,omitempty"`
-	Exclusions *listEdit           `json:"exclusions,omitempty"`
-	Areas      map[string]areaEdit `json:"areas,omitempty"`
+	Likes    *Side     `json:"likes,omitempty"`
+	Dislikes *Side     `json:"dislikes,omitempty"`
+	Areas    *[]string `json:"areas,omitempty"`
 }
 
-type areaEdit struct {
-	Taste    *bool   `json:"taste,omitempty"`
-	Guidance *string `json:"guidance,omitempty"`
+var refKinds = []string{"words", "models", "loras", "shapes", "tags"}
+
+// cleanSide trims the text and references, lowercases tags, rounds shapes to two places and drops
+// blank and repeated references; it fails on an unknown kind, a shape that isn't a positive ratio,
+// a word or tag over 80 characters or past a limit.
+func cleanSide(s Side) (Side, bool) {
+	out := Side{Text: strings.TrimSpace(s.Text), Refs: []Ref{}}
+	for _, r := range s.Refs {
+		r.ID = strings.Join(strings.Fields(r.ID), " ")
+		switch r.Kind {
+		case "tags":
+			r.ID = strings.ToLower(r.ID)
+		case "shapes":
+			ratio, err := strconv.ParseFloat(r.ID, 64)
+			if err != nil || !(ratio > 0) || ratio > 100 {
+				return out, false
+			}
+			r.ID = strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64)
+		}
+		if !slices.Contains(refKinds, r.Kind) || len(r.ID) > 512 || (r.Kind == "words" || r.Kind == "tags") && len([]rune(r.ID)) > maxPhrase {
+			return out, false
+		}
+		if r.ID != "" && !slices.ContainsFunc(out.Refs, r.same) {
+			out.Refs = append(out.Refs, r)
+		}
+	}
+	return out, len([]rune(out.Text)) <= maxText && len(out.Refs) <= maxRefs
 }
+
+func (r Ref) same(o Ref) bool { return r.Kind == o.Kind && strings.EqualFold(r.ID, o.ID) }
 
 func (e preferenceEdit) apply(p *Preferences) bool {
-	if e.Notes != nil {
-		p.Notes = strings.TrimSpace(*e.Notes)
-		if len([]rune(p.Notes)) > maxNotes {
-			return false
-		}
-	}
-	// Marking a value a favourite takes it out of Prefer Less, and the other way round.
+	// Liking a value takes it out of Dislikes, and the other way round.
 	for _, edit := range []struct {
-		change      *marksEdit
-		mine, other *Marks
-	}{{e.Favourites, &p.Favourites, &p.Less}, {e.Less, &p.Less, &p.Favourites}} {
+		change      *Side
+		mine, other *Side
+	}{{e.Likes, &p.Likes, &p.Dislikes}, {e.Dislikes, &p.Dislikes, &p.Likes}} {
 		if edit.change == nil {
 			continue
 		}
-		mine, other := edit.mine.lists(), edit.other.lists()
-		add, remove := edit.change.Add.lists(), edit.change.Remove.lists()
-		for kind, list := range mine {
-			adding, ok1 := clean(kind, *add[kind])
-			removing, ok2 := clean(kind, *remove[kind])
-			var ok3 bool
-			*list, ok3 = change(*list, adding, removing, markLimits[kind])
-			if !ok1 || !ok2 || !ok3 {
-				return false
-			}
-			*other[kind], _ = change(*other[kind], nil, adding, markLimits[kind])
-		}
-	}
-	if e.Exclusions != nil {
-		adding, ok1 := clean("exclusions", e.Exclusions.Add)
-		removing, ok2 := clean("exclusions", e.Exclusions.Remove)
-		var ok3 bool
-		p.Exclusions, ok3 = change(p.Exclusions, adding, removing, maxExclusions)
-		if !ok1 || !ok2 || !ok3 {
-			return false
-		}
-	}
-	for name, change := range e.Areas {
-		area, ok := p.Areas.area(name)
+		side, ok := cleanSide(*edit.change)
 		if !ok {
 			return false
 		}
-		if change.Taste != nil {
-			area.Taste = *change.Taste
+		if edit.mine == &p.Likes {
+			for i := range side.Refs {
+				side.Refs[i].Never = false
+			}
 		}
-		if change.Guidance != nil {
-			area.Guidance = strings.TrimSpace(*change.Guidance)
-			if len([]rune(area.Guidance)) > maxGuidance {
+		*edit.mine = side
+		edit.other.Refs = slices.DeleteFunc(edit.other.Refs, func(r Ref) bool { return slices.ContainsFunc(side.Refs, r.same) })
+	}
+	if e.Areas != nil {
+		for _, name := range *e.Areas {
+			if !slices.Contains(areaNames, name) {
 				return false
 			}
 		}
+		p.Areas = slices.DeleteFunc(slices.Clone(areaNames), func(name string) bool { return !slices.Contains(*e.Areas, name) })
 	}
 	return true
 }
@@ -268,7 +226,7 @@ func (s *service) editProfile(w http.ResponseWriter, r *http.Request, a store.Ac
 		return err
 	})
 	if invalid {
-		plugin.Problem(w, 400, "Keep notes under 2,000 characters, guidance under 300, entries under 80 and lists within their limits, in a known area")
+		plugin.Problem(w, 400, "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, and areas known")
 		return
 	}
 	if !respond(w, err) {
@@ -335,19 +293,20 @@ func (s *service) resetOwner(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 }
 
-// Steering is what an area's prompt writer receives of an account's taste: guidance and
-// exclusions always, notes, favourites, Prefer Less and what Studio learnt while the area is on.
+// Steering is what an area's prompt writer receives of an account's taste: the dislikes marked
+// never always; likes, the other dislikes and what Studio learnt while the area is on.
 type Steering struct {
-	On         bool     `json:"on"`
-	Guidance   string   `json:"guidance"`
-	Notes      string   `json:"notes"`
-	Learnt     string   `json:"learnt"`
-	Favourites Marks    `json:"favourites"`
-	Less       Marks    `json:"less"`
-	Exclusions []string `json:"exclusions"`
+	On       bool   `json:"on"`
+	Likes    Side   `json:"likes"`
+	Dislikes Side   `json:"dislikes"`
+	Learnt   string `json:"learnt"`
+	Never    Side   `json:"never"`
 }
 
-// Lines labels the steering for a text model, guidance first and exclusions last.
+// Phrases lists the words and tags never to include.
+func (s Steering) Phrases() []string { return s.Never.phrases() }
+
+// Lines labels the steering for a text model, Never last.
 func (s Steering) Lines() []string {
 	var lines []string
 	add := func(label string, values ...string) {
@@ -355,37 +314,43 @@ func (s Steering) Lines() []string {
 			lines = append(lines, label+text)
 		}
 	}
-	names := func(shapes []string) []string {
-		out := make([]string, len(shapes))
-		for i, shape := range shapes {
-			out[i] = shapeName(shape)
+	shapes := func(side Side) []string {
+		var out []string
+		for _, shape := range side.ids("shapes") {
+			out = append(out, shapeName(shape))
 		}
 		return out
 	}
-	add("Their guidance: ", s.Guidance)
-	add("Their notes: ", s.Notes)
-	add("More of: ", append(slices.Clone(s.Favourites.Words), s.Favourites.Tags...)...)
-	add("Less of: ", append(slices.Clone(s.Less.Words), s.Less.Tags...)...)
-	add("Favourite models: ", s.Favourites.Models...)
-	add("Favourite LoRAs: ", s.Favourites.LoRAs...)
-	add("Favourite shapes: ", names(s.Favourites.Shapes)...)
-	add("Use these models less: ", s.Less.Models...)
-	add("Use these LoRAs less: ", s.Less.LoRAs...)
-	add("Use these shapes less: ", names(s.Less.Shapes)...)
+	add("What they like: ", s.Likes.Text)
+	add("More of: ", append(s.Likes.ids("words"), s.Likes.ids("tags")...)...)
+	add("Favourite models: ", s.Likes.ids("models")...)
+	add("Favourite LoRAs: ", s.Likes.ids("loras")...)
+	add("Favourite shapes: ", shapes(s.Likes)...)
+	add("What they dislike: ", s.Dislikes.Text)
+	add("Less of: ", append(s.Dislikes.ids("words"), s.Dislikes.ids("tags")...)...)
+	add("Use these models less: ", s.Dislikes.ids("models")...)
+	add("Use these LoRAs less: ", s.Dislikes.ids("loras")...)
+	add("Use these shapes less: ", shapes(s.Dislikes)...)
 	add("Their taste, as Studio learnt it: ", s.Learnt)
-	add("Never include these or anything equivalent: ", s.Exclusions...)
+	add("Never include these or anything equivalent: ", s.Phrases()...)
+	add("Never use these models: ", s.Never.ids("models")...)
+	add("Never use these LoRAs: ", s.Never.ids("loras")...)
+	add("Never use these shapes: ", shapes(s.Never)...)
 	return lines
 }
 
 var errArea = errors.New("Unknown taste area")
 
-// SteeringFor reads an account's steering for one area (dream, suggestions, writing or chats).
+// SteeringFor reads an account's steering for one area (chats, dream, suggestions or writing).
 func SteeringFor(ctx context.Context, db *store.Store, account int64, area string) (Steering, error) {
 	s := &service{Store: db}
 	return s.steering(ctx, account, area)
 }
 
-func (s *service) steering(ctx context.Context, account int64, name string) (Steering, error) {
+func (s *service) steering(ctx context.Context, account int64, area string) (Steering, error) {
+	if !slices.Contains(areaNames, area) {
+		return Steering{}, errArea
+	}
 	var p Preferences
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		p, err = readPreferences(ctx, tx, account)
@@ -393,15 +358,12 @@ func (s *service) steering(ctx context.Context, account int64, name string) (Ste
 	}); err != nil {
 		return Steering{}, err
 	}
-	area, ok := p.Areas.area(name)
-	if !ok {
-		return Steering{}, errArea
-	}
-	out := Steering{On: area.Taste, Guidance: area.Guidance, Exclusions: p.Exclusions}
+	never, rest := p.Dislikes.split()
+	out := Steering{On: slices.Contains(p.Areas, area), Never: never}
 	if !out.On {
 		return out, nil
 	}
-	out.Notes, out.Favourites, out.Less = p.Notes, p.Favourites, p.Less
+	out.Likes, out.Dislikes = p.Likes, rest
 	samples, _, err := s.samples(ctx, account)
 	if err != nil {
 		return out, err

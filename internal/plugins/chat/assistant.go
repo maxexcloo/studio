@@ -16,8 +16,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -390,7 +390,7 @@ Candidates: `+string(candidates), input.Prompt)
 	for _, pick := range draft.LoRAs {
 		chosen = append(chosen, pick.Name)
 	}
-	kept, err := library.Combination(ctx, s.Store, s.Enabled("library"), chosen, input.Prompt, input.GenerationModel)
+	kept, err := library.Combination(ctx, s.Store, chosen, input.Prompt, input.GenerationModel)
 	draft.LoRAs = slices.DeleteFunc(draft.LoRAs, func(p loraPick) bool { return !slices.Contains(kept, p.Name) })
 	return draft, err
 }
@@ -677,9 +677,6 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion bool) stri
 
 // guides are the instructions of the prompting guides bound to a generation model for a task.
 func (s *service) guides(ctx context.Context, a store.Account, model, task string) ([]string, error) {
-	if !s.Enabled("library") {
-		return nil, nil
-	}
 	return library.GuideTexts(ctx, s.Store, a, model, task)
 }
 
@@ -696,11 +693,7 @@ func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Acco
 
 // style finds a built-in style, or a Library one when Library is enabled.
 func (s *service) style(ctx context.Context, a store.Account, kind, id string) (library.Style, error) {
-	db := s.Store
-	if !s.Enabled("library") {
-		db = nil
-	}
-	return library.FindStyle(ctx, db, a, kind, id)
+	return library.FindStyle(ctx, s.Store, a, kind, id)
 }
 
 // savedSteps keeps each account's latest next steps per item and mode for a day, and which are

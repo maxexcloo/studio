@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -457,7 +457,7 @@ const halfLife = 60 * 24 * time.Hour
 // models, LoRAs, strengths, steps and guidance. A comparison Dream's screen passed teaches nothing.
 func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]float64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.inputs,c.decided_at,(SELECT json_group_array(json_object('media',m.media_id,'choice',m.choice))
-		FROM dream_members m WHERE m.card_id=c.id),(SELECT json_group_array(json_object('model',j.model,'request',json(j.request),'media',json(j.result_ids)))
+		FROM dream_members m WHERE m.card_id=c.id),(SELECT json_group_array(json_object('model',j.model,'request',json(j.request),'media',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))))
 		FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active)
 		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' AND c.decided_by='you' ORDER BY c.id DESC LIMIT 500`, account)
 	if err != nil {
@@ -582,9 +582,6 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 
 // readLoRAs reads what the Library knows of LoRAs, which nothing does while it is off.
 func (s *service) readLoRAs(ctx context.Context, tx *sql.Tx) (library.LoRAs, error) {
-	if !s.Enabled("library") {
-		return nil, nil
-	}
 	return library.ReadLoRAs(ctx, tx)
 }
 

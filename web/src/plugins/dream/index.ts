@@ -44,5 +44,4 @@ export default {
     },
   },
   id: "dream",
-  title: "Dream",
 } satisfies StudioPlugin;

@@ -124,7 +124,14 @@ function ModeSwitcher({ mode }: { mode: string }) {
                   size="sm"
                   radius="xl"
                 >
-                  {phone ? <item.icon size={20} /> : item.label}
+                  {phone ? (
+                    <>
+                      <item.icon size={20} className={active ? classes.icon : undefined} />
+                      {active && <span className={classes.name}>{item.label}</span>}
+                    </>
+                  ) : (
+                    item.label
+                  )}
                 </Button>
               </Indicator>
             </Tooltip>
