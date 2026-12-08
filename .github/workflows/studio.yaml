@@ -261,10 +261,9 @@ jobs:
           SHA: ${{ github.sha }}
           VERSION: ${{ needs.image.outputs.version }}
         run: |
-          # Runs finish out of order; only the newest version becomes the latest release. The previous
-          # app's releases carry a v prefix.
+          # Runs finish out of order; only the newest version becomes the latest release.
           latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2> /dev/null || true)"
-          newest="$(printf '%s\n' "${latest#v}" "$VERSION" | sort -V | tail -1)"
+          newest="$(printf '%s\n' "$latest" "$VERSION" | sort -V | tail -1)"
           gh release create "$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "Studio $VERSION" \
             --latest="$([[ "$newest" == "$VERSION" ]] && echo true || echo false)" \
             --notes "The same release as \`$IMAGE_NAME:$VERSION\`."
