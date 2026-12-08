@@ -34,7 +34,7 @@ func (s *service) inspect(w http.ResponseWriter, r *http.Request, a store.Accoun
 // Inspect asks a vision model whether a gallery image shows a clear defect or misses its prompt.
 func (s *service) Inspect(ctx context.Context, a store.Account, model string, id int64) (inspection, error) {
 	if !a.Access.Features["promptAssistant"] {
-		return inspection{}, store.ErrForbidden
+		return inspection{}, store.FeatureError("promptAssistant")
 	}
 	if id < 1 {
 		return inspection{}, errInput

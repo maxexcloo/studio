@@ -82,7 +82,7 @@ func (s *service) visit(w http.ResponseWriter, r *http.Request, a store.Account)
 }
 
 func (s *service) notes(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -108,7 +108,7 @@ func (s *service) notes(w http.ResponseWriter, r *http.Request, a store.Account)
 }
 
 func (s *service) setReview(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}

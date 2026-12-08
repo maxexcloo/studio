@@ -185,7 +185,7 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		return call(s.projectResults, http.MethodGet, "/", id, nil)
 	case "create", "update":
 		if !a.Access.Features["dream"] {
-			return nil, store.ErrForbidden
+			return nil, store.FeatureError("dream")
 		}
 		if args.Action == "create" {
 			args.ID = 0

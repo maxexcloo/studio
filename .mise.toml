@@ -10,6 +10,25 @@ run = "node web/scripts/browser-sign-in.ts"
 [tasks.build]
 run = "npm run build -w frontend && go build -trimpath -o studio ./cmd/studio"
 
+# The release binaries, named for `uname -s` and `uname -m`, with checksums.
+[tasks.dist]
+run = '''
+set -eu
+npm run build -w frontend
+rm -rf .studio-ci/release
+mkdir -p .studio-ci/release
+build() {
+  CGO_ENABLED=0 GOOS="$1" GOARCH="$2" go build -trimpath -ldflags="-s -w -X 'main.version=$VERSION'" -o ".studio-ci/release/studio-$3" ./cmd/studio
+}
+build darwin amd64 Darwin-x86_64
+build darwin arm64 Darwin-arm64
+build linux amd64 Linux-x86_64
+build linux arm64 Linux-aarch64
+cp LICENSE NOTICE .studio-ci/release/
+cd .studio-ci/release
+sha256sum studio-* > SHA256SUMS
+'''
+
 [tasks.browser]
 run = "frontend/e2e/container.sh --project desktop --project phone --project phone-webkit"
 

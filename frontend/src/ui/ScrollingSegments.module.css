@@ -6,8 +6,8 @@
   display: flex;
   min-width: 0;
   max-width: calc(100% + 4px);
-  margin: -2px;
-  padding: 2px;
+  margin: calc(-1 * var(--mantine-spacing-3xs));
+  padding: var(--mantine-spacing-3xs);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;

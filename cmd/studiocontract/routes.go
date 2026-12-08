@@ -307,15 +307,15 @@ func methodTest(pkg *packages.Package, e ast.Expr, method string, conditions map
 func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
 	fn := name(n.Fun)
 	switch fn {
-	case "send", "JSON":
+	case "JSON":
 		if len(n.Args) == 3 && name(n.Args[0]) == "w" {
 			w.output[g.expression(pkg, n.Args[2], false)] = true
 		}
 		return
-	case "lookup", "problem", "Problem", "internal", "Internal", "respond", "upstream", "replyError", "adminResult", "jobResult":
+	case "lookup", "Problem", "Internal", "respond", "upstream", "replyError", "adminResult", "jobResult":
 		return
-	case "Decode", "decode":
-		if len(n.Args) == 3 || len(n.Args) == 1 && name(n.Fun) == "Decode" {
+	case "Decode":
+		if len(n.Args) == 3 || len(n.Args) == 1 {
 			last := n.Args[len(n.Args)-1]
 			if ref, ok := last.(*ast.UnaryExpr); ok && ref.Op.String() == "&" {
 				w.input[g.expression(pkg, ref.X, true)] = true

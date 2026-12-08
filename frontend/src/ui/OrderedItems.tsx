@@ -76,7 +76,7 @@ export function OrderedItemRow({
               color="gray"
               style={{ cursor: isDragging ? "grabbing" : "grab", touchAction: "none" }}
             >
-              <GripVertical size={16} />
+              <GripVertical />
             </ActionIcon>
           </Tooltip>
           <ActionIcon
@@ -90,7 +90,7 @@ export function OrderedItemRow({
               move(index, index - 1);
             }}
           >
-            <ArrowUp size={14} />
+            <ArrowUp />
           </ActionIcon>
           <ActionIcon
             ref={later}
@@ -103,7 +103,7 @@ export function OrderedItemRow({
               move(index, index + 1);
             }}
           >
-            <ArrowDown size={14} />
+            <ArrowDown />
           </ActionIcon>
         </Stack>
       )}

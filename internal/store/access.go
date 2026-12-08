@@ -12,10 +12,19 @@ import (
 const Administrator = "administrator"
 const User = "user"
 
-var ErrForbidden = errors.New("administrator access required")
-var ErrAccountConflict = errors.New("account or group conflicts with existing access settings")
+var ErrForbidden = errors.New("Administrator access required")
+var ErrAccountConflict = errors.New("Account or group conflicts with existing access settings")
 
-var features = []string{"characters", "cloudModels", "dream", "loras", "promptAssistant", "uncensoredModels"}
+// features names each feature a group can grant, as its refusal names it.
+var features = map[string]string{"characters": "characters", "cloudModels": "cloud models", "dream": "Dream",
+	"loras": "LoRAs", "promptAssistant": "the prompt assistant", "uncensoredModels": "uncensored models"}
+
+// FeatureError refuses an account whose group does not grant a feature.
+type FeatureError string
+
+func (f FeatureError) Error() string {
+	return "Your account does not have access to " + features[string(f)]
+}
 
 type Group struct {
 	ID        string          `json:"id"`
@@ -34,7 +43,7 @@ func (g Group) Valid() bool {
 		}
 	}
 	for key := range g.Features {
-		if !slices.Contains(features, key) {
+		if _, known := features[key]; !known {
 			return false
 		}
 	}
@@ -82,7 +91,7 @@ func scanAccount(row scanner) (Account, error) {
 	}
 	admin := a.Role == Administrator
 	a.Access.AllModels = admin || (all != nil && *all)
-	for _, key := range features {
+	for key := range features {
 		a.Access.Features[key] = (admin || group[key]) && !narrowed[key]
 	}
 	return a, nil
@@ -143,7 +152,7 @@ func (s *Store) SetPersonalFeatures(ctx context.Context, id int64, off map[strin
 	return a, err
 }
 
-var ErrModelAccess = errors.New("your account does not have access to this model")
+var ErrModelAccess = errors.New("Your account does not have access to this model")
 
 func (s *Store) CheckModel(ctx context.Context, a Account, model string) error {
 	if !a.AllowsModel(model) {

@@ -29,24 +29,27 @@ func Migrate(ctx context.Context, db *store.Store) error {
 }
 
 type Plugin struct{}
+
+// On runs the plugin unless the configuration turns it off.
+func (Plugin) On() bool { return true }
+
 type library struct {
 	plugin.Services
 	adapterPaths map[string]string
-	visionModel  string
 }
 
-func (Plugin) Configure(services plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		AdapterPaths map[string]string `yaml:"adapter-paths"`
-		VisionModel  string            `yaml:"vision-model"`
-	}
-	if err := plugin.Settings(settings, &cfg); err != nil {
+type settings struct {
+	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
+func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	var cfg settings
+	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	if services.Store == nil || services.Radiance == nil {
-		return plugin.Contribution{}, fmt.Errorf("Library requires storage and Radiance")
-	}
-	l := library{Services: services, adapterPaths: cfg.AdapterPaths, visionModel: cfg.VisionModel}
+	l := library{Services: services, adapterPaths: cfg.AdapterPaths}
 	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames,
 		Guides: func(ctx context.Context, a store.Account, model string) ([]string, error) {
 			return GuideTexts(ctx, l.Store, a, model, "rewrite")
@@ -182,7 +185,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, sql.ErrNoRows):
 		plugin.Problem(w, http.StatusNotFound, "Library record not found")
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		plugin.Problem(w, http.StatusForbidden, err.Error())
 	default:
 		plugin.Internal(w, err)

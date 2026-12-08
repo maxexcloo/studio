@@ -218,7 +218,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 }
 
 func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := parseID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {
 		return
 	}
@@ -311,7 +311,7 @@ func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int,
 }
 
 func (s *service) again(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := parseID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {
 		return
 	}
@@ -327,7 +327,7 @@ func (s *service) again(w http.ResponseWriter, r *http.Request, a store.Account)
 }
 
 func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := parseID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {
 		return
 	}

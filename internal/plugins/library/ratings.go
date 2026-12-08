@@ -67,7 +67,7 @@ func RateLoRAs(ctx context.Context, db *store.Store, account int64, ratings []lo
 
 func (l library) loraRatings(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["loras"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("loras"))
 		return
 	}
 	ctx := r.Context()

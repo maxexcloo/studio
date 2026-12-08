@@ -107,9 +107,12 @@ test("Save as Preset… keeps the viewer open and adds the preset to the Library
   await expect(page.getByRole("row", { name, exact: true })).toContainText("Image");
 });
 
-test("Chat About This starts a chat draft that names the image", async ({ page, request }) => {
+test("The prompt's AI menu starts a chat draft that names the image", async ({ page, request }) => {
   const { media } = await open(page, request);
-  await action(page, "Share").click();
+  await action(page, "AI for Prompt").click();
+  await expect(
+    page.getByRole("menuitem", { name: "Ask for a Change…", exact: true }),
+  ).toBeVisible();
   await page.getByRole("menuitem", { name: "Chat About This", exact: true }).click();
   await expect(page).toHaveURL(/\/chat(\/new)?$/);
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(

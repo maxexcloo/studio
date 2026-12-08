@@ -169,7 +169,8 @@ func (s *service) callTool(w http.ResponseWriter, r *http.Request, a store.Accou
 		respond(w, sql.ErrNoRows)
 		return
 	}
-	if !allowedTool(name, tool, a, true) {
+	// The prompt tools refuse an account without the prompt assistant themselves.
+	if tool.MCPOnly || tool.Destructive || !tool.Allowed(a) {
 		respond(w, store.ErrForbidden)
 		return
 	}
