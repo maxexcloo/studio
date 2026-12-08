@@ -11,15 +11,22 @@ import (
 )
 
 // Setting is one key of studio.yaml, defined by the field that holds it: its key from the yaml
-// tag, its kind from the type, and doc, default, example and app from its tags. App settings
-// (text, number, switch or list) may also be set in the app; a value in the file wins.
+// tag, its kind from the type, and doc, default, example, app, options, min and max from its tags.
+// App settings (text, number, switch or list) may also be set in the app; a value in the file wins.
 type Setting struct {
 	Key         string `json:"key"`
 	Kind        string `json:"kind"`
 	Default     any    `json:"default,omitempty"`
 	Description string `json:"description"`
-	App         bool   `json:"-"`
-	Example     string `json:"-"`
+	// Options names where a text or list setting's choices come from, for the app to offer:
+	// timezone (IANA zones) or models:<kind>, where kind is chat, vision, embedding, image or video,
+	// cloud:<kind> takes only cloud models and <kind>+cloud takes both.
+	Options string `json:"options,omitempty"`
+	// Min and Max bound a number.
+	Min     *int   `json:"min,omitempty"`
+	Max     *int   `json:"max,omitempty"`
+	App     bool   `json:"-"`
+	Example string `json:"-"`
 }
 
 // PluginType describes a compiled-in plugin: its settings type (a struct pointer, or nil for none)
@@ -93,6 +100,11 @@ func leaves(prefix string, t reflect.Type) []Setting {
 		if s.App && !slices.Contains([]string{"text", "number", "switch", "list"}, s.Kind) {
 			panic("config: " + s.Key + " is a " + s.Kind + ", which the app can't set")
 		}
+		s.Options = f.Tag.Get("options")
+		s.Min, s.Max = bound(s.Key, f.Tag, "min"), bound(s.Key, f.Tag, "max")
+		if (s.Options != "" && s.Kind != "text" && s.Kind != "list") || ((s.Min != nil || s.Max != nil) && s.Kind != "number") {
+			panic("config: " + s.Key + "'s options or bounds don't fit a " + s.Kind)
+		}
 		if raw, ok := f.Tag.Lookup("default"); ok {
 			s.Default = parse(s.Key, s.Kind, raw)
 		} else if s.Example == "" && s.Kind != "records" {
@@ -121,6 +133,18 @@ func kind(t reflect.Type) string {
 		return "map"
 	}
 	panic("config: no kind for " + t.String())
+}
+
+func bound(key string, tag reflect.StructTag, name string) *int {
+	raw, ok := tag.Lookup(name)
+	if !ok {
+		return nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		panic(fmt.Sprintf("config: %s's %s %q isn't a number", key, name, raw))
+	}
+	return &n
 }
 
 // parse reads a default as the JSON value the app stores for its kind.

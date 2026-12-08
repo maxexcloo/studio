@@ -22,6 +22,7 @@ type appSetting struct {
 	Key     string
 	Value   any
 	Source  string
+	Options string
 	Restart bool
 }
 
@@ -76,12 +77,16 @@ models: { vision: from-file }
 	}
 
 	got := readJSON[[]appSetting](t, request(t, f, "GET", "/api/admin/settings", "", nil, 200))
+	if s := find(got, "background.timezone"); s.Options != "timezone" {
+		t.Errorf("timezone options %q", s.Options)
+	}
 	if s := find(got, "models.vision"); s.Source != "file" || s.Value != "from-file" || s.Restart {
 		t.Errorf("file setting %+v", s)
 	}
 	request(t, f, "PUT", "/api/admin/settings/models.vision", `{"value":"other"}`, nil, 409).Body.Close()
 	request(t, f, "PUT", "/api/admin/settings/server.port", `{"value":1}`, nil, 404).Body.Close()
 	request(t, f, "PUT", "/api/admin/settings/background.max-per-minute", `{"value":"many"}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/admin/settings/background.max-per-minute", `{"value":0}`, nil, 400).Body.Close()
 	request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"refused"}`, nil, 400).Body.Close()
 
 	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"embed"}`, nil, 200))

@@ -2585,7 +2585,7 @@ export type DreamVersionedPolicyInput = { "hardCeiling": boolean; "imageIdleMinu
 
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "vectors": number; "vectorsOn": boolean; };
 
-export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "key": string; "kind": string; "restart": boolean; "source": string; "value": JSONValue; };
+export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "key": string; "kind": string; "max"?: number; "min"?: number; "options"?: string; "restart": boolean; "source": string; "value": JSONValue; };
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
