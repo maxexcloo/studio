@@ -92,7 +92,6 @@
   "ui/DataTable.tsx": 3,
   "ui/DetailSection.tsx": 4,
   "ui/MentionList.tsx": 1,
-  "ui/MentionOptions.tsx": 1,
   "ui/PreviewList.tsx": 1,
   "ui/SectionToolbar.module.css": 2,
   "ui/SectionToolbar.tsx": 5,

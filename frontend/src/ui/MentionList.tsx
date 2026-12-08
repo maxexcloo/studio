@@ -1,16 +1,16 @@
-import { Popover } from "@mantine/core";
+import { Avatar, Combobox, Group, Text, useCombobox } from "@mantine/core";
 import {
   type KeyboardEvent,
   type ReactElement,
   Suspense,
   type SyntheticEvent,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 
+import { thumbSizes } from "../theme";
 import { lazyLoaded } from "./lazyLoaded";
 import { useVisibleRect } from "./useKeyboard";
 import { usePhone } from "./usePhone";
@@ -22,12 +22,9 @@ export interface MentionOption {
   image?: string;
 }
 
-// The list and its caret anchor load once a box offers names, before anyone types `@`.
-const [MentionOptions, preloadOptions] = lazyLoaded(() =>
-  import("./MentionOptions").then((module) => module.MentionOptions),
-);
+// The caret anchor loads once a box offers names, before anyone types `@`.
 const [CaretAnchor, preloadAnchor] = lazyLoaded(() =>
-  import("./MentionOptions").then((module) => module.CaretAnchor),
+  import("./CaretAnchor").then((module) => module.CaretAnchor),
 );
 
 // What follows the `@` before the caret: a name's start, which may hold spaces ("Anna Lee").
@@ -48,11 +45,9 @@ export function useMentions({
   options?: MentionOption[];
   onChange: (value: string) => void;
 }) {
-  const id = useId();
   const offered = options.length > 0;
   useEffect(() => {
     if (!offered) return;
-    void preloadOptions();
     void preloadAnchor();
   }, [offered]);
   const [open, setOpen] = useState<{
@@ -61,7 +56,12 @@ export function useMentions({
     end: number;
     matches: MentionOption[];
   } | null>(null);
-  const [active, setActive] = useState(0);
+  // One store per slot, as the phone editor opens over its box.
+  const slot = open?.field.dataset.mentionSlot;
+  const box = useCombobox({ opened: slot === "box", onDropdownClose: () => setOpen(null) });
+  const editor = useCombobox({ opened: slot === "editor", onDropdownClose: () => setOpen(null) });
+  const combobox = slot === "editor" ? editor : box;
+  const { selectFirstOption } = combobox;
   const caret = useRef<{ field: HTMLTextAreaElement; at: number } | null>(null);
   useLayoutEffect(() => {
     if (!caret.current) return;
@@ -79,7 +79,6 @@ export function useMentions({
       ? options.filter((option) => option.name.toLocaleLowerCase().startsWith(typed)).slice(0, 8)
       : [];
     if (!matches.length) return setOpen(null);
-    if (open?.start !== at - typed.length - 1) setActive(0);
     setOpen({ field, start: at - typed.length - 1, end: at, matches });
   };
   const pick = (option: MentionOption) => {
@@ -91,6 +90,11 @@ export function useMentions({
     setOpen(null);
     onChange(field.value.slice(0, start) + inserted + after);
   };
+  // Enter picks the first match until an arrow moves on.
+  const selection = open && `${open.start} ${open.matches.map((match) => match.name)}`;
+  useEffect(() => {
+    if (selection) selectFirstOption();
+  }, [selectFirstOption, selection]);
   const rect = open?.field.getBoundingClientRect();
   const phone = usePhone();
   const visible = useVisibleRect(phone && Boolean(open));
@@ -98,40 +102,32 @@ export function useMentions({
     inputProps: {
       "aria-autocomplete": "list" as const,
       "aria-expanded": Boolean(open),
-      "aria-controls": open ? id : undefined,
-      "aria-activedescendant": open ? `${id}-${active}` : undefined,
       onInput: (event: SyntheticEvent<HTMLTextAreaElement>) => look(event.currentTarget),
       onSelect: (event: SyntheticEvent<HTMLTextAreaElement>) => look(event.currentTarget),
       onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => {
         if (!open || event.nativeEvent.isComposing) return false;
-        const count = open.matches.length;
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          setActive((active + (event.key === "ArrowDown" ? 1 : count - 1)) % count);
-        } else if (event.key === "Enter" || event.key === "Tab") {
-          pick(open.matches[active] ?? open.matches[0]);
-        } else return false;
+        // The combobox picks on Enter itself; the box's own Enter, such as Send, must not run.
+        if (event.key === "Tab") combobox.clickSelectedOption();
+        else if (event.key !== "Enter") return false;
         event.preventDefault();
         return true;
       },
     },
     /** The textarea `field`, which anchors the list while it is the one being typed into. */
-    wrap: (field: ReactElement, slot: string) => {
-      const shown = open?.field.dataset.mentionSlot === slot ? open : undefined;
+    wrap: (field: ReactElement, name: string) => {
+      const shown = slot === name ? open : undefined;
       const bounds = shown && {
         boundary: shown.field,
         rootBoundary: visible ?? ("viewport" as const),
         padding: 4,
       };
       return (
-        <Popover
-          opened={Boolean(shown)}
-          onChange={(opened) => !opened && setOpen(null)}
+        <Combobox
+          store={name === "editor" ? editor : box}
+          onOptionSubmit={(name) => pick(open!.matches.find((match) => match.name === name)!)}
           position={phone ? "bottom-start" : "top-start"}
           width={Math.min(320, rect?.width ?? 320)}
-          trapFocus={false}
-          returnFocus={false}
-          withRoles={false}
-          withinPortal
+          keepMounted={false}
           {...(phone &&
             bounds && {
               middlewares: { flip: bounds, shift: { ...bounds, crossAxis: true }, size: bounds },
@@ -143,19 +139,33 @@ export function useMentions({
               <CaretAnchor field={shown.field} at={shown.start} />
             </Suspense>
           )}
-          {phone ? field : <Popover.Target>{field}</Popover.Target>}
-          <Popover.Dropdown p="2xs" style={{ overflowY: "auto" }}>
-            <Suspense>
-              <MentionOptions
-                id={id}
-                options={open?.matches ?? []}
-                active={active}
-                onActive={setActive}
-                onPick={pick}
-              />
-            </Suspense>
-          </Popover.Dropdown>
-        </Popover>
+          {phone ? (
+            <Combobox.EventsTarget>{field}</Combobox.EventsTarget>
+          ) : (
+            <Combobox.Target>{field}</Combobox.Target>
+          )}
+          <Combobox.Dropdown p="2xs" style={{ overflowY: "auto" }}>
+            <Combobox.Options aria-label="People">
+              {(open?.matches ?? []).map((option) => (
+                <Combobox.Option key={option.name} value={option.name}>
+                  <Group gap="sm" wrap="nowrap">
+                    <Avatar src={option.image} alt="" size={thumbSizes.sm} />
+                    <div style={{ minWidth: 0 }}>
+                      <Text size="sm" fw={500} truncate>
+                        {option.name}
+                      </Text>
+                      {option.description && (
+                        <Text size="xs" c="dimmed" truncate>
+                          {option.description}
+                        </Text>
+                      )}
+                    </div>
+                  </Group>
+                </Combobox.Option>
+              ))}
+            </Combobox.Options>
+          </Combobox.Dropdown>
+        </Combobox>
       );
     },
   };
