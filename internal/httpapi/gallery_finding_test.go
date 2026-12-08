@@ -111,6 +111,7 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 		"origin-ref=c2":                    {},
 		"originals=true&set=set-b":         {},
 		"sort=liked":                       {items[3], items[2], items[1], items[0], items[4]},
+		"sort=liked&limit=2&cursor=2":      {items[1], items[0]},
 		"sort=disliked&limit=1":            {items[0]},
 		"sort=oldest&verdict=like":         {items[2], items[3]},
 		"from=2026-02-01&until=2026-02-03": {items[2], items[1]},

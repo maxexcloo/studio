@@ -65,7 +65,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	}
 	chat := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", "/api/plugins/chat/tools", "", nil, 200))
 	// MCP alone offers the upload tools and every destructive one.
-	mcpOnly := []string{"clear_failed_items", "delete_card", "delete_preset", "handover", "library_edit", "trash", "upload", "upload_link"}
+	mcpOnly := []string{"clear_failed_items", "delete_person", "delete_preset", "edit_library", "handover", "trash", "upload", "upload_link"}
 	for _, name := range mcpOnly {
 		if !names[name] || chat[name].Name != "" {
 			t.Fatalf("%s should be offered to MCP only", name)
@@ -277,7 +277,7 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "library": library.Plugin{}},
-		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/civitai", "api-token-env": "STUDIO_TEST_CIVITAI"}},
+		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
 			"reddit": {Enabled: true, Settings: map[string]any{"redlib-embed-url": "https://redlib.example", "redlib-url": upstream.URL}}, "library": {Enabled: true}})
 	request(t, f, "GET", "/api/plugins/civitai/models?kind=lora", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/models/42", "", nil, 200).Body.Close()
@@ -319,7 +319,7 @@ func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"library": {Enabled: true},
-			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-token-env": "STUDIO_TEST_CIVITAI"}}})
+			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}}})
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/11/import", "", nil, 201).Body.Close()
 	ev := stream(t, f, "")
 	request(t, f, "POST", "/api/plugins/civitai/updates/check", "", nil, 202).Body.Close()

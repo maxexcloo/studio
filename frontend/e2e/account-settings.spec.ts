@@ -33,25 +33,20 @@ test("The header opens Library from its icon and Appearance from ⋯ on phones",
   ).toBeVisible();
 });
 
-test.describe(() => {
-  // Routes reach the device list only past the service worker.
-  test.use({ serviceWorkers: "block" });
+test("Notification events wait for a device and say why", async ({ page }) => {
+  await page.goto("/settings#account");
+  const settings = page.getByRole("dialog", { name: /^Settings/ });
+  const finished = settings.getByRole("switch", { name: "Generation Finished", exact: true });
+  await expect(finished).toBeDisabled();
+  await expect(finished).toHaveAccessibleDescription(
+    "These apply once a device gets notifications.",
+  );
 
-  test("Notification events wait for a device and say why", async ({ page }) => {
-    await page.goto("/settings#account");
-    const settings = page.getByRole("dialog", { name: /^Settings/ });
-    const finished = settings.getByRole("switch", { name: "Generation Finished", exact: true });
-    await expect(finished).toBeDisabled();
-    await expect(finished).toHaveAccessibleDescription(
-      "These apply once a device gets notifications.",
-    );
-
-    await page.route("**/api/push/subscriptions", (route) =>
-      route.fulfill({
-        json: { devices: [{ id: "1", label: "Safari on iPhone", subscribedAt: Date.now() }] },
-      }),
-    );
-    await page.reload();
-    await expect(finished).toBeEnabled();
-  });
+  await page.route("**/api/push/subscriptions", (route) =>
+    route.fulfill({
+      json: { devices: [{ id: "1", label: "Safari on iPhone", subscribedAt: Date.now() }] },
+    }),
+  );
+  await page.reload();
+  await expect(finished).toBeEnabled();
 });

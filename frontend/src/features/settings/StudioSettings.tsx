@@ -12,7 +12,7 @@ type UsageEvents = StudioResponse<"GET /api/admin/usage-events">;
 
 /**
  * Settings › Studio: how this Studio is deployed, the gallery's upkeep, usage collection and
- * failed items. The deployment's file sets the rest.
+ * failed items. Configuration holds the rest.
  */
 export function StudioSettings() {
   const deployment = useQuery(queries.deployment()).data;
@@ -31,7 +31,7 @@ export function StudioSettings() {
             {deployment?.publicUrl}
           </Text>
         </SettingRow>
-        <SettingRow label="Plugins" description="Set in Studio's configuration file.">
+        <SettingRow label="Plugins" description="Running now; Configuration turns them on and off.">
           <Text size="sm">{deployment?.plugins?.join(", ") || "None"}</Text>
         </SettingRow>
         <SettingRow label="Sign-In">

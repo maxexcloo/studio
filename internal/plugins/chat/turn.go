@@ -111,7 +111,8 @@ func (s *service) stop(w http.ResponseWriter, r *http.Request, a store.Account) 
 // userMessage is a user message with its content and images, which must be the account's own.
 func (s *service) userMessage(ctx context.Context, account int64, content string, images []int64) (Message, error) {
 	content = strings.TrimSpace(content)
-	if content == "" && len(images) == 0 || len(content) > 16<<10 {
+	// Up to 64 KB of text, room for an attached text file.
+	if content == "" && len(images) == 0 || len(content) > 64<<10 {
 		return Message{}, errInput
 	}
 	if len(images) > 8 {
@@ -262,7 +263,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.Publish(account, "thinking", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
 		})
 		var written strings.Builder
-		reply, err := s.chat(radiance.WithThinking(ctx, thinking.add), c.Model, history, offered, func(text string) {
+		// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
+		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(ctx, thinking.add), radiance.Uncapped), c.Model, history, offered, func(text string) {
 			written.WriteString(text)
 			deltas.add(text)
 		})

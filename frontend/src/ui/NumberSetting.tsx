@@ -3,7 +3,8 @@ import { useState } from "react";
 
 /**
  * A setting row's whole-number control, saved on blur or Enter; an out-of-range entry snaps back.
- * The row shows `label`, which names the input.
+ * The row shows `label`, which names the input. It shows `value` except while being edited, so a
+ * save or refresh landing mid-edit keeps the typing.
  */
 export function NumberSetting({
   label,
@@ -20,16 +21,17 @@ export function NumberSetting({
   disabled?: boolean;
   onSave: (value: number) => void;
 }) {
-  const [draft, setDraft] = useState<string | number>(value);
+  const [draft, setDraft] = useState<string | number | null>(null);
   const commit = () => {
+    if (draft === null) return;
     const next = Number(draft);
     if (Number.isInteger(next) && next >= min && next <= max && next !== value) onSave(next);
-    else setDraft(value);
+    setDraft(null);
   };
   return (
     <NumberInput
       aria-label={label}
-      value={draft}
+      value={draft ?? value}
       min={min}
       max={max}
       w={80}

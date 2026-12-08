@@ -1,19 +1,19 @@
-import { chooseView, expect, generate, isPhone, test, unique, upload } from "./fixtures";
+import { chooseView, expect, generate, test, unique, upload } from "./fixtures";
 
 test("Recreate queues the first 16 selected and keeps the rest selected @shared", async ({
   page,
   request,
 }) => {
   const prompt = unique("A recreated pebble");
-  for (const seed of [1, 2, 3]) await generate(request, { prompt, n: 6, seed });
-  await page.goto("/images");
-  const search = page.getByRole("textbox", { name: "Search Gallery", exact: true });
-  if (isPhone(page))
-    await page.getByRole("button", { name: "Search Gallery", exact: true }).click();
-  await search.fill(prompt);
+  // One image a job, so the recreates add 16 images, not a multiple, to the shared fake Radiance.
+  await Promise.all(Array.from({ length: 17 }, (_, seed) => generate(request, { prompt, seed })));
+  await page.goto(`/images?q=${encodeURIComponent(prompt)}`);
+  // The toolbar settles on the search's count before Select Items is pressed; a press while the
+  // count and the route's search cue still land can miss the button.
+  await expect(page.getByText("17 Images", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Select Items" }).click();
   await page.getByRole("button", { name: "Select All", exact: true }).click();
-  await expect(page.getByText("18 Selected", { exact: true })).toBeVisible();
+  await expect(page.getByText("17 Selected", { exact: true })).toBeVisible();
   const queued = page.waitForRequest(
     (sent) => sent.method() === "POST" && new URL(sent.url()).pathname === "/api/media/recreate",
   );
@@ -23,7 +23,7 @@ test("Recreate queues the first 16 selected and keeps the rest selected @shared"
     .click();
   await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
   expect((await queued).postDataJSON().ids).toHaveLength(16);
-  await expect(page.getByText("2 Selected", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 Selected", { exact: true })).toBeVisible();
 });
 
 test("A selection of uploads offers no Recreate @shared", async ({ page, request }) => {

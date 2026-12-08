@@ -2,7 +2,9 @@ package plugin
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"math"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -11,9 +13,10 @@ import (
 func (s Services) queueTools() map[string]Tool {
 	return map[string]Tool{
 		"queue": {Title: "Show Queue", Call: s.queue, InputSchema: Schema(`
+"id":{"type":"integer","description":"One job's ID, as generate or reuse returned it, to read its progress and result links."},
 "status":{"type":"array","items":{"enum":["queued","running","cancelling","done","failed","cancelled"]},"description":"Only jobs in these states."}`, ""),
-			Description: "List the user's recent jobs, newest first, with the queue's state and each job's group."},
-		"queue_control": {Title: "Control Queue", Mutates: true, Call: s.queueControl, InputSchema: Schema(`
+			Description: "List the user's recent jobs, newest first, with the queue's state and each job's group, or read one job. Only when the user asks: never poll."},
+		"control_queue": {Title: "Control Queue", Mutates: true, Call: s.queueControl, InputSchema: Schema(`
 "action":{"enum":["pause","resume","cancel","cancel_waiting","retry","retry_failed","clear_failed","move","pause_all","resume_all"],"description":"What to do; pause_all and resume_all hold every account's queue and are for administrators."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry and move: job IDs."},
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue."},
@@ -24,10 +27,14 @@ func (s Services) queueTools() map[string]Tool {
 
 func (s Services) queue(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
+		ID     int64    `json:"id"`
 		Status []string `json:"status"`
 	}
 	if err := Arguments(raw, &args); err != nil {
 		return nil, err
+	}
+	if args.ID != 0 {
+		return s.job(ctx, a, args.ID)
 	}
 	jobs, err := s.Store.ListJobs(ctx, a.ID, 0, math.MaxInt64, 25, args.Status...)
 	if err != nil {
@@ -103,4 +110,26 @@ func (s Services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		return map[string]bool{"held": args.Action == "pause_all"}, nil
 	}
 	return nil, invalid("unknown queue action")
+}
+
+// job reads one job and, once done, its result links.
+func (s Services) job(ctx context.Context, a store.Account, id int64) (any, error) {
+	job, err := s.Store.Job(ctx, a.ID, id)
+	if err != nil {
+		return nil, err
+	}
+	results := []any{}
+	for _, mediaID := range job.ResultIDs {
+		m, err := s.Store.Media(ctx, a.ID, mediaID)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if m.DeletedAt == nil {
+			results = append(results, MediaLinks(m))
+		}
+	}
+	return map[string]any{"job": job, "results": results}, nil
 }

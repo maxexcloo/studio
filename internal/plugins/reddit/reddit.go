@@ -40,11 +40,15 @@ var mediaPath = regexp.MustCompile(`^/(?:img|packaged|preview|vid)/[^?#]+(?:\?[^
 
 // Configure reads the Redlib site browsers frame (`redlib-embed-url`) and the Redlib Studio's
 // server downloads post media through (`redlib-url`), which may be the same site.
+type settings struct {
+	RedlibEmbed string `yaml:"redlib-embed-url" doc:"The Redlib site Import frames to browse Reddit, serving the Studio bridge." example:"https://redlib.example.com" app:"true"`
+	Redlib      string `yaml:"redlib-url" doc:"The Redlib Studio's server downloads imported post media through, which may be the same site." example:"https://redlib.example.com" app:"true"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		RedlibEmbed string `yaml:"redlib-embed-url"`
-		Redlib      string `yaml:"redlib-url"`
-	}
+	var cfg settings
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
@@ -55,9 +59,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	client, err := remote.New(cfg.Redlib, "", 60*time.Second)
 	if err != nil {
 		return plugin.Contribution{}, fmt.Errorf("redlib-url: %w", err)
-	}
-	if deps.Media == nil {
-		return plugin.Contribution{}, fmt.Errorf("Reddit requires the media store")
 	}
 	s := &service{Services: deps, client: client, embed: embed.Scheme + "://" + embed.Host,
 		files: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}

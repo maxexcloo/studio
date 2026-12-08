@@ -82,7 +82,9 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.key)
+	if c.key != "" {
+		req.Header.Set("Authorization", "Bearer "+c.key)
+	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}

@@ -15,6 +15,9 @@ var migrations embed.FS
 
 type Plugin struct{}
 
+// On runs the plugin unless the configuration turns it off.
+func (Plugin) On() bool { return true }
+
 type service struct {
 	plugin.Services
 }
@@ -22,9 +25,6 @@ type service struct {
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	if len(settings) != 0 {
 		return plugin.Contribution{}, errors.New("Compare has no plugin settings")
-	}
-	if deps.Queue == nil {
-		return plugin.Contribution{}, errors.New("Compare requires the generation queue")
 	}
 	s := &service{deps}
 	files, err := fs.Sub(migrations, "migrations")

@@ -39,7 +39,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 			"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
 			"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 1}},
-			"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
+			"taste": {Enabled: true}})
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25",
@@ -128,6 +128,11 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if len(listed.Jobs) < 5 {
 		t.Fatalf("queue list: %+v", listed)
 	}
+	var one struct{ Job store.Job }
+	ok("queue", fmt.Sprintf(`{"id":%d}`, listed.Jobs[0].ID), &one)
+	if one.Job.ID != listed.Jobs[0].ID {
+		t.Fatalf("queue should read one job by its ID: %+v", one)
+	}
 	var comparison struct{ JobIDs []int64 }
 	ok("variants", fmt.Sprintf(`{"action":"run","prompt":"a gum tree","vary":{"axis":"seed","values":[1,2,3],"base":{"kind":"image","model":%q}}}`,
 		radiancefake.ImageModel), &comparison)
@@ -145,11 +150,11 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 			Ranges  map[string]struct{ Min, Max float64 }
 		}
 	}
-	ok("project_edit", `{"action":"create","name":"Coast","enabled":true,"favoured":true,"localTaste":true,
+	ok("edit_project", `{"action":"create","name":"Coast","enabled":true,"favoured":true,"localTaste":true,
 		"brief":{"description":"Quiet beaches"},"constraints":{"aspects":["landscape"],"ranges":{"steps":{"min":8,"max":20}}}}`, &project)
 	if project.ID == 0 || !project.Favoured || !project.LocalTaste || len(project.Constraints.Aspects) != 1 ||
 		project.Constraints.Ranges["steps"].Max != 20 {
-		t.Fatalf("project_edit dropped the project's limits: %+v", project)
+		t.Fatalf("edit_project dropped the project's limits: %+v", project)
 	}
 	var edited map[string]any
 	ok("edit_taste", `{"notes":"Soft coastal light","exclusions":{"add":["neon"]},"areas":{"chats":{"taste":true}}}`, &edited)
@@ -215,7 +220,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("edit_taste did not change the user's taste: %+v", explained)
 	}
 	var person map[string]any
-	ok("save_card", fmt.Sprintf(`{"id":"ann","name":"Ann","description":"red hair","references":[%d]}`, uploaded.Media.ID), &person)
+	ok("save_person", fmt.Sprintf(`{"id":"ann","name":"Ann","description":"red hair","references":[%d]}`, uploaded.Media.ID), &person)
 	var withPerson struct{ Jobs []struct{ Prompt string } }
 	ok("generate", fmt.Sprintf(`{"prompt":"waves","models":[%q],"people":["ann"]}`, radiancefake.ImageModel), &withPerson)
 	// The job keeps the typed mention; it expands only in the request Radiance receives.
@@ -241,7 +246,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if len(ratings) != 1 || ratings[0].Name != "soft" {
 		t.Fatalf("LoRA rating: %+v", ratings)
 	}
-	if reply := call("library_edit", `{"action":"save","kind":"styles","id":"animate:mist","name":"Mist","data":{"kind":"animate","instruction":"Mist rolls in."}}`); reply.IsError {
+	if reply := call("edit_library", `{"action":"save","kind":"styles","id":"animate:mist","name":"Mist","data":{"kind":"animate","instruction":"Mist rolls in."}}`); reply.IsError {
 		t.Fatalf("an administrator could not edit Library: %+v", reply)
 	}
 
@@ -273,7 +278,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}](t, request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, headers, 200))
 	hints := map[string]string{}
 	for _, tool := range catalogue.Result.Tools {
-		if tool.Name == "accounts" || tool.Name == "library_edit" {
+		if tool.Name == "accounts" || tool.Name == "edit_library" {
 			t.Fatalf("an ordinary account was offered %s", tool.Name)
 		}
 		if tool.Name == "library" && strings.Contains(string(tool.InputSchema), "profiles") {

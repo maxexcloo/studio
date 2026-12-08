@@ -5,6 +5,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { api } from "../api/client.ts";
 
 export const settingsKeys = {
+  configuration: ["settings", "configuration"],
   descriptions: ["settings", "descriptions"],
   diagnostics: ["settings", "diagnostics"],
   failed: ["settings", "failed"],
@@ -16,6 +17,12 @@ export const settingsKeys = {
 } as const;
 
 export const settingsQueries = {
+  /** Studio's settings, each from studio.yaml, the app or its default. */
+  configuration: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/admin/settings", { signal }),
+      queryKey: settingsKeys.configuration,
+    }),
   /** Gallery captions and similarity vectors: how many are missing or outdated. */
   descriptions: () =>
     queryOptions({

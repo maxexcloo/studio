@@ -19,7 +19,9 @@ type Capabilities struct {
 	PromptTokens int      `json:"promptTokens,omitempty"`
 	Samplers     []string `json:"samplers,omitempty"`
 	Audio        bool     `json:"audio,omitempty"`
-	// Inpaint is an image model whose edits take a mask.
+	// Edit is an image model that edits pictures, and Inpaint one whose edits take a mask, as its
+	// card says.
+	Edit    bool `json:"edit,omitempty"`
 	Inpaint bool `json:"inpaint,omitempty"`
 	// MaxPixels caps an image's width × height and SizeMultiple divides each side, once the
 	// card says.
@@ -61,7 +63,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	switch {
 	case m.Capabilities.Image:
 		c := m.Capabilities
-		out := Capabilities{Kind: "image", References: c.ImageMaxRefs, Inpaint: inpaints(m),
+		out := Capabilities{Kind: "image", References: c.ImageMaxRefs, Edit: c.ImageEdit, Inpaint: inpaints(m),
 			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: m.Family != "",
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps}
 		if c.ImageGuidance != nil {
