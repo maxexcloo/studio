@@ -188,6 +188,14 @@ export interface StudioRoutes {
     response: Record<string, string> | null;
     transport: "json";
   };
+  "DELETE /api/plugins/library/fleet/models/{name}": {
+    params: { "name": string; };
+    query: { "version"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryFleetFile;
+    transport: "json";
+  };
   "DELETE /api/plugins/library/items/{kind}/{id...}": {
     params: { "id": string; "kind": string; };
     query: { "version"?: string; };
@@ -860,6 +868,14 @@ export interface StudioRoutes {
     response: AgentListing;
     transport: "json";
   };
+  "GET /api/plugins/library/fleet": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryFleetFile;
+    transport: "json";
+  };
   "GET /api/plugins/library/guides/bound": {
     params: Record<string, never>;
     query: { "model"?: string; "task"?: string; };
@@ -1250,6 +1266,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "rating"?: string | null; "title"?: string | null; };
     response: void;
+    transport: "json";
+  };
+  "PATCH /api/plugins/library/files/{directory}/{name...}": {
+    params: { "directory": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "name": string; };
+    response: AgentFile;
     transport: "json";
   };
   "PATCH /api/plugins/taste/profile": {
@@ -1756,6 +1780,14 @@ export interface StudioRoutes {
     response: { "since": number | null; };
     transport: "json";
   };
+  "POST /api/plugins/library/checksums": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "directory": string; "name": string; };
+    response: { "sha256": string; };
+    transport: "json";
+  };
   "POST /api/plugins/library/files": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1834,6 +1866,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "decision": string; "version": number; };
     response: LibraryProposal;
+    transport: "json";
+  };
+  "POST /api/plugins/library/radiance/models/{name}/{action}": {
+    params: { "action": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/plugins/library/radiance/reload": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
     transport: "json";
   };
   "POST /api/plugins/library/versions/{kind}/{id...}": {
@@ -2252,6 +2300,14 @@ export interface StudioRoutes {
     response: DreamAccountState;
     transport: "json";
   };
+  "PUT /api/plugins/library/fleet/models/{name}": {
+    params: { "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: LibraryFleetChangeInput;
+    response: LibraryFleetFile;
+    transport: "json";
+  };
   "PUT /api/plugins/library/items/{kind}/{id...}": {
     params: { "id": string; "kind": string; };
     query: Record<string, never>;
@@ -2354,6 +2410,7 @@ export interface StudioEventMap {
   "library.adapter.changed": RadianceAdapterAction;
   "library.download": AgentDownload;
   "library.file.removed": { "directory": string; "name": string; };
+  "library.fleet.changed": { "version": string; };
   "library.item.deleted": { "id": string; "kind": string; "version": number; };
   "library.item.saved": { "id": string; "kind": string; "version": number; };
   "library.lora.rated": Array<LibraryLoraRating> | null;
@@ -2592,6 +2649,12 @@ export type LibraryEntry = { "data": JSONValue; "description": string; "id": str
 export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
 
 export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "uncensored": boolean; "version": number; };
+
+export type LibraryFleetChangeInput = { "aliases"?: Array<string> | null; "loraDir"?: string | null; "maxLoras"?: number | null; "metadata"?: Record<string, JSONValue> | null; "model"?: string; "name": string; "pin"?: boolean | null; "pool"?: Array<string> | null; "priority"?: number | null; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null> | null; "version": string; };
+
+export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "version": string; };
+
+export type LibraryFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "state"?: string; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
 
 export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versionId": number; };
 

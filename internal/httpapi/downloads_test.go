@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/agent"
@@ -110,9 +111,19 @@ func TestModelFileDownloads(t *testing.T) {
 	if len(listing.Files) != 2 || len(listing.Downloads) != 2 {
 		t.Fatalf("unexpected listing: %+v", listing)
 	}
-	request(t, f, "DELETE", "/api/plugins/library/files/loras/other.safetensors", "", nil, 200).Body.Close()
+	// A Civitai install keeps what Civitai says of the LoRA beside it.
+	if !slices.ContainsFunc(listing.Files, func(file agent.File) bool { return bytes.Contains(file.Metadata, []byte(`"modelId":`)) }) {
+		t.Fatalf("no metadata beside the installed LoRA: %+v", listing.Files)
+	}
+	moved := readJSON[agent.File](t, request(t, f, "PATCH", "/api/plugins/library/files/loras/other.safetensors", `{"name":"styles/other.safetensors"}`, nil, 200))
 	eventOf(t, events, "library.file.removed")
-	request(t, f, "DELETE", "/api/plugins/library/files/loras/other.safetensors", "", nil, 404).Body.Close()
+	read := readJSON[map[string]string](t, request(t, f, "POST", "/api/plugins/library/checksums", `{"directory":"loras","name":"`+moved.Name+`"}`, nil, 200))
+	if read["sha256"] != hex.EncodeToString(sum[:]) {
+		t.Fatalf("checksum %v", read)
+	}
+	request(t, f, "DELETE", "/api/plugins/library/files/loras/styles/other.safetensors", "", nil, 200).Body.Close()
+	eventOf(t, events, "library.file.removed")
+	request(t, f, "DELETE", "/api/plugins/library/files/loras/styles/other.safetensors", "", nil, 404).Body.Close()
 	request(t, f, "DELETE", "/api/plugins/library/downloads/"+installed.ID, "", nil, 200).Body.Close()
 
 	err = f.db.Write(t.Context(), func(tx *sql.Tx) error {
@@ -125,6 +136,8 @@ func TestModelFileDownloads(t *testing.T) {
 	request(t, f, "GET", "/api/plugins/library/files", "", nil, 403).Body.Close()
 	request(t, f, "POST", "/api/plugins/library/files", link, nil, 403).Body.Close()
 	request(t, f, "DELETE", "/api/plugins/library/files/loras/fixture.safetensors", "", nil, 403).Body.Close()
+	request(t, f, "GET", "/api/plugins/library/fleet", "", nil, 403).Body.Close()
+	request(t, f, "POST", "/api/plugins/library/radiance/reload", "", nil, 403).Body.Close()
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 403).Body.Close()
 }
 

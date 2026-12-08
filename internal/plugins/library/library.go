@@ -62,7 +62,7 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 	return plugin.Contribution{
 		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.expand,
 		Library: shared, Tools: l.tools(), Tasks: tasks,
-		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed", "lora.rated", "download", "file.removed"},
+		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed", "lora.rated", "download", "file.removed", "fleet.changed"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},
 			{Method: "GET", Path: "/loras", Handler: l.loras},
@@ -77,6 +77,13 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 			{Method: "GET", Path: "/files", Handler: l.files},
 			{Method: "POST", Path: "/files", Handler: l.addFile},
 			{Method: "DELETE", Path: "/files/{directory}/{name...}", Handler: l.removeFile},
+			{Method: "PATCH", Path: "/files/{directory}/{name...}", Handler: l.renameFile},
+			{Method: "POST", Path: "/checksums", Handler: l.checksum},
+			{Method: "GET", Path: "/fleet", Handler: l.fleet},
+			{Method: "PUT", Path: "/fleet/models/{name}", Handler: l.setFleetModel},
+			{Method: "DELETE", Path: "/fleet/models/{name}", Handler: l.removeFleetModel},
+			{Method: "POST", Path: "/radiance/models/{name}/{action}", Handler: l.modelAction},
+			{Method: "POST", Path: "/radiance/reload", Handler: l.reloadRadiance},
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
 			{Method: "GET", Path: "/guides/bound", Handler: l.guides},
 			{Method: "POST", Path: "/imports/media/{id}/describe", Handler: l.describe},

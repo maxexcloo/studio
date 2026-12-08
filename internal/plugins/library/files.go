@@ -197,3 +197,41 @@ func (l library) administrators(ctx context.Context) []int64 {
 	}
 	return ids
 }
+
+// renameFile moves a model or LoRA file to another name in its folder; a LoRA's metadata moves
+// with it.
+func (l library) renameFile(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var form struct {
+		Name string `json:"name"`
+	}
+	if !l.Downloads(w, a) || !plugin.Decode(w, r, &form) {
+		return
+	}
+	directory, name := r.PathValue("directory"), r.PathValue("name")
+	file, err := l.Agent.Rename(r.Context(), directory, name, form.Name)
+	if err != nil {
+		plugin.DownloadFailed(w, err)
+		return
+	}
+	for _, id := range l.administrators(r.Context()) {
+		l.Publish(id, "file.removed", map[string]string{"directory": directory, "name": name})
+	}
+	plugin.JSON(w, 200, file)
+}
+
+// checksum reads a file through for its SHA-256, to compare with the one its source publishes.
+func (l library) checksum(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var form struct {
+		Directory string `json:"directory"`
+		Name      string `json:"name"`
+	}
+	if !l.Downloads(w, a) || !plugin.Decode(w, r, &form) {
+		return
+	}
+	sum, err := l.Agent.Checksum(r.Context(), form.Directory, form.Name)
+	if err != nil {
+		plugin.DownloadFailed(w, err)
+		return
+	}
+	plugin.JSON(w, 200, map[string]string{"sha256": sum})
+}
