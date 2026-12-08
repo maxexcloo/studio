@@ -75,10 +75,9 @@ func (s *service) list(ctx context.Context, account int64, query string, afterTi
 func (s *service) records(ctx context.Context, account int64, id string, after int64, history bool) ([]Message, error) {
 	out := []Message{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		args := []any{id, account, id}
 		query := `SELECT id,turn,value FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
 			WHERE account_id=? AND id=?) AND id > ? ORDER BY id LIMIT 101`
-		args = []any{account, id, after}
+		args := []any{account, id, after}
 		if history {
 			query = `SELECT id,turn,value FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
 				WHERE account_id=? AND id=?) AND id >= COALESCE((SELECT id FROM chat_messages

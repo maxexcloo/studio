@@ -173,18 +173,22 @@ func TestLoRAsCarryTheirCatalogueFamily(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
-	list := func() string {
+	list := func(model string) string {
 		t.Helper()
 		loras := readJSON[struct{ Data []struct{ ID, Family string } }](t,
-			request(t, f, "GET", "/api/plugins/library/loras?model="+radiancefake.ImageModel, "", nil, 200))
+			request(t, f, "GET", "/api/plugins/library/loras?model="+model, "", nil, 200))
 		return fmt.Sprint(loras.Data)
 	}
-	if got := list(); got != "[{"+radiancefake.Adapter+" }]" {
+	if got := list(radiancefake.ImageModel); got != "[{"+radiancefake.Adapter+" }]" {
 		t.Fatalf("a LoRA without a catalogue family: %s", got)
 	}
 	request(t, f, "PUT", "/api/plugins/library/items/loras/"+radiancefake.Adapter, `{"name":"Fixture Adapter","data":{"family":"sdxl"}}`, nil, 201).Body.Close()
-	if got := list(); got != "[{"+radiancefake.Adapter+" sdxl}]" {
+	if got := list(radiancefake.ImageModel); got != "[{"+radiancefake.Adapter+" sdxl}]" {
 		t.Fatalf("a LoRA did not carry its catalogue family: %s", got)
+	}
+	request(t, f, "PUT", "/api/plugins/library/items/models/"+radiancefake.ColdModel, `{"name":"Cold","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
+	if got := list(radiancefake.ColdModel); got != "[{"+radiancefake.Adapter+" sdxl}]" {
+		t.Fatalf("a cold model's LoRAs: %s", got)
 	}
 }
 

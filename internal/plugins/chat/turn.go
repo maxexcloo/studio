@@ -11,7 +11,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -44,9 +43,8 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 // resend replaces a user message and everything after it with the edited message, and answers it,
 // on another model when the form names one.
 func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("messageId"), 10, 64)
-	if err != nil {
-		respond(w, errInput)
+	id, ok := plugin.PathID(w, r, "messageId", "message")
+	if !ok {
 		return
 	}
 	var form struct {
@@ -113,7 +111,8 @@ func (s *service) stop(w http.ResponseWriter, r *http.Request, a store.Account) 
 // userMessage is a user message with its content and images, which must be the account's own.
 func (s *service) userMessage(ctx context.Context, account int64, content string, images []int64) (Message, error) {
 	content = strings.TrimSpace(content)
-	if content == "" && len(images) == 0 || len(content) > 16<<10 {
+	// Up to 64 KB of text, room for an attached text file.
+	if content == "" && len(images) == 0 || len(content) > 64<<10 {
 		return Message{}, errInput
 	}
 	if len(images) > 8 {
@@ -264,7 +263,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.Publish(account, "thinking", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
 		})
 		var written strings.Builder
-		reply, err := s.chat(radiance.WithThinking(ctx, thinking.add), c.Model, history, offered, func(text string) {
+		// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
+		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(ctx, thinking.add), radiance.Uncapped), c.Model, history, offered, func(text string) {
 			written.WriteString(text)
 			deltas.add(text)
 		})
@@ -299,7 +299,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID}, "chat:"+c.ID+":"+c.Turn), a, json.RawMessage(call.Function.Arguments))
 					if err != nil {
 						message := "Studio could not complete this tool"
-						if errors.Is(err, plugin.ErrToolArguments) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) {
+						if errors.Is(err, plugin.ErrToolArguments) || errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) ||
+							errors.As(err, new(store.FeatureError)) {
 							message = err.Error()
 						}
 						result = map[string]string{"error": message}

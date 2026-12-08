@@ -96,7 +96,7 @@ func (s *service) listPages(w http.ResponseWriter, r *http.Request, a store.Acco
 	plugin.JSON(w, 200, map[string]any{"items": items})
 }
 
-var errTooManyPages = errors.New("too many pages")
+var errTooManyPages = errors.New("Too many pages")
 
 // savePage saves a page or renames or moves a saved one.
 func (s *service) savePage(w http.ResponseWriter, r *http.Request, a store.Account) {

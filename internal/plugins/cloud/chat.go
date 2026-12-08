@@ -54,7 +54,7 @@ func ask(client *remote.Client) func(context.Context, string, []radiance.ChatMes
 			return "", err
 		}
 		if len(reply.Choices) == 0 {
-			return "", errors.New("the cloud chat gateway returned no reply")
+			return "", errors.New("The cloud chat gateway returned no reply")
 		}
 		return reply.Choices[0].Message.Content, nil
 	}

@@ -1,6 +1,6 @@
 # Studio
 
-Studio is a workspace for generating and refining images and videos with [Radiance](https://github.com/maxexcloo/radiance). It is a single Go binary with its installable web app embedded.
+Studio is a clean, fast app for generating and refining images and videos with [Radiance](https://github.com/maxexcloo/radiance), built around what Radiance serves. It is a single Go binary with its installable web app embedded.
 
 ## Run
 

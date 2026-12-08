@@ -34,7 +34,7 @@ export function SortMenu<Sort extends string>({
         <Menu.Target>
           {trigger ?? (
             <ActionIcon aria-label={label} variant="subtle" color="gray">
-              <icons.sort size={18} />
+              <icons.sort />
             </ActionIcon>
           )}
         </Menu.Target>

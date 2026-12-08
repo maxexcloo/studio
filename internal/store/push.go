@@ -27,7 +27,7 @@ type PushPreferences struct {
 	DreamPaused bool `json:"dreamPaused"`
 }
 
-var ErrPushEndpointConflict = errors.New("this push destination is already registered")
+var ErrPushEndpointConflict = errors.New("This push destination is already registered")
 
 func (s *Store) SavePushSubscription(ctx context.Context, account int64, sub PushSubscription) (PushDevice, error) {
 	device := sub.PushDevice

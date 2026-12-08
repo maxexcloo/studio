@@ -103,7 +103,7 @@ func matches(kind, model string) bool {
 }
 func (p provider) Authorize(_ context.Context, a store.Account, model string) error {
 	if !a.Access.Features["cloudModels"] {
-		return store.ErrForbidden
+		return store.FeatureError("cloudModels")
 	}
 	if !matches(p.kind, model) {
 		return store.ErrModelAccess

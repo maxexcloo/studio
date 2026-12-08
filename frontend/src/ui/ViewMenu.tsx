@@ -2,7 +2,7 @@ import { Button, Group, Menu, Text } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { Fragment, type Ref } from "react";
 
-import { menuWidth } from "../theme";
+import { iconSizes, menuWidth } from "../theme";
 import { ChosenMark } from "./NameWithFlags";
 import { PopupTooltip } from "./PopupTooltip";
 import { usePhone } from "./usePhone";
@@ -52,7 +52,7 @@ export function ViewMenu<T extends string>({
             color="gray"
             aria-label={label}
             aria-describedby={describedBy}
-            rightSection={<ChevronDown size={14} />}
+            rightSection={<ChevronDown size={iconSizes.sm} />}
           >
             <span className={classes.labels}>
               <span>{current?.label}</span>

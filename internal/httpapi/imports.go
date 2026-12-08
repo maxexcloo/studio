@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -97,27 +98,27 @@ func saveTo(path string, body io.Reader) error {
 func (a API) uploadMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	results, failed := a.receiveUploads(w, r, session.Account.ID, "upload")
 	if failed != nil {
-		problem(w, failed.status, failed.message)
+		plugin.Problem(w, failed.status, failed.message)
 		return
 	}
-	send(w, 201, results)
+	plugin.JSON(w, 201, results)
 }
 
 func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct {
 		URL string `json:"url"`
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	item, err := a.Media.ImportURL(r.Context(), session.Account.ID, form.URL)
 	var refused media.ImportError
 	if errors.As(err, &refused) {
-		problem(w, refused.Status, refused.Message)
+		plugin.Problem(w, refused.Status, refused.Message)
 		return
 	}
 	if lookup(w, err) {
-		send(w, 201, item)
+		plugin.JSON(w, 201, item)
 	}
 }
 

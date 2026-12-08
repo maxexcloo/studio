@@ -83,7 +83,7 @@ export function useNextSteps(
   // No chat model can write them yet.
   const waiting =
     (query.error instanceof StudioError && query.error.status === 503) ||
-    !!failed?.startsWith("not available yet");
+    !!failed?.startsWith("Not available yet");
   return {
     load: () => fetch(false),
     suggestions: choiceActions({

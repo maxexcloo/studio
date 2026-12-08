@@ -2,7 +2,7 @@ import { ActionIcon, Button, Menu } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { Fragment } from "react";
 
-import { menuWidth } from "../theme";
+import { iconSizes, menuWidth } from "../theme";
 import { icons } from "./icons";
 import { ChosenMark } from "./NameWithFlags";
 import { PopupTooltip } from "./PopupTooltip";
@@ -51,9 +51,9 @@ export function BrowserViewMenu({
       <PopupTooltip label={`${label}: ${shown}`}>
         <Menu.Target>
           {phone ? (
-            <ActionIcon variant="subtle" color="gray" aria-label={label} w="auto" px={4}>
-              <icons.sort size={18} />
-              <ChevronDown size={12} />
+            <ActionIcon variant="subtle" color="gray" aria-label={label} w="auto" px="2xs">
+              <icons.sort />
+              <ChevronDown size={iconSizes.xs} />
             </ActionIcon>
           ) : (
             <Button
@@ -61,8 +61,8 @@ export function BrowserViewMenu({
               color="gray"
               size="compact-sm"
               aria-label={label}
-              leftSection={<icons.sort size={16} />}
-              rightSection={<ChevronDown size={12} />}
+              leftSection={<icons.sort />}
+              rightSection={<ChevronDown size={iconSizes.sm} />}
             >
               {shown}
             </Button>
