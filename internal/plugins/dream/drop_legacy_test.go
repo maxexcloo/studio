@@ -43,7 +43,7 @@ func TestOnlyImportedTasteAndDreamHistoryIsDropped(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "taste", before(t, tastes.Migrations, "008")); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.MigratePlugin(ctx, "dream", before(t, dreams, "008")); err != nil {
+	if err := db.MigratePlugin(ctx, "dream", before(t, dreams, "009")); err != nil {
 		t.Fatal(err)
 	}
 	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
