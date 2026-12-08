@@ -55,6 +55,7 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	}
 	client := radiance.New(url, "fake-secret")
 	jobsProviders := queue.RadianceProviders(client, time.Second)
+	jobsProviders["upscale"] = queue.NewUpscale(db, files, client, time.Second)
 	jobs := queue.New(ctx, db, files, hub, jobsProviders)
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()

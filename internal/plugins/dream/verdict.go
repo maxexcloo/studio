@@ -283,6 +283,50 @@ func (s *service) decided(account, id int64, action string, outcome decision) {
 	}
 	s.signal(account)
 	s.proposals.signal(account)
+	if len(outcome.kept) > 0 {
+		go s.upscaleKept(account, outcome.kept)
+	}
+}
+
+// upscaleKept queues Upscale Kept Results' upscale of each kept result without one, on the first
+// upscaler Radiance serves for its kind. It runs after the verdict, so a failure only logs.
+func (s *service) upscaleKept(id int64, kept []int64) {
+	ctx := s.Context
+	a, err := s.Store.EnabledAccount(ctx, id)
+	if err != nil {
+		slog.Warn("Dream could not upscale kept results", "account", id, "error", err)
+		return
+	}
+	var state accountState
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		state, err = s.readState(ctx, tx, a)
+		return err
+	}); err != nil || state.Effective.UpscaleKept == "off" {
+		return
+	}
+	options, err := s.Queue.UpscaleOptions(ctx, a)
+	if err != nil {
+		slog.Warn("Dream could not upscale kept results", "account", id, "error", err)
+		return
+	}
+	request := json.RawMessage(`{}`)
+	if state.Effective.UpscaleKept == "4x" {
+		request = json.RawMessage(`{"scale":4}`)
+	}
+	for _, media := range kept {
+		item, err := s.Store.Media(ctx, id, media)
+		if err != nil || item.UpscaleID != nil {
+			continue
+		}
+		i := slices.IndexFunc(options.Engines, func(e queue.UpscaleEngine) bool { return item.Kind == "image" || e.Videos })
+		if i < 0 {
+			continue
+		}
+		job := store.Job{Kind: "upscale", Model: options.Engines[i].ID, Request: request, ParentID: &media, Origin: "dream"}
+		if _, err := s.Queue.Admit(ctx, a, job); err != nil {
+			slog.Warn("Dream could not upscale a kept result", "media", media, "error", err)
+		}
+	}
 }
 
 func (s *service) teaching(ctx context.Context, account int64, project bool) (bool, error) {
