@@ -9,6 +9,8 @@ func TestModelNamesReadAsPeopleWrite(t *testing.T) {
 		"flux-3-image-klein-iq8r":   "Flux 3 Image Klein (IQ8R)",
 		"qwen-image":                "Qwen Image",
 		"qwen3.5-27b":               "Qwen 3.5 27B",
+		"kandinsky-imagesr-2":       "Kandinsky ImageSR 2",
+		"seedvr2-3b-video":          "SeedVR2 3B Video",
 	} {
 		if got := ModelName(id); got != want {
 			t.Errorf("%s: %q, want %q", id, got, want)

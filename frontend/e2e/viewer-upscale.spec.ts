@@ -11,7 +11,7 @@ test("Upscale runs with its remembered settings, then Show Upscale and Compare U
   const menu = page.getByRole("menu", { name: "Upscale", exact: true });
   await upscale.click();
   await menu.getByText("2K", { exact: true }).click();
-  await menu.getByText("fixture-seedvr2", { exact: true }).click();
+  await menu.getByText("Fixture SeedVR2", { exact: true }).click();
   const queued = page.waitForRequest(
     (sent) => sent.method() === "POST" && new URL(sent.url()).pathname === "/api/jobs",
   );
@@ -34,7 +34,7 @@ test("Upscale runs with its remembered settings, then Show Upscale and Compare U
 
   await upscale.click();
   await expect(menu.getByRole("radio", { name: "2K", exact: true })).toBeChecked();
-  await expect(menu.getByRole("radio", { name: "fixture-seedvr2", exact: true })).toBeChecked();
+  await expect(menu.getByRole("radio", { name: "Fixture SeedVR2", exact: true })).toBeChecked();
   await menu.getByRole("menuitemcheckbox", { name: "Show Upscale", exact: true }).click();
   await expect(upscale).toHaveAttribute("aria-pressed", "false");
   await expect(picture).toHaveAttribute("src", new RegExp(`/api/media/${media}/file`));

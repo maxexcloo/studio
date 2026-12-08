@@ -11,6 +11,7 @@ import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
+import { useModelName } from "../generation/composer/models";
 import { itemAction } from "./itemActions";
 import { shownId } from "./mediaSource";
 
@@ -69,6 +70,7 @@ export function useRunningUpscales() {
  */
 function useUpscaleChoices(enabled: boolean, video = false) {
   const options = useUpscaleOptions(enabled);
+  const modelName = useModelName();
   const [engineId, setEngine] = useRemembered("upscale-engine", "");
   const [size, setSize] = useRemembered("upscale-size", "2x");
   const engines = (options?.engines ?? []).filter((each) => !video || each.videos);
@@ -98,7 +100,7 @@ function useUpscaleChoices(enabled: boolean, video = false) {
             label: "Model",
             choice: {
               value: engine!.id,
-              options: engines.map((each) => ({ value: each.id, label: each.id })),
+              options: engines.map((each) => ({ value: each.id, label: modelName(each.id) })),
               onChange: setEngine,
             },
           },

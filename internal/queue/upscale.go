@@ -82,6 +82,17 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 			engines = append(engines, UpscaleEngine{model.ID, targets, upscalesVideo(model)})
 		}
 	}
+	// The first engine is an image's default: one made for stills before one that also upscales
+	// videos, which is slower on a still.
+	slices.SortStableFunc(engines, func(a, b UpscaleEngine) int {
+		switch {
+		case a.Videos == b.Videos:
+			return 0
+		case b.Videos:
+			return -1
+		}
+		return 1
+	})
 	return UpscaleOptions{engines}, nil
 }
 
