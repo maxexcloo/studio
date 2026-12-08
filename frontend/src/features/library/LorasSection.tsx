@@ -12,10 +12,19 @@ import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { useRateLora } from "../generation/composer/loraActions";
 import { useLoraRatings, useModelLoras } from "../generation/composer/loraData";
 import { modelName, useProfiles, useFamilyLabel } from "../generation/composer/models";
-import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts, wordsOf } from "./entries";
+import {
+  type LibraryEntry,
+  dataOf,
+  numberOf,
+  textOf,
+  useAllEntries,
+  useDrafts,
+  wordsOf,
+} from "./entries";
 import { loraSpec } from "./LoraFields";
 import { LoraTestDialog } from "./LoraTestDialog";
 import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
+import { useInComposer } from "./useInComposer";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
 const ratings = [
@@ -103,6 +112,7 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
   };
   const ratingLabel = (row: Row) =>
     ratings.find(({ value }) => value === ratingOf.get(row.entry.id))?.label;
+  const inComposer = useInComposer();
   const records = useRecords(loraSpec, { canEdit: true, duplicate: false, ids: [...saved] });
   return (
     <>
@@ -214,6 +224,8 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
                 </Menu.Item>
               )}
             </>,
+            // Only a LoRA Radiance has can join a run.
+            installed(row) && inComposer.lora(row.entry.id, numberOf(dataOf(row.entry).strength)),
           )
         }
       />

@@ -35,6 +35,7 @@ import {
 import { NameIdeas } from "./NameIdeas";
 import { PersonImages } from "./PersonImages";
 import type { FieldsProps, KindSpec } from "./RecordEditor";
+import { useInComposer } from "./useInComposer";
 import { useRecords } from "./useRecords";
 
 function PersonFields({ data, onChange }: FieldsProps) {
@@ -74,6 +75,7 @@ const spec: KindSpec = {
 export function PeopleSection({ heading }: { heading: ReactNode }) {
   const people = useAllEntries("people");
   const [query, setQuery] = useState("");
+  const inComposer = useInComposer();
   const records = useRecords(spec, {
     canEdit: true,
     details: false,
@@ -119,7 +121,11 @@ export function PeopleSection({ heading }: { heading: ReactNode }) {
             <PersonCard
               key={person.id}
               person={person}
-              menu={records.menu({ entry: person, saved: true })}
+              menu={records.menu(
+                { entry: person, saved: true },
+                undefined,
+                inComposer.person(person.name),
+              )}
             />
           ))}
         </PickerGrid>

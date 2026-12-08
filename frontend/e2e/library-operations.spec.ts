@@ -165,3 +165,33 @@ test("Library hides Files while Studio has no downloader @shared", async ({ page
         .getByRole("link", { name: "Files", exact: true }),
     ).toHaveCount(0);
 });
+
+test("Use in Composer puts a Library model and person into the image draft", async ({ page }) => {
+  const name = unique("Wren");
+  const saved = await page.request.put(
+    `/api/plugins/library/items/people/${name.toLowerCase().replace(/\W+/g, "-")}`,
+    { data: { data: {}, description: "Short grey hair", name, version: 0 } },
+  );
+  expect(saved.ok()).toBe(true);
+  const composer = page
+    .getByRole("region", { name: "Generate", exact: true })
+    .or(page.getByRole("dialog", { name: "Generate", exact: true }));
+
+  await page.goto("/library#models");
+  await searchSection(page, "Models", "Fixture Image");
+  await page.getByRole("button", { name: "Actions for Fixture Image", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Use in Composer", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(composer.getByRole("combobox", { name: "Model", exact: true })).toContainText(
+    "Fixture Image",
+  );
+
+  await page.goto("/library#people");
+  await searchSection(page, "People", name);
+  await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Use in Composer", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    new RegExp(`@${name}$`),
+  );
+});
