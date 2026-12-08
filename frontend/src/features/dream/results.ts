@@ -60,7 +60,7 @@ const numberOf = (value: JSONValue | undefined) => (typeof value === "number" ? 
 const textOf = (value: JSONValue | undefined) => (typeof value === "string" ? value : "");
 const firstPhrase = (text: string) => text.split(/[.,\n]/, 1)[0]?.trim() || "Dream";
 
-/** A History record: Studio's own decisions name their members; legacy's name one result. */
+/** A History record: Studio's own decisions name their members; imported ones name one result. */
 export function historyResults(source: string, value: JSONValue): Result[] {
   const record = fieldsOf(value);
   const kind = record.kind === "video" ? "video" : "image";

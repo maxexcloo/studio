@@ -13,7 +13,7 @@ import (
 )
 
 // ErrOff means the gallery has no model for the request.
-var ErrOff = errors.New("gallery model is not configured")
+var ErrOff = errors.New("Gallery model is not configured")
 
 // Strictness keeps the closest few, few dozen or few hundred: a count holds across embedding
 // models, where a likeness threshold would not.

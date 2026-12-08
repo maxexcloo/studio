@@ -37,7 +37,7 @@ const (
 	recreateBudget = 4 * time.Minute
 )
 
-var errNoVision = errors.New("not available yet: no chat model can read this image")
+var errNoVision = errors.New("Not available yet: no chat model can read this image")
 
 // recreation is a prompt written to recreate an item on a generation model, or why Studio could not
 // write it.
@@ -55,13 +55,12 @@ type recreation struct {
 // recreate answers with the item's recreation for a model when Studio has written it. Otherwise it
 // starts writing it and answers 202 at once, and a "recreation" event brings it.
 func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		plugin.Problem(w, 400, "invalid media id")
+	id, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	ctx, model := r.Context(), r.URL.Query().Get("model")
@@ -74,7 +73,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		respond(w, sql.ErrNoRows)
 		return
 	case strings.TrimSpace(item.Prompt) != "":
-		plugin.Problem(w, 400, "this image has its own prompt")
+		plugin.Problem(w, 400, "This image has its own prompt")
 		return
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
@@ -194,7 +193,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	})
 }
 
-// describe has a chat model that reads images describe the item: assistant-vision-model in the
+// describe has a chat model that reads images describe the item: assistant.vision-model in the
 // cloud, else a Radiance one.
 func (s *service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
@@ -242,7 +241,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 	}
 	candidates := []string{}
 	if c.LoRAs && a.Access.Features["loras"] {
-		raw, err := library.ModelLoRAs(ctx, s.Services, model)
+		raw, err := s.Radiance.LoRAs(ctx, model)
 		if err != nil {
 			return recreation{}, err
 		}
@@ -254,9 +253,15 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 			candidates = append(candidates, adapter.ID)
 		}
 	}
-	format := `{"prompt": "<prompt>", "negative": "<negative prompt>"}`
+	// A negative prompt is written only for a model that applies one.
+	fields := `"prompt": "<prompt>"`
 	parts := []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). Cover the subject and its details, the composition and framing, the camera angle and lens, the lighting, the medium and style, and the color palette, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. Leave out stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size.`,
 		`Also write a negative prompt: a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words, never naming anything the picture shows.`}
+	if c.Negative {
+		fields += `, "negative": "<negative prompt>"`
+	} else {
+		parts = parts[:1]
+	}
 	if len(candidates) > 0 {
 		roles := make([]string, len(candidates))
 		for i, name := range candidates {
@@ -264,9 +269,9 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 		}
 		list, _ := json.Marshal(roles)
 		parts = append(parts, `From these LoRAs, each with its role, as data, pick at most three whose role clearly fits the picture, at strengths from 0.6 to 1; none is fine: `+string(list))
-		format = `{"prompt": "<prompt>", "negative": "<negative prompt>", "loras": [{"name": "<name>", "strength": 0.8}]}`
+		fields += `, "loras": [{"name": "<name>", "strength": 0.8}]`
 	}
-	parts = append(parts, "Reply with JSON only: "+format+".")
+	parts = append(parts, "Reply with JSON only: {"+fields+"}.")
 	if len(guides) > 0 {
 		parts = append(parts, "Prompting guide for "+model+":\n"+strings.Join(guides, "\n"))
 	}
@@ -288,11 +293,13 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 		Prompt, Negative string
 		LoRAs            []loraPick
 	}
-	if replyJSON(reply, &parsed) != nil || strings.TrimSpace(parsed.Prompt) == "" || len(parsed.Prompt) > 16384 {
+	if radiance.ReplyJSON(reply, &parsed) != nil || strings.TrimSpace(parsed.Prompt) == "" || len(parsed.Prompt) > 16384 {
 		return recreation{}, errReply
 	}
-	out := recreation{Prompt: strings.TrimSpace(parsed.Prompt), Negative: menuText(parsed.Negative, 600),
-		Size: recreateSize(item.Width, item.Height, c)}
+	out := recreation{Prompt: strings.TrimSpace(parsed.Prompt), Size: recreateSize(item.Width, item.Height, c)}
+	if c.Negative {
+		out.Negative = menuText(parsed.Negative, 600)
+	}
 	var chosen []string
 	for _, pick := range parsed.LoRAs {
 		if slices.Contains(candidates, pick.Name) && !slices.Contains(chosen, pick.Name) && len(chosen) < 3 {

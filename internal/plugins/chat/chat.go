@@ -25,6 +25,10 @@ import (
 var embedded embed.FS
 
 type Plugin struct{}
+
+// On runs the plugin unless the configuration turns it off.
+func (Plugin) On() bool { return true }
+
 type service struct {
 	plugin.Services
 	saved    savedSteps
@@ -40,27 +44,28 @@ type service struct {
 	running map[string]context.CancelCauseFunc
 }
 
-var errInput = errors.New("invalid Chat input")
-var errModel = errors.New("choose an available chat model")
-var errImages = errors.New("choose up to 8 of your own images")
-var errBlind = errors.New("this chat model cannot read images")
-var errIdle = errors.New("no reply is running in this conversation")
+var errInput = errors.New("Invalid Chat input")
+var errModel = errors.New("Choose an available chat model")
+var errImages = errors.New("Choose up to 8 of your own images")
+var errBlind = errors.New("This chat model cannot read images")
+var errIdle = errors.New("No reply is running in this conversation")
 var errStopped = errors.New("stopped by the user")
-var errRunning = errors.New("a reply is already running in this conversation")
-var errUnavailable = errors.New("not available yet: no chat model can write suggestions without holding up other work")
+var errRunning = errors.New("A reply is already running in this conversation")
+var errUnavailable = errors.New("Not available yet: no chat model can write suggestions without holding up other work")
 
-func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		LibreChat *struct {
-			MongoURLEnv string        `yaml:"mongo-url-env"`
-			Interval    time.Duration `yaml:"interval"`
-		} `yaml:"librechat"`
-	}
-	if err := plugin.Settings(settings, &cfg); err != nil {
+type settings struct {
+	LibreChat *struct {
+		MongoURLEnv string        `yaml:"mongo-url-env" doc:"The environment variable holding LibreChat's MongoDB URL, naming its database; Studio only reads it." example:"LIBRECHAT_MONGO_URL"`
+		Interval    time.Duration `yaml:"interval" doc:"How often Studio imports." example:"15m"`
+	} `yaml:"librechat" doc:"Imports each account's LibreChat conversations that called Studio's MCP tools, matched by single sign-on subject, as chats. Optional."`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
+func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	var cfg settings
+	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
-	}
-	if deps.Store == nil || deps.Radiance == nil || deps.Queue == nil {
-		return plugin.Contribution{}, errors.New("Chat requires storage, Radiance and the generation queue")
 	}
 	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}}
 	tasks := []func(context.Context){s.shutdown}
@@ -147,7 +152,7 @@ func (s *service) cloudModels(ctx context.Context, a store.Account) ([]string, e
 	}), nil
 }
 
-// cloudVision reports whether a cloud model reads images: the configured assistant-vision-model does.
+// cloudVision reports whether a cloud model reads images: the configured assistant.vision-model does.
 func (s *service) cloudVision(id string) bool {
 	return s.Assistant != nil && id == s.Assistant.Vision
 }
@@ -207,7 +212,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errUnavailable):
 		plugin.Problem(w, 503, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		plugin.Problem(w, 403, err.Error())
 	default:
 		if errors.As(err, new(*radiance.HTTPError)) {

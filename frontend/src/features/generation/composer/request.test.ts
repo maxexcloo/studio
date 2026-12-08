@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { runDraft } from "../openComposer";
 import { comparisonVariants } from "./compare";
 import { emptyDraft } from "./draft";
-import type { Profile } from "./models";
+import { type Profile, ofKind } from "./models";
 import { jobBody } from "./request";
 
 const profile: Profile = {
@@ -14,6 +14,7 @@ const profile: Profile = {
   frames: { end: false, start: false },
   group: "",
   id: "kroma",
+  edit: false,
   inpaint: false,
   kind: "image",
   name: "Kroma",
@@ -21,6 +22,7 @@ const profile: Profile = {
   references: 0,
   samplers: [],
   status: "",
+  unknown: false,
   videoReferences: 0,
 };
 
@@ -97,4 +99,11 @@ test("a fixed-step model is sent neither steps nor quality", () => {
   expect(request()).toMatchObject({ num_inference_steps: 30, quality: "high" });
   expect(request(8)).not.toHaveProperty("num_inference_steps");
   expect(request(8)).not.toHaveProperty("quality");
+});
+
+test("a model not yet known is offered for either output and runs as the one chosen", () => {
+  const unknown: Profile = { ...profile, id: "fresh", kind: "unknown", unknown: true };
+  const [video] = ofKind([profile, unknown], "video");
+  expect(video?.id).toBe("fresh");
+  expect(jobBody({ ...emptyDraft("video"), prompt: "A gum tree" }, video!).kind).toBe("video");
 });

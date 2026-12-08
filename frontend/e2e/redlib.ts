@@ -1,7 +1,7 @@
-// Stands in for the owner's Redlib Studio embed (kubelab apps/base/redlib): plain pages of a
-// subreddit, a user and its posts, each with a stub of the embed's bridge that answers Studio's
-// messages as the real one does, and post media under /img/: `gone` media is missing and `slow`
-// media takes a moment. /quiet has no bridge. Specs never reach Reddit or Redlib.
+// Stands in for the owner's Redlib (kubelab apps/base/redlib): its listings' RSS, which Studio
+// lists natively, its post pages with a stub of the embed's bridge that answers Studio's messages
+// as the real one does, and post media under /img/: `gone` media is missing and `slow` media takes
+// a moment. /quiet has no bridge. Specs never reach Reddit or Redlib.
 import { once } from "node:events";
 import { type ServerResponse, createServer } from "node:http";
 
@@ -51,7 +51,29 @@ function listing(response: ServerResponse, title: string) {
   );
 }
 
+/** A listing's RSS as Redlib writes it: each post's link, author, date and media. */
+function feed(response: ServerResponse) {
+  const site = "https://redlib.example";
+  const items = posts.map(({ id, title, images }) => {
+    const media = Array.from({ length: images }, (_, index) => `${site}/img/${id}-${index}.png`)
+      .map((src) => `<a href="${src}"><img src="${src}" width="100%" /></a><br/>`)
+      .join("");
+    return (
+      `<item><title>${title}</title><link>${site}/r/birds/comments/${id}/post/</link>` +
+      `<author>heronwatcher</author><pubDate>Mon, 7 Dec 2026 01:20:15 +0000</pubDate>` +
+      `<content:encoded><![CDATA[${media}]]></content:encoded></item>`
+    );
+  });
+  response.writeHead(200, { "content-type": "application/rss+xml" });
+  response.end(
+    `<?xml version="1.0" encoding="utf-8"?><rss version="2.0" ` +
+      `xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Birds</title>` +
+      `${items.join("")}</channel></rss>`,
+  );
+}
+
 function serve(path: string, response: ServerResponse) {
+  if (path.endsWith(".rss")) return feed(response);
   if (path.startsWith("/img/gone")) return response.writeHead(404).end();
   if (path.startsWith("/img/")) {
     response.writeHead(200, { "content-type": "image/png" });
@@ -63,7 +85,7 @@ function serve(path: string, response: ServerResponse) {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     return response.end("<!doctype html><title>Quiet</title><h1>Quiet</h1>");
   }
-  const post = posts.find(({ id }) => path.startsWith(`/r/birds/comments/${id}/`));
+  const post = posts.find(({ id }) => new RegExp(`^/r/birds/comments/${id}(?:/|$)`).test(path));
   if (post) {
     const media = Array.from({ length: post.images }, (_, index) => ({
       kind: "image",
@@ -84,7 +106,7 @@ function serve(path: string, response: ServerResponse) {
   response.writeHead(404).end();
 }
 
-/** Starts the stand-in; Studio frames it and imports its media. */
+/** Starts the stand-in; Studio lists it, frames its post pages and imports its media. */
 export async function startRedlib() {
   const server = createServer((request, response) =>
     serve(new URL(request.url!, "http://redlib.invalid").pathname, response),

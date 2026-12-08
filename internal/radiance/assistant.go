@@ -22,8 +22,8 @@ const cloudRest = 5 * time.Minute
 var CloudWait = 45 * time.Second
 
 // Assistant chooses the chat model that writes next steps and outlines results: studio.yaml's
-// assistant-model, answered by CloudChat when it names a cloud model, and assistant-fallback-model.
-// Vision, assistant-vision-model, names the chat model that reads images for Recreate with AI.
+// assistant.model, answered by CloudChat when it names a cloud model, and assistant.fallback-model.
+// Vision, assistant.vision-model, names the chat model that reads images for Recreate with AI.
 type Assistant struct {
 	Model    string
 	Fallback string
@@ -93,7 +93,7 @@ func (a *Assistant) CloudOut() bool {
 	return !CloudModel(a.Model) || time.Now().Before(a.until)
 }
 
-// Local names the Radiance model to answer with: a resident chat model, assistant-model first
+// Local names the Radiance model to answer with: a resident chat model, assistant.model first
 // when it names one, else preferred. Without one, only work a person waits on loads Fallback.
 func (a *Assistant) Local(models []Model, preferred string, waiting bool) (string, bool) {
 	if !CloudModel(a.Model) {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -13,20 +14,20 @@ func (a API) preferences(w http.ResponseWriter, r *http.Request, session auth.Se
 	if r.Method == "GET" {
 		prefs, err := a.DB.Preferences(ctx, account)
 		if lookup(w, err) {
-			send(w, 200, prefs)
+			plugin.JSON(w, 200, prefs)
 		}
 		return
 	}
 	var form store.Preferences
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	prefs, err := a.DB.PatchPreferences(ctx, account, form)
 	if errors.Is(err, store.ErrPreferences) {
-		problem(w, 400, err.Error())
+		plugin.Problem(w, 400, err.Error())
 	} else if lookup(w, err) {
 		a.Events.Publish(account, "preferences.changed", prefs)
-		send(w, 200, prefs)
+		plugin.JSON(w, 200, prefs)
 	}
 }
 
@@ -35,7 +36,7 @@ func (a API) sessions(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if r.Method == "GET" {
 		list, err := a.DB.SessionDevices(ctx, account, session.Key)
 		if lookup(w, err) {
-			send(w, 200, list)
+			plugin.JSON(w, 200, list)
 		}
 		return
 	}
@@ -54,33 +55,33 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	case "GET":
 		q := r.URL.Query().Get("q")
 		if len(q) > 512 {
-			problem(w, 400, "Prompt search is too long")
+			plugin.Problem(w, 400, "Prompt search is too long")
 			return
 		}
 		rows, err := a.DB.Prompts(ctx, account, q)
 		if lookup(w, err) {
-			send(w, 200, rows)
+			plugin.JSON(w, 200, rows)
 		}
 	case "PATCH":
-		n, ok := id(w, r)
+		n, ok := plugin.PathID(w, r, "id", "prompt")
 		if !ok {
 			return
 		}
 		var form struct {
 			Pinned bool `json:"pinned"`
 		}
-		if !decode(w, r, &form) {
+		if !plugin.Decode(w, r, &form) {
 			return
 		}
 		record, err := a.DB.PinPrompt(ctx, account, n, form.Pinned)
 		if lookup(w, err) {
 			a.Events.Publish(account, "prompt.changed", record)
-			send(w, 200, record)
+			plugin.JSON(w, 200, record)
 		}
 	case "DELETE":
 		var err error
 		if r.PathValue("id") != "" {
-			n, ok := id(w, r)
+			n, ok := plugin.PathID(w, r, "id", "prompt")
 			if !ok {
 				return
 			}
@@ -99,13 +100,24 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 
 func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if session.Account.Role != store.Administrator {
-		problem(w, 403, "Administrator access required")
+		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
-	send(w, 200, struct {
-		URL        string   `json:"publicUrl"`
-		Plugins    []string `json:"plugins"`
-		SingleUser bool     `json:"singleUser"`
+	// A new Studio asks for Radiance's address until the file or the app sets it.
+	connect := false
+	if a.Settings != nil && !a.Settings.File.Has("radiance.url") {
+		stored, err := a.DB.Settings(r.Context())
+		if !lookup(w, err) {
+			return
+		}
+		_, set := stored["radiance.url"]
+		connect = !set
+	}
+	plugin.JSON(w, 200, struct {
+		URL             string   `json:"publicUrl"`
+		Plugins         []string `json:"plugins"`
+		SingleUser      bool     `json:"singleUser"`
+		ConnectRadiance bool     `json:"connectRadiance"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local})
+		a.PublicURL, a.pluginNames, session.Account.Local, connect})
 }

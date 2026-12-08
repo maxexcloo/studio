@@ -4,6 +4,7 @@ import type { StoreMedia } from "studio-web/types";
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
+import { useChatAbout } from "../chat/links";
 import { useAccess } from "../generation/composer/access";
 import { useChatModel } from "../generation/composer/models";
 import type { ItemDialogs } from "./MediaActionsDialogs";
@@ -16,9 +17,9 @@ import classes from "./MediaViewer.module.css";
 /**
  * The prompt over the viewer's actions: edit it and Generate runs the item again with it, with
  * the item's settings. Each item keeps its edit while the viewer steps away and back; the AI
- * tool asks for a change to the item in words, always for review on a video. A proposal under review fills the field, named
- * below it, and Run queues it as the edit or recreate it was asked for; Undo brings back the text
- * it replaced.
+ * tools ask for a change to the item in words, always for review on a video, or start a chat
+ * about it. A proposal under review fills the field, named below it, and Run queues it as the edit
+ * or recreate it was asked for; Undo brings back the text it replaced.
  */
 export function MediaViewerPrompt({
   item,
@@ -104,6 +105,17 @@ export function MediaViewerPrompt({
           },
         ]
       : [];
+  const chatAbout = useChatAbout();
+  const chat: Action[] = chatAbout
+    ? [
+        {
+          id: "chat-about",
+          label: "Chat About This",
+          icon: icons.chat,
+          onClick: () => chatAbout(item),
+        },
+      ]
+    : [];
   const label = proposal ? "Run" : "Generate";
   return (
     <Box className={classes.promptRow} miw={0}>
@@ -125,7 +137,7 @@ export function MediaViewerPrompt({
           event.preventDefault();
           if (!disabled) generate();
         }}
-        tools={[...undo, ...ask]}
+        tools={[...undo, ...ask, ...chat]}
         busy={asking ? "Asking for a Change…" : undefined}
         below={
           proposal && (

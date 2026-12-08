@@ -82,7 +82,7 @@ func (s *service) review(w http.ResponseWriter, r *http.Request, a store.Account
 }
 
 func (s *service) projectResults(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if id, ok := cardID(w, r); ok {
+	if id, ok := plugin.PathID(w, r, "id", "card"); ok {
 		s.cardsView(w, r, a, "project", id)
 	}
 }
@@ -215,13 +215,4 @@ func (s *service) history(w http.ResponseWriter, r *http.Request, a store.Accoun
 		}
 		plugin.JSON(w, 200, map[string]any{"history": result, "nextCursor": next})
 	}
-}
-
-func cardID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Invalid card ID")
-		return 0, false
-	}
-	return id, true
 }

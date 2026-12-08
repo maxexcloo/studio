@@ -12,7 +12,7 @@ export function RowActions({ name, children }: { name: string; children: ReactNo
       <PopupTooltip label="Actions">
         <Menu.Target>
           <ActionIcon variant="subtle" color="gray" aria-label={`Actions for ${name}`}>
-            <icons.more size={18} />
+            <icons.more />
           </ActionIcon>
         </Menu.Target>
       </PopupTooltip>

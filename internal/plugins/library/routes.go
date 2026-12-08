@@ -76,7 +76,7 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 		}
 		form.Owner, form.Kind, form.ID = owner, kind, id
 		if form.Uncensored && !a.Access.Features["uncensoredModels"] {
-			respond(w, store.ErrForbidden)
+			respond(w, store.FeatureError("uncensoredModels"))
 			return
 		}
 		if !respond(w, validate(ctx, l.Store, &form)) {
@@ -177,7 +177,7 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return
 	}
 	ctx := r.Context()
-	result, err := ModelLoRAs(ctx, l.Services, model)
+	result, err := l.Radiance.LoRAs(ctx, model)
 	if err != nil {
 		plugin.Upstream(w, err)
 		return
@@ -246,7 +246,7 @@ func (l library) validateLoras(w http.ResponseWriter, r *http.Request, a store.A
 
 func (l library) canUseLoras(w http.ResponseWriter, ctx context.Context, a store.Account, model string) bool {
 	if !a.Access.Features["loras"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("loras"))
 		return false
 	}
 	if model == "" {

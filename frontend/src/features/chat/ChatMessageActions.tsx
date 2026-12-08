@@ -7,6 +7,7 @@ import type { Action } from "../../ui/actions";
 import { useCopy } from "../../ui/clipboard";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
+import { maxMessage } from "./data";
 
 import classes from "./ChatMessageActions.module.css";
 
@@ -72,7 +73,7 @@ export function ChatMessageEditor({
         autosize
         minRows={1}
         maxRows={12}
-        maxLength={16384}
+        maxLength={maxMessage}
         value={draft}
         onChange={setDraft}
         onKeyDown={(event) => {

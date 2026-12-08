@@ -22,6 +22,12 @@ export const settingSections = {
     icon: icons.taste,
     group: "Personal",
   },
+  configuration: {
+    label: "Configuration",
+    icon: icons.configuration,
+    admin: true,
+    group: "Administration",
+  },
   "dream-policy": {
     label: "Dream Policy",
     icon: icons.dream,

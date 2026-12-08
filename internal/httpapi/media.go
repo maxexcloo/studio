@@ -9,11 +9,12 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
@@ -23,29 +24,29 @@ func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		item.FileName, item.FileSize = media.FileName(item), a.Media.OriginalSize(item)
 	}
 	if lookup(w, err) {
-		send(w, http.StatusOK, item)
+		plugin.JSON(w, http.StatusOK, item)
 	}
 }
 
 func (a API) trashMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if n, ok := id(w, r); ok && lookup(w, a.Media.Trash(r.Context(), session.Account.ID, n)) {
+	if n, ok := plugin.PathID(w, r, "id", "media"); ok && lookup(w, a.Media.Trash(r.Context(), session.Account.ID, n)) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 func (a API) restoreMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
 	item, err := a.Media.Restore(r.Context(), session.Account.ID, n)
 	if lookup(w, err) {
-		send(w, http.StatusOK, item)
+		plugin.JSON(w, http.StatusOK, item)
 	}
 }
 
 func (a API) purgeMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if n, ok := id(w, r); ok && lookup(w, a.Media.Purge(r.Context(), session.Account.ID, n, time.Now().UnixMilli())) {
+	if n, ok := plugin.PathID(w, r, "id", "media"); ok && lookup(w, a.Media.Purge(r.Context(), session.Account.ID, n, time.Now().UnixMilli())) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -63,7 +64,7 @@ func (a API) thumb(w http.ResponseWriter, r *http.Request, session auth.Session)
 }
 
 func (a API) ownMedia(w http.ResponseWriter, r *http.Request, session auth.Session) (store.Media, bool) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return store.Media{}, false
 	}
@@ -91,11 +92,11 @@ func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media
 		file, err = a.Media.Open(item, false)
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		problem(w, http.StatusNotFound, "Media file not found")
+		plugin.Problem(w, http.StatusNotFound, "Media file not found")
 		return
 	}
 	if err != nil {
-		internal(w, err)
+		plugin.Internal(w, err)
 		return
 	}
 	defer file.Close()

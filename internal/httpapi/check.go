@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -31,12 +32,12 @@ func (a API) checkJob(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	case errors.Is(err, queue.ErrUnknownKind):
 		problems = append(problems, submitProblem{"kind", err.Error()})
 	case errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference), errors.Is(err, queue.ErrDailyLimit),
-		errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.Is(err, queue.ErrAdapterAccess):
+		errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		problems = append(problems, submitProblem{"request", err.Error()})
 	default:
 		if !lookup(w, err) {
 			return
 		}
 	}
-	send(w, http.StatusOK, map[string][]submitProblem{"problems": problems})
+	plugin.JSON(w, http.StatusOK, map[string][]submitProblem{"problems": problems})
 }

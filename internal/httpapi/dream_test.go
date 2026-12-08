@@ -39,7 +39,7 @@ func dreamFixture(t *testing.T, url string, limit int) fixture {
 	return pluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-image-a", "fixture-image-b"}, "image-daily-limit": limit,
 			"video-models": []string{"fixture-video"}, "video-daily-limit": 1}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"taste": {Enabled: true},
 	})
 }
 
@@ -84,6 +84,17 @@ func dreamEmbeddings(w http.ResponseWriter, r *http.Request) {
 func dreamImage(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	fmt.Fprintf(w, "data: {\"type\":\"image_generation.completed\",\"index\":0,\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\"}\n\n", png)
+}
+
+func TestDreamNamesTheMissingFeature(t *testing.T) {
+	f := dreamFixture(t, "http://127.0.0.1:1", 1)
+	if _, err := f.db.SetPersonalFeatures(t.Context(), 1, map[string]bool{"dream": true}); err != nil {
+		t.Fatal(err)
+	}
+	refusal := readJSON[struct{ Error string }](t, request(t, f, "GET", dreamAPI+"/cards", "", nil, 403))
+	if refusal.Error != "Your account does not have access to Dream" {
+		t.Fatalf("Dream refused with %q", refusal.Error)
+	}
 }
 
 func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
@@ -306,7 +317,7 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"video-models": []string{"fixture-video"}, "video-daily-limit": 5}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":25}`, nil, 400).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":true,"mixNew":100,"mixComparisons":0,"mixExisting":0,"clipContinuations":0,"targetLength":20}`, nil, 200).Body.Close()
