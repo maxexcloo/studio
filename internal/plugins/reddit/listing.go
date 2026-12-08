@@ -144,13 +144,30 @@ func shown(kind, path, still string) postMedia {
 	return item
 }
 
-// readFeed reads a feed's posts that have images or videos, and the page after it.
-func readFeed(body io.Reader) (listingPage, error) {
+// comment is one of a post's comments; Body is the HTML Reddit renders it as.
+type comment struct {
+	Author  string `json:"author"`
+	Created int64  `json:"created"`
+	Body    string `json:"body"`
+}
+
+// rssDate reads an RSS date, in Unix seconds, or 0.
+func rssDate(value string) int64 {
+	if posted, err := time.Parse("Mon, 2 Jan 2006 15:04:05 -0700", value); err == nil {
+		return posted.Unix()
+	}
+	return 0
+}
+
+// readFeed reads a feed's posts that have images or videos, and the page after it. A post's own
+// feed also holds its comments, newest first, which link to no post.
+func readFeed(body io.Reader) (listingPage, []comment, error) {
 	var raw rssFeed
 	if err := xml.NewDecoder(body).Decode(&raw); err != nil {
-		return listingPage{}, err
+		return listingPage{}, nil, err
 	}
 	page := listingPage{Items: []post{}}
+	comments := []comment{}
 	for _, item := range raw.Items {
 		link, err := url.Parse(item.Link)
 		if err != nil {
@@ -158,13 +175,14 @@ func readFeed(body io.Reader) (listingPage, error) {
 		}
 		match := permalink.FindStringSubmatch(link.Path)
 		if match == nil {
+			if item.Author != "" && item.Content != "" {
+				comments = append(comments, comment{Author: item.Author, Created: rssDate(item.PubDate), Body: item.Content})
+			}
 			continue
 		}
 		page.Next = "t3_" + match[2]
-		entry := post{ID: match[2], Title: html.UnescapeString(item.Title), Author: item.Author, Subreddit: match[1], Media: []postMedia{}}
-		if posted, err := time.Parse("Mon, 2 Jan 2006 15:04:05 -0700", item.PubDate); err == nil {
-			entry.Created = posted.Unix()
-		}
+		entry := post{ID: match[2], Title: html.UnescapeString(item.Title), Author: item.Author, Subreddit: match[1],
+			Created: rssDate(item.PubDate), Media: []postMedia{}}
 		// The post's text follows its media and may hold pictures of its own.
 		content, _, _ := strings.Cut(item.Content, "<!-- SC_OFF -->")
 		for _, tag := range mediaTags.FindAllStringSubmatch(content, -1) {
@@ -181,7 +199,7 @@ func readFeed(body io.Reader) (listingPage, error) {
 	if len(raw.Items) < pageSize {
 		page.Next = ""
 	}
-	return page, nil
+	return page, comments, nil
 }
 
 // listing answers a Redlib listing page (`path`, as the browser's place menu names it) after a
@@ -198,7 +216,7 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, _ store.Accoun
 		return
 	}
 	defer body.Close()
-	page, err := readFeed(body)
+	page, _, err := readFeed(body)
 	if err != nil {
 		plugin.Problem(w, 502, "Redlib answered with a feed Studio can't read")
 		return
@@ -276,4 +294,39 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) 
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.WriteHeader(res.StatusCode)
 	_, _ = io.Copy(w, res.Body)
+}
+
+// post answers one post, as a pasted link names it, with its comments, newest first: its own feed
+// on Redlib (`/r/<subreddit>/comments/<id>.rss`), which Redlib builds from Reddit's thread.
+func (s *service) post(w http.ResponseWriter, r *http.Request, _ store.Account) {
+	id, subreddit := r.PathValue("id"), r.URL.Query().Get("subreddit")
+	if !postID.MatchString(id) || (subreddit != "" && !community.MatchString(subreddit)) {
+		plugin.Problem(w, 400, "Choose a Reddit post")
+		return
+	}
+	feed := "/comments/" + id + ".rss"
+	if subreddit != "" {
+		feed = "/r/" + subreddit + feed
+	}
+	body, err := s.client.Download(r.Context(), s.client.Base.String()+feed, nil)
+	if err != nil {
+		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
+		return
+	}
+	defer body.Close()
+	page, comments, err := readFeed(body)
+	if err != nil {
+		plugin.Problem(w, 502, "Redlib answered with a feed Studio can't read")
+		return
+	}
+	var shown *post
+	for i := range page.Items {
+		if page.Items[i].ID == id {
+			shown = &page.Items[i]
+		}
+	}
+	plugin.JSON(w, 200, struct {
+		Post     *post     `json:"post"`
+		Comments []comment `json:"comments"`
+	}{shown, comments})
 }

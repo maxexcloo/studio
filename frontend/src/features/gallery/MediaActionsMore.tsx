@@ -148,11 +148,10 @@ export function useDislikeIssues(item: StoreMedia | undefined, context: ItemCont
   return { busy, working, groups };
 }
 
-/** Discover: variations written from the item or its set, and Taste's Similar. */
+/** Discover: variations written from the item or its set, and Similar. */
 export function useDiscoverAction(item: StoreMedia, context: ItemContext): Action | null {
-  const { queued, writer, writes, writing } = context;
+  const { access, queued, writer, writes, writing } = context;
   const navigate = useNavigate();
-  const taste = useQuery(queries.me()).data?.enabledPlugins?.includes("taste");
   const more = (scope: "image" | "set") =>
     writes.more.mutate({ count: 2, id: item.id, model: writer!, scope }, { onSuccess: queued });
   const image = item.kind === "image";
@@ -177,7 +176,7 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
           },
         ]
       : []),
-    ...(taste && image
+    ...(access.similar && image
       ? [
           {
             id: "similar",

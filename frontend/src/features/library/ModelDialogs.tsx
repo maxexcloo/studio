@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
+import { useModelName } from "../generation/composer/models";
 import {
   type LibraryEntry,
   dataOf,
@@ -11,7 +12,6 @@ import {
   useDeleteEntry,
   useSaveEntry,
 } from "./entries";
-import { useModelNames } from "./useModelNames";
 
 /** A model's guide: its guide binding for every task, saved under the model's ID. */
 export function GuideDialog({
@@ -24,7 +24,7 @@ export function GuideDialog({
   close: () => void;
 }) {
   const guides = useAllEntries("guides");
-  const name = useModelNames()(model);
+  const name = useModelName()(model);
   const current = textOf(dataOf(binding).guide);
   const [guide, setGuide] = useState<string | null>(current || null);
   const save = useSaveEntry();

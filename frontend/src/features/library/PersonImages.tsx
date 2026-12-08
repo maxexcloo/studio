@@ -6,6 +6,7 @@ import { api } from "studio-web";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
+import { emptyFilters } from "../gallery/galleryState";
 import { type ReferenceBrowsing, ReferenceChoices } from "../generation/composer/ReferenceChoices";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { UploadTile } from "../generation/PickerTile";
@@ -72,6 +73,7 @@ function ChooseImages({
   close: () => void;
 }) {
   const [browsing, setBrowsing] = useState<Omit<ReferenceBrowsing, "scroll">>({
+    filters: emptyFilters,
     query: "",
     tab: "gallery",
   });

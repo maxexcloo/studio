@@ -23,11 +23,13 @@ export const personImages = (data: Data) =>
 /** Every record of a kind, its pages loading one after another, A–Z by ID as the server sends. */
 export function useAllEntries(kind: string, enabled = true) {
   const list = useInfiniteQuery({ ...libraryQueries.items(kind), enabled });
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = list;
+  const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = list;
+  // A page that failed stops the run; the error shows, and the next load starts it again.
+  const more = hasNextPage && !isFetchNextPageError;
   useEffect(() => {
     // Every caller shares the query, so one caller's request must not cancel another's.
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage({ cancelRefetch: false });
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+    if (more && !isFetchingNextPage) void fetchNextPage({ cancelRefetch: false });
+  }, [fetchNextPage, more, isFetchingNextPage]);
   const items = useMemo(
     () => (list.data?.pages ?? []).flatMap((page) => page.items ?? []),
     [list.data],
@@ -36,7 +38,7 @@ export function useAllEntries(kind: string, enabled = true) {
     error: list.error,
     items,
     // Still loading until the last page arrives, so filters and counts see every record.
-    isPending: enabled && (list.isPending || Boolean(hasNextPage)),
+    isPending: enabled && (list.isPending || more),
   };
 }
 

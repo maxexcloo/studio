@@ -18,10 +18,6 @@ type inspection struct {
 }
 
 func (s *service) inspect(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.FeatureError("promptAssistant"))
-		return
-	}
 	var form struct {
 		Model   string `json:"model"`
 		MediaID int64  `json:"mediaId"`
@@ -29,29 +25,37 @@ func (s *service) inspect(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	if form.MediaID < 1 {
-		respond(w, errInput)
-		return
+	result, err := s.Inspect(r.Context(), a, form.Model, form.MediaID)
+	if respond(w, err) {
+		plugin.JSON(w, 200, result)
 	}
-	ctx := r.Context()
-	item, err := s.Store.Media(ctx, a.ID, form.MediaID)
-	if !respond(w, err) {
-		return
+}
+
+// Inspect asks a vision model whether a gallery image shows a clear defect or misses its prompt.
+func (s *service) Inspect(ctx context.Context, a store.Account, model string, id int64) (inspection, error) {
+	if !a.Access.Features["promptAssistant"] {
+		return inspection{}, store.FeatureError("promptAssistant")
+	}
+	if id < 1 {
+		return inspection{}, errInput
+	}
+	item, err := s.Store.Media(ctx, a.ID, id)
+	if err != nil {
+		return inspection{}, err
 	}
 	if item.Kind != "image" || item.DeletedAt != nil || item.Hidden {
-		respond(w, sql.ErrNoRows)
-		return
+		return inspection{}, sql.ErrNoRows
 	}
-	if _, err := s.model(ctx, a, form.Model); !respond(w, err) {
-		return
+	if _, err := s.model(ctx, a, model); err != nil {
+		return inspection{}, err
 	}
 	result := inspection{Status: "unavailable", Reason: "Studio could not read the selected image"}
 	if s.Media != nil {
 		if image, err := s.Media.ThumbnailURL(item, 1<<20); err == nil {
-			result = s.inspectImage(ctx, form.Model, item.Prompt, image)
+			result = s.inspectImage(ctx, model, item.Prompt, image)
 		}
 	}
-	plugin.JSON(w, 200, result)
+	return result, nil
 }
 
 func (s *service) inspectImage(ctx context.Context, model, prompt, image string) inspection {

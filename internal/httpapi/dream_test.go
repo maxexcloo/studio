@@ -127,26 +127,36 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO legacy_import_records VALUES
 			('dream:local',1,'dream','{"recent":["fixture dream"],"settings":{"enabled":true}}'),
-			('gallery:legacy',1,'dream-item','{"state":"kept"}'),
+			('gallery:legacy',1,'dream-item','{"state":"discarded","prompt":"a lantern","decidedAt":"2026-11-23T01:47:17.726Z"}'),
 			('dream:foreign',?,'dream','{"recent":["foreign record"]}')`, other.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if history := readJSON[struct {
-		History []struct {
-			Source string
-			Record json.RawMessage
-		}
-	}](t,
-		request(t, f, "GET", dreamAPI+"/history", "", nil, 200)); len(history.History) != 2 ||
-		!strings.Contains(string(history.History[0].Record)+string(history.History[1].Record), "fixture dream") {
-		t.Fatalf("legacy Dream history was not recovered: %+v", history)
-	}
 	if jobs.Load() != 0 {
 		t.Fatal("history import activated Dream")
 	}
 	liked := likedImage(t, f, 2)
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE media SET legacy_key='legacy' WHERE id=?", liked)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	type past struct {
+		Results []struct {
+			MediaID, DecidedAt int64
+			Choice             string
+		}
+	}
+	// The previous app's item reads its state and ISO time; its account-wide record names no result.
+	if p := readJSON[past](t, request(t, f, "GET", dreamAPI+"/past?kind=image", "", nil, 200)); len(p.Results) != 1 ||
+		p.Results[0].MediaID != liked || p.Results[0].Choice != "pass" || p.Results[0].DecidedAt != 1795398437726 {
+		t.Fatalf("Past should show the legacy item's verdict and time: %+v", p)
+	}
+	if p := readJSON[past](t, request(t, f, "GET", dreamAPI+"/past?kind=image&choice=kept", "", nil, 200)); len(p.Results) != 0 {
+		t.Fatalf("Kept should leave out the discarded legacy item: %+v", p)
+	}
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()

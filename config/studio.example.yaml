@@ -202,10 +202,8 @@
 #     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
 #     # settings first. (app)
 #     enabled: false
-#     # The Redlib site Import frames to browse Reddit, serving the Studio bridge. (app)
-#     redlib-embed-url: https://redlib.example.com
-#     # The Redlib Studio's server downloads imported post media through, which may be the same
-#     # site. (app)
+#     # The Redlib Studio lists Reddit from and downloads imported post media through, a plain
+#     # Redlib with RSS on. (app)
 #     redlib-url: https://redlib.example.com
 #   taste:
 #     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their

@@ -98,13 +98,19 @@ func transport(keys keys, subject string, httpClient webpush.HTTPClient) Sender 
 
 func (s *Service) job(account int64, kind string, value any) {
 	job, ok := value.(store.Job)
-	if !ok {
+	// Dream's background work reports through its own notices.
+	if !ok || job.Origin == "dream" {
 		return
 	}
-	msg := Notification{Title: "Generation failed", Body: "Open Studio to review this job.", URL: fmt.Sprintf("/jobs/%d", job.ID)}
+	gallery := "/images"
+	if strings.HasSuffix(job.Kind, "video") {
+		gallery = "/videos"
+	}
+	msg := Notification{Title: "Generation failed", Body: "Open Studio to review this job.", URL: gallery}
 	if kind == "job.done" {
 		msg.Title, msg.Body = "Generation finished", "Your generation is ready in Studio."
 		if len(job.ResultIDs) > 0 {
+			msg.URL = fmt.Sprintf("%s/%d", gallery, job.ResultIDs[0])
 			msg.ThumbnailURL = fmt.Sprintf("/api/media/%d/thumb", job.ResultIDs[0])
 		}
 	}

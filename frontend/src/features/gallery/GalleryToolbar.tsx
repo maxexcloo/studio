@@ -3,6 +3,7 @@ import { useHotkeys } from "@mantine/hooks";
 import { Search } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { iconSizes } from "../../theme";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { FilterButton } from "../../ui/FilterButton";
 import { icons } from "../../ui/icons";
@@ -181,7 +182,7 @@ export function GalleryToolbar<Order extends string>({
                 variant={query ? "light" : "default"}
                 onClick={focusSearch}
               >
-                <Search size={16} />
+                <Search size={iconSizes.md} />
               </Button>
             </Tooltip>
           )
@@ -244,7 +245,7 @@ export function GalleryToolbar<Order extends string>({
           trigger={
             phone ? (
               <Button {...iconChipProps} aria-label={sort.label}>
-                <icons.sort size={16} />
+                <icons.sort size={iconSizes.md} />
               </Button>
             ) : undefined
           }

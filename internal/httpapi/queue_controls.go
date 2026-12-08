@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -171,6 +172,33 @@ func (a API) holdQueue(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 }
 
+// adminJobs lists every account's open jobs for an administrator, or stops, retries or clears
+// the chosen ones and lists what is left.
+func (a API) adminJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if r.Method == http.MethodGet {
+		jobs, err := a.DB.OpenJobs(r.Context(), session.Account.ID)
+		if adminResult(w, err) {
+			plugin.JSON(w, 200, jobs)
+		}
+		return
+	}
+	var form struct {
+		Action string  `json:"action"`
+		IDs    []int64 `json:"ids"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	jobs, err := a.Queue.Maintain(r.Context(), session.Account.ID, form.Action, form.IDs)
+	if errors.Is(err, queue.ErrMaintainAction) {
+		plugin.Problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if adminResult(w, err) {
+		plugin.JSON(w, 200, jobs)
+	}
+}
+
 func (a API) retryJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
@@ -207,9 +235,13 @@ func (a API) recreateMedia(w http.ResponseWriter, r *http.Request, session auth.
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	jobs, err := a.Queue.Recreate(r.Context(), session.Account, form.IDs, form.Reuse)
+	jobs, skipped, err := a.Queue.Recreate(r.Context(), session.Account, form.IDs, form.Reuse)
 	if lookup(w, err) {
-		plugin.JSON(w, 202, jobs)
+		// Skipped are the items Studio can't run again, such as uploads with no prompt.
+		plugin.JSON(w, 202, struct {
+			Jobs    []store.Job `json:"jobs"`
+			Skipped []int64     `json:"skipped"`
+		}{jobs, skipped})
 	}
 }
 

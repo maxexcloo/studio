@@ -111,3 +111,24 @@ test("Clearing References returns Generate to Generate Image", async ({ page, re
   await finishTyping(page);
   await expect(composer.getByRole("button", { name: "Generate Image", exact: true })).toBeVisible();
 });
+
+test("The References gallery takes the gallery's filters @shared", async ({ page, request }) => {
+  const words = unique("A filtered shell");
+  const [liked] = (await generate(request, { prompt: `${words} liked` })).results;
+  await generate(request, { prompt: `${words} unrated` });
+  const rated = await request.put(`/api/media/${liked}/verdict`, { data: { verdict: "like" } });
+  expect(rated.ok()).toBe(true);
+  await page.goto("/images");
+  const { choices } = await openReferenceChoices(page);
+  await choices.getByRole("textbox", { name: "Search Gallery", exact: true }).fill(words);
+  await expect(choices.getByRole("listitem")).toHaveCount(2);
+  await choices.getByRole("button", { name: "Filter Gallery", exact: true }).click();
+  await page
+    .getByRole("radiogroup", { name: "Rating", exact: true })
+    .getByText("Liked", { exact: true })
+    .click();
+  await expect(choices.getByRole("listitem")).toHaveCount(1);
+  await expect(
+    choices.getByRole("button", { name: `Use reference: ${words} liked`, exact: true }),
+  ).toBeVisible();
+});

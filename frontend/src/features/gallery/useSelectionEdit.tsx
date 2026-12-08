@@ -1,5 +1,4 @@
 import { useState } from "react";
-import type { StoreMedia } from "studio-web/types";
 
 import { icons } from "../../ui/icons";
 import { useAccess } from "../generation/composer/access";
@@ -15,7 +14,7 @@ import type { GallerySelection } from "./useGallerySelection";
  */
 export function useSelectionEdit(
   selection: GallerySelection,
-  images: StoreMedia[],
+  images: number[],
   placeReferences: () => void,
   busy: boolean,
 ) {
@@ -36,7 +35,7 @@ export function useSelectionEdit(
               { id: "use-reference", ...reference, onClick: placeReferences },
               itemAction("savePerson", {
                 label: "Save Person…",
-                onClick: () => setSaving(images.map((image) => image.id)),
+                onClick: () => setSaving(images),
               }),
             ],
           ],

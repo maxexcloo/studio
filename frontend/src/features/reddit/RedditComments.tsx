@@ -1,95 +1,60 @@
-import { Alert } from "@mantine/core";
+import { Button, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { redditQueries } from "studio-web/reddit";
+import { type RedditPost, redditQueries } from "studio-web/reddit";
 
-import { BrowserDocument, BrowserFrame } from "../../ui/BrowserFrame";
+import { iconSizes } from "../../theme";
+import { EmptyState } from "../../ui/EmptyState";
+import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
-import { useRemembered } from "../auth/useRemembered";
-import { useRedditPostBar } from "./RedditPostActions";
-import { redlibDefaultViews, redlibViewed } from "./redlib";
-import { type RedlibPost, useRedlibFrame } from "./useRedlibFrame";
 
-/**
- * A post's page with its comments, and any other page Studio doesn't list natively, in the
- * owner's Redlib. A post shown keeps its action bar, read through the bridge. Back leaves through
- * the frame's own pages to the listing it came from.
- */
-export function RedditComments({
-  path,
-  onBack,
-  onClose,
-}: {
-  path: string;
-  onBack: () => void;
-  onClose: (depth: number) => void;
-}) {
-  const redlib = useQuery(redditQueries.redlib());
-  if (redlib.data)
+const posted = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** A comment's text from the HTML Reddit renders it as, read inertly, one paragraph a block. */
+const paragraphs = (html: string) =>
+  [
+    ...new DOMParser()
+      .parseFromString(html, "text/html")
+      .body.querySelectorAll("p, li, pre, blockquote"),
+  ]
+    .map((block) => block.textContent?.trim() ?? "")
+    .filter(Boolean);
+
+/** A post's comments, newest first, loaded when asked for. */
+export function RedditComments({ post }: { post: Pick<RedditPost, "id" | "subreddit"> }) {
+  const [shown, setShown] = useState(false);
+  const thread = useQuery({ ...redditQueries.post(post.id, post.subreddit), enabled: shown });
+  if (!shown)
     return (
-      <Comments path={path} origin={redlib.data.redlibEmbedUrl} onBack={onBack} onClose={onClose} />
+      <Button
+        size="compact-sm"
+        variant="default"
+        leftSection={<icons.comments size={iconSizes.md} />}
+        onClick={() => setShown(true)}
+      >
+        Comments
+      </Button>
     );
+  if (thread.error)
+    return <LoadFailed error={thread.error}>Comments couldn't be loaded.</LoadFailed>;
+  if (!thread.data) return <LoadingState label="Loading Comments" />;
+  const comments = thread.data.comments ?? [];
+  if (!comments.length) return <EmptyState>No comments.</EmptyState>;
   return (
-    <BrowserFrame title="Comments" onClose={() => onClose(0)}>
-      {redlib.error ? (
-        <LoadFailed error={redlib.error}>The comments couldn't be opened.</LoadFailed>
-      ) : (
-        <LoadingState fill label="Loading Comments" />
-      )}
-    </BrowserFrame>
-  );
-}
-
-const noPost: RedlibPost = { id: "", title: "", author: "", subreddit: "", media: [] };
-
-function Comments({
-  path,
-  origin,
-  onBack,
-  onClose,
-}: {
-  path: string;
-  origin: string;
-  onBack: () => void;
-  onClose: (depth: number) => void;
-}) {
-  const [views] = useRemembered("redlibViews", redlibDefaultViews);
-  // The frame's first page; later pages are its own navigations.
-  const [src] = useState(() => new URL(redlibViewed(path, views), origin).href);
-  const frame = useRedlibFrame(origin, views);
-  const post = frame.page?.post;
-  const bar = useRedditPostBar(post ?? noPost, 0);
-  return (
-    <BrowserFrame
-      title="Comments"
-      history
-      onBack={frame.back ?? onBack}
-      onForward={frame.forward}
-      onClearanceChange={frame.setRoom}
-      onRefresh={frame.refresh}
-      refreshing={frame.loading}
-      onClose={() => onClose(frame.depth)}
-      actions={post?.media.length ? bar.actions : undefined}
-      busy={bar.busy}
-    >
-      {bar.errors}
-      {frame.silent && (
-        <Alert color="red">
-          Redlib didn't answer, so Studio can't import from this page. Refresh to try again.
-        </Alert>
-      )}
-      <BrowserDocument
-        ref={frame.frame}
-        title="Redlib"
-        label="Comments"
-        pending={!frame.ready}
-        src={src}
-        sandbox="allow-forms allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox"
-        referrerPolicy="no-referrer"
-        onLoad={frame.onLoad}
-      />
-      {bar.dialogs}
-    </BrowserFrame>
+    <Stack gap="sm" role="list" aria-label="Comments">
+      {comments.map((comment, index) => (
+        <Stack key={index} gap="3xs" role="listitem">
+          <Text size="xs" c="dimmed">
+            u/{comment.author} · {posted.format(comment.created * 1000)}
+          </Text>
+          {paragraphs(comment.body).map((text, line) => (
+            <Text key={line} size="sm">
+              {text}
+            </Text>
+          ))}
+        </Stack>
+      ))}
+    </Stack>
   );
 }

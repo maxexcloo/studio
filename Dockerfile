@@ -17,7 +17,7 @@ FROM scratch AS prebuilt
 COPY --chmod=755 .studio-ci/studio /studio
 COPY .studio-ci/data /data
 
-# The downloader sidecar (cmd/studio-downloader) imports only the standard library.
+# The downloader service (cmd/studio-downloader) imports only the standard library.
 FROM docker.io/library/golang:alpine AS downloader-build
 ENV GOTOOLCHAIN=auto
 WORKDIR /src

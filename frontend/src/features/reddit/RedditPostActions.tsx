@@ -13,20 +13,15 @@ import { plural } from "../../ui/plural";
 import { useImportedActions } from "../gallery/useImportedActions";
 import { galleryPath } from "../gallery/viewerLink";
 
-/** A post as Import needs it: a listing's, or the one Redlib's comments page shows. */
-type Importable = Pick<RedditPost, "author" | "id" | "subreddit" | "title"> & {
-  media: { kind: string; path: string }[] | null;
-};
-
 /** Saves one of a post's images or videos to the account's Uploads, in the post's run. */
-const importMedia = ({ id, title, author, subreddit, media }: Importable, index: number) =>
+const importMedia = ({ id, title, author, subreddit, media }: RedditPost, index: number) =>
   api.request("POST /api/plugins/reddit/posts/{id}/import", {
     params: { id },
     body: { index, kind: media![index]!.kind, path: media![index]!.path, title, author, subreddit },
   });
 
 /** Saves every image and video of a post, as one run; a partial import says what failed. */
-export async function importPost(post: Importable) {
+export async function importPost(post: RedditPost) {
   const media = post.media ?? [];
   const results = await Promise.allSettled(media.map((_, index) => importMedia(post, index)));
   const failed = results.flatMap((result, index) =>
@@ -43,7 +38,7 @@ export async function importPost(post: Importable) {
  * The shown post's Import, which saves its every image and video to Uploads as one run that Open
  * Run then shows, and `media`, which imports the one shown once for the viewer's other actions.
  */
-export function useRedditImport(post: Importable, index: number) {
+export function useRedditImport(post: RedditPost, index: number) {
   const navigate = useNavigate();
   const [imported, setImported] = useState<string>();
   const shown = useRef(new Map<string, Promise<StoreMedia>>());
@@ -89,11 +84,11 @@ export function useRedditImport(post: Importable, index: number) {
 }
 
 /**
- * A post's action bar, in the viewer and on its comments page: Import (the whole post), then the
+ * A post's action bar in the viewer: Import (the whole post), then the
  * shown image or video's Animate ▾, Recreate with AI and Reference in Composer. While Import runs
  * it says so.
  */
-export function useRedditPostBar(post: Importable, index: number) {
+export function useRedditPostBar(post: RedditPost, index: number) {
   const imports = useRedditImport(post, index);
   const kind = post.media?.[index]?.kind === "video" ? "video" : "image";
   const more = useImportedActions({ kind, media: imports.media });
