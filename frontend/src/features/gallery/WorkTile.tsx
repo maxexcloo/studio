@@ -26,6 +26,7 @@ export const WorkTile = memo(function WorkTile({
   selected,
   retrying,
   onActivate,
+  onMenu,
   onRetry,
   onToggle,
 }: {
@@ -38,6 +39,8 @@ export const WorkTile = memo(function WorkTile({
   selected: boolean;
   retrying: boolean;
   onActivate: (key: string, event: MouseEvent) => void;
+  /** Right-click, the Menu key or Shift+F10, at a point. */
+  onMenu?: (key: string, x: number, y: number) => void;
   onRetry: (job: StoreJob) => void;
   onToggle: (key: string) => void;
 }) {
@@ -47,13 +50,28 @@ export const WorkTile = memo(function WorkTile({
   const title = jobTitle(job);
   const stoppable = output === 0 && (job.status === "queued" || job.status === "running");
   return (
-    <div className={classes.tile} style={slot.style} data-selected={selected || undefined}>
+    <div
+      className={classes.tile}
+      style={slot.style}
+      data-selected={selected || undefined}
+      onContextMenu={(event) => {
+        if (!onMenu) return;
+        event.preventDefault();
+        onMenu(entryKey, event.clientX, event.clientY);
+      }}
+    >
       <UnstyledButton
         className={classes.button}
         data-media-id={entryKey}
         aria-label={`${selecting ? "Select" : failed ? "Failed" : "Unfinished"} ${job.kind}: ${title}`}
         aria-pressed={selecting ? selected : undefined}
-        onKeyDown={slot.onKeyDown}
+        onKeyDown={(event) => {
+          if (!onMenu || (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")))
+            return slot.onKeyDown(event);
+          event.preventDefault();
+          const rect = event.currentTarget.getBoundingClientRect();
+          onMenu(entryKey, rect.left + 16, rect.top + 16);
+        }}
         onClick={(event) => onActivate(entryKey, event)}
       >
         {preview && <img className={classes.media} data-loaded src={preview.url} alt="" />}

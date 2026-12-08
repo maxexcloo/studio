@@ -26,7 +26,7 @@ test("Reddit lists posts natively and a gallery post imports as a run", async ({
   await viewer.getByRole("button", { name: "Open Run", exact: true }).click();
   await expect(browser(page)).toHaveCount(0);
   await withActiveFilters(page, (chips) =>
-    expect(chips.getByText("This Run", { exact: true })).toBeVisible(),
+    expect(chips.getByText(/^A flock over the bay/)).toBeVisible(),
   );
 });
 

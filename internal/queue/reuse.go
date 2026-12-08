@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"maps"
 	"strings"
 
@@ -85,24 +86,29 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	return store.Job{Kind: kind, Model: model, Request: raw, ParentID: &item.ID, Action: action}, err
 }
 
-// Recreate queues reuse runs of the account's items in one batch. A video run, or a cloud run,
+// Recreate queues reuse runs of the account's items in one batch, skipping those it can't run again,
+// such as uploads with no prompt or model, unless it skips them all. A video run, or a cloud run,
 // makes one result per job, so a count repeats the job.
-func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, error) {
+func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
 	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > 8 {
-		return nil, ErrInvalidJob
+		return nil, nil, ErrInvalidJob
 	}
-	jobs := []store.Job{}
+	jobs, skipped := []store.Job{}, []int64{}
 	for _, id := range ids {
 		item, err := q.db.Media(ctx, a.ID, id)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if item.DeletedAt != nil {
-			return nil, sql.ErrNoRows
+			return nil, nil, sql.ErrNoRows
 		}
 		job, err := ReuseJob(item, r)
+		if errors.Is(err, ErrInvalidJob) {
+			skipped = append(skipped, id)
+			continue
+		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		repeat := 1
 		if job.Kind != "image" {
@@ -112,5 +118,8 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 			jobs = append(jobs, job)
 		}
 	}
-	return jobs, q.AdmitBatch(ctx, a, jobs, nil)
+	if len(jobs) == 0 {
+		return nil, nil, ErrInvalidJob
+	}
+	return jobs, skipped, q.AdmitBatch(ctx, a, jobs, nil)
 }

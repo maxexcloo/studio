@@ -115,6 +115,30 @@ func (s *Store) galleryPage(ctx context.Context, clause string, args []any, orde
 		" ORDER BY "+order+" LIMIT ? OFFSET ?) ORDER BY "+order, args...)
 }
 
+// GalleryIDs lists every item the filter matches, in no order, such as for selecting them all.
+func (s *Store) GalleryIDs(ctx context.Context, account int64, filter GalleryFilter) ([]int64, error) {
+	where, args := galleryWhere(account, filter)
+	if len(filter.IDs) > 0 {
+		ids, _ := json.Marshal(filter.IDs)
+		where = append(where, "id IN (SELECT value FROM json_each(?))")
+		args = append(args, string(ids))
+	}
+	rows, err := s.read.QueryContext(ctx, "SELECT id FROM media WHERE "+strings.Join(where, " AND "), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // shuffled permutes IDs by an affine map modulo a prime above 2^32, its multiplier and offset
 // drawn from the seed, so each seed gives a different order.
 const shuffled = "((id * ? + ?) % 4294967311)"

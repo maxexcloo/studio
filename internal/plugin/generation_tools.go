@@ -473,9 +473,13 @@ func (s Services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 	default:
 		return nil, invalid("choose again, same_seed or reference")
 	}
-	jobs, err := s.Queue.Recreate(ctx, a, args.IDs, r)
+	jobs, skipped, err := s.Queue.Recreate(ctx, a, args.IDs, r)
 	if err != nil {
 		return nil, err
 	}
-	return queuedJobs(jobs), nil
+	out := queuedJobs(jobs)
+	if len(skipped) > 0 {
+		out["skipped"] = skipped
+	}
+	return out, nil
 }

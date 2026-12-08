@@ -105,8 +105,10 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	owner := session.Account.ID
 	result := struct {
-		Items      []store.Media `json:"items"`
-		NextCursor string        `json:"nextCursor,omitempty"`
+		Items []store.Media `json:"items"`
+		// IDs answers ids=true: every match's ID, in no order, without the items.
+		IDs        []int64 `json:"ids,omitempty"`
+		NextCursor string  `json:"nextCursor,omitempty"`
 		// Pending means Similar's item hasn't been read yet.
 		Pending bool `json:"pending,omitempty"`
 	}{Items: []store.Media{}}
@@ -132,6 +134,13 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 			plugin.JSON(w, http.StatusOK, result)
 			return
 		}
+	}
+	if query.Get("ids") == "true" {
+		result.IDs, err = a.DB.GalleryIDs(r.Context(), owner, f)
+		if lookup(w, err) {
+			plugin.JSON(w, http.StatusOK, result)
+		}
+		return
 	}
 	chronological := store.ChronologicalSort(f.Sort) && len(f.IDs) == 0
 	cursor, ok := position(query.Get("cursor"), chronological)

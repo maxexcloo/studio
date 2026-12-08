@@ -130,7 +130,7 @@ func (a API) shareTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		internal(w, err)
+		plugin.Internal(w, err)
 		return
 	}
 	results, _ := a.receiveUploads(w, r, session.Account.ID, "share")
