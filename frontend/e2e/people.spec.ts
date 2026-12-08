@@ -161,8 +161,11 @@ test("@ lists saved people in the prompt and inserts the one picked", async ({ p
   await savePerson(page, name);
   await page.goto("/images");
   const composer = await expandComposer(page);
-  const prompt = composer.getByRole("textbox", { name: "Prompt", exact: true });
-  await prompt.click();
+  await composer.getByRole("textbox", { name: "Prompt", exact: true }).click();
+  // A phone edits in the full-screen editor.
+  const prompt = (
+    isPhone(page) ? page.getByRole("dialog", { name: "Prompt", exact: true }) : composer
+  ).getByRole("textbox", { name: "Prompt", exact: true });
   await prompt.pressSequentially(`@${name.slice(0, 8)}`);
   const people = page.getByRole("listbox", { name: "People", exact: true });
   await expect(people.getByRole("option")).toHaveCount(1);
