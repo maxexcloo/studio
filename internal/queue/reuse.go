@@ -62,6 +62,7 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 		delete(params, "seed")
 	}
 	delete(params, "referenceIds")
+	delete(params, "referenceRoles")
 	maps.Copy(params, r.Settings)
 	params["prompt"], _ = json.Marshal(prompt)
 	if r.Reference {

@@ -185,11 +185,13 @@ func (p videoProvider) Cancel(ctx context.Context, job store.Job) error {
 }
 
 // upstream is a request without the fields Studio records only for itself, such as the trigger
-// words chosen for its LoRAs, which Library adds to the prompt.
+// words chosen for its LoRAs, which Library adds to the prompt, and the references it sends as
+// images.
 func upstream(request map[string]json.RawMessage) map[string]json.RawMessage {
 	sent := maps.Clone(request)
-	delete(sent, "fallbackFrom")
-	delete(sent, "loraTriggers")
+	for _, key := range []string{"fallbackFrom", "loraTriggers", "referenceIds", "referenceRoles"} {
+		delete(sent, key)
+	}
 	return sent
 }
 

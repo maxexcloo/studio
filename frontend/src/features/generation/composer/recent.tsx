@@ -12,6 +12,7 @@ import {
   useCombobox,
 } from "@mantine/core";
 import { type ReactNode, useEffect, useState } from "react";
+import type { PromptField } from "studio-web";
 import type { StorePromptRecord } from "studio-web/types";
 
 import type { Action } from "../../../ui/actions";
@@ -19,12 +20,28 @@ import { ChipPopup } from "../../../ui/ChipPopup";
 import { EmptyState } from "../../../ui/EmptyState";
 import { icons } from "../../../ui/icons";
 import { LoadingState } from "../../../ui/LoadingState";
+import { plural } from "../../../ui/plural";
 import { SearchInput } from "../../../ui/SearchInput";
 import { setStanding } from "./assistStore";
-import { getDraft, setPrompt, useDraft } from "./draft";
+import { getDraft, setPrompt, setSettings, useDraft } from "./draft";
 import { useKeepRecent, useRecentChanges, useRecentPrompts } from "./recentData";
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Each field's text in the draft, and how picking a recent one sets it. */
+const fields = {
+  negative: {
+    read: () => getDraft().settings.negative_prompt ?? "",
+    write: (text: string) => setSettings({ negative_prompt: text }),
+  },
+  prompt: {
+    read: () => getDraft().prompt,
+    write: (text: string) => {
+      setStanding(null);
+      setPrompt(text);
+    },
+  },
+};
 
 function RecentOptions({
   prompts,
@@ -53,9 +70,11 @@ function RecentOptions({
               <Text size="sm" lineClamp={3}>
                 {record.prompt}
               </Text>
-              {record.pinned && (
+              {(record.pinned || record.uses > 1) && (
                 <Text size="xs" c="dimmed">
-                  Liked
+                  {[record.pinned && "Liked", record.uses > 1 && plural(record.uses, "Use")]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </Text>
               )}
             </Combobox.Option>
@@ -91,23 +110,37 @@ function RecentOptions({
 }
 
 /**
- * The composer's Recent, between Clear and Generate: the account's recent prompts, liked first,
- * searchable; picking one replaces the prompt.
+ * Recent for one field: the account's recent prompts or negative prompts, liked first,
+ * searchable; picking one replaces the field's text.
  */
-export function RecentButton(): ReactNode {
-  const [opened, setOpened] = useState(false);
+function RecentPopup({
+  field,
+  opened,
+  setOpened,
+  target,
+}: {
+  field: PromptField;
+  opened: boolean;
+  setOpened: (opened: boolean) => void;
+  target: ReactNode;
+}): ReactNode {
   const [query, setQuery] = useState("");
-  const prompt = useDraft((draft) => (opened ? draft.prompt : ""));
-  const recent = useRecentPrompts(query, opened);
-  const { clear, forget, pin } = useRecentChanges();
+  const prompt = useDraft((draft) =>
+    !opened ? "" : field === "prompt" ? draft.prompt : (draft.settings.negative_prompt ?? ""),
+  );
+  const recent = useRecentPrompts(field, query, opened);
+  const { clear, forget, like, pin } = useRecentChanges(field);
   const keep = useKeepRecent();
   // The list is always shown, so Enter picks the selected option.
   const combobox = useCombobox({ opened });
   const prompts = recent.data ?? [];
   const current = prompts.find((record) => same(record.prompt, prompt));
-  // Only a prompt Studio has recorded can be liked; a new one is recorded once it runs.
-  const likeCurrent = () =>
-    current && !current.pinned && pin.mutate({ id: current.id, pinned: true });
+  // A prompt no run has used yet is recorded as it's liked.
+  const likeCurrent = () => {
+    if (current) {
+      if (!current.pinned) pin.mutate({ id: current.id, pinned: true });
+    } else if (prompt.trim()) like.mutate(prompt);
+  };
   const optionsKey = prompts.map((record) => record.id).join(",");
   const selectFirstOption = combobox.selectFirstOption;
   useEffect(() => {
@@ -122,18 +155,8 @@ export function RecentButton(): ReactNode {
         setOpened(next);
         if (!next) setQuery("");
       }}
-      tooltip
-      target={
-        <ActionIcon
-          type="button"
-          variant="subtle"
-          color="gray"
-          aria-label="Recent"
-          onClick={() => setOpened(!opened)}
-        >
-          <icons.history />
-        </ActionIcon>
-      }
+      tooltip={field === "prompt"}
+      target={target}
       onClear={() => clear.mutate()}
       clearDisabled={!prompts.some((record) => !record.pinned)}
       actions={
@@ -149,7 +172,11 @@ export function RecentButton(): ReactNode {
         />
       }
       leading={
-        <Button variant="default" disabled={!current || current.pinned} onClick={likeCurrent}>
+        <Button
+          variant="default"
+          disabled={current ? current.pinned : !prompt.trim() || like.isPending}
+          onClick={likeCurrent}
+        >
           Like Current
         </Button>
       }
@@ -159,8 +186,7 @@ export function RecentButton(): ReactNode {
         onOptionSubmit={(id) => {
           const record = prompts.find((each) => String(each.id) === id);
           if (!record) return;
-          setStanding(null);
-          if (getDraft().prompt !== record.prompt) setPrompt(record.prompt);
+          if (fields[field].read() !== record.prompt) fields[field].write(record.prompt);
           setOpened(false);
           setQuery("");
         }}
@@ -203,10 +229,39 @@ export function RecentButton(): ReactNode {
   );
 }
 
-/**
- * The negative prompt's Recent. Studio records only run prompts, not negative prompts, so the
- * negative prompt offers none.
- */
-export function useNegativeRecent(): { action?: Action; popup?: ReactNode } {
-  return {};
+/** The composer's Recent, between Clear and Generate. */
+export function RecentButton(): ReactNode {
+  const [opened, setOpened] = useState(false);
+  return (
+    <RecentPopup
+      field="prompt"
+      opened={opened}
+      setOpened={setOpened}
+      target={
+        <ActionIcon
+          type="button"
+          variant="subtle"
+          color="gray"
+          aria-label="Recent"
+          onClick={() => setOpened(!opened)}
+        >
+          <icons.history size={18} />
+        </ActionIcon>
+      }
+    />
+  );
+}
+
+/** The negative prompt's Recent, a tool of its field anchored beside it. */
+export function useNegativeRecent(): { action: Action; popup: ReactNode } {
+  const [opened, setOpened] = useState(false);
+  return {
+    action: {
+      icon: icons.history,
+      id: "recent",
+      label: "Recent",
+      onClick: () => setOpened(true),
+    },
+    popup: <RecentPopup field="negative" opened={opened} setOpened={setOpened} target={<span />} />,
+  };
 }

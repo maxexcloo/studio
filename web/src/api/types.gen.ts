@@ -246,7 +246,7 @@ export interface StudioRoutes {
   };
   "DELETE /api/prompts": {
     params: Record<string, never>;
-    query: Record<string, never>;
+    query: { "field"?: string; };
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -254,7 +254,7 @@ export interface StudioRoutes {
   };
   "DELETE /api/prompts/{id}": {
     params: { "id": string; };
-    query: Record<string, never>;
+    query: { "field"?: string; };
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -689,7 +689,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<Record<string, string> | null> | null; };
+    response: { "data": Array<CloudGenerationModel> | null; };
     transport: "json";
   };
   "GET /api/plugins/cloud/text-credits": {
@@ -908,6 +908,14 @@ export interface StudioRoutes {
     response: { "items": Array<LibraryLoraRating> | null; };
     transport: "json";
   };
+  "GET /api/plugins/library/loras/usage": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryLoraUse> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/library/models": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1022,7 +1030,7 @@ export interface StudioRoutes {
   };
   "GET /api/prompts": {
     params: Record<string, never>;
-    query: { "q"?: string; };
+    query: { "field"?: string; "q"?: string; };
     headers: Record<string, never>;
     request: void;
     response: Array<StorePromptRecord> | null;
@@ -1262,7 +1270,7 @@ export interface StudioRoutes {
   };
   "PATCH /api/prompts/{id}": {
     params: { "id": string; };
-    query: Record<string, never>;
+    query: { "field"?: string; };
     headers: Record<string, never>;
     request: { "pinned": boolean; };
     response: StorePromptRecord;
@@ -1884,6 +1892,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "POST /api/prompts": {
+    params: Record<string, never>;
+    query: { "field"?: string; };
+    headers: Record<string, never>;
+    request: { "prompt": string; };
+    response: StorePromptRecord;
+    transport: "json";
+  };
   "POST /api/push/seen": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2369,7 +2385,7 @@ export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Arr
 
 export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ideas"?: Array<ChatPromptIdea>; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; };
 
-export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "prompt"?: string; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; };
+export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; };
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
@@ -2430,6 +2446,8 @@ export type CloudCreditAmount = { "available": number; "balance"?: number; "curr
 export type CloudDashboard = { "label": string; "url": string; };
 
 export type CloudFallbackModel = { "kind": string; "model": string; };
+
+export type CloudGenerationModel = { "id": string; "kind": string; "qualities"?: Array<string>; };
 
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
 
@@ -2563,6 +2581,8 @@ export type LibraryLoraRating = { "name": string; "rating": string | null; };
 
 export type LibraryLoraRatingInput = { "name": string; "rating"?: string | null; };
 
+export type LibraryLoraUse = { "latest": number; "name": string; "uses": number; };
+
 export type LibraryMergeEntryInput = { "id": string; "version": number; };
 
 export type LibraryProposal = { "accountId": number; "createdAt": number; "entry": LibraryEntry; "id": string; "status": string; "version": number; };
@@ -2671,7 +2691,7 @@ export type StorePreferences = { "appearance"?: StoreAppearance; "promptHistory"
 
 export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
 
-export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
+export type StorePromptRecord = { "field": string; "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; "uses": number; };
 
 export type StorePushDevice = { "id": string; "label": string; "subscribedAt": number; };
 

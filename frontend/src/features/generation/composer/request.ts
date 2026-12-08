@@ -17,7 +17,7 @@ export function loraTriggers(lora: Lora, words: string[] = []) {
   return lora.triggers === true ? words : lora.triggers === false ? [] : lora.triggers;
 }
 
-/** The cloud plugin's request: the prompt, size and quality, and a clip's duration. */
+/** The cloud plugin's request: the prompt, size, a quality the model offers and a clip's duration. */
 function cloudBody(draft: Draft, profile: Profile): JobBody {
   const { quality, seconds, size } = draft.settings;
   return {
@@ -26,7 +26,7 @@ function cloudBody(draft: Draft, profile: Profile): JobBody {
     request: {
       prompt: draft.prompt,
       ...(size && { size }),
-      ...(quality && { quality }),
+      ...(quality && profile.qualities?.includes(quality) && { quality }),
       ...(profile.kind === "video" && seconds && { duration: seconds }),
     },
   };

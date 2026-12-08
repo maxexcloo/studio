@@ -69,6 +69,9 @@ type assistantInput struct {
 	Settings map[string]json.RawMessage `json:"settings,omitempty"`
 	// MediaID is the gallery item next-steps suggests changes to.
 	MediaID int64 `json:"mediaId,omitempty"`
+	// LoRAs and ReferenceIDs are the draft's, which the prompt works with.
+	LoRAs        []string `json:"loras,omitempty"`
+	ReferenceIDs []int64  `json:"referenceIds,omitempty"`
 }
 
 // changeAction is how a change is carried out: edit the image itself, recreate it from the
@@ -151,7 +154,8 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	if _, err := chatModel(models, input.Model); err != nil {
+	writer, err := chatModel(models, input.Model)
+	if err != nil {
 		return assistantDraft{}, err
 	}
 	switch input.Action {
@@ -199,10 +203,17 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	reply, err := s.write(ctx, input.Model, instruction+extra+steering, text)
+	messages := written(instruction+extra+draftContext(input)+steering, text)
+	if writer.Capabilities.ImageInput {
+		if messages[1].Images, err = s.imageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
+			return assistantDraft{}, err
+		}
+	}
+	answer, err := s.chat(ctx, input.Model, messages, nil, nil)
 	if err != nil {
 		return assistantDraft{}, err
 	}
+	reply := radiance.WithoutThinking(answer.Content)
 	var draft assistantDraft
 	switch input.Action {
 	case "ideas":
@@ -231,6 +242,23 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		draft.Text = reply
 	}
 	return draft, nil
+}
+
+// draftContext tells the writer what else shapes the generation: the draft's LoRAs and reference
+// images, which a model that reads images also sees.
+func draftContext(input assistantInput) string {
+	var context string
+	if n := len(input.ReferenceIDs); n > 0 {
+		context += fmt.Sprintf("\nThe generation also uses %d reference image(s), attached when you can see images; the prompt may refer to them as reference image 1 and so on.", min(n, queue.MaxReferences))
+	}
+	if len(input.LoRAs) > 0 {
+		names := make([]string, 0, len(input.LoRAs))
+		for _, name := range input.LoRAs[:min(8, len(input.LoRAs))] {
+			names = append(names, menuText(name, 80))
+		}
+		context += "\nIt also applies these LoRAs (style and subject adapters), given as data: " + strings.Join(names, ", ") + "."
+	}
+	return context
 }
 
 // menu keeps the items clean reads with a label, one per label, up to maxSuggestions.

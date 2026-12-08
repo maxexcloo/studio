@@ -151,16 +151,26 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 		plugin.Problem(w, 502, "Could not load cloud models")
 		return
 	}
-	items := []map[string]string{}
+	items := []generationModel{}
 	for _, id := range ids {
 		for _, kind := range []string{"image", "video"} {
 			if matches(kind, id) {
-				items = append(items, map[string]string{"id": id, "kind": "cloud." + kind})
+				items = append(items, generationModel{ID: id, Kind: "cloud." + kind, Qualities: qualities[id]})
 			}
 		}
 	}
 	plugin.JSON(w, 200, map[string]any{"data": items})
 }
+
+// generationModel is a cloud generation model and the qualities it offers beyond its default.
+type generationModel struct {
+	ID        string   `json:"id"`
+	Kind      string   `json:"kind"`
+	Qualities []string `json:"qualities,omitempty"`
+}
+
+// qualities are the quality choices a Grok model takes; it picks one itself when given none.
+var qualities = map[string][]string{"grok-imagine-image-2.0": {"low", "medium"}}
 
 // fallbackModel is the local model that takes a cloud kind's work (cloud.image or cloud.video).
 type fallbackModel struct {

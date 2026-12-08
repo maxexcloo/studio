@@ -38,22 +38,23 @@ export const SettingsPicker = memo(function SettingsPicker() {
       {...range}
     />
   );
+  const quality = (choices: string[]) => (
+    <Select
+      key="quality"
+      label="Quality"
+      placeholder={fallback("quality")}
+      clearable
+      comboboxProps={{ withinPortal: false }}
+      data={choices.map((value) => ({ label: title(value), value }))}
+      value={settings.quality ?? null}
+      onChange={(quality) => setSettings({ quality: quality ?? undefined })}
+    />
+  );
   const fields = profile?.cloud
-    ? []
+    ? [profile.qualities && quality(profile.qualities)]
     : [
         number("guidance_scale", "Guidance", { max: 30, min: 0, step: 0.5 }),
-        kind === "image" && !profile?.fixedSteps && (
-          <Select
-            key="quality"
-            label="Quality"
-            placeholder={fallback("quality")}
-            clearable
-            comboboxProps={{ withinPortal: false }}
-            data={qualities.map((value) => ({ label: title(value), value }))}
-            value={settings.quality ?? null}
-            onChange={(quality) => setSettings({ quality: quality ?? undefined })}
-          />
-        ),
+        kind === "image" && !profile?.fixedSteps && quality(qualities),
         !!profile?.samplers.length && (
           <Select
             key="sampler"
@@ -102,6 +103,8 @@ export const SettingsPicker = memo(function SettingsPicker() {
           />
         ),
       ];
+  // A cloud model without choices has nothing to set.
+  if (!fields.some(Boolean)) return null;
   return (
     <ChipPopup
       title="Settings"

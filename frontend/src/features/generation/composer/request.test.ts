@@ -101,6 +101,15 @@ test("a fixed-step model is sent neither steps nor quality", () => {
   expect(request(8)).not.toHaveProperty("quality");
 });
 
+test("a cloud model is sent only a quality it offers", () => {
+  const draft = { ...emptyDraft("image"), prompt: "An apple", settings: { quality: "high" } };
+  const cloud = { ...profile, cloud: true, id: "grok-imagine-image-2.0" };
+  const quality = (offered: Profile) =>
+    (jobBody(draft, offered).request as { quality?: string }).quality;
+  expect(quality(cloud)).toBeUndefined();
+  expect(quality({ ...cloud, qualities: ["high"] })).toBe("high");
+});
+
 test("a model not yet known is offered for either output and runs as the one chosen", () => {
   const unknown: Profile = { ...profile, id: "fresh", kind: "unknown", unknown: true };
   const [video] = ofKind([profile, unknown], "video");

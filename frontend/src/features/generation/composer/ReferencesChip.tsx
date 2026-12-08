@@ -6,6 +6,7 @@ import { iconSizes } from "../../../theme";
 import { ChipPopup, PopupHeading } from "../../../ui/ChipPopup";
 import { icons } from "../../../ui/icons";
 import { usePhone } from "../../../ui/usePhone";
+import { emptyFilters } from "../../gallery/galleryState";
 import { chipProps } from "../chip";
 import { ChipContent, StackCount, usePickerChoices } from "../Picker";
 import { UploadTile } from "../PickerTile";
@@ -35,6 +36,7 @@ export const ReferencesChip = memo(function ReferencesChip() {
   const [layer, setLayer] = useState(false);
   const [target, setTarget] = useState<ReferenceTarget | null>(null);
   const [browsing, setBrowsing] = useState({
+    filters: emptyFilters,
     query: "",
     tab: "gallery" as ReferenceBrowsing["tab"],
   });
