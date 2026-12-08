@@ -210,20 +210,24 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	if len(pending) != 1 || pending[0].Source != "love" || pending[0].SourceID == nil || *pending[0].SourceID != a {
 		t.Fatalf("the liked member should grow a variation card: %+v", pending)
 	}
-	discards := depthCards(t, f, "/discarded")
-	if len(discards) != 1 || discards[0].ID != c.ID || len(discards[0].Choices) != 2 {
-		t.Fatalf("the passed member should list in Discards: %+v", discards)
-	}
-	history := readJSON[struct {
-		History []struct {
-			Record struct {
-				PassReason string
-				Members    []struct{ Choice string }
+	past := func(choice string) []struct {
+		MediaID int64
+		Choice  string
+		Hidden  bool
+	} {
+		return readJSON[struct {
+			Results []struct {
+				MediaID int64
+				Choice  string
+				Hidden  bool
 			}
-		}
-	}](t, request(t, f, "GET", dreamAPI+"/history?kind=image", "", nil, 200))
-	if len(history.History) != 1 || history.History[0].Record.PassReason != "taste" || len(history.History[0].Record.Members) != 2 {
-		t.Fatalf("history should keep the pass reason and list each member: %+v", history)
+		}](t, request(t, f, "GET", dreamAPI+"/past?kind=image&choice="+choice, "", nil, 200)).Results
+	}
+	if discards := past("discarded"); len(discards) != 1 || discards[0].MediaID != b || !discards[0].Hidden {
+		t.Fatalf("the passed member should list as discarded, ready to keep: %+v", discards)
+	}
+	if all := past(""); len(all) != 2 || all[0].Choice == "" || all[1].Choice == "" {
+		t.Fatalf("Past should list each member with its verdict: %+v", all)
 	}
 	request(t, f, "POST", fmt.Sprintf("%s/discarded/%d/accept", dreamAPI, b), "", nil, 204).Body.Close()
 	if ids := galleryIDs(t, f); len(ids) != 3 || mediaVerdict(t, f, b) != "neutral" {
@@ -242,7 +246,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 		t.Fatal("a Glitch pass says nothing about taste")
 	}
 	deleted := readJSON[struct{ Deleted int }](t, request(t, f, "DELETE", dreamAPI+"/discarded", "", nil, 200))
-	if deleted.Deleted != 2 || len(depthCards(t, f, "/discarded")) != 0 {
+	if deleted.Deleted != 2 || len(past("discarded")) != 0 {
 		t.Fatalf("Delete All should remove both passed members: %+v", deleted)
 	}
 	request(t, f, "GET", fmt.Sprintf("/api/media/%d", a), "", nil, 404).Body.Close()
@@ -428,12 +432,6 @@ func TestDreamInboxDecisions(t *testing.T) {
 	request(t, f, "POST", dreamAPI+"/inbox", `{"draft":{"name":"Dunes","enabled":true,"brief":{"description":"dunes at dusk"}}}`, nil, 201).Body.Close()
 	if cleared := readJSON[struct{ Dismissed int }](t, request(t, f, "POST", dreamAPI+"/inbox/clear", `{"reason":"Later"}`, nil, 200)); cleared.Dismissed != 1 {
 		t.Fatalf("Clear should dismiss the pending proposal: %+v", cleared)
-	}
-	week := readJSON[struct {
-		Next struct{ Projects []string }
-	}](t, request(t, f, "GET", dreamAPI+"/week", "", nil, 200))
-	if len(week.Next.Projects) != 1 || week.Next.Projects[0] != "Night Reef" {
-		t.Fatalf("This Week should name the projects Dream leans on: %+v", week)
 	}
 }
 

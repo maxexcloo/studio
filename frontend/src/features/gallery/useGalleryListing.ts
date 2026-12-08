@@ -54,11 +54,6 @@ export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabl
     list,
     scope,
     timeline,
-    /** Every page loaded, for Select All. */
-    loadAll: async (signal: AbortSignal) => {
-      let more = older.hasNextPage;
-      while (more && !signal.aborted) more = (await older.fetchNextPage()).hasNextPage;
-    },
     byDay: dated,
   };
 }

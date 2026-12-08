@@ -29,6 +29,12 @@ test("Library opens on Presets and groups Model Setup, Prompting and Yours @shar
   );
   await nav.getByRole("link", { name: "Guides", exact: true }).click();
   await expect(page).toHaveURL(/#guides$/);
+  await nav.getByRole("link", { name: "Models", exact: true }).click();
+  await expect(page).toHaveURL(/#models$/);
+  await expect(page.getByRole("textbox", { name: "Search Models", exact: true })).toHaveAttribute(
+    "placeholder",
+    "Search",
+  );
   await page.getByRole("button", { name: "Close Library", exact: true }).click();
   await expect(page).toHaveURL(/\/images$/);
 });

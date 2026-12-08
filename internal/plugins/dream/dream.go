@@ -83,9 +83,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/state", Handler: s.access(s.state)},
 			{Method: "GET", Path: "/count", Handler: s.access(s.cardCounts)},
-			{Method: "GET", Path: "/discarded", Handler: s.access(s.discarded)},
-			{Method: "GET", Path: "/review", Handler: s.access(s.review)},
-			{Method: "GET", Path: "/week", Handler: s.access(s.week)},
 			{Method: "GET", Path: "/keep-rates", Handler: s.access(s.keepRates)},
 			{Method: "POST", Path: "/visit", Handler: s.access(s.visit)},
 			{Method: "PUT", Path: "/allocation", Handler: s.access(s.setAllocation)},
@@ -112,7 +109,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/settings", Handler: s.access(s.configure)},
 			{Method: "GET", Path: "/cards", Handler: s.access(s.cards)},
 			{Method: "GET", Path: "/comparisons", Handler: s.access(s.comparisons)},
-			{Method: "GET", Path: "/history", Handler: s.access(s.history)},
+			{Method: "GET", Path: "/past", Handler: s.access(s.past)},
 			{Method: "POST", Path: "/pause", Handler: s.access(s.pause)},
 			{Method: "POST", Path: "/resume", Handler: s.access(s.pause)},
 			{Method: "POST", Path: "/retry", Handler: s.access(s.retry)},

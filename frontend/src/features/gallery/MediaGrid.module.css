@@ -83,7 +83,7 @@
   right: calc(100% + var(--mantine-spacing-xs));
   top: 50%;
   translate: 0 -50%;
-  padding: 4px var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-2xs) var(--mantine-spacing-sm);
   border-radius: var(--mantine-radius-xl);
   background: var(--mantine-color-default);
   border: 1px solid var(--mantine-color-default-border);

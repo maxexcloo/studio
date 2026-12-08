@@ -23,8 +23,8 @@ export function TileUpscale({ job, title }: { job: StoreJob; title: string }) {
         <JobProgressBar job={job} />
       </div>
       <div className={classes.statusAction}>
-        <Stack align="center" gap={4} miw={0} px="xs">
-          <Paper className={classes.upscaleStatus} px="xs" py={4} withBorder>
+        <Stack align="center" gap="2xs" miw={0} px="xs">
+          <Paper className={classes.upscaleStatus} px="xs" py="2xs" withBorder>
             <Text size="xs" lineClamp={1}>
               {(phases[job.status] ?? "Upscaling") + percent}
             </Text>
@@ -33,7 +33,7 @@ export function TileUpscale({ job, title }: { job: StoreJob; title: string }) {
             size="compact-sm"
             variant="default"
             radius="xl"
-            leftSection={<icons.stop size={14} />}
+            leftSection={<icons.stop />}
             aria-label={`Stop Upscale of ${title}`}
             disabled={job.status === "cancelling" || cancel.isPending}
             onClick={() => cancel.mutate(job.id)}

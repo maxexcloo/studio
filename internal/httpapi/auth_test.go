@@ -147,6 +147,12 @@ func TestOIDCCookieSession(t *testing.T) {
 	f, redirect := oidcStudio(t)
 	db := f.db
 	request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
+	// A share into the signed-out installed app lands on the gallery's sign-in.
+	shared := request(t, f, "POST", "/share", "", nil, http.StatusSeeOther)
+	shared.Body.Close()
+	if shared.Header.Get("Location") != "/images" {
+		t.Fatalf("signed-out share went to %q", shared.Header.Get("Location"))
+	}
 	// Browser failures return to the app on Studio's own origin, even when the state names elsewhere.
 	signInResult := func(state, want string) {
 		t.Helper()

@@ -1,6 +1,7 @@
 import { AppShell, FocusTrap } from "@mantine/core";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import { reloadForUpdate } from "studio-web/pwa";
 
 import { AccountGate, useIsAdmin, usePlugin } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
@@ -82,6 +83,9 @@ function Workspace() {
   const workspaceLocation = pageLocation;
   const mode = workspaceLocation.pathname;
   const gallery = /^\/(?:images|videos)(?:\/|$)/.test(mode);
+  // A newer build that took control loads when the person moves to another page.
+  const page = mode.split("/")[1];
+  useEffect(() => reloadForUpdate(), [page]);
   // The viewer covers the header, which keeps its last render while the viewer steps.
   const header = useHeldWhile(
     <AppHeader mode={mode} />,

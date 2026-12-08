@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -69,6 +70,33 @@ type GalleryPosition struct {
 	Offset int
 }
 
+// ParseGalleryCursor reads a page's cursor: an offset, or time.id for chronological sorts.
+func ParseGalleryCursor(raw string, chronological bool) (*GalleryPosition, bool) {
+	if raw == "" {
+		return nil, true
+	}
+	if !chronological {
+		n, err := strconv.Atoi(raw)
+		return &GalleryPosition{Offset: n}, err == nil && n > 0
+	}
+	created, id, ok := strings.Cut(raw, ".")
+	date, e1 := strconv.ParseInt(created, 10, 64)
+	n, e2 := strconv.ParseInt(id, 10, 64)
+	return &GalleryPosition{Time: date, ID: n}, ok && e1 == nil && e2 == nil && n > 0
+}
+
+// NextGalleryCursor continues after a page of limit items read from cursor.
+func NextGalleryCursor(last Media, cursor *GalleryPosition, limit int, chronological bool) string {
+	if chronological {
+		return strconv.FormatInt(last.CreatedAt, 10) + "." + strconv.FormatInt(last.ID, 10)
+	}
+	offset := 0
+	if cursor != nil {
+		offset = cursor.Offset
+	}
+	return strconv.Itoa(offset + limit)
+}
+
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
 	where, args := galleryWhere(account, filter)
 	clause := strings.Join(where, " AND ")
@@ -113,6 +141,30 @@ func (s *Store) galleryPage(ctx context.Context, clause string, args []any, orde
 	args = append(append(append(args, orderArgs...), limit, offset), orderArgs...)
 	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id IN (SELECT id FROM media WHERE "+clause+
 		" ORDER BY "+order+" LIMIT ? OFFSET ?) ORDER BY "+order, args...)
+}
+
+// GalleryIDs lists every item the filter matches, in no order, such as for selecting them all.
+func (s *Store) GalleryIDs(ctx context.Context, account int64, filter GalleryFilter) ([]int64, error) {
+	where, args := galleryWhere(account, filter)
+	if len(filter.IDs) > 0 {
+		ids, _ := json.Marshal(filter.IDs)
+		where = append(where, "id IN (SELECT value FROM json_each(?))")
+		args = append(args, string(ids))
+	}
+	rows, err := s.read.QueryContext(ctx, "SELECT id FROM media WHERE "+strings.Join(where, " AND "), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // shuffled permutes IDs by an affine map modulo a prime above 2^32, its multiplier and offset

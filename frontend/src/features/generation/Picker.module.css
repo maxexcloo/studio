@@ -29,7 +29,7 @@
 /* One bar of tabs (`ScrollingSegments` scrolls it where it is wider than the screen), with a line
    before each later group. */
 .tab:has([data-group-start]) {
-  margin-inline-start: 9px;
+  margin-inline-start: calc(2 * var(--mantine-spacing-2xs) + 1px);
 }
 
 .tab:has([data-group-start])::before {
@@ -72,7 +72,7 @@
 }
 
 .grid[data-rows] {
-  gap: 2px;
+  gap: var(--mantine-spacing-3xs);
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -84,7 +84,7 @@
 .toggle {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--mantine-spacing-xs);
   width: 100%;
   border-radius: var(--mantine-radius-md);
   transition: background-color var(--studio-motion-duration) var(--studio-ease-enter);
@@ -160,7 +160,7 @@
 
 .text {
   min-width: 0;
-  padding-inline: 2px;
+  padding-inline: var(--mantine-spacing-3xs);
   text-align: left;
 }
 
@@ -194,7 +194,7 @@
   align-items: center;
   gap: var(--mantine-spacing-xs);
   border-radius: var(--mantine-radius-md);
-  padding-right: 6px;
+  padding-right: var(--mantine-spacing-xs);
   transition: background-color var(--studio-motion-duration) var(--studio-ease-enter);
 }
 
@@ -214,7 +214,7 @@
   align-items: center;
   gap: var(--mantine-spacing-sm);
   min-height: 52px;
-  padding: 4px 6px;
+  padding: var(--mantine-spacing-2xs) var(--mantine-spacing-xs);
 }
 
 .tile[data-row] .media {
@@ -247,70 +247,4 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-/* The chip's picture keeps one size whether it shows the icon or a stack of thumbnails. */
-.chipContent {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.stack {
-  position: relative;
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 28px;
-  height: 24px;
-}
-
-.stack > * {
-  grid-area: 1 / 1;
-  justify-self: start;
-}
-
-.stack > svg {
-  justify-self: center;
-}
-
-.thumb {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  overflow: hidden;
-  border-radius: var(--mantine-radius-sm);
-  outline: 2px solid var(--mantine-color-body);
-  background: var(--mantine-color-default-hover);
-  color: var(--mantine-color-dimmed);
-  --studio-enter-from: translateY(-4px);
-  animation: global(studio-enter) var(--studio-motion-duration) var(--studio-ease-enter);
-}
-
-.thumb[data-off] {
-  opacity: 0.45;
-}
-
-.thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.count {
-  z-index: 4;
-  align-self: end;
-  justify-self: end;
-  min-width: 14px;
-  height: 14px;
-  margin: 0 -4px -4px 0;
-  padding-inline: 3px;
-  border-radius: 7px;
-  background: var(--mantine-primary-color-filled);
-  color: var(--mantine-primary-color-contrast);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 14px;
-  text-align: center;
 }

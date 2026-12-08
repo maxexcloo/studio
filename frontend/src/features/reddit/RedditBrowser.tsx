@@ -1,4 +1,4 @@
-import { ActionIcon, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Tooltip } from "@mantine/core";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { type RedditPost, redditQueries } from "studio-web/reddit";
@@ -6,21 +6,23 @@ import { type RedditPost, redditQueries } from "studio-web/reddit";
 import { iconSizes } from "../../theme";
 import { BrowserFrame } from "../../ui/BrowserFrame";
 import { BrowserViewMenu } from "../../ui/BrowserViewMenu";
+import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { useRemembered } from "../auth/useRemembered";
 import { BrowserSelection, useBrowserSelection } from "../gallery/BrowserSelection";
 import { useGalleryColumns } from "../gallery/useGalleryLayout";
 import { ZoomSlider } from "../gallery/ZoomSlider";
-import { RedditComments } from "./RedditComments";
 import { useRedditLists } from "./RedditLists";
 import { importPost } from "./RedditPostActions";
 import { RedditPosts } from "./RedditPosts";
+import { RedditThread } from "./RedditThread";
 import {
   type RedlibPlace,
   feedPath,
   redlibDefaultViews,
   redlibPeriods,
   redlibPlace,
+  redlibPost,
   redlibSorts,
   redlibTimed,
   redlibUser,
@@ -42,8 +44,8 @@ function placeName(place: RedlibPlace) {
 }
 
 /**
- * Browse Reddit natively from the owner's Redlib, over the page its `?reddit=` link names. A post's
- * comments, and any page Studio doesn't list, open in Redlib itself.
+ * Browse Reddit natively from Studio's Redlib, over the page its `?reddit=` link names: a listing,
+ * or one post with its comments.
  */
 export function RedditBrowser() {
   const link = useRedditLink();
@@ -76,8 +78,19 @@ export function RedditBrowser() {
       }
     : undefined;
   const place = redlibPlace(path);
-  if (!place)
-    return <RedditComments path={path} onBack={back ?? (() => open("/"))} onClose={link.close} />;
+  if (!place) {
+    const post = redlibPost(path);
+    const leave = back ?? (() => link.close(0));
+    return post ? (
+      <RedditThread id={post.id} subreddit={post.subreddit} onOpen={open} onClose={leave} />
+    ) : (
+      <BrowserFrame title="Reddit" onClose={() => link.close(0)}>
+        <EmptyState action={<Button onClick={() => open("/")}>Front Page</Button>}>
+          Studio can't show this Reddit page.
+        </EmptyState>
+      </BrowserFrame>
+    );
+  }
   return (
     <Listing
       path={path}

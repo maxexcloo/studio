@@ -6,8 +6,6 @@ import type { DreamCard, StudioResponse } from "../../api/types.gen.ts";
 export type DreamState = StudioResponse<"GET /api/plugins/dream/state">;
 export type DreamCards = StudioResponse<"GET /api/plugins/dream/cards">;
 export type DreamKind = "image" | "video";
-/** The card lists beyond the deck, newest first. */
-export type DreamView = "discarded" | "review";
 export type { DreamCard };
 
 // Every key starts with ["plugin", "dream"], so one invalidation of `all` refreshes Dream.
@@ -17,16 +15,14 @@ export const dreamKeys = {
   changes: (id: number) => ["plugin", "dream", "projects", id, "changes"] as const,
   comparisons: ["plugin", "dream", "comparisons"],
   count: ["plugin", "dream", "count"],
-  history: ["plugin", "dream", "history"],
   inbox: ["plugin", "dream", "inbox"],
   keepRates: ["plugin", "dream", "keep-rates"],
+  past: ["plugin", "dream", "past"],
   policy: ["plugin", "dream", "policy"],
   project: (id: number) => ["plugin", "dream", "projects", id] as const,
   projects: ["plugin", "dream", "projects"],
   results: (id: number) => ["plugin", "dream", "projects", id, "results"] as const,
   state: ["plugin", "dream", "state"],
-  view: (view: DreamView) => ["plugin", "dream", "view", view] as const,
-  week: ["plugin", "dream", "week"],
 } as const;
 
 /** A keep rate shows once this many verdicts back it. */

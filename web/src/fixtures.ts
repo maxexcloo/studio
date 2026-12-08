@@ -98,3 +98,15 @@ export function server() {
   });
   return { calls, fetch: fetch as unknown as typeof globalThis.fetch };
 }
+
+/** Queue counts with nothing waiting, overridden by `counts`. */
+export const queueState = (counts: object) => ({
+  done: null,
+  failed: 0,
+  held: false,
+  heldGroups: [],
+  paused: false,
+  queued: 0,
+  running: 0,
+  ...counts,
+});

@@ -2,7 +2,7 @@ import { ActionIcon, Group, Menu, Tooltip } from "@mantine/core";
 import { Suspense } from "react";
 import type { StoreMedia } from "studio-web/types";
 
-import { menuWidth } from "../../theme";
+import { iconSizes, menuWidth } from "../../theme";
 import { useActionMenuBounds } from "../../ui/ActionMenu";
 import { icons } from "../../ui/icons";
 import { lazyLoaded } from "../../ui/lazyLoaded";
@@ -52,7 +52,7 @@ export function MediaTileActions({
     <Group
       className={classes.actions}
       data-opened={opened || undefined}
-      gap={4}
+      gap="2xs"
       justify="flex-end"
       align="flex-start"
       wrap="nowrap"
@@ -60,7 +60,7 @@ export function MediaTileActions({
       aria-label={`Actions for ${name}`}
     >
       {!item.deletedAt && (
-        <Group className={classes.ratings} data-tile-ratings gap={4} wrap="nowrap">
+        <Group className={classes.ratings} data-tile-ratings gap="2xs" wrap="nowrap">
           {(["like", "dislike"] as const).map((id) => {
             const pressed = item.verdict === id;
             const Icon = icons[id];
@@ -74,11 +74,11 @@ export function MediaTileActions({
                   aria-description={held ? versionPendingReason : undefined}
                   disabled={held}
                   variant="default"
-                  size={28}
+                  size="md"
                   data-touch-target
                   onClick={() => rate(item, id)}
                 >
-                  <Icon size={16} fill={pressed ? "currentColor" : "none"} />
+                  <Icon size={iconSizes.md} fill={pressed ? "currentColor" : "none"} />
                 </ActionIcon>
               </Tooltip>
             );
@@ -99,9 +99,9 @@ export function MediaTileActions({
               data-hidden={hideMore || undefined}
               aria-label={`Actions for ${name}`}
               variant="default"
-              size={28}
+              size="md"
             >
-              <icons.more size={16} />
+              <icons.more size={iconSizes.md} />
             </ActionIcon>
           </Menu.Target>
         </PopupTooltip>

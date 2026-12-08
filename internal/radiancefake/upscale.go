@@ -18,9 +18,9 @@ const (
 )
 
 var restorationCards = []card{
-	{RestorationModel, "model", "resident", map[string]any{"restoration": map[string]any{
+	{ID: RestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"restoration": map[string]any{
 		"media_types": []string{"image/png", "image/jpeg", "image/webp"}, "scales": []int{1, 2, 4}, "max_output_pixels": 16 << 20}}},
-	{VideoRestorationModel, "model", "resident", map[string]any{"restoration": map[string]any{
+	{ID: VideoRestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"restoration": map[string]any{
 		"media_types": []string{"image/png", "image/jpeg", "image/webp", "video/mp4", "video/quicktime"}, "scales": []int{1, 2, 4},
 		"max_output_pixels": 2048 * 2048, "video": map[string]any{"max_frames": 121, "max_output_side": 2048, "size_multiple": 16,
 			"constant_frame_rate": true, "audio": true, "audio_codec": "aac-lc"}}}},
