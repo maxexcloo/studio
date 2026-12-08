@@ -107,3 +107,15 @@ test("a model not yet known is offered for either output and runs as the one cho
   expect(video?.id).toBe("fresh");
   expect(jobBody({ ...emptyDraft("video"), prompt: "A gum tree" }, video!).kind).toBe("video");
 });
+
+test("a transparent background is sent only to a model whose card says it makes one", () => {
+  const draft = {
+    ...emptyDraft("image"),
+    prompt: "An apple",
+    settings: { background: "transparent" as const },
+  };
+  const background = (transparent: boolean) =>
+    (jobBody(draft, { ...profile, transparent }).request as Record<string, unknown>).background;
+  expect(background(false)).toBeUndefined();
+  expect(background(true)).toBe("transparent");
+});

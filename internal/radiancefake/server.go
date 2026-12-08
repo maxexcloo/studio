@@ -111,7 +111,7 @@ var models = []card{
 	{ID: EmbedModel, Object: "model", State: "resident", Capabilities: map[string]any{"embedding": true}},
 	{ID: ColdModel, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true}},
 	{ID: InpaintModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true, "image_negative_prompt": true,
-		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16}},
+		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16, "image_transparent": true}},
 }
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {

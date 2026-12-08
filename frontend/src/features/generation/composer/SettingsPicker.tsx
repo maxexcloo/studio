@@ -54,7 +54,7 @@ export const SettingsPicker = memo(function SettingsPicker() {
             onChange={(quality) => setSettings({ quality: quality ?? undefined })}
           />
         ),
-        profile?.samplers.length && (
+        !!profile?.samplers.length && (
           <Select
             key="sampler"
             label="Sampler"
@@ -91,7 +91,7 @@ export const SettingsPicker = memo(function SettingsPicker() {
           }
         />,
         !profile?.fixedSteps && number("num_inference_steps", "Steps", { max: 200, min: 1 }),
-        kind === "image" && (
+        profile?.transparent && (
           <Switch
             key="background"
             label="Transparent Background"

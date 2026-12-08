@@ -28,6 +28,8 @@ export type Profile = {
   loras?: boolean;
   /** Applies a negative prompt at its default guidance. */
   negative: boolean;
+  /** An image model whose card says it makes a transparent background. */
+  transparent?: boolean;
   /** The only step count a distilled model takes, so neither Steps nor Quality applies. */
   fixedSteps?: number;
   /** The largest image it makes, as width × height, and the number each side divides by. */
@@ -205,6 +207,7 @@ export function useProfiles() {
                 : capabilities.references || (object(raw.capabilities).image_edit === true ? 4 : 0),
             samplers: capabilities.samplers ?? [],
             status,
+            transparent: Boolean(capabilities.transparent),
             unknown: kind === "unknown",
             videoReferences: video?.videoReferences ?? 0,
           },

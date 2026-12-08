@@ -104,9 +104,9 @@ func TestModelCardLimitsShapeImageJobs(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/images/generations" {
 			body, _ := io.ReadAll(r.Body)
-			var sent struct{ Size string }
+			var sent struct{ Size, Background string }
 			_ = json.Unmarshal(body, &sent)
-			sizes <- sent.Size
+			sizes <- strings.TrimSpace(sent.Size + " " + sent.Background)
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
 		fake.ServeHTTP(w, r)
@@ -140,5 +140,16 @@ func TestModelCardLimitsShapeImageJobs(t *testing.T) {
 	doneResult(t, events)
 	if got := <-sizes; got != "512x512" {
 		t.Fatalf("size sent without limits: %s", got)
+	}
+	// Only a card that says it makes a transparent background gets one.
+	job(radiancefake.InpaintModel, `"size":"240x240","background":"transparent"`, 202).Body.Close()
+	doneResult(t, events)
+	if got := <-sizes; got != "240x240 transparent" {
+		t.Fatalf("transparent model sent: %s", got)
+	}
+	job(radiancefake.ImageModel, `"size":"512x512","background":"transparent"`, 202).Body.Close()
+	doneResult(t, events)
+	if got := <-sizes; got != "512x512" {
+		t.Fatalf("opaque model sent: %s", got)
 	}
 }
