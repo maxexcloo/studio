@@ -18,12 +18,12 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -32,7 +32,6 @@ import (
 
 func actionStudio(t *testing.T) fixture {
 	t.Helper()
-	fakeFFmpeg(t)
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	return pluginStudio(t, upstream.URL,
@@ -71,6 +70,7 @@ type recreated struct {
 }
 
 func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
+	t.Parallel()
 	f := actionStudio(t)
 	item := generated(t, f, "a gum tree")
 
@@ -184,12 +184,17 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 
 	reported := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"dislike","issue":"Hands: six fingers"}`, nil, 200))
-	if reported.Verdict != "dislike" || reported.Review != "reported" || reported.ReviewNote != "Hands: six fingers" {
+	if reported.Verdict != "dislike" || reported.Review != "reviewed" || reported.Issue != "Hands: six fingers" {
 		t.Fatalf("the disliked issue was not recorded: %+v", reported)
+	}
+	liked := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"like"}`, nil, 200))
+	if liked.Issue != "" || liked.Review != "reviewed" {
+		t.Fatalf("a like kept the issue or reset the review: %+v", liked)
 	}
 }
 
 func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
+	t.Parallel()
 	f := actionStudio(t)
 	face := generated(t, f, "a portrait")
 	request(t, f, "PUT", "/api/plugins/library/items/people/ann", fmt.Sprintf(
@@ -281,6 +286,7 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 }
 
 func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
+	t.Parallel()
 	f := actionStudio(t)
 	err := library.Import(t.Context(), f.db, []library.Entry{
 		{Kind: "loras", ID: radiancefake.Adapter, Name: "Glow", Data: []byte(`{"triggers":["ohwx","glow fx","OHWX"]}`)},
@@ -332,6 +338,7 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
 }
 
 func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
+	t.Parallel()
 	f := actionStudio(t)
 	const assistant = "/api/plugins/chat/assistant"
 	type menuItem struct{ Label, Brief, Prompt, Request string }
@@ -397,7 +404,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 }
 
 func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var asked []string
@@ -449,7 +456,7 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 }
 
 func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var system string
@@ -514,7 +521,6 @@ type cloudSteps struct {
 
 func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) cloudSteps {
 	t.Helper()
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var asked []string
@@ -581,7 +587,7 @@ func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) cloudSteps {
 // its configuration errors, and while it is out write with a resident Radiance chat model without
 // asking it again.
 func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	var mu sync.Mutex
 	type asked struct {
 		model, menu, effort string
@@ -655,7 +661,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 
 // A cloud assistant model slower than CloudWait counts as out.
 func TestNextStepsFallBackWhenTheCloudModelIsSlow(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	wait := radiance.CloudWait
 	radiance.CloudWait = 50 * time.Millisecond
 	t.Cleanup(func() { radiance.CloudWait = wait })
@@ -671,7 +677,7 @@ func TestNextStepsFallBackWhenTheCloudModelIsSlow(t *testing.T) {
 // them, so a slow cloud model answers rather than Radiance; a reply with reasoning and a fence
 // still reads.
 func TestNextStepsAreWrittenInTheBackground(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	release := make(chan struct{})
 	var asked atomic.Int32
 	c := cloudNextSteps(t, func(w http.ResponseWriter, r *http.Request) {
@@ -711,7 +717,7 @@ func TestNextStepsAreWrittenInTheBackground(t *testing.T) {
 // When the cloud model is out and Radiance has no chat model open and other work running, next
 // steps aren't available yet rather than failing or holding that work up.
 func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	c := cloudNextSteps(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
 	c.busy()
 	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=edit", c.item.ID)

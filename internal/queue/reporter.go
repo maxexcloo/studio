@@ -12,14 +12,25 @@ type Reporter struct {
 	queue *Queue
 	run   *run
 	batch *media.Batch
-	// committed run once the job's results are saved, such as tidying the provider's copy.
-	committed []func()
+}
+
+// started moves a job that waits for Radiance to start it to running. The caller holds r.run.mu.
+func (r *Reporter) started() error {
+	job := r.run.job
+	if job.Status != "queued" {
+		return nil
+	}
+	job.Status = "running"
+	return r.queue.update(r.run, job, "job.progress")
 }
 
 func (r *Reporter) Progress(progress int) error {
 	q := r.queue
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
+	if err := r.started(); err != nil {
+		return err
+	}
 	job := r.run.job
 	progress = min(progress, 99)
 	if job.Status != "running" || r.run.finishing {
@@ -35,6 +46,9 @@ func (r *Reporter) Progress(progress int) error {
 func (r *Reporter) Partial(index, step int, preview Preview) {
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
+	if err := r.started(); err != nil {
+		slog.Error("start generation job", "id", r.run.job.ID, "error", err)
+	}
 	job := r.run.job
 	if job.Status != "running" || r.run.finishing {
 		return
@@ -85,11 +99,14 @@ func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, 
 	return id, q.update(r.run, job, "")
 }
 
-func (r *Reporter) Save(ctx context.Context, input media.Input) error {
-	return r.batch.Add(ctx, input)
+// Resubmit reports whether the job may be sent again after Radiance lost it, which it may once.
+func (r *Reporter) Resubmit() (bool, error) {
+	r.run.mu.Lock()
+	id := r.run.job.ID
+	r.run.mu.Unlock()
+	return r.queue.db.ClaimResubmit(context.WithoutCancel(r.queue.ctx), id)
 }
 
-// AfterCommit runs done once Studio has saved the job's results, never before.
-func (r *Reporter) AfterCommit(done func()) {
-	r.committed = append(r.committed, done)
+func (r *Reporter) Save(ctx context.Context, input media.Input) error {
+	return r.batch.Add(ctx, input)
 }

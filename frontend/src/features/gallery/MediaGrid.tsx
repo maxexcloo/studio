@@ -13,7 +13,14 @@ import {
 } from "react";
 
 import { GridCell } from "./GridCell";
-import { type Placeable, firstAt, headingHeight, layOut, useWindowSpan } from "./gridLayout";
+import {
+  type Placeable,
+  firstAt,
+  headingHeight,
+  layOut,
+  useOpeningOverscan,
+  useWindowSpan,
+} from "./gridLayout";
 import { DateScrubber, type TimelineDay } from "./lazyMedia";
 import { dayHeading } from "./mediaLabels";
 import { useGalleryLayout, useScrollAnchor } from "./useGalleryLayout";
@@ -51,6 +58,8 @@ interface GridProps<T extends GridEntry> {
   measureWindow?: RefObject<(() => void) | null>;
   /** The tile the viewer closed on, to reveal and focus once. */
   focusKey: string | null;
+  /** The line under each tile, by entry key. */
+  lines: ReadonlyMap<string, string>;
   /** By date: the day index for the scrubber. */
   timeline?: TimelineDay[];
   onDate?: (day: TimelineDay) => void;
@@ -77,6 +86,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   leading,
   measureWindow,
   focusKey,
+  lines,
   timeline,
   onDate,
   jumpDay,
@@ -89,10 +99,11 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   const gridId = useId();
   const byDay = entries.some((entry) => entry.day);
   const layout = useMemo(
-    () => (width ? layOut(entries, columns, cell, gap) : null),
-    [entries, columns, cell, gap, width],
+    () => (width ? layOut(entries, columns, cell, gap, lines) : null),
+    [entries, columns, cell, gap, lines, width],
   );
-  const span = useWindowSpan(host, layout?.height || 0, null, overscan, measureWindow);
+  const spread = useOpeningOverscan(overscan);
+  const span = useWindowSpan(host, layout?.height || 0, null, spread, measureWindow);
   const places = useMemo(
     () => layout && new Map(layout.tiles.map((tile, index) => [entries[index].key, tile.top])),
     [layout, entries],
@@ -175,14 +186,13 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   const firstTile = layout ? firstAt(layout.tiles, span.top - layout.tallest) : 0;
   const lastTile = layout ? firstAt(layout.tiles, span.bottom) : 0;
   const within = (top: number, height: number) => top < span.bottom && top + height > span.top;
-  const visibleTop = span.top + overscan * window.innerHeight;
-  const visibleBottom = span.bottom - overscan * window.innerHeight;
+  const visibleTop = span.top + spread * window.innerHeight;
+  const visibleBottom = span.bottom - spread * window.innerHeight;
   return (
     <>
       <div
         ref={host}
         id={gridId}
-        role="list"
         data-gallery-view
         data-by-day={byDay || undefined}
         className={classes.grid}
@@ -218,24 +228,28 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
                 </Title>
               ),
           )}
-        {layout?.tiles.slice(firstTile, lastTile).map((tile, offset) => {
-          if (!within(tile.top, tile.height)) return null;
-          const entry = entries[firstTile + offset];
-          return (
-            <GridCell
-              key={entry.key}
-              entry={entry}
-              left={tile.left}
-              top={tile.top}
-              width={cell}
-              height={tile.height}
-              eager={tile.top < visibleBottom && tile.top + tile.height > visibleTop}
-              onArrow={onArrow}
-              state={tileState(entry)}
-              renderTile={renderTile as (entry: GridEntry, slot: TileSlot) => ReactNode}
-            />
-          );
-        })}
+        {/* Day headings sit beside the list, which holds only its tiles. */}
+        <div role="list" style={{ position: "absolute", inset: 0 }}>
+          {layout?.tiles.slice(firstTile, lastTile).map((tile, offset) => {
+            if (!within(tile.top, tile.height)) return null;
+            const entry = entries[firstTile + offset];
+            return (
+              <GridCell
+                key={entry.key}
+                entry={entry}
+                left={tile.left}
+                top={tile.top}
+                width={cell}
+                height={tile.height}
+                eager={tile.top < visibleBottom && tile.top + tile.height > visibleTop}
+                line={lines.get(entry.key)}
+                onArrow={onArrow}
+                state={tileState(entry)}
+                renderTile={renderTile as (entry: GridEntry, slot: TileSlot) => ReactNode}
+              />
+            );
+          })}
+        </div>
       </div>
       {byDay && layout && (
         <DateScrubber

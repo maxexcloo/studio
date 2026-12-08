@@ -26,8 +26,8 @@ export default {
           allocation: payload.allocation,
         }));
       } else if ("policy" in payload) {
-        // The policy's version moved; its limits change every account's state.
-        for (const queryKey of [dreamKeys.policy, dreamKeys.state])
+        // The policy's version moved; its limits and override change every account's state.
+        for (const queryKey of [dreamKeys.count, dreamKeys.policy, dreamKeys.state])
           void client.invalidateQueries({ queryKey });
       } else if (payload.kind === "image" || payload.kind === "video") {
         patch<DreamState>(client, dreamKeys.state, (state) => ({
@@ -36,10 +36,12 @@ export default {
         }));
       }
     },
-    // An account's settings change sends its whole state; the worker sends its status alone.
-    "dream.state": (change, client) =>
-      patch<DreamState>(client, dreamKeys.state, (state) => ({ ...state, ...change })),
+    // An account's settings change sends its whole state, which may turn Dream off and its badge
+    // with it; the worker sends its status alone.
+    "dream.state": (change, client) => {
+      patch<DreamState>(client, dreamKeys.state, (state) => ({ ...state, ...change }));
+      if ("effective" in change) void client.invalidateQueries({ queryKey: dreamKeys.count });
+    },
   },
   id: "dream",
-  title: "Dream",
 } satisfies StudioPlugin;

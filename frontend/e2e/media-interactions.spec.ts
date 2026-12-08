@@ -131,3 +131,17 @@ test("A result made from a reference lists it in Details and Recreate brings it 
     composer.getByRole("button", { name: "Choose References", exact: true }).getByRole("img"),
   ).toHaveCount(1);
 });
+
+test("Lineage lists the results that took this one as a reference @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A carved owl");
+  const derived = unique("An owl lamp");
+  const [media] = (await generate(request, { prompt })).results;
+  const [child] = (await generate(request, { prompt: derived, referenceIds: [media] })).results;
+  await page.goto(`/images/${media}`);
+  const details = await openDetails(page, prompt);
+  await details.getByRole("link", { name: `Derived ${derived}`, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/images/${child}$`));
+});

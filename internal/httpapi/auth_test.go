@@ -27,6 +27,7 @@ import (
 )
 
 func TestSingleUserSession(t *testing.T) {
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	u, err := url.Parse(f.url)
 	if err != nil {
@@ -71,6 +72,7 @@ func TestSingleUserSession(t *testing.T) {
 }
 
 func TestReadyNeedsAWritableDataFolder(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root writes to a read-only folder")
 	}
@@ -144,6 +146,7 @@ func oidcStudio(t *testing.T) (fixture, *atomic.Pointer[url.URL]) {
 }
 
 func TestOIDCCookieSession(t *testing.T) {
+	t.Parallel()
 	f, redirect := oidcStudio(t)
 	db := f.db
 	request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
@@ -184,7 +187,7 @@ func TestOIDCCookieSession(t *testing.T) {
 		t.Fatal("missing protected session cookie")
 	}
 	member := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
-	if member.ID == 0 || member.Name != "Studio Member" {
+	if member.ID == 0 || member.Name != "Studio Member" || member.GroupName == nil || *member.GroupName != "User" {
 		t.Fatalf("unexpected signed-in user: %+v", member)
 	}
 	local, err := db.Account(t.Context(), "local", "Studio")
@@ -222,6 +225,7 @@ func TestOIDCCookieSession(t *testing.T) {
 }
 
 func TestAppShellFallback(t *testing.T) {
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	res := request(t, f, "GET", "/gallery/42", "", nil, 200)
 	res.Body.Close()

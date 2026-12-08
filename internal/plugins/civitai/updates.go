@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -35,16 +35,12 @@ func (s *service) checkNow(w http.ResponseWriter, r *http.Request, a store.Accou
 		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
-	if !s.Enabled("library") {
-		plugin.Problem(w, 409, "Enable the Library plugin to check for updates")
-		return
-	}
 	go s.checkUpdates(s.Context)
 	w.WriteHeader(202)
 }
 
 func (s *service) checkUpdates(ctx context.Context) {
-	if !s.Enabled("library") || !s.checking.CompareAndSwap(false, true) {
+	if !s.checking.CompareAndSwap(false, true) {
 		return
 	}
 	defer s.checking.Store(false)

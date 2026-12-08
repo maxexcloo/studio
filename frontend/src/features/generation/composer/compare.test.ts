@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { comparisonVariants } from "./compare";
+import { comparisonRun, comparisonVariants, strengthChoices } from "./compare";
 import { emptyDraft } from "./draft";
 import type { LoraInfo } from "./loraData";
 import type { Profile } from "./models";
@@ -90,4 +90,33 @@ test("a Resolution comparison runs only the sizes the model makes", () => {
   };
   const variants = comparisonVariants(draft, flux, [flux], new Map());
   expect(variants.map((variant) => variant.settings?.size)).toEqual(["1024x1024", "2048x2048"]);
+});
+
+test("LoRA strengths to compare span the LoRA's own range, never 0", () => {
+  expect(strengthChoices({ ...lora("film", "")[1], range: [0.5, 1.2], strength: 0.8 })).toEqual([
+    0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2,
+  ]);
+  expect(strengthChoices(undefined)).toEqual([0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]);
+});
+
+test("a comparison names the variant whose model can't take the draft's references", () => {
+  const editor = { ...model("editor", "krea2"), references: 2 };
+  const plain = model("plain", "krea2");
+  const draft = {
+    ...emptyDraft("image"),
+    compare: {
+      axis: "model" as const,
+      loras: [],
+      mix: false,
+      models: ["plain"],
+      seeds: 4,
+      sizes: [],
+      without: true,
+    },
+    prompt: "An apple",
+    references: [{ id: 1, role: "reference" as const }],
+  };
+  expect(comparisonRun(draft, editor, [editor, plain], new Map()).blockedReason).toBe(
+    "plain: This model can't use every reference.",
+  );
 });

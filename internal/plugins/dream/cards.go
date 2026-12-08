@@ -113,7 +113,10 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 	if replyError(w, err) {
 		if len(out.Cards) > limit {
 			out.Cards = out.Cards[:limit]
-			out.NextCursor = strconv.FormatInt(out.Cards[limit-1].ID, 10)
+			// The deck deals its newest cards first and doesn't page.
+			if view != "active" {
+				out.NextCursor = strconv.FormatInt(out.Cards[limit-1].ID, 10)
+			}
 		}
 		plugin.JSON(w, http.StatusOK, out)
 	}
@@ -123,7 +126,7 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 	result := []card{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.format,c.members,c.source,c.question,c.kind,c.status,c.prompt,c.reason,c.error,c.verdict,c.created_at,c.source_id,c.parent_card,
 		c.provider,c.project_id,c.notes,c.review_score,c.review_note,c.pass_reason,c.inputs,
-		(SELECT json_group_array(json_object('id',j.id,'model',j.model,'label',d.label,'status',j.status,'progress',j.progress,'mediaIds',json(j.result_ids)) ORDER BY j.id)
+		(SELECT json_group_array(json_object('id',j.id,'model',j.model,'label',d.label,'status',j.status,'progress',j.progress,'mediaIds',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))) ORDER BY j.id)
 		FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1),
 		(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'reviewScore',m.review_score,'reviewNote',m.review_note) ORDER BY m.media_id)
 		FROM dream_members m WHERE m.card_id=c.id)
@@ -131,7 +134,7 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		AND (CASE ?3 WHEN 'active' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source!='comparison'
 			WHEN 'comparisons' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source='comparison'
 			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
-		ORDER BY CASE WHEN ?3 IN ('active','comparisons') THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
+		ORDER BY CASE WHEN ?3='comparisons' THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -1,7 +1,5 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 
-import { closingPopup } from "./popupClicks";
-
 const editing = (target: EventTarget) =>
   target instanceof Element &&
   target.closest("textarea, input:not([type=checkbox], [type=radio]), [contenteditable=true]");
@@ -13,7 +11,7 @@ export function contextMenuHandlers(open: () => void) {
       if (event.defaultPrevented || editing(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (!closingPopup()) open();
+      open();
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       if (

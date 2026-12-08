@@ -106,8 +106,8 @@ function Browser({
   };
   const mediaPage = !item && search.view !== "models";
   const media = useCivitaiMedia(search, needle, mediaPage);
-  const selection = useBrowserSelection(civitaiPath(search), media.items, ({ url }) =>
-    api.request("POST /api/media/import/url", { body: { url } }),
+  const selection = useBrowserSelection(civitaiPath(search), media.items, ({ id }) =>
+    api.request("POST /api/plugins/civitai/media/{id}/import", { params: { id: String(id) } }),
   );
   const model = useQuery({
     ...civitaiQueries.model(item?.id ?? 0),

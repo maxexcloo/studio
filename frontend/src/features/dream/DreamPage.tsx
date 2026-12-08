@@ -48,10 +48,10 @@ function useVisit() {
   const visit = useMutation({
     mutationFn: () => api.request("POST /api/plugins/dream/visit"),
     meta: { inlineError: true },
-    onSuccess: ({ visitedAt }) =>
+    onSuccess: ({ since }) =>
       client.setQueryData<DreamState>(
         dreamKeys.state,
-        (state) => state && { ...state, lastVisit: visitedAt },
+        (state) => state && { ...state, lastVisit: since },
       ),
   });
   const send = visit.mutate;
@@ -195,7 +195,7 @@ export function DreamPage() {
       ) : state.isError ? (
         <LoadFailed error={state.error}>Couldn't load Dream.</LoadFailed>
       ) : (
-        <DreamDeckView key={kind} kind={kind} state={state.data} />
+        <DreamDeckView kind={kind} state={state.data} />
       )}
     </div>
   );

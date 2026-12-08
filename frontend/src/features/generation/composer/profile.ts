@@ -1,5 +1,5 @@
 // The model the draft runs on: the one picked, else Studio's default for the output (Settings ›
-// Where Work Runs), else the first ready model of that output.
+// Settings › Defaults), else the first ready model of that output.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { composerQueries } from "studio-web";

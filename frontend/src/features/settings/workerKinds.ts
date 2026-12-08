@@ -12,10 +12,10 @@ const kindLabels: Record<string, string> = {
 };
 
 /**
- * A model's kind as its card states it; an upscaler's card names its restoration. A model whose
+ * A model's kind as its card states it; an upscaler's card says `image_upscale`. A model whose
  * card states none until it has loaded once is Other.
  */
 export function kindOf(model: { card: JSONValue; capabilities: { kind?: string } }) {
-  if (object(object(model.card).capabilities).restoration) return kindLabels.upscale!;
+  if (object(object(model.card).capabilities).image_upscale === true) return kindLabels.upscale!;
   return kindLabels[model.capabilities.kind ?? ""] ?? "Other";
 }

@@ -81,25 +81,26 @@ export function solidPng(width: number, height: number, [red, green, blue]: numb
 
 /**
  * Queues a generation on the fake Radiance and returns its results once it finishes; the prompt
- * `fixture:fail` makes it fail. `version` makes it from a parent by an action, such as an edit.
+ * `fixture:fail` makes it fail. `job` makes it from a parent by an action, such as an edit, or
+ * on another kind and model, such as a clip on fixture-video.
  */
 export async function generate(
   api: APIRequestContext,
   request: Record<string, unknown>,
   expected = "done",
-  version: { action: string; parentId: number } | Record<string, never> = {},
+  job: Partial<{ action: string; kind: string; model: string; parentId: number }> = {},
 ) {
-  const job = await json<{ id: number }>(
+  const queued = await json<{ id: number }>(
     api.post("/api/jobs", {
-      data: { kind: "image", model: "fixture-image", request, ...version },
+      data: { kind: "image", model: "fixture-image", request, ...job },
     }),
   );
   const done = await until(
-    () => json<{ resultIds?: number[]; status: string }>(api.get(`/api/jobs/${job.id}`)),
+    () => json<{ resultIds?: number[]; status: string }>(api.get(`/api/jobs/${queued.id}`)),
     (value) => value.status !== "queued" && value.status !== "running",
   );
-  if (done.status !== expected) throw new Error(`Job ${job.id} ended ${done.status}`);
-  return { id: job.id, results: done.resultIds ?? [] };
+  if (done.status !== expected) throw new Error(`Job ${queued.id} ended ${done.status}`);
+  return { id: queued.id, results: done.resultIds ?? [] };
 }
 
 export async function upload(
@@ -245,19 +246,10 @@ export async function expandComposer(page: Page) {
   return composer;
 }
 
-/** While a phone sheet's text box has focus its bar holds Done in place of Generate. */
-export async function finishTyping(page: Page) {
-  const done = page
-    .getByRole("group", { name: "Generation Actions", exact: true })
-    .getByRole("button", { name: "Done", exact: true });
-  if (await done.isVisible()) await done.click();
-}
-
 /** Types a prompt into the open composer and presses its Generate. */
 export async function submitPrompt(page: Page, prompt: string, name = "Generate Image") {
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
-  await finishTyping(page);
   await composer.getByRole("button", { name, exact: true }).click();
   // Phones close the sheet themselves; desktop keeps the composer open for the next prompt.
   if (!isPhone(page))

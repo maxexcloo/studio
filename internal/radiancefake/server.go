@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -29,6 +30,11 @@ const (
 	// ColdModel is listed cold, with the capabilities its card carries before it first loads.
 	ColdModel = "fixture-cold"
 	Adapter   = "fixture-adapter"
+	// PoolModel is a virtual pool over PoolOneCard and PoolRefs. Radiance routes a request with 4
+	// or more references to PoolOneCard, which fails, unless it names PoolRefs.
+	PoolModel   = "fixture-pool"
+	PoolOneCard = "fixture-pool-1card"
+	PoolRefs    = "fixture-pool-refs"
 )
 
 //go:embed testdata/image.png
@@ -53,7 +59,6 @@ func Cold(load, keepalive time.Duration) http.Handler {
 
 func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	videos := &videoJobs{jobs: map[string]video{}}
-	upscales := &upscaleJobs{jobs: map[string]*upscale{}}
 	adapters := &adapterCatalogue{names: map[string]bool{Adapter: true}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -66,6 +71,10 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 		images(w, r, "image_generation")
 	})
 	mux.HandleFunc("POST /v1/images/edits", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+			upscaleImage(w, r)
+			return
+		}
 		images(w, r, "image_edit")
 	})
 	mux.HandleFunc("POST /v1/videos", videos.start)
@@ -82,13 +91,12 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 		adapters.change(w, r, false)
 	})
 	mux.HandleFunc("GET /admin/fleet", fleet.status)
+	mux.HandleFunc("POST /admin/models/{name}/{action}", fleet.action)
+	mux.HandleFunc("POST /admin/reload", fleet.reload(false))
+	mux.HandleFunc("POST /admin/reload/check", fleet.reload(true))
 	mux.HandleFunc("POST /v1/chat/completions/input_tokens", inputTokens)
 	mux.HandleFunc("POST /v1/chat/completions", fleet.admit(func(w http.ResponseWriter, r *http.Request) { chat(w, r, chatLoad) }))
 	mux.HandleFunc("POST /v1/embeddings", fleet.admit(embeddings))
-	mux.HandleFunc("POST /v1/upscales", upscales.start)
-	mux.HandleFunc("GET /v1/upscales/{id}", upscales.status)
-	mux.HandleFunc("GET /v1/upscales/{id}/content", upscales.content)
-	mux.HandleFunc("DELETE /v1/upscales/{id}", upscales.remove)
 	return mux
 }
 
@@ -98,20 +106,27 @@ type card struct {
 	State        string         `json:"state"`
 	Capabilities map[string]any `json:"capabilities,omitempty"`
 	// MaxModelLen is a text model's context in tokens, as Radiance's cold and resident cards say.
-	MaxModelLen int `json:"max_model_len,omitempty"`
+	MaxModelLen int      `json:"max_model_len,omitempty"`
+	Virtual     bool     `json:"virtual,omitempty"`
+	Pool        []string `json:"pool,omitempty"`
+	RoutesTo    string   `json:"routes_to,omitempty"`
 }
 
 var models = []card{
 	{ID: ImageModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true}},
 	{ID: VideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": true, "video_max_ref_images": 0, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5,
 		"video_min_frames": 17, "video_max_frames": 161, "video_frame_step": 4, "video_fps_num": 16, "video_fps_den": 1}},
-	{ID: FramesVideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": false, "video_max_ref_images": 2, "video_max_text": 512,
+	{ID: FramesVideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": false, "video_keyframes": true, "video_max_ref_images": 2, "video_max_text": 512,
 		"video_min_frames": 9, "video_max_frames": 241, "video_frame_step": 8, "video_fps_num": 24000, "video_fps_den": 1001}},
 	{ID: ChatModel, Object: "model", State: "resident", Capabilities: map[string]any{"chat": true, "tools": true, "image": true}, MaxModelLen: ChatContext},
 	{ID: EmbedModel, Object: "model", State: "resident", Capabilities: map[string]any{"embedding": true}},
 	{ID: ColdModel, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true}},
 	{ID: InpaintModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true, "image_negative_prompt": true,
 		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16, "image_transparent": true}},
+	{ID: PoolModel, Object: "model", State: "resident", Virtual: true, Pool: []string{PoolOneCard, PoolRefs}, RoutesTo: PoolOneCard,
+		Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
+	{ID: PoolOneCard, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
+	{ID: PoolRefs, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
 }
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
@@ -123,7 +138,13 @@ func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	}
 	id := r.PathValue("id")
 	if id == "" {
-		respond(w, http.StatusOK, map[string]any{"object": "list", "data": cards})
+		// Radiance lists each chat model's chat/ alias beside it, as a card naming its parent.
+		data := []any{}
+		for _, card := range cards {
+			data = append(data, card)
+		}
+		data = append(data, map[string]any{"id": "chat/" + ChatModel, "object": "model", "state": "resident", "parent": ChatModel})
+		respond(w, http.StatusOK, map[string]any{"object": "list", "data": data})
 		return
 	}
 	for _, model := range cards {

@@ -119,5 +119,4 @@ export default {
     },
   },
   id: "chat",
-  title: "Chat",
 } satisfies StudioPlugin;

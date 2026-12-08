@@ -58,6 +58,8 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 	}
 	var saved store.AdminAccount
 	var err error
+	// hash is a local account's new password hash.
+	var hash string
 	switch r.Method {
 	case http.MethodDelete:
 		saved, err = a.DB.SaveAdminAccount(r.Context(), session.Account.ID, target, true)
@@ -68,9 +70,24 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 			Subject  string  `json:"subject,omitempty"`
 			GroupID  *string `json:"groupId,omitempty"`
 			Disabled *bool   `json:"disabled,omitempty"`
+			// Password is a local account's new password.
+			Password *string `json:"password,omitempty"`
 		}
 		if !plugin.Decode(w, r, &form) {
 			return
+		}
+		local := a.Auth.Mode() == "local"
+		if local && form.Subject != "" {
+			if form.Subject, err = auth.Username(form.Subject); err != nil {
+				plugin.Problem(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		if local && (form.Password != nil || r.Method == http.MethodPost) {
+			if hash, err = auth.Hash(ptrValue(form.Password)); err != nil {
+				plugin.Problem(w, http.StatusBadRequest, err.Error())
+				return
+			}
 		}
 		if form.Name != nil {
 			*form.Name = strings.TrimSpace(*form.Name)
@@ -78,7 +95,7 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 		patch := store.AccountPatch{Name: form.Name, Role: form.Role, GroupID: form.GroupID, Disabled: form.Disabled,
 			Subject: a.Auth.Identity(strings.TrimSpace(form.Subject))}
 		if (form.Subject != "" && patch.Subject == "") || len(form.Subject) > 512 || (r.Method == http.MethodPost && patch.Subject == "") {
-			plugin.Problem(w, http.StatusBadRequest, "Provide a configured OIDC subject for new accounts")
+			plugin.Problem(w, http.StatusBadRequest, "Provide a username or single sign-on subject for new accounts")
 			return
 		}
 		if r.Method == http.MethodPost {
@@ -105,6 +122,9 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 	if errors.Is(err, store.ErrInvalidAccount) {
 		plugin.Problem(w, http.StatusBadRequest, "Provide a name of up to 128 characters and a valid role")
 		return
+	}
+	if err == nil && hash != "" {
+		err = a.DB.SetPassword(r.Context(), session.Account.ID, saved.ID, hash)
 	}
 	if !adminResult(w, err) {
 		return
@@ -209,4 +229,11 @@ func (a API) adminModelPolicy(w http.ResponseWriter, r *http.Request, session au
 		a.notifyAccess(r, "model.policy.changed", 0, "*")
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+func ptrValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

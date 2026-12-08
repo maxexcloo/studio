@@ -56,6 +56,15 @@ export default async function globalSetup() {
     '#!/bin/sh\nfor arg do [ "$previous" = -i ] && input=$arg; previous=$arg; done\ncp "$input" "$arg"\n',
   );
   await chmod(join(dir, "ffmpeg"), 0o700);
+  // ffprobe reads every video as the fake Radiance's clip: 8 frames of 32x18 in a second.
+  await writeFile(
+    join(dir, "ffprobe"),
+    `#!/bin/sh\nprintf '%s' '${JSON.stringify({
+      streams: [{ codec_type: "video", width: 32, height: 18, r_frame_rate: "8/1" }],
+      format: { duration: "1" },
+    })}'\n`,
+  );
+  await chmod(join(dir, "ffprobe"), 0o700);
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const config = `
@@ -69,8 +78,7 @@ plugins:
   civitai: { enabled: true, url: "${upstream.origin}/civitai", api-key-env: PROVIDER_TOKEN }
   compare: { enabled: true }
   dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
-  library: { enabled: true }
-  reddit: { enabled: true, redlib-url: "${redlib.origin}" }
+  reddit: { enabled: true, redlib-url: "${redlib.origin}", redlib-link-url: "${redlib.origin}" }
   taste: { enabled: true }
 `;
   await writeFile(join(dir, "studio.yaml"), config);

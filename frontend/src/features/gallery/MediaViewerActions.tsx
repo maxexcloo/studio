@@ -17,11 +17,21 @@ export interface ViewerActions {
 }
 
 /**
- * Ordinary item bars use icons alone on phones; equal vote bars keep their names. Controls stay
- * in sight by dropping the last names where they outgrow the bar, then wrapping if needed.
+ * Equal vote bars keep their names. Item bars on desktop drop the last names where they outgrow
+ * the bar, then wrap; on phones the named groups (Retry, Stop and the menus) share a row of their
+ * own above the rest, which are touch-sized icons.
  */
 export function ViewerActionGroups({ groups, labelled, equal }: Omit<ViewerActions, "label">) {
   const phone = usePhone();
+  const named = (group: Action[]) =>
+    group.length > 0 && group.every((action) => labelled.includes(action.id));
+  if (phone && !equal && groups.some(named))
+    return (
+      <>
+        <ActionBarGroups groups={groups.filter(named)} labelled={labelled} stacked equal />
+        <ActionBarGroups groups={groups.filter((group) => !named(group))} fit stacked />
+      </>
+    );
   return (
     <ActionBarGroups
       groups={groups}

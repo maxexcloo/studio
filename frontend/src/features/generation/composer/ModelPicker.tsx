@@ -4,8 +4,9 @@ import { memo } from "react";
 import { plural } from "../../../ui/plural";
 import { ChipOption, ChipSelect, type ChipSelectProps } from "../ChipSelect";
 import { useAccess } from "./access";
-import { type Profile, modelGroups, useCloudFallbacks, useCloudUsage } from "./models";
+import { type Profile, useCloudFallbacks, useCloudUsage } from "./models";
 import { usePersonModel } from "./people";
+import { pickerGroups } from "./pickerGroups";
 import { selectModel, useComposerProfile } from "./profile";
 import { maxSize } from "./size";
 
@@ -25,12 +26,12 @@ export function modelLabel(profile: Profile, profiles: Profile[]) {
   return `${profile.name} · ${own.slice(start, end).join("-")}`;
 }
 
-/** What sets a model apart: its family, steps, what it takes and the largest image it makes. */
+/** What sets a model apart: a build, its steps, what it takes and the largest image it makes. */
 function abilities(profile: Profile, label: string) {
   const steps = Number(profile.defaults.num_inference_steps) || 0;
   return [
     profile.unknown && "Capabilities unknown until first use",
-    profile.familyName,
+    profile.build && "Build",
     steps > 0 && !label.includes(`${steps} Steps`) && plural(steps, "Step"),
     profile.references > 0 && plural(profile.references, "Reference"),
     profile.edit && "Edit",
@@ -44,8 +45,8 @@ function abilities(profile: Profile, label: string) {
 }
 
 /**
- * Every model choice: the composer's chip, or a `field` in a Settings row, grouped by state
- * (Ready, Loading, Loads on Use, Cloud, Unavailable), each with its family and abilities.
+ * Every model choice: the composer's chip, or a `field` in a Settings row, grouped by family
+ * (`pickerGroups`), each with its abilities and a green dot when it is ready.
  */
 export function ModelSelect({
   name,
@@ -84,12 +85,13 @@ export function ModelSelect({
       name={name}
       searchable
       nothingFoundMessage="No matches."
-      data={modelGroups.flatMap((group) => {
-        const items = profiles
-          .filter((profile) => profile.group === group)
-          .map((profile) => ({ label: modelLabel(profile, profiles), value: profile.id }));
-        return items.length ? [{ group, items }] : [];
-      })}
+      data={pickerGroups(profiles).map(({ group, items }) => ({
+        group,
+        items: items.map((profile) => ({
+          label: modelLabel(profile, profiles),
+          value: profile.id,
+        })),
+      }))}
       value={selected?.id ?? null}
       renderOption={({ option, checked }) => {
         const profile = profiles.find((each) => each.id === option.value);
@@ -102,10 +104,13 @@ export function ModelSelect({
               (profile.cloud ? cloudNote(profile) : abilities(profile, option.label)).join(" · ")
             }
             checked={checked}
-            // The group heading already names a model's state; a badge marks only one that differs.
+            swatch={shown?.status === "Ready" ? shown.color : undefined}
+            // A model loads on use unless a badge says otherwise.
             badges={
               shown &&
-              shown.status !== profile.group && <Badge color={shown.color}>{shown.status}</Badge>
+              !["Cloud", "Loads on Use", "Ready"].includes(shown.status) && (
+                <Badge color={shown.color}>{shown.status}</Badge>
+              )
             }
           />
         );

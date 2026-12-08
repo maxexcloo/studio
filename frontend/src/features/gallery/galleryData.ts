@@ -1,6 +1,6 @@
 // The gallery's server data: its list with any date jump, the day index, facet counts, sets and
 // the unfinished work shown among the media. Events keep every one current.
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type MediaFilter, type Preview, queries, useMediaList, usePreviews } from "studio-web";
 import type { StoreJob, StoreMedia } from "studio-web/types";
@@ -58,7 +58,7 @@ export function useTimeline(filter: MediaFilter, enabled: boolean, fresh = false
 /**
  * Each facet's values with how many items have them. Facet choices are left out, so every value
  * stays offered while others in its facet are chosen. They load only while the filter panel is
- * open, and afresh each time it opens.
+ * open, and afresh each time it opens; the last counts stay while new ones load.
  */
 export function useFacets(filter: MediaFilter, enabled: boolean) {
   const {
@@ -70,7 +70,12 @@ export function useFacets(filter: MediaFilter, enabled: boolean) {
     tag: _tag,
     ...rest
   } = summaryFilter(filter);
-  return useQuery({ ...queries.facets(rest), enabled, staleTime: 0 });
+  return useQuery({
+    ...queries.facets(rest),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
 }
 
 /**
@@ -78,7 +83,7 @@ export function useFacets(filter: MediaFilter, enabled: boolean) {
  * started, so a run shows where its results will land as soon as it is queued. Dream's own work
  * stays in Dream.
  */
-export function useWork(kind: string, enabled: boolean) {
+export function useWorkTiles(kind: string, enabled: boolean) {
   const jobs = useQuery({ ...queries.queueJobs(), enabled }).data;
   const previews = usePreviews();
   return useMemo(() => {

@@ -1,13 +1,20 @@
-import { Anchor, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Group, Stack, Switch, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { settingsQueries } from "studio-web";
+import { queries, settingsQueries } from "studio-web";
 
+import { iconSizes } from "../../theme";
 import { CopyButton } from "../../ui/CopyButton";
 import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { useAccount, useIsAdmin } from "../auth/AccountGate";
-import { UsageStatistics } from "./UsageStatistics";
+import { usePerformanceProbeSetting } from "./usePerformanceProbe";
+
+const signInNames: Record<string, string> = {
+  local: "Studio Accounts",
+  oidc: "Single Sign-On",
+  "single-user": "Single User",
+};
 
 const repository = "https://github.com/maxexcloo/studio";
 
@@ -36,9 +43,9 @@ const credits = [
 ];
 const link = (href: string, label: string) => (
   <Anchor href={href} target="_blank" rel="noopener noreferrer" size="sm">
-    <Group gap={4} wrap="nowrap" component="span">
+    <Group gap="2xs" wrap="nowrap" component="span">
       {label}
-      <icons.external size={14} aria-hidden />
+      <icons.external size={iconSizes.sm} aria-hidden />
     </Group>
   </Anchor>
 );
@@ -49,8 +56,9 @@ function release(version = "") {
   return { commit, tag };
 }
 
-/** Bug-report help. */
-function Help({ version }: { version?: string }) {
+/** Bug-report help, and for administrators the performance probe. */
+function Help({ version, admin }: { version?: string; admin: boolean }) {
+  const [probe, setProbe] = usePerformanceProbeSetting();
   // Read ahead so copying stays inside the tap, which Safari requires for the clipboard.
   const diagnostics = useQuery(settingsQueries.diagnostics());
   const text =
@@ -64,6 +72,18 @@ function Help({ version }: { version?: string }) {
       >
         <CopyButton size="compact-sm" text={text ?? ""} disabled={!text} />
       </SettingRow>
+      {admin && (
+        <SettingRow
+          label="Performance Probe"
+          description="Measures scrolling and taps on this device and sends the numbers to Studio, for finding slowdowns."
+        >
+          <Switch
+            aria-label="Performance Probe"
+            checked={probe}
+            onChange={(event) => setProbe(event.currentTarget.checked)}
+          />
+        </SettingRow>
+      )}
       <SettingRow label="Troubleshooting" description="Common errors and how to fix them.">
         {link(`${repository}/blob/main/CONFIGURATION.md#troubleshooting`, "Troubleshooting")}
       </SettingRow>
@@ -71,14 +91,38 @@ function Help({ version }: { version?: string }) {
   );
 }
 
-/** Settings › About: the running release and commit, licences, help and credits, then usage statistics for administrators. */
+/** How this Studio is deployed, for administrators; Configuration changes it. */
+function Deployment() {
+  const deployment = useQuery(queries.deployment()).data;
+  return (
+    <SettingGroup title="Deployment">
+      <SettingRow label="Address" description="Where people and MCP clients reach Studio." wide>
+        <Text size="sm" style={{ wordBreak: "break-all" }}>
+          {deployment?.publicUrl}
+        </Text>
+      </SettingRow>
+      <SettingRow
+        label="Plugins"
+        description="Running now; Configuration turns them on and off."
+        wide
+      >
+        <Text size="sm">{deployment?.plugins?.join(", ") || "None"}</Text>
+      </SettingRow>
+      <SettingRow label="Sign-In">
+        <Text size="sm">{deployment && signInNames[deployment.signIn]}</Text>
+      </SettingRow>
+    </SettingGroup>
+  );
+}
+
+/** Settings › About: credits, how this Studio is deployed for administrators, help and the running release. */
 export function AboutStudio() {
   const version = useAccount().data?.version;
   const admin = useIsAdmin();
   const { commit, tag } = release(version);
   return (
     <Stack gap="lg">
-      <Stack align="center" gap={6} py="md">
+      <Stack align="center" gap="xs" py="md">
         <StudioLogo order={2} />
         <Text size="sm" c="dimmed" ta="center">
           An image and video studio for your own models.
@@ -91,7 +135,8 @@ export function AboutStudio() {
           </SettingRow>
         ))}
       </SettingGroup>
-      <Help version={version} />
+      {admin && <Deployment />}
+      <Help version={version} admin={admin} />
       <SettingGroup title="Release">
         {tag && (
           <SettingRow label="Version" description="The release running here.">
@@ -120,7 +165,6 @@ export function AboutStudio() {
           {link(repository, "GitHub")}
         </SettingRow>
       </SettingGroup>
-      {admin && <UsageStatistics />}
     </Stack>
   );
 }

@@ -1,19 +1,22 @@
 import { Alert, Button, Group, Image, Stack, Text, TextInput } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { api } from "studio-web";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
+import { useAccess } from "../generation/composer/access";
 import { mediaThumb } from "../generation/composer/referenceMedia";
-import { autoId, useLibraryAccess, useSaveEntry } from "./entries";
+import { autoId, useSaveEntry } from "./entries";
 import { personIdeasQuery } from "./NameIdeas";
 import { maxImages } from "./PersonImages";
 
 /**
  * Save Person: gallery images (a result, or a selection) as a new person, the first their cover.
- * The vision assistant's first name idea fills Name as the dialog opens; what is typed wins.
+ * The vision assistant's first name idea fills Name, and its reading of the cover the Visual
+ * Description, as the dialog opens; what is typed wins.
  */
 export function SavePersonDialog({
   images,
@@ -26,11 +29,20 @@ export function SavePersonDialog({
 }) {
   const dialog = useId();
   const ids = images.slice(0, maxImages);
-  const { assistant } = useLibraryAccess();
+  const { assistant } = useAccess();
   const ideas = useQuery({ ...personIdeasQuery(ids), enabled: assistant, retry: false });
+  const looks = useQuery({
+    enabled: assistant,
+    queryFn: () =>
+      api.request("POST /api/plugins/library/people/describe", { body: { mediaId: ids[0]! } }),
+    queryKey: ["plugin", "library", "person-looks", ids[0]],
+    retry: false,
+    staleTime: Infinity,
+  });
   const [name, setName] = useState<string>();
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState<string>();
   const shownName = name ?? ideas.data?.options?.[0] ?? "";
+  const shownDescription = description ?? looks.data?.description ?? "";
   const save = useSaveEntry();
   const canSave = Boolean(shownName.trim()) && !save.isPending;
   return (
@@ -44,7 +56,7 @@ export function SavePersonDialog({
           save.mutate(
             {
               data: { referenceIds: ids },
-              description: description.trim(),
+              description: shownDescription.trim(),
               id: autoId(named),
               kind: "people",
               name: named,
@@ -87,7 +99,8 @@ export function SavePersonDialog({
           fill
           autosize
           minRows={2}
-          value={description}
+          disabled={description === undefined && looks.isFetching}
+          value={shownDescription}
           onChange={setDescription}
         />
         {save.error && <Alert color="red">{save.error.message}</Alert>}

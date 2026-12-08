@@ -17,6 +17,8 @@ type Image struct {
 	Index  int     `json:"index"`
 	Step   int     `json:"partial_image_index"`
 	Seed   *uint64 `json:"seed"`
+	// Served is the pool member that ran the image, when the request named a pool.
+	Served string `json:"model"`
 }
 
 func (c *Client) Images(ctx context.Context, path string, request []byte, receive func(Image) error) error {

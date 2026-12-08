@@ -118,7 +118,6 @@ test("a submitted job's events reach the cache", { timeout: 30_000 }, async () =
   const client = createQueryClient(() => {});
   const sync: Sync = startSync(client);
   await vi.waitFor(() => expect(sync.stream.state().status).toBe("open"));
-  await client.fetchInfiniteQuery(queries.jobs());
   await client.fetchInfiniteQuery(queries.media({}));
   const previews: string[] = [];
   client.getQueryCache().subscribe(() => {
@@ -131,16 +130,13 @@ test("a submitted job's events reach the cache", { timeout: 30_000 }, async () =
     model: "fixture",
     request: { prompt: "a gum tree" },
   });
-  const listed = () => client.getQueryData<Pages<StoreJob>>(keys.jobs)?.pages[0]?.items ?? [];
-  await vi.waitFor(() => expect(listed()[0]).toMatchObject({ id: job.id, status: "done" }), {
-    timeout: 20_000,
-  });
-  const [result] = listed()[0]?.resultIds ?? [];
+  const cached = () => client.getQueryData<StoreJob>(keys.job(job.id));
+  await vi.waitFor(() => expect(cached()).toMatchObject({ status: "done" }), { timeout: 20_000 });
+  const [result] = cached()?.resultIds ?? [];
   const gallery = client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items ?? [];
 
   expect(previews).toContain(`/api/jobs/${job.id}/previews/0?step=1`);
   expect(gallery.map((item) => item.id)).toEqual([result]);
   expect(gallery[0]?.prompt).toBe("a gum tree");
-  expect(listed()).toHaveLength(1);
-  sync.close();
+  sync.stream.close();
 });

@@ -1,15 +1,8 @@
-// The feed's view of a job: one phase per visible state, with the media to show for it.
+// The UI's view of a job: one phase per visible state, with the media to show for it.
 import type { StoreJob } from "../api/types.gen.ts";
 import type { Preview } from "../cache/jobs.ts";
 
-export type JobPhase =
-  | "cancelled"
-  | "cancelling"
-  | "done"
-  | "failed"
-  | "placeholder"
-  | "queued"
-  | "running";
+export type JobPhase = "cancelled" | "cancelling" | "done" | "failed" | "queued" | "running";
 
 export type FeedEntry = {
   error: string | undefined;
@@ -24,7 +17,6 @@ export type FeedEntry = {
 };
 
 export function jobPhase(job: StoreJob): JobPhase {
-  if (job.id < 0) return "placeholder";
   switch (job.status) {
     case "cancelled":
     case "cancelling":

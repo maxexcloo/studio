@@ -23,7 +23,7 @@ import (
 )
 
 func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	var embeddingCalls atomic.Int64
 	started, release := make(chan struct{}), make(chan struct{})
 	var unblock sync.Once
@@ -210,7 +210,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 }
 
 func TestTasteProfileSteersLearning(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var system atomic.Value
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

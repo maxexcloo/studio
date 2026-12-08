@@ -15,20 +15,23 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // Config is Studio's configuration. Every field documents itself in tags (settings.go): doc, an
 // optional default or example, and app:"true" where administrators may also set it in the app.
 type Config struct {
-	Server     Server            `yaml:"server" doc:"Where Studio listens and the address people reach it at."`
-	DataDir    string            `yaml:"data-dir" doc:"The folder holding Studio's database and media, relative to where Studio starts (/ in the image, so /data)." default:"data"`
-	Auth       Auth              `yaml:"auth" doc:"How people sign in."`
-	Radiance   Radiance          `yaml:"radiance" doc:"The Radiance server that runs local models."`
-	Assistant  Assistant         `yaml:"assistant" doc:"The chat models that write for Studio itself; each is optional."`
-	Downloader *Downloader       `yaml:"downloader" doc:"The downloader service beside Radiance's models (cmd/studio-downloader), which fetches model and LoRA files for administrators. Downloads are unavailable without it."`
+	Server    Server    `yaml:"server" doc:"Where Studio listens and the address people reach it at."`
+	DataDir   string    `yaml:"data-dir" doc:"The folder holding Studio's database and media, relative to where Studio starts (/ in the image, so /data)." default:"data"`
+	Auth      Auth      `yaml:"auth" doc:"How people sign in."`
+	Radiance  Radiance  `yaml:"radiance" doc:"The Radiance server that runs local models."`
+	Assistant Assistant `yaml:"assistant" doc:"The chat models that write for Studio itself; each is optional."`
+	Agent     *Agent    `yaml:"agent" doc:"studio-agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
+	// Downloader is the agent's old key, read as agent until kubelab moves to agent:; remove it then.
+	Downloader *Downloader       `yaml:"downloader" doc:"Replaced by agent: read as agent.url and agent.api-key-env."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
-	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is already resident."`
+	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is resident or a card has room for it."`
+	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles, guides and people."`
 	Shares     *Shares           `yaml:"shares" doc:"Signs share links so owners can copy an existing link again; without it each link shows only when it is made."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins, each off until enabled."`
 }
@@ -42,7 +45,7 @@ type Server struct {
 func (s Server) Address() string { return net.JoinHostPort(s.Host, strconv.Itoa(s.Port)) }
 
 type Auth struct {
-	Mode            string `yaml:"mode" doc:"single-user, for one person on this computer, or oidc for single sign-on." default:"single-user"`
+	Mode            string `yaml:"mode" doc:"single-user, for one person on this computer with no sign-in; local, for accounts with a username and password, the first set up in the browser; or oidc, for single sign-on." default:"single-user"`
 	AdminSubject    string `yaml:"admin-subject" doc:"The trusted single sign-on subject who becomes administrator on sign-in while there is none." example:"subject-id"`
 	Issuer          string `yaml:"issuer" doc:"The single sign-on issuer, for oidc." example:"https://login.example.org"`
 	ClientID        string `yaml:"client-id" doc:"Studio's single sign-on client ID, for oidc." example:"studio"`
@@ -57,29 +60,44 @@ type Radiance struct {
 }
 
 type Assistant struct {
-	Model         string `yaml:"model" doc:"Writes next steps and outlines results: a Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
-	FallbackModel string `yaml:"fallback-model" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat" app:"true"`
-	VisionModel   string `yaml:"vision-model" doc:"Reads images for Recreate with AI: a cloud/ model that takes images or a Radiance chat model, which the ask may load. Unset, Studio writes from a resident vision model or the item's caption." example:"cloud/vision-model" app:"true"`
+	Model         string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results: a Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
+	FallbackModel string `yaml:"fallback-model" options:"models:chat" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat" app:"true"`
+	VisionModel   string `yaml:"vision-model" options:"models:vision+cloud" doc:"Reads images for Recreate with AI: a cloud/ model that takes images or a Radiance chat model, which the ask may load. Unset, Studio writes from a resident vision model or the item's caption." example:"cloud/vision-model" app:"true"`
 }
 
 type Downloader struct {
-	URL       string `yaml:"url" doc:"The downloader's address." example:"http://radiance:8790"`
-	APIKeyEnv string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and the downloader share." example:"STUDIO_DOWNLOADER_KEY"`
-	APIKey    string `yaml:"-"`
+	URL       string `yaml:"url" doc:"Read as agent.url." example:"http://localhost:8790"`
+	APIKeyEnv string `yaml:"api-key-env" doc:"Read as agent.api-key-env." example:"STUDIO_AGENT_KEY"`
+}
+
+type Agent struct {
+	URL                           string `yaml:"url" doc:"The address of studio-agent beside Radiance (cmd/studio-agent)." example:"http://localhost:8790" app:"true"`
+	APIKeyEnv                     string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and studio-agent share, with url." example:"STUDIO_AGENT_KEY"`
+	ModelDir                      string `yaml:"model-dir" doc:"The folder Radiance's models are in, for Studio to run the agent itself." example:"/models" app:"true"`
+	LoRADir                       string `yaml:"lora-dir" doc:"Radiance's lora-dir, with model-dir." example:"/models/loras" app:"true"`
+	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance's fleet file, which administrators may then edit, with model-dir; optional." example:"/models/radiance.yaml" app:"true"`
+	HFTokenEnv                    string `yaml:"hf-token-env" doc:"The environment variable holding a Hugging Face token for downloads, with model-dir; optional." example:"HF_TOKEN"`
+	CivitaiTokenEnv               string `yaml:"civitai-token-env" doc:"The environment variable holding a Civitai API token for downloads, with model-dir; optional." example:"CIVITAI_API_TOKEN"`
+	APIKey, HFToken, CivitaiToken string `yaml:"-"`
 }
 
 type Models struct {
-	Vision    string `yaml:"vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and people, and reviews Dream project results." example:"vision-chat" app:"true"`
-	Embedding string `yaml:"embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
+	Vision    string `yaml:"vision" options:"models:vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and people, and reviews Dream project results." example:"vision-chat" app:"true"`
+	Embedding string `yaml:"embedding" options:"models:embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
 }
 
 type Background struct {
 	Window       string `yaml:"window" doc:"The daily span of local time when captions and Dream reviews run; embeddings run whenever Radiance is idle. Unset, any time." example:"01:00-07:00" app:"true"`
-	Timezone     string `yaml:"timezone" doc:"The window's time zone." example:"Australia/Sydney" app:"true"`
-	MaxPerMinute int    `yaml:"max-per-minute" doc:"The most background requests a minute." default:"12" app:"true"`
+	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"Australia/Sydney" app:"true"`
+	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside the window too. 0 keeps them to the window." default:"15" app:"true"`
+	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
+}
+
+type Library struct {
+	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
 }
 
 type Shares struct {
@@ -88,7 +106,7 @@ type Shares struct {
 }
 
 type Plugin struct {
-	Enabled  bool           `yaml:"enabled" doc:"Run this plugin. Chat, Compare and Library run unless turned off; the rest need their settings first." default:"false" app:"true"`
+	Enabled  bool           `yaml:"enabled" doc:"Run this plugin. Chat and Compare run unless turned off; the rest need their settings first." default:"false" app:"true"`
 	Settings map[string]any `yaml:",inline"`
 }
 
@@ -225,13 +243,13 @@ func (c *Config) validate() error {
 	type field struct{ name, value string }
 	fields := []field{{"server.host", c.Server.Host}, {"data-dir", c.DataDir}, {"radiance.url", c.Radiance.URL}}
 	switch c.Auth.Mode {
-	case "single-user":
+	case "single-user", "local":
 	case "oidc":
 		fields = append(fields, field{"auth.issuer", c.Auth.Issuer},
 			field{"auth.client-id", c.Auth.ClientID},
 			field{"auth.client-secret-env", c.Auth.ClientSecretEnv})
 	default:
-		return fmt.Errorf("auth.mode: expected single-user or oidc")
+		return fmt.Errorf("auth.mode: expected single-user, local or oidc")
 	}
 	if c.Shares != nil {
 		fields = append(fields, field{"shares.signing-key-env", c.Shares.SigningKeyEnv})
@@ -240,7 +258,20 @@ func (c *Config) validate() error {
 		return err
 	}
 	if d := c.Downloader; d != nil {
-		fields = append(fields, field{"downloader.url", d.URL}, field{"downloader.api-key-env", d.APIKeyEnv})
+		if c.Agent != nil {
+			return fmt.Errorf("downloader: replaced by agent; set only agent")
+		}
+		c.Agent, c.Downloader = &Agent{URL: d.URL, APIKeyEnv: d.APIKeyEnv}, nil
+	}
+	if a := c.Agent; a != nil {
+		switch {
+		case a.URL != "" && a.ModelDir != "":
+			return fmt.Errorf("agent: set url or model-dir, not both")
+		case a.ModelDir != "":
+			fields = append(fields, field{"agent.lora-dir", a.LoRADir})
+		default:
+			fields = append(fields, field{"agent.url", a.URL}, field{"agent.api-key-env", a.APIKeyEnv})
+		}
 	}
 	for _, field := range fields {
 		if field.value == "" {
@@ -254,8 +285,16 @@ func (c *Config) validate() error {
 	if err == nil && c.Auth.Mode == "oidc" {
 		c.Auth.ClientSecret, err = secret(c.Auth.ClientSecretEnv)
 	}
-	if d := c.Downloader; err == nil && d != nil {
-		d.APIKey, err = secret(d.APIKeyEnv)
+	if a := c.Agent; err == nil && a != nil {
+		if a.URL != "" {
+			a.APIKey, err = secret(a.APIKeyEnv)
+		}
+		if err == nil && a.HFTokenEnv != "" {
+			a.HFToken, err = secret(a.HFTokenEnv)
+		}
+		if err == nil && a.CivitaiTokenEnv != "" {
+			a.CivitaiToken, err = secret(a.CivitaiTokenEnv)
+		}
 	}
 	if err == nil && c.Shares != nil {
 		c.Shares.SigningKey, err = secret(c.Shares.SigningKeyEnv)
@@ -267,6 +306,9 @@ func (c *Config) validate() error {
 }
 
 func (b *Background) parse() error {
+	if b.IdleMinutes < 0 {
+		return fmt.Errorf("background.idle-minutes: expected zero or a positive number")
+	}
 	if b.MaxPerMinute <= 0 {
 		return fmt.Errorf("background.max-per-minute: expected a positive number")
 	}

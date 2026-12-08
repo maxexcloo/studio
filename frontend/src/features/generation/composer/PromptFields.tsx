@@ -14,10 +14,7 @@ import { ReferenceCover } from "./ReferenceCover";
 
 import classes from "./PromptFields.module.css";
 
-/**
- * The prompt and negative prompt share one box: its tools, the borderless field and, in the phone
- * Generate sheet, editing in place.
- */
+/** The prompt and negative prompt share one box: its tools and the borderless field. */
 function PromptBox({
   name,
   label,
@@ -37,7 +34,6 @@ function PromptBox({
     <div
       className={name === "prompt" ? classes.area : classes.negative}
       data-fill={fill || undefined}
-      data-text-box={name}
     >
       <TextBox
         {...props}
@@ -45,7 +41,7 @@ function PromptBox({
         variant="unstyled"
         aria-label={label}
         placeholder={`${label}…`}
-        inline={fill}
+        fill={fill}
       />
       {after}
     </div>
@@ -58,11 +54,13 @@ function Prompt({
   compact,
   fill,
   negative = false,
+  primary,
   textareaRef,
 }: {
   assist: PromptAssist;
   compact: boolean;
   fill: boolean;
+  primary?: ComponentProps<typeof TextBox>["primary"];
   /** The negative prompt shows below, so the prompt keeps four rows. */
   negative?: boolean;
   textareaRef?: ComponentProps<typeof TextBox>["ref"];
@@ -80,6 +78,7 @@ function Prompt({
       value={prompt}
       onChange={setPrompt}
       fill={fill}
+      primary={primary}
       tools={tools}
       busy={assist.busy}
       after={assist.dialog}
@@ -135,11 +134,13 @@ export function PromptFields({
   assist,
   compact = false,
   fill = false,
+  primary,
   textareaRef,
 }: {
   assist: PromptAssist;
   compact?: boolean;
   fill?: boolean;
+  primary?: ComponentProps<typeof TextBox>["primary"];
   textareaRef?: ComponentProps<typeof TextBox>["ref"];
 }) {
   const { profile } = useComposerProfile();
@@ -161,6 +162,7 @@ export function PromptFields({
         compact={false}
         fill={fill}
         negative={negative}
+        primary={primary}
         textareaRef={textareaRef}
       />
       {negative && <NegativePrompt fill={fill} tool={assist.negativeTool} />}

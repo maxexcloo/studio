@@ -9,12 +9,13 @@ import { setSettings, useDraft, valueOf } from "./draft";
 import { LorasChip } from "./LorasChip";
 import { MaskChip } from "./MaskChip";
 import { ModelPicker } from "./ModelPicker";
+import type { Kind } from "./models";
 import { PresetsChip } from "./PresetsChip";
 import { useComposerProfile } from "./profile";
 import { ReferencesChip } from "./ReferencesChip";
 import { SettingsPicker } from "./SettingsPicker";
 import { SizePicker } from "./SizePicker";
-import { videoLengths } from "./videoLengths";
+import { secondsLabel, videoLengths } from "./videoLengths";
 
 import classes from "../GenerationInputControls.module.css";
 
@@ -49,7 +50,6 @@ function ChoiceChip({
 
 /** Radiance publishes no result limit, so images offer one to eight; cloud makes one. */
 const maxCount = 8;
-const secondsLabel = (seconds: number) => `${Number(seconds.toFixed(1))}s`;
 
 /** Count for images and Length for videos. */
 function OutputChips() {
@@ -110,7 +110,11 @@ function SeedChip() {
  * (Model), what it starts from (References and any Mask), what shapes it (LoRAs), what comes out (Aspect,
  * Count or Length, a set Seed), then Settings, Compare and Presets.
  */
-export const ChipRail = memo(function ChipRail() {
+export const ChipRail = memo(function ChipRail({
+  onKindChange,
+}: {
+  onKindChange: (kind: Kind) => void;
+}) {
   const kind = useDraft((draft) => draft.kind);
   return (
     <div className={classes.rail} role="group" aria-label="Generation Inputs">
@@ -123,7 +127,7 @@ export const ChipRail = memo(function ChipRail() {
       <SeedChip />
       <SettingsPicker />
       {kind === "image" && <CompareChip />}
-      <PresetsChip />
+      <PresetsChip onKindChange={onKindChange} />
     </div>
   );
 });

@@ -19,4 +19,9 @@ test("a placed tile renders again only when its own state changes", () => {
   expect(sameCell(before, { ...before, state: [false, false, undefined] })).toBe(true);
   expect(sameCell(before, { ...before, state: [true, false, undefined] })).toBe(false);
   expect(sameCell(before, { ...before, top: 20 })).toBe(false);
+  expect(sameCell(before, { ...before, entry: { ...before.entry } })).toBe(true);
+  expect(sameCell(before, { ...before, entry: { ...before.entry, item: {} } as never })).toBe(
+    false,
+  );
+  expect(sameCell(before, { ...before, line: "Seed 2" })).toBe(false);
 });

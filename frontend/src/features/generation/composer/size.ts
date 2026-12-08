@@ -1,16 +1,22 @@
-// One size vocabulary: an aspect at a resolution ("3:4 · 1K", "16:9 · 720P") or a custom
+// One size vocabulary: an aspect at a resolution ("3:4 · 1K", "16:9 · 720p") or a custom
 // "W × H". Radiance takes `size` as "WIDTHxHEIGHT"; sides round to the model's size multiple, else
-// 16, as Studio's generate tool does (internal/plugin/generation_tools.go sizeFor).
+// 16, as Studio's generate tool does (internal/tools/generation.go sizeFor).
 import type { Kind } from "./models";
 
-/** Aspects in the picker's order: square, then landscape before portrait, widening. */
-export const aspects = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"] as const;
+/** Each output's aspects in the picker's order: video's widest first, images' square first. */
+export const aspects: Record<Kind, string[]> = {
+  image: ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"],
+  video: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+};
 
 /** Image tiers scale the area; video resolutions name the short edge. */
 export const resolutions: Record<Kind, string[]> = {
   image: ["1K", "2K", "4K"],
-  video: ["480P", "720P", "1080P"],
+  video: ["480p", "720p", "1080p"],
 };
+
+/** The tier Size & Aspect opens on when the size is the model's own. */
+export const firstTier: Record<Kind, string> = { image: "1K", video: "720p" };
 
 const ratio = (aspect: string) => {
   const [w = 1, h = 1] = aspect.split(":").map(Number);
@@ -21,7 +27,7 @@ export function sizeOf(aspect: string, resolution: string, multiple = 16) {
   const round = (value: number) => Math.max(multiple, Math.round(value / multiple) * multiple);
   const r = ratio(aspect);
   const value = Number.parseInt(resolution, 10);
-  const area = resolution.endsWith("P") ? value * value * Math.max(r, 1 / r) : (value * 1024) ** 2;
+  const area = resolution.endsWith("p") ? value * value * Math.max(r, 1 / r) : (value * 1024) ** 2;
   return `${round(Math.sqrt(area * r))}x${round(Math.sqrt(area / r))}`;
 }
 
@@ -56,7 +62,7 @@ export function parseSize(size: string | undefined) {
 /** The named aspect and resolution a size is, if it is one of them. */
 export function namedSize(size: string | undefined, kind: Kind, multiple?: number) {
   for (const resolution of resolutions[kind])
-    for (const aspect of aspects)
+    for (const aspect of aspects[kind])
       if (sizeOf(aspect, resolution, multiple) === size) return { aspect, resolution };
   return undefined;
 }

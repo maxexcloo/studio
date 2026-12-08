@@ -15,10 +15,11 @@ import { Link, useLocation, useNavigate } from "react-router";
 
 import { menuWidth } from "../../theme";
 import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionMenu";
+import { findAction } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
-import { galleryViewPath } from "../gallery/viewerLink";
-import { type Comparison, summaryOf } from "./comparisons";
+import { galleryPath, type GalleryState, galleryViewPath } from "../gallery/viewerLink";
+import { type Comparison, kindOf, summaryOf } from "./comparisons";
 import type { useComparisonMenu } from "./useComparisonMenu";
 import type { Sides } from "./useComparisonSides";
 
@@ -32,29 +33,40 @@ export interface CompareState {
   comparisonSearch?: string;
   /** The comparison a Source Comparison link left. */
   fromComparison?: string;
+  /** The result an Open Comparison link left. */
+  fromResult?: string;
 }
 
-/** A comparison's Back, title and summary, layout switch and actions. */
+/** A comparison's Back, title and summary, layout switch, shortcuts and actions. */
 export function CompareHeader({
   title,
   summary,
+  shortcuts,
   actions,
   sides,
 }: {
   title: string;
   summary: ReactNode;
+  shortcuts: ReactNode;
   actions?: ReactNode;
   sides: Sides;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { comparisonSearch, fromComparison } = (location.state as CompareState | null) ?? {};
+  const { comparisonSearch, fromComparison, fromResult } =
+    (location.state as CompareState | null) ?? {};
   const back =
-    fromComparison ?? `${galleryViewPath("image", "comparisons")}${comparisonSearch ?? ""}`;
-  const backLabel = fromComparison ? "Back to Comparison" : "Back to Comparisons";
+    fromComparison ??
+    fromResult ??
+    `${galleryViewPath("image", "comparisons")}${comparisonSearch ?? ""}`;
+  const backLabel = fromComparison
+    ? "Back to Comparison"
+    : fromResult
+      ? "Back to Result"
+      : "Back to Comparisons";
   // Back goes back in history when it came from there, keeping that page's scroll.
   const leave = (event: MouseEvent) => {
-    if (comparisonSearch === undefined && !fromComparison) return;
+    if (comparisonSearch === undefined && !fromComparison && !fromResult) return;
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     void navigate(-1);
@@ -96,18 +108,23 @@ export function CompareHeader({
         ]}
       />
       <Group gap="2xs" justify="flex-end" wrap="nowrap" className={classes.actions}>
+        {shortcuts}
         {actions}
       </Group>
     </div>
   );
 }
 
-/** A saved comparison's summary: its variants, winner, archive and the comparison it came from. */
+/**
+ * A saved comparison's summary: its variants, winner, the seed they share, archive and the
+ * comparison it came from.
+ */
 export function ComparisonSummary({ comparison }: { comparison: Comparison }) {
   const location = useLocation();
   return (
     <>
       {summaryOf(comparison)}
+      {comparison.seed !== undefined && ` · Seed ${comparison.seed}`}
       {comparison.archivedAt !== undefined && " · Archived"}
       {comparison.parentId !== undefined && (
         <>
@@ -126,7 +143,10 @@ export function ComparisonSummary({ comparison }: { comparison: Comparison }) {
   );
 }
 
-/** A saved comparison's ⋯ menu; its sides carry the ratings. */
+/**
+ * A saved comparison's Compare Again, Show in Gallery for the results it generated, and ⋯ for the
+ * rest of its actions.
+ */
 export function ComparisonActions({
   comparison,
   menu,
@@ -136,24 +156,62 @@ export function ComparisonActions({
 }) {
   const [opened, setOpened] = useState(false);
   const bounds = useActionMenuBounds(opened);
+  const groups = menu.groups(comparison);
+  const again = findAction(groups, "again");
+  const generated = comparison.variants?.some((variant) => variant.jobId !== undefined);
   return (
-    <Menu {...bounds} opened={opened} onChange={setOpened} position="bottom-end" width={menuWidth}>
-      <PopupTooltip label="Comparison Actions">
-        <Menu.Target>
-          <ActionIcon variant="subtle" color="gray" aria-label="Comparison Actions">
-            <icons.more />
+    <>
+      {again && (
+        <Tooltip label={again.label}>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            aria-label={again.label}
+            disabled={again.loading}
+            onClick={again.onClick}
+          >
+            <icons.retry />
           </ActionIcon>
-        </Menu.Target>
-      </PopupTooltip>
-      <Menu.Dropdown>
-        {opened && (
-          <ActionMenuItems
-            groups={menu
-              .groups(comparison)
-              .filter((group) => group.every(({ id }) => id !== "like" && id !== "dislike"))}
-          />
-        )}
-      </Menu.Dropdown>
-    </Menu>
+        </Tooltip>
+      )}
+      {generated && (
+        <Tooltip label="Show in Gallery">
+          <ActionIcon
+            component={Link}
+            to={galleryPath(kindOf(comparison))}
+            state={{ set: `compare:${comparison.id}` } satisfies GalleryState}
+            variant="subtle"
+            color="gray"
+            aria-label="Show in Gallery"
+          >
+            <icons.gallery />
+          </ActionIcon>
+        </Tooltip>
+      )}
+      <Menu
+        {...bounds}
+        opened={opened}
+        onChange={setOpened}
+        position="bottom-end"
+        width={menuWidth}
+      >
+        <PopupTooltip label="Comparison Actions">
+          <Menu.Target>
+            <ActionIcon variant="subtle" color="gray" aria-label="Comparison Actions">
+              <icons.more />
+            </ActionIcon>
+          </Menu.Target>
+        </PopupTooltip>
+        <Menu.Dropdown>
+          {opened && (
+            <ActionMenuItems
+              groups={groups
+                .map((group) => group.filter(({ id }) => id !== "again"))
+                .filter((group) => group.every(({ id }) => id !== "like" && id !== "dislike"))}
+            />
+          )}
+        </Menu.Dropdown>
+      </Menu>
+    </>
   );
 }

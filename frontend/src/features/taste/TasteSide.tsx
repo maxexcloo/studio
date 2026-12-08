@@ -96,6 +96,8 @@ export function TasteSide({
         aria-label={`${label}: Entries`}
         placeholder={refs.length ? undefined : "Add a word, model, LoRA or shape"}
         data={names.data}
+        // The suggestions' overlay would take the first tap on a pill's Never.
+        comboboxProps={{ withOverlay: false }}
         value={[...named.keys()]}
         maxTags={maxRefs}
         maxLength={80}

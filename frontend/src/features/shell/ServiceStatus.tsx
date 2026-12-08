@@ -9,8 +9,8 @@ import { icons } from "../../ui/icons";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { plural } from "../../ui/plural";
 import { useIsAdmin } from "../auth/AccountGate";
-import { ServiceHealthSummary, serviceSummary } from "../runtime/ServiceHealth";
 import { queueEntries } from "./queueModel";
+import { ServiceHealthSummary, serviceSummary } from "./ServiceHealth";
 
 import classes from "./ServiceStatus.module.css";
 

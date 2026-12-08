@@ -56,3 +56,43 @@ func TestUnembeddedFollowsVectors(t *testing.T) {
 		t.Fatalf("an item whose vector was dropped was not embedded again: %v", got)
 	}
 }
+
+func TestAVersionKeepsItsGroupsTitle(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "local", "Studio", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func(m Media) Media {
+		t.Helper()
+		m.AccountID, m.Kind, m.MIME, m.Params = a.ID, "image", "image/png", []byte("{}")
+		if err := db.Write(ctx, func(tx *sql.Tx) error { return insertMedia(ctx, tx, &m) }); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	original := insert(Media{Path: "a"})
+	if _, err := db.Describe(ctx, original.ID, "1", Description{Title: "Tea Mug on Rainy Windowsill", Tags: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	version := insert(Media{Path: "b", ParentID: &original.ID})
+	if version.Title != "Tea Mug on Rainy Windowsill" {
+		t.Fatalf("a new version's title: %q", version.Title)
+	}
+	// The describer keeps the group's title rather than writing its own.
+	described, err := db.Describe(ctx, version.ID, "1", Description{Title: "Ceramic Mug of Tea", Tags: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if described.Title != "Tea Mug on Rainy Windowsill" {
+		t.Fatalf("a described version's title: %q", described.Title)
+	}
+	if named := insert(Media{Path: "c", ParentID: &original.ID, Title: "Night"}); named.Title != "Night" {
+		t.Fatalf("a named version's title: %q", named.Title)
+	}
+}

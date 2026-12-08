@@ -114,15 +114,7 @@ export function ChipSelect({
         {renderOption ? renderOption({ option, checked: option.value === value }) : option.label}
       </Combobox.Option>
     );
-  const swatchDot = swatch && (
-    <ColorSwatch
-      component="span"
-      size={8}
-      withShadow={false}
-      color={`var(--mantine-color-${swatch}-6)`}
-      aria-hidden
-    />
-  );
+  const swatchDot = swatch && <Swatch color={swatch} />;
   const canClear = clearable && Boolean(value) && !disabled;
   return (
     <Combobox
@@ -247,25 +239,42 @@ function OptionSearch({
 }
 
 /** One ChipSelect option: its name with any badges after it, its description, and a check when chosen. */
+/** A model's state as a small dot of its colour. */
+const Swatch = ({ color }: { color: string }) => (
+  <ColorSwatch
+    component="span"
+    size={8}
+    withShadow={false}
+    color={`var(--mantine-color-${color}-6)`}
+    aria-hidden
+  />
+);
+
 export function ChipOption({
   label,
   description,
   checked,
   badges,
+  swatch,
 }: {
   label: string;
   description?: string;
   checked?: boolean;
   badges?: ReactNode;
+  /** The colour of the dot before the name, as the chip shows for its choice. */
+  swatch?: string;
 }) {
   return (
     <Group justify="space-between" wrap="nowrap" gap="xs" w="100%">
       <Stack gap={0} miw={0}>
         <NameWithFlags
           name={
-            <Text size="sm" fw={500} truncate title={label}>
-              {label}
-            </Text>
+            <Group gap="xs" wrap="nowrap" miw={0}>
+              {swatch && <Swatch color={swatch} />}
+              <Text size="sm" fw={500} truncate title={label}>
+                {label}
+              </Text>
+            </Group>
           }
           flags={badges}
         />

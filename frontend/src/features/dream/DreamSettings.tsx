@@ -12,15 +12,17 @@ import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useSave } from "../settings/useSave";
+import { dreamStatus } from "./DreamAllocation";
 
 type Mix = "mixComparisons" | "mixExisting" | "mixNew";
-type Choice = "comparisonSize" | "exploration" | "imageSeries" | "videoRemasters";
+type Choice = "comparisonSize" | "exploration" | "imageSeries" | "upscaleKept" | "videoRemasters";
 const mixBudget = 100;
 const targetLengths = { 0: "Default", 20: "20 s", 30: "30 s" };
 const choices: Record<Choice, Record<string, string>> = {
   comparisonSize: { auto: "Auto", two: "Two Sides", preferThree: "Prefer Three" },
   exploration: { adaptive: "Adaptive", familiar: "Familiar", adventurous: "Adventurous" },
   imageSeries: { off: "Off", occasional: "Occasional", moreOften: "More Often" },
+  upscaleKept: { off: "Off", "2x": "2×", "4x": "4×" },
   videoRemasters: { never: "Never", whenEligible: "When Eligible" },
 };
 
@@ -128,11 +130,9 @@ function DreamSettingsForm() {
     <Stack gap="lg">
       {/* Owner order: General, Mix, Images, Videos. */}
       <SettingGroup title="General">
-        {(data.paused || data.error) && (
-          <Text size="xs" c="dimmed" role="status" aria-label="Dream Status">
-            {data.paused ? "Dream is paused." : data.error}
-          </Text>
-        )}
+        <Text size="xs" c="dimmed" role="status" aria-label="Dream Status">
+          {dreamStatus(data)}
+        </Text>
         {toggle("enabled", "Dream", "Make new media while Studio is idle.")}
         {toggle("images", "Make Images", "Generate still images while Studio is idle.")}
         {toggle("videos", "Make Videos", "Animate images you keep or like.")}
@@ -205,6 +205,12 @@ function DreamSettingsForm() {
           "Video Remasters",
           "Let Dream remaster kept or liked clips once on eligible models.",
           !settings.videos,
+        )}
+        {choice(
+          "upscaleKept",
+          "Upscale Kept Results",
+          "Upscale each image or clip you keep or like, on the first upscaler that takes it.",
+          false,
         )}
       </SettingGroup>
       <SettingGroup title="Images">{daily("image", "Daily Images")}</SettingGroup>

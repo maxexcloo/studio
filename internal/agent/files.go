@@ -1,0 +1,276 @@
+package agent
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path"
+	"strings"
+)
+
+// rename moves a file to another name in its directory, creating a LoRA's folder as needed.
+func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
+	directory, name := r.PathValue("directory"), r.PathValue("name")
+	var req struct {
+		Name string `json:"name"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&req) != nil {
+		problem(w, http.StatusBadRequest, "Invalid JSON request")
+		return
+	}
+	for _, n := range []string{name, req.Name} {
+		if err := checkName(directory, n); err != nil {
+			problem(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.busy(directory, name) || s.busy(directory, req.Name) {
+		problem(w, http.StatusConflict, "The file is still downloading")
+		return
+	}
+	root := s.roots[directory]
+	if !regular(w, root, name) {
+		return
+	}
+	if _, err := root.Lstat(req.Name); err == nil {
+		problem(w, http.StatusConflict, "A file with that name already exists")
+		return
+	}
+	if dir := path.Dir(req.Name); dir != "." {
+		if err := root.MkdirAll(dir, 0o755); err != nil {
+			problem(w, http.StatusInternalServerError, "Could not create the folder")
+			return
+		}
+	}
+	if err := root.Rename(name, req.Name); err != nil {
+		problem(w, http.StatusInternalServerError, "Could not rename the file")
+		return
+	}
+	if directory == "loras" {
+		if err := root.Rename(metadataName(name), metadataName(req.Name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			problem(w, http.StatusInternalServerError, "Could not move the LoRA's metadata")
+			return
+		}
+	}
+	info, _ := root.Lstat(req.Name)
+	file := File{Directory: directory, Name: req.Name, Path: s.path(directory, req.Name)}
+	if info != nil {
+		file.Size, file.Modified = info.Size(), info.ModTime().UnixMilli()
+	}
+	if directory == "loras" {
+		file.Metadata = readMetadata(root, req.Name)
+	}
+	reply(w, http.StatusOK, file)
+}
+
+// checksum reads a file through and answers its SHA-256.
+func (s *Server) checksum(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Directory string `json:"directory"`
+		Name      string `json:"name"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&req) != nil {
+		problem(w, http.StatusBadRequest, "Invalid JSON request")
+		return
+	}
+	if err := checkName(req.Directory, req.Name); err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.mu.Lock()
+	busy := s.busy(req.Directory, req.Name)
+	s.mu.Unlock()
+	root := s.roots[req.Directory]
+	if busy {
+		problem(w, http.StatusConflict, "The file is still downloading")
+		return
+	}
+	if !regular(w, root, req.Name) {
+		return
+	}
+	file, err := root.Open(req.Name)
+	if err != nil {
+		problem(w, http.StatusInternalServerError, "Could not read the file")
+		return
+	}
+	defer file.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, readerContext{r, file}); err != nil {
+		problem(w, http.StatusInternalServerError, "Could not read the file")
+		return
+	}
+	reply(w, http.StatusOK, map[string]string{"sha256": hex.EncodeToString(hash.Sum(nil))})
+}
+
+// readerContext stops reading once the request ends.
+type readerContext struct {
+	r *http.Request
+	io.Reader
+}
+
+func (c readerContext) Read(b []byte) (int, error) {
+	if err := c.r.Context().Err(); err != nil {
+		return 0, err
+	}
+	return c.Reader.Read(b)
+}
+
+// regular answers 404 or 400 unless name is a regular file.
+func regular(w http.ResponseWriter, root *os.Root, name string) bool {
+	info, err := root.Lstat(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		problem(w, http.StatusNotFound, "File not found")
+	case err != nil:
+		problem(w, http.StatusInternalServerError, "Could not read the file")
+	case !info.Mode().IsRegular():
+		problem(w, http.StatusBadRequest, "Only regular files can be changed")
+	default:
+		return true
+	}
+	return false
+}
+
+// metadataName is the JSON file beside a LoRA that holds its facts, in ComfyUI-Lora-Manager's
+// format, which Radiance passes through /v1/loras.
+func metadataName(name string) string {
+	return strings.TrimSuffix(name, path.Ext(name)) + ".metadata.json"
+}
+
+// readMetadata reads a LoRA's metadata file, nil when it has none or it isn't a JSON object.
+func readMetadata(root *os.Root, name string) json.RawMessage {
+	raw, err := root.ReadFile(metadataName(name))
+	var object map[string]json.RawMessage
+	if err != nil || len(raw) > maxMetadata || json.Unmarshal(raw, &object) != nil {
+		return nil
+	}
+	return raw
+}
+
+const maxMetadata = 64 << 10
+
+// writeMetadata replaces a LoRA's metadata file through a temp file; nil removes it.
+func writeMetadata(root *os.Root, name string, raw json.RawMessage) error {
+	target := metadataName(name)
+	if raw == nil {
+		if err := root.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	previous, _ := root.ReadFile(target)
+	if err := replaceFile(root, target, raw); err != nil {
+		return err
+	}
+	// A host's memory can flip bits on the way to disk.
+	if back, err := root.ReadFile(target); err != nil || !bytes.Equal(back, raw) {
+		if previous != nil {
+			_ = replaceFile(root, target, previous)
+		}
+		return errors.New("the metadata read back differently")
+	}
+	return nil
+}
+
+// replaceFile writes raw to a temp file beside name and renames it over name.
+func replaceFile(root *os.Root, name string, raw []byte) error {
+	temp := path.Join(path.Dir(name), "."+path.Base(name)+tempSuffix)
+	mode := fs.FileMode(0o644)
+	if info, err := root.Stat(name); err == nil {
+		mode = info.Mode().Perm()
+	}
+	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(raw)
+	if err == nil {
+		err = file.Sync()
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = root.Rename(temp, name)
+	}
+	if err != nil {
+		_ = root.Remove(temp)
+	}
+	return err
+}
+
+// validMetadata reports whether raw is a JSON object small enough to keep.
+func validMetadata(raw json.RawMessage) bool {
+	var object map[string]json.RawMessage
+	return len(raw) <= maxMetadata && json.Unmarshal(raw, &object) == nil && object != nil
+}
+
+// patchMetadata merges a JSON merge patch (RFC 7396) into a LoRA's metadata, so keys Studio
+// doesn't know, such as Lora-Manager's own, stay; a null removes a key, and an empty result the file.
+func (s *Server) patchMetadata(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if err := checkName("loras", name); err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var patch map[string]any
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMetadata)).Decode(&patch) != nil || patch == nil {
+		problem(w, http.StatusBadRequest, "Give the change as a JSON object")
+		return
+	}
+	root := s.roots["loras"]
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !regular(w, root, name) {
+		return
+	}
+	current := map[string]any{}
+	if raw := readMetadata(root, name); raw != nil {
+		_ = json.Unmarshal(raw, &current)
+	}
+	merged := merge(current, patch)
+	var raw json.RawMessage
+	if len(merged) > 0 {
+		raw, _ = json.MarshalIndent(merged, "", "  ")
+		raw = append(raw, '\n')
+	}
+	if len(raw) > maxMetadata {
+		problem(w, http.StatusBadRequest, "The metadata is too large")
+		return
+	}
+	if err := writeMetadata(root, name, raw); err != nil {
+		problem(w, http.StatusInternalServerError, "Could not write the metadata")
+		return
+	}
+	reply(w, http.StatusOK, merged)
+}
+
+func merge(target, patch map[string]any) map[string]any {
+	for key, v := range patch {
+		switch v := v.(type) {
+		case nil:
+			delete(target, key)
+		case map[string]any:
+			inner, _ := target[key].(map[string]any)
+			if inner == nil {
+				inner = map[string]any{}
+			}
+			target[key] = merge(inner, v)
+		default:
+			target[key] = v
+		}
+	}
+	return target
+}

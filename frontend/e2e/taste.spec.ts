@@ -21,15 +21,17 @@ test("Settings › Taste saves Likes as typed, Dislikes marked never and where t
 }) => {
   // Other specs share this account's taste, so saves are answered here and change nothing.
   const saved: Edit[] = [];
+  let kept: Edit = {};
   await page.route("**/api/plugins/taste/profile", async (route) => {
     if (route.request().method() !== "PATCH") return route.fallback();
     const edit = route.request().postDataJSON() as Edit;
     saved.push(edit);
+    kept = { ...kept, ...edit };
     const current = (await (await page.request.get("/api/plugins/taste/profile")).json()) as {
       preferences: object;
     };
     return route.fulfill({
-      json: { ...current, preferences: { ...current.preferences, ...edit } },
+      json: { ...current, preferences: { ...current.preferences, ...kept } },
     });
   });
   await page.goto("/settings#taste");
@@ -90,6 +92,13 @@ test("Dream › Dream Settings… saves as it changes and Taste opens Settings �
   await unseen.fill(next);
   await unseen.press("Enter");
   await expect.poll(() => saved).toEqual([{ pauseAfterUnseen: Number(next) }]);
+  await sheet
+    .getByRole("radiogroup", { name: "Upscale Kept Results" })
+    .getByText("4×", { exact: true })
+    .click();
+  await expect
+    .poll(() => saved)
+    .toEqual([{ pauseAfterUnseen: Number(next) }, { upscaleKept: "4x" }]);
   await sheet.getByRole("button", { name: "Done", exact: true }).click();
   await expect(sheet).toBeHidden();
   await dreamMenu(page, "Taste");

@@ -1,12 +1,10 @@
-import { ActionIcon, Button, Menu } from "@mantine/core";
-import { ChevronDown } from "lucide-react";
+import { Menu } from "@mantine/core";
 import { Fragment } from "react";
 
-import { iconSizes, menuWidth } from "../theme";
-import { icons } from "./icons";
+import { menuWidth } from "../theme";
 import { ChosenMark } from "./NameWithFlags";
 import { PopupTooltip } from "./PopupTooltip";
-import { usePhone } from "./usePhone";
+import { SortButton } from "./SortMenu";
 
 /** How a browser's listing is sorted and the period it covers. */
 export interface BrowserView {
@@ -17,7 +15,7 @@ type Choice = { value: string; label: string };
 
 /**
  * A browser listing's view: its sort, then for sorts over time (`timed`) its period. Named by the
- * view on desktop, and by its icon and ▾ on phones.
+ * view on desktop, and by its icon on phones.
  */
 export function BrowserViewMenu({
   label,
@@ -34,7 +32,6 @@ export function BrowserViewMenu({
   value: BrowserView;
   onChange: (view: BrowserView) => void;
 }) {
-  const phone = usePhone();
   const name = (choices: Choice[], chosen: string) =>
     choices.find((choice) => choice.value === chosen)?.label ?? chosen;
   const shown = [name(sorts, value.sort), timed(value.sort) && name(periods, value.period)]
@@ -50,23 +47,7 @@ export function BrowserViewMenu({
     <Menu position="bottom-end" width={menuWidth}>
       <PopupTooltip label={`${label}: ${shown}`}>
         <Menu.Target>
-          {phone ? (
-            <ActionIcon variant="subtle" color="gray" aria-label={label} w="auto" px="2xs">
-              <icons.sort />
-              <ChevronDown size={iconSizes.xs} />
-            </ActionIcon>
-          ) : (
-            <Button
-              variant="subtle"
-              color="gray"
-              size="compact-sm"
-              aria-label={label}
-              leftSection={<icons.sort />}
-              rightSection={<ChevronDown size={iconSizes.sm} />}
-            >
-              {shown}
-            </Button>
-          )}
+          <SortButton label={label} shown={shown} />
         </Menu.Target>
       </PopupTooltip>
       <Menu.Dropdown aria-label={label}>

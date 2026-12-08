@@ -13,6 +13,7 @@ export const galleryFilter = (query: string, filters: GalleryFilters, sort: Sort
     sort,
     strictness: "similar",
     transient: {},
+    trash: false,
     uploads: false,
   });
 

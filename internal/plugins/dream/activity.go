@@ -47,11 +47,18 @@ func (s *service) deck(ctx context.Context, tx *sql.Tx, account int64) (deckCoun
 	return counts, rows.Err()
 }
 
+// cardCounts counts the header's badges; the deck shows nothing while Dream is off.
 func (s *service) cardCounts(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var out deckCounts
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		var err error
+		state, err := s.readState(r.Context(), tx, a)
+		if err != nil {
+			return err
+		}
 		out, err = s.deck(r.Context(), tx, a.ID)
+		if !state.Effective.Enabled {
+			out.Image.Ready, out.Video.Ready = 0, 0
+		}
 		return err
 	})
 	if replyError(w, err) {
@@ -59,21 +66,20 @@ func (s *service) cardCounts(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 }
 
+// visitGap joins views of Dream this close together into one visit.
+const visitGap = 30 * time.Minute
+
+// visit notes a view of Dream and answers when the visit before this one ended.
 func (s *service) visit(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
-	stamp := time.Now().UnixMilli()
 	var since *int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, "SELECT (SELECT visited_at FROM dream_visits WHERE account_id=?)", a.ID).Scan(&since)
-		if err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO dream_visits VALUES (?,?)
-			ON CONFLICT(account_id) DO UPDATE SET visited_at=excluded.visited_at`, a.ID, stamp)
-		return err
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_visits(account_id,visited_at) VALUES (?1,?2)
+			ON CONFLICT(account_id) DO UPDATE SET since=CASE WHEN ?2-visited_at<?3 THEN since ELSE visited_at END,visited_at=?2
+			RETURNING since`, a.ID, time.Now().UnixMilli(), visitGap.Milliseconds()).Scan(&since)
 	})
 	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"since": since, "visitedAt": stamp})
+		plugin.JSON(w, http.StatusOK, map[string]any{"since": since})
 	}
 }
 

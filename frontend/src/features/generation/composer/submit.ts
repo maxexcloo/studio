@@ -1,9 +1,9 @@
 // Generate: the submit label, why a run can't go yet, the time it should take, and sending it as
 // one job, or as a comparison of variants through the Compare plugin.
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, keys, submitMutation } from "studio-web";
+import { api, submitMutation } from "studio-web";
 
-import { recordSubmit } from "../../usage/recordUsage";
+import { recordSubmit } from "../../settings/recordUsage";
 import { useAccess } from "./access";
 import { type ComparisonBody, comparisonRun } from "./compare";
 import { type Draft, getDraft, useDraft, valueOf } from "./draft";
@@ -86,8 +86,9 @@ export function useSubmitState() {
   const { unused } = placeReferences(draft.references, slots);
   const capacity = slotCapacity(slots);
   const enabledLoras = activeLoras(draft.loras);
-  // LoRAs the model doesn't offer stay in the stack, marked unavailable, but can't run.
-  const offered = useModelLoras(profile?.cloud ? undefined : profile?.id);
+  // LoRAs the model doesn't offer stay in the stack, marked unavailable, but can't run; a model
+  // that takes no LoRAs offers none, whatever Radiance's list holds.
+  const offered = useModelLoras(profile?.loras && !profile.cloud ? profile.id : undefined);
   const unavailable =
     enabledLoras.length > 0 &&
     (profile?.cloud ||
@@ -146,10 +147,7 @@ export function useSubmit(onSubmitted: (result: { comparison?: number; job?: num
     meta: { inlineError: true },
     mutationFn: (body: ComparisonBody) =>
       api.request("POST /api/plugins/compare/comparisons", { body }),
-    onSuccess: (queued) => {
-      void client.invalidateQueries({ queryKey: keys.queue });
-      onSubmitted({ comparison: queued.id });
-    },
+    onSuccess: (queued) => onSubmitted({ comparison: queued.id }),
   });
   const comparing = useDraft((draft) => Boolean(draft.compare)) && access.compare;
   const active = comparing ? compare : single;

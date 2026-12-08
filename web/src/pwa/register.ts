@@ -1,5 +1,5 @@
-// Page side of the service worker: registration, loading a newer build at the next in-app
-// navigation once its worker takes control, at most one reload a minute for route chunks a newer
+// Page side of the service worker: registration, telling the app once a newer build's worker takes
+// control so the person chooses when to reload, at most one reload a minute for route chunks a newer
 // deploy removed, and clearing notices once the app is seen.
 import { api } from "../api/client.ts";
 
@@ -7,6 +7,7 @@ const RELOAD_SPACING_MS = 60_000;
 const RELOADED_AT = "studio-chunk-reload";
 
 let updateReady = false;
+const updateListeners = new Set<() => void>();
 
 /** Whether a reload for a missing chunk may happen now, at most once a minute. */
 export function mayReload(now: number, last: number | undefined) {
@@ -51,6 +52,7 @@ export async function registerServiceWorker() {
       return;
     }
     updateReady = true;
+    updateListeners.forEach((listener) => listener());
   });
   const registration = await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   settle(registration);
@@ -64,10 +66,9 @@ export async function registerServiceWorker() {
   });
 }
 
-/**
- * Call after each in-app navigation. Once a newer build's worker has taken control, reloads the
- * page at its new address so that build serves it; otherwise does nothing.
- */
-export function reloadForUpdate() {
-  if (updateReady) location.reload();
+/** Calls `listener` once a newer build has taken control, now if it already has; returns its cleanup. */
+export function onUpdateReady(listener: () => void) {
+  if (updateReady) listener();
+  updateListeners.add(listener);
+  return () => void updateListeners.delete(listener);
 }
