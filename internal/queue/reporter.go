@@ -14,10 +14,23 @@ type Reporter struct {
 	batch *media.Batch
 }
 
+// started moves a job that waits for Radiance to start it to running. The caller holds r.run.mu.
+func (r *Reporter) started() error {
+	job := r.run.job
+	if job.Status != "queued" {
+		return nil
+	}
+	job.Status = "running"
+	return r.queue.update(r.run, job, "job.progress")
+}
+
 func (r *Reporter) Progress(progress int) error {
 	q := r.queue
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
+	if err := r.started(); err != nil {
+		return err
+	}
 	job := r.run.job
 	progress = min(progress, 99)
 	if job.Status != "running" || r.run.finishing {
@@ -33,6 +46,9 @@ func (r *Reporter) Progress(progress int) error {
 func (r *Reporter) Partial(index, step int, preview Preview) {
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
+	if err := r.started(); err != nil {
+		slog.Error("start generation job", "id", r.run.job.ID, "error", err)
+	}
 	job := r.run.job
 	if job.Status != "running" || r.run.finishing {
 		return

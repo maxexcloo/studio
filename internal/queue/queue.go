@@ -221,11 +221,15 @@ func (q *Queue) launch(job store.Job, announce bool) *run {
 	return active
 }
 
+// startsOnEvent marks a provider whose request waits in Radiance's own queue until its stream's
+// first event, so its job stays queued until then (Reporter.started).
+type startsOnEvent interface{ startsOnEvent() }
+
 func (q *Queue) start(active *run) (store.Job, error) {
 	active.mu.Lock()
 	defer active.mu.Unlock()
 	job := active.job
-	if job.Status == "queued" {
+	if _, waits := q.providers[job.Kind].(startsOnEvent); job.Status == "queued" && !waits {
 		job.Status = "running"
 		if err := q.update(active, job, "job.progress"); err != nil {
 			return job, err
@@ -262,7 +266,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	provider := q.providers[job.Kind]
 	var batch *media.Batch
 	var reporter *Reporter
-	if job.Status == "running" {
+	if _, waits := provider.(startsOnEvent); job.Status == "running" || waits && job.Status == "queued" {
 		batch, err = q.files.NewBatch()
 		if err == nil {
 			defer batch.Close()

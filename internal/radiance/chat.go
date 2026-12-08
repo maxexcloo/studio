@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -212,6 +214,7 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 4096), 2<<20)
 	var content strings.Builder
+	calls := map[int]*ChatCall{}
 	finish := ""
 	total := 0
 	for scanner.Scan() {
@@ -267,14 +270,13 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 				delta(choice.Delta.Content)
 			}
 		}
+		// Parallel calls stream interleaved, each under its own index, which needn't start at 0.
 		for _, c := range choice.Delta.Calls {
-			if c.Index < 0 || c.Index >= 8 {
-				return reply, errors.New("Radiance returned an invalid tool index")
+			call := calls[c.Index]
+			if call == nil {
+				call = &ChatCall{Type: "function"}
+				calls[c.Index] = call
 			}
-			for len(reply.Calls) <= c.Index {
-				reply.Calls = append(reply.Calls, ChatCall{Type: "function"})
-			}
-			call := &reply.Calls[c.Index]
 			if c.ID != "" {
 				call.ID = c.ID
 			}
@@ -289,6 +291,9 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 		return reply, silent(err)
 	}
 	reply.Content = content.String()
+	for _, index := range slices.Sorted(maps.Keys(calls)) {
+		reply.Calls = append(reply.Calls, *calls[index])
+	}
 	switch finish {
 	case "stop", "length":
 		if len(reply.Calls) > 0 {
