@@ -3,7 +3,7 @@ import { expect, solidPng, test } from "./fixtures";
 test("Images attached to a chat message reach a model that reads them", async ({ page }) => {
   await page.goto("/chat/new");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Attach Images", exact: true }).click();
+  await page.getByRole("button", { name: "Attach Files", exact: true }).click();
   await (
     await chooser
   ).setFiles([
