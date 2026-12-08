@@ -58,6 +58,8 @@ interface GridProps<T extends GridEntry> {
   measureWindow?: RefObject<(() => void) | null>;
   /** The tile the viewer closed on, to reveal and focus once. */
   focusKey: string | null;
+  /** The line under each tile, by entry key. */
+  lines: ReadonlyMap<string, string>;
   /** By date: the day index for the scrubber. */
   timeline?: TimelineDay[];
   onDate?: (day: TimelineDay) => void;
@@ -84,6 +86,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   leading,
   measureWindow,
   focusKey,
+  lines,
   timeline,
   onDate,
   jumpDay,
@@ -96,8 +99,8 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   const gridId = useId();
   const byDay = entries.some((entry) => entry.day);
   const layout = useMemo(
-    () => (width ? layOut(entries, columns, cell, gap) : null),
-    [entries, columns, cell, gap, width],
+    () => (width ? layOut(entries, columns, cell, gap, lines) : null),
+    [entries, columns, cell, gap, lines, width],
   );
   const spread = useOpeningOverscan(overscan);
   const span = useWindowSpan(host, layout?.height || 0, null, spread, measureWindow);
@@ -239,6 +242,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
                 width={cell}
                 height={tile.height}
                 eager={tile.top < visibleBottom && tile.top + tile.height > visibleTop}
+                line={lines.get(entry.key)}
                 onArrow={onArrow}
                 state={tileState(entry)}
                 renderTile={renderTile as (entry: GridEntry, slot: TileSlot) => ReactNode}

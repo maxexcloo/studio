@@ -74,7 +74,7 @@ export function GalleryList({
   const { older, newer } = list;
   const stale = older.isPlaceholderData || Boolean(newer?.isPlaceholderData);
   const paused = viewer || stale;
-  const shown = useDifferences(entries);
+  const lines = useDifferences(entries);
   const selection = useGallerySelection(entries, listing.filter);
   useEffect(() => onSelecting(selection.selecting), [selection.selecting, onSelecting]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -256,7 +256,8 @@ export function GalleryList({
           )}
           {newer && <MorePages above listing={newer} results={listing.scope} paused={paused} />}
           <MediaGrid
-            entries={shown}
+            entries={entries}
+            lines={lines}
             results={listing.scope}
             leading={newer ? entries[0]?.key : undefined}
             focusKey={focusKey}

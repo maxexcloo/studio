@@ -126,7 +126,7 @@ export function variantDifferences(
   return differences;
 }
 
-/** The entries, each with the line under its tile that names how it differs from its run. */
+/** The line under each tile (by entry key) that names how it differs from its run. */
 export function useDifferences(entries: GalleryEntry[]) {
   const loras = useMemo(
     () => entries.some((entry) => entry.type === "media" && lorasOf(paramsOf(entry.item)).length),
@@ -135,10 +135,6 @@ export function useDifferences(entries: GalleryEntry[]) {
   const name = useFacetNames(loras);
   const words = useTriggerWords(loras);
   return useMemo(() => {
-    const lines = variantDifferences(entries, name, (lora) => words.get(lora) ?? []);
-    if (!lines.size) return entries;
-    return entries.map((entry) =>
-      lines.has(entry.key) ? { ...entry, line: lines.get(entry.key) } : entry,
-    );
+    return variantDifferences(entries, name, (lora) => words.get(lora) ?? []);
   }, [entries, name, words]);
 }
