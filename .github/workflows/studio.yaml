@@ -11,7 +11,8 @@ permissions:
 
 # A newer push supersedes the older run.
 concurrency:
-  cancel-in-progress: true
+  # Main finishes the run it started, so releases aren't starved; a newer push replaces only the waiting run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
   group: studio-${{ github.ref }}
 
 env:
