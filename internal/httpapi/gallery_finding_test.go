@@ -331,6 +331,15 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	if left := readJSON[gallery.Status](t, request(t, f, "POST", "/api/admin/gallery/descriptions", "", nil, 200)); left.DescriptionStatus.Captions != 1 {
 		t.Fatalf("catch up: %+v", left)
 	}
+	// A caption from older instructions is out of date and written again.
+	exec(t, f, "UPDATE media SET described = 'old' WHERE id = ?", items[0])
+	if left := readJSON[gallery.Status](t, request(t, f, "POST", "/api/admin/gallery/descriptions", "", nil, 200)); left.DescriptionStatus.Captions != 2 {
+		t.Fatalf("out of date: %+v", left)
+	}
+	until(t, events, func(ev event) bool { return ev.kind == "media.updated" })
+	if status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions != 1 {
+		t.Fatalf("recaptioned: %+v", status)
+	}
 }
 
 // Vectors are a pass of their own, so they go ahead while captions wait for the window.

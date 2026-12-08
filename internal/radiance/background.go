@@ -80,6 +80,19 @@ func (w Window) open(now time.Time) bool {
 	return at >= w.From || at < w.To
 }
 
+// next is when the window next opens, or zero while it is open or unset.
+func (w Window) next(now time.Time) time.Time {
+	if w.open(now) {
+		return time.Time{}
+	}
+	local := now.In(w.Location)
+	start := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, w.Location).Add(w.From)
+	if !start.After(now) {
+		start = time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, w.Location).Add(w.From)
+	}
+	return start
+}
+
 // Background paces Studio's background AI work so it yields to people on a shared Radiance: one
 // request at a time, only to a model the fleet shows resident while no model is loading or waiting
 // for room (vision also only while no model runs anything, and inside the window), at most the rate
@@ -145,6 +158,11 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 	err := call(context.WithValue(ctx, backgroundKey{}, true))
 	b.finish(err)
 	return err
+}
+
+// NextOpen is when the window next opens, or zero while it is open or unset.
+func (b *Background) NextOpen() time.Time {
+	return b.window.next(b.now())
 }
 
 // hold logs why model's background work waits, or that it goes again, once each time it changes.
