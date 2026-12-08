@@ -28,7 +28,7 @@ const states: Record<string, [label: string, colour: string]> = {
 export function WorkerModels() {
   const models = useQuery(queries.models());
   const modelName = useModelName();
-  const rows = (models.data?.data ?? []).filter(({ card }) => !object(card).parent);
+  const rows = models.data?.data ?? [];
   const stateOf = (card: JSONValue) => states[String(object(card).state)] ?? ["Offline", "red"];
   const { rows: shown, toolbar } = useListFilters(rows, {
     Kind: kindOf,

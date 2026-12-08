@@ -1,11 +1,10 @@
-import { expandComposer, expect, finishTyping, isPhone, test, tile, unique } from "./fixtures";
+import { expandComposer, expect, isPhone, test, tile, unique } from "./fixtures";
 
 test("The composer's draft survives a reload", async ({ page }) => {
   const prompt = unique("A quiet harbour");
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
-  await finishTyping(page);
   await page.reload();
   const reopened = await expandComposer(page);
   await expect(reopened.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
@@ -15,13 +14,11 @@ test("Images and Videos keep independent prompts", async ({ page }) => {
   await page.goto("/images");
   let composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill("A still life");
-  await finishTyping(page);
   await page.goto("/videos");
   composer = await expandComposer(page);
   const prompt = composer.getByRole("textbox", { name: "Prompt", exact: true });
   await expect(prompt).toHaveValue("");
   await prompt.fill("A slow pan");
-  await finishTyping(page);
   await page.goto("/images");
   composer = await expandComposer(page);
   await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
@@ -38,7 +35,6 @@ test("An empty prompt holds Generate back and Clear's Undo restores the draft", 
   await expect(generate).toHaveAttribute("aria-disabled", "true");
   const prompt = composer.getByRole("textbox", { name: "Prompt", exact: true });
   await prompt.fill("A paper crane");
-  await finishTyping(page);
   await expect(generate).not.toHaveAttribute("aria-disabled", "true");
   await composer.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(prompt).toHaveValue("");
@@ -71,7 +67,6 @@ test("Count queues several images from one prompt", async ({ page }) => {
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
-  await finishTyping(page);
   await composer.getByRole("combobox", { name: "Count", exact: true }).click();
   await page.getByRole("option", { name: "2 Images", exact: true }).click();
   await composer.getByRole("button", { name: "Generate Images", exact: true }).click();
@@ -155,7 +150,6 @@ test("Generate on a phone closes the sheet back to the prompt and shows the resu
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
-  await finishTyping(page);
   await composer.getByRole("button", { name: "Generate Image", exact: true }).click();
   await expect(composer).toBeHidden();
   await expect(page.locator("[data-composer-prompt]")).toHaveValue(prompt);

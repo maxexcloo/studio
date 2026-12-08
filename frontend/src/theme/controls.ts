@@ -86,7 +86,7 @@ export const controls = ({
     classNames: (_theme, props) => ({
       root: `${classes.button} ${touch && height(props.size) ? classes.phoneIcons : ""} ${String(props.size).startsWith("compact") ? classes.compact : ""}`,
     }),
-    defaultProps: { size: "md", fw: 500, autoContrast: true },
+    defaultProps: { size: "md", fw: 500 },
     // A touch button is at least as wide as it is tall (All, Clear).
     styles: (_theme, props) => ({
       inner: controlMotion,
@@ -114,7 +114,7 @@ export const controls = ({
   } satisfies ExtendComponent<ComboboxFactory>,
   ComboboxPopover: {
     classNames: option,
-    defaultProps: { withCheckIcon: true, checkIconPosition: "right" },
+    defaultProps: { checkIconPosition: "right" },
     styles: { option: target },
   } satisfies ExtendComponent<ComboboxPopoverFactory>,
   Divider: { classNames: { root: classes.hairline } } satisfies ExtendComponent<DividerFactory>,
@@ -132,7 +132,7 @@ export const controls = ({
   // Every control that opens a picker shows ▾, and a chosen option shows a check after its name.
   MultiSelect: {
     classNames: option,
-    defaultProps: { withCheckIcon: true, checkIconPosition: "right", rightSection: chevron },
+    defaultProps: { checkIconPosition: "right", rightSection: chevron },
     styles: { option: target },
   } satisfies ExtendComponent<MultiSelectFactory>,
   NavLink: {
@@ -180,7 +180,6 @@ export const controls = ({
   Select: {
     classNames: option,
     defaultProps: {
-      withCheckIcon: true,
       checkIconPosition: "right",
       rightSection: chevron,
       autoComplete: "off",

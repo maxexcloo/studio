@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { LoadingState } from "../../ui/LoadingState";
-import { closingPopup } from "../../ui/popupClicks";
 import type { useSwipe } from "../../ui/useSwipe";
 import { useVideoSound } from "./useVideoSound";
 import { type PlaybackFailure, playVideo, useVideoFrame, videoLifecycle } from "./videoPlayback";
 import { VideoControls, VideoPlayButton } from "./VideoPlayButton";
 import { VideoProgress } from "./VideoProgress";
 
-import classes from "./MediaViewer.module.css";
+import classes from "./ViewerVideo.module.css";
 
 /**
  * The opened video reveals its progress when the pointer moves over or taps it.
@@ -99,7 +98,7 @@ export function ViewerVideo({
     hide.current = window.setTimeout(() => setShowProgress(false), 2500);
   };
   const tap = () => {
-    if (!playbackFailure && !closingPopup()) onTap?.();
+    if (!playbackFailure) onTap?.();
     reveal();
   };
   return (

@@ -10,5 +10,4 @@ export default {
       void client.invalidateQueries({ queryKey: ["plugin", "reddit", "feeds"] }),
   },
   id: "reddit",
-  title: "Reddit",
 } satisfies StudioPlugin;

@@ -30,6 +30,11 @@ const (
 	// ColdModel is listed cold, with the capabilities its card carries before it first loads.
 	ColdModel = "fixture-cold"
 	Adapter   = "fixture-adapter"
+	// PoolModel is a virtual pool over PoolOneCard and PoolRefs. Radiance routes a request with 4
+	// or more references to PoolOneCard, which fails, unless it names PoolRefs.
+	PoolModel   = "fixture-pool"
+	PoolOneCard = "fixture-pool-1card"
+	PoolRefs    = "fixture-pool-refs"
 )
 
 //go:embed testdata/image.png
@@ -98,20 +103,27 @@ type card struct {
 	State        string         `json:"state"`
 	Capabilities map[string]any `json:"capabilities,omitempty"`
 	// MaxModelLen is a text model's context in tokens, as Radiance's cold and resident cards say.
-	MaxModelLen int `json:"max_model_len,omitempty"`
+	MaxModelLen int      `json:"max_model_len,omitempty"`
+	Virtual     bool     `json:"virtual,omitempty"`
+	Pool        []string `json:"pool,omitempty"`
+	RoutesTo    string   `json:"routes_to,omitempty"`
 }
 
 var models = []card{
 	{ID: ImageModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true}},
 	{ID: VideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": true, "video_max_ref_images": 0, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5,
 		"video_min_frames": 17, "video_max_frames": 161, "video_frame_step": 4, "video_fps_num": 16, "video_fps_den": 1}},
-	{ID: FramesVideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": false, "video_max_ref_images": 2, "video_max_text": 512,
+	{ID: FramesVideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": false, "video_keyframes": true, "video_max_ref_images": 2, "video_max_text": 512,
 		"video_min_frames": 9, "video_max_frames": 241, "video_frame_step": 8, "video_fps_num": 24000, "video_fps_den": 1001}},
 	{ID: ChatModel, Object: "model", State: "resident", Capabilities: map[string]any{"chat": true, "tools": true, "image": true}, MaxModelLen: ChatContext},
 	{ID: EmbedModel, Object: "model", State: "resident", Capabilities: map[string]any{"embedding": true}},
 	{ID: ColdModel, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true}},
 	{ID: InpaintModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true, "image_negative_prompt": true,
 		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16, "image_transparent": true}},
+	{ID: PoolModel, Object: "model", State: "resident", Virtual: true, Pool: []string{PoolOneCard, PoolRefs}, RoutesTo: PoolOneCard,
+		Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
+	{ID: PoolOneCard, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
+	{ID: PoolRefs, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
 }
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
@@ -123,7 +135,13 @@ func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	}
 	id := r.PathValue("id")
 	if id == "" {
-		respond(w, http.StatusOK, map[string]any{"object": "list", "data": cards})
+		// Radiance lists each chat model's chat/ alias beside it, as a card naming its parent.
+		data := []any{}
+		for _, card := range cards {
+			data = append(data, card)
+		}
+		data = append(data, map[string]any{"id": "chat/" + ChatModel, "object": "model", "state": "resident", "parent": ChatModel})
+		respond(w, http.StatusOK, map[string]any{"object": "list", "data": data})
 		return
 	}
 	for _, model := range cards {

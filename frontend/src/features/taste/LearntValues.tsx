@@ -7,15 +7,12 @@ import { menuWidth } from "../../theme";
 import { compareNames } from "../../ui/compareNames";
 import { icons } from "../../ui/icons";
 import { PreviewList } from "../../ui/PreviewList";
-import { type MarkKind, markAs, useTasteEdit } from "./tasteEdit";
+import { maxRefs, pick, useTasteEdit } from "./tasteEdit";
 
-/** How many of each kind Favourites and Prefer Less hold (internal/plugins/taste/profile.go). */
-const limits: Record<MarkKind, number> = { loras: 8, models: 8, shapes: 6, tags: 12, words: 12 };
-const maxExclusions = 40;
+/** A learnt value; its kind is words, models, loras, shapes or tags. */
+export type Learnt = { kind: string; value: string; name: string; score: number };
 
-export type Learnt = { kind: MarkKind; value: string; name: string; score: number };
-
-/** A learnt value's actions: Add to Favourites, Prefer Less and, for words and tags, Add to Exclusions. */
+/** A learnt value's actions: Like, Dislike and Never Include, a Dislike marked never. */
 export function MarkItems({
   kind,
   value,
@@ -23,32 +20,30 @@ export function MarkItems({
 }: Pick<Learnt, "kind" | "value"> & { taste: TasteProfile }) {
   const edit = useTasteEdit();
   const own = taste.preferences;
-  const full = (list: "favourites" | "less") => (own[list][kind]?.length ?? 0) >= limits[kind];
+  const full = (side: "likes" | "dislikes") => (own[side].refs?.length ?? 0) >= maxRefs;
   return (
     <>
       <Menu.Item
-        leftSection={<icons.pin size={16} />}
-        disabled={full("favourites")}
-        onClick={() => edit.mutate(markAs("favourites", kind, value))}
+        leftSection={<icons.like size={16} />}
+        disabled={full("likes")}
+        onClick={() => edit.mutate(pick(taste, "likes", { id: value, kind }))}
       >
-        Add to Favourites
+        Like
       </Menu.Item>
       <Menu.Item
-        leftSection={<icons.less size={16} />}
-        disabled={full("less")}
-        onClick={() => edit.mutate(markAs("less", kind, value))}
+        leftSection={<icons.dislike size={16} />}
+        disabled={full("dislikes")}
+        onClick={() => edit.mutate(pick(taste, "dislikes", { id: value, kind }))}
       >
-        Prefer Less
+        Dislike
       </Menu.Item>
-      {(kind === "words" || kind === "tags") && (
-        <Menu.Item
-          leftSection={<icons.exclude size={16} />}
-          disabled={(own.exclusions?.length ?? 0) >= maxExclusions}
-          onClick={() => edit.mutate({ exclusions: { add: [value] } })}
-        >
-          Add to Exclusions
-        </Menu.Item>
-      )}
+      <Menu.Item
+        leftSection={<icons.exclude size={16} />}
+        disabled={full("dislikes")}
+        onClick={() => edit.mutate(pick(taste, "dislikes", { id: value, kind, never: true }))}
+      >
+        Never Include
+      </Menu.Item>
     </>
   );
 }

@@ -10,8 +10,6 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { StackedPhoneModal } from "../../ui/StackedPhoneModal";
-import { type SheetTyping, TextEntrySheet } from "../../ui/TextEntrySheet";
-import { usePhone } from "../../ui/usePhone";
 import { useModelName } from "../generation/composer/models";
 import { ProjectCard } from "./ProjectCard";
 import {
@@ -26,21 +24,12 @@ import { ProjectInbox } from "./ProjectInbox";
 import { ProjectSheet } from "./ProjectSheet";
 
 /** New Project, or Edit Project for one project. */
-function ProjectEditor({
-  project,
-  onClose,
-  typing,
-}: {
-  project?: DreamProject;
-  onClose: () => void;
-  typing?: SheetTyping;
-}) {
+function ProjectEditor({ project, onClose }: { project?: DreamProject; onClose: () => void }) {
   const save = useSaveProject(project?.id);
   return (
     <ProjectForm
       initial={project ? inputOf(project) : blankProject}
       action={project ? "Save" : "Create"}
-      typing={typing}
       pending={save.isPending}
       error={save.error?.message}
       onSubmit={(input) => save.mutate(input, { onSuccess: onClose })}
@@ -63,7 +52,6 @@ export function DreamProjects({
   onCloseCreate: () => void;
 }) {
   const client = useQueryClient();
-  const phone = usePhone();
   const navigate = useNavigate();
   const location = useLocation();
   const projects = useQuery(dreamViews.projects());
@@ -75,15 +63,9 @@ export function DreamProjects({
   const closeEditor = () => (editing ? setEditing(undefined) : onCloseCreate());
   const editorOpened = creating || editing !== undefined;
   const editorTitle = editing ? "Edit Project" : "New Project";
-  const editor = (typing?: SheetTyping) =>
-    editorOpened && (
-      <ProjectEditor
-        key={editing?.id ?? "new"}
-        project={editing}
-        onClose={closeEditor}
-        typing={typing}
-      />
-    );
+  const editor = editorOpened && (
+    <ProjectEditor key={editing?.id ?? "new"} project={editing} onClose={closeEditor} />
+  );
   const closeSheet = () =>
     location.state?.fromProjects ? navigate(-1) : navigate("/dream/projects", { replace: true });
   const deletion = useMutation({
@@ -142,15 +124,9 @@ export function DreamProjects({
         onEdit={setEditing}
         onClose={closeSheet}
       />
-      {phone ? (
-        <TextEntrySheet opened={editorOpened} onClose={closeEditor} title={editorTitle}>
-          {editor}
-        </TextEntrySheet>
-      ) : (
-        <StackedPhoneModal opened={editorOpened} onClose={closeEditor} title={editorTitle}>
-          {editor()}
-        </StackedPhoneModal>
-      )}
+      <StackedPhoneModal opened={editorOpened} onClose={closeEditor} title={editorTitle}>
+        {editor}
+      </StackedPhoneModal>
       <ConfirmDialog
         opened={deleting !== null}
         title="Delete Project"

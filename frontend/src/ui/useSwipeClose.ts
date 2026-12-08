@@ -2,7 +2,7 @@ import { type TouchEvent, useRef } from "react";
 
 import { easing, motionTransition } from "../theme";
 import { useMotionDuration } from "./Appearance";
-import { closingPopup, layerAbove, popupLayer } from "./popupClicks";
+import { layerAbove, popupLayer } from "./popupClicks";
 
 /** Whether anything from `from` up to and including `to` is scrolled away from its top. */
 function scrolled(from: Element, to: Element) {
@@ -67,7 +67,6 @@ export function useSwipeClose(close: () => void, enabled = true) {
         !target.closest(
           `${popupLayer}, input, textarea, select, [contenteditable], [role="slider"]`,
         ) &&
-        !closingPopup() &&
         !layerAbove(event.currentTarget) &&
         !scrolled(target, event.currentTarget)
           ? { target, x: touch.clientX, y: touch.clientY, moved: 0 }

@@ -21,7 +21,6 @@ func file(t *testing.T, yaml string) config.File {
 	if err := os.WriteFile(path, []byte(`
 server: { host: 127.0.0.1, port: 8787, public-url: "http://localhost:8787" }
 data-dir: /data
-auth: { mode: single-user }
 radiance: { url: "http://radiance", api-key-env: RADIANCE_API_KEY }
 `+yaml), 0o600); err != nil {
 		t.Fatal(err)
@@ -129,6 +128,20 @@ func TestFileValuesStayWhenTakenOut(t *testing.T) {
 	}
 	if c, err := file(t, "").Resolve(settings, kept); err != nil || c.Models.Vision != "from-file" {
 		t.Errorf("after taking it out: %q, %v", c.Models.Vision, err)
+	}
+}
+
+func TestSignInModes(t *testing.T) {
+	for _, mode := range []string{"single-user", "local"} {
+		if c, err := file(t, "auth: { mode: "+mode+" }\n").Resolve(config.Settings(nil), nil); err != nil || c.Auth.Mode != mode {
+			t.Errorf("%s: %q, %v", mode, c.Auth.Mode, err)
+		}
+	}
+	if _, err := file(t, "auth: { mode: oidc }\n").Resolve(config.Settings(nil), nil); err == nil || err.Error() != "auth.issuer is required" {
+		t.Errorf("oidc without its issuer: %v", err)
+	}
+	if _, err := file(t, "auth: { mode: password }\n").Resolve(config.Settings(nil), nil); err == nil {
+		t.Error("an unknown mode loaded")
 	}
 }
 

@@ -57,12 +57,12 @@ services:
       - ${RADIANCE_MODELS:?set RADIANCE_MODELS in .env}:/models
 
   # Studio's Reddit browser, turned on in Settings › Configuration with Redlib at
-  # http://localhost:8080. A signed-in Reddit cookie lets it list NSFW subreddits.
+  # http://redlib:8080 for Studio and http://localhost:8080 for the browser. A signed-in Reddit
+  # cookie lets it list NSFW subreddits.
   redlib:
     image: ghcr.io/nachtalb/redlib:latest
     restart: unless-stopped
     environment:
-      REDLIB_DEFAULT_SHOW_NSFW: "on"
       REDLIB_ENABLE_RSS: "on"
       REDLIB_REDDIT_COOKIE:
       REDLIB_ROBOTS_DISABLE_INDEXING: "on"
@@ -72,9 +72,6 @@ services:
   studio:
     image: ghcr.io/maxexcloo/studio:latest
     restart: unless-stopped
-    # Single-user mode answers only this computer, which a published port would hide; Studio
-    # listens on 127.0.0.1:8787 and reaches the others through their ports.
-    network_mode: host
     env_file: .env
     configs:
       - source: studio
@@ -88,5 +85,7 @@ services:
       - agent
       - radiance
       - redlib
+    ports:
+      - "8787:8787"
     volumes:
       - studio-data:/data

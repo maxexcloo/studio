@@ -9,7 +9,7 @@ import { SettingRow } from "../../ui/SettingRows";
 import { useMultiUser } from "../auth/AccountGate";
 
 /**
- * Settings › Studio › Delete Failed Items: removes failed and cancelled items, which the gallery
+ * Settings › Workers › Delete Failed Items: removes failed and cancelled items, which the gallery
  * hides, for one account or every account in a multi-user Studio. An account deletes its own
  * failed items in the gallery, through its Failed quick select. `queue.cleared` refreshes counts.
  */

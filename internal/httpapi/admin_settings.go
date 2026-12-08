@@ -65,7 +65,7 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		if !plugin.Decode(w, r, &body) {
 			return
 		}
-		value, ok := settingValue(app[i].Kind, body.Value)
+		value, ok := settingValue(app[i], body.Value)
 		if !ok {
 			plugin.Problem(w, http.StatusBadRequest, "Invalid "+app[i].Kind+" for "+key)
 			return
@@ -83,6 +83,12 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		if err != nil {
 			plugin.Problem(w, http.StatusBadRequest, err.Error())
 			return
+		}
+		if key == "radiance.url" && value != nil {
+			if _, err := a.Radiance.At(cfg.Radiance.URL).Models(ctx); err != nil {
+				plugin.Problem(w, http.StatusBadRequest, "No Radiance at "+cfg.Radiance.URL)
+				return
+			}
 		}
 		if value == nil {
 			err = a.DB.ClearSetting(ctx, session.Account.ID, key)
@@ -122,8 +128,9 @@ func indexSetting(list []config.Setting, key string) int {
 	return -1
 }
 
-// settingValue checks a JSON value against a setting's kind, nil for null.
-func settingValue(kind string, raw json.RawMessage) (any, bool) {
+// settingValue checks a JSON value against a setting's kind and bounds, nil for null.
+func settingValue(setting config.Setting, raw json.RawMessage) (any, bool) {
+	kind := setting.Kind
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, true
 	}
@@ -136,7 +143,7 @@ func settingValue(kind string, raw json.RawMessage) (any, bool) {
 		}
 	case "number":
 		var v int
-		if err = json.Unmarshal(raw, &v); err == nil {
+		if err = json.Unmarshal(raw, &v); err == nil && (setting.Min == nil || v >= *setting.Min) && (setting.Max == nil || v <= *setting.Max) {
 			return v, true
 		}
 	case "switch":

@@ -246,19 +246,10 @@ export async function expandComposer(page: Page) {
   return composer;
 }
 
-/** While a phone sheet's text box has focus its bar holds Done in place of Generate. */
-export async function finishTyping(page: Page) {
-  const done = page
-    .getByRole("group", { name: "Generation Actions", exact: true })
-    .getByRole("button", { name: "Done", exact: true });
-  if (await done.isVisible()) await done.click();
-}
-
 /** Types a prompt into the open composer and presses its Generate. */
 export async function submitPrompt(page: Page, prompt: string, name = "Generate Image") {
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
-  await finishTyping(page);
   await composer.getByRole("button", { name, exact: true }).click();
   // Phones close the sheet themselves; desktop keeps the composer open for the next prompt.
   if (!isPhone(page))

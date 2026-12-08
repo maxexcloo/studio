@@ -15,6 +15,7 @@ import { type Rating, useRate } from "./rate";
 import { useRunningUpscales } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
 import { useHoldToSelect } from "./useHoldToSelect";
+import { usePendingVersions } from "./versionPending";
 import { WorkTile } from "./WorkTile";
 
 /**
@@ -45,6 +46,7 @@ export function useTileRenderer({
   const rate = useRate();
   const retry = useQueueControls().retry;
   const upscales = useRunningUpscales();
+  const pending = usePendingVersions();
   const modelName = useModelName();
   const latest = useRef({ entries, selection, onOpen, onSelectionMenu, rate, dialogs });
   latest.current = { entries, selection, onOpen, onSelectionMenu, rate, dialogs };
@@ -123,15 +125,20 @@ export function useTileRenderer({
     (entry: GalleryEntry) =>
       entry.type === "work"
         ? [selected.has(entry.key), retrying === entry.job.id]
-        : [selected.has(entry.key), menuKey === entry.key, upscales.get(entry.item.id)],
-    [selected, menuKey, upscales, retrying],
+        : [
+            selected.has(entry.key),
+            menuKey === entry.key,
+            upscales.get(entry.item.id),
+            pending.has(entry.item.id),
+          ],
+    [selected, menuKey, upscales, pending, retrying],
   );
-  const shown = useRef({ selected, menuKey, upscales, retrying });
-  shown.current = { selected, menuKey, upscales, retrying };
+  const shown = useRef({ selected, menuKey, upscales, pending, retrying });
+  shown.current = { selected, menuKey, upscales, pending, retrying };
   // Reads the state `state` names from `shown`, so it keeps one identity while that state changes.
   const render = useCallback(
     (entry: GalleryEntry, slot: TileSlot) => {
-      const { selected, menuKey, upscales, retrying } = shown.current;
+      const { selected, menuKey, upscales, pending, retrying } = shown.current;
       return entry.type === "work" ? (
         <WorkTile
           entryKey={entry.key}
@@ -159,7 +166,7 @@ export function useTileRenderer({
           onActivate={onActivate}
           onMenu={onMenu}
           onToggle={onToggle}
-          actions={
+          actions={(hovered) => (
             <MediaTileActions
               item={entry.item}
               opened={menuKey === entry.key}
@@ -171,8 +178,10 @@ export function useTileRenderer({
               }}
               rate={rateItem}
               hideMore={phone && caption === "none"}
+              held={pending.has(entry.item.id)}
+              tips={hovered}
             />
-          }
+          )}
         />
       );
     },

@@ -72,37 +72,26 @@ test("rollback leaves items that events changed meanwhile alone", async () => {
   ]);
 });
 
-test("a submitted job shows a placeholder until the server answers", async () => {
+test("a submitted job joins the queue once the server answers", async () => {
   const server = pending();
   const client = new QueryClient();
-  client.setQueryData(keys.jobs, pages([[job(3)]]));
-  const observer = new MutationObserver(client, submitMutation(client));
-  const accepted = observer.mutate({
+  client.setQueryData(keys.queueJobs, [job(3)]);
+  const accepted = new MutationObserver(client, submitMutation(client)).mutate({
     kind: "image",
     model: "fixture",
     request: { prompt: "a gum tree" },
   });
   await settle();
-  const [placeholder] = ids(client, keys.jobs)?.[0] ?? [];
-  expect(placeholder).toBeLessThan(0);
   server.answer(202, job(4));
   await accepted;
-  expect(ids(client, keys.jobs)).toEqual([[4, 3]]);
-
-  const refused = observer.mutate({ kind: "image", model: "fixture", request: {} });
-  await settle();
-  expect(ids(client, keys.jobs)?.[0]).toHaveLength(3);
-  server.answer(429, { error: "Daily limit reached" });
-  await expect(refused).rejects.toMatchObject({ status: 429 });
-  expect(ids(client, keys.jobs)).toEqual([[4, 3]]);
+  expect(client.getQueryData<StoreJob[]>(keys.queueJobs)?.map((each) => each.id)).toEqual([4, 3]);
 });
 
 test("a failed cancel restores the job unless events moved it on", async () => {
   const server = pending();
   const client = new QueryClient();
-  client.setQueryData(keys.jobs, pages([[job(4, { status: "running", updatedAt: 10 })]]));
-  const status = () =>
-    client.getQueryData<Pages<StoreJob>>(keys.jobs)?.pages[0]?.items?.[0]?.status;
+  client.setQueryData(keys.job(4), job(4, { status: "running", updatedAt: 10 }));
+  const status = () => client.getQueryData<StoreJob>(keys.job(4))?.status;
   const observer = new MutationObserver(client, cancelMutation(client));
   const first = observer.mutate(4);
   await settle();
@@ -113,7 +102,7 @@ test("a failed cancel restores the job unless events moved it on", async () => {
 
   const second = observer.mutate(4);
   await settle();
-  client.setQueryData(keys.jobs, pages([[job(4, { status: "done", updatedAt: 20 })]]));
+  client.setQueryData(keys.job(4), job(4, { status: "done", updatedAt: 20 }));
   server.answer(409, { error: "Job results are being saved" });
   await expect(second).rejects.toMatchObject({ status: 409 });
   expect(status()).toBe("done");

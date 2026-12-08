@@ -39,7 +39,7 @@ var (
 )
 
 // modelBrands are names in model IDs that capitalising can't spell.
-var modelBrands = map[string]string{"fasth3": "FastH3", "kromafine": "KromaFine"}
+var modelBrands = map[string]string{"fasth3": "FastH3", "imagesr": "ImageSR", "kromafine": "KromaFine", "seedvr2": "SeedVR2"}
 
 func isNumber(word string) bool {
 	return word != "" && !strings.ContainsFunc(word, func(r rune) bool { return !unicode.IsDigit(r) })
@@ -65,6 +65,7 @@ var familyNames = map[string]string{
 	"flux3":         "FLUX.3 [klein]",
 	"krea2":         "Krea 2",
 	"ltx":           "LTX",
+	"ltx2":          "LTX-2",
 	"minimax_h3":    "MiniMax H3",
 	"moss_image":    "MOSS-Image",
 	"qwen_image":    "Qwen-Image",

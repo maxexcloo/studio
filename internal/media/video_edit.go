@@ -17,7 +17,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var ErrVideoEdit = errors.New("Studio could not edit this video")
+// EditRefusal is why a clip can't take an edit; other failures are Studio's own.
+type EditRefusal string
+
+func (e EditRefusal) Error() string { return string(e) }
+
+var ErrEditBusy = errors.New("Another video edit is running. Try again when it finishes.")
 
 var editSlot = make(chan struct{}, 1)
 
@@ -28,25 +33,22 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 	case editSlot <- struct{}{}:
 		defer func() { <-editSlot }()
 	default:
-		return store.Media{}, errors.New("Another video edit is running. Try again when it finishes.")
+		return store.Media{}, ErrEditBusy
 	}
 	source, err := f.original(item)
 	if err != nil {
-		return store.Media{}, ErrVideoEdit
+		return store.Media{}, err
 	}
 	probed, err := probeVideo(ctx, source)
-	if err != nil {
-		return store.Media{}, ErrVideoEdit
-	}
 	duration, fps, width, height := probed.duration, probed.fps, probed.width, probed.height
-	if duration <= 0 || duration > 120 || width <= 0 || height <= 0 || width > 3840 || height > 2160 || fps <= 0 || fps > 120 {
-		return store.Media{}, errors.New("Video edits require a readable clip of up to two minutes and 3840 × 2160")
+	if err != nil || duration <= 0 || duration > 120 || width <= 0 || height <= 0 || width > 3840 || height > 2160 || fps <= 0 || fps > 120 {
+		return store.Media{}, EditRefusal("Video edits require a readable clip of up to two minutes and 3840 × 2160")
 	}
 	var filter, audio string
 	switch edit {
 	case "reverse", "loop":
 		if float64(width)*float64(height)*duration*fps > 96e6 {
-			return store.Media{}, errors.New("That clip is too large to reverse. Try a shorter or smaller clip.")
+			return store.Media{}, EditRefusal("That clip is too large to reverse. Try a shorter or smaller clip.")
 		}
 		filter, audio = "reverse", "areverse"
 		if edit == "loop" {
@@ -56,21 +58,21 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 		}
 	case "smooth":
 		if fps >= 60 {
-			return store.Media{}, errors.New("This clip already plays at 60 frames per second or more")
+			return store.Media{}, EditRefusal("This clip already plays at 60 frames per second or more")
 		}
 		filter, audio = interpolate(min(60, 2*fps), duration), "anull"
 	case "slow":
 		duration *= 2
 		filter, audio = "setpts=2*PTS,"+interpolate(fps, duration), "atempo=0.5"
 	default:
-		return store.Media{}, ErrVideoEdit
+		return store.Media{}, EditRefusal("Unknown video edit")
 	}
 	if edit == "smooth" || edit == "slow" {
 		filter += fmt.Sprintf(",crop=%d:%d:0:0", width+width%2, height+height%2)
 	}
 	dir, err := os.MkdirTemp(f.root, ".staging-edit-")
 	if err != nil {
-		return store.Media{}, ErrVideoEdit
+		return store.Media{}, err
 	}
 	defer os.RemoveAll(dir)
 	target := filepath.Join(dir, "edit.mp4")
@@ -80,12 +82,12 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 	if audio != "" {
 		args = append(args, "-map", "0:a:0?", "-af", audio, "-c:a", "aac")
 	}
-	if exec.CommandContext(ctx, "ffmpeg", append(args, target)...).Run() != nil {
-		return store.Media{}, ErrVideoEdit
+	if err := exec.CommandContext(ctx, "ffmpeg", append(args, target)...).Run(); err != nil {
+		return store.Media{}, fmt.Errorf("ffmpeg %s: %w", edit, err)
 	}
 	body, err := os.Open(target)
 	if err != nil {
-		return store.Media{}, ErrVideoEdit
+		return store.Media{}, err
 	}
 	resultMedia, err := f.Ingest(ctx, rand.Text(), Input{Body: body, Record: store.Media{
 		AccountID: item.AccountID, Kind: "video", MIME: "video/mp4", Action: "video-edit",
@@ -93,10 +95,7 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 		Title: item.Title, Prompt: item.Prompt, Params: item.Params, Model: item.Model,
 		ParentID: &item.ID,
 	}})
-	if err != nil {
-		return store.Media{}, ErrVideoEdit
-	}
-	return resultMedia, nil
+	return resultMedia, err
 }
 
 func interpolate(fps, duration float64) string {

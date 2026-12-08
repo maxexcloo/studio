@@ -12,8 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -318,17 +319,17 @@ type builder struct {
 	dropSteers *bool
 }
 
-// excluded reports whether a prompt names one of the account's Taste exclusions.
-func excluded(prompt string, exclusions []string) bool {
+// excluded reports whether a prompt names a word or tag the account's Taste never includes.
+func excluded(prompt string, never []string) bool {
 	lower := strings.ToLower(prompt)
-	return slices.ContainsFunc(exclusions, func(e string) bool { return strings.Contains(lower, strings.ToLower(e)) })
+	return slices.ContainsFunc(never, func(e string) bool { return strings.Contains(lower, strings.ToLower(e)) })
 }
 
 // usable keeps the sources new work may build on: none naming a Taste exclusion and, while
 // Dream's taste is off, only results kept in Dream rather than liked in the gallery.
 func (b builder) usable(bases []base) []base {
 	return slices.DeleteFunc(bases, func(x base) bool {
-		return excluded(x.prompt, b.steering.Exclusions) || (!b.steering.On && !x.dreamKept)
+		return excluded(x.prompt, b.steering.Phrases()) || (!b.steering.On && !x.dreamKept)
 	})
 }
 
@@ -369,7 +370,7 @@ func (b builder) steered() (card, error) {
 	if err != nil {
 		return card{}, err
 	}
-	if excluded(prompt, b.steering.Exclusions) {
+	if excluded(prompt, b.steering.Phrases()) {
 		*b.dropSteers = true
 		return card{}, nil
 	}
@@ -399,12 +400,12 @@ func (b builder) idea() (card, error) {
 			Prompt: trimPrompt(like) + "\nTry " + framing[b.count%len(framing)] + "."}
 		return withInputs(c, inputs{Idea: "taste", Likes: []string{like}}), err
 	}
-	var legacyCount int
+	var importedCount int
 	if err := b.tx.QueryRowContext(b.ctx, `SELECT min(count(*),100) FROM dream_legacy_history h,
-		json_each(h.value,'$.recent') WHERE h.account_id=? AND h.kind='dream'`, b.account.ID).Scan(&legacyCount); err != nil {
+		json_each(h.value,'$.recent') WHERE h.account_id=? AND h.kind='dream'`, b.account.ID).Scan(&importedCount); err != nil {
 		return card{}, err
 	}
-	index := b.count + legacyCount
+	index := b.count + importedCount
 	subject := subjects[index%len(subjects)]
 	frame := framing[(index/len(subjects))%len(framing)]
 	light := lighting[(index/(len(subjects)*len(framing)))%len(lighting)]
@@ -621,7 +622,7 @@ func (b builder) remaster() (card, error) {
 		return card{}, err
 	}
 	for _, clip := range clips {
-		if excluded(clip.prompt, b.steering.Exclusions) {
+		if excluded(clip.prompt, b.steering.Phrases()) {
 			continue
 		}
 		p, err := b.project(clip.projectID)
@@ -699,7 +700,7 @@ func (b builder) extend(target int) (card, error) {
 		return card{}, err
 	}
 	for _, clip := range clips {
-		if excluded(clip.prompt, b.steering.Exclusions) || !slices.Contains(b.models, clip.model) {
+		if excluded(clip.prompt, b.steering.Phrases()) || !slices.Contains(b.models, clip.model) {
 			continue
 		}
 		if target > 0 {
@@ -777,20 +778,6 @@ type shape struct {
 // remasterScale is the least a remaster's frame grows its source's pixels on a model of the same tier.
 const remasterScale = 1.25
 
-// tierRank ranks a model by its default steps: up to 4 steps is Turbo, up to
-// 16 Fast, more Quality; without steps it is Standard.
-func tierRank(steps float64) int {
-	switch {
-	case steps <= 0:
-		return 2
-	case steps <= 4:
-		return 0
-	case steps <= 16:
-		return 1
-	}
-	return 3
-}
-
 // remasters reports whether this model remakes a clip from a model of shape source (known when
 // that model is still configured) at width×height: never a weaker tier or a smaller frame, and
 // either a stronger tier or at least remasterScale times the pixels.
@@ -810,7 +797,8 @@ func (target shape) remasters(source shape, known bool, width, height int) bool 
 // cardActions are what a card's results do to its source.
 var cardActions = map[string]string{"animate": "animate", "extend": "extend", "remaster": "recreate"}
 
-func (s *service) shapes(ctx context.Context, a store.Account, kind string, models []string) map[string]shape {
+// cards are the Radiance models' capabilities, none for a cloud provider.
+func (s *service) shapes(ctx context.Context, a store.Account, kind string, models []string, cards map[string]queue.Capabilities) map[string]shape {
 	out := map[string]shape{}
 	for _, model := range models {
 		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
@@ -822,7 +810,7 @@ func (s *service) shapes(ctx context.Context, a store.Account, kind string, mode
 		steps, _ := number(params["num_inference_steps"])
 		size, _ := params["size"].(string)
 		width, height := radiance.Size(size)
-		out[model] = shape{rank: tierRank(steps), width: width, height: height}
+		out[model] = shape{rank: slices.Index(queue.Tiers, cards[model].Tier(int(steps))), width: width, height: height}
 	}
 	return out
 }

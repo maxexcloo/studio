@@ -16,7 +16,7 @@ import (
 )
 
 func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -59,6 +59,7 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 }
 
 func TestModelsCarryComposerCapabilities(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -74,16 +75,19 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		got[model.ID] = string(model.Capabilities)
 	}
 	want := map[string]string{
-		// An edit model whose card doesn't say its edits take a mask gets no mask editor.
-		radiancefake.ImageModel:            `{"kind":"image","edit":true}`,
-		radiancefake.InpaintModel:          `{"kind":"image","references":2,"edit":true,"inpaint":true,"maxPixels":65536,"sizeMultiple":16,"negative":true,"transparent":true}`,
-		radiancefake.VideoModel:            `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true,"length":{"minFrames":17,"maxFrames":161,"frameStep":4,"fps":16}}`,
-		radiancefake.FramesVideoModel:      `{"kind":"video","references":1,"promptTokens":512,"length":{"minFrames":9,"maxFrames":241,"frameStep":8,"fps":23.976023976023978}}`,
-		radiancefake.ChatModel:             `{"kind":"chat"}`,
+		// An edit model whose card doesn't say its edits take a mask gets no mask editor, and
+		// takes MaxReferences pictures where the card doesn't say how many.
+		radiancefake.ImageModel:       `{"kind":"image","references":4,"edit":true}`,
+		radiancefake.InpaintModel:     `{"kind":"image","references":2,"edit":true,"inpaint":true,"maxPixels":65536,"sizeMultiple":16,"negative":true,"transparent":true}`,
+		radiancefake.VideoModel:       `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true,"length":{"minFrames":17,"maxFrames":161,"frameStep":4,"fps":16},"startFrame":true}`,
+		radiancefake.FramesVideoModel: `{"kind":"video","references":1,"promptTokens":512,"length":{"minFrames":9,"maxFrames":241,"frameStep":8,"fps":23.976023976023978},"startFrame":true,"endFrame":true,"videoReferences":2}`,
+		radiancefake.ChatModel:        `{"kind":"chat","vision":true}`,
+		// A pool lists once; its members are not offered.
+		radiancefake.PoolModel:             `{"kind":"image","references":8,"edit":true}`,
 		radiancefake.EmbedModel:            `{"kind":"embedding"}`,
 		radiancefake.ColdModel:             `{"kind":"image"}`,
-		radiancefake.RestorationModel:      `{"kind":"other"}`,
-		radiancefake.VideoRestorationModel: `{"kind":"other"}`,
+		radiancefake.RestorationModel:      `{"kind":"upscale"}`,
+		radiancefake.VideoRestorationModel: `{"kind":"upscale"}`,
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("capabilities: %v", got)
@@ -100,13 +104,14 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 }
 
 func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
+	t.Parallel()
 	fake := radiancefake.New()
 	var cold atomic.Bool
 	generated := make(chan string, 1)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" && cold.Load() {
 			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold","capabilities":{"image_generation":true,"image_edit":true,"image_max_output_pixels":65536}},
-				{"id":"library-video","state":"cold","capabilities":{"video_generation":true,"video_max_ref_images":1}},
+				{"id":"library-video","state":"cold","capabilities":{"video_generation":true,"video_keyframes":true,"video_max_ref_images":1}},
 				{"id":"chat/library-video","state":"cold","parent":"library-video"},{"id":"fixture-cold","state":"cold"}]}`)
 			return
 		}
@@ -147,9 +152,9 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
 	cold.Store(true)
-	// An alias takes its target's capabilities; a cold card without capabilities is listed as
-	// unknown, whatever Studio saw of it before, and takes work, which Radiance loads it for.
-	want := "fixture-image image 0 true true sdxl SDXL, library-video video 1 false false, chat/library-video video 1 false false, fixture-cold unknown 0 false false"
+	// A name that runs on a parent model isn't listed; a cold card without capabilities is listed
+	// as unknown, whatever Studio saw of it before, and takes work, which Radiance loads it for.
+	want := "fixture-image image 4 true true sdxl SDXL, library-video video 1 false false, fixture-cold unknown 0 false false"
 	if got := kinds(); got != want {
 		t.Fatalf("cold models: %s", got)
 	}
@@ -173,6 +178,7 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 }
 
 func TestLoRAsCarryTheirCatalogueFamily(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
@@ -196,6 +202,7 @@ func TestLoRAsCarryTheirCatalogueFamily(t *testing.T) {
 }
 
 func TestLibraryListsWhenEachRecordWasSaved(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
@@ -211,6 +218,7 @@ func TestLibraryListsWhenEachRecordWasSaved(t *testing.T) {
 }
 
 func TestEstimateScalesRecentJobs(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)

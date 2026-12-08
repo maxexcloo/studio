@@ -33,6 +33,9 @@ type personal struct {
 	Exploration    string `json:"exploration"`
 	ImageSeries    string `json:"imageSeries"`
 	VideoRemasters string `json:"videoRemasters"`
+	// UpscaleKept upscales each kept or liked result 2x or 4x on the first upscaler that takes it,
+	// or is off.
+	UpscaleKept string `json:"upscaleKept"`
 }
 
 var (
@@ -41,6 +44,7 @@ var (
 	seriesChoices   = []string{"off", "occasional", "moreOften"}
 	remasterChoices = []string{"never", "whenEligible"}
 	targetLengths   = []int{0, 20, 30}
+	upscaleChoices  = []string{"off", "2x", "4x"}
 )
 
 const mixBudget = 100
@@ -49,7 +53,7 @@ func (s *service) defaults(state accountState) personal {
 	return personal{
 		Enabled: true, PauseAfterUnseen: 60, MixNew: 40, MixComparisons: 30, MixExisting: 30, ClipContinuations: 35,
 		Images: len(s.models("image", state.provider("image"))) > 0, Videos: len(s.models("video", state.provider("video"))) > 0,
-		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible",
+		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible", UpscaleKept: "off",
 	}
 }
 
@@ -98,7 +102,7 @@ func (s *service) validSettings(p personal, state accountState, patch map[string
 	}
 	if !slices.Contains(comparisonSizes, p.ComparisonSize) || !slices.Contains(explorations, p.Exploration) ||
 		!slices.Contains(seriesChoices, p.ImageSeries) || !slices.Contains(remasterChoices, p.VideoRemasters) ||
-		!slices.Contains(targetLengths, p.TargetLength) {
+		!slices.Contains(targetLengths, p.TargetLength) || !slices.Contains(upscaleChoices, p.UpscaleKept) {
 		return "Choose one of the offered Dream settings"
 	}
 	return ""
@@ -118,7 +122,7 @@ type accountState struct {
 	cloud bool
 }
 
-// provider is where Dream makes kind for this account: where Settings › Where Work Runs says, or
+// provider is where Dream makes kind for this account: where Settings › Defaults says, or
 // Radiance when cloud generation isn't available to the account.
 func (a accountState) provider(kind string) store.Backend {
 	if a.cloud && a.work.DreamBackend(kind) == store.BackendCloud {

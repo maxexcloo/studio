@@ -14,7 +14,7 @@ import (
 )
 
 func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
-	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	t.Parallel()
 	var models, images atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

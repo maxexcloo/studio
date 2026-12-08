@@ -8,5 +8,4 @@ export default {
       void client.invalidateQueries({ queryKey: ["plugin", "mcp", "tokens"] }),
   },
   id: "mcp",
-  title: "MCP",
 } satisfies StudioPlugin;

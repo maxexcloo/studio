@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -16,7 +18,6 @@ import (
 )
 
 func TestVideoDownloadsAsGIF(t *testing.T) {
-	fakeFFmpeg(t)
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -32,10 +33,17 @@ func TestVideoDownloadsAsGIF(t *testing.T) {
 		res.Header.Get("Content-Disposition") != `attachment; filename="gum tree.gif"` || string(body) != "fixture thumb" {
 		t.Fatalf("GIF download: %v %v %q", res.Header, err, body)
 	}
+	// ffmpeg failing is Studio's fault, not the clip's.
+	broken := t.TempDir()
+	if err := os.WriteFile(filepath.Join(broken, "ffmpeg"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", broken+string(os.PathListSeparator)+os.Getenv("PATH"))
+	request(t, f, "GET", path, "", nil, 500).Body.Close()
 }
 
 func TestExportPacksUpscaledCopies(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -116,7 +124,7 @@ func exported(t *testing.T, f fixture, path string) []int64 {
 
 // A whole-gallery export takes every item the filter matches, however many, a page at a time.
 func TestExportStreamsTheFilteredGallery(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	var matching []fixtureItem
 	// More than a page, sharing creation times across the page boundary.

@@ -109,7 +109,7 @@ func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.S
 		return
 	}
 	if r.Method == http.MethodPut {
-		// Every account reads Where Work Runs.
+		// Every account reads Settings › Defaults.
 		ids, err := a.DB.AccessRecipients(r.Context(), 0, "*")
 		if err != nil {
 			slog.Error("find access event recipients", "error", err)
@@ -121,7 +121,7 @@ func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.S
 	plugin.JSON(w, http.StatusOK, work)
 }
 
-// failedItems is Settings › Studio › Delete Failed Items: failed and cancelled work by account,
+// failedItems is Settings › Workers › Delete Failed Items: failed and cancelled work by account,
 // cleared for one account (`owner`) or every account.
 func (a API) failedItems(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	ctx := r.Context()

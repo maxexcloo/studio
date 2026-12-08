@@ -27,5 +27,4 @@ export default {
     },
   },
   id: "civitai",
-  title: "Civitai",
 } satisfies StudioPlugin;

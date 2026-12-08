@@ -84,14 +84,10 @@ func respond(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, 404, "Taste item not found")
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
-		plugin.Problem(w, 403, err.Error())
 	case errors.Is(err, errProvider):
 		plugin.Problem(w, 502, "Radiance could not analyse your preferences")
 	default:
-		plugin.Internal(w, err)
+		return plugin.Respond(w, err, "Taste item not found")
 	}
 	return false
 }
@@ -142,11 +138,11 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		legacy, err := legacySamples(ctx, tx, account)
+		imported, err := importedSamples(ctx, tx, account)
 		if err != nil {
 			return err
 		}
-		samples = append(samples, legacy...)
+		samples = append(samples, imported...)
 		p, err = readPreferences(ctx, tx, account)
 		return err
 	})
