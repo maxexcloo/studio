@@ -62,11 +62,14 @@ test("With Review Prompt off, an improved prompt runs at once @shared", async ({
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", "false");
   // Library's seeded styles are Improve Prompt's choices, each checkable; Enhance leads General.
-  const general = page.getByRole("menu", { name: "General", exact: true });
-  await expect(async () => {
-    await menu.getByRole("menuitem", { name: "General", exact: true }).click();
-    await expect(general).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  // The keyboard picks it, with the pointer off the menu, which moves under a still pointer.
+  await page.mouse.move(0, 0);
+  await menu.getByRole("menuitem", { name: "General", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  const enhance = page
+    .getByRole("menu", { name: "General", exact: true })
+    .getByRole("menuitemcheckbox", { name: "Enhance", exact: true });
+  await expect(enhance).toBeFocused();
   // The fake chat model's reply becomes the prompt, which runs without a second step.
   const queued = page.waitForRequest(
     (request) =>
@@ -76,6 +79,6 @@ test("With Review Prompt off, an improved prompt runs at once @shared", async ({
         "A deterministic Studio fixture reply",
       ),
   );
-  await general.getByRole("menuitemcheckbox", { name: "Enhance", exact: true }).click();
+  await page.keyboard.press("Enter");
   await queued;
 });
