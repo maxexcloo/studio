@@ -53,11 +53,14 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 	entries := make([]entry, 0, len(models))
 	for _, model := range models {
+		if model.Member {
+			continue
+		}
 		capabilities := queue.ModelCapabilities(model).WithLibraryGuidance(model, guidance[model.ID])
 		if capabilities.Kind == "video" && model.Capabilities.LoRAs == nil && !families[strings.ToLower(model.Family)] {
 			capabilities.LoRAs = false
 		}
-		name := cmp.Or(names[model.ID], radiance.ModelName(model.ID))
+		name := cmp.Or(model.Metadata.Name, names[model.ID], radiance.ModelName(model.ID))
 		entries = append(entries, entry{model.ID, name, model.State, model.Card, capabilities, model.Family, radiance.FamilyName(model.Family)})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
