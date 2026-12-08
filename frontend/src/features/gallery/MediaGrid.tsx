@@ -99,13 +99,8 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
     () => (width ? layOut(entries, columns, cell, gap) : null),
     [entries, columns, cell, gap, width],
   );
-  const span = useWindowSpan(
-    host,
-    layout?.height || 0,
-    null,
-    useOpeningOverscan(overscan),
-    measureWindow,
-  );
+  const spread = useOpeningOverscan(overscan);
+  const span = useWindowSpan(host, layout?.height || 0, null, spread, measureWindow);
   const places = useMemo(
     () => layout && new Map(layout.tiles.map((tile, index) => [entries[index].key, tile.top])),
     [layout, entries],
@@ -188,8 +183,8 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   const firstTile = layout ? firstAt(layout.tiles, span.top - layout.tallest) : 0;
   const lastTile = layout ? firstAt(layout.tiles, span.bottom) : 0;
   const within = (top: number, height: number) => top < span.bottom && top + height > span.top;
-  const visibleTop = span.top + overscan * window.innerHeight;
-  const visibleBottom = span.bottom - overscan * window.innerHeight;
+  const visibleTop = span.top + spread * window.innerHeight;
+  const visibleBottom = span.bottom - spread * window.innerHeight;
   return (
     <>
       <div
