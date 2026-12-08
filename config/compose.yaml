@@ -1,8 +1,6 @@
 name: studio
 
 configs:
-  radiance:
-    file: ${RADIANCE_CONFIG:?set RADIANCE_CONFIG to the Radiance fleet YAML file}
   studio:
     file: studio.yaml
 
@@ -31,10 +29,8 @@ services:
     volumes:
       - ${RADIANCE_MODELS:?set RADIANCE_MODELS in .env}:/models:ro
       - ${RADIANCE_CHAT_TEMPLATES:?set RADIANCE_CHAT_TEMPLATES in .env}:/chat-templates:ro
-    configs:
-      - source: radiance
-        target: /etc/radiance/radiance.yaml
-    command: --config /etc/radiance/radiance.yaml
+    # The fleet file sits with the models so studio-agent can edit it; Studio then reloads it.
+    command: --config /models/radiance.yaml
     stop_grace_period: 60s
     ports:
       - "127.0.0.1:8000:8000"
@@ -45,16 +41,16 @@ services:
       retries: 3
       start_period: 15m
 
-  # Fetches model and LoRA files into Radiance's models for Studio's administrators. Its LoRA
-  # folder is Radiance's lora-dir.
-  downloader:
-    image: ghcr.io/maxexcloo/studio-downloader:2026.12.8.1645
+  # Manages Radiance's model and LoRA files and its fleet file for Studio's administrators. Its
+  # LoRA folder is Radiance's lora-dir.
+  agent:
+    image: ghcr.io/maxexcloo/studio-agent:2026.12.8.1381
     restart: unless-stopped
     user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
     environment:
       CIVITAI_API_TOKEN:
-      STUDIO_DOWNLOADER_KEY: ${STUDIO_DOWNLOADER_KEY:?set STUDIO_DOWNLOADER_KEY in .env}
-    command: --listen :8790 --model-dir /models --lora-dir /models/loras --key-env STUDIO_DOWNLOADER_KEY --civitai-token-env CIVITAI_API_TOKEN
+      STUDIO_AGENT_KEY: ${STUDIO_AGENT_KEY:?set STUDIO_AGENT_KEY in .env}
+    command: --listen :8790 --model-dir /models --lora-dir /models/loras --radiance-config /models/radiance.yaml --key-env STUDIO_AGENT_KEY --civitai-token-env CIVITAI_API_TOKEN
     ports:
       - "127.0.0.1:8790:8790"
     volumes:
@@ -86,7 +82,7 @@ services:
       interval: 15s
       timeout: 4s
     depends_on:
-      - downloader
+      - agent
       - radiance
       - redlib
     ports:

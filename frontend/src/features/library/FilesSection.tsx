@@ -3,8 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { StudioError, api } from "studio-web";
 import {
-  type DownloaderDownload,
-  type DownloaderListing,
+  type AgentDownload,
+  type AgentListing,
   libraryKeys,
   libraryQueries,
   withDownload,
@@ -33,7 +33,7 @@ type Row = {
   /** A file's kind (LoRA, or the model's Image, Video or Chat) and family; downloads have neither. */
   type?: string;
   family?: string;
-  download?: DownloaderDownload;
+  download?: AgentDownload;
 };
 
 const typeLabels: Record<string, string> = {
@@ -57,7 +57,7 @@ function statusOf({ download }: Row): [string, string] {
   return [download.state === "downloading" && share ? `${label} ${share}%` : label, color];
 }
 
-function rowsOf(listing: DownloaderListing): Row[] {
+function rowsOf(listing: AgentListing): Row[] {
   return [
     ...(listing.downloads ?? [])
       .filter((download) => download.state !== "done")
@@ -82,7 +82,7 @@ function rowsOf(listing: DownloaderListing): Row[] {
 }
 
 /**
- * Library › Files: the model and LoRA files the downloader keeps beside Radiance, and its downloads.
+ * Library › Files: the model and LoRA files studio-agent keeps beside Radiance, and its downloads.
  * Download events keep the list current.
  */
 export function FilesSection({ heading }: { heading: ReactNode }) {
@@ -93,8 +93,8 @@ export function FilesSection({ heading }: { heading: ReactNode }) {
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<Row>();
-  const started = (download: DownloaderDownload) =>
-    client.setQueryData(libraryKeys.files, (data: DownloaderListing | undefined) =>
+  const started = (download: AgentDownload) =>
+    client.setQueryData(libraryKeys.files, (data: AgentListing | undefined) =>
       withDownload(data, download),
     );
   const act = useMutation({
@@ -143,7 +143,9 @@ export function FilesSection({ heading }: { heading: ReactNode }) {
         />
       </SectionHeader>
       {unavailable ? (
-        <EmptyState>Studio has no downloader for model files.</EmptyState>
+        <EmptyState>
+          Managing model files needs studio-agent (agent in Settings › Configuration).
+        </EmptyState>
       ) : listing.error ? (
         <LoadFailed error={listing.error}>Couldn't load Files.</LoadFailed>
       ) : (

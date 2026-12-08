@@ -15,10 +15,10 @@ async function searchSection(page: Page, label: string, query: string) {
 test("Library opens on Presets and groups Model Setup, Prompting and Yours @shared", async ({
   page,
 }) => {
-  // The e2e Studio runs without the downloader, so Files shows only once its deployment has one.
+  // The e2e Studio runs without studio-agent, so Files shows only once its deployment has one.
   await page.route("**/api/settings/deployment", async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), downloader: true } });
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
   });
   await page.goto("/images");
   await page.getByRole("link", { name: "Library", exact: true }).click();
@@ -108,7 +108,7 @@ test("Edit in Composer loads a Library preset into the draft", async ({ page }) 
   await expect(reopened.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
 });
 
-test("Files lists the downloader's files and deletes one after confirming @shared", async ({
+test("Files lists studio-agent's files and deletes one after confirming @shared", async ({
   page,
 }) => {
   const name = `${unique("qa-file").replace(" ", "-")}.safetensors`;
@@ -123,10 +123,10 @@ test("Files lists the downloader's files and deletes one after confirming @share
       type: "image",
     },
   ];
-  // The e2e Studio runs without the downloader service, so its answers stand in.
+  // The e2e Studio runs without studio-agent, so its answers stand in.
   await page.route("**/api/settings/deployment", async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), downloader: true } });
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
   });
   await page.route("**/api/plugins/library/files", (route) =>
     route.fulfill({ json: { downloads: [], files } }),
@@ -163,7 +163,7 @@ test("Library › Models shows each model's runs over the last 30 days @shared",
   );
 });
 
-test("Library hides Files while Studio has no downloader @shared", async ({ page }) => {
+test("Library hides Files while Studio has no studio-agent @shared", async ({ page }) => {
   await page.goto("/library#files");
   // An unknown section opens the initial one, Presets.
   await expect(page.getByRole("region", { name: "Library: Presets", exact: true })).toBeVisible();

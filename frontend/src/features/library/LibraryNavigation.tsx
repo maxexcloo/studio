@@ -51,15 +51,15 @@ export const librarySections = {
   },
 };
 /**
- * Administrators see the whole Library, Files only while Studio has the downloader; other accounts
+ * Administrators see the whole Library, Files only while Studio has studio-agent; other accounts
  * see only their People and Presets.
  */
 export function useLibraryNavigation() {
   const admin = useIsAdmin();
   const people = useGroupFeature("characters");
   const loras = useGroupFeature("loras");
-  const downloader = !!useQuery({ ...queries.deployment(), enabled: admin }).data?.downloader;
-  const allowed: Record<string, boolean> = { files: downloader, loras, people };
+  const agent = !!useQuery({ ...queries.deployment(), enabled: admin }).data?.agent;
+  const allowed: Record<string, boolean> = { files: agent, loras, people };
   return {
     admin,
     options: visibleSections(librarySections, admin, (key) => allowed[key] ?? true),

@@ -168,10 +168,10 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		ConnectRadiance bool     `json:"connectRadiance"`
 		// SignIn is single-user, password or oidc.
 		SignIn      string `json:"signIn"`
-		Downloader  bool   `json:"downloader"`
+		Agent       bool   `json:"agent"`
 		RadianceURL string `json:"radianceUrl"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Downloader, found})
+		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Agent, found})
 }
 
 // findRadiance returns the first of the default address and compose's that answers, or "".

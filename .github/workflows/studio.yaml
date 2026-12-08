@@ -17,8 +17,8 @@ concurrency:
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}
-  # Radiance's model and LoRA downloader, released only when its inputs change (Release).
-  DOWNLOADER_IMAGE: ghcr.io/${{ github.repository }}-downloader
+  # studio-agent, beside Radiance, released only when its inputs change (Release).
+  AGENT_IMAGE: ghcr.io/${{ github.repository }}-agent
   KUBELAB_REPOSITORY: maxexcloo/kubelab
 
 jobs:
@@ -56,7 +56,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       candidate: ${{ steps.candidate.outputs.candidate }}
-      downloader: ${{ steps.candidate.outputs.downloader }}
+      agent: ${{ steps.candidate.outputs.agent }}
       version: ${{ steps.version.outputs.version }}
     permissions:
       contents: read
@@ -134,12 +134,12 @@ jobs:
             sleep 1
           done
           exit 1
-      # Release compares this label with the deployed downloader's to decide whether to release it.
-      - name: Hash Downloader Inputs
+      # Release compares this label with the deployed agent's to decide whether to release it.
+      - name: Hash Agent Inputs
         id: inputs
-        run: echo "hash=$(git rev-parse HEAD:cmd/studio-downloader HEAD:internal/downloader HEAD:go.mod HEAD:Dockerfile | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
-      - name: Build Downloader Candidate
-        id: downloader
+        run: echo "hash=$(git rev-parse HEAD:cmd/studio-agent HEAD:internal/agent HEAD:go.mod HEAD:Dockerfile | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
+      - name: Build Agent Candidate
+        id: agent
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -147,20 +147,20 @@ jobs:
             org.opencontainers.image.licenses=AGPL-3.0-only
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            studio.downloader.inputs=${{ steps.inputs.outputs.hash }}
+            studio.agent.inputs=${{ steps.inputs.outputs.hash }}
           platforms: linux/amd64
           provenance: mode=max
           push: true
           sbom: true
-          tags: ${{ env.DOWNLOADER_IMAGE }}:sha-${{ github.sha }}
-          target: downloader
-      - name: Smoke-Test Downloader Candidate
+          tags: ${{ env.AGENT_IMAGE }}:sha-${{ github.sha }}
+          target: agent
+      - name: Smoke-Test Agent Candidate
         env:
-          IMAGE: ${{ env.DOWNLOADER_IMAGE }}:sha-${{ github.sha }}
+          IMAGE: ${{ env.AGENT_IMAGE }}:sha-${{ github.sha }}
         run: |
-          docker run --cap-drop=ALL --detach --name downloader-smoke --network host --read-only \
+          docker run --cap-drop=ALL --detach --name agent-smoke --network host --read-only \
             --security-opt=no-new-privileges --tmpfs /tmp -e K=smoke "$IMAGE" --listen 127.0.0.1:8790 --lora-dir /tmp --model-dir /tmp --key-env K
-          trap 'docker logs downloader-smoke; docker rm --force downloader-smoke' EXIT
+          trap 'docker logs agent-smoke; docker rm --force agent-smoke' EXIT
           for _ in {1..30}; do
             if curl -fsS http://127.0.0.1:8790/health > /dev/null; then exit 0; fi
             sleep 1
@@ -170,10 +170,10 @@ jobs:
         id: candidate
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-          DOWNLOADER_DIGEST: ${{ steps.downloader.outputs.digest }}
+          AGENT_DIGEST: ${{ steps.agent.outputs.digest }}
         run: |
           echo "candidate=$IMAGE_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
-          echo "downloader=$DOWNLOADER_IMAGE@$DOWNLOADER_DIGEST" >> "$GITHUB_OUTPUT"
+          echo "agent=$AGENT_IMAGE@$AGENT_DIGEST" >> "$GITHUB_OUTPUT"
 
   # Functional browser specs against Studio and the fake Radiance, one job per project. Pull requests
   # run desktop's and phone-webkit's, the iPhone engine; the full suite runs every project.
@@ -269,7 +269,7 @@ jobs:
             --notes "The same release as \`$IMAGE_NAME:$VERSION\`."
       - name: Deploy Through Kubelab
         env:
-          DOWNLOADER: ${{ needs.image.outputs.downloader }}
+          AGENT: ${{ needs.image.outputs.agent }}
           GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
           VERSION: ${{ needs.image.outputs.version }}
         run: |
@@ -285,20 +285,20 @@ jobs:
             exit 0
           fi
           git grep -lz -e "repository: $IMAGE_NAME\$" | xargs -0 -r sed -i "\#repository: $IMAGE_NAME\$#{n;s/tag: .*/tag: $VERSION/;}"
-          # The downloader gets a version only when its inputs changed since the deployed one, so
-          # Radiance's downloader restarts only for that; before kubelab deploys one, every release tags it.
+          # The agent gets a version only when its inputs changed since the deployed one, so
+          # Radiance's agent restarts only for that; before kubelab deploys one, every release tags it.
           title="Deploy Studio $VERSION"
-          if [[ -n "$DOWNLOADER" ]]; then
+          if [[ -n "$AGENT" ]]; then
             inputs() {
               docker buildx imagetools inspect "$1" --format '{{json .Image}}' |
-                jq -r '(if has("config") then . else .["linux/amd64"] end).config.Labels["studio.downloader.inputs"] // empty'
+                jq -r '(if has("config") then . else .["linux/amd64"] end).config.Labels["studio.agent.inputs"] // empty'
             }
-            current="$(git grep -h -A1 -e "repository: $DOWNLOADER_IMAGE\$" | sed -n 's/.*tag: //p' | head -1)"
-            if [[ -z "$current" || "$(inputs "$DOWNLOADER")" != "$(inputs "$DOWNLOADER_IMAGE:$current")" ]]; then
-              docker buildx imagetools create --tag "$DOWNLOADER_IMAGE:$VERSION" "$DOWNLOADER"
+            current="$(git grep -h -A1 -e "repository: $AGENT_IMAGE\$" | sed -n 's/.*tag: //p' | head -1)"
+            if [[ -z "$current" || "$(inputs "$AGENT")" != "$(inputs "$AGENT_IMAGE:$current")" ]]; then
+              docker buildx imagetools create --tag "$AGENT_IMAGE:$VERSION" "$AGENT"
               if [[ -n "$current" ]]; then
-                git grep -lz -e "repository: $DOWNLOADER_IMAGE\$" | xargs -0 -r sed -i "\#repository: $DOWNLOADER_IMAGE\$#{n;s/tag: .*/tag: $VERSION/;}"
-                title+=" and its downloader"
+                git grep -lz -e "repository: $AGENT_IMAGE\$" | xargs -0 -r sed -i "\#repository: $AGENT_IMAGE\$#{n;s/tag: .*/tag: $VERSION/;}"
+                title+=" and its agent"
               fi
             fi
           fi

@@ -3,7 +3,7 @@ package civitai
 import (
 	"net/http"
 
-	"github.com/maxexcloo/studio/internal/downloader"
+	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -27,7 +27,7 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Problem(w, 404, "Civitai lists no file for this version")
 		return
 	}
-	d, err := s.Library.Download(r.Context(), downloader.Request{URL: file.DownloadURL, Directory: "loras",
+	d, err := s.Library.Download(r.Context(), agent.Request{URL: file.DownloadURL, Directory: "loras",
 		Name: file.Name, SHA256: file.Hashes.SHA256})
 	if err != nil {
 		plugin.DownloadFailed(w, err)

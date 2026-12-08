@@ -59,13 +59,32 @@
 #   # caption. (app)
 #   vision-model: cloud/vision-model
 
-# # The downloader service beside Radiance's models (cmd/studio-downloader), which fetches model and
-# # LoRA files for administrators. Downloads are unavailable without it.
+# # studio-agent, which manages Radiance's model and LoRA files and its fleet file for
+# # administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir
+# # and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of
+# # this.
+# agent:
+#   # The address of studio-agent beside Radiance (cmd/studio-agent). (app)
+#   url: http://localhost:8790
+#   # The environment variable holding the key Studio and studio-agent share, with url.
+#   api-key-env: STUDIO_AGENT_KEY
+#   # The folder Radiance's models are in, for Studio to run the agent itself. (app)
+#   model-dir: /models
+#   # Radiance's lora-dir, with model-dir. (app)
+#   lora-dir: /models/loras
+#   # Radiance's fleet file, which administrators may then edit, with model-dir; optional. (app)
+#   radiance-config: /models/radiance.yaml
+#   # The environment variable holding a Hugging Face token for downloads, with model-dir; optional.
+#   hf-token-env: HF_TOKEN
+#   # The environment variable holding a Civitai API token for downloads, with model-dir; optional.
+#   civitai-token-env: CIVITAI_API_TOKEN
+
+# # Replaced by agent: read as agent.url and agent.api-key-env.
 # downloader:
-#   # The downloader's address.
-#   url: http://radiance:8790
-#   # The environment variable holding the key Studio and the downloader share.
-#   api-key-env: STUDIO_DOWNLOADER_KEY
+#   # Read as agent.url.
+#   url: http://localhost:8790
+#   # Read as agent.api-key-env.
+#   api-key-env: STUDIO_AGENT_KEY
 
 # # The Radiance models Studio's own AI work uses; each is optional.
 # models:

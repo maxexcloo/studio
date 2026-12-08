@@ -1,5 +1,5 @@
-// Command studio-downloader fetches model and LoRA files from Hugging Face and Civitai into
-// Radiance's models volume for Studio. It runs beside Radiance and answers only Studio.
+// Command studio-agent manages Radiance's model and LoRA files and its fleet file for Studio. It
+// runs beside Radiance and answers only Studio.
 package main
 
 import (
@@ -14,22 +14,23 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/downloader"
+	"github.com/maxexcloo/studio/internal/agent"
 )
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("Studio downloader", "error", err)
+		slog.Error("studio-agent", "error", err)
 		os.Exit(1)
 	}
 }
 
 func run() error {
-	flags := flag.NewFlagSet("studio-downloader", flag.ContinueOnError)
+	flags := flag.NewFlagSet("studio-agent", flag.ContinueOnError)
 	listen := flags.String("listen", "", "address to serve on, such as :8790")
 	loras := flags.String("lora-dir", "", "folder LoRAs download into (Radiance's lora-dir)")
 	models := flags.String("model-dir", "", "folder models download into")
-	maxBytes := flags.Int64("max-bytes", 64<<30, "largest file to download")
+	fleet := flags.String("radiance-config", "", "Radiance's fleet file, which Studio may then edit, optional")
+	maxBytes := flags.Int64("max-bytes", agent.MaxBytes, "largest file to download")
 	keyEnv := flags.String("key-env", "", "environment variable holding the key Studio sends")
 	hfEnv := flags.String("hf-token-env", "", "environment variable holding a Hugging Face token, optional")
 	civitaiEnv := flags.String("civitai-token-env", "", "environment variable holding a Civitai API token, optional")
@@ -45,7 +46,7 @@ func run() error {
 		}
 	}
 	if *maxBytes < 1 || flags.NArg() > 0 {
-		return errors.New("usage: studio-downloader --listen <address> --lora-dir <dir> --model-dir <dir> --key-env <name> [--max-bytes <n>] [--hf-token-env <name>] [--civitai-token-env <name>]")
+		return errors.New("usage: studio-agent --listen <address> --lora-dir <dir> --model-dir <dir> --key-env <name> [--radiance-config <file>] [--max-bytes <n>] [--hf-token-env <name>] [--civitai-token-env <name>]")
 	}
 	key, err := secret(*keyEnv)
 	if err != nil {
@@ -64,14 +65,12 @@ func run() error {
 	defer stop()
 	downloads, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	server, err := downloader.New(downloads, downloader.Config{
+	server, err := agent.New(downloads, agent.Config{
 		Key:         key,
 		Directories: map[string]string{"loras": *loras, "models": *models},
+		Fleet:       *fleet,
 		MaxBytes:    *maxBytes,
-		Sources: []downloader.Source{
-			{Origin: "https://civitai.com", Token: civitai},
-			{Origin: "https://huggingface.co", Token: hf, HuggingFace: true},
-		},
+		Sources:     agent.Sources(civitai, hf),
 	})
 	if err != nil {
 		return err
@@ -79,7 +78,7 @@ func run() error {
 	httpServer := &http.Server{Addr: *listen, Handler: server.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	failed := make(chan error, 1)
 	go func() { failed <- httpServer.ListenAndServe() }()
-	slog.Info("Studio downloader listening", "address", *listen)
+	slog.Info("studio-agent listening", "address", *listen)
 	select {
 	case err := <-failed:
 		return err
