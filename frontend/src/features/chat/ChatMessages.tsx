@@ -1,6 +1,6 @@
 import { Alert, Anchor, Divider, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, memo, useState } from "react";
 import { Link } from "react-router";
 import { queries } from "studio-web";
 import type { ChatMessage, StoreGallerySet } from "studio-web/types";
@@ -34,8 +34,9 @@ function useTurnRuns(id: string | undefined) {
  * A conversation's messages: the person's as bubbles at the end with Copy and Edit, replies as
  * text at the start with their tool calls and, at a turn's end, Show in Gallery, Copy and, for the
  * last, Regenerate; then the reasoning and reply streaming in and any failure. Tool replies show inside their call.
+ * Memoised, so typing in the composer beside it renders none of it; `open` is stable.
  */
-export function ChatMessages({
+export const ChatMessages = memo(function ChatMessages({
   conversation,
   model,
   messages,
@@ -176,4 +177,4 @@ export function ChatMessages({
       )}
     </Stack>
   );
-}
+});

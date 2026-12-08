@@ -17,6 +17,7 @@ import { useAttachments, useReadsImages } from "./attachments";
 import { useChatActions } from "./ChatActions";
 import { ChatComposer } from "./ChatComposer";
 import { ChatMessages } from "./ChatMessages";
+import type { OpenMedia } from "./ChatTool";
 import {
   running,
   titleFrom,
@@ -84,6 +85,7 @@ export function ChatThread({ id }: { id?: string }) {
       : fallback;
   const readsImages = useReadsImages(model);
   const [viewing, setViewing] = useState<{ id: number; items: StoreMedia[] }>();
+  const open = useCallback<OpenMedia>((item, items) => setViewing({ id: item.id, items }), []);
   // New text keeps the end in view while it was in view; opening a conversation starts there.
   const following = useRef(true);
   useEffect(() => {
@@ -175,7 +177,7 @@ export function ChatThread({ id }: { id?: string }) {
             model={model}
             messages={messages}
             onStream={follow}
-            open={(item, items) => setViewing({ id: item.id, items })}
+            open={open}
           />
         )}
       </div>
