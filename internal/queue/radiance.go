@@ -99,8 +99,9 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 					return err
 				}
 				reporter.Partial(image.Index, image.Step, Preview{MIME: mime, Data: data})
-				// Radiance counts previews per image, starting at one.
-				return reporter.Progress(100 * (image.Index*(previews+1) + image.Step) / max(1, n*(previews+1)))
+				// Radiance renders a request's images as one batch, so its preview steps, counted from
+				// one, advance them all together.
+				return reporter.Progress(100 * image.Step / (previews + 1))
 			}
 			record, err := result(job, request, "image", mime, image.Size, 0, image.Seed, image.Served)
 			if err != nil {
@@ -116,7 +117,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 			}); err != nil {
 				return err
 			}
-			return reporter.Progress(100 * completed / max(1, n))
+			return reporter.Progress(100 * (previews*n + completed) / ((previews + 1) * n))
 		})
 		// A request Radiance couldn't take yet goes again, unless some images were already saved.
 		delay, again := radiance.Again(err)
@@ -134,6 +135,8 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 }
 
 func (imageProvider) Cancel(context.Context, store.Job) error { return nil }
+
+func (imageProvider) startsOnEvent() {}
 
 func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	request, err := parameters(job)

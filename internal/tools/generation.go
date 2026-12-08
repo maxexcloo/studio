@@ -413,6 +413,9 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	}
 	out := []modelEntry{}
 	for _, m := range models {
+		if m.Member {
+			continue
+		}
 		entry := modelEntry{ID: m.ID, Capabilities: queue.ModelCapabilities(m), Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat}
 		if entry.Capabilities.Kind != "" {
 			entry.Tier = entry.Capabilities.Tier(defaults[m.ID].Steps)

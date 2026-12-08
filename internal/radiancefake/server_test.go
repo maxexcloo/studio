@@ -34,7 +34,7 @@ func TestFakeRadianceMediaProtocol(t *testing.T) {
 			Capabilities map[string]any
 		}
 	}
-	if err := json.Unmarshal(catalogue, &models); err != nil || len(models.Data) != 12 || models.Data[4].Capabilities["embedding"] != true {
+	if err := json.Unmarshal(catalogue, &models); err != nil || len(models.Data) != 13 || models.Data[4].Capabilities["embedding"] != true {
 		t.Fatalf("catalogue: %s %v", catalogue, err)
 	}
 	for _, route := range []struct{ path, prefix string }{{"generations", "image_generation"}, {"edits", "image_edit"}} {
@@ -47,14 +47,15 @@ func TestFakeRadianceMediaProtocol(t *testing.T) {
 		if err != nil || len(events) != 4 {
 			t.Fatalf("%s events: %d %v", route.path, len(events), err)
 		}
+		// Both images' previews come first, as Radiance renders them as one batch.
 		for i, image := range events {
-			if image.Index != i/2 || image.Base64 == "" || image.Size != "64x48" {
+			if image.Index != i%2 || image.Base64 == "" || image.Size != "64x48" {
 				t.Fatalf("image event: %+v", image)
 			}
-			if i%2 == 0 && (image.Type != route.prefix+".partial_image" || image.Step != 1) {
+			if i < 2 && (image.Type != route.prefix+".partial_image" || image.Step != 1) {
 				t.Fatalf("preview event: %+v", image)
 			}
-			if i%2 == 1 && (image.Type != route.prefix+".completed" || image.Seed == nil || *image.Seed != uint64(23+i/2)) {
+			if i >= 2 && (image.Type != route.prefix+".completed" || image.Seed == nil || *image.Seed != uint64(23+i%2)) {
 				t.Fatalf("completed event: %+v", image)
 			}
 		}

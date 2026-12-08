@@ -23,7 +23,6 @@ type comparison struct {
 	Title      string `json:"title"`
 	Prompt     string `json:"prompt"`
 	Status     string `json:"status"`
-	Rating     string `json:"rating"`
 	CreatedAt  int64  `json:"createdAt"`
 	ArchivedAt *int64 `json:"archivedAt,omitempty"`
 	ParentID   *int64 `json:"parentId,omitempty"`
@@ -61,14 +60,14 @@ type listOptions struct {
 	archived bool
 	status   string
 	kind     string
-	rating   string
+	verdict  string
 	search   string
 }
 
 func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 	values := r.URL.Query()
 	opts := listOptions{sort: values.Get("sort"), status: values.Get("status"),
-		rating: values.Get("rating"), kind: values.Get("kind"), search: strings.TrimSpace(values.Get("q")),
+		verdict: values.Get("verdict"), kind: values.Get("kind"), search: strings.TrimSpace(values.Get("q")),
 		archived: values.Get("archived") == "true", cursor: math.MaxInt64}
 	byID := opts.sort == "" || opts.sort == "oldest"
 	if opts.sort == "oldest" {
@@ -94,7 +93,7 @@ func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		opts.media = n
 	}
-	if _, ok := orders[opts.sort]; !ok || len(opts.search) > 512 || (opts.rating != "" && !validRating(opts.rating)) ||
+	if _, ok := orders[opts.sort]; !ok || len(opts.search) > 512 || (opts.verdict != "" && opts.verdict != "like" && opts.verdict != "dislike") ||
 		(opts.status != "" && opts.status != "running" && opts.status != "ready" && opts.status != "failed") ||
 		(opts.kind != "" && opts.kind != "image" && opts.kind != "video") {
 		plugin.Problem(w, http.StatusBadRequest, "Invalid comparison filter")
@@ -150,7 +149,9 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			      ELSE 'ready' END AS status
 			FROM comparisons c
 			WHERE c.account_id=?1 AND (?2!=0 AND c.id=?2 OR ?2=0 AND (c.archived_at IS NOT NULL)=?3)
-			AND (?4 NOT IN ('','oldest') OR (?4='oldest' AND c.id>?5) OR (?4='' AND c.id<?5)) AND (?6='' OR c.rating=?6)
+			AND (?4 NOT IN ('','oldest') OR (?4='oldest' AND c.id>?5) OR (?4='' AND c.id<?5)) AND (?6='' OR EXISTS(SELECT 1 FROM comparison_variants v LEFT JOIN jobs j ON j.id=v.job_id
+			     JOIN json_each(`+variantMedia+`) ids JOIN media m ON m.id=ids.value
+			     WHERE v.comparison_id=c.id AND m.verdict=?6 AND m.deleted_at IS NULL AND NOT m.hidden))
 			AND (?7='' OR instr(lower(c.title||' '||c.prompt),lower(?7))>0
 			 OR EXISTS(SELECT 1 FROM comparison_variants v WHERE v.comparison_id=c.id AND instr(lower(v.label),lower(?7))>0))
 			AND (?8='' OR EXISTS(SELECT 1 FROM comparison_variants v WHERE v.comparison_id=c.id AND v.kind IN (?8,'cloud.'||?8)))
@@ -160,7 +161,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			SELECT * FROM runs WHERE ?9='' OR status=?9
 			ORDER BY `+order+` LIMIT ?10 OFFSET ?12
 		)
-		SELECT id,title,prompt,status,rating,created_at,archived_at,parent_id,source_id,winner_id,
+		SELECT id,title,prompt,status,created_at,archived_at,parent_id,source_id,winner_id,
 		 (SELECT iif(count(*)=count(seed) AND count(DISTINCT seed)=1,min(seed),NULL) FROM (SELECT
 				CASE WHEN json_type(request,'$.seed')='integer' THEN request->>'$.seed' END AS seed
 				FROM comparison_variants WHERE comparison_id=page.id)),
@@ -171,7 +172,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 				ORDER BY v.position)
 		  FROM comparison_variants v LEFT JOIN jobs j ON j.id=v.job_id WHERE v.comparison_id=page.id)
 		FROM page ORDER BY `+order,
-			account, opts.id, opts.archived, opts.sort, opts.cursor, opts.rating, opts.search, opts.kind, opts.status, pageSize+1,
+			account, opts.id, opts.archived, opts.sort, opts.cursor, opts.verdict, opts.search, opts.kind, opts.status, pageSize+1,
 			opts.media, opts.offset)
 		if err != nil {
 			return err
@@ -180,7 +181,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 		for rows.Next() {
 			var c comparison
 			var data []byte
-			if err := rows.Scan(&c.ID, &c.Title, &c.Prompt, &c.Status, &c.Rating, &c.CreatedAt, &c.ArchivedAt,
+			if err := rows.Scan(&c.ID, &c.Title, &c.Prompt, &c.Status, &c.CreatedAt, &c.ArchivedAt,
 				&c.ParentID, &c.SourceID, &c.WinnerID, &c.Seed, &data); err != nil {
 				return err
 			}

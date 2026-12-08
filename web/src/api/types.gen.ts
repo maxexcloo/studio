@@ -734,7 +734,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/compare/comparisons": {
     params: Record<string, never>;
-    query: { "archived"?: string; "cursor"?: string; "kind"?: string; "media"?: string; "q"?: string; "rating"?: string; "sort"?: string; "status"?: string; };
+    query: { "archived"?: string; "cursor"?: string; "kind"?: string; "media"?: string; "q"?: string; "sort"?: string; "status"?: string; "verdict"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "comparisons": Array<CompareComparison> | null; "nextCursor": string; };
@@ -1288,7 +1288,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "rating"?: string | null; "title"?: string | null; };
+    request: { "title"?: string | null; };
     response: void;
     transport: "json";
   };
@@ -2545,7 +2545,7 @@ export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboard
 
 export type CompareChange = { "action": string; "id": number; };
 
-export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "rating": string; "seed"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
+export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "seed"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
 
 export type CompareDreamResult = { "cardId": number; "kind": string; "mediaId": number; "model": string; "prompt": string; "verdict": string; };
 
@@ -2763,7 +2763,7 @@ export type StoreFacetValue = { "count": number; "value": string; };
 
 export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "origins": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; };
 
-export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "collection"?: string; "comparison"?: string; "excludeDisliked"?: boolean; "favourite"?: boolean | null; "from"?: number | null; "hasVideo"?: boolean | null; "kind"?: string; "loras"?: Array<string> | null; "models"?: Array<string> | null; "originRef"?: string; "originals"?: boolean; "origins"?: Array<string> | null; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "sizes"?: Array<string> | null; "sort"?: string; "tags"?: Array<string> | null; "trash"?: boolean; "until"?: number | null; "verdict"?: string; "viewed"?: boolean | null; };
+export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "collection"?: string; "comparison"?: string; "excludeDisliked"?: boolean; "favourite"?: boolean | null; "finished"?: boolean; "from"?: number | null; "hasVideo"?: boolean | null; "kind"?: string; "loras"?: Array<string> | null; "models"?: Array<string> | null; "originRef"?: string; "originals"?: boolean; "origins"?: Array<string> | null; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "sizes"?: Array<string> | null; "sort"?: string; "tags"?: Array<string> | null; "trash"?: boolean; "until"?: number | null; "verdict"?: string; "viewed"?: boolean | null; };
 
 export type StoreGalleryPeriod = { "items": number; "period": string; };
 

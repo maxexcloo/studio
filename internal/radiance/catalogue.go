@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -26,8 +25,16 @@ type Model struct {
 	// member a request would reach now.
 	Virtual bool     `json:"virtual"`
 	Pool    []string `json:"pool"`
-	// Parent is the base an adapter (base:adapter) or virtual name runs on.
-	Parent       string `json:"parent"`
+	// Parent is the model an alias, virtual name or adapter runs on; Catalogue lists only models
+	// without one.
+	Parent string `json:"parent"`
+	// Member marks a card a pool lists: a request may name it to force it, but no list offers it.
+	Member bool `json:"-"`
+	// Metadata holds the facts radiance.yaml states for the model; Studio reads its own keys.
+	Metadata struct {
+		Name   string `json:"name"`
+		Family string `json:"family"`
+	} `json:"metadata"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
 		ImageEdit bool `json:"image_edit"`
@@ -115,54 +122,39 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	if err != nil {
 		return nil, err
 	}
-	type listed struct {
-		model  Model
-		fields map[string]json.RawMessage
-	}
-	cards := []listed{}
-	own := map[string]json.RawMessage{}
+	// A pool's members share its restriction.
+	poolOf := map[string]string{}
 	for _, card := range envelope.Data {
-		var each listed
-		if json.Unmarshal(card, &each.model) != nil || json.Unmarshal(card, &each.fields) != nil || each.model.ID == "" {
-			continue
+		var pool struct {
+			ID   string   `json:"id"`
+			Pool []string `json:"pool"`
 		}
-		each.model.Card = card
-		own[each.model.ID] = present(each.fields["capabilities"])
-		cards = append(cards, each)
+		_ = json.Unmarshal(card, &pool)
+		for _, member := range pool.Pool {
+			poolOf[member] = pool.ID
+		}
 	}
 	seen := map[string]json.RawMessage{}
 	models := []Model{}
-	for _, each := range cards {
-		model, fields := each.model, each.fields
-		// An alias (chat/<id>) or virtual name serves the model it routes to, so it takes that
-		// model's capabilities while its own card lists none; an adapter (base:adapter) does not.
-		var target struct {
-			RoutesTo string `json:"routes_to"`
-			Parent   string `json:"parent"`
+	for _, card := range envelope.Data {
+		var model Model
+		var fields map[string]json.RawMessage
+		// An alias (chat/<id>), virtual name or adapter runs on its parent, which is listed itself.
+		if json.Unmarshal(card, &model) != nil || json.Unmarshal(card, &fields) != nil || model.ID == "" || model.Parent != "" {
+			continue
 		}
-		_ = json.Unmarshal(model.Card, &target)
-		if !strings.Contains(model.ID, ":") {
-			target.RoutesTo = cmp.Or(target.RoutesTo, target.Parent)
-		}
-		if capabilities := own[target.RoutesTo]; own[model.ID] == nil && capabilities != nil {
-			fields["capabilities"] = capabilities
-			card, err := json.Marshal(fields)
-			if err != nil {
-				return nil, err
-			}
-			if err := json.Unmarshal(capabilities, &model.Capabilities); err != nil {
-				return nil, err
-			}
-			model.Card = card
-		}
+		model.Card = card
+		pool, member := poolOf[model.ID]
+		model.Member = member
 		if capabilities := present(fields["capabilities"]); capabilities != nil && !bytes.Equal(capabilities, known[model.ID].Capabilities) {
 			seen[model.ID] = capabilities
 		}
-		if account.AllowsModel(model.ID) && !restricted[model.ID] {
-			model.Family = known[model.ID].Family
+		if account.AllowsModel(model.ID) && !restricted[model.ID] && !restricted[pool] {
+			model.Family = cmp.Or(model.Metadata.Family, known[model.ID].Family)
 			models = append(models, model)
 		}
 	}
+
 	if len(seen) > 0 {
 		if err := db.SaveModelCapabilities(ctx, seen); err != nil {
 			return nil, err

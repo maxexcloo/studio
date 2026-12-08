@@ -136,7 +136,7 @@ func seedListPlugins(t *testing.T, path string) {
 				SELECT value, json_object('id', value, 'capabilities', json_object('image_generation', 1)), 'qwen'
 				FROM json_each('["qwen-image","flux-dev","flux-schnell","sdxl-base","hidream","wan-video","chroma","kolors"]') WHERE true
 				ON CONFLICT DO NOTHING`,
-			`INSERT INTO comparisons(account_id,title,prompt,created_at,rating) SELECT account_id, 'Compare ' || id, request->>'prompt', created_at, 'neutral'
+			`INSERT INTO comparisons(account_id,title,prompt,created_at) SELECT account_id, 'Compare ' || id, request->>'prompt', created_at
 				FROM jobs WHERE status='done' AND id%30=0`,
 			`INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id,media_id)
 				SELECT c.id, p.value, 'Variant ' || p.value, 'image', 'qwen-image', '{}',

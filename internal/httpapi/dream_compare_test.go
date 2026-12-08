@@ -71,24 +71,26 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":999999}`, nil, 404).Body.Close()
 	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, winner), nil, 204).Body.Close()
-	eventOf(t, events, "taste.changed")
+	eventOf(t, events, "media.verdict")
+	if liked, err := f.db.Media(t.Context(), 1, winner); err != nil || liked.Verdict != "like" {
+		t.Fatalf("the winner should be liked: %+v %v", liked, err)
+	}
 	got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200))
 	if got.WinnerID == nil || *got.WinnerID != winner {
 		t.Fatalf("winner was not stored: %+v", got)
 	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":null}`, nil, 204).Body.Close()
-	eventOf(t, events, "taste.changed")
 	trashed := fmt.Sprint("/api/media/", got.Variants[0].MediaIDs[0])
 	request(t, f, "DELETE", trashed, "", nil, 204).Body.Close()
 	if got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200)); len(got.Variants[0].MediaIDs) != 0 {
 		t.Fatalf("comparison listed trashed media: %+v", got)
 	}
 	request(t, f, "POST", trashed+"/restore", "", nil, 200).Body.Close()
-	request(t, f, "PATCH", path, `{"rating":"like"}`, nil, 204).Body.Close()
-	filtered := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", url+"?q=coral&rating=like&kind=image&status=ready", "", nil, 200))
+	filtered := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", url+"?q=coral&verdict=like&kind=image&status=ready", "", nil, 200))
 	if len(filtered.Comparisons) != 1 {
 		t.Fatalf("comparison filters: %+v", filtered)
 	}
+	request(t, f, "GET", url+"?verdict=neutral", "", nil, 400).Body.Close()
 	template := readJSON[struct {
 		Variants []struct {
 			Settings map[string]json.RawMessage
