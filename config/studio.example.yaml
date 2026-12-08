@@ -75,13 +75,16 @@
 #   embedding: embedding-model
 
 # # Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews),
-# # which yields to people and runs only while its model is already resident.
+# # which yields to people and runs only while its model is resident or a card has room for it.
 # background:
 #   # The daily span of local time when captions and Dream reviews run; embeddings run whenever
 #   # Radiance is idle. Unset, any time. (app)
 #   window: 01:00-07:00
 #   # The window's time zone. (app)
 #   timezone: Australia/Sydney
+#   # Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside
+#   # the window too. 0 keeps them to the window. (app)
+#   idle-minutes: 15
 #   # The most background requests a minute. (app)
 #   max-per-minute: 12
 

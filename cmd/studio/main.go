@@ -165,6 +165,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}()
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
+	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL,
 		Models: cfg.Models, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Fallback: cfg.Assistant.FallbackModel, Vision: cfg.Assistant.VisionModel}}
 	if d := cfg.Downloader; d != nil {
@@ -199,7 +200,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		shareKey = []byte(cfg.Shares.SigningKey)
 	}
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
-		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described,
+		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Version: version,
 		ShareKey: shareKey, Settings: settings,
 	})
