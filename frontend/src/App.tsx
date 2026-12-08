@@ -1,7 +1,8 @@
-import { AppShell, FocusTrap } from "@mantine/core";
+import { AppShell, Button, FocusTrap, Group, Text } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { reloadForUpdate } from "studio-web/pwa";
+import { onUpdateReady } from "studio-web/pwa";
 
 import { AccountGate, useIsAdmin, usePlugin } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
@@ -83,9 +84,7 @@ function Workspace() {
   const workspaceLocation = pageLocation;
   const mode = workspaceLocation.pathname;
   const gallery = /^\/(?:images|videos)(?:\/|$)/.test(mode);
-  // A newer build that took control loads when the person moves to another page.
-  const page = mode.split("/")[1];
-  useEffect(() => reloadForUpdate(), [page]);
+  useEffect(() => onUpdateReady(showUpdate), []);
   // The viewer covers the header, which keeps its last render while the viewer steps.
   const header = useHeldWhile(
     <AppHeader mode={mode} />,
@@ -214,6 +213,25 @@ function FirstRun() {
       <ConnectRadiance />
     </Suspense>
   ) : null;
+}
+
+/** A newer build is running behind this page: the person reloads when ready. */
+function showUpdate() {
+  notifications.show({
+    id: "update",
+    autoClose: false,
+    position: "top-right",
+    role: "status",
+    withCloseButton: false,
+    message: (
+      <Group gap="xs" wrap="nowrap">
+        <Text size="sm">A new version of Studio is ready.</Text>
+        <Button size="compact-sm" variant="subtle" onClick={() => location.reload()}>
+          Update
+        </Button>
+      </Group>
+    ),
+  });
 }
 
 export function App() {
