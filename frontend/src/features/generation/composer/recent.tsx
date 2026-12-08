@@ -41,7 +41,7 @@ function RecentOptions({
     <ScrollArea.Autosize mah="min(45dvh, 400px)">
       <Combobox.Options aria-label="Recent">
         {prompts.map((record) => (
-          <Group key={record.id} gap={4} wrap="nowrap">
+          <Group key={record.id} gap="2xs" wrap="nowrap">
             <Combobox.Option
               value={String(record.id)}
               py="xs"
@@ -67,7 +67,7 @@ function RecentOptions({
                 color={record.pinned ? undefined : "gray"}
                 onClick={() => onPin(record)}
               >
-                <icons.like size={16} fill={record.pinned ? "currentColor" : "none"} />
+                <icons.like fill={record.pinned ? "currentColor" : "none"} />
               </ActionIcon>
             </Tooltip>
             <Tooltip label="Forget Prompt">
@@ -77,7 +77,7 @@ function RecentOptions({
                 variant="subtle"
                 onClick={() => onForget(record)}
               >
-                <icons.delete size={16} />
+                <icons.delete />
               </ActionIcon>
             </Tooltip>
           </Group>
@@ -131,7 +131,7 @@ export function RecentButton(): ReactNode {
           aria-label="Recent"
           onClick={() => setOpened(!opened)}
         >
-          <icons.history size={18} />
+          <icons.history />
         </ActionIcon>
       }
       onClear={() => clear.mutate()}

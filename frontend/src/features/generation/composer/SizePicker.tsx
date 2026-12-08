@@ -10,6 +10,7 @@ import {
 import { ChevronDown, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
 import { memo, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { ChosenMark } from "../../../ui/NameWithFlags";
 import { chipProps } from "../chip";
@@ -65,8 +66,8 @@ export const SizePicker = memo(function SizePicker() {
           {...chipProps}
           aria-label="Aspect"
           aria-expanded={opened}
-          leftSection={<Shape size={16} />}
-          rightSection={<ChevronDown size={14} />}
+          leftSection={<Shape />}
+          rightSection={<ChevronDown size={iconSizes.sm} />}
           onClick={() => {
             if (!opened) setTab(opening);
             setOpened(!opened);
@@ -111,7 +112,7 @@ export const SizePicker = memo(function SizePicker() {
             ))}
           </SimpleGrid>
         ) : (
-          <Stack gap={4} role="group" aria-label="Aspect Presets">
+          <Stack gap="2xs" role="group" aria-label="Aspect Presets">
             {aspects.map((aspect) => {
               const at = sizeOf(aspect, tab, multiple);
               const selected = named?.aspect === aspect && named.resolution === tab;
