@@ -12,7 +12,7 @@ import type { ChatNextStep, StoreMedia } from "studio-web/types";
 import { askAssistant } from "../generation/composer/assistData";
 import { type Choice, choiceActions } from "../generation/composer/assistMenu";
 import { useChatModel } from "../generation/composer/models";
-import { recordOpened } from "../usage/recordUsage";
+import { recordOpened } from "../settings/recordUsage";
 
 type Mode = "edit" | "recreate" | "motion";
 const choices = (steps?: ChatNextStep[]): Choice[] =>

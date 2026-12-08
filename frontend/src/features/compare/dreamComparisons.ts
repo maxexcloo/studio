@@ -5,7 +5,7 @@ import { useNavigate } from "react-router";
 import { api, dreamKeys } from "studio-web";
 import type { DreamCard, DreamCardPage, DreamFeedbackInput } from "studio-web/types";
 
-import { showUndo } from "../gallery/rate";
+import { showUndo } from "../../ui/notify";
 import { galleryViewPath } from "../gallery/viewerLink";
 import type { Comparison } from "./comparisons";
 

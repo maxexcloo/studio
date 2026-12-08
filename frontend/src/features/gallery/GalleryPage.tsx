@@ -6,7 +6,7 @@ import { lazyLoaded } from "../../ui/lazyLoaded";
 import { failure } from "../../ui/notify";
 import { OpenMediaProvider } from "../../ui/SharedMedia";
 import { useHeldWhile } from "../../ui/useHeldWhile";
-import { ComposerDock } from "../generation/ComposerDock";
+import { ComposerDock } from "../generation/composer/ComposerDock";
 import type { OpenComposerState } from "../generation/openComposer";
 import { GalleryList } from "./GalleryList";
 import { type Kind, type ShownChoice, type Transient, homeChoice } from "./galleryState";
