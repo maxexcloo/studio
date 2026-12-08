@@ -319,7 +319,7 @@ func claim(ctx context.Context, tx *sql.Tx, comparison, job int64) error {
 // retryVariant runs a variant that failed, was cancelled or was cleared from the queue again, in
 // its place. The queue can't retry it, since a fresh job of its own wouldn't join the comparison.
 func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := parseID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {
 		return
 	}
