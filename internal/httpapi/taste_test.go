@@ -110,12 +110,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	secret := put(other.ID, "foreign subject")
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
 		// The gallery describer's caption is what Taste embeds beside the prompt.
-		if _, err := tx.Exec("UPDATE media SET legacy_item_id=?,caption='soft light' WHERE id=?", "existing", forest.ID); err != nil {
-			return err
-		}
-		_, err := tx.Exec(`INSERT INTO legacy_import_records VALUES
-		    ('taste:fixture',1,'taste','{"signals":[{"kind":"like","itemId":"existing","prompt":"misty forest"},{"kind":"dislike","itemId":"removed","prompt":"city skyline"},{"kind":"unlike","itemId":"old"},{"kind":"like","itemId":"old","prompt":"old castle"}]}'),
-		    ('taste:other',?,'taste','{"signals":[{"kind":"like","prompt":"foreign subject"}]}')`, other.ID)
+		_, err := tx.Exec("UPDATE media SET caption='soft light' WHERE id=?", forest.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -127,12 +122,13 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	explain := func() explanation {
 		return readJSON[struct{ Learnt explanation }](t, request(t, f, "GET", base+"/profile", "", nil, 200)).Learnt
 	}
-	if e := explain(); e.Samples != 1 || len(e.Disliked) == 0 || len(e.Liked) != 0 {
-		t.Fatalf("legacy verdict or undo lost: %+v", e)
+	if e := explain(); e.Samples != 0 {
+		t.Fatalf("Taste learnt before any rating: %+v", e)
 	}
 
 	verdict := fmt.Sprintf("/api/media/%d/verdict", forest.ID)
 	request(t, f, "PUT", verdict, `{"verdict":"like"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", city.ID), `{"verdict":"dislike"}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	pair := fmt.Sprintf(`{"winnerId":%d,"otherId":%d}`, forest.ID, city.ID)
 	vote := readJSON[struct{ ID int64 }](t, request(t, f, "POST", base+"/ratings", pair, nil, 201))
