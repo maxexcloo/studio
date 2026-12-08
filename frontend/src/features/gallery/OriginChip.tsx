@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { StoreMedia } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { type ThreadLink, useOriginThread } from "./useOriginThread";
 
 type Item = Pick<StoreMedia, "origin" | "originDetail" | "originRef">;
@@ -26,8 +27,8 @@ export function ThreadAnchor({
 
 function OriginName({ thread }: { thread: ReturnType<typeof useOriginThread> }) {
   return (
-    <Group component="span" display="inline-flex" gap={4} wrap="nowrap" align="center" maw="100%">
-      <thread.icon size={12} style={{ flexShrink: 0 }} aria-hidden />
+    <Group component="span" display="inline-flex" gap="2xs" wrap="nowrap" align="center" maw="100%">
+      <thread.icon size={iconSizes.xs} style={{ flexShrink: 0 }} aria-hidden />
       <Text component="span" inherit truncate>
         {thread.label}
       </Text>
