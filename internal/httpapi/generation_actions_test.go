@@ -151,6 +151,10 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		t.Fatalf("failed edit hid the assistant's reason: %+v", refused)
 	}
 	changed(`"change":"fixture:reply {}"`, 400)
+	// An edit runs only on a model whose card says it edits, rather than failing on Radiance.
+	if refused := changed(`"mode":"edit","generationModel":"`+radiancefake.FramesVideoModel+`","change":"relight"`, 400); refused["error"] != "Choose a model that edits images" {
+		t.Fatalf("an edit on a model that doesn't edit: %+v", refused)
+	}
 	if after := jobs(); after != before {
 		t.Fatalf("a failed edit queued %d jobs", after-before)
 	}
