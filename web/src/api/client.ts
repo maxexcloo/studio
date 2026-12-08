@@ -82,6 +82,11 @@ export const retryWindow = 20_000;
 const unhandled = (response: Response) =>
   response.status === 503 &&
   (response.headers.has("Retry-After") || !response.headers.get("Content-Type")?.includes("json"));
+/** What a request that got no answer says, in place of the browser's own text. */
+export const unreachable = "Can't reach Studio. Try again in a moment.";
+export const offline = "You're offline.";
+
+const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 
 async function failure(route: StudioRoute, response: Response) {
   const problem = (await response.json().catch(() => null)) as StudioProblem | null;
@@ -134,6 +139,8 @@ export function createClient(fetcher: typeof fetch) {
     const started = Date.now();
     // A repeatable request rides out a restart, waiting longer between tries up to the window.
     for (let attempt = 0; ; attempt++) {
+      // Offline, no retry can succeed, so the request fails at once.
+      if (isOffline()) throw new StudioError(route, 0, offline);
       const wait = Math.min(500 * 2 ** attempt, 4000);
       const waiting = Date.now() - started + wait <= retryWindow;
       const retry = waiting && repeatable.has(method);
@@ -146,7 +153,7 @@ export function createClient(fetcher: typeof fetch) {
           await pause(wait, signal);
           continue;
         }
-        throw new StudioError(route, 0, "Can't reach Studio. Try again in a moment.");
+        throw new StudioError(route, 0, unreachable);
       }
       if (retry ? restarting.has(response.status) : waiting && unhandled(response)) {
         void response.body?.cancel();

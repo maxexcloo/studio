@@ -62,7 +62,7 @@ func (a API) signOutOthers(w http.ResponseWriter, r *http.Request, session auth.
 	}
 	list, err := a.DB.SessionDevices(ctx, account, session.Key)
 	if lookup(w, err) {
-		send(w, 200, list)
+		plugin.JSON(w, 200, list)
 	}
 }
 

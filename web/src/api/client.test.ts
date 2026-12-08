@@ -90,3 +90,23 @@ test("a write that can't reach Studio says so", async () => {
   ).rejects.toThrow("Can't reach Studio. Try again in a moment.");
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+test("a read that gets no answer says Studio can't be reached, not the browser's text", async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn<typeof fetch>(() => Promise.reject(new TypeError("Failed to fetch")));
+  const result = createClient(fetcher).request("GET /api/me");
+  const settled = expect(result).rejects.toThrow("Can't reach Studio.");
+  await vi.runAllTimersAsync();
+  await settled;
+});
+
+test("offline, a read fails at once without trying", async () => {
+  vi.stubGlobal("navigator", { onLine: false });
+  try {
+    const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ id: 1 })));
+    await expect(createClient(fetcher).request("GET /api/me")).rejects.toThrow("You're offline.");
+    expect(fetcher).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
