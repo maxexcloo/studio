@@ -29,8 +29,7 @@ type toolReply struct {
 }
 
 func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_SIGNING", strings.Repeat("test", 8))
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL,

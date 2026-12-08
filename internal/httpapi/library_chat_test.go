@@ -95,6 +95,7 @@ type libraryItem struct {
 }
 
 func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
@@ -167,7 +168,7 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 }
 
 func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
@@ -299,6 +300,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 }
 
 func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
@@ -340,6 +342,7 @@ func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
 }
 
 func TestPromptAssistantWaitsForAColdChatModel(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.Cold(200*time.Millisecond, 10*time.Millisecond))
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)

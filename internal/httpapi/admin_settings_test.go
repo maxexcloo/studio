@@ -26,8 +26,8 @@ type appSetting struct {
 }
 
 func TestAppSettingsLockFileValuesAndCheckChanges(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	t.Setenv("RADIANCE_API_KEY", "fixture")
 	path := filepath.Join(dir, "studio.yaml")
 	if err := os.WriteFile(path, []byte(`
 server: { host: 127.0.0.1, port: 8787, public-url: "http://localhost" }

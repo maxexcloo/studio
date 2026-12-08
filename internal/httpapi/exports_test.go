@@ -16,7 +16,7 @@ import (
 )
 
 func TestVideoDownloadsAsGIF(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -35,7 +35,7 @@ func TestVideoDownloadsAsGIF(t *testing.T) {
 }
 
 func TestExportPacksUpscaledCopies(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -116,7 +116,7 @@ func exported(t *testing.T, f fixture, path string) []int64 {
 
 // A whole-gallery export takes every item the filter matches, however many, a page at a time.
 func TestExportStreamsTheFilteredGallery(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	var matching []fixtureItem
 	// More than a page, sharing creation times across the page boundary.

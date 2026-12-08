@@ -32,7 +32,7 @@ type roundTrip func(*http.Request) (*http.Response, error)
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestImportURL(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
 	public := remote.PublicMediaClient
 	t.Cleanup(func() { remote.PublicMediaClient = public })
@@ -57,7 +57,7 @@ func TestImportURL(t *testing.T) {
 
 // A seventeenth file refuses the whole upload before any of the first sixteen is stored.
 func TestUploadRejectsMoreThanSixteenFiles(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -93,7 +93,7 @@ func TestUploadRejectsMoreThanSixteenFiles(t *testing.T) {
 
 // An upload may take longer to arrive than the server's usual read deadline.
 func TestUploadOutlastsTheReadDeadline(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
@@ -140,7 +140,7 @@ func TestUploadOutlastsTheReadDeadline(t *testing.T) {
 }
 
 func TestGalleryParityUploadReviewAndExport(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -236,7 +236,7 @@ func TestGalleryParityUploadReviewAndExport(t *testing.T) {
 }
 
 func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -339,7 +339,7 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 }
 
 func TestCollectionMembersChangeAtomically(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	items := addItems(t, f, []fixtureItem{{kind: "image", prompt: "Gum trees", params: "{}"}, {kind: "image", prompt: "Harbour", params: "{}"}, {kind: "image", prompt: "Foreign", params: "{}"}})
 	other, err := f.db.Account(t.Context(), "second-owner", "Second owner")
@@ -373,7 +373,7 @@ func TestCollectionMembersChangeAtomically(t *testing.T) {
 
 // Files shared into the installed app open the composer with the first, or cue the gallery that the share failed.
 func TestShareTargetOpensTheComposer(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
 	client := *f.client
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

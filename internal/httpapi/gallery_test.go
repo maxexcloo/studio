@@ -15,7 +15,7 @@ import (
 )
 
 func TestGalleryFiltersLineageAndShares(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	var ids []int64
 	for index, kind := range []string{"image", "video", "image"} {
@@ -109,6 +109,7 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 }
 
 func TestGroupGrantsAndAdminIsolation(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"data":[{"id":"allowed"},{"id":"hidden"}]}`)
 	}))

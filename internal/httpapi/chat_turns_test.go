@@ -19,7 +19,7 @@ import (
 // A chat turn sends a message's images to a model that reads them, stops on request keeping what
 // it wrote, and reruns after a regenerate or an edit, removing the messages it replaces.
 func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":

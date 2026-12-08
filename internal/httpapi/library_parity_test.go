@@ -21,7 +21,7 @@ import (
 )
 
 func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
@@ -130,8 +130,7 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 }
 
 func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-token")
+	t.Parallel()
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		switch r.URL.Path {
@@ -198,7 +197,7 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 }
 
 func TestLoRAPreviewUsesValidatedAdapterAndQueue(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)

@@ -15,6 +15,7 @@ import (
 )
 
 func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
+	t.Parallel()
 	feed, err := os.ReadFile("../plugins/reddit/testdata/listing.rss")
 	if err != nil {
 		t.Fatal(err)

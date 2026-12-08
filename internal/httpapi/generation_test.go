@@ -16,7 +16,7 @@ import (
 )
 
 func TestImageWorkflowAndTrash(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	firstPreviewFetched := make(chan struct{})
 	secondPreviewFetched := make(chan struct{})
 	var imageRequests atomic.Int32
@@ -150,7 +150,7 @@ func TestImageWorkflowAndTrash(t *testing.T) {
 }
 
 func TestVideoResumesAfterRestart(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	var starts atomic.Int32
 	var finished atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -192,6 +192,7 @@ func TestVideoResumesAfterRestart(t *testing.T) {
 }
 
 func TestCancelVideoWhileSubmitting(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name               string
 		response, attempts int
@@ -256,6 +257,7 @@ func checkVideoCancellation(t *testing.T, response, attempts int, status string)
 }
 
 func TestInterruptedImageFailsAfterRestart(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)

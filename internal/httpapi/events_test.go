@@ -6,6 +6,7 @@ import (
 )
 
 func TestAccountStreamResumesFromOpeningHeartbeatAndReset(t *testing.T) {
+	t.Parallel()
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
 	open := request(t, f, "GET", "/api/events", "", nil, 200)
 	first := eventOf(t, bufio.NewReader(open.Body), "heartbeat")

@@ -21,7 +21,7 @@ import (
 )
 
 func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	var mu sync.Mutex
 	// sent holds each POST's fields as JSON and, for a multipart form, its file parts' bytes.
 	sent := map[string]map[string]json.RawMessage{}

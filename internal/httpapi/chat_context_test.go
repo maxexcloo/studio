@@ -17,6 +17,7 @@ import (
 // A long chat sends its model only the newest turns that fit the model's context, and the
 // conversation says where the messages it sent begin.
 func TestChatFitsLongConversationsToTheModelsContext(t *testing.T) {
+	t.Parallel()
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var sent []string
