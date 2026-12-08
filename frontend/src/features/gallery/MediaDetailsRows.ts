@@ -164,6 +164,10 @@ export function detailText(item: StoreMedia, profiles: Profile[]) {
     ["Tags", (item.tags ?? []).join(", ")],
     ["Notes", item.notes],
     ["Model", modelName(item, profiles)],
+    [
+      "Ran On",
+      typeof params.served === "string" ? modelName({ model: params.served }, profiles) : "",
+    ],
     ["Fallback", item.fallback ?? ""],
     [
       "LoRAs",
