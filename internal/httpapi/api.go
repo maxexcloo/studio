@@ -35,7 +35,7 @@ type API struct {
 	PublicURL  string
 	Plugins    map[string]plugin.Contribution
 	Push       *push.Service
-	// Agent says whether studio-agent beside Radiance is configured, so Library › Files shows.
+	// Agent reports that Studio has studio-agent, beside Radiance or in-process.
 	Agent bool
 	// ShareKey signs share links so they can be listed again; without it each link is shown once.
 	ShareKey []byte

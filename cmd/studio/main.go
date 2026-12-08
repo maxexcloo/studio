@@ -213,7 +213,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Version: version,
-		ShareKey: shareKey, Settings: settings, Agent: cfg.Agent != nil,
+		ShareKey: shareKey, Settings: settings, Agent: services.Agent != nil,
 	})
 	var tasks sync.WaitGroup
 	if described != nil {
