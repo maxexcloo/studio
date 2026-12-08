@@ -290,7 +290,7 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 		t.Fatalf("video did not use its separate allowance: %+v", cards)
 	}
 	if got := seconds.Load(); got != "8" {
-		t.Fatalf("Dream did not ask for Where Work Runs' video length: %v", got)
+		t.Fatalf("Dream did not ask for Settings › Defaults' video length: %v", got)
 	}
 }
 

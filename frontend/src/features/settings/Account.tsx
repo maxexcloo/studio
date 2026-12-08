@@ -1,17 +1,72 @@
-import { Badge, Button, Stack, Text } from "@mantine/core";
+import { Badge, Button, Stack, Switch, Text } from "@mantine/core";
 import { useState } from "react";
+import { api, keys } from "studio-web";
+import type { StudioResponse } from "studio-web/types";
 
 import { PhoneModal } from "../../ui/PhoneModal";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useAccount, useIsAdmin, useLocalSignIn, usePlugin } from "../auth/AccountGate";
+import { useKeepRecent } from "../generation/composer/recentData";
 import { ChangePassword } from "./ChangePassword";
 import { McpTokens } from "./McpTokens";
-import { Devices, Notifications } from "./Notifications";
 import { Sessions } from "./Sessions";
+import { useSave } from "./useSave";
+
+type Me = StudioResponse<"GET /api/me">;
+
+/** Uncensored is the one feature a person turns off for themselves; groups decide the rest. */
+function useUncensored() {
+  return useSave<Me, boolean>({
+    queryKey: keys.me,
+    // Studio answers with the account alone, so /api/me refetches for its plugins and version.
+    run: async (on) => {
+      await api.request("PUT /api/me/features", { body: { uncensoredModels: !on } });
+    },
+    apply: (account, on) => ({
+      ...account,
+      access: {
+        ...account.access,
+        features: { ...account.access.features, uncensoredModels: on },
+      },
+    }),
+  });
+}
+
+/** What Studio offers this account as it makes things. */
+function Content() {
+  const features = useAccount().data?.access.features ?? {};
+  const uncensored = useUncensored();
+  const recent = useKeepRecent();
+  return (
+    <SettingGroup title="Content">
+      <SettingRow
+        label="Keep Recent Prompts"
+        description="Offer your recent prompts in the composer's history. Pinned prompts stay either way."
+      >
+        <Switch
+          aria-label="Keep Recent Prompts"
+          checked={!!recent.keep}
+          disabled={!recent.loaded}
+          onChange={(event) => recent.change.mutate(event.currentTarget.checked)}
+        />
+      </SettingRow>
+      <SettingRow
+        label="Uncensored"
+        description="Offer uncensored models and allow explicit prompt ideas and Dream themes."
+      >
+        <Switch
+          aria-label="Uncensored"
+          checked={!!features.uncensoredModels}
+          onChange={(event) => uncensored.mutate(event.currentTarget.checked)}
+        />
+      </SettingRow>
+    </SettingGroup>
+  );
+}
 
 /**
- * Settings › Account: who is signed in, MCP access, notifications and where the account is signed
- * in, with Change Password… where Studio signs in with its own passwords.
+ * Settings › Account: who is signed in, what Studio offers them, MCP access and where the account
+ * is signed in, with Change Password… where Studio signs in with its own passwords.
  */
 export function Account() {
   const account = useAccount().data;
@@ -22,9 +77,8 @@ export function Account() {
   return (
     <Stack gap="lg">
       {/* Groups run A–Z. */}
-      <Devices />
+      <Content />
       {mcp && <McpTokens />}
-      <Notifications />
       <Sessions />
       <SettingGroup title="Sign-In">
         <SettingRow label="Name">

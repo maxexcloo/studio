@@ -240,7 +240,7 @@ export const preferred = <Model extends { id: string }>(
   ...ids: (string | undefined)[]
 ) => ids.flatMap((id) => models.filter((model) => id && model.id === id))[0] ?? models[0];
 
-/** The model that writes text: Where Work Runs' Default Text Model, else the first chat model. */
+/** The model that writes text: Settings › Defaults' Default Text Model, else the first chat model. */
 export function useChatModel() {
   const models = useQuery(queries.models()).data?.data ?? [];
   const chosen = useQuery(composerQueries.work()).data?.textModel;

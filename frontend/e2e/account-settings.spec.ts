@@ -1,12 +1,14 @@
 import { expect, isPhone, test } from "./fixtures";
 
-test("Settings › Account keeps each empty list on its own line", async ({ page }) => {
+test("Settings › Notifications keeps each empty list on its own line", async ({ page }) => {
   await page.goto("/images");
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: /^Settings/ });
+  await expect(settings.getByRole("region", { name: "Settings: Account" })).toBeVisible();
+  await page.goto("/settings#notifications");
   const empty = settings.getByText("No devices get notifications.", { exact: true });
-  const next = settings.getByText("Notifications", { exact: true });
+  const next = settings.getByText("Events", { exact: true });
   await expect(empty).toBeVisible();
   const [line, heading] = [await empty.boundingBox(), await next.boundingBox()];
   expect(line!.y + line!.height).toBeLessThanOrEqual(heading!.y);
@@ -60,7 +62,7 @@ test("Sign Out Others leaves only this session @shared", async ({ page, playwrig
 });
 
 test("Notification events wait for a device and say why", async ({ page }) => {
-  await page.goto("/settings#account");
+  await page.goto("/settings#notifications");
   const settings = page.getByRole("dialog", { name: /^Settings/ });
   const finished = settings.getByRole("switch", { name: "Generation Finished", exact: true });
   await expect(finished).toBeDisabled();
@@ -79,4 +81,38 @@ test("Notification events wait for a device and say why", async ({ page }) => {
   await expect(
     settings.getByRole("switch", { name: "Generation Failed", exact: true }),
   ).toBeChecked();
+});
+
+test("Settings groups You then Studio, keeping each moved row reachable @shared", async ({
+  page,
+}) => {
+  await page.goto("/settings#account");
+  const settings = page.getByRole("dialog", { name: /^Settings/ });
+  const region = (name: string) =>
+    settings.getByRole("region", { name: `Settings: ${name}`, exact: true });
+  if (!isPhone(page)) {
+    const nav = settings.getByRole("navigation", { name: "Settings Sections" });
+    for (const [group, sections] of [
+      ["You", ["Account", "Appearance", "Notifications", "Taste"]],
+      ["Studio", ["Configuration", "Defaults", "Dream Policy", "Usage", "Workers"]],
+    ] as const)
+      await expect(nav.getByRole("group", { name: group }).getByRole("link")).toHaveText([
+        ...sections,
+      ]);
+  }
+  const content = region("Account").getByRole("region", { name: "Content", exact: true });
+  for (const name of ["Keep Recent Prompts", "Uncensored"])
+    await expect(content.getByRole("switch", { name, exact: true })).toBeVisible();
+
+  await page.goto("/settings#appearance");
+  await expect(region("Appearance").getByRole("switch", { name: "Tile Captions" })).toBeVisible();
+
+  await page.goto("/settings#workers");
+  await expect(
+    region("Workers").getByRole("region", { name: "Gallery Upkeep", exact: true }),
+  ).toBeVisible();
+
+  await page.goto("/settings#about");
+  const deployment = region("About").getByRole("region", { name: "Deployment", exact: true });
+  await expect(deployment).toContainText("Single User");
 });

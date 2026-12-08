@@ -31,10 +31,10 @@ func (s services) adminTools() map[string]plugin.Tool {
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":500,"description":"Job IDs from list to act on."}`, ""),
 			Description: "List, stop, retry or clear any account's unfinished, failed and cancelled work. Act only when asked."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
-			Description: "Read Studio's deployment settings and Where Work Runs: each kind's default model, where Dream runs and the starting video length."},
+			Description: "Read Studio's deployment settings and its defaults: each kind's default model, where Dream runs and the starting video length."},
 		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: plugin.Schema(workSchema+`,
 "version":{"type":"integer","minimum":0,"description":"The version settings returned."}`, `"version"`),
-			Description: "Change Where Work Runs for everyone. Read settings first; fields not given keep their value."},
+			Description: "Change Studio's defaults for everyone. Read settings first; fields not given keep their value."},
 	}
 }
 

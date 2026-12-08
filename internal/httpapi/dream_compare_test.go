@@ -130,7 +130,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	request(t, f, "POST", variant, "", nil, 404).Body.Close()
 }
 
-// Dream runs where Settings › Where Work Runs says, and a change there alone moves it, withdrawing
+// Dream runs where Settings › Defaults says, and a change there alone moves it, withdrawing
 // cards waiting for the old backend even while Dream waits on unseen cards.
 func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	fakeFFmpeg(t)
@@ -177,7 +177,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	}
 }
 
-// An account without cloud models dreams on Radiance when Where Work Runs says cloud.
+// An account without cloud models dreams on Radiance when Settings › Defaults says cloud.
 func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 	fakeFFmpeg(t)
 	t.Setenv("STUDIO_TEST_DREAM_CLOUD", "fixture")

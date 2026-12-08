@@ -1,9 +1,8 @@
-import { Anchor, Button } from "@mantine/core";
+import { Button, Switch } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useLocation } from "react-router";
 import { api, settingsKeys, settingsQueries } from "studio-web";
-import type { StoreUsageTotal } from "studio-web/types";
+import type { StoreUsageTotal, StudioResponse } from "studio-web/types";
 
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
@@ -12,6 +11,9 @@ import { SectionToolbar } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
+import { useSave } from "./useSave";
+
+type UsageEvents = StudioResponse<"GET /api/admin/usage-events">;
 
 const labels = {
   action: {
@@ -46,14 +48,18 @@ const label = (row: StoreUsageTotal, field: keyof typeof labels) =>
   (labels[field] as Record<string, string>)[row[field]] ?? row[field];
 
 /**
- * Settings › About › Interface Usage: combined counts of interface actions while Studio
- * collects them (Settings › Studio), then Clear in the Danger Zone.
+ * Settings › Usage › Interface Usage: whether Studio collects interface actions, their combined
+ * counts, then Clear in the Danger Zone.
  */
 export function InterfaceUsage() {
   const client = useQueryClient();
   const phone = usePhone();
-  const location = useLocation();
   const usage = useQuery(settingsQueries.usageEvents());
+  const collect = useSave<UsageEvents, boolean>({
+    queryKey: settingsKeys.usageEvents,
+    run: (enabled) => api.request("PUT /api/admin/usage-events", { body: { enabled } }),
+    apply: (data, enabled) => ({ ...data, enabled }),
+  });
   const [confirming, setConfirming] = useState(false);
   const clear = useMutation({
     mutationFn: () => api.request("DELETE /api/admin/usage-events"),
@@ -76,27 +82,24 @@ export function InterfaceUsage() {
         toolbar={<SectionToolbar label="Interface Usage" {...toolbar} />}
       >
         <SettingRow
+          label="Collect Usage Statistics"
+          description="Count interface actions, such as opening suggestions, without recording who acted."
+        >
+          <Switch
+            aria-label="Collect Usage Statistics"
+            checked={!!usage.data?.enabled}
+            disabled={!usage.data}
+            onChange={(event) => collect.mutate(event.currentTarget.checked)}
+          />
+        </SettingRow>
+        <SettingRow
           label={`Last ${usage.data?.days ?? 30} Days`}
           description={
-            !usage.data ? undefined : !usage.data.enabled ? (
-              <>
-                Studio isn't collecting these; turn it on in{" "}
-                <Anchor
-                  component={Link}
-                  to={{ pathname: location.pathname, search: location.search, hash: "#studio" }}
-                  replace
-                  state={location.state}
-                  inherit
-                >
-                  Settings › Studio
-                </Anchor>
-                .
-              </>
-            ) : totals.length ? (
-              "Combined counts across Studio. Suggestion waits count openings that reached a result."
-            ) : (
-              "No usage statistics yet."
-            )
+            !usage.data
+              ? undefined
+              : totals.length
+                ? "Combined counts across Studio. Suggestion waits count openings that reached a result."
+                : "No usage statistics yet."
           }
         />
         {totals.length > 0 && (

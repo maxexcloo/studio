@@ -1,4 +1,4 @@
-import { SegmentedControl, Select } from "@mantine/core";
+import { SegmentedControl, Select, Stack } from "@mantine/core";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { queries, settingsKeys, settingsQueries } from "studio-web";
@@ -49,10 +49,10 @@ function duration(milliseconds: number) {
 }
 
 /**
- * Settings › About's usage statistics for administrators: what an account generated on each model
- * over a period, then the interface's action counts. Job events keep the generation counts current.
+ * Settings › Usage: what an account generated on each model over a period, then the
+ * interface's action counts. Job events keep the generation counts current.
  */
-export function UsageStatistics() {
+export function Usage() {
   const client = useQueryClient();
   const self = useAccount().data?.id ?? 0;
   const multiUser = useMultiUser();
@@ -68,7 +68,7 @@ export function UsageStatistics() {
     0;
   const rows = byModel(usage.data ?? []);
   return (
-    <>
+    <Stack gap="lg">
       <SettingGroup
         title="Generation Usage"
         toolbar={
@@ -172,6 +172,6 @@ export function UsageStatistics() {
         />
       </SettingGroup>
       <InterfaceUsage />
-    </>
+    </Stack>
   );
 }
