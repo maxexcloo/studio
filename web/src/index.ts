@@ -34,7 +34,6 @@ export {
   type DreamCards,
   type DreamKind,
   type DreamState,
-  type DreamView,
 } from "./plugins/dream/queries.ts";
 export {
   type ComposerTool,
