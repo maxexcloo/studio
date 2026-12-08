@@ -27,6 +27,8 @@ type service struct {
 	client   *remote.Client
 	cache    *answers
 	checking atomic.Bool
+	// download fetches media originals, from public addresses only.
+	download *http.Client
 }
 
 type model struct {
@@ -113,7 +115,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}}
+	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
@@ -123,6 +125,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
 			{Method: "GET", Path: "/media/{id}", Handler: s.mediaDetail},
+			{Method: "POST", Path: "/media/{id}/import", Handler: s.importMedia},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
 			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},

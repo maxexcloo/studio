@@ -1,7 +1,15 @@
-# Studio's settings for compose.yaml: the secrets and the downloader. The app sets the rest, and
-# studio.example.yaml lists every key.
+# Studio's settings for compose.yaml: sign-in, its neighbours and their keys. The app sets the
+# rest, and studio.example.yaml lists every key.
+server:
+  host: 0.0.0.0
+  # The address people open Studio at, when it isn't this computer's localhost.
+  # public-url: http://studio.lan:8787
+# Accounts with Studio's own usernames and passwords; the first visit sets up the administrator.
+auth:
+  mode: local
 radiance:
+  url: http://radiance:8000
   api-key-env: RADIANCE_API_KEY
 downloader:
-  url: http://localhost:8790
+  url: http://downloader:8790
   api-key-env: STUDIO_DOWNLOADER_KEY

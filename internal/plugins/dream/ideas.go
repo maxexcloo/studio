@@ -318,17 +318,17 @@ type builder struct {
 	dropSteers *bool
 }
 
-// excluded reports whether a prompt names one of the account's Taste exclusions.
-func excluded(prompt string, exclusions []string) bool {
+// excluded reports whether a prompt names a word or tag the account's Taste never includes.
+func excluded(prompt string, never []string) bool {
 	lower := strings.ToLower(prompt)
-	return slices.ContainsFunc(exclusions, func(e string) bool { return strings.Contains(lower, strings.ToLower(e)) })
+	return slices.ContainsFunc(never, func(e string) bool { return strings.Contains(lower, strings.ToLower(e)) })
 }
 
 // usable keeps the sources new work may build on: none naming a Taste exclusion and, while
 // Dream's taste is off, only results kept in Dream rather than liked in the gallery.
 func (b builder) usable(bases []base) []base {
 	return slices.DeleteFunc(bases, func(x base) bool {
-		return excluded(x.prompt, b.steering.Exclusions) || (!b.steering.On && !x.dreamKept)
+		return excluded(x.prompt, b.steering.Phrases()) || (!b.steering.On && !x.dreamKept)
 	})
 }
 
@@ -369,7 +369,7 @@ func (b builder) steered() (card, error) {
 	if err != nil {
 		return card{}, err
 	}
-	if excluded(prompt, b.steering.Exclusions) {
+	if excluded(prompt, b.steering.Phrases()) {
 		*b.dropSteers = true
 		return card{}, nil
 	}
@@ -621,7 +621,7 @@ func (b builder) remaster() (card, error) {
 		return card{}, err
 	}
 	for _, clip := range clips {
-		if excluded(clip.prompt, b.steering.Exclusions) {
+		if excluded(clip.prompt, b.steering.Phrases()) {
 			continue
 		}
 		p, err := b.project(clip.projectID)
@@ -699,7 +699,7 @@ func (b builder) extend(target int) (card, error) {
 		return card{}, err
 	}
 	for _, clip := range clips {
-		if excluded(clip.prompt, b.steering.Exclusions) || !slices.Contains(b.models, clip.model) {
+		if excluded(clip.prompt, b.steering.Phrases()) || !slices.Contains(b.models, clip.model) {
 			continue
 		}
 		if target > 0 {

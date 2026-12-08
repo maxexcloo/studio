@@ -57,10 +57,23 @@
 .answer:active {
   transform: scale(0.93);
 }
+/* A touch screen's verdict, named under its button. */
+.verdict {
+  width: 60px;
+}
+.verdictLabel {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The smallest phones narrow the controls so the pill keeps one row. */
 @container (width < 360px) {
   .answer {
     --answer-size: 40px;
+  }
+  .verdict {
+    width: 52px;
   }
   .supporting button {
     --ai-size: 30px;

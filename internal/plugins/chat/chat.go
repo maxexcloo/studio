@@ -16,7 +16,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -193,17 +192,10 @@ func respond(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, 404, "Chat record not found")
-	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, plugin.ErrToolArguments),
-		errors.Is(err, library.ErrStyle), errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference), errors.Is(err, queue.ErrUnknownKind):
+	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, library.ErrStyle):
 		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errImages), errors.Is(err, errBlind):
 		plugin.JSON(w, 400, map[string]string{"error": err.Error(), "field": "images"})
-	case errors.Is(err, queue.ErrDailyLimit):
-		plugin.Problem(w, 429, err.Error())
-	case errors.As(err, new(plugin.ToolError)):
-		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errReply):
 		plugin.Problem(w, 502, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
@@ -212,14 +204,8 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errUnavailable):
 		plugin.Problem(w, 503, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
-		plugin.Problem(w, 403, err.Error())
 	default:
-		if errors.As(err, new(*radiance.HTTPError)) {
-			plugin.Upstream(w, err)
-		} else {
-			plugin.Internal(w, err)
-		}
+		return plugin.Respond(w, err, "Chat record not found")
 	}
 	return false
 }

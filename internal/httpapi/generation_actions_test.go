@@ -477,7 +477,7 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 		Caption: "A small red apple on a white table.", Tags: []string{"red apple", "white table"}}); err != nil {
 		t.Fatal(err)
 	}
-	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"notes":"Cobbled lanes at dusk."}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"likes":{"text":"Cobbled lanes at dusk.","refs":[]}}`, nil, 200).Body.Close()
 	writer := func(mode string) string {
 		t.Helper()
 		request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode), nil, 200).Body.Close()
@@ -488,7 +488,7 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 	for _, mode := range []string{"edit", "recreate"} {
 		on := mode == "edit"
 		if !on {
-			request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"suggestions":{"taste":false}}}`, nil, 200).Body.Close()
+			request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["dream"]}`, nil, 200).Body.Close()
 		}
 		input := writer(mode)
 		if !strings.Contains(input, "What it shows: A small red apple on a white table.") || !strings.Contains(input, "Tags: red apple, white table") {

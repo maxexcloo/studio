@@ -148,16 +148,19 @@ function RelatedLink({
 
 /**
  * Lineage as a flow down a rail: the original, the result it was made from (named by its action),
- * this result, then the versions made from it. A dotted stretch stands for the steps between.
+ * this result, then the versions made from it and the results that took it as a reference. A
+ * dotted stretch stands for the steps between.
  */
 export function LineageFlow({
   item,
   versions,
+  derived,
   changes,
   open,
 }: {
   item: StoreMedia;
   versions: StoreMedia[];
+  derived: StoreMedia[];
   /** What this result changed from the one it was made from. */
   changes: (source: StoreMedia) => string[];
   open?: (item: StoreMedia) => void;
@@ -217,9 +220,12 @@ export function LineageFlow({
           This Result
         </Text>
       </li>
-      {children.map((child) => (
+      {[
+        ...children.map((child) => ["Version", child] as const),
+        ...derived.map((child) => ["Derived", child] as const),
+      ].map(([label, child]) => (
         <li key={child.id} data-branch>
-          <RelatedLink item={child} label="Version" open={open} />
+          <RelatedLink item={child} label={label} open={open} />
         </li>
       ))}
     </ol>

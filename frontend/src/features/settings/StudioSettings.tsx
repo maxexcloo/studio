@@ -8,6 +8,12 @@ import { DeleteFailedItems } from "./DeleteFailedItems";
 import { GalleryUpkeep } from "./GalleryUpkeep";
 import { useSave } from "./useSave";
 
+const signInNames: Record<string, string> = {
+  local: "Studio Accounts",
+  oidc: "Single Sign-On",
+  "single-user": "Single User",
+};
+
 type UsageEvents = StudioResponse<"GET /api/admin/usage-events">;
 
 /**
@@ -39,7 +45,7 @@ export function StudioSettings() {
           <Text size="sm">{deployment?.plugins?.join(", ") || "None"}</Text>
         </SettingRow>
         <SettingRow label="Sign-In">
-          <Text size="sm">{deployment?.singleUser ? "Single User" : "Single Sign-On"}</Text>
+          <Text size="sm">{deployment && signInNames[deployment.signIn]}</Text>
         </SettingRow>
       </SettingGroup>
       <GalleryUpkeep />

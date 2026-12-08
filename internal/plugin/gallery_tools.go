@@ -51,8 +51,8 @@ func (s Services) galleryTools() map[string]Tool {
 "limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, ""),
 			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns items with signed links, nextCursor when more match, and the saved view names."},
 		"import": {Title: "Import", Mutates: true, Call: s.importURL, InputSchema: Schema(
-			`"url":{"type":"string","description":"A public link to an image or video, such as a Reddit post's media."}`, `"url"`),
-			Description: "Save an image or video from a public link into the user's gallery as an import."},
+			`"url":{"type":"string","description":"A public link to an image or video, or to a Reddit post, whose images and videos all import."}`, `"url"`),
+			Description: "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."},
 		"result": {Title: "Show Result", Call: s.result, InputSchema: Schema(`
 "action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage; export: a ZIP download link."},
 `+galleryIDs, `"action","ids"`),
@@ -311,7 +311,7 @@ func refusalText(err error) string {
 	switch {
 	case errors.As(err, &refused):
 		return refused.Message
-	case errors.Is(err, media.ErrFrame), errors.Is(err, media.ErrVideoEdit), errors.Is(err, media.ErrNoVideo),
+	case errors.Is(err, media.ErrFrame), errors.As(err, new(media.EditRefusal)), errors.Is(err, media.ErrEditBusy), errors.Is(err, media.ErrNoVideo),
 		errors.Is(err, media.ErrFramePosition), errors.Is(err, store.ErrDetails), errors.Is(err, store.ErrIssue):
 		return err.Error()
 	}
@@ -439,6 +439,19 @@ func (s Services) importURL(ctx context.Context, a store.Account, raw json.RawMe
 	}
 	if err := Arguments(raw, &args); err != nil {
 		return nil, err
+	}
+	if s.Posts != nil && s.Posts.Import != nil {
+		items, post, err := s.Posts.Import(ctx, a, args.URL)
+		if post {
+			if err != nil {
+				return nil, ToolError{err.Error()}
+			}
+			links := make([]any, len(items))
+			for i, item := range items {
+				links[i] = MediaLinks(item)
+			}
+			return map[string]any{"items": links}, nil
+		}
 	}
 	item, err := s.Media.ImportURL(ctx, a.ID, args.URL)
 	var refused media.ImportError
