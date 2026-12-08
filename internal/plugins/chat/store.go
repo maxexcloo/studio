@@ -130,6 +130,9 @@ func (s *service) initial(ctx context.Context) error {
 	return s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET status='failed',error='Studio restarted during this reply', updated_at=?
 			WHERE status='running'`, time.Now().UnixMilli())
-		return err
+		if err != nil {
+			return err
+		}
+		return s.stripResultLinks(ctx, tx)
 	})
 }
