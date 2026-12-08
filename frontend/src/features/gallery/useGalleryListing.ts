@@ -57,7 +57,10 @@ export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabl
     /** Every page loaded, for Select All. */
     loadAll: async (signal: AbortSignal) => {
       let more = older.hasNextPage;
-      while (more && !signal.aborted) more = (await older.fetchNextPage()).hasNextPage;
+      // A failed page throws, ending Select All with its error; a page already loading is joined.
+      while (more && !signal.aborted)
+        more = (await older.fetchNextPage({ cancelRefetch: false, throwOnError: true }))
+          .hasNextPage;
     },
     byDay: dated,
   };

@@ -72,3 +72,22 @@ test("each model in a Model comparison keeps only its own family's LoRAs and its
   }
   expect(third).not.toHaveProperty("size");
 });
+
+test("a Resolution comparison runs only the sizes the model makes", () => {
+  const flux = model("flux", "flux3", 2048 * 2048);
+  const sizes = ["1024x1024", "2048x2048", "4096x4096"];
+  const draft = {
+    ...emptyDraft("image"),
+    compare: {
+      axis: "size" as const,
+      loras: [],
+      mix: false,
+      models: [],
+      seeds: 4,
+      sizes,
+      without: true,
+    },
+  };
+  const variants = comparisonVariants(draft, flux, [flux], new Map());
+  expect(variants.map((variant) => variant.settings?.size)).toEqual(["1024x1024", "2048x2048"]);
+});
