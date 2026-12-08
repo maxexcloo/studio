@@ -2607,7 +2607,7 @@ export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "e
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
-export type QueueUpscaleEngine = { "id": string; "targets": Array<number> | null; };
+export type QueueUpscaleEngine = { "id": string; "targets": Array<number> | null; "videos": boolean; };
 
 export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; };
 

@@ -108,6 +108,16 @@ type videoInfo struct {
 	width, height int
 }
 
+// FrameRate is a video's frames a second, as ffprobe reads its file.
+func (f *Files) FrameRate(ctx context.Context, item store.Media) (float64, error) {
+	path, err := f.original(item)
+	if err != nil {
+		return 0, err
+	}
+	probed, err := probeVideo(ctx, path)
+	return probed.fps, err
+}
+
 // probeVideo reads a video's length, frame rate and size with ffprobe.
 func probeVideo(ctx context.Context, path string) (videoInfo, error) {
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",

@@ -1,7 +1,7 @@
-// Upscale: an image's upscale job on Radiance's /v1/upscales (`kind: "upscale"`, the restoration
-// model as its model, the image as its parent), which keeps the result as the image's hidden copy
-// (`upscaleId`). Show Upscale (`mediaSource.ts`) puts that copy in the original's place; the viewer
-// can also compare the two.
+// Upscale: an image's or video's upscale job on Radiance (`kind: "upscale"`, the upscaler as its
+// model, the item as its parent), which keeps the result as the item's hidden copy (`upscaleId`).
+// Show Upscale (`mediaSource.ts`) puts that copy in the original's place; the viewer can also
+// compare an image with its upscale.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { api, queries, useCancelJob, useSubmitJob } from "studio-web";
@@ -14,7 +14,7 @@ import { useRemembered } from "../auth/useRemembered";
 import { itemAction } from "./itemActions";
 import { shownId } from "./mediaSource";
 
-/** Show Upscale: whether an upscaled image shows its upscale (the default) or its original. */
+/** Show Upscale: whether an upscaled item shows its upscale (the default) or its original. */
 export const useUpscaleShown = () => useRemembered("upscale-shown", true);
 
 /** `shownId` with the account's Show Upscale. */
@@ -64,27 +64,31 @@ export function useRunningUpscales() {
 
 /**
  * Upscale's remembered Size and Model, shared by an item's menu and the selection's;
- * `request` asks for an image with them.
+ * `request` asks for an item with them. Size is 2× (the default) or 4×, or for an image a long
+ * side to reach; a video upscales on a model that upscales videos.
  */
-function useUpscaleChoices(enabled: boolean) {
+function useUpscaleChoices(enabled: boolean, video = false) {
   const options = useUpscaleOptions(enabled);
   const [engineId, setEngine] = useRemembered("upscale-engine", "");
-  const [target, setTarget] = useRemembered("upscale-target", 0);
-  const engines = options?.engines ?? [];
+  const [size, setSize] = useRemembered("upscale-size", "2x");
+  const engines = (options?.engines ?? []).filter((each) => !video || each.videos);
   const engine = engines.find((each) => each.id === engineId) ?? engines[0];
-  const targets = engine?.targets ?? [];
-  const chosenTarget = targets.includes(target) ? target : 0;
+  const sizes = ["2x", "4x", ...((!video && engine?.targets) || []).map(String)];
+  const chosen = sizes.includes(size) ? size : "2x";
+  // A plain upscale doubles, Radiance's card default of 4× aside.
+  const sizeRequest: Record<string, number> =
+    chosen === "2x" ? {} : chosen === "4x" ? { scale: 4 } : { target: Number(chosen) };
   const settings: Action[] = [
     {
       id: "upscale-size",
       label: "Upscale Size",
       choice: {
-        value: String(chosenTarget),
-        options: [0, ...targets].map((value) => ({
-          value: String(value),
-          label: value ? sizeLabel(value) : "Auto",
+        value: chosen,
+        options: sizes.map((value) => ({
+          value,
+          label: value.endsWith("x") ? value.replace("x", "×") : sizeLabel(Number(value)),
         })),
-        onChange: (value) => setTarget(Number(value)),
+        onChange: setSize,
       },
     },
     ...(engines.length > 1
@@ -110,7 +114,7 @@ function useUpscaleChoices(enabled: boolean) {
       kind: "upscale",
       model: engine!.id,
       parentId,
-      request: { ...(chosenTarget && { target: chosenTarget }) },
+      request: sizeRequest,
     }),
   };
 }
@@ -146,12 +150,14 @@ export function useSelectionUpscale(
 
 export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action | null {
   const phone = usePhone();
-  const image = item.kind === "image" && !item.deletedAt;
-  const choices = useUpscaleChoices(image);
+  const video = item.kind === "video";
+  const upscalable = (item.kind === "image" || video) && !item.deletedAt;
+  const choices = useUpscaleChoices(upscalable, video);
   const running = useRunningUpscales().get(item.id);
   const submit = useSubmitJob();
   const cancel = useCancelJob();
-  if (!image) return null;
+  // A video offers Upscale only while a model upscales videos.
+  if (!upscalable || (video && choices.unavailable)) return null;
   const { settings } = choices;
   const copy: Action[] =
     view && item.upscaleId
@@ -163,13 +169,17 @@ export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action |
             checked: view.shown,
             onClick: () => view.setShown(!view.shown),
           },
-          {
-            id: "compare-upscale",
-            label: "Compare Upscale",
-            icon: phone ? icons.compareStacked : icons.compareSideBySide,
-            checked: view.comparing,
-            onClick: () => view.setComparing(!view.comparing),
-          },
+          ...(video
+            ? []
+            : [
+                {
+                  id: "compare-upscale",
+                  label: "Compare Upscale",
+                  icon: phone ? icons.compareStacked : icons.compareSideBySide,
+                  checked: view.comparing,
+                  onClick: () => view.setComparing(!view.comparing),
+                },
+              ]),
         ]
       : [];
   const run: Action = running
@@ -189,7 +199,7 @@ export function useUpscaleAction(item: StoreMedia, view?: UpscaleView): Action |
       };
   return itemAction("upscale", {
     disabled: choices.unavailable,
-    // Radiance serves no restoration model until its fleet declares one.
+    // Radiance serves no upscaler until its fleet declares one.
     ...(choices.unavailable && { description: "Not available yet" }),
     loading: Boolean(running),
     pressed: Boolean(view?.shown && item.upscaleId),

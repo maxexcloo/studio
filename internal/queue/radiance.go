@@ -110,10 +110,27 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	if err != nil {
 		return err
 	}
-	submit := func() (string, error) {
+	submit := submitVideo(ctx, reporter, func(ctx context.Context) (radiance.Video, error) {
+		return p.client.StartVideo(ctx, upstream(request))
+	})
+	id := job.RadianceID
+	if id == "" {
+		if id, err = submit(); err != nil {
+			return err
+		}
+	}
+	return followVideo(ctx, p.client, p.interval, id, submit, reporter, func(video radiance.Video) (store.Media, error) {
+		duration, _ := strconv.ParseFloat(video.Seconds, 64)
+		return result(job, request, "video", "video/mp4", video.Size, duration, video.Seed)
+	})
+}
+
+// submitVideo is a video job's submit, which tries again while Radiance is loading or unreachable.
+func submitVideo(ctx context.Context, reporter *Reporter, start func(context.Context) (radiance.Video, error)) func() (string, error) {
+	return func() (string, error) {
 		for {
 			id, err := reporter.Submit(func(ctx context.Context) (string, error) {
-				video, err := p.client.StartVideo(ctx, upstream(request))
+				video, err := start(ctx)
 				if err == nil && video.ID == "" {
 					err = errors.New("Radiance returned no video job ID")
 				}
@@ -128,16 +145,16 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 			}
 		}
 	}
-	id := job.RadianceID
-	if id == "" {
-		if id, err = submit(); err != nil {
-			return err
-		}
-	}
-	// Radiance forgets its video jobs when it restarts, so a lost one is submitted again, a few times.
+}
+
+// followVideo polls Radiance's video job id, reporting its progress, until it saves the finished
+// clip as record describes it. Radiance forgets its video jobs when it restarts, so a lost one is
+// submitted again, a few times.
+func followVideo(ctx context.Context, client *radiance.Client, interval time.Duration, id string, submit func() (string, error),
+	reporter *Reporter, record func(radiance.Video) (store.Media, error)) error {
 	resubmits := 0
 	for {
-		video, err := p.client.Video(ctx, id)
+		video, err := client.Video(ctx, id)
 		var response *radiance.HTTPError
 		switch {
 		case errors.As(err, &response) && response.Status == http.StatusNotFound && resubmits < 3:
@@ -153,14 +170,13 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 			case "failed":
 				return fmt.Errorf("Radiance video failed: %s", video.Error.Message)
 			case "completed":
-				duration, _ := strconv.ParseFloat(video.Seconds, 64)
-				record, err := result(job, request, "video", "video/mp4", video.Size, duration, video.Seed)
+				saved, err := record(video)
 				if err != nil {
 					return err
 				}
-				body, err := p.client.VideoContent(ctx, id)
+				body, err := client.VideoContent(ctx, id)
 				if err == nil {
-					return reporter.Save(ctx, media.Input{Record: record, Body: body})
+					return reporter.Save(ctx, media.Input{Record: saved, Body: body})
 				}
 				if !radiance.Temporary(err) {
 					return err
@@ -174,7 +190,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 				return fmt.Errorf("Radiance returned an unknown video status %q", video.Status)
 			}
 		}
-		if err := wait(ctx, p.interval); err != nil {
+		if err := wait(ctx, interval); err != nil {
 			return err
 		}
 	}
