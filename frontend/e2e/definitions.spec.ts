@@ -79,3 +79,31 @@ test("Deleting a guide asks first and removes its row", async ({ page }) => {
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("row", { name, exact: true })).toHaveCount(0);
 });
+
+test("A template is created, listed under its menus and deleted in Library › Templates", async ({
+  page,
+}) => {
+  const name = unique("Lantern template");
+  await page.goto("/library#templates");
+  await page.getByRole("button", { name: "New Template", exact: true }).click();
+  const created = page.getByRole("dialog", { name: "New Template", exact: true });
+  await created.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await created
+    .getByRole("radiogroup", { name: "Template Type" })
+    .getByText("Animate", { exact: true })
+    .click();
+  await created.getByRole("textbox", { name: "Instruction", exact: true }).fill("Sway gently.");
+  await created.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(created).toBeHidden();
+
+  if (isPhone(page))
+    await page.getByRole("button", { name: "Search Templates", exact: true }).click();
+  await page.getByRole("textbox", { name: "Search Templates", exact: true }).fill(name);
+  const row = page.getByRole("row", { name, exact: true });
+  await expect(row).toContainText("Animate");
+  await row.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete Template", exact: true });
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(row).toHaveCount(0);
+});

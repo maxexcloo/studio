@@ -201,7 +201,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Version: version,
-		ShareKey: shareKey, Settings: settings,
+		ShareKey: shareKey, Settings: settings, Downloader: cfg.Downloader != nil,
 	})
 	var tasks sync.WaitGroup
 	if described != nil {
