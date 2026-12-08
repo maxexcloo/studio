@@ -21,6 +21,12 @@ chmod +x studio
 
 Open <http://localhost:8787>. Studio looks for Radiance at <http://localhost:8000>, and asks for another address on first run. It keeps its data in `data`, in the folder it starts from.
 
+With Docker, run the published image on the host's network, since single-user mode answers only this computer:
+
+```sh
+docker run -d --name studio --network host -v studio-data:/data ghcr.io/maxexcloo/studio:latest
+```
+
 [`config/compose.yaml`](config/compose.yaml) runs Studio, Radiance, Redlib and the model downloader from their published images. Copy [`config/.env.example`](config/.env.example) to `config/.env`, fill it in, then run `docker compose -f config/compose.yaml up -d`.
 
 For Kubernetes, Studio's own deployment in [kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/studio) is an example.
@@ -28,6 +34,23 @@ For Kubernetes, Studio's own deployment in [kubelab](https://github.com/maxexclo
 ## Configure
 
 Administrators change settings in Settings › Configuration. A `studio.yaml` passed with `--config` sets how Studio runs (listening, data, single sign-on and secrets, named by environment variable) and fixes any setting it names. [`config/studio.example.yaml`](config/studio.example.yaml) lists every key, and `studio --config studio.yaml --check` checks a file.
+
+## Use From Other Apps
+
+Turn on the MCP plugin (`plugins.mcp` with `signing-key-env` in `studio.yaml`), then make a token in Settings › Account › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
+
+LibreChat, in `librechat.yaml`:
+
+```yaml
+mcpServers:
+  studio:
+    type: streamable-http
+    url: https://studio.example.com/mcp
+    headers:
+      Authorization: "Bearer ${STUDIO_MCP_TOKEN}"
+```
+
+Open WebUI: in Admin Settings › External Tools, add a server of type MCP (Streamable HTTP) with the URL above, Auth set to Bearer and the token.
 
 ## Develop
 

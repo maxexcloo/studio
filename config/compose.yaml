@@ -61,12 +61,11 @@ services:
       - ${RADIANCE_MODELS:?set RADIANCE_MODELS in .env}:/models
 
   # Studio's Reddit browser, turned on in Settings › Configuration with Redlib at
-  # http://localhost:8080. A signed-in Reddit cookie lets it list NSFW subreddits.
+  # http://localhost:8080.
   redlib:
     image: ghcr.io/nachtalb/redlib:latest
     restart: unless-stopped
     environment:
-      REDLIB_DEFAULT_SHOW_NSFW: "on"
       REDLIB_ENABLE_RSS: "on"
       REDLIB_REDDIT_COOKIE:
       REDLIB_ROBOTS_DISABLE_INDEXING: "on"
