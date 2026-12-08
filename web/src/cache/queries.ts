@@ -40,6 +40,7 @@ export const keys = {
   timeline: (filter: TimelineFilter) => ["gallery-timeline", filter],
   timelines: ["gallery-timeline"],
   shares: (id: number) => ["item", id, "shares"],
+  signIn: ["sign-in"],
   versions: (id: number) => ["item", id, "versions"],
   views: ["views"],
 } as const;
@@ -214,6 +215,12 @@ export const queries = {
       queryFn: ({ signal }) =>
         api.request("GET /api/media/{id}/shares", { params: { id: String(id) }, signal }),
       queryKey: keys.shares(id),
+    }),
+  /** How the sign-in screen asks, which a signed-out browser may read. */
+  signIn: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/sign-in", { signal }),
+      queryKey: keys.signIn,
     }),
   versions: (id: number) =>
     queryOptions({
