@@ -1,11 +1,9 @@
 // Like and Dislike over Studio's media. They teach taste; a dislike hides the item from the
 // gallery with a brief Undo, and the Disliked filter shows it again.
-import { useMutation } from "@tanstack/react-query";
 import { useVerdict } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { showUndo } from "../../ui/notify";
-import { bulkMedia } from "./bulk";
 
 export type Rating = "dislike" | "like";
 
@@ -25,12 +23,4 @@ export function useRate() {
       },
     );
   };
-}
-
-/** Rates many items at once; resolves with the IDs Studio could not change. */
-export function useRateMany() {
-  return useMutation({
-    mutationFn: ({ ids, rating }: { ids: number[]; rating: Rating | "neutral" }) =>
-      bulkMedia(rating, ids),
-  });
 }

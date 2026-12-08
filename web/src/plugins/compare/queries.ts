@@ -14,6 +14,7 @@ export const compareKeys = {
   all: ["plugin", "compare"],
   comparison: (id: number) => ["plugin", "compare", "comparison", id],
   list: (filter: ComparisonFilter) => ["plugin", "compare", "list", filter],
+  lists: ["plugin", "compare", "list"],
 } as const;
 
 export const compareQueries = {

@@ -36,11 +36,14 @@ export const libraryKeys = {
   files: ["plugin", "library", "files"],
   item: (kind: string, id: string) => ["plugin", "library", "item", kind, id],
   items: (kind: string) => ["plugin", "library", "items", kind],
+  loraInfo: (name: string, model: string | null) => ["plugin", "library", "lora-info", name, model],
   loraRatings: ["plugin", "library", "lora-ratings"],
   loraUsage: ["plugin", "library", "lora-usage"],
   loras: (model: string) => ["plugin", "library", "loras", model],
   models: ["plugin", "library", "models"],
+  personIdeas: (assetIds: number[]) => ["plugin", "library", "person-ideas", ...assetIds],
   proposals: ["plugin", "library", "proposals"],
+  styles: (kind: string) => ["plugin", "library", "styles", kind],
   versions: (kind: string, id: string) => ["plugin", "library", "versions", kind, id],
 } as const;
 

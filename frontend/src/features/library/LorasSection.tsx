@@ -57,7 +57,6 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
     queryKey: civitaiKeys.checking,
     queryFn: () => false,
     initialData: false,
-    staleTime: Infinity,
   }).data;
   const check = useMutation({
     mutationFn: () => api.request("POST /api/plugins/civitai/updates/check"),

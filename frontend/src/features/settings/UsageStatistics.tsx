@@ -62,7 +62,10 @@ export function UsageStatistics() {
   const [owner, setOwner] = useState<number>();
   const [days, setDays] = useState(30);
   const usage = useQuery(settingsQueries.usage(owner ?? self, days));
-  const refreshing = useIsFetching({ queryKey: ["settings"] }) > 0;
+  const refreshing =
+    useIsFetching({ queryKey: settingsKeys.usage }) +
+      useIsFetching({ queryKey: settingsKeys.usageEvents }) >
+    0;
   const rows = byModel(usage.data ?? []);
   return (
     <>

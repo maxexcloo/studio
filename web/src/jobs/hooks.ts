@@ -13,10 +13,11 @@ export function usePreviews() {
   );
 }
 
-export function useJob(id: number) {
-  const job = useQuery(queries.job(id));
+/** A job kept current by its events; no `id` holds the query. */
+export function useJob(id: number | undefined) {
+  const job = useQuery({ ...queries.job(id ?? 0), enabled: id !== undefined });
   const previews = usePreviews();
-  return { ...job, entry: job.data && feedEntry(job.data, previews[id]) };
+  return { ...job, entry: job.data && feedEntry(job.data, previews[id ?? 0]) };
 }
 
 export function useSubmitJob() {

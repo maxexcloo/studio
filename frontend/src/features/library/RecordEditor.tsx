@@ -9,6 +9,7 @@ import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { workspaceModal } from "../../ui/workspaceModal";
+import { useAccess } from "../generation/composer/access";
 import {
   type Data,
   type LibraryEntry,
@@ -18,7 +19,6 @@ import {
   idFromName,
   stable,
   useDecideDraft,
-  useLibraryAccess,
   useSaveEntry,
 } from "./entries";
 import { DataJson } from "./fields";
@@ -84,7 +84,7 @@ export function RecordEditor({
   const dialog = useId();
   const phone = usePhone();
   useReturnFocus();
-  const { admin, uncensored } = useLibraryAccess();
+  const { admin, uncensored } = useAccess();
   const { entry, draft, restored } = editing;
   const creating = entry.version === 0;
   const [form, setForm] = useState<Form>({ ...formOf(editing.start ?? entry), id: entry.id });

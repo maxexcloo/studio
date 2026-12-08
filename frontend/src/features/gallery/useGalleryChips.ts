@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { queries } from "studio-web";
 
 import { formatDate } from "../../ui/dates";
-import { useAccount } from "../auth/AccountGate";
+import { usePlugin } from "../auth/AccountGate";
 import type { FilterChip } from "./FilterChips";
 import { useFilterChips } from "./FilterPanel";
 import { useFacets, useTimeline } from "./galleryData";
@@ -26,7 +26,7 @@ export function useGalleryChips(
 ) {
   const { choice, setFilters, setStrictness, setTransient } = gallery;
   const { transient } = choice;
-  const plugin = Boolean(useAccount().data?.enabledPlugins?.includes("compare"));
+  const plugin = usePlugin("compare");
   const facets = useFacets(listing.filter, facetsWanted);
   // Comparison Status shows only where it would narrow: some items, but not all, are compared.
   const chosen = Boolean(choice.filters.comparison);

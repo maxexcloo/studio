@@ -21,6 +21,7 @@ import { PopupTooltip } from "../../ui/PopupTooltip";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { useListFilters } from "../../ui/useListFilters";
 import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
+import { useAccess } from "../generation/composer/access";
 import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
 import { PickerGrid } from "../generation/PickerGrid";
 import {
@@ -29,7 +30,6 @@ import {
   dataOf,
   personImages,
   useAllEntries,
-  useLibraryAccess,
   wordsOf,
 } from "./entries";
 import { NameIdeas } from "./NameIdeas";
@@ -55,7 +55,7 @@ function PersonName({
   name: string;
   onName: (name: string) => void;
 }) {
-  const { assistant } = useLibraryAccess();
+  const { assistant } = useAccess();
   const images = personImages(data);
   return assistant && images.length > 0 ? <NameIdeas images={images} {...props} /> : null;
 }

@@ -2,6 +2,7 @@ import { Alert, Button, Select, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "studio-web";
+import { libraryKeys } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
@@ -50,7 +51,7 @@ export function LoraTestDialog({
         query: { id: name, model: model ?? "" },
         signal,
       }),
-    queryKey: ["plugin", "library", "lora-info", name, model],
+    queryKey: libraryKeys.loraInfo(name, model),
   });
   const activation = useMutation({
     meta: { inlineError: true },
