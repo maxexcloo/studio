@@ -10,7 +10,7 @@ import { ToolbarAction } from "../../ui/SectionToolbar";
 import { useRemembered } from "../auth/useRemembered";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { useRateLora } from "../generation/composer/loraActions";
-import { useLoraRatings, useModelLoras } from "../generation/composer/loraData";
+import { loraListModel, useLoraRatings, useModelLoras } from "../generation/composer/loraData";
 import { modelName, useProfiles, useFamilyLabel } from "../generation/composer/models";
 import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts, wordsOf } from "./entries";
 import { loraSpec } from "./LoraFields";
@@ -40,10 +40,7 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
   const catalogue = useAllEntries("loras");
   const drafts = useDrafts("loras", true);
   const { profiles } = useProfiles();
-  // Radiance lists adapters per model; the first ready local image model stands for them all.
-  const model = profiles.find(
-    (profile) => profile.kind === "image" && !profile.cloud && profile.group === "Ready",
-  )?.id;
+  const model = loraListModel(profiles);
   const offered = useModelLoras(model);
   const ratingOf = useLoraRatings();
   const rate = useRateLora();
