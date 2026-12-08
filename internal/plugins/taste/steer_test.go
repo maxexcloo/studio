@@ -20,7 +20,7 @@ func TestMentionsMatchesWholeWords(t *testing.T) {
 	}
 }
 
-func TestLikesAndDislikesSteerAsLegacyScoresDid(t *testing.T) {
+func TestMarksSteerFromScores(t *testing.T) {
 	samples := []sample{
 		{model: "alpha", loras: []string{"ink"}, shape: "0.67", weight: 1},
 		{model: "alpha", loras: []string{"ink"}, shape: "0.67", weight: 1},

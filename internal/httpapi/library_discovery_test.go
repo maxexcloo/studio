@@ -134,7 +134,7 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	}
 }
 
-func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
+func TestCivitaiAndRedditDiscovery(t *testing.T) {
 	fakeFFmpeg(t)
 	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-token")
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

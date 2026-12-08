@@ -139,7 +139,7 @@ func TestUploadOutlastsTheReadDeadline(t *testing.T) {
 	}
 }
 
-func TestGalleryParityUploadReviewAndExport(t *testing.T) {
+func TestGalleryUploadReviewAndExport(t *testing.T) {
 	fakeFFmpeg(t)
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
 	var body bytes.Buffer
