@@ -295,8 +295,8 @@ func (s *service) teaching(ctx context.Context, account int64, project bool) (bo
 
 func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
-		JOIN json_each(j.result_ids) result JOIN media m ON m.id=result.value
-		WHERE d.card_id=? AND d.active=1 AND m.account_id=? AND m.deleted_at IS NULL ORDER BY j.id,result.key`, cardID, account)
+		JOIN media m ON m.job_id=j.id
+		WHERE d.card_id=? AND d.active=1 AND m.account_id=? AND m.deleted_at IS NULL ORDER BY j.id,m.id`, cardID, account)
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +367,7 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 			return err
 		}
 		hidden, err := tx.QueryContext(ctx, `UPDATE media SET hidden=1 WHERE account_id=? AND hidden=0 AND id IN (
-			SELECT result.value FROM dream_jobs d JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) result
+			SELECT m.id FROM dream_jobs d JOIN jobs j ON j.id=d.job_id JOIN media m ON m.job_id=j.id
 			WHERE d.card_id=? AND d.active=1) RETURNING id`, a.ID, id)
 		if err != nil {
 			return err
@@ -419,7 +419,7 @@ func (s *service) discardWithdrawn(ctx context.Context, account int64) {
 	var ids []int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
-			JOIN jobs j ON j.id=d.job_id AND j.status='done' JOIN json_each(j.result_ids) r JOIN media m ON m.id=r.value
+			JOIN jobs j ON j.id=d.job_id AND j.status='done' JOIN media m ON m.job_id=j.id
 			WHERE c.account_id=? AND c.status='withdrawn' AND m.deleted_at IS NULL`, account)
 		if err != nil {
 			return err
@@ -614,7 +614,7 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 		}
 		var request []byte
 		err = tx.QueryRowContext(ctx, `SELECT j.kind,j.model,j.request FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
-			JOIN json_each(j.result_ids) r WHERE d.card_id=? AND d.active AND r.value=? AND j.account_id=?`, id, input.MediaID, a.ID).
+			JOIN media m ON m.job_id=j.id WHERE d.card_id=? AND d.active AND m.id=? AND j.account_id=?`, id, input.MediaID, a.ID).
 			Scan(&source.Kind, &source.Model, &request)
 		source.Request = request
 		return err

@@ -564,16 +564,16 @@ const (
 // unreviewed lists the members still waiting for a review, as a SQL condition on c (card), r
 // (result) and x (media) for an account ?1 at time ?2.
 var unreviewed = `c.account_id=?1 AND c.project_id IS NOT NULL AND c.status IN ('ready','decided') AND c.kind='image'
-	AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=r.value
+	AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=x.id
 		AND (m.review_score IS NOT NULL OR m.review_attempts>=` + strconv.Itoa(reviewAttempts) + ` OR m.review_due>?2))`
 
 // reviewStartup queues accounts whose project results still wait for a review.
 func (s *service) reviewStartup(ctx context.Context) error {
 	return s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.account_id FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
-			JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) r JOIN media x ON x.id=r.value AND x.deleted_at IS NULL
+			JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
 			WHERE c.project_id IS NOT NULL AND c.status IN ('ready','decided') AND c.kind='image' AND NOT EXISTS(SELECT 1 FROM dream_members m
-				WHERE m.card_id=c.id AND m.media_id=r.value AND (m.review_score IS NOT NULL OR m.review_attempts>=?))`, reviewAttempts)
+				WHERE m.card_id=c.id AND m.media_id=x.id AND (m.review_score IS NOT NULL OR m.review_attempts>=?))`, reviewAttempts)
 		if err != nil {
 			return err
 		}
@@ -611,9 +611,9 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 			oldest = now.Add(-24 * time.Hour).UnixMilli()
 		}
 		var mediaID int64
-		err := tx.QueryRowContext(ctx, `SELECT c.id,r.value,p.description,p.styles,p.avoid FROM dream_cards c
+		err := tx.QueryRowContext(ctx, `SELECT c.id,x.id,p.description,p.styles,p.avoid FROM dream_cards c
 			JOIN dream_projects p ON p.id=c.project_id JOIN dream_jobs d ON d.card_id=c.id AND d.active
-			JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) r JOIN media x ON x.id=r.value AND x.deleted_at IS NULL
+			JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
 			WHERE `+unreviewed+` AND c.created_at>=?3 ORDER BY c.id DESC LIMIT 1`, account, now.UnixMilli(), oldest).
 			Scan(&cardID, &mediaID, &b.Description, &b.Styles, &b.Avoid)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -700,7 +700,7 @@ func (s *service) backfillWaiting(ctx context.Context, account int64) (bool, err
 	var waiting bool
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
-			JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) r JOIN media x ON x.id=r.value AND x.deleted_at IS NULL
+			JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
 			WHERE `+unreviewed+`)`, account, time.Now().UnixMilli()).Scan(&waiting)
 	})
 	return waiting, err

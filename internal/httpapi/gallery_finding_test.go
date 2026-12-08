@@ -471,8 +471,7 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"compare": compare.Plugin{}}, map[string]config.Plugin{"compare": {Enabled: true}})
 	items := addItems(t, f, []fixtureItem{{"image", "Variant", "", "{}", 64, 64, 1000}, {"image", "Alone", "", "{}", 64, 64, 2000},
 		{"image", "Another", "", `{"seed":4}`, 64, 64, 3000}, {"video", "Clip", "", "{}", 64, 64, 4000}})
-	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,result_ids,created_at,updated_at) VALUES (1,'image','fixture','{}','done',?,0,0)`,
-		fmt.Sprintf("[%d]", items[0]))
+	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','done',0,0)`)
 	exec(t, f, "UPDATE media SET job_id = (SELECT max(id) FROM jobs) WHERE id = ?", items[0])
 	exec(t, f, "INSERT INTO comparisons(account_id,title,prompt,created_at) VALUES (1,'','Variant',0)")
 	exec(t, f, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id) VALUES (1,0,'A','image','fixture','{}',(SELECT max(id) FROM jobs))")

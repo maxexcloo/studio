@@ -27,7 +27,7 @@ type JobTiming struct {
 func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageRecord, error) {
 	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-days).UnixMilli()
 	rows, err := s.read.QueryContext(ctx, `SELECT date(created_at/1000,'unixepoch'),model,kind,
-	  sum(status='done'),sum(status='failed'),sum(json_array_length(result_ids)),
+	  sum(status='done'),sum(status='failed'),sum((SELECT count(*) FROM media WHERE job_id = jobs.id)),
 	  sum(CASE WHEN status='done' AND updated_at>started_at THEN updated_at-started_at ELSE 0 END)
 	  FROM jobs WHERE account_id=? AND created_at>=?
 	  GROUP BY 1,2,3 ORDER BY 1 DESC,3,2 LIMIT 5000`, account, start)
