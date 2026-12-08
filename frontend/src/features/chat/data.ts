@@ -28,8 +28,6 @@ export function useStreaming(id: string | undefined) {
   return useQuery({ ...chatQueries.drafts(), select: (drafts) => drafts[id ?? ""] }).data;
 }
 
-export type Streaming = ReturnType<typeof useStreaming>;
-
 /** The longest message Studio takes, in characters, with room for attached text files. */
 export const maxMessage = 65536;
 

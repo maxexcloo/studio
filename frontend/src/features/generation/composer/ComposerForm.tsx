@@ -1,18 +1,24 @@
 import { ActionIcon, Box, Group, Text, Tooltip } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { Suspense, useSyncExternalStore } from "react";
 
 import { iconSizes } from "../../../theme";
 import { ClearButton } from "../../../ui/ClearButton";
+import { lazyLoaded } from "../../../ui/lazyLoaded";
 import { usePhone } from "../../../ui/usePhone";
 import { usePromptAssist } from "./assistant";
-import { ComposerEditor } from "./ComposerEditor";
 import { type Draft, emptyDraft, getDraft, setDraft, useDraft } from "./draft";
 import { KindSwitch } from "./kindSwitch";
 import type { Kind } from "./models";
 import { PromptFields } from "./PromptFields";
 import { useSubmit, useSubmitState } from "./submit";
 import { blockedProps, submitShortcut } from "./submitControls";
+
+// The expanded form, with its chips and pickers, loads as the compact one is first used.
+const [ComposerEditor, preloadComposerEditor] = lazyLoaded(() =>
+  import("./ComposerEditor").then((module) => module.ComposerEditor),
+);
+export { preloadComposerEditor };
 
 /** What Clear replaced and what it left, so Clear reads Undo until the draft next changes. */
 let cleared: { before: Draft; after: Draft } | null = null;
@@ -115,20 +121,24 @@ export function ComposerForm({
     );
   return (
     <KindSwitch.Provider value={onKindChange}>
-      <ComposerEditor
-        assist={assist}
-        submit={{
-          ...state,
-          error: submit.error,
-          pending: submit.isPending,
-          run: submit.submit,
-        }}
-        clear={assist.undo && !clear.onUndo ? { onClear: assist.undo, onUndo: assist.undo } : clear}
-        onKindChange={onKindChange}
-        focusPrompt={focusPrompt}
-        fill={fill}
-        onDone={onDone}
-      />
+      <Suspense fallback={null}>
+        <ComposerEditor
+          assist={assist}
+          submit={{
+            ...state,
+            error: submit.error,
+            pending: submit.isPending,
+            run: submit.submit,
+          }}
+          clear={
+            assist.undo && !clear.onUndo ? { onClear: assist.undo, onUndo: assist.undo } : clear
+          }
+          onKindChange={onKindChange}
+          focusPrompt={focusPrompt}
+          fill={fill}
+          onDone={onDone}
+        />
+      </Suspense>
     </KindSwitch.Provider>
   );
 }
