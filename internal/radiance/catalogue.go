@@ -18,7 +18,10 @@ import (
 type Model struct {
 	ID string `json:"id"`
 	// State is the model's place in Radiance's router: cold, loading, resident, closing, failed or parked.
-	State        string `json:"state"`
+	State string `json:"state"`
+	// MaxModelLen is a text model's context in tokens, prompt and reply together; 0 where the card
+	// doesn't say.
+	MaxModelLen  int `json:"max_model_len"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
 		ImageEdit bool `json:"image_edit"`
