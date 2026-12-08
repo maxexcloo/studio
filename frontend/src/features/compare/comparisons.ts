@@ -107,7 +107,10 @@ function patch(client: QueryClient, id: number, change: Partial<Comparison>) {
   return previous;
 }
 
-/** Renaming, archiving, Again, the winner and new variants; their events refresh the views. */
+/**
+ * Renaming, archiving, Again, the winner, new variants and retrying a failed one; their events
+ * refresh the views.
+ */
 export function useCompareActions() {
   const client = useQueryClient();
   const restore = (_error: unknown, { id }: { id: number }, previous?: Partial<Comparison>) =>
@@ -146,7 +149,13 @@ export function useCompareActions() {
         params: params(id),
       }),
   });
-  return { again, archive, rename, variants, winner };
+  const retry = useMutation({
+    mutationFn: ({ id, position }: { id: number; position: number }) =>
+      api.request("POST /api/plugins/compare/comparisons/{id}/variants/{position}/retry", {
+        params: { ...params(id), position: String(position) },
+      }),
+  });
+  return { again, archive, rename, retry, variants, winner };
 }
 
 /** The comparison's prompt and variants as a run input, for the composer and new variants. */

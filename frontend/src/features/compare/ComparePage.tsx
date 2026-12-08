@@ -98,6 +98,14 @@ function Workspace({ comparison }: { comparison: Comparison }) {
         )}
         pick={archived(comparison) ? undefined : pick}
         picking={actions.winner.isPending}
+        retry={
+          archived(comparison)
+            ? undefined
+            : {
+                pending: actions.retry.isPending,
+                run: (position) => actions.retry.mutate({ id: comparison.id, position }),
+              }
+        }
       />
       {menu.dialogs}
     </>
