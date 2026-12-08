@@ -34,7 +34,6 @@ export function CompareWorkspace({
   picking = false,
   verdicts,
   saved = false,
-  retry,
 }: {
   sides: Sides;
   winnerId?: number;
@@ -46,8 +45,6 @@ export function CompareWorkspace({
   verdicts?: ReactNode;
   /** A saved comparison's sides keep the gallery's tile actions and Recreate in Composer. */
   saved?: boolean;
-  /** Runs a saved comparison's stopped variant again. */
-  retry?: { pending: boolean; run: (position: number) => void };
 }) {
   const phone = usePhone();
   const theme = useMantineTheme();
@@ -121,7 +118,6 @@ export function CompareWorkspace({
                 choose={choose}
                 onOpen={open}
                 tileActions={saved}
-                retry={retry}
               />
             )}
           </div>

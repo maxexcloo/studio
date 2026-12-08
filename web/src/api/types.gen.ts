@@ -734,7 +734,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/compare/comparisons": {
     params: Record<string, never>;
-    query: { "archived"?: string; "cursor"?: string; "kind"?: string; "media"?: string; "q"?: string; "rating"?: string; "sort"?: string; "status"?: string; };
+    query: { "archived"?: string; "cursor"?: string; "kind"?: string; "media"?: string; "q"?: string; "sort"?: string; "status"?: string; "verdict"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "comparisons": Array<CompareComparison> | null; "nextCursor": string; };
@@ -1288,7 +1288,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "rating"?: string | null; "title"?: string | null; };
+    request: { "title"?: string | null; };
     response: void;
     transport: "json";
   };
@@ -1681,14 +1681,6 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: { "variants": Array<CompareVariantInputInput> | null; };
-    response: CompareSubmission;
-    transport: "json";
-  };
-  "POST /api/plugins/compare/comparisons/{id}/variants/{position}/retry": {
-    params: { "id": string; "position": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
     response: CompareSubmission;
     transport: "json";
   };
@@ -2545,7 +2537,7 @@ export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboard
 
 export type CompareChange = { "action": string; "id": number; };
 
-export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "rating": string; "seed"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
+export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "seed"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
 
 export type CompareDreamResult = { "cardId": number; "kind": string; "mediaId": number; "model": string; "prompt": string; "verdict": string; };
 

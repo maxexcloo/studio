@@ -18,7 +18,7 @@ import classes from "./ComparePage.module.css";
 /**
  * Side by Side's grid (a click selects a side) or Scroll's one side per screen with its filmstrip
  * (a click opens the viewer). With `tileActions` each tile keeps the gallery's Like, Dislike and
- * ⋯ menu, and with `retry` a variant that stopped can run again.
+ * ⋯ menu.
  */
 export function CompareStage({
   sides,
@@ -27,7 +27,6 @@ export function CompareStage({
   choose,
   onOpen,
   tileActions,
-  retry,
 }: {
   sides: Sides;
   winnerId?: number;
@@ -37,7 +36,6 @@ export function CompareStage({
   choose: (index: number) => void;
   onOpen: (item: StoreMedia) => void;
   tileActions: boolean;
-  retry?: { pending: boolean; run: (position: number) => void };
 }) {
   const { layout, active } = sides;
   const scroll = layout === "scroll";
@@ -83,7 +81,6 @@ export function CompareStage({
                 }
               : undefined
           }
-          retry={retry && { pending: retry.pending, run: () => retry.run(side.variant.position) }}
           onActivate={activate}
         />
         {!scroll && (

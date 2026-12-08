@@ -321,7 +321,7 @@ func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string
 	var item Media
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		disliked, reviewed := "dislike", "reviewed"
-		if _, err := setVerdict(ctx, tx, account, id, &disliked); err != nil {
+		if _, err := SetVerdict(ctx, tx, account, id, &disliked); err != nil {
 			return err
 		}
 		var err error

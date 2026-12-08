@@ -383,13 +383,14 @@ func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string)
 	var item Media
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		item, err = setVerdict(ctx, tx, account, id, verdict)
+		item, err = SetVerdict(ctx, tx, account, id, verdict)
 		return err
 	})
 	return item, err
 }
 
-func setVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *string) (Media, error) {
+// SetVerdict records a media verdict inside a transaction, keeping its undo history.
+func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *string) (Media, error) {
 	item, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id=? AND id=?", account, id))
 	if err != nil {
 		return item, err
