@@ -12,15 +12,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLocation } from "react-router";
 import { queries } from "studio-web";
 
 import { useMotionDuration } from "../../ui/Appearance";
 import { TextEntrySheet } from "../../ui/TextEntrySheet";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
-import { galleryKind } from "../gallery/viewerLink";
-import { ComposerForm } from "./composer/ComposerForm";
+import { ComposerForm, preloadComposerEditor } from "./composer/ComposerForm";
 import { loadDrafts, showKind } from "./composer/draft";
 import type { Kind } from "./composer/models";
 import { useDockDismiss } from "./composer/useDockDismiss";
@@ -30,9 +28,11 @@ import classes from "./composer/ComposerDock.module.css";
 
 /**
  * The gallery's generation composer; it answers `useOpenComposer` and shared images. The gallery
- * passes what it needs from its history state, so stepping through the viewer doesn't render it.
+ * passes what it needs from its route and history state, so stepping through the viewer doesn't
+ * render it.
  */
 export const ComposerDock = memo(function ComposerDock({
+  kind,
   compose,
   shared,
   opening,
@@ -41,6 +41,8 @@ export const ComposerDock = memo(function ComposerDock({
   onKindChange,
   onCompared,
 }: {
+  /** The gallery's output, which new drafts make. */
+  kind: Kind;
   /** Keeps the composer open (`?compose=1`) until it closes. */
   compose: boolean;
   /** A reference picture shared to the installed app. */
@@ -54,7 +56,6 @@ export const ComposerDock = memo(function ComposerDock({
 }) {
   // Each account keeps its own drafts in this browser; the gallery's page sets the output.
   const account = useQuery(queries.me()).data?.id;
-  const kind = galleryKind(useLocation().pathname) ?? "image";
   useLayoutEffect(() => {
     loadDrafts(`studio-composer-draft:${account ?? "local"}`);
     showKind(kind);
@@ -202,7 +203,11 @@ export const ComposerDock = memo(function ComposerDock({
             className={classes.compactSurface}
             // While handing over, it leaves the accessibility tree once focus has moved on.
             aria-hidden={(opened && !compactFocused) || undefined}
-            onFocus={() => setCompactFocused(true)}
+            onPointerEnter={preloadComposerEditor}
+            onFocus={() => {
+              void preloadComposerEditor();
+              setCompactFocused(true);
+            }}
             onBlur={() => setCompactFocused(false)}
             onClick={(event) => {
               if (

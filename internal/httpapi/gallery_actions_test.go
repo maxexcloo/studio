@@ -219,8 +219,8 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"ids":[%d],"action":"restore"}`, item.ID), nil, 200).Body.Close()
 	request(t, f, "GET", itemPath+"/file", "", nil, 200).Body.Close()
 	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
-	recreated := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"model":"fixture-image","prompt":"Recreate the fixture"}`, item.ID), nil, 202))
+	recreated := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"model":"fixture-image","prompt":"Recreate the fixture"}`, item.ID), nil, 202)).Jobs
 	if len(recreated) != 1 || recreated[0].ID == 0 || recreated[0].Status != "queued" ||
 		recreated[0].Prompt != "Recreate the fixture" || recreated[0].ParentID == nil || *recreated[0].ParentID != item.ID {
 		t.Fatalf("recreation did not return the persisted job: %+v", recreated)
@@ -271,6 +271,24 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if changed := eventOf(t, events, "prompt.changed"); !strings.Contains(string(changed.data), `"prompt":"fixture recent"`) {
 		t.Fatalf("submitting a prompt did not update Recent: %s", changed.data)
 	}
+	// The same prompt in another case counts as another use; the negative prompt keeps its own Recent.
+	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"Fixture Recent ","negative_prompt":"blurry"}}`,
+		radiancefake.ImageModel), nil, 202).Body.Close()
+	eventOf(t, events, "prompt.changed")
+	if recent := readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts?q=recent", "", nil, 200)); len(recent) != 1 || recent[0].Uses != 2 {
+		t.Fatalf("a prompt differing only in case should count as one with two uses: %+v", recent)
+	}
+	negative := readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts?field=negative", "", nil, 200))
+	if len(negative) != 1 || negative[0].Prompt != "blurry" {
+		t.Fatalf("the negative prompt should have its own Recent: %+v", negative)
+	}
+	if liked := readJSON[store.PromptRecord](t, request(t, f, "POST", "/api/prompts?field=negative", `{"prompt":"watermark"}`, nil, 200)); !liked.Pinned || liked.Uses != 0 {
+		t.Fatalf("liking an unsent negative prompt should keep it liked: %+v", liked)
+	}
+	request(t, f, "DELETE", "/api/prompts?field=negative", "", nil, 204).Body.Close()
+	if negative = readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts?field=negative", "", nil, 200)); len(negative) != 1 || negative[0].Prompt != "watermark" {
+		t.Fatalf("clearing the negative Recent should keep its likes alone: %+v", negative)
+	}
 	request(t, f, "PATCH", fmt.Sprint("/api/prompts/", history[0].ID), `{"pinned":true}`, nil, 200).Body.Close()
 	request(t, f, "DELETE", "/api/prompts", "", nil, 204).Body.Close()
 	history = readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts", "", nil, 200))
@@ -300,6 +318,15 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	sessions := readJSON[[]store.SessionDevice](t, request(t, f, "GET", "/api/sessions", "", nil, 200))
 	if len(sessions) != 1 || !sessions[0].Current || sessions[0].ID == "" {
 		t.Fatalf("session inventory not usable: %+v", sessions)
+	}
+	me := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	for _, hash := range []string{"other-phone", "other-laptop"} {
+		if err := f.db.SaveSession(t.Context(), me.ID, hash, time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left := readJSON[[]store.SessionDevice](t, request(t, f, "DELETE", "/api/sessions", "", nil, 200)); len(left) != 1 || left[0].ID != sessions[0].ID {
+		t.Fatalf("Sign Out Others left %+v", left)
 	}
 	request(t, f, "DELETE", "/api/sessions/"+sessions[0].ID, "", nil, 204).Body.Close()
 	res := request(t, f, "GET", "/api/sessions", "", nil, 200)
@@ -387,7 +414,7 @@ func TestShareTargetOpensTheComposer(t *testing.T) {
 	if item := readJSON[store.Media](t, request(t, f, "GET", "/api/media/"+id, "", nil, 200)); item.Origin != "share" {
 		t.Fatalf("shared file not kept as a share: %+v", item)
 	}
-	if failed := share("notes.txt", strings.NewReader("not media")); failed != "/images?shareFailed=1" {
+	if failed := share("notes.txt", strings.NewReader("not media")); failed != "/images?compose=1&shareFailed=1" {
 		t.Fatalf("failed share went to %q", failed)
 	}
 }

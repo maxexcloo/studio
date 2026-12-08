@@ -32,6 +32,8 @@ type Capabilities struct {
 	// Negative is a model that applies a negative prompt; unknown reads as false, so a negative
 	// prompt is offered only where it works.
 	Negative bool `json:"negative,omitempty"`
+	// Transparent is an image model that makes a transparent background, once its card says.
+	Transparent bool `json:"transparent,omitempty"`
 	// Guidance is the model's default guidance, 0 for an unguided model or one whose card doesn't
 	// say. FixedSteps is the only step count a distilled model takes, else DefaultSteps its default.
 	Guidance     float64 `json:"guidance,omitempty"`
@@ -65,7 +67,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		c := m.Capabilities
 		out := Capabilities{Kind: "image", References: c.ImageMaxRefs, Edit: c.ImageEdit, Inpaint: inpaints(m),
 			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: m.Family != "",
-			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps}
+			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps, Transparent: c.ImageTransparent}
 		if c.ImageGuidance != nil {
 			out.Guidance = *c.ImageGuidance
 		}

@@ -40,6 +40,20 @@ func (q *Queue) fitSize(ctx context.Context, job store.Job, params map[string]js
 	return nil
 }
 
+// fitBackground drops a transparent background from an image job whose model's card doesn't say
+// it makes one, since Radiance refuses it on an opaque model.
+func (q *Queue) fitBackground(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+	var background string
+	if job.Kind != "image" || json.Unmarshal(params["background"], &background) != nil || background != "transparent" {
+		return nil
+	}
+	card, _, err := q.knownCard(ctx, job.Model)
+	if err == nil && !card.Capabilities.ImageTransparent {
+		delete(params, "background")
+	}
+	return err
+}
+
 // checkSeconds refuses a video job longer than its model makes, once the model's card states its
 // lengths, counting frames as Radiance does. A shorter one gets the model's shortest clip.
 func (q *Queue) checkSeconds(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {

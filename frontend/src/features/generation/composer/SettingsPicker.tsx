@@ -1,6 +1,7 @@
 import { ActionIcon, Button, NumberInput, Select, Stack, Switch, Tooltip } from "@mantine/core";
 import { memo, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { icons } from "../../../ui/icons";
 import { iconChipProps } from "../chip";
@@ -37,23 +38,24 @@ export const SettingsPicker = memo(function SettingsPicker() {
       {...range}
     />
   );
+  const quality = (choices: string[]) => (
+    <Select
+      key="quality"
+      label="Quality"
+      placeholder={fallback("quality")}
+      clearable
+      comboboxProps={{ withinPortal: false }}
+      data={choices.map((value) => ({ label: title(value), value }))}
+      value={settings.quality ?? null}
+      onChange={(quality) => setSettings({ quality: quality ?? undefined })}
+    />
+  );
   const fields = profile?.cloud
-    ? []
+    ? [profile.qualities && quality(profile.qualities)]
     : [
         number("guidance_scale", "Guidance", { max: 30, min: 0, step: 0.5 }),
-        kind === "image" && !profile?.fixedSteps && (
-          <Select
-            key="quality"
-            label="Quality"
-            placeholder={fallback("quality")}
-            clearable
-            comboboxProps={{ withinPortal: false }}
-            data={qualities.map((value) => ({ label: title(value), value }))}
-            value={settings.quality ?? null}
-            onChange={(quality) => setSettings({ quality: quality ?? undefined })}
-          />
-        ),
-        profile?.samplers.length && (
+        kind === "image" && !profile?.fixedSteps && quality(qualities),
+        !!profile?.samplers.length && (
           <Select
             key="sampler"
             label="Sampler"
@@ -83,14 +85,14 @@ export const SettingsPicker = memo(function SettingsPicker() {
                   aria-label="Use a Random Seed"
                   onClick={() => setSettings({ seed: undefined })}
                 >
-                  <icons.seed size={16} />
+                  <icons.seed size={iconSizes.md} />
                 </ActionIcon>
               </Tooltip>
             )
           }
         />,
         !profile?.fixedSteps && number("num_inference_steps", "Steps", { max: 200, min: 1 }),
-        kind === "image" && (
+        profile?.transparent && (
           <Switch
             key="background"
             label="Transparent Background"
@@ -101,6 +103,8 @@ export const SettingsPicker = memo(function SettingsPicker() {
           />
         ),
       ];
+  // A cloud model without choices has nothing to set.
+  if (!fields.some(Boolean)) return null;
   return (
     <ChipPopup
       title="Settings"
@@ -116,7 +120,7 @@ export const SettingsPicker = memo(function SettingsPicker() {
           aria-expanded={opened}
           onClick={() => setOpened(!opened)}
         >
-          <icons.prompt size={16} />
+          <icons.prompt size={iconSizes.md} />
         </Button>
       }
     >

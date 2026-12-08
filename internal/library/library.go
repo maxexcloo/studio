@@ -38,7 +38,10 @@ type library struct {
 
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	l := library{Services: services, adapterPaths: p.AdapterPaths}
-	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames}
+	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames,
+		Guides: func(ctx context.Context, a store.Account, model string) ([]string, error) {
+			return GuideTexts(ctx, l.Store, a, model, "rewrite")
+		}}
 	var tasks []func(context.Context)
 	if l.Downloader != nil {
 		shared.Download = l.download
@@ -55,6 +58,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "GET", Path: "/loras/info", Handler: l.adapterInfo},
 			{Method: "GET", Path: "/loras/ratings", Handler: l.loraRatings},
 			{Method: "PUT", Path: "/loras/ratings", Handler: l.loraRatings},
+			{Method: "GET", Path: "/loras/usage", Handler: l.loraUsage},
 			{Method: "POST", Path: "/loras/previews", Handler: l.previewAdapter},
 			{Method: "POST", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},

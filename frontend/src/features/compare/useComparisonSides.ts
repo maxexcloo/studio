@@ -4,6 +4,7 @@ import { queries } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { useRemembered } from "../auth/useRemembered";
+import { useModelName } from "../generation/composer/models";
 import type { Layout } from "./CompareHeader";
 import { type Comparison, type Side, sidesOf } from "./comparisons";
 
@@ -14,13 +15,14 @@ export type ShownSide = Side & { index: number; item?: StoreMedia };
  * first with media. Split shows a pair of finished images that keeps the selected side in it.
  */
 export function useComparisonSides(comparison: Comparison, phone: boolean) {
+  const modelName = useModelName();
   const media = useQueries({
-    queries: sidesOf(comparison).flatMap((side) =>
+    queries: sidesOf(comparison, modelName).flatMap((side) =>
       side.mediaId === undefined ? [] : [queries.item(side.mediaId)],
     ),
   });
   const items = new Map(media.flatMap(({ data }) => (data ? [[data.id, data]] : [])));
-  const sides: ShownSide[] = sidesOf(comparison).map((side, index) => ({
+  const sides: ShownSide[] = sidesOf(comparison, modelName).map((side, index) => ({
     ...side,
     index,
     item: side.mediaId === undefined ? undefined : items.get(side.mediaId),

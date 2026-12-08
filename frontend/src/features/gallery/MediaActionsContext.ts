@@ -5,6 +5,7 @@ import type { StoreJob } from "studio-web/types";
 import { useAccess } from "../generation/composer/access";
 import type { Draft } from "../generation/composer/draft";
 import { useChatModel, useProfiles } from "../generation/composer/models";
+import { useWork } from "../generation/composer/profile";
 import { useStageDraft } from "../generation/openComposer";
 import type { ItemDialogs } from "./MediaActionsDialogs";
 import { useItemWrites } from "./MediaActionsWrites";
@@ -31,6 +32,7 @@ export function useItemContext({ dialogs, onQueued, onLeave, playback, propose }
     access,
     dialogs,
     profiles,
+    work: useWork(),
     writer,
     /** The prompt assistant can write: it is on for the account and a chat model serves it. */
     writing: access.assistant && Boolean(writer),

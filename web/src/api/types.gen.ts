@@ -246,7 +246,7 @@ export interface StudioRoutes {
   };
   "DELETE /api/prompts": {
     params: Record<string, never>;
-    query: Record<string, never>;
+    query: { "field"?: string; };
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -254,7 +254,7 @@ export interface StudioRoutes {
   };
   "DELETE /api/prompts/{id}": {
     params: { "id": string; };
-    query: Record<string, never>;
+    query: { "field"?: string; };
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -292,6 +292,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/sessions": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreSessionDevice> | null;
+    transport: "json";
+  };
   "DELETE /api/sessions/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -322,6 +330,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: GalleryStatus;
+    transport: "json";
+  };
+  "GET /api/admin/jobs": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreAccountJob> | null;
     transport: "json";
   };
   "GET /api/admin/settings": {
@@ -382,7 +398,7 @@ export interface StudioRoutes {
   };
   "GET /api/gallery/export": {
     params: Record<string, never>;
-    query: { "ids"?: string; };
+    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "ids"?: string; "kind"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "upscaled"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
     response: Blob;
@@ -457,15 +473,15 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "id": number; "name": string; "role": string; "version": string; };
+    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "id": number; "name": string; "role": string; "similar": boolean; "version": string; };
     transport: "json";
   };
   "GET /api/media": {
     params: Record<string, never>;
-    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "cursor"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "cursor"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "ids"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "similar"?: string; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<StoreMedia> | null; "nextCursor"?: string; "pending"?: boolean; };
+    response: { "ids"?: Array<number>; "items": Array<StoreMedia> | null; "nextCursor"?: string; "pending"?: boolean; };
     transport: "json";
   };
   "GET /api/media/{id}": {
@@ -673,7 +689,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<Record<string, string> | null> | null; };
+    response: { "data": Array<CloudGenerationModel> | null; };
     transport: "json";
   };
   "GET /api/plugins/cloud/text-credits": {
@@ -748,22 +764,6 @@ export interface StudioRoutes {
     response: DreamDeckCounts;
     transport: "json";
   };
-  "GET /api/plugins/dream/discarded": {
-    params: Record<string, never>;
-    query: { "cursor"?: string; "kind"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: DreamCardPage;
-    transport: "json";
-  };
-  "GET /api/plugins/dream/history": {
-    params: Record<string, never>;
-    query: { "before"?: string; "kind"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "history": Array<{ "record": JSONValue; "source": string; }> | null; "nextCursor": string; };
-    transport: "json";
-  };
   "GET /api/plugins/dream/inbox": {
     params: Record<string, never>;
     query: { "status"?: string; };
@@ -778,6 +778,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "learnt": Record<string, number> | null; "loras": Array<DreamKeepRate> | null; "profiles": Array<DreamKeepRate> | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/dream/past": {
+    params: Record<string, never>;
+    query: { "choice"?: string; "cursor"?: string; "kind"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "nextCursor": string; "results": Array<DreamPastResult> | null; "week": DreamPastWeek; };
     transport: "json";
   };
   "GET /api/plugins/dream/policy": {
@@ -820,28 +828,12 @@ export interface StudioRoutes {
     response: DreamCardPage;
     transport: "json";
   };
-  "GET /api/plugins/dream/review": {
-    params: Record<string, never>;
-    query: { "cursor"?: string; "kind"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: DreamCardPage;
-    transport: "json";
-  };
   "GET /api/plugins/dream/state": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: { "allocation": DreamAllocation; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "hardCeiling": boolean; "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "settings": DreamPersonal; "status": string; "video": DreamQuota; };
-    transport: "json";
-  };
-  "GET /api/plugins/dream/week": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "best": Record<string, Array<DreamDigestRow> | null> | null; "counts": Array<DreamWeeklyCount> | null; "from": number; "highlights": Array<DreamWeekResult> | null; "kept": number; "next": DreamWeekNext; "passed": number; "reasons": Array<DreamReasonCount> | null; };
     transport: "json";
   };
   "GET /api/plugins/library/duplicates/{kind}": {
@@ -916,6 +908,14 @@ export interface StudioRoutes {
     response: { "items": Array<LibraryLoraRating> | null; };
     transport: "json";
   };
+  "GET /api/plugins/library/loras/usage": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryLoraUse> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/library/models": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -988,12 +988,12 @@ export interface StudioRoutes {
     response: RedditListingPage;
     transport: "json";
   };
-  "GET /api/plugins/reddit/redlib": {
-    params: Record<string, never>;
-    query: Record<string, never>;
+  "GET /api/plugins/reddit/posts/{id}": {
+    params: { "id": string; };
+    query: { "subreddit"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "redlibEmbedUrl": string; };
+    response: { "comments": Array<RedditComment> | null; "post": RedditPost | null; };
     transport: "json";
   };
   "GET /api/plugins/reddit/thumb": {
@@ -1030,7 +1030,7 @@ export interface StudioRoutes {
   };
   "GET /api/prompts": {
     params: Record<string, never>;
-    query: { "q"?: string; };
+    query: { "field"?: string; "q"?: string; };
     headers: Record<string, never>;
     request: void;
     response: Array<StorePromptRecord> | null;
@@ -1118,10 +1118,10 @@ export interface StudioRoutes {
   };
   "GET /api/sets/{set}/media": {
     params: { "set": string; };
-    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "cursor"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "similar"?: string; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
+    query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "cursor"?: string; "exclude-disliked"?: string; "favourite"?: string; "from"?: string; "has-video"?: string; "ids"?: string; "kind"?: string; "limit"?: string; "lora"?: string | string[]; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "similar"?: string; "size"?: string | string[]; "sort"?: string; "strictness"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "verdict"?: string; "viewed"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<StoreMedia> | null; "nextCursor"?: string; "pending"?: boolean; };
+    response: { "ids"?: Array<number>; "items": Array<StoreMedia> | null; "nextCursor"?: string; "pending"?: boolean; };
     transport: "json";
   };
   "GET /api/settings/deployment": {
@@ -1196,6 +1196,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /mcp/upload": {
+    params: Record<string, never>;
+    query: { "expires"?: string; "object"?: string; "sig"?: string; "token"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: string;
+    transport: "html";
+  };
   "GET /share/{token}": {
     params: { "token": string; };
     query: Record<string, never>;
@@ -1262,7 +1270,7 @@ export interface StudioRoutes {
   };
   "PATCH /api/prompts/{id}": {
     params: { "id": string; };
-    query: Record<string, never>;
+    query: { "field"?: string; };
     headers: Record<string, never>;
     request: { "pinned": boolean; };
     response: StorePromptRecord;
@@ -1290,6 +1298,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: StoreGroupInput;
     response: StoreGroup;
+    transport: "json";
+  };
+  "POST /api/admin/jobs": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "action": string; "ids": Array<number> | null; };
+    response: Array<StoreAccountJob> | null;
     transport: "json";
   };
   "POST /api/admin/restart": {
@@ -1401,7 +1417,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: { "count"?: number; "ids": Array<number> | null; "kind"?: string; "model"?: string; "prompt"?: string | null; "reference"?: boolean; "sameSeed"?: boolean; "settings"?: Record<string, JSONValue> | null; };
-    response: Array<StoreJob> | null;
+    response: { "jobs": Array<StoreJob> | null; "skipped": Array<number> | null; };
     transport: "json";
   };
   "POST /api/media/{id}/frames": {
@@ -1874,6 +1890,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
+    transport: "json";
+  };
+  "POST /api/prompts": {
+    params: Record<string, never>;
+    query: { "field"?: string; };
+    headers: Record<string, never>;
+    request: { "prompt": string; };
+    response: StorePromptRecord;
     transport: "json";
   };
   "POST /api/push/seen": {
@@ -2361,11 +2385,11 @@ export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Arr
 
 export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ideas"?: Array<ChatPromptIdea>; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; };
 
-export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "prompt"?: string; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; };
+export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; };
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
-export type ChatConversation = { "error"?: string; "id": string; "model": string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
+export type ChatConversation = { "contextFrom"?: number; "error"?: string; "id": string; "model": string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
 
 export type ChatEditInputInput = { "change"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
 
@@ -2422,6 +2446,8 @@ export type CloudCreditAmount = { "available": number; "balance"?: number; "curr
 export type CloudDashboard = { "label": string; "url": string; };
 
 export type CloudFallbackModel = { "kind": string; "model": string; };
+
+export type CloudGenerationModel = { "id": string; "kind": string; "qualities"?: Array<string>; };
 
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
 
@@ -2481,8 +2507,6 @@ export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 
-export type DreamDigestRow = { "kept": number; "name": string; "passed": number; };
-
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "winnerId"?: number; };
 
 export type DreamKeepRate = { "decided": number; "kept": number; "name": string; };
@@ -2490,6 +2514,10 @@ export type DreamKeepRate = { "decided": number; "kept": number; "name": string;
 export type DreamKindCount = { "comparisons": number; "failed": number; "pending": number; "ready": number; };
 
 export type DreamMemberState = { "choice"?: string; "mediaId": number; "reviewNote"?: string; "reviewScore"?: number; };
+
+export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; };
+
+export type DreamPastWeek = { "decided": number; "kept": number; "made": number; };
 
 export type DreamPersonal = { "clipContinuations": number; "comparisonSize": string; "enabled": boolean; "exploration": string; "imageSeries": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseen": number; "targetLength": number; "videoRemasters": string; "videos": boolean; };
 
@@ -2511,8 +2539,6 @@ export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft"
 
 export type DreamQuota = { "admitted": number; "ceiling": number; "hard": boolean; "limit": number; "used": number; };
 
-export type DreamReasonCount = { "count": number; "reason": string; };
-
 export type DreamSpan = { "max"?: number; "min"?: number; };
 
 export type DreamSpanInput = { "max"?: number | null; "min"?: number | null; };
@@ -2520,12 +2546,6 @@ export type DreamSpanInput = { "max"?: number | null; "min"?: number | null; };
 export type DreamVersionedPolicy = { "hardCeiling": boolean; "imageIdleMinutes": number; "imageLimit": number; "imageSwitchMinutes": number; "override": string; "unseenLimit": number; "version"?: number; "videoIdleMinutes": number; "videoLimit": number; };
 
 export type DreamVersionedPolicyInput = { "hardCeiling": boolean; "imageIdleMinutes": number; "imageLimit": number; "imageSwitchMinutes": number; "override": string; "unseenLimit": number; "version"?: number | null; "videoIdleMinutes": number; "videoLimit": number; };
-
-export type DreamWeekNext = { "explore": number; "models": Array<string> | null; "projects": Array<string> | null; };
-
-export type DreamWeekResult = { "cardId": number; "kind": string; "mediaId": number; "model": string; };
-
-export type DreamWeeklyCount = { "created": number; "decided": number; "kept": number; "kind": string; };
 
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "vectors": number; "vectorsOn": boolean; };
 
@@ -2561,6 +2581,8 @@ export type LibraryLoraRating = { "name": string; "rating": string | null; };
 
 export type LibraryLoraRatingInput = { "name": string; "rating"?: string | null; };
 
+export type LibraryLoraUse = { "latest": number; "name": string; "uses": number; };
+
 export type LibraryMergeEntryInput = { "id": string; "version": number; };
 
 export type LibraryProposal = { "accountId": number; "createdAt": number; "entry": LibraryEntry; "id": string; "status": string; "version": number; };
@@ -2581,7 +2603,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "edit"?: boolean; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "length"?: QueueVideoLength; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
+export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "edit"?: boolean; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "length"?: QueueVideoLength; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "transparent"?: boolean; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
@@ -2599,6 +2621,8 @@ export type RadianceChatFunction = { "arguments": string; "name": string; };
 
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "savedAt": number; };
 
+export type RedditComment = { "author": string; "body": string; "created": number; };
+
 export type RedditFeed = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
 export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
@@ -2614,6 +2638,8 @@ export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink
 export type StoreAccess = { "allModels": boolean; "features": Record<string, boolean> | null; "models": Array<string> | null; };
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "id": number; "name": string; "role": string; };
+
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
 
 export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "role": string; };
 
@@ -2647,9 +2673,9 @@ export type StoreGroup = { "allModels": boolean; "features": Record<string, bool
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
-export type StoreJob = { "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retried"?: boolean; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
+export type StoreJob = { "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
 
-export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
+export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "loras"?: Array<string>; "negativePrompt"?: string; "references"?: Array<number>; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
 export type StoreLayout = "fixed" | "full";
 
@@ -2665,7 +2691,7 @@ export type StorePreferences = { "appearance"?: StoreAppearance; "promptHistory"
 
 export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
 
-export type StorePromptRecord = { "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; };
+export type StorePromptRecord = { "field": string; "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; "uses": number; };
 
 export type StorePushDevice = { "id": string; "label": string; "subscribedAt": number; };
 
@@ -2673,7 +2699,7 @@ export type StorePushPreferences = { "dreamPaused": boolean; "dreamQuota": boole
 
 export type StorePushPreferencesInput = { "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 
-export type StoreQueueState = { "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
+export type StoreQueueState = { "done": Record<string, number> | null; "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
 
 export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "images": number; "videos": number; };
 

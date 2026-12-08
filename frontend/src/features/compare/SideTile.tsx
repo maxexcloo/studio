@@ -9,7 +9,7 @@ import type { TileSlot } from "../gallery/MediaGrid";
 import { MediaTileActions } from "../gallery/MediaTileActions";
 import type { Rating } from "../gallery/rate";
 import { WorkTile } from "../gallery/WorkTile";
-import { modelName } from "../generation/composer/models";
+import { useModelName } from "../generation/composer/models";
 import type { Side } from "./comparisons";
 
 import classes from "./ComparePage.module.css";
@@ -44,6 +44,7 @@ export function SideTile({
   };
   onActivate: (event: MouseEvent) => void;
 }) {
+  const modelName = useModelName();
   const slot: TileSlot = { style: {}, eager, large: true, onKeyDown: noKeys };
   if (item)
     return (

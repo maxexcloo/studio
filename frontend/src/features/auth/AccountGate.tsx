@@ -2,7 +2,7 @@ import { Alert, Button, Center, Container, Paper, Stack, Text, Title } from "@ma
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { StudioError, queries, useStreamState } from "studio-web";
+import { StudioError, queries, unreachable, useStreamState } from "studio-web";
 
 import { LoadingState } from "../../ui/LoadingState";
 import { StudioLogo } from "../../ui/StudioLogo";
@@ -96,7 +96,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
       <Container py="xl">
         <Alert color="red" title="Can't Reach Studio">
           <Stack gap="sm" align="flex-start">
-            {account.error?.message}
+            {account.error?.message !== unreachable && account.error?.message}
             <Button onClick={() => void refetch()}>Retry</Button>
           </Stack>
         </Alert>

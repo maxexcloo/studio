@@ -7,6 +7,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
 
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -25,6 +26,10 @@ func (s services) adminTools() map[string]plugin.Tool {
 		"clear_failed_items": {Title: "Clear Failed Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.clearFailedItems,
 			InputSchema: plugin.Schema(`"account":{"type":"integer","description":"Only this account; omit for every account."}`, ""),
 			Description: "Clear failed and cancelled work from the queue for one account or everyone. Only when asked."},
+		"unfinished_items": {Title: "Unfinished Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.unfinishedItems,
+			InputSchema: plugin.Schema(`"action":{"enum":["list","stop","retry","clear"],"description":"list every account's unfinished, failed and cancelled jobs; stop ends unfinished ones; retry runs failed or cancelled ones again; clear takes those out of the queue. Defaults to list."},
+"ids":{"type":"array","items":{"type":"integer"},"maxItems":500,"description":"Job IDs from list to act on."}`, ""),
+			Description: "List, stop, retry or clear any account's unfinished, failed and cancelled work. Act only when asked."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
 			Description: "Read Studio's deployment settings and Where Work Runs: each kind's default model, where Dream runs and the starting video length."},
 		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: plugin.Schema(workSchema+`,
@@ -64,6 +69,24 @@ func (s services) clearFailedItems(ctx context.Context, a store.Account, raw jso
 		s.PublishCore(account, "queue.cleared", map[string]int64{"cleared": n})
 	}
 	return map[string]any{"clearedByAccount": cleared}, nil
+}
+
+func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Action string  `json:"action"`
+		IDs    []int64 `json:"ids"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.Action == "" || args.Action == "list" {
+		return s.Store.OpenJobs(ctx, a.ID)
+	}
+	jobs, err := s.Queue.Maintain(ctx, a.ID, args.Action, args.IDs)
+	if errors.Is(err, queue.ErrMaintainAction) {
+		return nil, plugin.ToolError{Message: err.Error()}
+	}
+	return jobs, err
 }
 
 func (s services) settings(ctx context.Context, _ store.Account, raw json.RawMessage) (any, error) {

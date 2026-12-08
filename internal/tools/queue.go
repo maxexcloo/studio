@@ -16,7 +16,7 @@ func (s services) queueTools() map[string]plugin.Tool {
 		"queue": {Title: "Show Queue", Call: s.queue, InputSchema: plugin.Schema(`
 "id":{"type":"integer","description":"One job's ID, as generate or reuse returned it, to read its progress and result links."},
 "status":{"type":"array","items":{"enum":["queued","running","cancelling","done","failed","cancelled"]},"description":"Only jobs in these states."}`, ""),
-			Description: "List the user's recent jobs, newest first, with the queue's state and each job's group, or read one job. Only when the user asks: never poll."},
+			Description: "List the user's recent jobs, newest first, with the queue's state, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Queue", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
 "action":{"enum":["pause","resume","cancel","cancel_waiting","retry","retry_failed","clear_failed","move","pause_all","resume_all"],"description":"What to do; pause_all and resume_all hold every account's queue and are for administrators."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry and move: job IDs."},
@@ -42,7 +42,25 @@ func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 		return nil, err
 	}
 	state, err := s.Store.QueueState(ctx, a.ID)
-	return map[string]any{"queue": state, "jobs": jobs}, err
+	if err != nil {
+		return nil, err
+	}
+	waiting, err := s.Store.Waiting(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	type next struct {
+		Position int    `json:"position"`
+		ID       int64  `json:"id"`
+		Kind     string `json:"kind"`
+		Model    string `json:"model"`
+		Prompt   string `json:"prompt,omitempty"`
+	}
+	order := make([]next, 0, len(waiting))
+	for i, job := range waiting {
+		order = append(order, next{i + 1, job.ID, job.Kind, job.Model, job.Prompt})
+	}
+	return map[string]any{"queue": state, "jobs": jobs, "waiting": order}, nil
 }
 
 func (s services) queueControl(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

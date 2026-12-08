@@ -2,14 +2,17 @@ package radiance
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -62,6 +65,26 @@ func (e *HTTPError) Error() string {
 func Temporary(err error) bool {
 	var response *HTTPError
 	return !errors.As(err, &response) || response.Status == 429 || response.Status >= 500 && response.Status != http.StatusNotImplemented
+}
+
+// Again reports how long to wait before sending a request again that Radiance couldn't take
+// yet: a 503 while it loads the model, after its Retry-After, or a connection lost while it
+// restarts. Anything else, cancellation included, isn't worth another try.
+func Again(err error) (time.Duration, bool) {
+	var response *HTTPError
+	switch {
+	case errors.As(err, &response):
+		if response.Status != http.StatusServiceUnavailable {
+			return 0, false
+		}
+		return cmp.Or(response.RetryAfter, 5*time.Second), true
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return 0, false
+	case errors.As(err, new(*net.OpError)), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET),
+		errors.Is(err, syscall.ECONNREFUSED):
+		return 5 * time.Second, true
+	}
+	return 0, false
 }
 
 type errorBody struct {
