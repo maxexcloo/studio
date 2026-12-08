@@ -191,7 +191,7 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 		if allocated, err = readAllocation(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, "SELECT (SELECT visited_at FROM dream_visits WHERE account_id=?)", a.ID).Scan(&lastVisit)
+		return tx.QueryRowContext(ctx, "SELECT (SELECT since FROM dream_visits WHERE account_id=?)", a.ID).Scan(&lastVisit)
 	})
 	if replyError(w, err) {
 		locked := []string{}

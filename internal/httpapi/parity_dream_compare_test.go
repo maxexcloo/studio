@@ -148,8 +148,8 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
-	if len(cards) != 2 || cards[0].Status != "ready" || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != "grok-imagine-image" ||
-		len(cards[0].Jobs[0].MediaIDs) != 1 || cards[1].Status != "pending" || len(cards[1].Jobs) != 0 {
+	if len(cards) != 2 || cards[1].Status != "ready" || len(cards[1].Jobs) != 1 || cards[1].Jobs[0].Model != "grok-imagine-image" ||
+		len(cards[1].Jobs[0].MediaIDs) != 1 || cards[0].Status != "pending" || len(cards[0].Jobs) != 0 {
 		t.Fatalf("Dream did not run on cloud or reflect the cloud quota: %+v", cards)
 	}
 
@@ -161,7 +161,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":60}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	cards = dreamCards(t, f)
-	if last := cards[len(cards)-1]; last.Status != "ready" || len(last.Jobs) != 1 || last.Jobs[0].Model != radiancefake.ImageModel {
+	if newest := cards[0]; newest.Status != "ready" || len(newest.Jobs) != 1 || newest.Jobs[0].Model != radiancefake.ImageModel {
 		t.Fatalf("Dream did not move to Radiance: %+v", cards)
 	}
 }
@@ -221,8 +221,8 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	request(t, f, "PUT", project, `{"name":"Stale","enabled":true,"version":5,"brief":{"description":"a moonlit reef"}}`, nil, 409).Body.Close()
 	request(t, f, "POST", dreamAPI+"/visit", "", nil, 200).Body.Close()
 	visited := readJSON[struct{ Since *int64 }](t, request(t, f, "POST", dreamAPI+"/visit", "", nil, 200))
-	if visited.Since == nil {
-		t.Fatal("the previous visit was not recorded")
+	if visited.Since != nil {
+		t.Fatal("views moments apart should be one visit")
 	}
 	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":1}`, nil, 200).Body.Close()
 	events := stream(t, f, "")

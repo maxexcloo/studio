@@ -445,7 +445,7 @@ func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	cards := depthCards(t, f, "/cards")
-	if len(cards) != 2 || cards[0].Status != "failed" || !strings.Contains(cards[0].Error, "project") || cards[1].Status != "ready" {
+	if len(cards) != 2 || cards[1].Status != "failed" || !strings.Contains(cards[1].Error, "project") || cards[0].Status != "ready" {
 		t.Fatalf("the project card should fail on its own and Dream move on: %+v", cards)
 	}
 	if state := readJSON[struct{ Status string }](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200)); state.Status == "failed" {

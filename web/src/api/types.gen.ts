@@ -1745,7 +1745,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "since": number | null; "visitedAt": number; };
+    response: { "since": number | null; };
     transport: "json";
   };
   "POST /api/plugins/library/files": {
