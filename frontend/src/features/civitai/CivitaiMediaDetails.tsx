@@ -4,6 +4,7 @@ import { type CivitaiItem, civitaiQueries } from "studio-web/civitai";
 
 import { formatDateTime } from "../../ui/dates";
 import { DetailSection, DetailTable, DetailText } from "../../ui/DetailSection";
+import { AIMetadataBadge, AIMetadataDetails } from "../gallery/AIMetadata";
 import { civitaiRating, civitaiSiteUrl } from "./civitai";
 import {
   type CivitaiResource,
@@ -71,8 +72,13 @@ export function CivitaiMediaDetails({
   const size = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height}` : undefined;
   const generatedSize = text(meta.Size).replace("x", " × ") || undefined;
   const reactions = item.stats && reactionsOf(item.stats);
+  const embedded = useQuery({
+    ...civitaiQueries.metadata(item.id),
+    enabled: item.kind === "image",
+  }).data?.metadata;
   return (
     <>
+      <AIMetadataBadge metadata={embedded} />
       <DetailTable
         title="Media Details"
         rows={[
@@ -118,6 +124,8 @@ export function CivitaiMediaDetails({
         <DetailSection title="Prompt" copy={prompt}>
           <DetailText>{prompt}</DetailText>
         </DetailSection>
+      ) : embedded?.prompt ? (
+        <AIMetadataDetails metadata={embedded} />
       ) : (
         <Text size="sm" c="dimmed">
           Civitai has no prompt for this {item.kind}.

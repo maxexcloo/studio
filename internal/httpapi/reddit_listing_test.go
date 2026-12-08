@@ -37,6 +37,9 @@ func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
 		case r.URL.Path == "/r/pics/comments/1ybrmel.rss":
 			w.Header().Set("Content-Type", "application/rss+xml")
 			w.Write(thread)
+		case r.URL.Path == "/img/ai.png":
+			text := "parameters\x00a moth at a lamp\nSteps: 9, Seed: 5, Model: sdxl"
+			w.Write([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00" + string(rune(len(text))) + "tEXt" + text + "\x00\x00\x00\x00"))
 		case strings.HasPrefix(r.URL.Path, "/img/"):
 			w.Header().Set("Content-Type", "image/png")
 			http.ServeContent(w, r, "picture.png", time.Time{}, strings.NewReader(string(picture)))
@@ -66,6 +69,16 @@ func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
 		t.Fatalf("listing = %+v", page)
 	}
 	request(t, f, "GET", r+"/listing?path=%2Fsettings", "", nil, 400).Body.Close()
+	type found struct {
+		Metadata *struct{ Tool, Prompt, Seed string }
+	}
+	if meta := readJSON[found](t, request(t, f, "GET", r+"/metadata?path=%2Fimg%2Fai.png", "", nil, 200)); meta.Metadata == nil ||
+		meta.Metadata.Tool != "Automatic1111" || meta.Metadata.Prompt != "a moth at a lamp" || meta.Metadata.Seed != "5" {
+		t.Fatalf("metadata = %+v", meta)
+	}
+	if plain := readJSON[found](t, request(t, f, "GET", r+"/metadata?path=%2Fimg%2Fdf4kcustg16i1.jpeg", "", nil, 200)); plain.Metadata != nil {
+		t.Fatalf("a picture without metadata = %+v", plain.Metadata)
+	}
 	if site := readJSON[map[string]string](t, request(t, f, "GET", r+"/site", "", nil, 200)); site["redlibUrl"] != "https://redlib.example" {
 		t.Fatalf("site = %v", site)
 	}

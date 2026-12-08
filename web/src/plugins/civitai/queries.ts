@@ -41,6 +41,7 @@ export const civitaiKeys = {
   enums: ["plugin", "civitai", "enums"],
   media: (query: CivitaiMediaQuery) => ["plugin", "civitai", "media", query],
   mediaItem: (id: number) => ["plugin", "civitai", "media-item", id],
+  metadata: (id: number) => ["plugin", "civitai", "metadata", id],
   model: (id: number) => ["plugin", "civitai", "model", id],
   models: (query: CivitaiModelQuery) => ["plugin", "civitai", "models", query],
   pages: ["plugin", "civitai", "pages"],
@@ -74,6 +75,17 @@ export const civitaiQueries = {
         }),
       queryKey: civitaiKeys.media(query),
       staleTime: fresh,
+    }),
+  /** The generation metadata an image's file carries, else what Civitai lists for it. */
+  metadata: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/civitai/media/{id}/metadata", {
+          params: { id: String(id) },
+          signal,
+        }),
+      queryKey: civitaiKeys.metadata(id),
+      staleTime: Infinity,
     }),
   mediaItem: (id: number) =>
     queryOptions({
