@@ -89,7 +89,7 @@ export function useOpeningOverscan(overscan: number) {
 
 /**
  * The part of the grid within `overscan` screens of the viewport, in grid coordinates.
- * Round to steps so scrolling renders only as tiles come and go.
+ * Round to screen-sized steps so scrolling commits a batch of tiles at a time, not every few pixels.
  */
 export function useWindowSpan(
   host: RefObject<HTMLDivElement | null>,
@@ -101,7 +101,6 @@ export function useWindowSpan(
   const [span, setSpan] = useState({ top: 0, bottom: 0 });
   const measured = useRef(span);
   useLayoutEffect(() => {
-    const step = 200;
     const scroller = root || window;
     let frame = 0;
     const update = () => {
@@ -110,8 +109,8 @@ export function useWindowSpan(
       const view = root ? root.clientHeight : window.innerHeight;
       const offset =
         (root?.getBoundingClientRect().top ?? 0) - host.current.getBoundingClientRect().top;
-      const top = Math.floor((offset - overscan * view) / step) * step;
-      const bottom = Math.ceil((offset + (1 + overscan) * view) / step) * step;
+      const top = Math.floor((offset - overscan * view) / view) * view;
+      const bottom = Math.ceil((offset + (1 + overscan) * view) / view) * view;
       if (measured.current.top === top && measured.current.bottom === bottom) return;
       measured.current = { top, bottom };
       setSpan(measured.current);
