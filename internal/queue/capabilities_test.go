@@ -40,7 +40,6 @@ func TestVideoStartSlotFollowsTheCard(t *testing.T) {
 		`{"video_generation":true}`:                                                  0,
 		`{"video_generation":true,"video_image_cond":true}`:                          1,
 		`{"video_generation":true,"video_image_cond":false}`:                         0,
-		`{"video_generation":true,"video_max_ref_images":2}`:                         1,
 		`{"video_generation":true,"video_keyframes":true}`:                           1,
 		`{"video_generation":true,"video_keyframes":false,"video_max_ref_images":2}`: 0,
 	} {

@@ -216,7 +216,7 @@ func TestChatOnCloudModels(t *testing.T) {
 	}, func(s *plugin.Services) { s.Assistant = &radiance.Assistant{Vision: "cloud/glm-flash"} })
 	type modelList struct{ Data []struct{ ID, Name string } }
 	models := readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
-	if fmt.Sprint(models.Data) != "[{chat-fixture } {cloud/glm-flash GLM Flash} {cloud/kimi-uncensored Kimi Uncensored}]" {
+	if fmt.Sprint(models.Data) != "[{chat-fixture Chat Fixture} {cloud/glm-flash GLM Flash} {cloud/kimi-uncensored Kimi Uncensored}]" {
 		t.Fatalf("wrong chat models: %+v", models.Data)
 	}
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()

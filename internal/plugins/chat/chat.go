@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -217,9 +218,16 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	}
 	list := []any{}
 	for _, m := range models {
-		if m.Capabilities.Chat {
-			list = append(list, m.Card)
+		if !m.Capabilities.Chat {
+			continue
 		}
+		card := map[string]any{}
+		if err := json.Unmarshal(m.Card, &card); err != nil {
+			plugin.Internal(w, err)
+			return
+		}
+		card["name"] = radiance.ModelName(m.ID)
+		list = append(list, card)
 	}
 	clouds, err := s.cloudModels(r.Context(), a)
 	if err != nil {

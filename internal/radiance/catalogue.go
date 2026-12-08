@@ -24,8 +24,10 @@ type Model struct {
 	MaxModelLen int `json:"max_model_len"`
 	// Virtual marks a pool card, whose Pool lists its members; its capabilities are those of the
 	// member a request would reach now.
-	Virtual      bool     `json:"virtual"`
-	Pool         []string `json:"pool"`
+	Virtual bool     `json:"virtual"`
+	Pool    []string `json:"pool"`
+	// Parent is the base an adapter (base:adapter) or virtual name runs on.
+	Parent       string `json:"parent"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
 		ImageEdit bool `json:"image_edit"`
