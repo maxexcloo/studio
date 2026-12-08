@@ -1,4 +1,4 @@
-import { expect, generate, isPhone, test, unique } from "./fixtures";
+import { expect, generate, test, unique } from "./fixtures";
 
 test("Recreate On pairs each selected image with its run on the model and opens the last @shared", async ({
   page,
@@ -6,11 +6,9 @@ test("Recreate On pairs each selected image with its run on the model and opens 
 }) => {
   const prompt = unique("A paired shell");
   await generate(request, { prompt, n: 2, seed: 4 });
-  await page.goto("/images");
-  const search = page.getByRole("textbox", { name: "Search Gallery", exact: true });
-  if (isPhone(page))
-    await page.getByRole("button", { name: "Search Gallery", exact: true }).click();
-  await search.fill(prompt);
+  await page.goto(`/images?q=${encodeURIComponent(prompt)}`);
+  // Select Items waits for the search's count, as a press while the search lands can miss it.
+  await expect(page.getByText("2 Images", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Select Items" }).click();
   await page.getByRole("button", { name: "Select All", exact: true }).click();
   await expect(page.getByText("2 Selected", { exact: true })).toBeVisible();
