@@ -8,6 +8,7 @@ import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
 import { useModelName } from "../generation/composer/models";
+import { usePeopleMentions } from "../generation/composer/people";
 import { type Attachments, maxImages } from "./attachments";
 import { AttachFiles, ChatImageStrip } from "./ChatImages";
 import { type ChatModel, maxMessage } from "./data";
@@ -15,11 +16,10 @@ import { type ChatModel, maxMessage } from "./data";
 import classes from "./Chat.module.css";
 
 /**
- * The message box, its images (picked, pasted or dropped, for a model that reads them) and text
- * files (written into the message), its model
- * and Send. Enter sends and Shift+Enter starts a line where there is a
- * keyboard with Enter to spare; touch keyboards keep Enter for new lines. While a phone types in
- * it, it alone rises above the keyboard.
+ * The message box, offering saved people after `@`, its images (picked, pasted or dropped, for a
+ * model that reads them) and text files (written into the message), its model and Send. Enter
+ * sends and Shift+Enter starts a line where there is a keyboard with Enter to spare; touch
+ * keyboards keep Enter for new lines. While a phone types in it, it alone rises above the keyboard.
  */
 export function ChatComposer({
   draft,
@@ -58,6 +58,7 @@ export function ChatComposer({
   const field = useRef<HTMLTextAreaElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const [toolsBar, setToolsBar] = useState<HTMLDivElement | null>(null);
+  const mentions = usePeopleMentions();
   const typing = useTypingIn(touch, (element) => Boolean(surface.current?.contains(element)));
   const keyboard = useKeyboard(typing);
   const content = draft.trim();
@@ -107,6 +108,7 @@ export function ChatComposer({
             value={draft}
             onChange={onDraft}
             onKeyDown={enter}
+            mentions={mentions}
           />
         </TextToolsBar.Provider>
         <Group gap="xs" wrap="nowrap" justify="space-between">

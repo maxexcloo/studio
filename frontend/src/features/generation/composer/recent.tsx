@@ -245,7 +245,7 @@ export function RecentButton(): ReactNode {
           aria-label="Recent"
           onClick={() => setOpened(!opened)}
         >
-          <icons.history size={18} />
+          <icons.history />
         </ActionIcon>
       }
     />
