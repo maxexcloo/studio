@@ -78,7 +78,7 @@ plugins:
   civitai: { enabled: true, url: "${upstream.origin}/civitai", api-key-env: PROVIDER_TOKEN }
   compare: { enabled: true }
   dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
-  reddit: { enabled: true, redlib-url: "${redlib.origin}" }
+  reddit: { enabled: true, redlib-url: "${redlib.origin}", redlib-link-url: "${redlib.origin}" }
   taste: { enabled: true }
 `;
   await writeFile(join(dir, "studio.yaml"), config);

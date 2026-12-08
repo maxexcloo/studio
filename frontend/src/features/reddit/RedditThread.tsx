@@ -1,4 +1,3 @@
-import { Anchor } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { redditQueries } from "studio-web/reddit";
 
@@ -6,6 +5,7 @@ import { BrowserFrame } from "../../ui/BrowserFrame";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
+import { RedditLinks } from "./RedditLinks";
 import { PostViewer } from "./RedditPosts";
 
 /** One post a link names, in the viewer on its own; Close leaves it. */
@@ -31,15 +31,7 @@ export function RedditThread({
         <LoadingState fill label="Loading Post" />
       ) : (
         <EmptyState
-          action={
-            <Anchor
-              href={`https://www.reddit.com/comments/${id}/`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open on Reddit
-            </Anchor>
-          }
+          action={<RedditLinks path={`/${subreddit ? `r/${subreddit}/` : ""}comments/${id}/`} />}
         >
           This post has no images or videos.
         </EmptyState>

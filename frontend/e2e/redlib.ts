@@ -1,8 +1,10 @@
 // Stands in for Studio's Redlib: its listings' and posts' RSS, which Studio lists natively, and
-// post media under /img/: `gone` media is missing and `slow` media takes a moment. Each post's own
+// post media under /img/: `gone` media is missing, `slow` media takes a moment and the flock's
+// first picture carries Automatic1111's settings. Each post's own
 // feed holds one comment. Specs never reach Reddit or Redlib.
 import { once } from "node:events";
 import { type ServerResponse, createServer } from "node:http";
+import { crc32 } from "node:zlib";
 
 import { solidPng } from "./fixtures";
 
@@ -43,6 +45,18 @@ function feed(response: ServerResponse, items: string[]) {
   );
 }
 
+/** A PNG with Automatic1111's `parameters` text chunk ahead of its image, as A1111 writes it. */
+function withParameters(image: Buffer, parameters: string) {
+  const data = Buffer.from(`parameters\0${parameters}`, "latin1");
+  const chunk = Buffer.alloc(12 + data.length);
+  chunk.writeUInt32BE(data.length, 0);
+  chunk.write("tEXt", 4, "latin1");
+  data.copy(chunk, 8);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, 8 + data.length)), 8 + data.length);
+  // After the signature and the 25-byte IHDR chunk.
+  return Buffer.concat([image.subarray(0, 33), chunk, image.subarray(33)]);
+}
+
 function serve(path: string, response: ServerResponse) {
   const thread = /^\/(?:r\/birds\/)?comments\/(\w+)\.rss$/.exec(path);
   const post = thread && posts.find(({ id }) => id === thread[1]);
@@ -51,7 +65,14 @@ function serve(path: string, response: ServerResponse) {
   if (path.startsWith("/img/gone")) return response.writeHead(404).end();
   if (path.startsWith("/img/")) {
     response.writeHead(200, { "content-type": "image/png" });
-    const image = solidPng(8, 8, [70, 110, 160]);
+    const plain = solidPng(8, 8, [70, 110, 160]);
+    // The flock's first picture was made with Automatic1111, which left its settings in the file.
+    const image = path.startsWith("/img/flock2-0")
+      ? withParameters(
+          plain,
+          "a flock over the bay, dusk\nSteps: 20, Seed: 1234, Model: dreamshaper_8",
+        )
+      : plain;
     if (path.startsWith("/img/slow")) return void setTimeout(() => response.end(image), 1500);
     return response.end(image);
   }

@@ -652,6 +652,14 @@ export interface StudioRoutes {
     response: CivitaiItem;
     transport: "json";
   };
+  "GET /api/plugins/civitai/media/{id}/metadata": {
+    params: { "id": string; };
+    query: { "type"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "metadata": MediaAIMetadata | null; };
+    transport: "json";
+  };
   "GET /api/plugins/civitai/model-versions/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1004,12 +1012,28 @@ export interface StudioRoutes {
     response: RedditListingPage;
     transport: "json";
   };
+  "GET /api/plugins/reddit/metadata": {
+    params: Record<string, never>;
+    query: { "path"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "metadata": MediaAIMetadata | null; };
+    transport: "json";
+  };
   "GET /api/plugins/reddit/posts/{id}": {
     params: { "id": string; };
     query: { "subreddit"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "comments": Array<RedditComment> | null; "post": RedditPost | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/reddit/site": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "redlibUrl": string; };
     transport: "json";
   };
   "GET /api/plugins/reddit/thumb": {
@@ -2666,6 +2690,8 @@ export type LibraryStyle = { "actions"?: Array<string>; "description": string; "
 export type LibraryStyleGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style";
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
+
+export type MediaAIMetadata = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
 
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
