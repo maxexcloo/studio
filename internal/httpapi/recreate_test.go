@@ -117,7 +117,7 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
 }
 
-// A cloud assistant-vision-model reads the image through the Cloud plugin's chat gateway, as
+// A cloud assistant.vision-model reads the image through the Cloud plugin's chat gateway, as
 // content parts, in place of Radiance's.
 func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 	fakeFFmpeg(t)

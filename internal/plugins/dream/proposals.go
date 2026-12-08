@@ -160,7 +160,7 @@ func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, to
 // limits, and publishes each. Callers hold the account in batching.
 func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal, error) {
 	var drafted []proposal
-	if s.VisionModel != "" {
+	if s.Models.Vision != "" {
 		var err error
 		if drafted, err = s.drafts(ctx, a); err != nil {
 			// The text model's proposals wait for the next batch; the rule-based ones still run.
@@ -550,7 +550,7 @@ func truncateWhy(text, fallback string) string {
 }
 
 func (s *service) chat(ctx context.Context, instruction string) (string, error) {
-	reply, err := s.Radiance.Chat(ctx, s.VisionModel, []radiance.ChatMessage{{Role: "user", Content: instruction}}, nil, nil)
+	reply, err := s.Radiance.Chat(ctx, s.Models.Vision, []radiance.ChatMessage{{Role: "user", Content: instruction}}, nil, nil)
 	return reply.Content, err
 }
 
@@ -641,8 +641,8 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
 	var text string
 	if err == nil {
-		err = s.Background.Do(ctx, radiance.Vision, s.VisionModel, func(ctx context.Context) (err error) {
-			text, err = s.Radiance.Vision(ctx, s.VisionModel, "Score how well this image meets the brief from 1 (misses it) to 10 (meets it). "+
+		err = s.Background.Do(ctx, radiance.Vision, s.Models.Vision, func(ctx context.Context) (err error) {
+			text, err = s.Radiance.Vision(ctx, s.Models.Vision, "Score how well this image meets the brief from 1 (misses it) to 10 (meets it). "+
 				"Reply with JSON only: {\"score\":7,\"note\":\"one short line on what misses or works\"}.\nBrief: "+b.Description+
 				"\nStyle: "+b.Styles+"\nAvoid: "+b.Avoid, []string{image})
 			return err

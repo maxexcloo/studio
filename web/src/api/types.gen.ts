@@ -324,6 +324,14 @@ export interface StudioRoutes {
     response: GalleryStatus;
     transport: "json";
   };
+  "GET /api/admin/settings": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<HttpapiAppSetting> | null;
+    transport: "json";
+  };
   "GET /api/admin/usage-events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1284,6 +1292,14 @@ export interface StudioRoutes {
     response: StoreGroup;
     transport: "json";
   };
+  "POST /api/admin/restart": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "POST /api/auth/logout": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2036,6 +2052,14 @@ export interface StudioRoutes {
     response: StoreQueueState;
     transport: "json";
   };
+  "PUT /api/admin/settings/{key}": {
+    params: { "key": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "value": JSONValue; };
+    response: Array<HttpapiAppSetting> | null;
+    transport: "json";
+  };
   "PUT /api/admin/usage-events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2504,6 +2528,8 @@ export type DreamWeekResult = { "cardId": number; "kind": string; "mediaId": num
 export type DreamWeeklyCount = { "created": number; "decided": number; "kept": number; "kind": string; };
 
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "vectors": number; "vectorsOn": boolean; };
+
+export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "key": string; "kind": string; "restart": boolean; "source": string; "value": JSONValue; };
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
