@@ -1161,7 +1161,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "connectRadiance": boolean; "downloader": boolean; "plugins": Array<string> | null; "publicUrl": string; "signIn": string; "singleUser": boolean; };
+    response: { "connectRadiance": boolean; "downloader": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/notifications": {

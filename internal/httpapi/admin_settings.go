@@ -84,6 +84,12 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 			plugin.Problem(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		if key == "radiance.url" && value != nil {
+			if _, err := a.Radiance.At(cfg.Radiance.URL).Models(ctx); err != nil {
+				plugin.Problem(w, http.StatusBadRequest, "No Radiance at "+cfg.Radiance.URL)
+				return
+			}
+		}
 		if value == nil {
 			err = a.DB.ClearSetting(ctx, session.Account.ID, key)
 		} else {
