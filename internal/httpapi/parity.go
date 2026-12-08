@@ -7,6 +7,8 @@ func (a API) mountParity(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/maintenance", a.authenticated(a.maintenance))
 	mux.HandleFunc("GET /api/ready", a.ready)
 	mux.HandleFunc("GET /api/diagnostics", a.authenticated(a.diagnostics))
+	mux.HandleFunc("GET /api/diagnostics/performance", a.authenticated(a.performanceReports))
+	mux.HandleFunc("POST /api/diagnostics/performance", a.authenticated(a.performanceReports))
 	mux.HandleFunc("GET /api/services/status", a.authenticated(a.servicesStatus))
 	mux.HandleFunc("GET /api/usage-statistics", a.authenticated(a.usage))
 	mux.HandleFunc("POST /api/usage-events", a.authenticated(a.usageEvents))

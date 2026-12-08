@@ -380,6 +380,14 @@ export interface StudioRoutes {
     response: { "heapBytes"?: number; "plugins": Array<string> | null; "queue": StoreQueueState; };
     transport: "json";
   };
+  "GET /api/diagnostics/performance": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<HttpapiPerformanceReport> | null;
+    transport: "json";
+  };
   "GET /api/events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1329,6 +1337,14 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/diagnostics/performance": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiPerformanceSampleInput;
     response: void;
     transport: "json";
   };
@@ -2612,6 +2628,10 @@ export type HttpapiCredentialsInput = { "password": string; "username": string; 
 export type HttpapiJobSelectionInput = { "ids": Array<number> | null; };
 
 export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
+
+export type HttpapiPerformanceReport = { "account": string; "at": number; "browser": string; "dropped": number; "frameMax": number; "frameP50": number; "frameP95": number; "frames": number; "longTaskMs": number; "longTasks": number; "path": string; "screen": string; "scrollMs": number; "standalone": boolean; "tapMax": number; "tapP50": number; "taps": number; "version": string; };
+
+export type HttpapiPerformanceSampleInput = { "dropped": number; "frameMax": number; "frameP50": number; "frameP95": number; "frames": number; "longTaskMs": number; "longTasks": number; "path": string; "screen": string; "scrollMs": number; "standalone": boolean; "tapMax": number; "tapP50": number; "taps": number; };
 
 export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "models": number; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
 

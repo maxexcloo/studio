@@ -1,4 +1,4 @@
-import { Anchor, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Group, Stack, Switch, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { settingsQueries } from "studio-web";
 
@@ -8,6 +8,7 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { useAccount, useIsAdmin } from "../auth/AccountGate";
 import { UsageStatistics } from "./UsageStatistics";
+import { usePerformanceProbeSetting } from "./usePerformanceProbe";
 
 const repository = "https://github.com/maxexcloo/studio";
 
@@ -49,8 +50,9 @@ function release(version = "") {
   return { commit, tag };
 }
 
-/** Bug-report help. */
-function Help({ version }: { version?: string }) {
+/** Bug-report help, and for administrators the performance probe. */
+function Help({ version, admin }: { version?: string; admin: boolean }) {
+  const [probe, setProbe] = usePerformanceProbeSetting();
   // Read ahead so copying stays inside the tap, which Safari requires for the clipboard.
   const diagnostics = useQuery(settingsQueries.diagnostics());
   const text =
@@ -64,6 +66,18 @@ function Help({ version }: { version?: string }) {
       >
         <CopyButton size="compact-sm" text={text ?? ""} disabled={!text} />
       </SettingRow>
+      {admin && (
+        <SettingRow
+          label="Performance Probe"
+          description="Measures scrolling and taps on this device and sends the numbers to Studio, for finding slowdowns."
+        >
+          <Switch
+            aria-label="Performance Probe"
+            checked={probe}
+            onChange={(event) => setProbe(event.currentTarget.checked)}
+          />
+        </SettingRow>
+      )}
       <SettingRow label="Troubleshooting" description="Common errors and how to fix them.">
         {link(`${repository}/blob/main/CONFIGURATION.md#troubleshooting`, "Troubleshooting")}
       </SettingRow>
@@ -91,7 +105,7 @@ export function AboutStudio() {
           </SettingRow>
         ))}
       </SettingGroup>
-      <Help version={version} />
+      <Help version={version} admin={admin} />
       <SettingGroup title="Release">
         {tag && (
           <SettingRow label="Version" description="The release running here.">
