@@ -24,6 +24,7 @@ export default {
       if (download.state === "done") refresh(download, client);
     },
     "library.file.removed": refresh,
+    "library.fleet.changed": refresh,
     "library.item.deleted": refresh,
     "library.item.saved": refresh,
     "library.lora.rated": refresh,
