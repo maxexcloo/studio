@@ -10,13 +10,15 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { type ReactNode, useId, useState } from "react";
-import { usePreviews, useCancelJob } from "studio-web";
+import { api, usePreviews, useCancelJob } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 
+import { thumbSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 import { NameWithFlags } from "../../ui/NameWithFlags";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { originMarks } from "../gallery/origins";
+import { useModelName } from "../generation/composer/models";
 import {
   isDream,
   isFailed,
@@ -54,6 +56,7 @@ function LivePreviews({ job }: { job: StoreJob }) {
 
 /** What a run asked for, shown under its row once opened; the title shows its whole prompt. */
 function JobDetails({ job, reason }: { job: StoreJob; reason: string }) {
+  const modelName = useModelName();
   return (
     <Stack gap={6} pb="xs" className={classes.details}>
       {reason && (
@@ -61,9 +64,28 @@ function JobDetails({ job, reason }: { job: StoreJob; reason: string }) {
           {reason}
         </Text>
       )}
+      {job.requestSummary?.negativePrompt && (
+        <Text size="xs" c="dimmed" className={classes.text}>
+          Negative: {job.requestSummary.negativePrompt}
+        </Text>
+      )}
       <Text size="xs" c="dimmed">
-        {settingChips(job).join(" · ")}
+        {settingChips(job, modelName).join(" · ")}
       </Text>
+      {!!job.requestSummary?.references?.length && (
+        <Group gap="xs" aria-label="References">
+          {job.requestSummary.references.map((id, index) => (
+            <Image
+              key={`${index}:${id}`}
+              src={api.url("GET /api/media/{id}/thumb", { params: { id: String(id) } })}
+              alt={`Reference ${index + 1}`}
+              h={thumbSizes.sm}
+              w={thumbSizes.sm}
+              radius="sm"
+            />
+          ))}
+        </Group>
+      )}
     </Stack>
   );
 }
@@ -93,6 +115,7 @@ export function QueueRow({
   sortable?: boolean;
   fixed?: boolean;
 }) {
+  const modelName = useModelName();
   const [opened, setOpened] = useState(false);
   const detailsId = useId();
   const stop = useCancelJob();
@@ -203,7 +226,7 @@ export function QueueRow({
               }
             />
             <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2}>
-              {jobStatus(job, place, held)}
+              {jobStatus(job, modelName, place, held)}
             </Text>
             {/* Studio ran it elsewhere, such as locally once the cloud limit was reached. */}
             {job.fallback && (

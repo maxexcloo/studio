@@ -18,7 +18,6 @@ import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionMenu";
 import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { galleryViewPath } from "../gallery/viewerLink";
-import { ComparisonRating } from "./ComparisonRating";
 import { type Comparison, summaryOf } from "./comparisons";
 import type { useComparisonMenu } from "./useComparisonMenu";
 import type { Sides } from "./useComparisonSides";
@@ -127,7 +126,7 @@ export function ComparisonSummary({ comparison }: { comparison: Comparison }) {
   );
 }
 
-/** A saved comparison's rating and ⋯ menu. */
+/** A saved comparison's ⋯ menu; its sides carry the ratings. */
 export function ComparisonActions({
   comparison,
   menu,
@@ -138,32 +137,23 @@ export function ComparisonActions({
   const [opened, setOpened] = useState(false);
   const bounds = useActionMenuBounds(opened);
   return (
-    <>
-      <ComparisonRating comparison={comparison} />
-      <Menu
-        {...bounds}
-        opened={opened}
-        onChange={setOpened}
-        position="bottom-end"
-        width={menuWidth}
-      >
-        <PopupTooltip label="Comparison Actions">
-          <Menu.Target>
-            <ActionIcon variant="subtle" color="gray" aria-label="Comparison Actions">
-              <icons.more />
-            </ActionIcon>
-          </Menu.Target>
-        </PopupTooltip>
-        <Menu.Dropdown>
-          {opened && (
-            <ActionMenuItems
-              groups={menu
-                .groups(comparison)
-                .filter((group) => group.every(({ id }) => id !== "like" && id !== "dislike"))}
-            />
-          )}
-        </Menu.Dropdown>
-      </Menu>
-    </>
+    <Menu {...bounds} opened={opened} onChange={setOpened} position="bottom-end" width={menuWidth}>
+      <PopupTooltip label="Comparison Actions">
+        <Menu.Target>
+          <ActionIcon variant="subtle" color="gray" aria-label="Comparison Actions">
+            <icons.more />
+          </ActionIcon>
+        </Menu.Target>
+      </PopupTooltip>
+      <Menu.Dropdown>
+        {opened && (
+          <ActionMenuItems
+            groups={menu
+              .groups(comparison)
+              .filter((group) => group.every(({ id }) => id !== "like" && id !== "dislike"))}
+          />
+        )}
+      </Menu.Dropdown>
+    </Menu>
   );
 }

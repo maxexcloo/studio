@@ -2,6 +2,7 @@ import { Button, Select, Stack, Text } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { memo, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { EmptyState } from "../../../ui/EmptyState";
 import { icons } from "../../../ui/icons";
@@ -78,8 +79,8 @@ export const CompareChip = memo(function CompareChip() {
           aria-expanded={opened}
           variant={setup ? "light" : "default"}
           onClick={() => setOpened(!opened)}
-          leftSection={<icons.compare size={15} />}
-          rightSection={<ChevronDown size={14} />}
+          leftSection={<icons.compare />}
+          rightSection={<ChevronDown size={iconSizes.sm} />}
         >
           {setup ? `Compare · ${count}` : "Compare"}
         </Button>

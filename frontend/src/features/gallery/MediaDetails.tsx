@@ -90,6 +90,7 @@ export function MediaDetails({
   editNotes?: () => void;
 }) {
   const { profiles } = useProfiles();
+  const { admin } = useAccess();
   const versions = useQuery(queries.versions(item.id)).data ?? [];
   const detail = { ...item, ...useQuery(queries.detail(item.id)).data };
   const params = paramsOf(item);
@@ -138,6 +139,11 @@ export function MediaDetails({
       {item.model && (
         <DetailSection title="Model">
           <Text size="sm">{modelLabel(item, profiles)}</Text>
+          {admin && (
+            <Text size="xs" c="dimmed">
+              {item.model}
+            </Text>
+          )}
           {item.fallback && (
             <Text size="xs" c="dimmed">
               {item.fallback}

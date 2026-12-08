@@ -2,6 +2,7 @@ package reddit
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -39,7 +40,7 @@ func TestFeedsListPostsWithTheirMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer file.Close()
-	page, err := readFeed(file)
+	page, _, err := readFeed(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,5 +62,24 @@ func TestFeedsListPostsWithTheirMedia(t *testing.T) {
 	if len(video.Media) != 1 || clip.Kind != "video" || clip.Stream == "" || clip.Thumbnail == "" ||
 		clip.File != "/api/plugins/reddit/file"+clip.Path {
 		t.Errorf("video post = %+v", video.Media)
+	}
+}
+
+func TestAPostsFeedHoldsThePostAndItsComments(t *testing.T) {
+	file, err := os.Open("testdata/post.rss")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	page, comments, err := readFeed(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].ID != "1ybrmel" || len(page.Items[0].Media) != 2 {
+		t.Fatalf("post = %+v", page.Items)
+	}
+	if len(comments) != 2 || comments[0].Author != "sharthunter" || comments[0].Created == 0 ||
+		!strings.Contains(comments[0].Body, "<p>") {
+		t.Fatalf("comments = %+v", comments)
 	}
 }

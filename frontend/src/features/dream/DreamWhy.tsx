@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { api } from "studio-web";
 
 import { followed, viewerPath } from "../gallery/viewerLink";
+import { useModelName } from "../generation/composer/models";
 import { CustomDialog } from "../generation/CustomDialog";
 import { type DreamCard, choiceOf, inputsOf, sourceLabels } from "./cards";
 
@@ -63,6 +64,7 @@ function CardNotes({ card }: { card: DreamCard }) {
  * made, Dream's own review of the result shown, and the card's notes.
  */
 export function DreamWhy({ card, media }: { card: DreamCard; media?: number }) {
+  const modelName = useModelName();
   const inputs = inputsOf(card);
   const member = media === undefined ? undefined : choiceOf(card, media);
   const score = member?.reviewScore ?? card.reviewScore;
@@ -80,7 +82,11 @@ export function DreamWhy({ card, media }: { card: DreamCard; media?: number }) {
       : card.source === "taste" || card.source === "explore"
         ? { to: "/settings#taste", label: "View Taste" }
         : null;
-  const model = inputs.model || [...new Set((card.jobs ?? []).map((job) => job.model))].join(", ");
+  const model = (
+    inputs.model ? [inputs.model] : [...new Set((card.jobs ?? []).map((job) => job.model))]
+  )
+    .map(modelName)
+    .join(", ");
   return (
     <Stack gap={4}>
       <Text size="sm" fw={600}>

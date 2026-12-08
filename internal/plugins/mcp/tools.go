@@ -23,7 +23,7 @@ func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"upload_link": {Title: "Upload Link", MCPOnly: true, Call: s.uploadLink,
 			InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
-			Description: "Issue a single-use link, valid for five minutes, where the user can upload an image or video into their gallery. Give the user the link and wait."},
+			Description: "Issue a single-use link, valid for 15 minutes, where the user can upload an image or video into their gallery from their browser. Give the user the link and wait."},
 		"upload": {Title: "Upload", MCPOnly: true, Mutates: true, Call: s.uploadBase64,
 			InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 "content_base64":{"type":"string","description":"The file, base64-encoded or as a data: URL, up to 20 MB."},

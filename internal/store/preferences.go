@@ -190,26 +190,56 @@ func (s *Store) RevokeSessionDevice(ctx context.Context, account int64, id strin
 	return hash, err
 }
 
+// RevokeOtherSessions ends every session of the account except the one whose token hashes to
+// current, returning each ended session's public ID and token hash.
+func (s *Store) RevokeOtherSessions(ctx context.Context, account int64, current string) (map[string]string, error) {
+	rows, err := s.write.QueryContext(ctx, `DELETE FROM sessions WHERE account_id=? AND token_hash<>? RETURNING public_id,token_hash`, account, current)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ended := map[string]string{}
+	for rows.Next() {
+		var id, hash string
+		if err := rows.Scan(&id, &hash); err != nil {
+			return nil, err
+		}
+		ended[id] = hash
+	}
+	return ended, rows.Err()
+}
+
 type PromptRecord struct {
-	ID        int64  `json:"id"`
+	ID int64 `json:"id"`
+	// Field is the prompt ("prompt") or the negative prompt ("negative").
+	Field     string `json:"field"`
 	Prompt    string `json:"prompt"`
 	Model     string `json:"model"`
 	Kind      string `json:"kind"`
 	UpdatedAt int64  `json:"updatedAt"`
 	Pinned    bool   `json:"pinned"`
+	Uses      int    `json:"uses"`
 }
 
-func (s *Store) Prompts(ctx context.Context, account int64, q string) ([]PromptRecord, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT id,prompt,model,kind,updated_at,pinned FROM prompt_history
-		WHERE account_id=? AND instr(lower(prompt),lower(?))>0 ORDER BY pinned DESC,updated_at DESC,id DESC LIMIT 100`, account, q)
+const promptColumns = "id,field,prompt,model,kind,updated_at,pinned,uses"
+
+func scanPrompt(row interface{ Scan(...any) error }) (PromptRecord, error) {
+	var r PromptRecord
+	err := row.Scan(&r.ID, &r.Field, &r.Prompt, &r.Model, &r.Kind, &r.UpdatedAt, &r.Pinned, &r.Uses)
+	return r, err
+}
+
+func (s *Store) Prompts(ctx context.Context, account int64, field, q string) ([]PromptRecord, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
+		WHERE account_id=? AND field=? AND instr(lower(prompt),lower(?))>0 ORDER BY pinned DESC,updated_at DESC,id DESC LIMIT 100`, account, field, q)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []PromptRecord{}
 	for rows.Next() {
-		var row PromptRecord
-		if err := rows.Scan(&row.ID, &row.Prompt, &row.Model, &row.Kind, &row.UpdatedAt, &row.Pinned); err != nil {
+		row, err := scanPrompt(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, row)
@@ -219,25 +249,27 @@ func (s *Store) Prompts(ctx context.Context, account int64, q string) ([]PromptR
 
 // RecordedPrompt reads the history row a submitted job's prompt left, if the account keeps one.
 func (s *Store) RecordedPrompt(ctx context.Context, account int64, prompt string) (PromptRecord, error) {
-	var row PromptRecord
-	err := s.read.QueryRowContext(ctx, `SELECT id,prompt,model,kind,updated_at,pinned FROM prompt_history
-		WHERE account_id=? AND prompt=?`, account, prompt).Scan(&row.ID, &row.Prompt, &row.Model, &row.Kind, &row.UpdatedAt, &row.Pinned)
-	return row, err
+	return scanPrompt(s.read.QueryRowContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
+		WHERE account_id=? AND field='prompt' AND lower(trim(prompt))=lower(trim(?))`, account, prompt))
+}
+
+// LikePrompt likes a prompt, recording it first if no run has used it yet.
+func (s *Store) LikePrompt(ctx context.Context, account int64, field, prompt string) (PromptRecord, error) {
+	return scanPrompt(s.write.QueryRowContext(ctx, `INSERT INTO prompt_history(account_id,field,prompt,model,kind,updated_at,pinned)
+		VALUES(?,?,trim(?),'','',?,1) ON CONFLICT(account_id,field,lower(trim(prompt))) DO UPDATE SET pinned=1
+		RETURNING `+promptColumns, account, field, prompt, time.Now().UnixMilli()))
 }
 
 func (s *Store) PinPrompt(ctx context.Context, account, id int64, pinned bool) (PromptRecord, error) {
-	var row PromptRecord
-	err := s.write.QueryRowContext(ctx, `UPDATE prompt_history SET pinned=? WHERE account_id=? AND id=?
-		RETURNING id,prompt,model,kind,updated_at,pinned`, pinned, account, id).
-		Scan(&row.ID, &row.Prompt, &row.Model, &row.Kind, &row.UpdatedAt, &row.Pinned)
-	return row, err
+	return scanPrompt(s.write.QueryRowContext(ctx, `UPDATE prompt_history SET pinned=? WHERE account_id=? AND id=?
+		RETURNING `+promptColumns, pinned, account, id))
 }
 
 func (s *Store) ForgetPrompt(ctx context.Context, account, id int64) error {
 	return s.write.QueryRowContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
 }
 
-func (s *Store) ClearPrompts(ctx context.Context, account int64) error {
-	_, err := s.write.ExecContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND pinned=0`, account)
+func (s *Store) ClearPrompts(ctx context.Context, account int64, field string) error {
+	_, err := s.write.ExecContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND field=? AND pinned=0`, account, field)
 	return err
 }

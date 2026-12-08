@@ -20,8 +20,8 @@ export function LibraryPage() {
         files: (heading) => <FilesSection heading={heading} />,
         guides: (heading) => <GuidesSection heading={heading} />,
         loras: (heading) => <LorasSection heading={heading} />,
+        models: (heading) => <ModelsSection heading={heading} />,
         presets: (heading) => <PresetsSection heading={heading} />,
-        profiles: (heading) => <ModelsSection heading={heading} />,
         templates: (heading) => <TemplatesSection heading={heading} />,
       }}
     />

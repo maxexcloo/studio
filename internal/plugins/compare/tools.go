@@ -38,10 +38,11 @@ func (s *service) tools() map[string]plugin.Tool {
 "values":{"type":"array","minItems":2,"maxItems":26,"description":"The seeds, prompts, sizes, model IDs or strengths to try."},
 "lora":{"type":"string","description":"strength: the LoRA to vary."}},"required":["axis","base","values"]},
 "variants":{"type":"array","minItems":2,"maxItems":26,"items":`+variant+`,"description":"run: each variant spelt out, instead of vary."},
+"media":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":26,"description":"run: compare these gallery images as they are, instead of making new ones."},
 `+id+`,
 "winner":{"type":["integer","null"],"description":"pick: the winning media ID, or null to clear."},
 "rating":{"enum":["like","dislike","neutral"],"description":"rate: the comparison's rating."}`, `"action"`),
-			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength) or lists each variant; then pick its winner, rate it or run it again."},
+			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; then pick its winner, rate it or run it again."},
 	}
 }
 
@@ -63,6 +64,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		Winner   *int64         `json:"winner"`
 		Rating   string         `json:"rating"`
 		Query    string         `json:"query"`
+		Media    []int64        `json:"media"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -73,6 +75,14 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 	values := map[string]string{"id": strconv.FormatInt(args.ID, 10)}
 	switch args.Action {
 	case "run":
+		input := runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary, MediaIDs: args.Media}
+		if len(args.Media) > 0 {
+			out, err := s.fromMedia(ctx, a, input)
+			if errors.Is(err, errInput) {
+				return nil, plugin.ToolError{Message: "Give 2 to 26 distinct gallery images, without variants, vary or source"}
+			}
+			return out, err
+		}
 		out, err := s.create(ctx, a, runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary}, nil)
 		if errors.Is(err, errInput) || errors.Is(err, errConflict) {
 			return nil, plugin.ToolError{Message: "Give a prompt and 2 to 26 variants of image or video models, or one axis to vary"}

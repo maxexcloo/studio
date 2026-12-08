@@ -2,9 +2,11 @@ import { Button, ScrollArea, Stack, Text } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { type ClipboardEvent, type DragEvent, memo, useRef, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup, PopupHeading } from "../../../ui/ChipPopup";
 import { icons } from "../../../ui/icons";
 import { usePhone } from "../../../ui/usePhone";
+import { emptyFilters } from "../../gallery/galleryState";
 import { chipProps } from "../chip";
 import { ChipContent, StackCount, usePickerChoices } from "../Picker";
 import { UploadTile } from "../PickerTile";
@@ -34,6 +36,7 @@ export const ReferencesChip = memo(function ReferencesChip() {
   const [layer, setLayer] = useState(false);
   const [target, setTarget] = useState<ReferenceTarget | null>(null);
   const [browsing, setBrowsing] = useState({
+    filters: emptyFilters,
     query: "",
     tab: "gallery" as ReferenceBrowsing["tab"],
   });
@@ -199,7 +202,7 @@ export const ReferencesChip = memo(function ReferencesChip() {
       aria-expanded={opened}
       color={warn ? "yellow" : undefined}
       variant={warn ? "outline" : chipProps.variant}
-      rightSection={<ChevronDown size={14} />}
+      rightSection={<ChevronDown size={iconSizes.sm} />}
       onClick={() => setOpened(!opened)}
     >
       <ChipContent

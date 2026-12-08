@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 
-// Reddit's work and failures always show: importing says so, and a failed import or a page
-// whose bridge never answers says why (the Redlib stand-in is redlib.ts).
+// Reddit's work and failures always show: importing says so, and a failed import says why (the
+// Redlib stand-in is redlib.ts).
 const open = (page: Page, path: string) =>
   page.goto(`/images?${new URLSearchParams({ reddit: path })}`);
 const viewPost = async (page: Page, title: string) => {
@@ -31,13 +31,4 @@ test("A failed import says why", async ({ page }) => {
     viewer.getByRole("alert").filter({ hasText: "Nothing was imported." }),
   ).toBeVisible();
   await expect(viewer.getByRole("button", { name: "Import", exact: true })).toBeEnabled();
-});
-
-test("A Redlib page whose bridge never answers says Studio can't import from it", async ({
-  page,
-}) => {
-  await open(page, "/quiet");
-  await expect(
-    page.getByRole("dialog", { name: "Comments", exact: true }).getByRole("alert"),
-  ).toContainText("Redlib didn't answer", { timeout: 15_000 });
 });

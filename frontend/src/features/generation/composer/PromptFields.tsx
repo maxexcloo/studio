@@ -121,7 +121,7 @@ const NegativePrompt = memo(function NegativePrompt({
       value={value}
       onChange={(text) => setSettings({ negative_prompt: text || undefined })}
       fill={fill}
-      tools={[...(tool ? [tool] : []), ...(recent.action ? [recent.action] : [])]}
+      tools={[...(tool ? [tool] : []), recent.action]}
       popups={recent.popup}
       autosize={!fill}
       minRows={2}

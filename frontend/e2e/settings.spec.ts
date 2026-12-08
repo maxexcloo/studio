@@ -229,6 +229,30 @@ test("Workers lists Radiance's models by state and refreshes them", async ({ pag
   await read;
 });
 
+test("Unfinished Items retries and clears failed work for any account @shared", async ({
+  page,
+  request,
+}) => {
+  // Radiance refuses an unknown model, so the job fails without making media.
+  const prompt = unique("Unfinished failure");
+  await request.post("/api/jobs", {
+    data: { kind: "image", model: "missing", request: { prompt } },
+  });
+  await page.goto("/settings#workers");
+  await section(page, "Workers").getByRole("button", { name: "Manage", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Unfinished Items", exact: true });
+  const row = dialog.getByRole("row", { name: prompt, exact: true });
+  await expect(row).toContainText("Failed");
+  const retried = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/admin/jobs" && response.ok(),
+  );
+  await act(page, prompt, "Retry");
+  await retried;
+  await expect(row).toContainText("Failed");
+  await act(page, prompt, "Clear");
+  await expect(row).toHaveCount(0);
+});
+
 test("About's usage statistics count each model's results, named on phones", async ({ page }) => {
   await page.goto("/settings#about");
   const usage = section(page, "About");

@@ -5,7 +5,7 @@
 .header {
   flex-wrap: wrap;
   align-items: center;
-  column-gap: 8px;
+  column-gap: var(--mantine-spacing-xs);
   margin: var(--mantine-spacing-xs) calc(-1 * var(--app-shell-padding)) 0;
   padding: var(--mantine-spacing-xs) var(--app-shell-padding) 0;
   border-top: 1px solid var(--mantine-color-default-border);
