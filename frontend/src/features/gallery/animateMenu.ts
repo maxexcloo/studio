@@ -129,10 +129,10 @@ export function useAnimateEach(
 
 /** The selection's Animate ▾: Length, Modifiers, then a theme queues each finished image. */
 export const useSelectionAnimate = (
-  images: StoreMedia[],
+  images: number[],
   run: (work: () => Promise<unknown>) => void,
   busy: boolean,
-) => useAnimateEach(async () => images.map((image) => image.id), run, busy, images.length > 0);
+) => useAnimateEach(async () => images, run, busy, images.length > 0);
 
 export function useAnimateAction(item: StoreMedia, context: ItemContext): Action | null {
   const { access, dialogs, profiles, queued, stage, writer, writes } = context;

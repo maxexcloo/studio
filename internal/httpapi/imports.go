@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -120,8 +121,18 @@ func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Sess
 }
 
 // shareTarget takes files shared into the installed app and opens the composer with the first,
-// or tells the gallery the share failed.
-func (a API) shareTarget(w http.ResponseWriter, r *http.Request, session auth.Session) {
+// or with the gallery's note that the share failed. A signed-out share lands on the gallery's
+// sign-in.
+func (a API) shareTarget(w http.ResponseWriter, r *http.Request) {
+	session, err := a.Auth.Authenticate(w, r)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Redirect(w, r, "/images", http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
 	results, _ := a.receiveUploads(w, r, session.Account.ID, "share")
 	for _, result := range results {
 		if result.Media != nil {
@@ -129,5 +140,5 @@ func (a API) shareTarget(w http.ResponseWriter, r *http.Request, session auth.Se
 			return
 		}
 	}
-	http.Redirect(w, r, "/images?shareFailed=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/images?compose=1&shareFailed=1", http.StatusSeeOther)
 }

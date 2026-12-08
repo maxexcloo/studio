@@ -33,6 +33,15 @@ test("An unreachable Studio offers Retry, which opens it once it answers @shared
   await expect(page.getByRole("navigation", { name: "Creative Modes" })).toBeVisible();
 });
 
+test("Offline, Studio says so at once rather than loading @shared", async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, "onLine", { get: () => false }),
+  );
+  await page.goto("/images");
+  const alert = page.getByRole("alert").filter({ hasText: "Can't Reach Studio" });
+  await expect(alert).toContainText("You're offline.", { timeout: 5_000 });
+});
+
 test("The header keeps its modes and account actions on every screen", async ({ page }) => {
   await page.goto("/images");
   const modes = page.getByRole("navigation", { name: "Creative Modes", exact: true });

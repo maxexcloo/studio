@@ -65,7 +65,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	}
 	chat := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", "/api/plugins/chat/tools", "", nil, 200))
 	// MCP alone offers the upload tools and every destructive one.
-	mcpOnly := []string{"clear_failed_items", "delete_person", "delete_preset", "edit_library", "handover", "trash", "upload", "upload_link"}
+	mcpOnly := []string{"clear_failed_items", "delete_person", "delete_preset", "edit_library", "handover", "trash", "unfinished_items", "upload", "upload_link"}
 	for _, name := range mcpOnly {
 		if !names[name] || chat[name].Name != "" {
 			t.Fatalf("%s should be offered to MCP only", name)
@@ -278,7 +278,7 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
-			"reddit": {Enabled: true, Settings: map[string]any{"redlib-embed-url": "https://redlib.example", "redlib-url": upstream.URL}}, "library": {Enabled: true}})
+			"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}, "library": {Enabled: true}})
 	request(t, f, "GET", "/api/plugins/civitai/models?kind=lora", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/models/42", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/media?modelId=42", "", nil, 200).Body.Close()

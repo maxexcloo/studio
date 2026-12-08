@@ -15,7 +15,7 @@
 }
 
 .compactSurface {
-  padding: 0.5rem;
+  padding: var(--mantine-spacing-xs);
 }
 
 /* Files or a gallery tile dragged over the dock show where they will land. */

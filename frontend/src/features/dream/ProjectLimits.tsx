@@ -153,19 +153,21 @@ export function ProjectLimits({
         labelOf={resolutionLabel}
         onChange={(values) => set({ resolutions: values })}
       />
-      <SettingRow label="Transparency" wide>
-        <SegmentedControl
-          aria-label="Transparency"
-          fullWidth
-          data={[
-            { value: "any", label: "Any" },
-            { value: "off", label: "Off" },
-            { value: "on", label: "On" },
-          ]}
-          value={transparent}
-          onChange={(value) => set({ transparent: value === "any" ? undefined : value === "on" })}
-        />
-      </SettingRow>
+      {(c.transparent !== undefined || profiles.some((profile) => profile.transparent)) && (
+        <SettingRow label="Transparency" wide>
+          <SegmentedControl
+            aria-label="Transparency"
+            fullWidth
+            data={[
+              { value: "any", label: "Any" },
+              { value: "off", label: "Off" },
+              { value: "on", label: "On" },
+            ]}
+            value={transparent}
+            onChange={(value) => set({ transparent: value === "any" ? undefined : value === "on" })}
+          />
+        </SettingRow>
+      )}
       {rangeFields.map(([key, label]) => (
         <RangeRow
           key={key}

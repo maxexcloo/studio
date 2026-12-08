@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const writerProperty = `"model":{"type":"string","description":"A Radiance chat model to write with; omit for the first available."}`
+const writerProperty = `"model":{"type":"string","description":"A Radiance chat model to write with; omit for the default text model."}`
 
 func (s *service) tools() map[string]plugin.Tool {
 	promptSchema := plugin.Schema(writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."}`, `"prompt"`)
@@ -19,11 +19,17 @@ func (s *service) tools() map[string]plugin.Tool {
 		"suggest_negative": {Title: "Suggest Negative", Description: "Suggest a negative prompt for a visual generation.", InputSchema: promptSchema, Call: s.assistantTool("negative")},
 		"suggest_loras": {Title: "Suggest LoRAs", Description: "Suggest suitable LoRAs from the generation model's catalogue.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model whose LoRAs to choose from."}`, `"prompt","generation_model"`), Call: s.assistantTool("loras")},
-		"rewrite_prompt": {Title: "Rewrite Prompt", Description: "Enhance a generation prompt while preserving its intent.", InputSchema: promptSchema, Call: s.assistantTool("rewrite")},
+		"rewrite_prompt": {Title: "Rewrite Prompt", Description: "Enhance a generation prompt while preserving its intent, following the generation model's prompting guide and an Improve Prompt style.", InputSchema: plugin.Schema(
+			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model the prompt is for, whose prompting guide the rewrite follows."},"style":{"type":"string","description":"An Improve Prompt style id from library (styles of kind improve)."}`, `"prompt"`), Call: s.assistantTool("rewrite")},
+		"fix_prompt": {Title: "Fix Prompt", Description: "Rewrite a generation prompt so its result avoids a reported problem, such as one inspect_image found.", InputSchema: plugin.Schema(
+			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt that went wrong."},"issue":{"type":"string","description":"What was wrong with the result."}`, `"prompt","issue"`), Call: s.assistantTool("fix")},
+		"inspect_image": {Title: "Inspect Image", Call: s.inspectTool, InputSchema: plugin.Schema(
+			`"model":{"type":"string","description":"A chat model that reads images; omit for the first available."},"id":{"type":"integer","description":"The gallery image."}`, `"id"`),
+			Description: "Have a vision model check a gallery image for a clear defect or a mismatch with its prompt."},
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest focused alternatives for a generation prompt.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
 		"animate": {Title: "Animate", Generates: true, Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Images to animate or videos to extend from their last frame."},
-"generation_model":{"type":"string","description":"The video model; omit for the first available."},
+"generation_model":{"type":"string","description":"The video model; omit for the default video model."},
 "theme":{"type":"string","description":"An Animate theme id from library (styles of kind animate), or custom."},
 "instruction":{"type":"string","description":"What should happen; required for custom."},
 "modifiers":{"type":"array","items":{"type":"string"},"maxItems":3,"description":"Animate modifier ids from library to fold in."},
@@ -35,7 +41,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "template":{"type":"string","description":"A change template id from library (styles of kind change)."},
 "change":{"type":"string","description":"The change in the user's words, instead of a template."},
 "mode":{"enum":["edit","recreate"],"description":"edit keeps the image as a reference; recreate reruns its prompt with the same seed."},
-"generation_model":{"type":"string","description":"The image model to run the change on; defaults to the item's model."},
+"generation_model":{"type":"string","description":"The image model to run the change on; defaults to the default edit model for edit, else the item's model."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"Results to make."}`, `"id"`),
 			Description: "Change a gallery image with a change template or the user's words: Studio rewrites its prompt and queues the edit."},
 		"more_like_this": {Title: "More Like This", Generates: true, Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,
@@ -46,7 +52,7 @@ func (s *service) tools() map[string]plugin.Tool {
 	}
 }
 
-// writer is the chat model a tool writes with: the one named, or the first available.
+// writer is the chat model a tool writes with: the one named, or the default text model.
 func (s *service) writer(ctx context.Context, a store.Account, model string) (string, error) {
 	if model != "" {
 		return model, nil
@@ -70,6 +76,8 @@ func (s *service) assistantTool(action string) func(context.Context, store.Accou
 			Model           string `json:"model"`
 			Prompt          string `json:"prompt"`
 			GenerationModel string `json:"generation_model"`
+			Style           string `json:"style"`
+			Issue           string `json:"issue"`
 		}
 		if err := plugin.Arguments(body, &args); err != nil {
 			return nil, err
@@ -78,8 +86,24 @@ func (s *service) assistantTool(action string) func(context.Context, store.Accou
 		if err != nil {
 			return refused(nil, err)
 		}
-		return refused(s.assist(ctx, a, assistantInput{Action: action, Model: model, Prompt: args.Prompt, GenerationModel: args.GenerationModel}))
+		return refused(s.assist(ctx, a, assistantInput{Action: action, Model: model, Prompt: args.Prompt, GenerationModel: args.GenerationModel,
+			TemplateID: args.Style, Issue: args.Issue}))
 	}
+}
+
+func (s *service) inspectTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Model string `json:"model"`
+		ID    int64  `json:"id"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	model, err := s.writer(ctx, a, args.Model)
+	if err != nil {
+		return refused(nil, err)
+	}
+	return refused(s.Inspect(ctx, a, model, args.ID))
 }
 
 func (s *service) animateTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

@@ -21,7 +21,7 @@ test("A chat turn's Show in Gallery and the chat's results lead to what it made"
   await expect(shows).toHaveCount(2);
   await shows.first().click();
   await withActiveFilters(page, (chips) =>
-    expect(chips.getByText("This Run", { exact: true })).toBeVisible(),
+    expect(chips.getByText(first, { exact: true })).toBeVisible(),
   );
   await expect(tile(page, first)).toBeVisible();
   await expect(tile(page, second)).toBeHidden();

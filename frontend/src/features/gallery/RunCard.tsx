@@ -12,6 +12,7 @@ import {
 import type { Ref } from "react";
 import type { StoreGallerySet } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { plural } from "../../ui/plural";
@@ -28,8 +29,8 @@ export function ThreadHeading({ run, count }: { run: StoreGallerySet; count: num
   return (
     <Group justify="space-between" wrap="nowrap" gap="xs" mt="xs">
       <Title order={2} size="h5" miw={0}>
-        <Group component="span" gap={6} wrap="nowrap">
-          <thread.icon size={16} style={{ flexShrink: 0 }} aria-hidden />
+        <Group component="span" gap="xs" wrap="nowrap">
+          <thread.icon size={iconSizes.md} style={{ flexShrink: 0 }} aria-hidden />
           <Text component="span" inherit truncate>
             {thread.label}
           </Text>
@@ -83,7 +84,7 @@ export function RunCard({
             size="sm"
             onClick={rename}
           >
-            <icons.rename size={14} />
+            <icons.rename size={iconSizes.sm} />
           </ActionIcon>
         </Tooltip>
       }
@@ -116,7 +117,11 @@ export function RunCard({
               <Image src={mediaThumb(run.cover)} alt="" loading="lazy" />
             ) : (
               <Center c="dimmed">
-                {run.hasVideo ? <icons.video size={24} /> : <icons.image size={24} />}
+                {run.hasVideo ? (
+                  <icons.video size={iconSizes.xl} />
+                ) : (
+                  <icons.image size={iconSizes.xl} />
+                )}
               </Center>
             )}
           </AspectRatio>

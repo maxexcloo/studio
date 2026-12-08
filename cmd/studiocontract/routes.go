@@ -109,8 +109,11 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 		w.media = "redirect"
 		w.input = map[string]bool{"FormData": true}
 		w.output = map[string]bool{"void": true}
-	case path == "/mcp/upload":
+	case path == "/mcp/upload" && method == "POST":
 		w.input = map[string]bool{"Blob": true}
+	case path == "/mcp/upload":
+		w.media = "html"
+		w.output = map[string]bool{"string": true}
 	case path == "/api/gallery/export" || path == "/mcp/export" || strings.HasSuffix(path, "/frame") || strings.HasSuffix(path, "/gif"):
 		w.media = "binary"
 		w.output = map[string]bool{"Blob": true}

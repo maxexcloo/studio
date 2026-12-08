@@ -2,6 +2,7 @@ import { Checkbox, Text, UnstyledButton } from "@mantine/core";
 import { type MouseEvent, type ReactNode, memo } from "react";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 import { SharedMedia } from "../../ui/SharedMedia";
 import { useTouch } from "../../ui/usePhone";
@@ -171,12 +172,12 @@ export const GalleryTile = memo(function GalleryTile({
           <VideoDurationBadge duration={duration} inline />
           {marks.map((mark) => (
             <span key={mark.label} className={classes.sourceBadge} title={mark.label} aria-hidden>
-              <mark.icon size={12} />
+              <mark.icon size={iconSizes.xs} />
             </span>
           ))}
           {item.favourite && (
             <span className={classes.sourceBadge} title="Favourite" aria-hidden>
-              <icons.favourite size={12} fill="currentColor" />
+              <icons.favourite size={iconSizes.xs} fill="currentColor" />
             </span>
           )}
           <time className={classes.timestamp} dateTime={time.value}>

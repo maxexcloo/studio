@@ -1,20 +1,27 @@
 // Share on phones: the native share sheet with the file itself, as the old app offered.
+import { notifications } from "@mantine/notifications";
 import { useState } from "react";
+import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
 import { usePhone } from "../../ui/usePhone";
+import { itemAction } from "./itemActions";
+import { shownId } from "./mediaSource";
 
-/** Whether the browser shares files of this type, probed with an empty one. */
-function sharesFiles(type: string) {
+/** Whether the browser shares these files. */
+function sharesFiles(files: File[]) {
   if (!navigator.canShare) return false;
   try {
-    return navigator.canShare({ files: [new File([], "studio", { type })] });
+    return navigator.canShare({ files });
   } catch {
     return false;
   }
 }
+
+/** Whether the person closed the share sheet without sharing. */
+const cancelled = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 
 /**
  * The file `href` serves, fetched as its menu opens (`prepare`) because the share sheet only opens
@@ -25,7 +32,8 @@ export function useShareFile(href: string, name: string, type: string) {
   const phone = usePhone();
   const [fetched, setFetched] = useState<{ href: string; blob: Blob } | null>(null);
   const ready = fetched?.href === href ? fetched.blob : null;
-  if (!phone || !sharesFiles(type)) return { prepare: undefined, action: undefined };
+  if (!phone || !sharesFiles([new File([], "studio", { type })]))
+    return { prepare: undefined, action: undefined };
   const prepare = () => {
     if (ready) return;
     fetch(href)
@@ -45,9 +53,72 @@ export function useShareFile(href: string, name: string, type: string) {
     onClick: () =>
       void navigator
         .share({ files: [new File([ready!], name, { type })] })
-        .catch((error: unknown) => {
-          if (!(error instanceof DOMException && error.name === "AbortError")) failure(error);
-        }),
+        .catch((error: unknown) => cancelled(error) || failure(error)),
   };
   return { prepare, action };
+}
+
+/** Studio shares up to this many items at once. */
+const shareLimit = 20;
+
+/**
+ * The selection's Download, with Share beside it on phones that share files. The files, each an
+ * upscale while Show Upscale is on, are fetched as the menu opens so the Share tap itself opens
+ * the share sheet; where the browser won't share them, Share downloads them instead. `count` is
+ * every selected item, loaded or not.
+ */
+export function useSelectionShare(
+  items: StoreMedia[],
+  count: number,
+  upscaled: boolean,
+  { busy, download, settle }: { busy: boolean; download: () => void; settle: () => void },
+): Action {
+  const phone = usePhone();
+  const key = items.map((item) => shownId(item, upscaled)).join(" ");
+  const [fetched, setFetched] = useState<{ key: string; files: File[] } | null>(null);
+  const ready = fetched?.key === key ? fetched.files : null;
+  const fits = count <= shareLimit;
+  if (!phone || !("share" in navigator))
+    return itemAction("share", {
+      label: "Download",
+      icon: icons.download,
+      disabled: busy,
+      onClick: download,
+    });
+  const prepare = () =>
+    void Promise.all(
+      items.map(async (item) => {
+        const response = await fetch(`/api/media/${shownId(item, upscaled)}/file`);
+        if (!response.ok)
+          throw new Error(`Studio couldn’t prepare these files (${response.status}).`);
+        const blob = await response.blob();
+        const name = `Studio ${item.id}.${blob.type.split("/")[1] ?? "bin"}`;
+        return new File([blob], name, { type: blob.type });
+      }),
+    )
+      .then((files) => setFetched({ key, files }))
+      .catch(failure);
+  const share = () => {
+    if (!fits)
+      return notifications.show({ message: `Choose up to ${shareLimit} items at a time.` });
+    if (!ready) return;
+    if (!sharesFiles(ready)) return download();
+    void navigator.share({ files: ready }).then(settle, (error) => cancelled(error) || download());
+  };
+  return itemAction("share", {
+    loading: busy,
+    onOpen: fits && !ready ? prepare : undefined,
+    menu: [
+      [
+        { id: "download", label: "Download", icon: icons.download, onClick: download },
+        {
+          id: "share-files",
+          label: "Share",
+          icon: icons.share,
+          disabled: fits && !ready,
+          onClick: share,
+        },
+      ],
+    ],
+  });
 }
