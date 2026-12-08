@@ -52,7 +52,6 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "queue.cleared":
       for (const queryKey of [
         keys.failedJobs,
-        keys.jobs,
         keys.queue,
         keys.queueJobs,
         settingsKeys.failed,

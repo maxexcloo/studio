@@ -75,12 +75,7 @@ export function Job({ id, open }: { id: number; open: OpenMedia }) {
   });
   const media = results.flatMap((result) => (result.data ? [result.data] : []));
   if (isError) return null;
-  if (
-    !entry ||
-    entry.phase === "queued" ||
-    entry.phase === "running" ||
-    entry.phase === "placeholder"
-  )
+  if (!entry || entry.phase === "queued" || entry.phase === "running")
     return (
       <div className={classes.pending} role="status">
         <Loader size="xs" color="gray" aria-hidden />

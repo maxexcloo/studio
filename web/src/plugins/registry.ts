@@ -5,13 +5,9 @@ import type { StudioPlugin } from "./define.ts";
 
 export type Catalogue = Record<string, () => Promise<{ default: StudioPlugin }>>;
 
-const byOrder = <T extends { order: number }>(items: T[]) =>
-  items.sort((a, b) => a.order - b.order);
-
-/** Flattens plugins into ordered contribution lists and one event dispatcher. */
+/** One event dispatcher over the plugins' handlers. */
 export function createRegistry(plugins: StudioPlugin[]) {
   return {
-    composerTools: byOrder(plugins.flatMap((plugin) => plugin.composerTools ?? [])),
     handle(client: QueryClient, event: StudioEvent) {
       for (const plugin of plugins) {
         const handle = plugin.events?.[event.type] as
@@ -20,10 +16,6 @@ export function createRegistry(plugins: StudioPlugin[]) {
         handle?.(event.payload, client);
       }
     },
-    itemActions: byOrder(plugins.flatMap((plugin) => plugin.itemActions ?? [])),
-    plugins,
-    settings: byOrder(plugins.flatMap((plugin) => plugin.settings ?? [])),
-    spaces: byOrder(plugins.flatMap((plugin) => plugin.spaces ?? [])),
   };
 }
 

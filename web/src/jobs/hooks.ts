@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { Previews } from "../cache/jobs.ts";
 import { cancelMutation, submitMutation } from "../cache/mutations.ts";
@@ -11,16 +11,6 @@ export function usePreviews() {
     useQuery<Previews>({ queryFn: () => ({}), queryKey: keys.previews, staleTime: Infinity })
       .data ?? {}
   );
-}
-
-/** The feed: placeholders, then jobs newest first, each with its phase and media. */
-export function useFeed() {
-  const jobs = useInfiniteQuery(queries.jobs());
-  const previews = usePreviews();
-  const entries = (jobs.data?.pages ?? []).flatMap((page) =>
-    (page.items ?? []).map((job) => feedEntry(job, previews[job.id])),
-  );
-  return { ...jobs, entries };
 }
 
 export function useJob(id: number) {

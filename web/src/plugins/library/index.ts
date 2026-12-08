@@ -32,5 +32,4 @@ export default {
     "media.restored": used,
   },
   id: "library",
-  title: "Library",
 } satisfies StudioPlugin;
