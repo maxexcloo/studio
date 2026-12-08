@@ -206,3 +206,18 @@ test("Use in Composer puts a Library model and person into the image draft", asy
     new RegExp(`@${name}$`),
   );
 });
+
+test("A model's editor shows Radiance's card instead of asking what it makes", async ({ page }) => {
+  await page.goto("/library#models");
+  await searchSection(page, "Models", "Fixture Image");
+  await page.getByRole("button", { name: "Actions for Fixture Image", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: /Model/ });
+  const card = editor.getByRole("region", { name: "Radiance", exact: true });
+  for (const fact of ["Makes", "Images", "Edits"])
+    await expect(card.getByText(fact, { exact: true })).toBeVisible();
+  await expect(editor.getByRole("radiogroup", { name: "Makes" })).toHaveCount(0);
+  await expect(editor.getByRole("combobox", { name: "Family", exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toBeHidden();
+});
