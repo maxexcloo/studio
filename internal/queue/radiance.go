@@ -188,7 +188,11 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				}
 			case "queued":
 			case "in_progress":
-				if err := reporter.Progress(video.Progress); err != nil {
+				progress := video.Progress
+				if video.StepsTotal > 0 {
+					progress = 100 * video.StepsDone / video.StepsTotal
+				}
+				if err := reporter.Progress(progress); err != nil {
 					return err
 				}
 			default:

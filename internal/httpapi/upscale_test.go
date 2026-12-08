@@ -214,6 +214,7 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 	refused(32, 18, 2)
 	exec(t, f, "UPDATE media SET width = 32, height = 18, duration = 1 WHERE id = ?", clip)
 	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.VideoRestorationModel, clip), nil, 202).Body.Close()
+	progress(t, events, "25")
 	copy, err := f.db.Media(t.Context(), 1, doneResult(t, events))
 	if err != nil {
 		t.Fatal(err)
