@@ -13,7 +13,14 @@ import {
 } from "react";
 
 import { GridCell } from "./GridCell";
-import { type Placeable, firstAt, headingHeight, layOut, useWindowSpan } from "./gridLayout";
+import {
+  type Placeable,
+  firstAt,
+  headingHeight,
+  layOut,
+  useOpeningOverscan,
+  useWindowSpan,
+} from "./gridLayout";
 import { DateScrubber, type TimelineDay } from "./lazyMedia";
 import { dayHeading } from "./mediaLabels";
 import { useGalleryLayout, useScrollAnchor } from "./useGalleryLayout";
@@ -92,7 +99,13 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
     () => (width ? layOut(entries, columns, cell, gap) : null),
     [entries, columns, cell, gap, width],
   );
-  const span = useWindowSpan(host, layout?.height || 0, null, overscan, measureWindow);
+  const span = useWindowSpan(
+    host,
+    layout?.height || 0,
+    null,
+    useOpeningOverscan(overscan),
+    measureWindow,
+  );
   const places = useMemo(
     () => layout && new Map(layout.tiles.map((tile, index) => [entries[index].key, tile.top])),
     [layout, entries],

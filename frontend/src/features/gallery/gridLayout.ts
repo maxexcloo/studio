@@ -78,6 +78,16 @@ export function firstAt(starts: { top: number }[], top: number) {
   return start;
 }
 
+/** Opening renders only what is in view; the `overscan` screens either side follow a frame later. */
+export function useOpeningOverscan(overscan: number) {
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOpened(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return opened ? overscan : 0;
+}
+
 /**
  * The part of the grid within `overscan` screens of the viewport, in grid coordinates.
  * Round to steps so scrolling renders only as tiles come and go.
@@ -159,13 +169,7 @@ export function useGridRows(
   }, [grid, root]);
   const { columns, pitch } = rows;
   const rowCount = Math.ceil(count / columns);
-  // Opening renders only the rows in view; the rows either side follow a frame later.
-  const [overscan, setOverscan] = useState(0);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setOverscan(1));
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  const span = useWindowSpan(grid, rowCount * pitch, root, overscan);
+  const span = useWindowSpan(grid, rowCount * pitch, root, useOpeningOverscan(1));
   // Until a tile is measured, a few show to measure.
   const first = pitch ? Math.max(0, Math.floor(span.top / pitch)) : 0;
   const last = pitch ? Math.min(rowCount, Math.ceil(span.bottom / pitch)) : 12 / columns;
