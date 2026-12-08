@@ -14,10 +14,6 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if !s.Downloads(w, a) {
 		return
 	}
-	if s.Library.Download == nil {
-		plugin.Problem(w, 409, "Enable the Library plugin to install files")
-		return
-	}
 	v, ok := s.loadVersion(w, r, a)
 	if !ok {
 		return

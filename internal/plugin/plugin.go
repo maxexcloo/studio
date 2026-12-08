@@ -46,7 +46,7 @@ type Services struct {
 	Queue      *queue.Queue
 	Store      *store.Store
 	Publish    func(account int64, event string, payload any) error
-	// Library is filled in when the Library plugin loads; its functions stay nil otherwise.
+	// Library is filled in when Library, part of every Studio, loads.
 	Library *Library
 	// Cloud is filled in when the Cloud plugin loads with a chat gateway; its functions stay nil
 	// otherwise.

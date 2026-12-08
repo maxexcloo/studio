@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -123,19 +123,17 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 			}
 		}
 	}
-	if s.Enabled("library") {
-		imported, err := library.ImportedReferences(ctx, s.Store, keys, account.Access.Features["uncensoredModels"])
-		if err != nil {
-			return err
-		}
-		for i := range models {
-			m := &models[i]
-			m.Imported = imported[refID(m.ID, 0)]
-			for j := range m.Versions {
-				v := &m.Versions[j]
-				v.Imported = imported[versionKey(m.Type, m.ID, *v)]
-				m.Imported = m.Imported || isLora(m.Type) && v.Imported
-			}
+	imported, err := library.ImportedReferences(ctx, s.Store, keys, account.Access.Features["uncensoredModels"])
+	if err != nil {
+		return err
+	}
+	for i := range models {
+		m := &models[i]
+		m.Imported = imported[refID(m.ID, 0)]
+		for j := range m.Versions {
+			v := &m.Versions[j]
+			v.Imported = imported[versionKey(m.Type, m.ID, *v)]
+			m.Imported = m.Imported || isLora(m.Type) && v.Imported
 		}
 	}
 	if len(models) == 0 || s.Radiance == nil {
@@ -274,25 +272,19 @@ func (s *service) versionDetail(w http.ResponseWriter, r *http.Request, a store.
 	if !ok {
 		return
 	}
-	if s.Enabled("library") {
-		id := versionKey(v.Model.Type, v.ModelID, v.modelVersion)
-		imported, err := library.ImportedReferences(r.Context(), s.Store, []string{id}, a.Access.Features["uncensoredModels"])
-		if err != nil {
-			plugin.Internal(w, err)
-			return
-		}
-		v.Imported = imported[id]
+	id := versionKey(v.Model.Type, v.ModelID, v.modelVersion)
+	imported, err := library.ImportedReferences(r.Context(), s.Store, []string{id}, a.Access.Features["uncensoredModels"])
+	if err != nil {
+		plugin.Internal(w, err)
+		return
 	}
+	v.Imported = imported[id]
 	plugin.JSON(w, 200, v)
 }
 
 func (s *service) importVersion(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if a.Role != store.Administrator {
 		plugin.Problem(w, 403, "Administrator access required")
-		return
-	}
-	if !s.Enabled("library") {
-		plugin.Problem(w, 409, "Enable the Library plugin to import references")
 		return
 	}
 	v, ok := s.loadVersion(w, r, a)

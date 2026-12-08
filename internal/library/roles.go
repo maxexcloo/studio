@@ -205,12 +205,10 @@ func (k LoRAs) Combine(names []string, prompt, family string) []string {
 
 // Combination keeps the LoRAs, in order, that make sense together for a prompt on a model, from
 // the shared LoRA records where the Library is on and otherwise from their names.
-func Combination(ctx context.Context, db *store.Store, records bool, names []string, prompt, model string) ([]string, error) {
+func Combination(ctx context.Context, db *store.Store, names []string, prompt, model string) ([]string, error) {
 	var k LoRAs
-	if records {
-		if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
-			return nil, err
-		}
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
+		return nil, err
 	}
 	known, err := db.KnownModels(ctx)
 	if err != nil {
