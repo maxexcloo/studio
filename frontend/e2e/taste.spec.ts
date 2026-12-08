@@ -55,6 +55,7 @@ test("Settings › Taste saves Likes as typed, Dislikes marked never and where t
   await expect.poll(() => added()?.kind).toBe("words");
   await taste.getByRole("button", { name: `Never ${dislike}`, exact: true }).click();
   await expect.poll(() => added()?.never).toBe(true);
+  await dislikes.blur();
 
   const areas = taste.getByRole("group", { name: "Use My Taste In", exact: true });
   const was = await areas.getByRole("checkbox", { name: "Chats", exact: true }).isChecked();
