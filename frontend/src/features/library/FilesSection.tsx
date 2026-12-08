@@ -1,7 +1,7 @@
 import { Badge, Menu, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { StudioError, api } from "studio-web";
+import { StudioError, api, useFamilyLabel } from "studio-web";
 import {
   type AgentDownload,
   type AgentListing,
@@ -19,7 +19,6 @@ import { LoadFailed } from "../../ui/LoadFailed";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { TableRecord } from "../../ui/TableRecord";
 import { useListFilters } from "../../ui/useListFilters";
-import { useFamilyLabel } from "../generation/composer/models";
 import { AddFileDialog, folders } from "./AddFileDialog";
 import { useFileActions } from "./FileActions";
 

@@ -1,6 +1,6 @@
 import { SimpleGrid, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { dreamQueries, keepRateMinimum } from "studio-web";
+import { dreamQueries, keepRateMinimum, useModelName } from "studio-web";
 import type { TasteProfile as Taste, TasteTrait } from "studio-web/taste";
 import type { DreamKeepRate } from "studio-web/types";
 
@@ -9,7 +9,6 @@ import { EmptyState } from "../../ui/EmptyState";
 import { plural } from "../../ui/plural";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
-import { useModelName } from "../generation/composer/models";
 import { type Learnt, LearntValues, MarkItems } from "./LearntValues";
 import { shapeName } from "./shapeName";
 

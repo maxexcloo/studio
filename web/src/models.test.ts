@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { preferred } from "./models";
+import { preferred } from "./models.ts";
 
 test("a default model wins over the item's own, which wins over the first", () => {
   const models = [{ id: "a" }, { id: "b" }, { id: "c" }];

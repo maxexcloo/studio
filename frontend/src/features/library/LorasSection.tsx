@@ -1,7 +1,7 @@
 import { Badge, Menu } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { api } from "studio-web";
+import { api, modelName, useFamilyLabel, useProfiles } from "studio-web";
 import { civitaiKeys } from "studio-web/civitai";
 
 import { icons } from "../../ui/icons";
@@ -11,7 +11,6 @@ import { useRemembered } from "../auth/useRemembered";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { useRateLora } from "../generation/composer/loraActions";
 import { loraListModel, useLoraRatings, useModelLoras } from "../generation/composer/loraData";
-import { modelName, useProfiles, useFamilyLabel } from "../generation/composer/models";
 import {
   type LibraryEntry,
   dataOf,

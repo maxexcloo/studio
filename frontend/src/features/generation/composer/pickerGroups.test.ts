@@ -1,6 +1,6 @@
+import { type Profile } from "studio-web";
 import { expect, test } from "vitest";
 
-import type { Profile } from "./models";
 import { pickerGroups } from "./pickerGroups";
 
 const model = (name: string, more: Partial<Profile> = {}) => ({ name, ...more }) as Profile;

@@ -3,10 +3,8 @@
 // open threads.
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { api } from "studio-web";
+import { api, useModelName } from "studio-web";
 import { type Conversation, chatQueries } from "studio-web/chat";
-
-import { useModelName } from "../generation/composer/models";
 
 export type { Conversation };
 

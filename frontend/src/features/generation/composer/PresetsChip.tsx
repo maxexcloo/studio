@@ -1,6 +1,7 @@
 import { Button, Group, Menu, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { memo, useState } from "react";
+import { type Kind } from "studio-web";
 
 import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
@@ -23,7 +24,6 @@ import {
   useDraft,
   valueOf,
 } from "./draft";
-import type { Kind } from "./models";
 import {
   type Preset,
   type PresetPart,

@@ -1,5 +1,6 @@
 import { Alert, Button, Menu, Stack, Text } from "@mantine/core";
 import { type ReactNode, useState } from "react";
+import { useFamilyLabel, useModelName } from "studio-web";
 
 import { compareNames } from "../../ui/compareNames";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -15,7 +16,6 @@ import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { NameDialog } from "../gallery/NameDialog";
 import { draftFor, emptyDraft, setDraft } from "../generation/composer/draft";
-import { useFamilyLabel, useModelName } from "../generation/composer/models";
 import {
   type Preset,
   loadPreset,

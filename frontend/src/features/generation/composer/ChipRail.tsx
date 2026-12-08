@@ -1,6 +1,7 @@
 import { Button, ComboboxPopover, Tooltip } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { memo } from "react";
+import { type Kind } from "studio-web";
 
 import { icons } from "../../../ui/icons";
 import { chipProps } from "../chip";
@@ -9,7 +10,6 @@ import { setSettings, useDraft, valueOf } from "./draft";
 import { LorasChip } from "./LorasChip";
 import { MaskChip } from "./MaskChip";
 import { ModelPicker } from "./ModelPicker";
-import type { Kind } from "./models";
 import { PresetsChip } from "./PresetsChip";
 import { useComposerProfile } from "./profile";
 import { ReferencesChip } from "./ReferencesChip";

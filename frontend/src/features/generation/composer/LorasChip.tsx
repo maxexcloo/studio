@@ -1,6 +1,7 @@
 import { ActionIcon, Button, Text } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { memo, useState } from "react";
+import { useAccess } from "studio-web";
 
 import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
@@ -9,7 +10,6 @@ import { usePhone } from "../../../ui/usePhone";
 import { useRemembered } from "../../auth/useRemembered";
 import { chipProps } from "../chip";
 import { ChipContent, usePickerChoices } from "../Picker";
-import { useAccess } from "./access";
 import { setDraft, useDraft } from "./draft";
 import { useSuggestLoras } from "./loraActions";
 import { type LoraBrowsing, LoraChoices, type LoraSort, loraTitle } from "./LoraChoices";

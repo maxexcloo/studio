@@ -26,7 +26,7 @@ function variantSettings(item: StoreMedia, name: Namer) {
           `${name("loras", lora)} ${Number(Number(strength).toFixed(2))}`,
         ]),
         ["model", model],
-        ["steps", stepsLabel(model, params.num_inference_steps)],
+        ["steps", stepsLabel(false, params.num_inference_steps)],
         ["cfg", cfg > 0 ? `CFG ${cfg}` : ""],
         ["size", sizeLabel(item)],
         ["seed", seed && `Seed ${seed}`],

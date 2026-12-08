@@ -12,6 +12,7 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { type ReactNode, useState } from "react";
+import { useAccess } from "studio-web";
 
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
@@ -21,7 +22,6 @@ import { PopupTooltip } from "../../ui/PopupTooltip";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { useListFilters } from "../../ui/useListFilters";
 import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
-import { useAccess } from "../generation/composer/access";
 import { mediaFile, mediaThumb } from "../generation/composer/referenceMedia";
 import { PickerGrid } from "../generation/PickerGrid";
 import {

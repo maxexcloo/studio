@@ -4,15 +4,13 @@ import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { api, queries } from "studio-web";
+import { api, queries, useAccess, useProfiles } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { failure, showUndo } from "../../ui/notify";
 import { plural } from "../../ui/plural";
-import { useAccess } from "../generation/composer/access";
-import { useProfiles } from "../generation/composer/models";
 import { useReferenceInput } from "../generation/composer/referenceInput";
 import { useOpenComposer } from "../generation/openComposer";
 import { useSelectionAnimate } from "./animateMenu";

@@ -1,5 +1,6 @@
 import { ActionIcon, Group, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import type { ReactNode } from "react";
+import { useProfiles } from "studio-web";
 
 import { icons } from "../../ui/icons";
 import { SelectAll } from "../../ui/SelectAll";
@@ -7,7 +8,6 @@ import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import { ViewerMetadata, ViewerTitle } from "../gallery/ViewerChrome";
 import type { MediaPicture } from "../gallery/ViewerPicture";
-import { useProfiles } from "../generation/composer/models";
 import { CardPane } from "./CardPane";
 import { inputsOf, isMulti, memberName, sourceLabels } from "./cards";
 import { CardThumbnails } from "./CardThumbnails";

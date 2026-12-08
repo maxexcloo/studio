@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { type Kind } from "studio-web";
 
 import { useMotionDuration } from "../../../ui/Appearance";
 import { TextEntrySheet } from "../../../ui/TextEntrySheet";
@@ -19,7 +20,6 @@ import { usePhone, useTouch } from "../../../ui/usePhone";
 import { useRememberedKey } from "../../auth/useRemembered";
 import { ComposerForm, preloadComposerEditor } from "./ComposerForm";
 import { loadDrafts, showKind } from "./draft";
-import type { Kind } from "./models";
 import { useDockDismiss } from "./useDockDismiss";
 import { useDockInput } from "./useDockInput";
 

@@ -1,14 +1,13 @@
 import { Button, Stack } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, settingsKeys, settingsQueries } from "studio-web";
+import { api, ofKind, settingsKeys, settingsQueries, useProfiles } from "studio-web";
 import type { HttpapiAppSetting as Setting } from "studio-web/types";
 
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { ofKind, useProfiles } from "../generation/composer/models";
 import { EditSetting } from "./EditSetting";
 import { modelSource, useSettingChoices } from "./settingChoices";
 import { SettingControl } from "./SettingControl";

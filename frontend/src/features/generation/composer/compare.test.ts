@@ -1,9 +1,9 @@
+import type { Profile } from "studio-web";
 import { expect, test } from "vitest";
 
 import { comparisonRun, comparisonVariants, strengthChoices } from "./compare";
 import { emptyDraft } from "./draft";
 import type { LoraInfo } from "./loraData";
-import type { Profile } from "./models";
 
 const model = (id: string, family: string, maxPixels?: number): Profile => ({
   audio: false,

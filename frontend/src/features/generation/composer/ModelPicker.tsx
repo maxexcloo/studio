@@ -1,10 +1,9 @@
 import { Badge, Text } from "@mantine/core";
 import { memo } from "react";
+import { type Profile, useAccess, useCloudFallbacks, useCloudUsage } from "studio-web";
 
 import { plural } from "../../../ui/plural";
 import { ChipOption, ChipSelect, type ChipSelectProps } from "../ChipSelect";
-import { useAccess } from "./access";
-import { type Profile, useCloudFallbacks, useCloudUsage } from "./models";
 import { usePersonModel } from "./people";
 import { pickerGroups } from "./pickerGroups";
 import { selectModel, useComposerProfile } from "./profile";
@@ -28,7 +27,7 @@ export function modelLabel(profile: Profile, profiles: Profile[]) {
 
 /** What sets a model apart: a build, its steps, what it takes and the largest image it makes. */
 function abilities(profile: Profile, label: string) {
-  const steps = Number(profile.defaults.num_inference_steps) || 0;
+  const steps = profile.fixedSteps || Number(profile.defaults.num_inference_steps) || 0;
   return [
     profile.unknown && "Capabilities unknown until first use",
     profile.build && "Build",

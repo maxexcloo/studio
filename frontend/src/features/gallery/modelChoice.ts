@@ -1,7 +1,8 @@
+import { type Profile } from "studio-web";
+
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { useRemembered } from "../auth/useRemembered";
-import type { Profile } from "../generation/composer/models";
 
 /**
  * An action menu's Model, remembered as `name` and shared by every surface showing the menu:

@@ -1,3 +1,4 @@
+import { preferred } from "studio-web";
 // Edit: an image changes through a change template or the person's words on a model that edits,
 // goes to the composer to edit there or as a reference, or is saved as a person. A video saves a
 // frame, a reference or a new version played back and forth, reversed, slowed or smoothed.
@@ -9,7 +10,6 @@ import { useFlash } from "../../ui/useFlash";
 import { useStyles } from "../generation/composer/assistData";
 import { assistMenu, styleTemplates } from "../generation/composer/assistMenu";
 import { draftFor } from "../generation/composer/draft";
-import { preferred } from "../generation/composer/models";
 import { itemDraft } from "../generation/openComposer";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";

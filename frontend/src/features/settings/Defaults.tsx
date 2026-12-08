@@ -1,6 +1,15 @@
 import { SegmentedControl, Select, Stack } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, composerKeys, composerQueries, queries } from "studio-web";
+import {
+  api,
+  composerKeys,
+  composerQueries,
+  type Kind,
+  ofKind,
+  queries,
+  useModelName,
+  useProfiles,
+} from "studio-web";
 import type { StoreWorkDefaults } from "studio-web/types";
 
 import { LoadFailed } from "../../ui/LoadFailed";
@@ -9,7 +18,6 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
 import { ModelSelect } from "../generation/composer/ModelPicker";
-import { type Kind, ofKind, useModelName, useProfiles } from "../generation/composer/models";
 import { useSave } from "./useSave";
 
 type Work = StoreWorkDefaults;

@@ -1,11 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { queries, useJob, useMarks } from "studio-web";
+import { queries, useJob, useMarks, useProfiles } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 import type { StoreMedia } from "studio-web/types";
 
 import type { ActionGroups } from "../../ui/actions";
-import { useProfiles } from "../generation/composer/models";
 import { mediaFile } from "../generation/composer/referenceMedia";
 import { namedItemActions } from "./itemActions";
 import { useMediaActions } from "./MediaActions";

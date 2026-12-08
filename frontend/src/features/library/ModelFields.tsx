@@ -3,10 +3,9 @@
 import { Autocomplete, Select, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { queries } from "studio-web";
+import { queries, useProfiles } from "studio-web";
 
 import { SettingGroup } from "../../ui/SettingRows";
-import { useProfiles } from "../generation/composer/models";
 import { dataOf, textOf } from "./entries";
 import { NumberField, TextField, withValue } from "./fields";
 import { ModelCard, cardKind } from "./ModelCard";

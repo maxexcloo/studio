@@ -1,12 +1,12 @@
 import { Button, Divider, Stack } from "@mantine/core";
 import { Fragment, type ReactNode, startTransition, useOptimistic } from "react";
+import { type Profile, useProfiles } from "studio-web";
 import type { StoreFacetValue, StoreGalleryFacets } from "studio-web/types";
 
 import { compareNames } from "../../ui/compareNames";
 import { FilterChoices } from "../../ui/FilterChoices";
 import { icons } from "../../ui/icons";
 import { chipProps } from "../generation/chip";
-import { type Profile, useProfiles } from "../generation/composer/models";
 import { pickerGroups } from "../generation/composer/pickerGroups";
 import { useFacetNames } from "./facetNames";
 import type { FilterChip } from "./FilterChips";

@@ -1,13 +1,12 @@
 import { Alert, Button, Group, Image, Stack, Text, TextInput } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { api } from "studio-web";
+import { api, useAccess } from "studio-web";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
-import { useAccess } from "../generation/composer/access";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { autoId, useSaveEntry } from "./entries";
 import { personIdeasQuery } from "./NameIdeas";

@@ -2,13 +2,12 @@
 // names (`options`): IANA time zones, or Radiance's and the cloud's models of a kind.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { queries } from "studio-web";
+import { modelName, object, queries } from "studio-web";
 import { chatQueries } from "studio-web/chat";
 import { cloudQueries } from "studio-web/cloud";
 import type { HttpapiAppSetting as Setting } from "studio-web/types";
 
 import { usePlugin } from "../auth/AccountGate";
-import { modelName, object } from "../generation/composer/models";
 
 export type Choice = { value: string; label: string; group: string };
 
@@ -42,12 +41,11 @@ export function useSettingChoices(list: Setting[]) {
   const chatModels = useQuery({ ...chatQueries.models(), enabled: chat }).data?.data;
   return useMemo(() => {
     const local = (kind: string): Choice[] =>
-      (models ?? []).flatMap(({ capabilities, card, id, name }) => {
-        const raw = object(card);
-        const reads = object(raw.capabilities).image === true;
+      (models ?? []).flatMap(({ capabilities, id, name }) => {
         const fits =
-          !raw.parent &&
-          (kind === "vision" ? capabilities.kind === "chat" && reads : capabilities.kind === kind);
+          kind === "vision"
+            ? capabilities.kind === "chat" && capabilities.vision
+            : capabilities.kind === kind;
         return fits ? [{ value: id, label: name, group: "Radiance" }] : [];
       });
     const remote = (kind: string): Choice[] => {

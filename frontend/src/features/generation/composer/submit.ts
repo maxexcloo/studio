@@ -1,14 +1,12 @@
 // Generate: the submit label, why a run can't go yet, the time it should take, and sending it as
 // one job, or as a comparison of variants through the Compare plugin.
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, submitMutation } from "studio-web";
+import { api, type Profile, submitMutation, useAccess } from "studio-web";
 
 import { recordSubmit } from "../../settings/recordUsage";
-import { useAccess } from "./access";
 import { type ComparisonBody, comparisonRun } from "./compare";
 import { type Draft, getDraft, useDraft, valueOf } from "./draft";
 import { useLoraCatalogue, useModelLoras } from "./loraData";
-import type { Profile } from "./models";
 import { usePersonModel } from "./people";
 import { useComposerProfile } from "./profile";
 import { activeLoras, jobBody, type JobBody } from "./request";

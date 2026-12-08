@@ -1,7 +1,7 @@
 import { Button, Menu } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, settingsKeys, settingsQueries } from "studio-web";
+import { api, settingsKeys, settingsQueries, useModelName } from "studio-web";
 import type { StoreAccountJob } from "studio-web/types";
 
 import { iconSizes } from "../../theme";
@@ -14,7 +14,6 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { ToolbarAction } from "../../ui/SectionToolbar";
 import { TableRecord } from "../../ui/TableRecord";
 import { useMultiUser } from "../auth/AccountGate";
-import { useModelName } from "../generation/composer/models";
 import { jobReason, jobStatus } from "../shell/queueModel";
 
 type Job = StoreAccountJob;

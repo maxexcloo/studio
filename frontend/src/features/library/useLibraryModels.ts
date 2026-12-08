@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { object } from "studio-web";
 import { libraryQueries } from "studio-web/library";
-
-import { object } from "../generation/composer/models";
 
 /** Radiance's models with their Library records. */
 export function useLibraryModels() {

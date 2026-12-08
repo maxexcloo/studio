@@ -2,10 +2,9 @@
 // vision input, text files written into the message.
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ClipboardEvent, type DragEvent, useState } from "react";
-import { api } from "studio-web";
+import { api, object } from "studio-web";
 import { chatQueries } from "studio-web/chat";
 
-import { object } from "../generation/composer/models";
 import { fenced, isText } from "./textFiles";
 
 /** At most this many images go with one message. */

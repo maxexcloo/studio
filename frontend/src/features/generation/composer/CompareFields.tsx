@@ -1,4 +1,5 @@
 import { Checkbox, Chip, Fieldset, Group, NumberInput, Stack, Text } from "@mantine/core";
+import { modelName, type Profile } from "studio-web";
 
 import { compareNames } from "../../../ui/compareNames";
 import { SelectAll } from "../../../ui/SelectAll";
@@ -7,7 +8,6 @@ import { TextBox } from "../../../ui/TextBox";
 import { maxVariants, strengthChoices } from "./compare";
 import { type CompareSetup, setPrompt, useDraft, valueOf } from "./draft";
 import { useLoraCatalogue, useModelLoras } from "./loraData";
-import { modelName, type Profile } from "./models";
 import { fits, parseSize, resolutions, sizeOf } from "./size";
 
 /** The composer's own prompt, one variant per line; it follows typing, as the prompt box does. */

@@ -31,7 +31,6 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		// State is the model's place in Radiance's router: cold, loading, resident, closing,
 		// failed or parked.
 		State        string             `json:"state"`
-		Card         json.RawMessage    `json:"card"`
 		Capabilities queue.Capabilities `json:"capabilities"`
 		Family       string             `json:"family,omitempty"`
 		FamilyName   string             `json:"familyName,omitempty"`
@@ -61,7 +60,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 			capabilities.LoRAs = false
 		}
 		name := cmp.Or(model.Metadata.Name, names[model.ID], radiance.ModelName(model.ID))
-		entries = append(entries, entry{model.ID, name, model.State, model.Card, capabilities, model.Family, radiance.FamilyName(model.Family)})
+		entries = append(entries, entry{model.ID, name, model.State, capabilities, model.Family, radiance.FamilyName(model.Family)})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }

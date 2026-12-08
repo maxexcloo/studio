@@ -2,15 +2,13 @@
 // some for the prompt, and the family and strength rules the choices and stack share.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "studio-web";
+import { api, useAccess, useChatModel } from "studio-web";
 import { libraryKeys } from "studio-web/library";
 import type { LibraryLoraRating } from "studio-web/types";
 
-import { useAccess } from "./access";
 import { applyWithUndo } from "./assistStore";
 import { type Lora, getDraft } from "./draft";
 import type { LoraInfo } from "./loraData";
-import { useChatModel } from "./models";
 import { activeLoras } from "./request";
 import { composerMutations } from "./settled";
 

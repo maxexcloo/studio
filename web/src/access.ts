@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { queries } from "studio-web";
+
+import { queries } from "./cache/queries.ts";
 
 /** What the account's features and enabled plugins let the composer offer. */
 export function useAccess() {

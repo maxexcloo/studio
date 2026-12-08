@@ -2,7 +2,7 @@ import { Alert, Stack, getDefaultZIndex } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { api, dreamKeys, dreamQueries } from "studio-web";
+import { api, dreamKeys, dreamQueries, useModelName } from "studio-web";
 import { dreamViews } from "studio-web/dream";
 
 import { compareNames } from "../../ui/compareNames";
@@ -10,7 +10,6 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { StackedPhoneModal } from "../../ui/StackedPhoneModal";
-import { useModelName } from "../generation/composer/models";
 import { ProjectCard } from "./ProjectCard";
 import {
   type DreamProject,

@@ -1,7 +1,7 @@
+import type { Profile } from "studio-web";
 import { expect, test } from "vitest";
 
 import { emptyDraft } from "./draft";
-import type { Profile } from "./models";
 import { submitLabel } from "./submit";
 
 const profile = { cloud: false, defaults: { n: 2 } } as unknown as Profile;

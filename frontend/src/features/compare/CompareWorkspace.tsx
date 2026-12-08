@@ -1,5 +1,6 @@
 import { useMantineTheme } from "@mantine/core";
 import { type ReactNode, useRef, useState } from "react";
+import { useProfiles } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { darkScheme } from "../../theme";
@@ -12,7 +13,6 @@ import { metaLine } from "../gallery/MediaDetailsRows";
 import { compareShortcuts } from "../gallery/shortcuts";
 import { ViewerDetails } from "../gallery/ViewerDetails";
 import { mediaTitle } from "../gallery/ViewerPicture";
-import { useProfiles } from "../generation/composer/models";
 import { CompareDock } from "./CompareDock";
 import { CompareSplit } from "./CompareSplit";
 import { CompareFilmstrip, CompareStage } from "./CompareStage";

@@ -1,9 +1,9 @@
 import { useLocation, useNavigate } from "react-router";
+import { type Kind, object } from "studio-web";
 import type { JSONValue, StoreMedia } from "studio-web/types";
 
 import { type GalleryState, galleryKind, galleryPath } from "../gallery/viewerLink";
 import { type Draft, emptyDraft, type Lora, type Reference, setDraft } from "./composer/draft";
-import { type Kind, object } from "./composer/models";
 
 /** Navigation state asking the gallery composer to open and take focus (`ComposerDock`). */
 export interface OpenComposerState {

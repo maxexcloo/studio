@@ -1,9 +1,9 @@
 import { Button, MultiSelect, Select, Switch, Text } from "@mantine/core";
+import { modelName, type Profile } from "studio-web";
 import type { HttpapiAppSetting as Setting } from "studio-web/types";
 
 import { NumberSetting } from "../../ui/NumberSetting";
 import { ModelSelect } from "../generation/composer/ModelPicker";
-import { modelName, type Profile } from "../generation/composer/models";
 import type { Choice } from "./settingChoices";
 
 type Value = Setting["value"];

@@ -10,11 +10,10 @@ import {
 } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "studio-web";
+import { api, useProfiles } from "studio-web";
 import type { StoreGroup } from "studio-web/types";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
-import { useProfiles } from "../generation/composer/models";
 
 /** The group features an administrator grants (internal/httpapi/admin.go), A–Z by label. */
 export const groupFeatures: [string, string, string][] = [

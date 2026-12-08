@@ -1,4 +1,4 @@
-import type { Profile } from "./models";
+import { type Profile } from "studio-web";
 
 /**
  * Model pickers group by family, A–Z, then Other for models no family names, then Cloud. Within a

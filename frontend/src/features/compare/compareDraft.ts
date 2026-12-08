@@ -1,10 +1,10 @@
+import { object } from "studio-web";
 // Compare in Composer: a comparison as the composer's draft, on its first variant's model and
 // settings, comparing along what its variants vary.
 import type { CompareRunInput, JSONValue } from "studio-web/types";
 
 import { newComparison, promptLines } from "../generation/composer/compare";
 import type { CompareSetup, Draft } from "../generation/composer/draft";
-import { object } from "../generation/composer/models";
 import { runDraft } from "../generation/openComposer";
 
 type Variant = NonNullable<CompareRunInput["variants"]>[number];

@@ -2,7 +2,7 @@ import { Button, Stack, Text } from "@mantine/core";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { type SetStateAction, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { type DreamState, api, dreamQueries, queries } from "studio-web";
+import { type DreamState, api, dreamQueries, queries, useAccess } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { EmptyState } from "../../ui/EmptyState";
@@ -11,7 +11,6 @@ import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { useUpscaleShown } from "../gallery/upscale";
-import { useAccess } from "../generation/composer/access";
 import { type DreamKind, mediaOf } from "./cards";
 import { type DeckCard, dreamDeckCard } from "./deck";
 import { dreamQuota, dreamStatus } from "./DreamAllocation";

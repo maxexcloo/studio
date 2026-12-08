@@ -1,6 +1,6 @@
 import { ActionIcon, Alert, Group, ScrollArea, Stack, Tooltip } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { dreamQueries, keepRateMinimum } from "studio-web";
+import { dreamQueries, keepRateMinimum, modelName, useFamilyLabel } from "studio-web";
 
 import { compareNames } from "../../../ui/compareNames";
 import { EmptyState } from "../../../ui/EmptyState";
@@ -15,7 +15,6 @@ import { PickerTile } from "../PickerTile";
 import { setDraft, useDraft } from "./draft";
 import { fitsFamily, newLora, useRateLora } from "./loraActions";
 import { type LoraInfo, useLoraUsage } from "./loraData";
-import { modelName, useFamilyLabel } from "./models";
 import { mediaThumb } from "./referenceMedia";
 
 import classes from "./Loras.module.css";

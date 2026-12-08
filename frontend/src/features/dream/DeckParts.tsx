@@ -1,14 +1,13 @@
 import { Kbd, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentProps, useRef, useState } from "react";
-import { queries, useMarks } from "studio-web";
+import { queries, useMarks, useProfiles } from "studio-web";
 
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { MediaDetails } from "../gallery/MediaDetails";
 import { useUpscaleShown } from "../gallery/upscale";
 import { ViewerDetails } from "../gallery/ViewerDetails";
 import { type MediaPicture, mediaPicture } from "../gallery/ViewerPicture";
-import { useProfiles } from "../generation/composer/models";
 import { isMulti } from "./cards";
 import type { DeckCard } from "./deck";
 import { DreamWhy } from "./DreamWhy";

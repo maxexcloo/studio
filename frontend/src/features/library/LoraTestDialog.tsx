@@ -1,7 +1,7 @@
 import { Alert, Button, Select, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "studio-web";
+import { api, useProfiles } from "studio-web";
 import { libraryKeys } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
@@ -10,7 +10,6 @@ import { PhoneModal } from "../../ui/PhoneModal";
 import { TextBox } from "../../ui/TextBox";
 import { newComparison } from "../generation/composer/compare";
 import { emptyDraft } from "../generation/composer/draft";
-import { useProfiles } from "../generation/composer/models";
 import { useStageDraft } from "../generation/openComposer";
 
 /** Five strengths across the LoRA's suggested range ([low, high]), else around full strength. */

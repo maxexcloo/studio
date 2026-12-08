@@ -10,7 +10,7 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { type ReactNode, useId, useState } from "react";
-import { api, usePreviews, useCancelJob } from "studio-web";
+import { api, useCancelJob, useModelName, usePreviews, useProfiles } from "studio-web";
 import type { StoreJob } from "studio-web/types";
 
 import { thumbSizes } from "../../theme";
@@ -18,7 +18,6 @@ import { icons } from "../../ui/icons";
 import { NameWithFlags } from "../../ui/NameWithFlags";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { originMarks } from "../gallery/origins";
-import { useModelName } from "../generation/composer/models";
 import {
   isDream,
   isFailed,
@@ -57,6 +56,7 @@ function LivePreviews({ job }: { job: StoreJob }) {
 /** What a run asked for, shown under its row once opened; the title shows its whole prompt. */
 function JobDetails({ job, reason }: { job: StoreJob; reason: string }) {
   const modelName = useModelName();
+  const { profiles } = useProfiles();
   return (
     <Stack gap={6} pb="xs" className={classes.details}>
       {reason && (
@@ -70,7 +70,7 @@ function JobDetails({ job, reason }: { job: StoreJob; reason: string }) {
         </Text>
       )}
       <Text size="xs" c="dimmed">
-        {settingChips(job, modelName).join(" · ")}
+        {settingChips(job, modelName, profiles).join(" · ")}
       </Text>
       {!!job.requestSummary?.references?.length && (
         <Group gap="xs" aria-label="References">

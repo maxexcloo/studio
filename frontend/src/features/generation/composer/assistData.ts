@@ -2,15 +2,13 @@
 // rewrites in a style, writes negatives and soundtracks, suggests changes and applies asked-for
 // changes; Taste writes ideas for an empty prompt; Library lists the styles.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "studio-web";
+import { api, useAccess, useChatModel } from "studio-web";
 import { libraryKeys } from "studio-web/library";
 import type { StudioRequest } from "studio-web/types";
 
 import { recordOpened } from "../../settings/recordUsage";
-import { useAccess } from "./access";
 import type { Choice } from "./assistMenu";
 import { ideaLabel, splitIdeas } from "./assistStore";
-import { useChatModel } from "./models";
 
 export type AssistInput = Omit<StudioRequest<"POST /api/plugins/chat/assistant">, "model">;
 

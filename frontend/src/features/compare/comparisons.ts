@@ -6,12 +6,11 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { api } from "studio-web";
+import { api, type Kind } from "studio-web";
 import { type Comparison, type ComparisonPage, compareKeys } from "studio-web/compare";
 import type { CompareVariant, CompareVariantInputInput } from "studio-web/types";
 
 import { plural } from "../../ui/plural";
-import type { Kind } from "../generation/composer/models";
 
 export type { Comparison };
 

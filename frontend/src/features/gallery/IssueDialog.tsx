@@ -1,7 +1,7 @@
 import { Button, Chip, Group, Stack, Text } from "@mantine/core";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { api, queries } from "studio-web";
+import { api, useAccess, useVisionModel } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
@@ -10,20 +10,9 @@ import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
-import { useAccess } from "../generation/composer/access";
-import { object } from "../generation/composer/models";
 
 /** Dislike's preset issues: its menu's reasons and the dialog's chips. */
 export const issues = ["Anatomy", "Artefacts", "Face", "Hands", "Text", "Wrong Subject"];
-
-/** The first chat model that reads images, which inspects them. */
-function useVisionModel() {
-  const models = useQuery(queries.models()).data?.data ?? [];
-  return models.find(({ card }) => {
-    const capabilities = object(object(card).capabilities);
-    return capabilities.chat === true && capabilities.image === true;
-  })?.id;
-}
 
 /**
  * Dislike › Other Issue…: the issue as toggle chips and words. Inspect Image has a vision model

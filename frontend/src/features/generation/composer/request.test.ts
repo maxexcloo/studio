@@ -1,9 +1,9 @@
+import { type Profile, ofKind } from "studio-web";
 import { expect, test } from "vitest";
 
 import { runDraft } from "../openComposer";
 import { comparisonVariants } from "./compare";
 import { emptyDraft } from "./draft";
-import { type Profile, ofKind } from "./models";
 import { jobBody } from "./request";
 
 const profile: Profile = {

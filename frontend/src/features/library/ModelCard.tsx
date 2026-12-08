@@ -1,9 +1,9 @@
 import { Text } from "@mantine/core";
+import { modelState, object } from "studio-web";
 import type { JSONValue } from "studio-web/types";
 
 import { plural } from "../../ui/plural";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { modelState, object } from "../generation/composer/models";
 
 const made: Record<string, string> = { chat: "Text", image: "Images", video: "Videos" };
 const number = (value: JSONValue | undefined) => (typeof value === "number" ? value : undefined);
@@ -26,7 +26,7 @@ function facts(card: Record<string, JSONValue>): [string, string][] {
   const kind = cardKind(card);
   const rows: [string, string | undefined][] = [
     ["Makes", made[kind ?? ""]],
-    ["State", modelState(card.state)[0]],
+    ["State", modelState(String(card.state))[0]],
   ];
   if (kind === "image") {
     const fixed = number(can.image_fixed_steps);

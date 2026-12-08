@@ -1,7 +1,7 @@
 import { useState } from "react";
+import { useAccess } from "studio-web";
 
 import { icons } from "../../ui/icons";
-import { useAccess } from "../generation/composer/access";
 import { maxImages } from "../library/PersonImages";
 import { SavePersonDialog } from "../library/SavePersonDialog";
 import { itemAction } from "./itemActions";

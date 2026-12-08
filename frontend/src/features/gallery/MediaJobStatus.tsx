@@ -1,8 +1,7 @@
 import { Button, Group, Image, Loader, Paper, Stack, Text, ThemeIcon } from "@mantine/core";
-import { useCancelJob, type FeedEntry } from "studio-web";
+import { type FeedEntry, useCancelJob, useModelName } from "studio-web";
 
 import { icons } from "../../ui/icons";
-import { useModelName } from "../generation/composer/models";
 import { jobReason, jobStatus } from "../shell/queueModel";
 import { JobProgressBar } from "../shell/QueueParts";
 import { useQueueControls } from "../shell/useQueueControls";

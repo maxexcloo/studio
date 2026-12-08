@@ -1,8 +1,9 @@
+import type { Profile } from "studio-web";
+
 // How a model takes references (internal/queue/references.go): an image model edits pictures,
 // a video model starts from a start frame, ends on an end frame or follows reference pictures,
 // never frames and references together.
 import type { Draft, Reference, ReferenceRole } from "./draft";
-import type { Profile } from "./models";
 
 export type Slot = { role: ReferenceRole; label: string; max: number };
 

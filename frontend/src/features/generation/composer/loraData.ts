@@ -3,12 +3,11 @@
 // ratings. The Library plugin's events refresh them.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { object, type Profile, useAccess } from "studio-web";
 import { libraryQueries } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
 import { useAllEntries } from "../../library/entries";
-import { useAccess } from "./access";
-import { type Profile, object } from "./models";
 
 export type LoraInfo = {
   name: string;

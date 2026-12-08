@@ -1,3 +1,4 @@
+import { object } from "studio-web";
 // Recreate: run the item again, on its seed or another model, with a change, as a preset, or
 // from the composer as a draft or a comparison.
 import type { StoreMedia } from "studio-web/types";
@@ -7,7 +8,6 @@ import { icons } from "../../ui/icons";
 import { useRemembered } from "../auth/useRemembered";
 import { useStyles } from "../generation/composer/assistData";
 import { assistMenu, styleTemplates } from "../generation/composer/assistMenu";
-import { object } from "../generation/composer/models";
 import { presetData, usePresetChanges } from "../generation/composer/presetData";
 import { itemDraft } from "../generation/openComposer";
 import { itemAction } from "./itemActions";

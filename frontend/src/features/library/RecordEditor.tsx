@@ -1,5 +1,6 @@
 import { Alert, Button, FocusTrap, Stack, Switch, Tabs, Text, TextInput } from "@mantine/core";
 import { type ComponentType, useId, useState } from "react";
+import { useAccess } from "studio-web";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { AiFlag, NameWithFlags } from "../../ui/NameWithFlags";
@@ -9,7 +10,6 @@ import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { workspaceModal } from "../../ui/workspaceModal";
-import { useAccess } from "../generation/composer/access";
 import {
   type Data,
   type LibraryEntry,

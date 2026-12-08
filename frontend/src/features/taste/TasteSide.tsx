@@ -1,6 +1,7 @@
 import { Group, Pill, Stack, TagsInput, UnstyledButton } from "@mantine/core";
 import { useDebouncedCallback } from "@mantine/hooks";
 import { useMemo, useState } from "react";
+import { useProfiles } from "studio-web";
 import type { TasteProfile } from "studio-web/taste";
 import type { TasteRef } from "studio-web/types";
 
@@ -8,7 +9,6 @@ import { iconSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
 import { useLoraCatalogue } from "../generation/composer/loraData";
-import { useProfiles } from "../generation/composer/models";
 import { shapeName, shapeRatio, shapes } from "./shapeName";
 import { type Side, maxRefs, useTasteEdit } from "./tasteEdit";
 

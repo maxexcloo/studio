@@ -1,10 +1,10 @@
 import { Button, HoverCard, Stack, Text } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
+import { useModelName } from "studio-web";
 
 import { compareNames } from "../../ui/compareNames";
 import { plural } from "../../ui/plural";
-import { useModelName } from "../generation/composer/models";
 import { useAllEntries, useDrafts, textOf, dataOf } from "./entries";
 import { InstructionFields } from "./fields";
 import type { KindSpec } from "./RecordEditor";

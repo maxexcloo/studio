@@ -1,10 +1,10 @@
 import { Menu } from "@mantine/core";
+import { type Kind } from "studio-web";
 
 import { iconSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 import { type Draft, draftFor, setDraft } from "../generation/composer/draft";
 import { newLora } from "../generation/composer/loraActions";
-import type { Kind } from "../generation/composer/models";
 import { useOpenComposer } from "../generation/openComposer";
 
 /**
