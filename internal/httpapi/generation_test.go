@@ -255,11 +255,11 @@ func checkVideoCancellation(t *testing.T, response, attempts int, status string)
 	}
 }
 
-func TestInterruptedImageRetriesOnceAfterRestart(t *testing.T) {
-	started := make(chan struct{}, 2)
+func TestInterruptedImageFailsAfterRestart(t *testing.T) {
+	started := make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
-		started <- struct{}{}
+		close(started)
 		<-r.Context().Done()
 	}))
 	defer upstream.Close()
@@ -267,22 +267,15 @@ func TestInterruptedImageRetriesOnceAfterRestart(t *testing.T) {
 	f := studio(t, dir, upstream.URL)
 	defer f.stop()
 	job := submit(t, f, "image")
-	received := func() {
-		t.Helper()
-		select {
-		case <-started:
-		case <-time.After(5 * time.Second):
-			t.Fatal("Radiance did not receive job")
-		}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Radiance did not receive job")
 	}
-	received()
 	f.stop()
 	f = studio(t, dir, upstream.URL)
 	result := readJSON[store.Job](t, request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", job.ID), "", nil, 200))
 	if result.Status != "failed" || !strings.Contains(result.Error, "interrupted by a Studio restart") {
 		t.Fatalf("unexpected interrupted image: %+v", result)
 	}
-	// Its automatic retry reaches Radiance again.
-	received()
-	f.stop()
 }

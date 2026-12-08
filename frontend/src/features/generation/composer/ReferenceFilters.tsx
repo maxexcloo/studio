@@ -27,5 +27,7 @@ export function ReferenceFilters({
   onChange: (value: GalleryFilters) => void;
 }) {
   const facets = useFacets(filter, true);
-  return <FilterPanel value={value} onChange={onChange} facetCounts={facets} compare={false} />;
+  return (
+    <FilterPanel value={value} onChange={onChange} facetCounts={facets} compare={false} rating />
+  );
 }

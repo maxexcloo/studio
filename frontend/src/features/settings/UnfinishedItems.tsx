@@ -14,6 +14,7 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { ToolbarAction } from "../../ui/SectionToolbar";
 import { TableRecord } from "../../ui/TableRecord";
 import { useMultiUser } from "../auth/AccountGate";
+import { useModelName } from "../generation/composer/models";
 import { jobReason, jobStatus } from "../shell/queueModel";
 
 type Job = StoreAccountJob;
@@ -51,6 +52,7 @@ const title = (job: Job) => job.prompt?.trim() || `Untitled ${job.kind}`;
 export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const client = useQueryClient();
   const multiUser = useMultiUser();
+  const modelName = useModelName();
   const list = useQuery({ ...settingsQueries.jobs(), enabled: opened });
   const [confirming, setConfirming] = useState<{ action: Action; jobs: Job[] }>();
   const act = useMutation({
@@ -105,7 +107,7 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
               cell: (job) => (
                 <TableRecord
                   name={title(job)}
-                  detail={[multiUser && job.account, jobStatus(job), jobReason(job)]
+                  detail={[multiUser && job.account, jobStatus(job, modelName), jobReason(job)]
                     .filter(Boolean)
                     .join(" · ")}
                 />
