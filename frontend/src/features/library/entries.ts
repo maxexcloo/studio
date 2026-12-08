@@ -14,6 +14,8 @@ export type Data = Record<string, JSONValue>;
 export const dataOf = (entry: { data: JSONValue } | undefined): Data =>
   entry?.data && typeof entry.data === "object" && !Array.isArray(entry.data) ? entry.data : {};
 export const textOf = (value: JSONValue | undefined) => (typeof value === "string" ? value : "");
+export const numberOf = (value: JSONValue | undefined) =>
+  typeof value === "number" ? value : undefined;
 export const wordsOf = (value: JSONValue | undefined) =>
   Array.isArray(value) ? value.filter((word): word is string => typeof word === "string") : [];
 /** A person's gallery images, the cover first. */

@@ -19,6 +19,7 @@ import {
   updatedColumn,
   versionColumn,
 } from "./RecordSection";
+import { useInComposer } from "./useInComposer";
 import { useLibraryModels } from "./useLibraryModels";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
@@ -88,6 +89,12 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
     const family = textOf(dataOf(row.entry).family);
     return family ? familyLabel(family) : undefined;
   };
+  // What the composer makes with a model, from Radiance's card; chat models have no composer.
+  const outputOf = (id: string) => {
+    const can = object(cards.get(id)?.capabilities);
+    return can.video_generation ? "video" : can.image_generation ? "image" : undefined;
+  };
+  const inComposer = useInComposer();
   const recordSet = useRecords(modelSpec, { canEdit: true, duplicate: false, ids: [...saved] });
   return (
     <>
@@ -190,8 +197,9 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
           </>
         }
         onOpen={recordSet.open}
-        menu={(row) =>
-          recordSet.menu(
+        menu={(row) => {
+          const output = outputOf(row.entry.id);
+          return recordSet.menu(
             row,
             cards.has(row.entry.id) && (
               <Menu.Item
@@ -201,8 +209,9 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
                 Guide…
               </Menu.Item>
             ),
-          )
-        }
+            output && inComposer.model(output, row.entry.id),
+          );
+        }}
       />
       {recordSet.dialogs}
       {merging && <DuplicatesDialog kind="models" close={() => setMerging(false)} />}

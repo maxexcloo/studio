@@ -146,7 +146,7 @@ export const icons = {
   profile: Lucide.FileCog,
   /** A Dream project: Dream › Projects and a proposal for a new one. */
   project: Lucide.FolderOpen,
-  /** Editing a prompt and the composer's settings. */
+  /** Editing a prompt and the composer's settings, or putting a Library record there (Use in Composer). */
   prompt: Lucide.SlidersHorizontal,
   queue: Lucide.List,
   /** Running an item again (Recreate). */
