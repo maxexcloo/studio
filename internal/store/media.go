@@ -133,12 +133,15 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.Fallback = fallback(m.Params)
 	m.Tags = []string{}
 	m.Origin = cmp.Or(m.Origin, OriginComposer)
+	// A version without a title of its own takes its parent's, which the describer then keeps.
 	return tx.QueryRowContext(ctx, `
 		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden, bytes,
 			origin, origin_ref, origin_detail, action)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?) RETURNING id, verdict, review`,
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+			coalesce(nullif(?14, ''), (SELECT title FROM media WHERE id = ?11 AND account_id = ?1), ''),
+			?15, ?16, nullif(?17, 0), ?18, ?19, ?20, ?21) RETURNING id, verdict, review, title`,
 		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model, string(m.Params), m.ParentID, m.SetID,
-		m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginRef, m.OriginDetail, m.Action).Scan(&m.ID, &m.Verdict, &m.Review)
+		m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginRef, m.OriginDetail, m.Action).Scan(&m.ID, &m.Verdict, &m.Review, &m.Title)
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
