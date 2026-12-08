@@ -12,12 +12,15 @@ import classes from "./SectionToolbar.module.css";
  * One filter's choices, inline in a toolbar's Filter popover: All, then each option. A single
  * filter chooses exactly one, and All (`null`) filters nothing; `multiple` ones combine options,
  * and All (empty) is chosen while none are. A long list (`searchable`) gets a search and scrolls
- * inside its own area.
+ * inside its own area. Options in order by `group` sit under its name.
  */
 export function FilterChoices(
   props: {
     label: string;
-    data: (string | { value: string; label: string; description?: string; count?: number })[];
+    data: (
+      | string
+      | { value: string; label: string; description?: string; count?: number; group?: string }
+    )[];
     searchable?: boolean;
     choiceLimit?: number;
   } & (
@@ -53,6 +56,17 @@ export function FilterChoices(
       )}
     </Chip>
   );
+  // A group's name takes its own line before its first chip.
+  const grouped = shown.flatMap((option, index) => [
+    ...(option.group && option.group !== shown[index - 1]?.group
+      ? [
+          <Text key={`group:${option.group}`} size="xs" c="dimmed" w="100%">
+            {option.group}
+          </Text>,
+        ]
+      : []),
+    chip(option),
+  ]);
   const chips = (all: ReactNode, choices: ReactNode) => (
     <Group
       gap="xs"
@@ -93,7 +107,7 @@ export function FilterChoices(
             All
           </Chip>,
           <Chip.Group multiple value={props.value} onChange={props.onChange}>
-            {shown.map(chip)}
+            {grouped}
           </Chip.Group>,
         )
       ) : (
@@ -102,7 +116,7 @@ export function FilterChoices(
             <Chip name={name} value="" size="xs" variant="light">
               All
             </Chip>,
-            shown.map(chip),
+            grouped,
           )}
         </Chip.Group>
       )}

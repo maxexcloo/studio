@@ -1,4 +1,4 @@
-import { expect, generate, test, unique } from "./fixtures";
+import { expect, generate, test, tile, unique } from "./fixtures";
 
 test("Comparison Status shows only once a comparison would narrow the gallery @shared", async ({
   page,
@@ -21,4 +21,23 @@ test("Comparison Status shows only once a comparison would narrow the gallery @s
   expect(response.ok()).toBe(true);
   await filters.click();
   await expect(status).toBeVisible();
+});
+
+test("The Models filter groups models by family, builds under Other @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A family teapot");
+  await generate(request, { prompt });
+  const inpaint = { kind: "image", model: "fixture-inpaint", request: { prompt } };
+  expect((await request.post("/api/jobs", { data: inpaint })).ok()).toBe(true);
+  await page.goto("/images");
+  await page.getByRole("textbox", { name: "Search Gallery", exact: true }).fill(prompt);
+  await expect(tile(page, prompt)).toHaveCount(2);
+  await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
+  const models = page
+    .getByRole("dialog", { name: "Filter", exact: true })
+    .getByRole("group", { name: "Models", exact: true });
+  // Each family's name heads its models: the seeded Library model's SDXL, then Other.
+  await expect(models).toContainText(/SDXL\s*Fixture Image.*Other\s*Fixture Inpaint/s);
 });

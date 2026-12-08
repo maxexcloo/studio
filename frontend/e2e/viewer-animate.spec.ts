@@ -26,13 +26,15 @@ test("An Animate theme queues a video of the chosen Length from the image", asyn
   request,
 }) => {
   const { media, menu } = await openAnimate(page, request);
-  await menu.getByText("6 s", { exact: true }).click();
+  // Length offers the clips the fake video model's card makes: 17 to 161 frames at 16 fps.
+  await expect(menu.getByText("6 s", { exact: true })).toHaveCount(0);
+  await menu.getByText("5.1 s", { exact: true }).click();
   await menu.getByRole("menuitem", { name: "General", exact: true }).click();
   await page.getByRole("menuitem", { name: /^Reveal/ }).click();
   // The chat model writes the motion prompt, which the video model runs.
   await expect
     .poll(() => videos(request, media))
-    .toEqual([{ prompt: "A deterministic Studio fixture reply.", seconds: "6" }]);
+    .toEqual([{ prompt: "A deterministic Studio fixture reply.", seconds: "5.0625" }]);
 });
 
 test("Custom… animates the motion it is given and Length is remembered @shared", async ({
@@ -40,9 +42,9 @@ test("Custom… animates the motion it is given and Length is remembered @shared
   request,
 }) => {
   const first = await openAnimate(page, request);
-  await first.menu.getByText("4 s", { exact: true }).click();
+  await first.menu.getByText("3.1 s", { exact: true }).click();
   const { media, menu } = await openAnimate(page, request);
-  await expect(menu.getByRole("radio", { name: "4 s", exact: true })).toBeChecked();
+  await expect(menu.getByRole("radio", { name: "3.1 s", exact: true })).toBeChecked();
   const sent = page.waitForRequest(
     (request) => new URL(request.url()).pathname === "/api/plugins/chat/animate",
   );
@@ -54,7 +56,7 @@ test("Custom… animates the motion it is given and Length is remembered @shared
   expect((await sent).postDataJSON()).toMatchObject({
     ids: [media],
     instruction: "The tide rolls in",
-    seconds: 4,
+    seconds: 3.0625,
     theme: "custom",
   });
   await expect.poll(async () => (await videos(request, media)).length).toBe(1);
