@@ -1,21 +1,33 @@
-// A model record: what Radiance's model makes, its family and the request defaults Studio applies.
+// A model record: Radiance's card read-only, then the family and request defaults Studio applies.
 // The backend accepts exactly these default keys (internal/plugins/library/entries.go).
-import { Input, SegmentedControl, Select, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Autocomplete, Select, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { queries } from "studio-web";
 
 import { SettingGroup } from "../../ui/SettingRows";
 import { useProfiles } from "../generation/composer/models";
 import { dataOf, textOf } from "./entries";
 import { NumberField, TextField, withValue } from "./fields";
+import { ModelCard, cardKind } from "./ModelCard";
 import type { FieldsProps, KindSpec } from "./RecordEditor";
+import { useLibraryModels } from "./useLibraryModels";
 
-const makes = [
-  { value: "image", label: "Image" },
-  { value: "video", label: "Video" },
-  { value: "chat", label: "Chat" },
-];
+/** The families Studio knows from its models, for the Family field's suggestions. */
+function useFamilies() {
+  const models = useQuery(queries.models()).data?.data ?? [];
+  return [...new Set(models.flatMap(({ family }) => (family ? [family] : [])))].sort();
+}
 
 function ModelFields({ data, id, onChange }: FieldsProps) {
-  const kind = textOf(data.kind) || "image";
+  const card = useLibraryModels().rows.find((row) => row.id === id)?.card;
+  const stated = cardKind(card);
+  const kind = stated ?? (textOf(data.kind) || "image");
+  // What a model makes is the card's to say; the record follows it.
+  useEffect(() => {
+    if (stated && stated !== data.kind) onChange({ ...data, kind: stated });
+  }, [stated, data, onChange]);
+  const families = useFamilies();
   const defaults = dataOf({ data: data.defaults ?? {} });
   const { profiles } = useProfiles();
   const transparent = profiles.some((profile) => profile.id === id && profile.transparent);
@@ -24,21 +36,13 @@ function ModelFields({ data, id, onChange }: FieldsProps) {
   const field = { data: defaults, onChange: put };
   return (
     <Stack gap="md">
-      <Input.Wrapper label="Makes">
-        <SegmentedControl
-          fullWidth
-          aria-label="Makes"
-          data={makes}
-          value={kind}
-          onChange={(value) => onChange({ ...data, kind: value })}
-        />
-      </Input.Wrapper>
-      <TextField
-        data={data}
-        onChange={onChange}
-        field="family"
+      {card && <ModelCard card={card} />}
+      <Autocomplete
         label="Family"
-        description="The family its LoRAs are chosen for, such as qwen_image."
+        description="The family its LoRAs and guide are chosen for."
+        data={families}
+        value={textOf(data.family)}
+        onChange={(value) => onChange(withValue(data, "family", value.trim() || undefined))}
       />
       {kind === "chat" ? (
         <Text size="sm" c="dimmed">
