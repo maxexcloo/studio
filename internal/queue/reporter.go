@@ -85,6 +85,14 @@ func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, 
 	return id, q.update(r.run, job, "")
 }
 
+// Resubmit reports whether the job may be sent again after Radiance lost it, which it may once.
+func (r *Reporter) Resubmit() (bool, error) {
+	r.run.mu.Lock()
+	id := r.run.job.ID
+	r.run.mu.Unlock()
+	return r.queue.db.ClaimResubmit(context.WithoutCancel(r.queue.ctx), id)
+}
+
 func (r *Reporter) Save(ctx context.Context, input media.Input) error {
 	return r.batch.Add(ctx, input)
 }

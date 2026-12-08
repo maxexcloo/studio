@@ -177,6 +177,17 @@ func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) (
 }
 
 // StartJob records when the provider took the job, the start of its run time.
+// ClaimResubmit reports whether a job may be sent again after a restart, marking that it was:
+// each job is sent again at most once.
+func (s *Store) ClaimResubmit(ctx context.Context, id int64) (bool, error) {
+	result, err := s.write.ExecContext(ctx, "UPDATE jobs SET resubmitted = 1 WHERE id = ? AND resubmitted = 0", id)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
 func (s *Store) StartJob(ctx context.Context, id int64) error {
 	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET started_at = ? WHERE id = ? AND started_at IS NULL", time.Now().UnixMilli(), id)
 	return err
