@@ -186,7 +186,11 @@ func Truncate(text string, length int) string {
 	return text
 }
 
-var errSilent = errors.New("Radiance stopped answering")
+// ErrEnded is a streamed reply that ended before it finished: the connection broke, Radiance went
+// silent or the stream closed without a finish reason.
+var ErrEnded = errors.New("Radiance ended the reply early")
+
+var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)
 
 // stream posts a streamed chat completion and reads its reply. Radiance answers a stream for a
 // model that isn't open at once, with a keepalive comment while it loads the model and its own
@@ -288,7 +292,10 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return reply, silent(err)
+		if err = silent(err); ctx.Err() == nil {
+			err = fmt.Errorf("%w: %w", ErrEnded, err)
+		}
+		return reply, err
 	}
 	reply.Content = content.String()
 	for _, index := range slices.Sorted(maps.Keys(calls)) {
@@ -309,7 +316,7 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 			}
 		}
 	default:
-		return reply, fmt.Errorf("Radiance chat ended without a completion: %q", finish)
+		return reply, fmt.Errorf("%w without a completion: %q", ErrEnded, finish)
 	}
 	return reply, nil
 }

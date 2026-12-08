@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -249,10 +250,7 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 	}
 	status, message := "idle", ""
 	if failure != nil && !stopped {
-		status, message = "failed", "Studio could not finish this reply"
-		if errors.Is(failure, context.Canceled) {
-			message = "Studio stopped during this reply"
-		}
+		status, message = "failed", failed(failure)
 		slog.Warn("Chat reply interrupted", "conversation", c.ID, "error", failure)
 	}
 	var records []Message
@@ -283,6 +281,26 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 		s.title(ctx, a.ID, c, last.Content)
 	}
 }
+
+// failed names why a reply failed, briefly, for the chat to show beside Retry.
+func failed(err error) string {
+	var refused *radiance.HTTPError
+	errors.As(err, &refused)
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "Studio stopped during this reply"
+	case refused != nil && (refused.Status == http.StatusTooManyRequests || refused.Status == http.StatusServiceUnavailable):
+		return "The model is busy"
+	case refused != nil && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message):
+		return "Too long for this model"
+	case errors.Is(err, radiance.ErrEnded):
+		return "Radiance stopped this reply"
+	}
+	return "Studio could not finish this reply"
+}
+
+// tooLong matches a refusal of a prompt beyond the model's context, as Radiance and cloud gateways word it.
+var tooLong = regexp.MustCompile(`(?i)context|too long|shorter prompt`)
 
 func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration bool) bool {
 	// Chat offers no destructive tool: only an MCP client asks the user before deleting work.

@@ -42,6 +42,18 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 				<-r.Context().Done()
 				return
 			}
+			switch last {
+			case `"cut"`:
+				w.Header().Set("Content-Type", "text/event-stream")
+				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Half\"},\"finish_reason\":null}]}\n\n")
+				return
+			case `"busy"`:
+				http.Error(w, `{"error":{"message":"the model is busy"}}`, http.StatusServiceUnavailable)
+				return
+			case `"long"`:
+				http.Error(w, `{"error":{"message":"the KV cache cannot hold this prompt; try a shorter prompt"}}`, http.StatusBadRequest)
+				return
+			}
 			chatReply(w, fmt.Sprintf("%s read %d images", body.Model, strings.Count(last, `"url":"data:image/webp;base64,`)))
 		default:
 			http.NotFound(w, r)
@@ -113,6 +125,21 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 	partial := h.Messages[len(h.Messages)-1]
 	if partial.Content != "Partial" || len(h.Messages) != 4 {
 		t.Fatalf("a stopped reply should keep its partial text: %+v", h.Messages)
+	}
+
+	// A reply that ends early keeps what it wrote and says why it failed, as does a refusal.
+	for _, c := range []struct{ content, why, kept string }{
+		{"cut", "Radiance stopped this reply", "Half"},
+		{"busy", "The model is busy", "busy"},
+		{"long", "Too long for this model", "long"},
+	} {
+		request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":%q}`, c.content), nil, 202).Body.Close()
+		if data := eventOf(t, ev, "chat.turn").data; !strings.Contains(string(data), `"error":"`+c.why+`"`) {
+			t.Fatalf("%s: %s", c.content, data)
+		}
+		if got := read().Messages; got[len(got)-1].Content != c.kept {
+			t.Fatalf("%s should end on %q: %+v", c.content, c.kept, got)
+		}
 	}
 
 	request(t, f, "PUT", fmt.Sprintf("%s/messages/%d", path, partial.ID), `{"content":"edited"}`, nil, 400).Body.Close()
