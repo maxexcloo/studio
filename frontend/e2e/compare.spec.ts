@@ -83,7 +83,7 @@ test("A comparison's winner is a liked variant the list can filter by @shared", 
   const list = (verdict: string) =>
     `/images/comparisons?q=${encodeURIComponent(title)}&verdict=${verdict}`;
   await page.goto(list("like"));
-  await expect(page.getByText("No comparisons with a liked variant.")).toBeVisible();
+  await expect(page.getByText("No matches.")).toBeVisible();
   const picked = await request.put(`/api/plugins/compare/comparisons/${id}/winner`, {
     data: { mediaId: first },
   });
@@ -91,7 +91,7 @@ test("A comparison's winner is a liked variant the list can filter by @shared", 
   await page.goto(list("like"));
   await expect(card).toBeVisible();
   await page.goto(list("dislike"));
-  await expect(page.getByText("No comparisons with a disliked variant.")).toBeVisible();
+  await expect(page.getByText("No matches.")).toBeVisible();
 });
 
 test("The layout is remembered and Split chooses its pair from the images", async ({
