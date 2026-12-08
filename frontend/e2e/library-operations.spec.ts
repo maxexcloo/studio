@@ -15,14 +15,19 @@ async function searchSection(page: Page, label: string, query: string) {
 test("Library opens on Presets and groups Model Setup, Prompting and Yours @shared", async ({
   page,
 }) => {
+  // The e2e Studio runs without the downloader, so Files shows only once its deployment has one.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), downloader: true } });
+  });
   await page.goto("/images");
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByRole("region", { name: "Library: Presets", exact: true })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
   const group = (name: string) => nav.getByRole("group", { name, exact: true });
   await expect(group("Model Setup").getByRole("link")).toHaveText(["Files", "LoRAs", "Models"]);
-  await expect(group("Prompting").getByRole("link")).toHaveText(["Guides", "Presets", "Templates"]);
-  await expect(group("Yours").getByRole("link")).toHaveText(["People"]);
+  await expect(group("Prompting").getByRole("link")).toHaveText(["Guides", "Templates"]);
+  await expect(group("Yours").getByRole("link")).toHaveText(["People", "Presets"]);
   await expect(nav.getByRole("link", { name: "Presets", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
@@ -121,6 +126,10 @@ test("Files lists the downloader's files and deletes one after confirming @share
     },
   ];
   // The e2e Studio runs without the downloader service, so its answers stand in.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), downloader: true } });
+  });
   await page.route("**/api/plugins/library/files", (route) =>
     route.fulfill({ json: { downloads: [], files } }),
   );
@@ -154,4 +163,16 @@ test("Library › Models shows each model's runs over the last 30 days @shared",
   await expect(page.getByRole("row", { name: "Fixture Image", exact: true })).toContainText(
     /\d+ Runs?/,
   );
+});
+
+test("Library hides Files while Studio has no downloader @shared", async ({ page }) => {
+  await page.goto("/library#files");
+  // An unknown section opens the initial one, Presets.
+  await expect(page.getByRole("region", { name: "Library: Presets", exact: true })).toBeVisible();
+  if (!isPhone(page))
+    await expect(
+      page
+        .getByRole("navigation", { name: "Library Sections", exact: true })
+        .getByRole("link", { name: "Files", exact: true }),
+    ).toHaveCount(0);
 });

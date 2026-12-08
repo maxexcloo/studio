@@ -160,7 +160,8 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		SingleUser      bool     `json:"singleUser"`
 		ConnectRadiance bool     `json:"connectRadiance"`
 		// SignIn is single-user, password or oidc.
-		SignIn string `json:"signIn"`
+		SignIn     string `json:"signIn"`
+		Downloader bool   `json:"downloader"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode()})
+		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Downloader})
 }

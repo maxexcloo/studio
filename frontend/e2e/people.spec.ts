@@ -10,7 +10,7 @@ import { expandComposer, expect, generate, isPhone, test, unique, viewer } from 
 async function findPerson(page: Page, name: string) {
   if (new URL(page.url()).pathname !== "/library")
     await expect(async () => {
-      await page.goto("/library#characters");
+      await page.goto("/library#people");
     }).toPass();
   const search = page.getByRole("textbox", { name: "Search People", exact: true });
   if (isPhone(page) && !(await search.isVisible()))
@@ -37,7 +37,7 @@ test("New Person saves a description and a gallery image, then is edited and del
   const renamed = unique("Mara Vale");
   await generate(request, { prompt: source });
   // A phone's open search hides the toolbar's actions, so New Person comes first.
-  await page.goto("/library#characters");
+  await page.goto("/library#people");
   await page.getByRole("button", { name: "New Person", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "New Person", exact: true });
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill(name);
