@@ -137,6 +137,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   };
   const views = useGalleryViews({
     choice,
+    listing,
     route,
     chipLabels,
     selecting,

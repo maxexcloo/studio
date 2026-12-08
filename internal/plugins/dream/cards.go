@@ -154,4 +154,3 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 	}
 	return result, rows.Err()
 }
-

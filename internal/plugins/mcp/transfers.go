@@ -83,7 +83,7 @@ func (s *service) export(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.Media.Export(r.Context(), w, items)
+	s.Media.Export(r.Context(), w, "Studio Export", media.Items(items))
 }
 
 func (s *service) uploadLink(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {
