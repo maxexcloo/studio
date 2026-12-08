@@ -168,3 +168,56 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestPoolReferencesGoToItsRefsMember(t *testing.T) {
+	fakeFFmpeg(t)
+	var mu sync.Mutex
+	var model string
+	fake := radiancefake.New()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/images/edits" {
+			body, _ := io.ReadAll(r.Body)
+			var sent struct{ Model string }
+			_ = json.Unmarshal(body, &sent)
+			mu.Lock()
+			model = sent.Model
+			mu.Unlock()
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	pixel, _ := base64.StdEncoding.DecodeString(png)
+	item, err := f.files.Ingest(t.Context(), "pool", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+		Model: radiancefake.PoolModel, Prompt: "pool", Params: json.RawMessage(`{}`)}, Body: io.NopCloser(bytes.NewReader(pixel))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := stream(t, f, "")
+	for _, test := range []struct {
+		count int
+		want  string
+	}{{2, radiancefake.PoolModel}, {4, radiancefake.PoolRefs}} {
+		references := strings.TrimSuffix(strings.Repeat(fmt.Sprintf("%d,", item.ID), test.count), ",")
+		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+			`{"kind":"image","model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, radiancefake.PoolModel, references), nil, 202))
+		until(t, events, func(ev event) bool {
+			if ev.kind == "job.failed" {
+				t.Fatalf("job failed: %s", ev.data)
+			}
+			return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+		})
+		mu.Lock()
+		got := model
+		mu.Unlock()
+		if got != test.want {
+			t.Fatalf("%d references went to %q, want %q", test.count, got, test.want)
+		}
+		done, err := f.db.Job(t.Context(), 1, job.ID)
+		if err != nil || done.Model != radiancefake.PoolModel {
+			t.Fatalf("the job should keep the pool as its model: %v %q", err, done.Model)
+		}
+	}
+}

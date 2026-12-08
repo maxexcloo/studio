@@ -30,6 +30,11 @@ const (
 	// ColdModel is listed cold, with the capabilities its card carries before it first loads.
 	ColdModel = "fixture-cold"
 	Adapter   = "fixture-adapter"
+	// PoolModel is a virtual pool over PoolOneCard and PoolRefs. Radiance routes a request with 4
+	// or more references to PoolOneCard, which fails, unless it names PoolRefs.
+	PoolModel   = "fixture-pool"
+	PoolOneCard = "fixture-pool-1card"
+	PoolRefs    = "fixture-pool-refs"
 )
 
 //go:embed testdata/image.png
@@ -98,7 +103,10 @@ type card struct {
 	State        string         `json:"state"`
 	Capabilities map[string]any `json:"capabilities,omitempty"`
 	// MaxModelLen is a text model's context in tokens, as Radiance's cold and resident cards say.
-	MaxModelLen int `json:"max_model_len,omitempty"`
+	MaxModelLen int      `json:"max_model_len,omitempty"`
+	Virtual     bool     `json:"virtual,omitempty"`
+	Pool        []string `json:"pool,omitempty"`
+	RoutesTo    string   `json:"routes_to,omitempty"`
 }
 
 var models = []card{
@@ -112,6 +120,10 @@ var models = []card{
 	{ID: ColdModel, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true}},
 	{ID: InpaintModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true, "image_negative_prompt": true,
 		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16, "image_transparent": true}},
+	{ID: PoolModel, Object: "model", State: "resident", Virtual: true, Pool: []string{PoolOneCard, PoolRefs}, RoutesTo: PoolOneCard,
+		Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
+	{ID: PoolOneCard, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
+	{ID: PoolRefs, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
 }
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {

@@ -50,8 +50,12 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 			return
 		}
 	}
-	if input.Model != ImageModel && input.Model != InpaintModel {
+	if !slices.Contains([]string{ImageModel, InpaintModel, PoolModel, PoolOneCard, PoolRefs}, input.Model) {
 		problem(w, http.StatusNotFound, "unknown image model")
+		return
+	}
+	if len(input.Images) >= 4 && (input.Model == PoolModel || input.Model == PoolOneCard) {
+		problem(w, http.StatusInternalServerError, "fixture pool member cannot take 4 or more references")
 		return
 	}
 	if input.N < 1 || input.N > 16 || input.Partials < 0 || input.Partials > 8 {

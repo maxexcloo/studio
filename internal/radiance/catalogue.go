@@ -21,7 +21,11 @@ type Model struct {
 	State string `json:"state"`
 	// MaxModelLen is a text model's context in tokens, prompt and reply together; 0 where the card
 	// doesn't say.
-	MaxModelLen  int `json:"max_model_len"`
+	MaxModelLen int `json:"max_model_len"`
+	// Virtual marks a pool card, whose Pool lists its members; its capabilities are those of the
+	// member a request would reach now.
+	Virtual      bool     `json:"virtual"`
+	Pool         []string `json:"pool"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
 		ImageEdit bool `json:"image_edit"`
