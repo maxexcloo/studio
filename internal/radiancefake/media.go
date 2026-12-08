@@ -69,25 +69,29 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 	if input.Stream {
 		w.Header().Set("Content-Type", "text/event-stream")
 	}
+	// Radiance renders a request's images as one batch: each preview step sends every image's
+	// preview, then every image completes.
+	if input.Stream {
+		for step := 1; step <= input.Partials; step++ {
+			for index := range input.N {
+				preview := picture{Type: kind + ".partial_image", Data: imageData, Format: "png", Size: "64x48", Index: index, Step: step, Model: input.Model}
+				if err := event(w, preview.Type, preview); err != nil {
+					return
+				}
+			}
+			timer := time.NewTimer(25 * time.Millisecond)
+			select {
+			case <-timer.C:
+			case <-r.Context().Done():
+				timer.Stop()
+				return
+			}
+		}
+	}
 	output := make([]picture, 0, input.N)
 	for index := range input.N {
 		final := picture{Data: imageData, Format: "png", Size: "64x48", Index: index, Model: input.Model}
 		if input.Stream {
-			preview := final
-			preview.Type = kind + ".partial_image"
-			for step := 1; step <= input.Partials; step++ {
-				preview.Step = step
-				if err := event(w, preview.Type, preview); err != nil {
-					return
-				}
-				timer := time.NewTimer(25 * time.Millisecond)
-				select {
-				case <-timer.C:
-				case <-r.Context().Done():
-					timer.Stop()
-					return
-				}
-			}
 			final.Type = kind + ".completed"
 		}
 		seed := input.Seed + uint64(index)
