@@ -42,12 +42,16 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	kept := put(other.ID, "video", "theirs")
 	now := time.Now().UnixMilli()
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,result_ids,created_at,updated_at,started_at) VALUES
-			(1,'image','fixture','{}','done','[1,2]',?1,?1+500,?1),
-			(1,'cloud.video','fixture','{}','done','[3]',?1,?1,?1),
-			(1,'image','fixture','{}','failed','[]',?1,?1,NULL),
-			(?2,'image','fixture','{}','cancelled','[]',?1,?1,NULL),
-			(?2,'image','fixture','{}','failed','[]',?1,?1,NULL)`, now, other.ID)
+		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,started_at) VALUES
+			(1,'image','fixture','{}','done',?1,?1+500,?1),
+			(1,'cloud.video','fixture','{}','done',?1,?1,?1),
+			(1,'image','fixture','{}','failed',?1,?1,NULL),
+			(?2,'image','fixture','{}','cancelled',?1,?1,NULL),
+			(?2,'image','fixture','{}','failed',?1,?1,NULL)`, now, other.ID)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec("UPDATE media SET job_id = CASE WHEN id IN (1,2) THEN 1 ELSE 2 END WHERE id IN (1,2,3)")
 		return err
 	}); err != nil {
 		t.Fatal(err)

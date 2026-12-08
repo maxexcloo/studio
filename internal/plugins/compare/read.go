@@ -16,7 +16,7 @@ import (
 const pageSize = 30
 
 // variantMedia is a variant's media IDs as a JSON array: its job's results, or the media it compares.
-const variantMedia = "coalesce(j.result_ids,json_array(v.media_id))"
+const variantMedia = "iif(j.id IS NULL,json_array(v.media_id),(SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))"
 
 type comparison struct {
 	ID         int64  `json:"id"`
@@ -212,7 +212,7 @@ func (s *service) dreamKept(w http.ResponseWriter, r *http.Request, a store.Acco
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(r.Context(), `SELECT c.id,m.id,m.prompt,m.model,m.kind,c.verdict
 			FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
-			JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) ids JOIN media m ON m.id=ids.value
+			JOIN jobs j ON j.id=d.job_id JOIN media m ON m.job_id=j.id
 			WHERE c.account_id=?1 AND c.status='decided' AND m.account_id=?1 AND m.hidden=0 AND m.deleted_at IS NULL
 			ORDER BY c.id DESC,m.id LIMIT 50`, a.ID)
 		if err != nil {
