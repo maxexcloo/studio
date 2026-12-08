@@ -1,4 +1,4 @@
-import { Button, Stack, Switch, Text } from "@mantine/core";
+import { Button, Stack } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, settingsKeys, settingsQueries } from "studio-web";
@@ -7,9 +7,10 @@ import type { HttpapiAppSetting as Setting } from "studio-web/types";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
-import { NumberSetting } from "../../ui/NumberSetting";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { EditSetting } from "./EditSetting";
+import { useSettingChoices } from "./settingChoices";
+import { SettingControl } from "./SettingControl";
 import { useSave } from "./useSave";
 
 type Value = Setting["value"];
@@ -31,18 +32,10 @@ export function names(key: string) {
   return { group: title([parts[0]!]), label: title(parts.slice(1)) };
 }
 
-/** A value as the row shows it. */
-export function shown(setting: Setting) {
-  const value = setting.value ?? setting.default;
-  if (value === undefined || value === null) return "Not set";
-  if (Array.isArray(value)) return value.length ? value.join(", ") : "None";
-  if (typeof value === "boolean") return value ? "On" : "Off";
-  return String(value);
-}
-
 /**
  * Settings › Configuration: Studio's settings, grouped A–Z by plugin or block with each plugin's
- * Enabled first. A value in studio.yaml shows locked; the rest save to Studio and apply once it
+ * Enabled first, each with the control its kind and choices call for. A value in studio.yaml
+ * shows locked; the rest save to Studio and apply once it
  * restarts, which the Restart row offers while any changed value waits for it.
  */
 export function Configuration() {
@@ -63,6 +56,7 @@ export function Configuration() {
     onSuccess: () => setRestarting(false),
   });
   const list = query.data;
+  const choices = useSettingChoices(list ?? []);
   if (!list)
     return query.error ? (
       <LoadFailed error={query.error}>Couldn't load Configuration.</LoadFailed>
@@ -71,52 +65,6 @@ export function Configuration() {
     );
   const groups = Map.groupBy(list, (s) => names(s.key).group);
   const order = (s: Setting) => (s.key.endsWith(".enabled") ? "" : names(s.key).label);
-  const control = (s: Setting, label: string) => {
-    if (s.source === "file")
-      return (
-        <Text size="sm" style={{ wordBreak: "break-all" }}>
-          {shown(s)}
-        </Text>
-      );
-    if (s.kind === "switch")
-      return (
-        <Switch
-          aria-label={label}
-          checked={s.value === true}
-          onChange={(event) => save.mutate({ key: s.key, value: event.currentTarget.checked })}
-        />
-      );
-    if (s.kind === "number")
-      return (
-        <NumberSetting
-          key={String(s.value)}
-          label={label}
-          value={Number(s.value ?? s.default ?? 0)}
-          min={0}
-          max={1_000_000}
-          onSave={(value) => save.mutate({ key: s.key, value })}
-        />
-      );
-    return (
-      <>
-        <Text
-          size="sm"
-          c={s.value === undefined ? "dimmed" : undefined}
-          style={{ wordBreak: "break-all" }}
-        >
-          {shown(s)}
-        </Text>
-        <Button
-          variant="default"
-          size="compact-sm"
-          aria-label={`Edit ${label}`}
-          onClick={() => setEditing(s)}
-        >
-          Edit
-        </Button>
-      </>
-    );
-  };
   return (
     <Stack gap="lg">
       {list.some((s) => s.restart) && (
@@ -143,6 +91,7 @@ export function Configuration() {
                 return (
                   <SettingRow
                     key={s.key}
+                    wide={choices.has(s.key)}
                     label={label}
                     description={
                       s.source === "file"
@@ -152,7 +101,13 @@ export function Configuration() {
                           : s.description
                     }
                   >
-                    {control(s, label)}
+                    <SettingControl
+                      setting={s}
+                      label={label}
+                      choices={choices.get(s.key)}
+                      onSave={(value) => save.mutate({ key: s.key, value })}
+                      onEdit={() => setEditing(s)}
+                    />
                   </SettingRow>
                 );
               })}
