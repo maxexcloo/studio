@@ -7,7 +7,7 @@ var Origins = []string{"composer", "chat", "mcp", "dream", "compare", "upload", 
 // OriginComposer is the origin of work Studio's own screens start.
 const OriginComposer = "composer"
 
-// uploadOrigins list only when asked for, as legacy's uploads did.
+// uploadOrigins list only when asked for.
 var uploadOrigins = []string{"upload", "share"}
 
 // Actions are what made an item from its parent; empty for none.

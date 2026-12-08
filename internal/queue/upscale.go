@@ -20,7 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var ErrUpscaleUnavailable = errors.New("upscaling is unavailable")
+var ErrUpscaleUnavailable = errors.New("Upscaling is unavailable")
 
 // UpscaleEngine is a Radiance model that upscales, and the long sides it can reach.
 type UpscaleEngine struct {
@@ -173,7 +173,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 		return err
 	}
 	if job.ParentID == nil {
-		return errors.New("the upscale has no source image")
+		return errors.New("The upscale has no source image")
 	}
 	source, err := p.db.Media(ctx, job.AccountID, *job.ParentID)
 	if err != nil {

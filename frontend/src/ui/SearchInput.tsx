@@ -3,6 +3,7 @@ import { useMergedRef } from "@mantine/hooks";
 import { ArrowLeft, Search } from "lucide-react";
 import { type ReactNode, forwardRef, useRef } from "react";
 
+import { iconSizes } from "../theme";
 import { icons } from "./icons";
 
 interface SearchInputProps extends Omit<TextInputProps, "rightSection"> {
@@ -33,10 +34,10 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
       leftSection={
         onClose ? (
           <ActionIcon aria-label="Close Search" variant="subtle" color="gray" onClick={onClose}>
-            <ArrowLeft size={18} />
+            <ArrowLeft />
           </ActionIcon>
         ) : (
-          (leftSection ?? <Search size={16} />)
+          (leftSection ?? <Search size={iconSizes.md} />)
         )
       }
       leftSectionPointerEvents={onClose ? "all" : undefined}
@@ -47,13 +48,13 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
               aria-label="Clear Search"
               variant="subtle"
               color="gray"
-              size={30}
+              size="md"
               onClick={() => {
                 onClear();
                 input.current?.focus();
               }}
             >
-              <icons.clear size={16} />
+              <icons.clear size={iconSizes.md} />
             </ActionIcon>
             {endAction}
           </Group>

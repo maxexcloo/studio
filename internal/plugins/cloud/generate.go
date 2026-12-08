@@ -38,7 +38,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		return err
 	}
 	if strings.TrimSpace(args.Prompt) == "" {
-		return errors.New("a cloud generation prompt is required")
+		return errors.New("A cloud generation prompt is required")
 	}
 	// Near the end of Grok's week, work Studio chose for the account (Dream, chats, MCP) runs locally,
 	// leaving what remains for work a person picks Grok for in the composer.
@@ -78,7 +78,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		return p.rerun(ctx, j, r, err)
 	}
 	if len(response.Data) != 1 {
-		return errors.New("cloud provider returned an unexpected image count")
+		return errors.New("Cloud provider returned an unexpected image count")
 	}
 	result := response.Data[0]
 	var content io.ReadCloser
@@ -95,7 +95,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 	m.MIME = http.DetectContentType(head)
 	if !strings.HasPrefix(m.MIME, "image/") {
 		content.Close()
-		return errors.New("cloud provider did not return an image")
+		return errors.New("Cloud provider did not return an image")
 	}
 	return r.Save(ctx, media.Input{Record: m, Body: struct {
 		io.Reader
@@ -120,7 +120,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				response.RequestID = response.ID
 			}
 			if err == nil && response.RequestID == "" {
-				err = errors.New("cloud provider returned no video job ID")
+				err = errors.New("Cloud provider returned no video job ID")
 			}
 			return response.RequestID, err
 		})
@@ -169,7 +169,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 					return err
 				}
 			default:
-				return errors.New("cloud provider returned an unknown video status")
+				return errors.New("Cloud provider returned an unknown video status")
 			}
 		}
 		select {

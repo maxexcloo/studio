@@ -324,6 +324,14 @@ export interface StudioRoutes {
     response: GalleryStatus;
     transport: "json";
   };
+  "GET /api/admin/settings": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<HttpapiAppSetting> | null;
+    transport: "json";
+  };
   "GET /api/admin/usage-events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1292,6 +1300,14 @@ export interface StudioRoutes {
     response: StoreGroup;
     transport: "json";
   };
+  "POST /api/admin/restart": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "POST /api/auth/logout": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2052,6 +2068,14 @@ export interface StudioRoutes {
     response: StoreQueueState;
     transport: "json";
   };
+  "PUT /api/admin/settings/{key}": {
+    params: { "key": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "value": JSONValue; };
+    response: Array<HttpapiAppSetting> | null;
+    transport: "json";
+  };
   "PUT /api/admin/usage-events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2523,6 +2547,8 @@ export type DreamWeeklyCount = { "created": number; "decided": number; "kept": n
 
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "vectors": number; "vectorsOn": boolean; };
 
+export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "key": string; "kind": string; "restart": boolean; "source": string; "value": JSONValue; };
+
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
 export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": number; };
@@ -2575,7 +2601,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "length"?: QueueVideoLength; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
+export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "edit"?: boolean; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "length"?: QueueVideoLength; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 

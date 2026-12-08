@@ -1,0 +1,153 @@
+package config_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+)
+
+type fixturePlugin struct {
+	Model string `yaml:"model" doc:"A model." example:"model" app:"true"`
+	Key   string `yaml:"api-key-env" doc:"A key." example:"KEY"`
+}
+
+func file(t *testing.T, yaml string) config.File {
+	t.Helper()
+	t.Setenv("RADIANCE_API_KEY", "fixture")
+	path := filepath.Join(t.TempDir(), "studio.yaml")
+	if err := os.WriteFile(path, []byte(`
+server: { host: 127.0.0.1, port: 8787, public-url: "http://localhost:8787" }
+data-dir: /data
+auth: { mode: single-user }
+radiance: { url: "http://radiance", api-key-env: RADIANCE_API_KEY }
+`+yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := config.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestSettingsListAppSettingsOnly(t *testing.T) {
+	keys := map[string]config.Setting{}
+	for _, s := range config.Settings(map[string]config.PluginType{"fixture": {Settings: &fixturePlugin{}}, "bare": {On: true}}) {
+		keys[s.Key] = s
+	}
+	for _, key := range []string{"assistant.model", "background.max-per-minute", "plugins.bare.enabled", "plugins.fixture.enabled", "plugins.fixture.model", "radiance.url"} {
+		if !keys[key].App {
+			t.Errorf("%s isn't an app setting", key)
+		}
+	}
+	// Listening, sign-in, data and secrets stay file-only.
+	for _, key := range []string{"server.port", "data-dir", "auth.mode", "radiance.api-key-env", "plugins.fixture.api-key-env"} {
+		if s, ok := keys[key]; !ok || s.App {
+			t.Errorf("%s: listed %v, app %v", key, ok, s.App)
+		}
+	}
+	if s := keys["background.max-per-minute"]; s.Kind != "number" || s.Default != float64(12) {
+		t.Errorf("max-per-minute: %+v", s)
+	}
+}
+
+func TestFileWinsOverStoredSettings(t *testing.T) {
+	f := file(t, `
+assistant: { model: from-file }
+plugins:
+  fixture: { enabled: true, api-key-env: KEY }
+`)
+	settings := config.Settings(map[string]config.PluginType{"fixture": {Settings: &fixturePlugin{}}, "other": {}})
+	stored := map[string]json.RawMessage{
+		"assistant.model":         json.RawMessage(`"from-app"`),
+		"models.vision":           json.RawMessage(`"vision"`),
+		"plugins.fixture.enabled": json.RawMessage(`false`),
+		"plugins.fixture.model":   json.RawMessage(`"model"`),
+		"plugins.other.enabled":   json.RawMessage(`true`),
+	}
+	c, err := f.Resolve(settings, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Assistant.Model != "from-file" || c.Models.Vision != "vision" || c.Background.MaxPerMinute != 12 {
+		t.Errorf("resolved %q, %q, %d", c.Assistant.Model, c.Models.Vision, c.Background.MaxPerMinute)
+	}
+	if p := c.Plugins["fixture"]; !p.Enabled || p.Settings["model"] != "model" || p.Settings["api-key-env"] != "KEY" {
+		t.Errorf("fixture plugin %+v", p)
+	}
+	if !c.Plugins["other"].Enabled {
+		t.Error("a stored setting enables a plugin the file leaves out")
+	}
+	values := f.Values(settings, stored)
+	for key, source := range map[string]string{"assistant.model": "file", "models.vision": "app", "plugins.fixture.enabled": "file",
+		"background.max-per-minute": "default"} {
+		if values[key].Source != source {
+			t.Errorf("%s from %q, want %s", key, values[key].Source, source)
+		}
+	}
+	if _, ok := values["models.embedding"]; ok {
+		t.Error("an unset setting has a value")
+	}
+	if !f.Has("plugins.fixture.enabled") || f.Has("plugins.fixture.model") {
+		t.Error("Has misreads the file")
+	}
+}
+
+func TestNoFileRunsSingleUserOnThisComputer(t *testing.T) {
+	f, err := config.Read("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := f.Resolve(config.Settings(nil), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Server.Address() != "127.0.0.1:8787" || c.Server.PublicURL != "http://localhost:8787" || c.Auth.Mode != "single-user" ||
+		c.Radiance.URL != "http://localhost:8000" || c.Radiance.APIKey != "" || c.Background.MaxPerMinute != 12 {
+		t.Errorf("defaults %+v", c)
+	}
+	if c.DataDir != "data" {
+		t.Errorf("data-dir %s", c.DataDir)
+	}
+	stored := map[string]json.RawMessage{"radiance.url": json.RawMessage(`"http://radiance:8000"`), "server.port": json.RawMessage(`1`)}
+	if c, _ := f.Resolve(config.Settings(nil), stored); c.Radiance.URL != "http://radiance:8000" || c.Server.Port != 8787 {
+		t.Errorf("stored settings: radiance %s, port %d", c.Radiance.URL, c.Server.Port)
+	}
+}
+
+func TestFileValuesStayWhenTakenOut(t *testing.T) {
+	settings := config.Settings(nil)
+	kept := file(t, "models: { vision: from-file }\n").Kept(settings, nil)
+	if string(kept["models.vision"]) != `"from-file"` {
+		t.Fatalf("kept %s", kept)
+	}
+	if again := file(t, "models: { vision: from-file }\n").Kept(settings, kept); len(again) != 0 {
+		t.Errorf("kept again %s", again)
+	}
+	if c, err := file(t, "").Resolve(settings, kept); err != nil || c.Models.Vision != "from-file" {
+		t.Errorf("after taking it out: %q, %v", c.Models.Vision, err)
+	}
+}
+
+func TestResolveStaysStrict(t *testing.T) {
+	f := file(t, "background: { window: 01:00-07:00, timezone: Australia/Sydney, max-per-minte: 3 }\n")
+	if _, err := f.Resolve(config.Settings(nil), nil); err == nil || err.Error() != "background.max-per-minte: not a setting here, or the wrong type" {
+		t.Errorf("an unknown key: %v", err)
+	}
+	f = file(t, "models: { vision: [secret-value] }\n")
+	if _, err := f.Resolve(config.Settings(nil), nil); err == nil || err.Error() != "models.vision: not a setting here, or the wrong type" {
+		t.Errorf("a wrong type: %v", err)
+	}
+	f = file(t, "")
+	stored := map[string]json.RawMessage{"background.max-per-minute": json.RawMessage(`"many"`)}
+	if _, err := f.Resolve(config.Settings(nil), stored); err == nil {
+		t.Error("a stored value of the wrong type loaded")
+	}
+	stored = map[string]json.RawMessage{"background.window": json.RawMessage(`"later"`)}
+	if _, err := f.Resolve(config.Settings(nil), stored); err == nil {
+		t.Error("an invalid stored window loaded")
+	}
+}

@@ -172,7 +172,7 @@ func (l library) collection(kind string) func(context.Context, store.Account, re
 
 func (l library) peopleAction(ctx context.Context, a store.Account, args recordArgs) (any, error) {
 	if !a.Access.Features["characters"] {
-		return nil, store.ErrForbidden
+		return nil, store.FeatureError("characters")
 	}
 	switch args.Action {
 	case "list":
@@ -191,11 +191,11 @@ func (l library) peopleAction(ctx context.Context, a store.Account, args recordA
 
 // describePerson writes a saved person's lasting appearance from a gallery image.
 func (l library) describePerson(ctx context.Context, a store.Account, id int64) (any, error) {
-	if l.visionModel == "" || l.Media == nil {
+	if l.Models.Vision == "" || l.Media == nil {
 		return nil, plugin.ToolError{Message: "Describing people needs Library's vision model"}
 	}
 	if !a.Access.Features["promptAssistant"] {
-		return nil, store.ErrForbidden
+		return nil, store.FeatureError("promptAssistant")
 	}
 	item, err := l.Store.Media(ctx, a.ID, id)
 	if err != nil {
@@ -208,7 +208,7 @@ func (l library) describePerson(ctx context.Context, a store.Account, id int64) 
 	if err != nil {
 		return nil, err
 	}
-	text, err := l.Radiance.Vision(ctx, l.visionModel, "Describe the main person's lasting appearance in one short phrase for an image prompt: apparent age range, build, skin tone, face, and hair color and style. Leave out clothing, pose, expression and setting. Use American English. Reply with only the phrase.", []string{image})
+	text, err := l.Radiance.Vision(ctx, l.Models.Vision, "Describe the main person's lasting appearance in one short phrase for an image prompt: apparent age range, build, skin tone, face, and hair color and style. Leave out clothing, pose, expression and setting. Use American English. Reply with only the phrase.", []string{image})
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +225,7 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 		return nil, err
 	}
 	if !a.Access.Features["loras"] {
-		return nil, store.ErrForbidden
+		return nil, store.FeatureError("loras")
 	}
 	switch args.Action {
 	case "list":
@@ -247,7 +247,7 @@ func (l library) rateTool(ctx context.Context, a store.Account, raw json.RawMess
 		return nil, err
 	}
 	if !a.Access.Features["loras"] {
-		return nil, store.ErrForbidden
+		return nil, store.FeatureError("loras")
 	}
 	rating := &args.Rating
 	if args.Rating == "none" {

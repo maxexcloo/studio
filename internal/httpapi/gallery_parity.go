@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"net/http"
 	"slices"
 	"strings"
@@ -24,37 +25,37 @@ func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	zone, zoneErr := time.LoadLocation(cmp.Or(query.Get("timeZone"), "UTC"))
 	period := cmp.Or(query.Get("period"), "day")
 	if err != nil || zoneErr != nil || !store.ValidPeriod(period) || !store.ChronologicalSort(filter.Sort) {
-		problem(w, 400, "Choose a gallery filter sorted by date, a time zone and a day, month or year period")
+		plugin.Problem(w, 400, "Choose a gallery filter sorted by date, a time zone and a day, month or year period")
 		return
 	}
 	owner := session.Account.ID
 	buckets, err := a.DB.Timeline(r.Context(), owner, filter, zone, period)
 	if lookup(w, err) {
-		send(w, 200, buckets)
+		plugin.JSON(w, 200, buckets)
 	}
 }
 
 func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	filter, err := a.parseGallery(r.URL.Query())
 	if err != nil {
-		problem(w, 400, "Invalid gallery filter")
+		plugin.Problem(w, 400, "Invalid gallery filter")
 		return
 	}
 	owner := session.Account.ID
 	facets, err := a.DB.Facets(r.Context(), owner, filter)
 	if lookup(w, err) {
-		send(w, 200, facets)
+		plugin.JSON(w, 200, facets)
 	}
 }
 
 // descriptions reports or starts the administrator's pass over gallery captions and vectors.
 func (a API) descriptions(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if session.Account.Role != store.Administrator {
-		problem(w, 403, "Administrator access required")
+		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
 	if a.Gallery == nil {
-		problem(w, 409, "Gallery descriptions need a vision or embedding model")
+		plugin.Problem(w, 409, "Gallery descriptions need a vision or embedding model")
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -64,27 +65,27 @@ func (a API) descriptions(w http.ResponseWriter, r *http.Request, session auth.S
 	}
 	status, err := a.Gallery.Status(r.Context())
 	if lookup(w, err) {
-		send(w, 200, status)
+		plugin.JSON(w, 200, status)
 	}
 }
 
 func (a API) markMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
 	}
 	var marks store.MediaMarks
-	if !decode(w, r, &marks) {
+	if !plugin.Decode(w, r, &marks) {
 		return
 	}
 	if marks.Review != nil && !validReview(*marks.Review) || marks.ReviewNote != nil && len(*marks.ReviewNote) > 4096 {
-		problem(w, 400, "Supply a valid review state and a note under 4 KiB")
+		plugin.Problem(w, 400, "Supply a valid review state and a note under 4 KiB")
 		return
 	}
 	m, err := a.DB.MarkMedia(r.Context(), session.Account.ID, n, marks)
 	if lookup(w, err) {
 		a.Events.Publish(session.Account.ID, "media.marked", m)
-		send(w, 200, m)
+		plugin.JSON(w, 200, m)
 	}
 }
 
@@ -102,11 +103,11 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		mediaSelection
 		Action string `json:"action"`
 	}
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	if !store.ValidSelection(form.IDs) || !slices.Contains([]string{"trash", "restore", "purge", "like", "dislike", "neutral", "reference"}, form.Action) {
-		problem(w, 400, "Choose up to 100 unique media IDs and a bulk action")
+		plugin.Problem(w, 400, "Choose up to 100 unique media IDs and a bulk action")
 		return
 	}
 	ctx, account := r.Context(), session.Account.ID
@@ -143,7 +144,7 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		}
 		results = append(results, item)
 	}
-	send(w, 200, results)
+	plugin.JSON(w, 200, results)
 }
 
 func (a API) collections(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -153,7 +154,7 @@ func (a API) collections(w http.ResponseWriter, r *http.Request, session auth.Se
 	case "GET":
 		rows, err := a.DB.Collections(ctx, account)
 		if lookup(w, err) {
-			send(w, 200, rows)
+			plugin.JSON(w, 200, rows)
 		}
 	case "DELETE":
 		if lookup(w, a.DB.DeleteCollection(ctx, account, key)) {
@@ -165,13 +166,13 @@ func (a API) collections(w http.ResponseWriter, r *http.Request, session auth.Se
 			Name     string   `json:"name"`
 			MediaIDs *[]int64 `json:"mediaIds,omitempty"`
 		}
-		if !decode(w, r, &form) {
+		if !plugin.Decode(w, r, &form) {
 			return
 		}
 		form.Name = strings.TrimSpace(form.Name)
 		if form.Name == "" || len(form.Name) > 120 || len(key) > 128 ||
 			form.MediaIDs != nil && len(*form.MediaIDs) > 0 && !store.ValidSelection(*form.MediaIDs) {
-			problem(w, 400, "Provide a collection name and up to 100 unique media IDs")
+			plugin.Problem(w, 400, "Provide a collection name and up to 100 unique media IDs")
 			return
 		}
 		if key == "" {
@@ -180,24 +181,24 @@ func (a API) collections(w http.ResponseWriter, r *http.Request, session auth.Se
 		row, err := a.DB.SaveCollection(ctx, account, store.Collection{ID: key, Name: form.Name}, form.MediaIDs)
 		if lookup(w, err) {
 			a.Events.Publish(account, "gallery.collection.saved", row)
-			send(w, 200, row)
+			plugin.JSON(w, 200, row)
 		}
 	}
 }
 
 func (a API) collectionMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form mediaSelection
-	if !decode(w, r, &form) {
+	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	if !store.ValidSelection(form.IDs) {
-		problem(w, 400, "Choose up to 100 unique media IDs")
+		plugin.Problem(w, 400, "Choose up to 100 unique media IDs")
 		return
 	}
 	account := session.Account.ID
 	row, err := a.DB.ChangeCollectionMedia(r.Context(), account, r.PathValue("collection"), form.IDs, r.Method == "POST")
 	if lookup(w, err) {
 		a.Events.Publish(account, "gallery.collection.saved", row)
-		send(w, 200, row)
+		plugin.JSON(w, 200, row)
 	}
 }

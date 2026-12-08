@@ -19,11 +19,11 @@ import (
 // where the model repaints and black where it keeps the picture, as the composer's mask editor
 // draws it. Radiance's edits take the opposite form, repainting where the mask is transparent.
 
-// inpaints reports whether a model's card says its edits take a mask: an edit model, unless the
-// card says it edits by instruction only.
+// inpaints reports whether a model's card says its edits take a mask: an edit model whose card
+// says so, as models that edit by instruction only refuse masks.
 func inpaints(m radiance.Model) bool {
 	c := m.Capabilities
-	return c.ImageEdit && (c.ImageMask == nil || *c.ImageMask)
+	return c.ImageEdit && c.ImageMask != nil && *c.ImageMask
 }
 
 func decodeMask(raw json.RawMessage) (image.Image, error) {

@@ -15,7 +15,9 @@ type Card = { [key: string]: JSONValue };
 
 export type Profile = {
   id: string;
-  kind: Kind;
+  /** Unknown until the model's card states what it makes, which Radiance learns on first use. */
+  kind: Kind | "unknown";
+  unknown: boolean;
   /** The Library record's name, else one read from the ID. */
   name: string;
   /** The model family LoRAs are filtered by, from the model's Library record. */
@@ -39,6 +41,8 @@ export type Profile = {
   defaults: Record<string, JSONValue>;
   /** Pictures an image request may carry: as many as its card says, else four for an editing model. */
   references: number;
+  /** A model that edits pictures, as its card says. */
+  edit: boolean;
   /** An editing model whose edits repaint only where a mask is painted. */
   inpaint: boolean;
   /** A video model's start frame and, for a keyframe model, its end frame. */
@@ -112,6 +116,7 @@ function useCloudModels(enabled: boolean): Profile[] {
             frames: { end: false, start: false },
             group: "Cloud",
             id: model.id,
+            edit: false,
             inpaint: false,
             kind,
             name: modelName(model.id),
@@ -120,6 +125,7 @@ function useCloudModels(enabled: boolean): Profile[] {
             references: 0,
             samplers: [],
             status: "Cloud",
+            unknown: false,
             videoReferences: 0,
           },
         ];
@@ -154,12 +160,12 @@ export function useProfiles() {
       ({ capabilities, card, family, familyName, id }) => {
         const raw = object(card);
         // Adapters (base:adapter cards) are LoRAs, not models.
-        if (raw.parent || (capabilities.kind !== "image" && capabilities.kind !== "video"))
-          return [];
+        const kind = capabilities.kind;
+        if (raw.parent || (kind !== "image" && kind !== "video" && kind !== "unknown")) return [];
         const record = rows.get(id)?.preset;
         const data = object(record?.data);
         const [status, group, color] = modelState(raw.state);
-        const video = capabilities.kind === "video" ? videoInputs(raw) : undefined;
+        const video = kind === "video" ? videoInputs(raw) : undefined;
         const recordFamily = typeof data.family === "string" ? data.family : undefined;
         return [
           {
@@ -179,17 +185,19 @@ export function useProfiles() {
             frames: video?.frames ?? { end: false, start: false },
             group,
             id,
+            edit: Boolean(capabilities.edit),
             inpaint: Boolean(capabilities.inpaint),
-            kind: capabilities.kind,
+            kind,
             length: capabilities.length,
             name: record?.name || modelName(id),
             // Studio's queue sends an editing model up to four pictures.
             references:
-              capabilities.kind !== "image"
+              kind !== "image"
                 ? 0
                 : capabilities.references || (object(raw.capabilities).image_edit === true ? 4 : 0),
             samplers: capabilities.samplers ?? [],
             status,
+            unknown: kind === "unknown",
             videoReferences: video?.videoReferences ?? 0,
           },
         ];
@@ -202,6 +210,12 @@ export function useProfiles() {
   }, [models.data, records.data, clouds]);
   return { error: models.error, isPending: models.isPending, profiles };
 }
+
+/** The models that make `kind`, with those not yet known offered for it too. */
+export const ofKind = (profiles: Profile[], kind: Kind) =>
+  profiles.flatMap((profile) =>
+    profile.kind === kind ? [profile] : profile.unknown ? [{ ...profile, kind }] : [],
+  );
 
 /** The first chat model, which writes for the prompt assistant. */
 export function useChatModel() {

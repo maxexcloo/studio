@@ -5,13 +5,14 @@ import (
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/push"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 func (a API) pushKey(w http.ResponseWriter, r *http.Request, _ auth.Session) {
 	w.Header().Set("Cache-Control", "no-cache")
-	send(w, 200, a.Push.Key)
+	plugin.JSON(w, 200, a.Push.Key)
 }
 
 func (a API) pushDevices(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -26,24 +27,24 @@ func (a API) pushDevices(w http.ResponseWriter, r *http.Request, session auth.Se
 		for _, record := range records {
 			devices = append(devices, record.PushDevice)
 		}
-		send(w, 200, struct {
+		plugin.JSON(w, 200, struct {
 			Devices []store.PushDevice `json:"devices"`
 		}{devices})
 	case "POST":
 		var form push.SubscribeRequest
-		if !decode(w, r, &form) {
+		if !plugin.Decode(w, r, &form) {
 			return
 		}
 		record, err := form.Record()
 		if err != nil {
-			problem(w, 400, err.Error())
+			plugin.Problem(w, 400, err.Error())
 			return
 		}
 		a.savePush(w, r, account, record)
 	case "DELETE":
 		id := r.PathValue("id")
 		if !push.ValidDeviceID(id) {
-			problem(w, 400, "Invalid Push device ID")
+			plugin.Problem(w, 400, "Invalid Push device ID")
 			return
 		}
 		if lookup(w, a.DB.DeletePushSubscription(ctx, account, id)) {
@@ -57,7 +58,7 @@ func (a API) pushPreferences(w http.ResponseWriter, r *http.Request, session aut
 	var prefs store.PushPreferences
 	var err error
 	if r.Method == "PUT" {
-		if !decode(w, r, &prefs) {
+		if !plugin.Decode(w, r, &prefs) {
 			return
 		}
 		err = a.DB.SetPushPreferences(ctx, account, prefs)
@@ -65,7 +66,7 @@ func (a API) pushPreferences(w http.ResponseWriter, r *http.Request, session aut
 		prefs, err = a.DB.PushPreferences(ctx, account)
 	}
 	if lookup(w, err) {
-		send(w, 200, prefs)
+		plugin.JSON(w, 200, prefs)
 	}
 }
 
@@ -79,10 +80,10 @@ func (a API) pushSeen(w http.ResponseWriter, r *http.Request, session auth.Sessi
 func (a API) savePush(w http.ResponseWriter, r *http.Request, account int64, record store.PushSubscription) {
 	result, err := a.DB.SavePushSubscription(r.Context(), account, record)
 	if errors.Is(err, store.ErrPushEndpointConflict) {
-		problem(w, 409, err.Error())
+		plugin.Problem(w, 409, err.Error())
 		return
 	}
 	if lookup(w, err) {
-		send(w, 201, result)
+		plugin.JSON(w, 201, result)
 	}
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var ErrReference = errors.New("choose available image references owned by this account")
+var ErrReference = errors.New("Choose available image references owned by this account")
 
 // MaxReferences is how many reference images an image job takes when its model's card doesn't say.
 const MaxReferences = 4
@@ -123,7 +123,7 @@ func videoInputsOf(m radiance.Model) videoInputs {
 // referenceFields names the Radiance field each reference fills, from its role and the model's
 // card. An image job's references are edit pictures (images). A video's start is a first_frame
 // for a keyframe model and otherwise input_reference; its end is a last_frame; its references are
-// ref_image_N. Keyframes and reference images don't mix. Legacy's style role has nothing to map to.
+// ref_image_N. Keyframes and reference images don't mix.
 func referenceFields(kind string, roles []string, video videoInputs) ([]string, error) {
 	fields := make([]string, len(roles))
 	count := map[string]int{}
@@ -172,7 +172,7 @@ func (v videoInputs) describe() string {
 	return strings.Join(takes, ", or ")
 }
 
-// knownCard reads a model's last resident card, and whether Studio has seen one.
+// knownCard reads the model's last card Radiance listed, and whether Studio has seen one.
 func (q *Queue) knownCard(ctx context.Context, model string) (radiance.Model, bool, error) {
 	var card radiance.Model
 	known, err := q.db.KnownModels(ctx)
@@ -187,7 +187,7 @@ func (q *Queue) knownCard(ctx context.Context, model string) (radiance.Model, bo
 }
 
 // referenceFieldsFor checks a job's references against its model's card and names the field each
-// fills. A video model Studio has not seen resident takes a start picture only.
+// fills. A video model whose card Studio has not seen takes a start picture only.
 func (q *Queue) referenceFieldsFor(ctx context.Context, kind, model string, params map[string]json.RawMessage) ([]int64, []string, error) {
 	ids, roles, err := references(kind, params)
 	if err != nil || len(ids) == 0 {
