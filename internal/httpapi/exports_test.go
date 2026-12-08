@@ -59,6 +59,9 @@ func TestExportPacksUpscaledCopies(t *testing.T) {
 	}
 	packed := map[string][]byte{}
 	for _, entry := range z.File {
+		if entry.Name != "manifest.json" && entry.Modified.Year() < 2026 {
+			t.Fatalf("entry %s is undated: %v", entry.Name, entry.Modified)
+		}
 		file, err := entry.Open()
 		if err != nil {
 			t.Fatal(err)
@@ -70,7 +73,7 @@ func TestExportPacksUpscaledCopies(t *testing.T) {
 	}
 	for _, id := range []int64{upscale, plain} {
 		want := read(request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", id), "", nil, 200))
-		if got := packed[fmt.Sprintf("%d.png", id)]; len(got) == 0 || !bytes.Equal(got, want) {
+		if got := packed[fmt.Sprintf("studio-%d.png", id)]; len(got) == 0 || !bytes.Equal(got, want) {
 			t.Fatalf("archive entries %v miss media %d", z.File, id)
 		}
 	}

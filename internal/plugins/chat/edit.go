@@ -43,6 +43,13 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if item.DeletedAt != nil || item.Kind != "image" {
 		return editResult{}, plugin.ToolError{Message: "Choose an available image"}
 	}
+	if input.GenerationModel == "" && input.Mode == "edit" {
+		work, _, err := s.Store.Work(ctx)
+		if err != nil {
+			return editResult{}, err
+		}
+		input.GenerationModel = work.EditModel
+	}
 	if input.GenerationModel == "" {
 		input.GenerationModel = item.Model
 	}

@@ -28,6 +28,8 @@ func (a API) mountParity(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/queue/groups/{group}/retry-failed", a.authenticated(a.retryFailedGroup))
 	mux.HandleFunc("DELETE /api/queue/groups/{group}/failed", a.authenticated(a.clearFailedGroup))
 	mux.HandleFunc("PUT /api/admin/queue", a.authenticated(a.holdQueue))
+	mux.HandleFunc("GET /api/admin/jobs", a.authenticated(a.adminJobs))
+	mux.HandleFunc("POST /api/admin/jobs", a.authenticated(a.adminJobs))
 	mux.HandleFunc("POST /api/jobs/{id}/retry", a.authenticated(a.retryJob))
 	mux.HandleFunc("PATCH /api/jobs/{id}/position", a.authenticated(a.moveJob))
 	mux.HandleFunc("POST /api/media/recreate", a.authenticated(a.recreateMedia))

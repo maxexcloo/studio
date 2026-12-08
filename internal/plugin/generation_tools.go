@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -54,7 +55,7 @@ type generateArgs struct {
 const generateSchema = `"prompt":{"type":"string","description":"A finished prompt."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run."},
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
-"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs from models; each runs every prompt. Omit to pick by tier."},
+"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs from models; each runs every prompt. Omit for the default model, or to pick by tier."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed when no model is named."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"Results per prompt and model."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
@@ -117,7 +118,11 @@ func (s Services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	models := args.Models
 	if len(models) == 0 {
-		model, err := s.PickModel(ctx, a, args.Kind, args.Tier)
+		kind := args.Kind
+		if kind == "image" && len(args.References) > 0 {
+			kind = "edit"
+		}
+		model, err := s.PickModel(ctx, a, kind, args.Tier)
 		if err != nil {
 			return nil, err
 		}
@@ -373,13 +378,31 @@ func (s Services) catalogue(ctx context.Context, a store.Account, kind string) (
 	return out, nil
 }
 
-// PickModel chooses the account's model of a kind (image, video or chat). For image and video it
-// takes the tier, or the fastest sensible one: fast, turbo, standard, then quality. An empty
-// standard tier falls back to quality and turbo to fast.
+// PickModel chooses the account's model of a kind: image, edit (an image model that takes
+// references), video or chat. Without a tier it takes the kind's default from Where Work Runs, an
+// edit falling back to the image default. Otherwise it takes the tier, or the fastest sensible one:
+// fast, turbo, standard, then quality. An empty standard tier falls back to quality and turbo to fast.
 func (s Services) PickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {
+	if tier == "" {
+		work, _, err := s.Store.Work(ctx)
+		if err != nil {
+			return "", err
+		}
+		defaults := map[string]string{"image": work.ImageModel, "edit": cmp.Or(work.EditModel, work.ImageModel), "video": work.VideoModel, "chat": work.TextModel}
+		if model := defaults[kind]; model != "" {
+			return model, nil
+		}
+	}
+	edit := kind == "edit"
+	if edit {
+		kind = "image"
+	}
 	models, err := s.catalogue(ctx, a, kind)
 	if err != nil {
 		return "", err
+	}
+	if edit {
+		models = slices.DeleteFunc(models, func(m modelEntry) bool { return !m.Edits })
 	}
 	if kind == "chat" && len(models) > 0 {
 		return models[0].ID, nil
