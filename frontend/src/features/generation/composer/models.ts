@@ -176,7 +176,7 @@ export function useProfiles() {
         const raw = object(card);
         // Adapters (base:adapter cards) are LoRAs, not models.
         const kind = capabilities.kind;
-        if (raw.parent || (kind !== "image" && kind !== "video" && kind !== "unknown")) return [];
+        if (kind !== "image" && kind !== "video" && kind !== "unknown") return [];
         const record = rows.get(id)?.preset;
         const data = object(record?.data);
         const [status, group, color] = modelState(raw.state);
