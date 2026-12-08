@@ -1145,7 +1145,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "singleUser": boolean; };
+    response: { "agent": boolean; "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/notifications": {
@@ -2410,7 +2410,7 @@ export interface StudioEventMap {
   "library.adapter.changed": RadianceAdapterAction;
   "library.download": AgentDownload;
   "library.file.removed": { "directory": string; "name": string; };
-  "library.fleet.changed": { "version": string; };
+  "library.fleet.changed": Record<string, never>;
   "library.item.deleted": { "id": string; "kind": string; "version": number; };
   "library.item.saved": { "id": string; "kind": string; "version": number; };
   "library.lora.rated": Array<LibraryLoraRating> | null;

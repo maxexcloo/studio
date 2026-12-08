@@ -23,13 +23,15 @@ import (
 )
 
 type API struct {
-	Auth      *auth.Service
-	DB        *store.Store
-	Events    *events.Hub
-	Media     *media.Files
-	Gallery   *gallery.Service
-	Queue     *queue.Queue
-	Radiance  *radiance.Client
+	Auth     *auth.Service
+	DB       *store.Store
+	Events   *events.Hub
+	Media    *media.Files
+	Gallery  *gallery.Service
+	Queue    *queue.Queue
+	Radiance *radiance.Client
+	// Agent reports that Studio has studio-agent, beside Radiance or in-process.
+	Agent     bool
 	PublicURL string
 	Plugins   map[string]plugin.Contribution
 	Push      *push.Service

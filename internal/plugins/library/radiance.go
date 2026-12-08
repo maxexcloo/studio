@@ -51,6 +51,7 @@ func (l library) modelAction(w http.ResponseWriter, r *http.Request, a store.Acc
 		plugin.Upstream(w, err)
 		return
 	}
+	l.fleetChanged(r.Context())
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -62,6 +63,7 @@ func (l library) reloadRadiance(w http.ResponseWriter, r *http.Request, a store.
 		plugin.Upstream(w, err)
 		return
 	}
+	l.fleetChanged(r.Context())
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -148,8 +150,13 @@ func (l library) changeFleet(w http.ResponseWriter, r *http.Request, preview fun
 		plugin.Upstream(w, err)
 		return
 	}
-	for _, id := range l.administrators(ctx) {
-		l.Publish(id, "fleet.changed", map[string]string{"version": f.Version})
-	}
+	l.fleetChanged(ctx)
 	plugin.JSON(w, http.StatusOK, l.withStates(ctx, f))
+}
+
+// fleetChanged tells administrators Radiance's models or fleet file changed.
+func (l library) fleetChanged(ctx context.Context) {
+	for _, id := range l.administrators(ctx) {
+		l.Publish(id, "fleet.changed", struct{}{})
+	}
 }

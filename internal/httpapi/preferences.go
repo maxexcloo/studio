@@ -159,6 +159,7 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		Plugins         []string `json:"plugins"`
 		SingleUser      bool     `json:"singleUser"`
 		ConnectRadiance bool     `json:"connectRadiance"`
+		Agent           bool     `json:"agent"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, connect})
+		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Agent})
 }
