@@ -4,6 +4,8 @@
 
 Use Mantine for standard controls, forms, dialogs, menus, notifications and focus, checking APIs against the installed version ([index](https://mantine.dev/llms.txt)); only media tools such as masking, zoom, comparison and virtualised layouts are custom. Add no other primitive or styling framework. These rules recur across features; feature behaviour belongs to its code.
 
+Use stock Mantine components with theme defaults; one component per job; no one-off variants. Custom parts stay only where Mantine can't do the job: gestures and layer order (`popupClicks`, `useSwipe`), the measured action bar, `TextBox`'s tools and phone editor, the Popover-or-Drawer `ChipPopup`, `@` mentions, drag ordering, scrolling segments and media layout.
+
 ### Code & Data
 
 - `ui/` never imports `features/`. Server data comes from `studio-web` (`web/`); account events patch the query cache, so add an event handler in `web/` rather than invalidating or refetching from a screen.
