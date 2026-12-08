@@ -3,13 +3,23 @@ import { type KeyboardEvent, type ReactNode, memo } from "react";
 import { lineMinWidth } from "./gridLayout";
 import type { GridEntry, TileSlot } from "./MediaGrid";
 
-/** Whether a placed tile's props are unchanged, comparing its state item by item. */
+const sameItems = (before: readonly unknown[], after: readonly unknown[]) =>
+  before.length === after.length && before.every((value, index) => Object.is(value, after[index]));
+
+const sameEntry = (before: GridEntry, after: GridEntry) =>
+  sameItems(Object.values(before), Object.values(after));
+
+/**
+ * Whether a placed tile's props are unchanged. An entry is rebuilt with every page and job event,
+ * so it compares by what it holds (its item, job and preview), and the state item by item.
+ */
 export const sameCell = (before: CellProps, after: CellProps) =>
   (Object.keys(after) as (keyof CellProps)[]).every((key) =>
-    key === "state"
-      ? before.state.length === after.state.length &&
-        before.state.every((value, index) => Object.is(value, after.state[index]))
-      : Object.is(before[key], after[key]),
+    key === "entry"
+      ? sameEntry(before.entry, after.entry)
+      : key === "state"
+        ? sameItems(before.state, after.state)
+        : Object.is(before[key], after[key]),
   );
 
 export interface CellProps {
@@ -19,6 +29,8 @@ export interface CellProps {
   width: number;
   height: number;
   eager: boolean;
+  /** What sets the entry apart from its neighbours, shown under its tile. */
+  line?: string;
   state: readonly unknown[];
   onArrow: (key: string, event: KeyboardEvent<HTMLElement>) => void;
   renderTile: (entry: GridEntry, slot: TileSlot) => ReactNode;
@@ -36,6 +48,7 @@ export const GridCell = memo(function GridCell({
   width,
   height,
   eager,
+  line,
   onArrow,
   renderTile,
 }: CellProps) {
@@ -55,7 +68,7 @@ export const GridCell = memo(function GridCell({
         style: { width: "100%", height: "100%" },
         eager,
         large: width * window.devicePixelRatio > 640,
-        line: width >= lineMinWidth ? entry.line : undefined,
+        line: width >= lineMinWidth ? line : undefined,
         onKeyDown: (event) => onArrow(entry.key, event),
       })}
     </div>
