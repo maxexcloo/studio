@@ -176,7 +176,7 @@ jobs:
           echo "downloader=$DOWNLOADER_IMAGE@$DOWNLOADER_DIGEST" >> "$GITHUB_OUTPUT"
 
   # Functional browser specs against Studio and the fake Radiance, one job per project. Pull requests
-  # run desktop's; the full suite runs every project.
+  # run desktop's and phone-webkit's, the iPhone engine; the full suite runs every project.
   browser:
     name: Browser (${{ matrix.project }})
     runs-on: ubuntu-latest
@@ -184,7 +184,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(github.event_name == 'pull_request' && '["desktop"]' || '["desktop", "phone", "phone-webkit"]') }}
+        project: ${{ fromJSON(github.event_name == 'pull_request' && '["desktop", "phone-webkit"]' || '["desktop", "phone", "phone-webkit"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
