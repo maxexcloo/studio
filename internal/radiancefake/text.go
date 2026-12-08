@@ -167,6 +167,11 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if hold {
 		parts = []string{held}
 	}
+	// "fixture:cut <text>" streams the text, then closes the stream before it finishes.
+	cut, ended := strings.CutPrefix(content, "fixture:cut ")
+	if ended {
+		parts = []string{cut}
+	}
 	// "fixture:think <text>" streams the text as reasoning, as Radiance spells it both ways, then
 	// holds the reply open before any answer.
 	thought, think := strings.CutPrefix(content, "fixture:think ")
@@ -274,6 +279,9 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		}
 		if hold {
 			<-r.Context().Done()
+			return
+		}
+		if ended {
 			return
 		}
 	}
