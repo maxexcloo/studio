@@ -40,10 +40,14 @@ var upscaleTargets = []int{2048, 4096}
 
 // upscaleInput is an upscale job's request; the job's parentId is the image or clip it upscales.
 type upscaleInput struct {
-	// Target is the long side to reach, one of upscaleTargets, or 0 to double the image. A clip
-	// always doubles.
+	// Target is an image's long side to reach, one of upscaleTargets; without one, Scale is how
+	// many times the image or clip grows, 2 (the default) or 4.
 	Target int `json:"target,omitempty"`
+	Scale  int `json:"scale,omitempty"`
 }
+
+// factor is how many times an upscale without a target grows its source.
+func (r upscaleInput) factor() int { return cmp.Or(r.Scale, 2) }
 
 // Upscale runs upscale jobs, an image's on Radiance's /v1/images/edits and a clip's on /v1/videos,
 // polled every interval; the job's model is the upscaler.
@@ -119,14 +123,14 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 		case source.MIME != "video/mp4" && source.MIME != "video/quicktime":
 			return FieldError{"parentId", fmt.Errorf("%w: Radiance upscales MP4 and MOV videos only", ErrInvalidJob)}
 		case request.Target != 0:
-			return FieldError{"request.target", fmt.Errorf("%w: a video upscale doubles the video, without a target", ErrInvalidJob)}
+			return FieldError{"request.target", fmt.Errorf("%w: a video upscale takes a scale, not a target", ErrInvalidJob)}
 		}
 		c := models[i].Capabilities
 		fps, err := p.files.FrameRate(ctx, source)
 		if err != nil {
 			return fmt.Errorf("Studio could not read the video's frame rate: %w", err)
 		}
-		width, height := videoScale*source.Width, videoScale*source.Height
+		width, height := request.factor()*source.Width, request.factor()*source.Height
 		switch {
 		case int(math.Round(source.Duration*fps)) > c.UpscaleMaxFrames:
 			return FieldError{"parentId", fmt.Errorf("%w: %s upscales videos of up to %d frames, and this one has %.0f", ErrInvalidJob, job.Model, c.UpscaleMaxFrames, source.Duration*fps)}
@@ -140,7 +144,7 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 	if source.Kind != "image" {
 		return FieldError{"parentId", fmt.Errorf("%w: upscaling takes images and videos only", ErrInvalidJob)}
 	}
-	width, height := upscaleSize(source, request.Target)
+	width, height := upscaleSize(source, request)
 	scale := upscaleScale(source, width, height)
 	switch {
 	case request.Target != 0 && request.Target <= max(source.Width, source.Height):
@@ -181,21 +185,26 @@ func upscaleRequest(params map[string]json.RawMessage) (upscaleInput, error) {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&request) != nil {
-		return request, FieldError{"request", fmt.Errorf("%w: an upscale takes only a target", ErrInvalidJob)}
+		return request, FieldError{"request", fmt.Errorf("%w: an upscale takes only a target or a scale", ErrInvalidJob)}
 	}
-	if request.Target != 0 && !slices.Contains(upscaleTargets, request.Target) {
-		return request, FieldError{"request.target", fmt.Errorf("%w: choose an upscale target of 2048 or 4096, or 0 to double the image", ErrInvalidJob)}
+	switch {
+	case request.Target != 0 && request.Scale != 0:
+		return request, FieldError{"request.scale", fmt.Errorf("%w: choose a target or a scale, not both", ErrInvalidJob)}
+	case request.Target != 0 && !slices.Contains(upscaleTargets, request.Target):
+		return request, FieldError{"request.target", fmt.Errorf("%w: choose an upscale target of 2048 or 4096", ErrInvalidJob)}
+	case request.Scale != 0 && request.Scale != 2 && request.Scale != 4:
+		return request, FieldError{"request.scale", fmt.Errorf("%w: choose an upscale scale of 2 or 4", ErrInvalidJob)}
 	}
 	return request, nil
 }
 
 // upscaleSize is the size an upscale makes: the target long side at the source's aspect ratio,
-// or twice the source without one.
-func upscaleSize(source store.Media, target int) (int, int) {
-	w, h := max(1, source.Width), max(1, source.Height)
+// or the source at its scale without one.
+func upscaleSize(source store.Media, request upscaleInput) (int, int) {
+	w, h, target := max(1, source.Width), max(1, source.Height), request.Target
 	switch {
 	case target == 0:
-		return 2 * w, 2 * h
+		return request.factor() * w, request.factor() * h
 	case w >= h:
 		return target, max(1, int(math.Round(float64(target*h)/float64(w))))
 	default:
@@ -204,12 +213,12 @@ func upscaleSize(source store.Media, target int) (int, int) {
 }
 
 // upscaleFactor is how many times the source Radiance resizes to: the target over the long side,
-// or 2 without a target.
-func upscaleFactor(source store.Media, target int) float64 {
-	if target == 0 {
-		return 2
+// or the scale without a target.
+func upscaleFactor(source store.Media, request upscaleInput) float64 {
+	if request.Target == 0 {
+		return float64(request.factor())
 	}
-	return float64(target) / float64(max(1, source.Width, source.Height))
+	return float64(request.Target) / float64(max(1, source.Width, source.Height))
 }
 
 func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
@@ -225,7 +234,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 		return fmt.Errorf("the upscale's source is no longer in the gallery: %w", err)
 	}
 	if source.Kind == "video" && job.RadianceID != "" {
-		return p.followVideo(ctx, job, source, job.RadianceID, reporter)
+		return p.followVideo(ctx, job, source, request.factor(), job.RadianceID, reporter)
 	}
 	// A job queued before a release, or before Radiance changed its fleet, is checked again, so
 	// only a model that upscales is ever asked.
@@ -237,17 +246,17 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 		return err
 	}
 	if source.Kind == "video" {
-		return p.upscaleVideo(ctx, job, source, reporter)
+		return p.upscaleVideo(ctx, job, source, request.factor(), reporter)
 	}
 	png, err := p.files.PNG(ctx, source)
 	if err != nil {
 		return fmt.Errorf("Studio could not read the image to upscale: %w", err)
 	}
-	width, height := upscaleSize(source, request.Target)
+	width, height := upscaleSize(source, request)
 	// Radiance answers only once the image is done, so the job reports no progress until then,
 	// and cancelling it closes the request.
 	reporter.Submitted()
-	data, err := p.client.UpscaleImage(ctx, job.Model, png, upscaleScale(source, width, height), upscaleFactor(source, request.Target))
+	data, err := p.client.UpscaleImage(ctx, job.Model, png, upscaleScale(source, width, height), upscaleFactor(source, request))
 	if err != nil {
 		return fmt.Errorf("Upscale failed: %w", err)
 	}
@@ -267,18 +276,15 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 	}})
 }
 
-// videoScale is how many times a clip's upscale enlarges it.
-const videoScale = 2
-
 // upscaleVideo queues a clip's upscale on Radiance, then follows it as any video job.
-func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.Media, reporter *Reporter) error {
+func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.Media, scale int, reporter *Reporter) error {
 	clip, err := p.files.Open(source, false)
 	if err != nil {
 		return fmt.Errorf("Studio could not read the video to upscale: %w", err)
 	}
 	defer clip.Close()
 	id, err := reporter.Submit(func(ctx context.Context) (string, error) {
-		video, err := p.client.StartVideoUpscale(ctx, job.Model, clip, source.MIME, videoScale)
+		video, err := p.client.StartVideoUpscale(ctx, job.Model, clip, source.MIME, scale)
 		if err == nil && video.ID == "" {
 			err = errors.New("Radiance returned no video job ID")
 		}
@@ -287,14 +293,14 @@ func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.
 	if err != nil {
 		return fmt.Errorf("Upscale failed: %w", err)
 	}
-	return p.followVideo(ctx, job, source, id, reporter)
+	return p.followVideo(ctx, job, source, scale, id, reporter)
 }
 
-func (p *Upscale) followVideo(ctx context.Context, job store.Job, source store.Media, id string, reporter *Reporter) error {
+func (p *Upscale) followVideo(ctx context.Context, job store.Job, source store.Media, scale int, id string, reporter *Reporter) error {
 	return followVideo(ctx, p.client, p.interval, id, reporter, func(video radiance.Video) (store.Media, error) {
 		width, height := radiance.Size(video.Size)
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
-		params, err := json.Marshal(map[string]any{"upscale": map[string]any{"engine": job.Model, "scale": videoScale}})
+		params, err := json.Marshal(map[string]any{"upscale": map[string]any{"engine": job.Model, "scale": scale}})
 		return store.Media{
 			AccountID: job.AccountID, Kind: "video", MIME: "video/mp4", Width: width, Height: height,
 			Duration: cmp.Or(duration, source.Duration), Prompt: source.Prompt, Model: source.Model, Params: params,

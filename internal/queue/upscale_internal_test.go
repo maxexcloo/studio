@@ -13,7 +13,7 @@ func TestUpscaleFactorsReachTheirTarget(t *testing.T) {
 	for _, source := range [][2]int{{833, 1251}, {1251, 833}, {1023, 1023}, {997, 1499}, {1, 1999}, {1217, 641}, {1024, 1536}} {
 		item := store.Media{Width: source[0], Height: source[1]}
 		for _, target := range []int{2048, 4096} {
-			if long := math.Round(float64(max(item.Width, item.Height)) * upscaleFactor(item, target)); int(long) != target {
+			if long := math.Round(float64(max(item.Width, item.Height)) * upscaleFactor(item, upscaleInput{Target: target})); int(long) != target {
 				t.Errorf("%v to %d makes %v", source, target, long)
 			}
 		}

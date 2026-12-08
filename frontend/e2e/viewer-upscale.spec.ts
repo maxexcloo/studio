@@ -61,7 +61,7 @@ test("A video upscales on a model that upscales videos, then Show Upscale plays 
     (sent) => sent.method() === "POST" && new URL(sent.url()).pathname === "/api/jobs",
   );
   await menu.getByRole("menuitem", { name: "Upscale", exact: true }).click();
-  // Only fixture-seedvr2 upscales videos, and a video upscale doubles it.
+  // Only fixture-seedvr2 upscales videos, and a plain upscale doubles.
   expect((await queued).postDataJSON()).toEqual({
     kind: "upscale",
     model: "fixture-seedvr2",

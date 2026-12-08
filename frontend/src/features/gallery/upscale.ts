@@ -64,34 +64,33 @@ export function useRunningUpscales() {
 
 /**
  * Upscale's remembered Size and Model, shared by an item's menu and the selection's;
- * `request` asks for an item with them. A video upscale doubles the video, on a model that
- * upscales videos.
+ * `request` asks for an item with them. Size is 2× (the default) or 4×, or for an image a long
+ * side to reach; a video upscales on a model that upscales videos.
  */
 function useUpscaleChoices(enabled: boolean, video = false) {
   const options = useUpscaleOptions(enabled);
   const [engineId, setEngine] = useRemembered("upscale-engine", "");
-  const [target, setTarget] = useRemembered("upscale-target", 0);
+  const [size, setSize] = useRemembered("upscale-size", "2x");
   const engines = (options?.engines ?? []).filter((each) => !video || each.videos);
   const engine = engines.find((each) => each.id === engineId) ?? engines[0];
-  const targets = (!video && engine?.targets) || [];
-  const chosenTarget = targets.includes(target) ? target : 0;
+  const sizes = ["2x", "4x", ...((!video && engine?.targets) || []).map(String)];
+  const chosen = sizes.includes(size) ? size : "2x";
+  // A plain upscale doubles, Radiance's card default of 4× aside.
+  const sizeRequest: Record<string, number> =
+    chosen === "2x" ? {} : chosen === "4x" ? { scale: 4 } : { target: Number(chosen) };
   const settings: Action[] = [
-    ...(video
-      ? []
-      : [
-          {
-            id: "upscale-size",
-            label: "Upscale Size",
-            choice: {
-              value: String(chosenTarget),
-              options: [0, ...targets].map((value) => ({
-                value: String(value),
-                label: value ? sizeLabel(value) : "Auto",
-              })),
-              onChange: (value: string) => setTarget(Number(value)),
-            },
-          },
-        ]),
+    {
+      id: "upscale-size",
+      label: "Upscale Size",
+      choice: {
+        value: chosen,
+        options: sizes.map((value) => ({
+          value,
+          label: value.endsWith("x") ? value.replace("x", "×") : sizeLabel(Number(value)),
+        })),
+        onChange: setSize,
+      },
+    },
     ...(engines.length > 1
       ? [
           {
@@ -115,7 +114,7 @@ function useUpscaleChoices(enabled: boolean, video = false) {
       kind: "upscale",
       model: engine!.id,
       parentId,
-      request: { ...(chosenTarget && { target: chosenTarget }) },
+      request: sizeRequest,
     }),
   };
 }

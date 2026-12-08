@@ -67,6 +67,8 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		// The 64×48 image reaches at most 256 px.
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"target":2048}}`, model, source), "request.target"},
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"quality":"fast"}}`, model, source), "request"},
+		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"scale":3}}`, model, source), "request.scale"},
+		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"target":2048,"scale":2}}`, model, source), "request.scale"},
 		{`{"kind":"upscale","model":"` + model + `","parentId":999,"request":{}}`, "parentId"},
 	} {
 		got := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", invalid.body, nil, 400))
@@ -90,6 +92,11 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 			t.Fatal(err)
 		}
 		return result
+	}
+	// A plain upscale doubles; 4x is the one other scale.
+	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"scale":4}}`, model, source), nil, 202).Body.Close()
+	if fourfold, err := f.db.Media(t.Context(), 1, doneResult(t, events)); err != nil || fourfold.Width != 256 || fourfold.Height != 192 {
+		t.Fatalf("4x copy: %+v %v", fourfold, err)
 	}
 	first := upscale()
 	if !first.Hidden || first.Width != 128 || first.Height != 96 || first.MIME != "image/png" ||
