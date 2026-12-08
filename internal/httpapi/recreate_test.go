@@ -26,7 +26,7 @@ import (
 // writes the prompt for the chosen model with its prompting guide in the background, sizes it
 // within the model's limits, and keeps both so asking again is instant.
 func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var described, wrote int
@@ -107,9 +107,11 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	if d, w, _ := calls(); again != first || d != 1 || w != 1 {
 		t.Fatalf("asking again: %+v, described %d and wrote %d times", again, d, w)
 	}
+	// A model whose card doesn't say it applies a negative prompt gets none written for it.
 	other := ask(radiancefake.ImageModel)
-	if d, w, _ := calls(); other.Model != radiancefake.ImageModel || other.Prompt == "" || d != 1 || w != 2 {
-		t.Fatalf("another model: %+v, described %d and wrote %d times", other, d, w)
+	if d, w, text := calls(); other.Model != radiancefake.ImageModel || other.Prompt == "" || other.Negative != "" || d != 1 || w != 2 ||
+		strings.Contains(text, "negative") {
+		t.Fatalf("another model: %+v, described %d and wrote %d times; instruction %q", other, d, w, text)
 	}
 
 	generated := generated(t, f, "a gum tree")
@@ -117,11 +119,10 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
 }
 
-// A cloud assistant-vision-model reads the image through the Cloud plugin's chat gateway, as
+// A cloud assistant.vision-model reads the image through the Cloud plugin's chat gateway, as
 // content parts, in place of Radiance's.
 func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	t.Parallel()
 	var mu sync.Mutex
 	var cloudModels []string
 	localVision := 0

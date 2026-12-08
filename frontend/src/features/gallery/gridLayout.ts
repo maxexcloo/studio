@@ -6,8 +6,6 @@ export interface Placeable {
   width: number;
   height: number;
   day: string;
-  /** What sets it apart from its neighbours, on a line under its tile. */
-  line?: string;
 }
 
 export interface GridSection {
@@ -34,14 +32,16 @@ export const lineHeight = 20;
 export const lineMinWidth = 150;
 
 /**
- * A masonry of `columns` lanes: each tile joins the shortest lane, with room under it for its line.
+ * A masonry of `columns` lanes: each tile joins the leftmost of the shortest lanes, with room under
+ * it for its line (`lines`, by key).
  * Entries with a day start below the previous day's longest lane, under its heading.
  */
 export function layOut(
-  entries: Placeable[],
+  entries: (Placeable & { key: string })[],
   columns: number,
   cell: number,
   gap: number,
+  lines?: ReadonlyMap<string, string>,
 ): GridLayout {
   const layout: GridLayout = { tiles: [], sections: [], height: 0, tallest: 0 };
   let lanes: number[] = [];
@@ -52,10 +52,13 @@ export function layOut(
       layout.sections.push({ day: entry.day, first: index, top });
       lanes = Array(columns).fill(top + (entry.day ? headingHeight : 0));
     }
-    const lane = lanes.indexOf(Math.min(...lanes));
+    // Lanes within a gap of the shortest count as level, so a few pixels' difference doesn't
+    // send the row under the shorter lanes and leave a hole at the left.
+    const shortest = Math.min(...lanes);
+    const lane = lanes.findIndex((top) => top <= shortest + gap);
     const height = (cell * (entry.height || 1024)) / (entry.width || 1024);
     layout.tiles.push({ top: lanes[lane], left: lane * (cell + gap), height });
-    lanes[lane] += height + gap + (entry.line && cell >= lineMinWidth ? lineHeight : 0);
+    lanes[lane] += height + gap + (lines?.get(entry.key) && cell >= lineMinWidth ? lineHeight : 0);
     layout.tallest = Math.max(layout.tallest, height);
   }
   layout.height = layout.tiles.length ? Math.max(...lanes) - gap : 0;
@@ -74,9 +77,19 @@ export function firstAt(starts: { top: number }[], top: number) {
   return start;
 }
 
+/** Opening renders only what is in view; the `overscan` screens either side follow a frame later. */
+export function useOpeningOverscan(overscan: number) {
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOpened(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return opened ? overscan : 0;
+}
+
 /**
  * The part of the grid within `overscan` screens of the viewport, in grid coordinates.
- * Round to steps so scrolling renders only as tiles come and go.
+ * Round to screen-sized steps so scrolling commits a batch of tiles at a time, not every few pixels.
  */
 export function useWindowSpan(
   host: RefObject<HTMLDivElement | null>,
@@ -88,7 +101,6 @@ export function useWindowSpan(
   const [span, setSpan] = useState({ top: 0, bottom: 0 });
   const measured = useRef(span);
   useLayoutEffect(() => {
-    const step = 200;
     const scroller = root || window;
     let frame = 0;
     const update = () => {
@@ -97,8 +109,8 @@ export function useWindowSpan(
       const view = root ? root.clientHeight : window.innerHeight;
       const offset =
         (root?.getBoundingClientRect().top ?? 0) - host.current.getBoundingClientRect().top;
-      const top = Math.floor((offset - overscan * view) / step) * step;
-      const bottom = Math.ceil((offset + (1 + overscan) * view) / step) * step;
+      const top = Math.floor((offset - overscan * view) / view) * view;
+      const bottom = Math.ceil((offset + (1 + overscan) * view) / view) * view;
       if (measured.current.top === top && measured.current.bottom === bottom) return;
       measured.current = { top, bottom };
       setSpan(measured.current);
@@ -155,13 +167,7 @@ export function useGridRows(
   }, [grid, root]);
   const { columns, pitch } = rows;
   const rowCount = Math.ceil(count / columns);
-  // Opening renders only the rows in view; the rows either side follow a frame later.
-  const [overscan, setOverscan] = useState(0);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setOverscan(1));
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  const span = useWindowSpan(grid, rowCount * pitch, root, overscan);
+  const span = useWindowSpan(grid, rowCount * pitch, root, useOpeningOverscan(1));
   // Until a tile is measured, a few show to measure.
   const first = pitch ? Math.max(0, Math.floor(span.top / pitch)) : 0;
   const last = pitch ? Math.min(rowCount, Math.ceil(span.bottom / pitch)) : 12 / columns;

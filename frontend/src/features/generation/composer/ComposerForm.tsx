@@ -1,17 +1,23 @@
 import { ActionIcon, Box, Group, Text, Tooltip } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
-import { useSyncExternalStore } from "react";
-import type { Kind } from "studio-web";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { type Kind } from "studio-web";
 
+import { iconSizes } from "../../../theme";
 import { ClearButton } from "../../../ui/ClearButton";
+import { lazyLoaded } from "../../../ui/lazyLoaded";
 import { usePhone } from "../../../ui/usePhone";
 import { usePromptAssist } from "./assistant";
-import { ComposerEditor } from "./ComposerEditor";
 import { type Draft, emptyDraft, getDraft, setDraft, useDraft } from "./draft";
-import { KindSwitch } from "./kindSwitch";
 import { PromptFields } from "./PromptFields";
 import { useSubmit, useSubmitState } from "./submit";
 import { blockedProps, submitShortcut } from "./submitControls";
+
+// The expanded form, with its chips and pickers, loads as the compact one is first used.
+const [ComposerEditor, preloadComposerEditor] = lazyLoaded(() =>
+  import("./ComposerEditor").then((module) => module.ComposerEditor),
+);
+export { preloadComposerEditor };
 
 /** What Clear replaced and what it left, so Clear reads Undo until the draft next changes. */
 let cleared: { before: Draft; after: Draft } | null = null;
@@ -57,19 +63,19 @@ export function ComposerForm({
   compact = false,
   focusPrompt,
   fill,
-  onDone,
   onKindChange,
   onSubmitted,
 }: {
   compact?: boolean;
   focusPrompt?: boolean;
   fill?: boolean;
-  onDone?: () => void;
   onKindChange: (kind: Kind) => void;
   onSubmitted: (result: { comparison?: number; job?: number }) => void;
 }) {
   const phone = usePhone();
-  const assist = usePromptAssist();
+  // The assistant sends a change it wrote at once while Review Prompt is off, once it has finished.
+  const [sending, setSending] = useState(false);
+  const assist = usePromptAssist(() => setSending(true));
   const state = useSubmitState();
   const submit = useSubmit((result) => {
     assist.done();
@@ -78,6 +84,11 @@ export function ComposerForm({
   const clear = useClear();
   const { blockedReason, label } = state;
   const blocked = !!blockedReason || submit.isPending;
+  useEffect(() => {
+    if (!sending || state.assisting) return;
+    setSending(false);
+    if (!blocked) submit.submit();
+  }, [sending, state.assisting, blocked, submit]);
   if (compact)
     return (
       <form
@@ -96,12 +107,12 @@ export function ComposerForm({
             <ActionIcon
               type="submit"
               aria-label={label}
-              size={44}
+              size="xl"
               variant="filled"
               disabled={submit.isPending}
               {...blockedProps(blockedReason)}
             >
-              <ArrowUp size={20} />
+              <ArrowUp size={iconSizes.xl} />
             </ActionIcon>
           </Tooltip>
         </Group>
@@ -113,7 +124,7 @@ export function ComposerForm({
       </form>
     );
   return (
-    <KindSwitch.Provider value={onKindChange}>
+    <Suspense fallback={null}>
       <ComposerEditor
         assist={assist}
         submit={{
@@ -126,8 +137,7 @@ export function ComposerForm({
         onKindChange={onKindChange}
         focusPrompt={focusPrompt}
         fill={fill}
-        onDone={onDone}
       />
-    </KindSwitch.Provider>
+    </Suspense>
   );
 }

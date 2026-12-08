@@ -1,7 +1,9 @@
 import { Button, Group, Menu, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { memo, useState } from "react";
+import { type Kind } from "studio-web";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { EmptyState } from "../../../ui/EmptyState";
 import { icons } from "../../../ui/icons";
@@ -19,7 +21,6 @@ import {
   updateDraft,
   useDraft,
 } from "./draft";
-import { useKindSwitch } from "./kindSwitch";
 import {
   type Preset,
   type PresetPart,
@@ -42,9 +43,12 @@ const stable = (value: unknown) =>
   );
 
 /** The Presets chip: load, save, update, rename and delete the account's saved drafts. */
-export const PresetsChip = memo(function PresetsChip() {
+export const PresetsChip = memo(function PresetsChip({
+  onKindChange: switchKind,
+}: {
+  onKindChange: (kind: Kind) => void;
+}) {
   const [opened, setOpened] = useState(false);
-  const switchKind = useKindSwitch();
   const { profile, profiles, work } = useComposerProfile();
   /** Everything a preset can hold, a draft following the default on that model, to compare drafts. */
   const contents = (each: Draft) =>
@@ -113,7 +117,7 @@ export const PresetsChip = memo(function PresetsChip() {
           aria-expanded={opened}
           onClick={() => setOpened(!opened)}
         >
-          <icons.preset size={16} />
+          <icons.preset size={iconSizes.md} />
         </Button>
       }
       onClear={() => select()}

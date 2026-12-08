@@ -2,21 +2,21 @@
 package compare
 
 import (
-	"database/sql"
 	"embed"
 	"errors"
 	"io/fs"
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 //go:embed migrations/*.sql
 var migrations embed.FS
 
 type Plugin struct{}
+
+// On runs the plugin unless the configuration turns it off.
+func (Plugin) On() bool { return true }
 
 type service struct {
 	plugin.Services
@@ -25,9 +25,6 @@ type service struct {
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	if len(settings) != 0 {
 		return plugin.Contribution{}, errors.New("Compare has no plugin settings")
-	}
-	if deps.Queue == nil {
-		return plugin.Contribution{}, errors.New("Compare requires the generation queue")
 	}
 	s := &service{deps}
 	files, err := fs.Sub(migrations, "migrations")
@@ -49,6 +46,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "POST", Path: "/comparisons/{id}/again", Handler: s.again},
 			{Method: "GET", Path: "/comparisons/{id}/recreate", Handler: s.recreate},
 			{Method: "POST", Path: "/comparisons/{id}/variants", Handler: s.variants},
+			{Method: "POST", Path: "/comparisons/{id}/variants/{position}/retry", Handler: s.retryVariant},
 			{Method: "PUT", Path: "/comparisons/{id}/winner", Handler: s.winner},
 		},
 		Tools: s.tools(),
@@ -62,18 +60,12 @@ func respond(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, http.StatusNotFound, "Comparison or media not found")
-	case errors.Is(err, errInput), errors.Is(err, queue.ErrUnknownKind), errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference):
+	case errors.Is(err, errInput):
 		plugin.Problem(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, errConflict):
 		plugin.Problem(w, http.StatusConflict, err.Error())
-	case errors.Is(err, queue.ErrDailyLimit):
-		plugin.Problem(w, http.StatusTooManyRequests, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
-		plugin.Problem(w, http.StatusForbidden, err.Error())
 	default:
-		plugin.Internal(w, err)
+		return plugin.Respond(w, err, "Comparison or media not found")
 	}
 	return false
 }

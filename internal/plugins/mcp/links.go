@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -42,6 +43,9 @@ func (s *service) result(ctx context.Context, v any) (any, error) {
 	return s.rewrite(p, data), nil
 }
 
+// appLink matches Studio's own gallery and viewer paths, which a client opens on the public URL.
+var appLink = regexp.MustCompile(`^/(images|videos)(/[0-9]+)?$`)
+
 func (s *service) rewrite(p principal, value any) any {
 	switch v := value.(type) {
 	case string:
@@ -49,6 +53,9 @@ func (s *service) rewrite(p principal, value any) any {
 			if values, err := url.ParseQuery(query); err == nil && values.Get("ids") != "" {
 				return s.transferLink(p, "export", values.Get("ids"), 15*time.Minute)
 			}
+		}
+		if appLink.MatchString(v) {
+			return strings.TrimRight(s.PublicURL, "/") + v
 		}
 		if name, ok := strings.CutPrefix(v, "/api/media/"); ok {
 			id, kind, ok := strings.Cut(name, "/")

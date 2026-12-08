@@ -6,14 +6,13 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { api } from "studio-web";
+import { api, type Kind } from "studio-web";
 import { type Comparison, type ComparisonPage, compareKeys } from "studio-web/compare";
 import type { CompareVariant, CompareVariantInputInput } from "studio-web/types";
 
 import { plural } from "../../ui/plural";
 
 export type { Comparison };
-export type ComparisonRating = "dislike" | "like" | "neutral";
 
 /** One side: a result of a variant, or the variant alone while it has none. */
 export interface Side {
@@ -65,15 +64,28 @@ export const titleOf = (comparison: Comparison) =>
 
 export const archived = (comparison: Comparison) => comparison.archivedAt !== undefined;
 
+/** What a job kind makes: images or videos, cloud or local. */
+export const outputOf = (kind = "image"): Kind =>
+  kind.replace("cloud.", "") === "video" ? "video" : "image";
+
+/** What a comparison's variants make. */
+export const kindOf = (comparison: Comparison) => outputOf(comparison.variants?.[0]?.kind);
+
 const params = (id: number) => ({ id: String(id) });
 
 /**
- * Shows a rating or winner at once wherever the comparison is cached; Compare's event then
- * refetches it, and a failure puts it back.
+ * Shows a winner at once wherever the comparison is cached; Compare's event then
+ * refetches it, and a failure puts back the fields it replaced.
  */
 function patch(client: QueryClient, id: number, change: Partial<Comparison>) {
-  const apply = (comparison: Comparison) =>
-    comparison.id === id ? { ...comparison, ...change } : comparison;
+  let previous: Partial<Comparison> = {};
+  const apply = (comparison: Comparison) => {
+    if (comparison.id !== id) return comparison;
+    previous = Object.fromEntries(
+      Object.keys(change).map((field) => [field, comparison[field as keyof Comparison]]),
+    );
+    return { ...comparison, ...change };
+  };
   client.setQueriesData<Comparison | InfiniteData<ComparisonPage>>(
     { queryKey: compareKeys.all },
     (data) =>
@@ -91,21 +103,17 @@ function patch(client: QueryClient, id: number, change: Partial<Comparison>) {
             ? apply(data)
             : data,
   );
+  return previous;
 }
 
-/** Rating, renaming, archiving, Again, the winner and new variants; their events refresh the views. */
+/**
+ * Renaming, archiving, Again, the winner, new variants and retrying a failed one; their events
+ * refresh the views.
+ */
 export function useCompareActions() {
   const client = useQueryClient();
-  const restore = () => void client.invalidateQueries({ queryKey: compareKeys.all });
-  const edit = useMutation({
-    mutationFn: ({ id, rating }: { id: number; rating: ComparisonRating }) =>
-      api.request("PATCH /api/plugins/compare/comparisons/{id}", {
-        body: { rating },
-        params: params(id),
-      }),
-    onMutate: ({ id, rating }) => patch(client, id, { rating }),
-    onError: restore,
-  });
+  const restore = (_error: unknown, { id }: { id: number }, previous?: Partial<Comparison>) =>
+    previous && patch(client, id, previous);
   const rename = useMutation({
     meta: { inlineError: true },
     mutationFn: ({ id, title }: { id: number; title: string }) =>
@@ -140,10 +148,13 @@ export function useCompareActions() {
         params: params(id),
       }),
   });
-  /** Rating it as it already is clears the rating. */
-  const rate = (comparison: Comparison, rating: Exclude<ComparisonRating, "neutral">) =>
-    edit.mutate({ id: comparison.id, rating: comparison.rating === rating ? "neutral" : rating });
-  return { again, archive, edit, rate, rename, variants, winner };
+  const retry = useMutation({
+    mutationFn: ({ id, position }: { id: number; position: number }) =>
+      api.request("POST /api/plugins/compare/comparisons/{id}/variants/{position}/retry", {
+        params: { ...params(id), position: String(position) },
+      }),
+  });
+  return { again, archive, rename, retry, variants, winner };
 }
 
 /** The comparison's prompt and variants as a run input, for the composer and new variants. */

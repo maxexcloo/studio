@@ -3,8 +3,10 @@
 // changes; Taste writes ideas for an empty prompt; Library lists the styles.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAccess, useChatModel } from "studio-web";
+import { libraryKeys } from "studio-web/library";
 import type { StudioRequest } from "studio-web/types";
 
+import { recordOpened } from "../../settings/recordUsage";
 import type { Choice } from "./assistMenu";
 import { ideaLabel, splitIdeas } from "./assistStore";
 
@@ -24,7 +26,7 @@ export function useStyles(kind: "animate" | "change" | "improve", enabled: boole
       enabled,
       queryFn: ({ signal }) =>
         api.request("GET /api/plugins/library/styles/{kind}", { params: { kind }, signal }),
-      queryKey: ["plugin", "library", "styles", kind],
+      queryKey: libraryKeys.styles(kind),
       select: (answer) => answer.items ?? [],
     }).data ?? []
   );
@@ -69,10 +71,13 @@ export function useAssistChoices(model: string | undefined, prompt: string) {
     loading: query.isFetching,
     error: query.error,
     load: () => {
-      if (available)
-        void client
-          .fetchQuery({ queryFn, queryKey, staleTime: (state) => fresh(state.state.data ?? []) })
-          .catch(() => {});
+      if (!available) return;
+      const loaded = client.fetchQuery({
+        queryFn,
+        queryKey,
+        staleTime: (state) => fresh(state.state.data ?? []),
+      });
+      recordOpened("composer", loaded);
     },
     refresh: () => {
       if (available) void client.fetchQuery({ queryFn, queryKey, staleTime: 0 }).catch(() => {});

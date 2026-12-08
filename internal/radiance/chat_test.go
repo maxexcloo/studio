@@ -39,7 +39,7 @@ func TestChatWaitsWhileRadianceLoadsTheModel(t *testing.T) {
 }
 
 // Recreate with AI reads images with a resident chat model that reads them, else loads
-// assistant-vision-model or the fallback only where its card says it reads images.
+// assistant.vision-model or the fallback only where its card says it reads images.
 func TestLocalVisionChoosesAChatModelThatReadsImages(t *testing.T) {
 	model := func(id, state string, image bool) Model {
 		m := Model{ID: id, State: state}
@@ -99,5 +99,22 @@ func TestChatCapsTheReplyUnlessUncapped(t *testing.T) {
 	}
 	if want := []string{"4096", "300", "<nil>"}; !slices.Equal(sent, want) {
 		t.Fatalf("caps sent %v, want %v", sent, want)
+	}
+}
+
+// Parallel tool calls stream interleaved under their own indices, as many as the model makes.
+func TestChatCollectsParallelToolCalls(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	tools := []ChatTool{{Type: "function", Function: ToolDefinition{Name: "search", Parameters: json.RawMessage(`{}`)}}}
+	reply, err := New(upstream.URL, "fixture-key").Chat(context.Background(), radiancefake.ChatModel,
+		[]ChatMessage{{Role: "user", Content: `fixture:tools 10 search {"query":"fox"}`}}, tools, nil)
+	if err != nil || len(reply.Calls) != 10 {
+		t.Fatalf("%d calls, %v", len(reply.Calls), err)
+	}
+	for i, call := range reply.Calls {
+		if call.ID != fmt.Sprintf("call_fixture_%d", i) || call.Function.Name != "search" || call.Function.Arguments != `{"query":"fox"}` {
+			t.Fatalf("call %d: %+v", i, call)
+		}
 	}
 }

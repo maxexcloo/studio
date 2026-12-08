@@ -52,11 +52,13 @@ type run struct {
 	job       store.Job
 	finishing bool
 	previews  map[int]Preview
-	// progressAt is when the provider last showed the run advancing; zero while it waits upstream.
-	progressAt time.Time
-	// stalled is the stall limit the run was stopped for.
-	stalled time.Duration
+	// timedOut is set when the run outlived its kind's deadline.
+	timedOut bool
 }
+
+// deadlines are how long a run may take before Studio stops it. Radiance restarts a stalled
+// device and refuses a load it can't make in time, so these only catch a run lost outright.
+var deadlines = map[string]time.Duration{"image": time.Hour, "video": 3 * time.Hour}
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run)}
@@ -86,9 +88,15 @@ func (q *Queue) Resume() error {
 			job.Error = fmt.Sprintf("Studio no longer runs %s work: the plugin that ran it isn't enabled", job.Kind)
 			err = q.update(&run{job: job}, job, "job.failed")
 		case job.Status == "running" && job.RadianceID == "":
-			job.Status = "failed"
-			job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart before a resumable job ID was available", job.Kind)
-			err = q.update(&run{job: job}, job, "job.failed")
+			// A run a restart interrupted before Radiance gave it an ID starts again, once.
+			var again bool
+			if again, err = q.db.ClaimResubmit(q.ctx, job.ID); again {
+				q.launch(job, false)
+			} else if err == nil {
+				job.Status = "failed"
+				job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart again after starting over once", job.Kind)
+				err = q.update(&run{job: job}, job, "job.failed")
+			}
 		default:
 			q.launch(job, false)
 		}
@@ -213,17 +221,38 @@ func (q *Queue) launch(job store.Job, announce bool) *run {
 	return active
 }
 
+// startsOnEvent marks a provider whose request waits in Radiance's own queue until its stream's
+// first event, so its job stays queued until then (Reporter.started).
+type startsOnEvent interface{ startsOnEvent() }
+
 func (q *Queue) start(active *run) (store.Job, error) {
 	active.mu.Lock()
 	defer active.mu.Unlock()
 	job := active.job
-	if job.Status == "queued" {
+	if _, waits := q.providers[job.Kind].(startsOnEvent); job.Status == "queued" && !waits {
 		job.Status = "running"
 		if err := q.update(active, job, "job.progress"); err != nil {
 			return job, err
 		}
 	}
 	return active.job, nil
+}
+
+// runWithin runs a provider until it finishes or its kind's deadline passes.
+func (q *Queue) runWithin(ctx context.Context, active *run, provider Provider, job store.Job, reporter *Reporter) error {
+	limit := deadlines[job.Kind]
+	if limit == 0 {
+		return provider.Run(ctx, job, reporter)
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	err := provider.Run(ctx, job, reporter)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		active.mu.Lock()
+		active.timedOut = true
+		active.mu.Unlock()
+	}
+	return err
 }
 
 func (q *Queue) process(ctx context.Context, active *run) error {
@@ -237,7 +266,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	provider := q.providers[job.Kind]
 	var batch *media.Batch
 	var reporter *Reporter
-	if job.Status == "running" {
+	if _, waits := provider.(startsOnEvent); job.Status == "running" || waits && job.Status == "queued" {
 		batch, err = q.files.NewBatch()
 		if err == nil {
 			defer batch.Close()
@@ -247,19 +276,19 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			}
 			if err == nil {
 				reporter = &Reporter{queue: q, run: active, batch: batch}
-				err = q.watched(ctx, active, func() error { return provider.Run(ctx, job, reporter) })
+				err = q.runWithin(ctx, active, provider, job, reporter)
 			}
 		}
 	}
 	active.mu.Lock()
 	job = active.job
-	stalled := err != nil && active.stalled > 0 && job.Status == "running"
+	timedOut := err != nil && active.timedOut && job.Status == "running"
 	active.previews = nil
-	// A stalled run stays cancellable while its stop is confirmed.
-	active.finishing = job.Status != "cancelling" && !stalled
+	// A run past its deadline stays cancellable while its stop is confirmed.
+	active.finishing = job.Status != "cancelling" && !timedOut
 	active.mu.Unlock()
 
-	if job.Status == "cancelling" || stalled {
+	if job.Status == "cancelling" || timedOut {
 		// A cloud job that fell back runs, and cancels, on its new provider.
 		err = q.cancelRemote(q.providers[job.Kind], job)
 		if q.ctx.Err() != nil {
@@ -268,14 +297,13 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		active.mu.Lock()
 		job = active.job
 		if job.Status == "running" {
-			stop := err
-			err = q.stopStalled(active, stop)
-			failed := active.job
-			active.mu.Unlock()
-			if err == nil && stop == nil && failed.Retryable && !failed.Retried {
-				q.retryStalled(failed)
+			defer active.mu.Unlock()
+			job.Status = "failed"
+			job.Error = fmt.Sprintf("Radiance didn't finish within %.0f minutes.", deadlines[job.Kind].Minutes())
+			if err != nil {
+				job.Error = fmt.Sprintf("Radiance didn't finish within %.0f minutes, and stopping it failed: %v", deadlines[job.Kind].Minutes(), err)
 			}
-			return err
+			return q.update(active, job, "job.failed")
 		}
 		defer active.mu.Unlock()
 		if err != nil {
@@ -291,11 +319,6 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	}
 	if err == nil {
 		job, err = q.files.Commit(ctx, job, batch)
-	}
-	if err == nil {
-		for _, done := range reporter.committed {
-			done()
-		}
 	}
 	active.mu.Lock()
 	defer active.mu.Unlock()

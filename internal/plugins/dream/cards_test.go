@@ -47,3 +47,81 @@ func TestComparisonsStayOutOfTheFeed(t *testing.T) {
 		t.Fatalf("the feed should hold generations and the queue comparison %d: %v, %v", comparison, feed, queue)
 	}
 }
+
+func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		for _, prompt := range []string{"reef", "dunes"} {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source)
+				VALUES (?,'single','image','ready',?,'x',0,'explore')`, a.ID, prompt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Services: plugin.Services{Store: db, Enabled: func(string) bool { return false }}}
+	w := httptest.NewRecorder()
+	s.cards(w, httptest.NewRequestWithContext(ctx, "GET", "/cards", nil), a)
+	var page cardPage
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+		t.Fatal(w.Body.String())
+	}
+	if len(page.Cards) != 2 || page.Cards[0].Prompt != "dunes" {
+		t.Fatalf("the deck should deal its newest card first: %+v", page.Cards)
+	}
+	count := func() int {
+		w := httptest.NewRecorder()
+		s.cardCounts(w, httptest.NewRequestWithContext(ctx, "GET", "/count", nil), a)
+		var counts deckCounts
+		if err := json.Unmarshal(w.Body.Bytes(), &counts); err != nil {
+			t.Fatal(w.Body.String())
+		}
+		return counts.Image.Ready
+	}
+	if got := count(); got != 2 {
+		t.Fatalf("Dream on should count its unseen cards: %d", got)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings) VALUES (?,0,'off','{"enabled":false}')`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(); got != 0 {
+		t.Fatalf("Dream off should show no unseen cards: %d", got)
+	}
+}
+
+func TestVisitsCloseTogetherAreOne(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	s := &service{Services: plugin.Services{Store: db}}
+	visit := func() *int64 {
+		w := httptest.NewRecorder()
+		s.visit(w, httptest.NewRequestWithContext(ctx, "POST", "/visit", nil), a)
+		var out struct{ Since *int64 }
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(w.Body.String())
+		}
+		return out.Since
+	}
+	if visit() != nil || visit() != nil {
+		t.Fatal("views within one visit should have no visit before them")
+	}
+	const earlier = 1000
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE dream_visits SET visited_at=? WHERE account_id=?", earlier, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if since := visit(); since == nil || *since != earlier {
+			t.Fatalf("a new visit should answer when the last one ended: %v", since)
+		}
+	}
+}

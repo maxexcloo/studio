@@ -29,11 +29,13 @@ type Capabilities struct {
 	// card says.
 	MaxPixels    int `json:"maxPixels,omitempty"`
 	SizeMultiple int `json:"sizeMultiple,omitempty"`
-	// LoRAs is a generation model of a Library family, whose LoRAs Studio matches by family.
+	// LoRAs is a generation model that offers LoRAs, as takesLoRAs decides.
 	LoRAs bool `json:"loras,omitempty"`
 	// Negative is a model that applies a negative prompt; unknown reads as false, so a negative
 	// prompt is offered only where it works.
 	Negative bool `json:"negative,omitempty"`
+	// Transparent is an image model that makes a transparent background, once its card says.
+	Transparent bool `json:"transparent,omitempty"`
 	// Guidance is the model's default guidance, 0 for an unguided model or one whose card doesn't
 	// say. FixedSteps is the only step count a distilled model takes, else DefaultSteps its default.
 	Guidance     float64 `json:"guidance,omitempty"`
@@ -73,8 +75,8 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	case m.Capabilities.Image:
 		c := m.Capabilities
 		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
-			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: m.Family != "",
-			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps}
+			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: takesLoRAs(m),
+			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps, Transparent: c.ImageTransparent}
 		if c.ImageGuidance != nil {
 			out.Guidance = *c.ImageGuidance
 		}
@@ -93,19 +95,43 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			references = 1
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
-			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: m.Family != "",
+			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: takesLoRAs(m),
 			Length: videoLength(m), StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
 			VideoReferences: inputs.images}
 	case m.Capabilities.Chat:
 		return Capabilities{Kind: "chat", Vision: m.Capabilities.ImageInput}
 	case m.Capabilities.Embedding || m.Capabilities.Rerank:
 		return Capabilities{Kind: "embedding"}
-	case m.Capabilities.Restoration != nil:
+	case m.Capabilities.ImageUpscale:
 		return Capabilities{Kind: "upscale"}
 	case m.Stated():
 		return Capabilities{Kind: "other"}
 	}
 	return Capabilities{Kind: "unknown"}
+}
+
+// takesLoRAs says whether a model offers LoRAs: one of a Library family, whose LoRAs Studio
+// matches by family, unless its card says it applies none.
+func takesLoRAs(m radiance.Model) bool {
+	return m.Family != "" && (m.Capabilities.LoRAs == nil || *m.Capabilities.LoRAs)
+}
+
+// Tiers are a generation model's speeds, fastest first.
+var Tiers = []string{"turbo", "fast", "standard", "quality"}
+
+// Tier is the model's speed from its step count: steps when a Library default sets them, else the
+// card's fixed or default steps. Up to 4 steps is turbo, up to 16 fast and more quality; a model
+// without a step count is standard.
+func (c Capabilities) Tier(steps int) string {
+	switch steps = cmp.Or(steps, c.FixedSteps, c.DefaultSteps); {
+	case steps <= 0:
+		return "standard"
+	case steps <= 4:
+		return "turbo"
+	case steps <= 16:
+		return "fast"
+	}
+	return "quality"
 }
 
 // Generates reports whether the model makes media from a job request.

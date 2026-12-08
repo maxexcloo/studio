@@ -27,8 +27,8 @@ func (s *service) tools() map[string]plugin.Tool {
 `+id+`,
 "query":{"type":"string","description":"list: words from titles and prompts."}`, `"action"`),
 			Description: "List the user's comparisons or read one with its variants, lettered A, B, C."},
-		"variants": {Title: "Offer Variants", Generates: true, Mutates: true, Call: s.toolCall("run", "pick", "rate", "again"), InputSchema: plugin.Schema(`
-"action":{"enum":["run","pick","rate","again"],"description":"run a new comparison, pick its winner, rate it, or run it again."},
+		"variants": {Title: "Offer Variants", Generates: true, Mutates: true, Call: s.toolCall("run", "pick", "again"), InputSchema: plugin.Schema(`
+"action":{"enum":["run","pick","again"],"description":"run a new comparison, pick (and like) its winner, or run it again."},
 "title":{"type":"string","description":"run: a title."},
 "prompt":{"type":"string","description":"run: the shared finished prompt."},
 "source":{"type":"integer","description":"run: the gallery item this comparison starts from."},
@@ -38,10 +38,10 @@ func (s *service) tools() map[string]plugin.Tool {
 "values":{"type":"array","minItems":2,"maxItems":26,"description":"The seeds, prompts, sizes, model IDs or strengths to try."},
 "lora":{"type":"string","description":"strength: the LoRA to vary."}},"required":["axis","base","values"]},
 "variants":{"type":"array","minItems":2,"maxItems":26,"items":`+variant+`,"description":"run: each variant spelt out, instead of vary."},
+"media":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":26,"description":"run: compare these gallery images as they are, instead of making new ones."},
 `+id+`,
-"winner":{"type":["integer","null"],"description":"pick: the winning media ID, or null to clear."},
-"rating":{"enum":["like","dislike","neutral"],"description":"rate: the comparison's rating."}`, `"action"`),
-			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength) or lists each variant; then pick its winner, rate it or run it again."},
+"winner":{"type":["integer","null"],"description":"pick: the winning media ID, which is liked, or null to clear."}`, `"action"`),
+			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; then pick its winner, which likes it, or run it again. Like or dislike a variant with the gallery tools."},
 	}
 }
 
@@ -61,8 +61,8 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		Variants []variantInput `json:"variants"`
 		ID       int64          `json:"id"`
 		Winner   *int64         `json:"winner"`
-		Rating   string         `json:"rating"`
 		Query    string         `json:"query"`
+		Media    []int64        `json:"media"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -73,6 +73,14 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 	values := map[string]string{"id": strconv.FormatInt(args.ID, 10)}
 	switch args.Action {
 	case "run":
+		input := runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary, MediaIDs: args.Media}
+		if len(args.Media) > 0 {
+			out, err := s.fromMedia(ctx, a, input)
+			if errors.Is(err, errInput) {
+				return nil, plugin.ToolError{Message: "Give 2 to 26 distinct gallery images, without variants, vary or source"}
+			}
+			return out, err
+		}
 		out, err := s.create(ctx, a, runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary}, nil)
 		if errors.Is(err, errInput) || errors.Is(err, errConflict) {
 			return nil, plugin.ToolError{Message: "Give a prompt and 2 to 26 variants of image or video models, or one axis to vary"}
@@ -84,8 +92,6 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		return plugin.Invoke(ctx, s.detail, a, http.MethodGet, "/", values, nil)
 	case "pick":
 		return plugin.Invoke(ctx, s.winner, a, http.MethodPut, "/", values, map[string]*int64{"mediaId": args.Winner})
-	case "rate":
-		return plugin.Invoke(ctx, s.edit, a, http.MethodPatch, "/", values, map[string]string{"rating": args.Rating})
 	case "again":
 		return plugin.Invoke(ctx, s.again, a, http.MethodPost, "/", values, nil)
 	}

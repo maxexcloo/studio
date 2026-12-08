@@ -6,6 +6,7 @@
 }
 
 .chip {
+  --button-height: var(--studio-chip-height);
   max-width: 100%;
   font-weight: 500;
   transition:
@@ -52,7 +53,7 @@
 
 /* Desktop chips stay compact so the rail fits one row where the composer width allows. */
 :where(:root:not([data-phone])) .rail {
-  gap: 6px;
+  gap: var(--mantine-spacing-xs);
 }
 
 :where(:root:not([data-phone])) .rail .chip:not(.iconChip) {
@@ -60,11 +61,11 @@
 }
 
 :where(:root:not([data-phone])) .chipSection[data-position="left"] {
-  margin-inline-end: 6px;
+  margin-inline-end: var(--mantine-spacing-xs);
 }
 
 :where(:root:not([data-phone])) .chipSection[data-position="right"] {
-  margin-inline-start: 4px;
+  margin-inline-start: var(--mantine-spacing-2xs);
 }
 
 /* A chip select's list, capped to the screen, shrinks its options to scroll under the search. */

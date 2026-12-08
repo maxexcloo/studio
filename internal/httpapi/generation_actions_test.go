@@ -18,12 +18,12 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -32,13 +32,12 @@ import (
 
 func actionStudio(t *testing.T) fixture {
 	t.Helper()
-	fakeFFmpeg(t)
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	return pluginStudio(t, upstream.URL,
 		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
-			"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
+			"taste": {Enabled: true}})
 }
 
 func generated(t *testing.T, f fixture, prompt string) store.Media {
@@ -65,17 +64,29 @@ func requestOf(t *testing.T, f fixture, id int64) map[string]json.RawMessage {
 	return params
 }
 
+type recreated struct {
+	Jobs    []store.Job
+	Skipped []int64
+}
+
 func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
+	t.Parallel()
 	f := actionStudio(t)
 	item := generated(t, f, "a gum tree")
 
-	again := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"sameSeed":true,"count":3}`, item.ID), nil, 202))
+	again := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"sameSeed":true,"count":3}`, item.ID), nil, 202)).Jobs
 	if params := requestOf(t, f, again[0].ID); len(again) != 1 || string(params["seed"]) != "7" || string(params["n"]) != "3" {
 		t.Fatalf("Same Seed did not keep the seed and count: %+v %s", again, params)
 	}
-	on := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"kind":"video","model":%q,"count":2}`, item.ID, radiancefake.VideoModel), nil, 202))
+	upload := addItems(t, f, []fixtureItem{{"image", "", "", "{}", 64, 64, 1000}})[0]
+	mixed := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d]}`, item.ID, upload), nil, 202))
+	if len(mixed.Jobs) != 1 || !slices.Equal(mixed.Skipped, []int64{upload}) {
+		t.Fatalf("Recreate should skip the upload and run the rest: %+v", mixed)
+	}
+	request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d]}`, upload), nil, 400).Body.Close()
+	on := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"kind":"video","model":%q,"count":2}`, item.ID, radiancefake.VideoModel), nil, 202)).Jobs
 	if params := requestOf(t, f, on[0].ID); len(on) != 2 || on[0].Kind != "video" || params["seed"] != nil || params["size"] != nil {
 		t.Fatalf("Recreate On carried the image model's settings: %+v %s", on, params)
 	}
@@ -173,12 +184,17 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 
 	reported := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"dislike","issue":"Hands: six fingers"}`, nil, 200))
-	if reported.Verdict != "dislike" || reported.Review != "reported" || reported.ReviewNote != "Hands: six fingers" {
+	if reported.Verdict != "dislike" || reported.Review != "reviewed" || reported.Issue != "Hands: six fingers" {
 		t.Fatalf("the disliked issue was not recorded: %+v", reported)
+	}
+	liked := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"like"}`, nil, 200))
+	if liked.Issue != "" || liked.Review != "reviewed" {
+		t.Fatalf("a like kept the issue or reset the review: %+v", liked)
 	}
 }
 
 func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
+	t.Parallel()
 	f := actionStudio(t)
 	face := generated(t, f, "a portrait")
 	request(t, f, "PUT", "/api/plugins/library/items/people/ann", fmt.Sprintf(
@@ -270,6 +286,7 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 }
 
 func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
+	t.Parallel()
 	f := actionStudio(t)
 	err := library.Import(t.Context(), f.db, []library.Entry{
 		{Kind: "loras", ID: radiancefake.Adapter, Name: "Glow", Data: []byte(`{"triggers":["ohwx","glow fx","OHWX"]}`)},
@@ -309,9 +326,19 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
 			t.Fatalf("the run should lead with each missing chosen trigger once and keep the typed prompt: %q %q %s", sent.Prompt, item.Prompt, requestOf(t, f, id)["prompt"])
 		}
 	}
+	usage := readJSON[struct {
+		Items []struct {
+			Name         string
+			Uses, Latest int64
+		}
+	}](t, request(t, f, "GET", "/api/plugins/library/loras/usage", "", nil, 200))
+	if len(usage.Items) != 2 || usage.Items[0].Name != radiancefake.Adapter || usage.Items[0].Uses != 2 || usage.Items[0].Latest == 0 {
+		t.Fatalf("each LoRA should count its runs and name the newest: %+v", usage.Items)
+	}
 }
 
 func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
+	t.Parallel()
 	f := actionStudio(t)
 	const assistant = "/api/plugins/chat/assistant"
 	type menuItem struct{ Label, Brief, Prompt, Request string }
@@ -377,7 +404,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 }
 
 func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var asked []string
@@ -429,7 +456,7 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 }
 
 func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var system string
@@ -451,13 +478,13 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 	}))
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}},
-		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
+		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true}})
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Bite","request":"Take a bite out of it."}]}`)
 	if _, err := f.db.Describe(t.Context(), item.ID, "test", store.Description{Title: "Red Apple",
 		Caption: "A small red apple on a white table.", Tags: []string{"red apple", "white table"}}); err != nil {
 		t.Fatal(err)
 	}
-	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"notes":"Cobbled lanes at dusk."}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"likes":{"text":"Cobbled lanes at dusk.","refs":[]}}`, nil, 200).Body.Close()
 	writer := func(mode string) string {
 		t.Helper()
 		request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode), nil, 200).Body.Close()
@@ -468,7 +495,7 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 	for _, mode := range []string{"edit", "recreate"} {
 		on := mode == "edit"
 		if !on {
-			request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"suggestions":{"taste":false}}}`, nil, 200).Body.Close()
+			request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["dream"]}`, nil, 200).Body.Close()
 		}
 		input := writer(mode)
 		if !strings.Contains(input, "What it shows: A small red apple on a white table.") || !strings.Contains(input, "Tags: red apple, white table") {
@@ -494,7 +521,6 @@ type cloudSteps struct {
 
 func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) cloudSteps {
 	t.Helper()
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var asked []string
@@ -561,7 +587,7 @@ func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) cloudSteps {
 // its configuration errors, and while it is out write with a resident Radiance chat model without
 // asking it again.
 func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	var mu sync.Mutex
 	type asked struct {
 		model, menu, effort string
@@ -635,7 +661,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 
 // A cloud assistant model slower than CloudWait counts as out.
 func TestNextStepsFallBackWhenTheCloudModelIsSlow(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	wait := radiance.CloudWait
 	radiance.CloudWait = 50 * time.Millisecond
 	t.Cleanup(func() { radiance.CloudWait = wait })
@@ -651,7 +677,7 @@ func TestNextStepsFallBackWhenTheCloudModelIsSlow(t *testing.T) {
 // them, so a slow cloud model answers rather than Radiance; a reply with reasoning and a fence
 // still reads.
 func TestNextStepsAreWrittenInTheBackground(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	release := make(chan struct{})
 	var asked atomic.Int32
 	c := cloudNextSteps(t, func(w http.ResponseWriter, r *http.Request) {
@@ -691,7 +717,7 @@ func TestNextStepsAreWrittenInTheBackground(t *testing.T) {
 // When the cloud model is out and Radiance has no chat model open and other work running, next
 // steps aren't available yet rather than failing or holding that work up.
 func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	c := cloudNextSteps(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
 	c.busy()
 	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=edit", c.item.ID)

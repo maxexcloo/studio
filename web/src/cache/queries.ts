@@ -3,7 +3,7 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../api/client.ts";
-import type { StudioRoutes } from "../api/types.gen.ts";
+import type { StoreJob, StudioRoutes } from "../api/types.gen.ts";
 
 export type MediaFilter = Omit<StudioRoutes["GET /api/media"]["query"], "cursor" | "limit">;
 export type FacetFilter = StudioRoutes["GET /api/gallery/filters"]["query"];
@@ -15,15 +15,16 @@ export const keys = {
   admin: ["admin"],
   collections: ["collections"],
   deployment: ["deployment"],
+  derived: (id: number) => ["item", id, "derived"],
   detail: (id: number) => ["item", id, "detail"],
   facets: (filter: FacetFilter) => ["gallery-facets", filter],
   facetLists: ["gallery-facets"],
   failedJobs: ["failed-jobs"],
   item: (id: number) => ["item", id],
+  items: ["item"],
   job: (id: number) => ["job", id],
   /** A group's first job, which names the group. */
   jobGroup: (group: number) => ["job-group", group],
-  jobs: ["jobs"],
   me: ["me"],
   media: (filter: MediaFilter) => ["media", filter],
   mediaLists: ["media"],
@@ -39,7 +40,9 @@ export const keys = {
   sets: ["sets"],
   timeline: (filter: TimelineFilter) => ["gallery-timeline", filter],
   timelines: ["gallery-timeline"],
+  upscale: ["upscale"],
   shares: (id: number) => ["item", id, "shares"],
+  signIn: ["sign-in"],
   versions: (id: number) => ["item", id, "versions"],
   views: ["views"],
 } as const;
@@ -81,6 +84,13 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/settings/deployment", { signal }),
       queryKey: keys.deployment,
+    }),
+  /** The results that took an item as a reference without being made from it. */
+  derived: (id: number) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/media/{id}/derived", { params: { id: String(id) }, signal }),
+      queryKey: keys.derived(id),
     }),
   /** An item's original file and timing, which only the item's own read carries. */
   detail: (id: number) =>
@@ -124,14 +134,6 @@ export const queries = {
         api.request("GET /api/jobs", { query: { group: String(group), limit: "1" }, signal }),
       queryKey: keys.jobGroup(group),
     }),
-  jobs: () =>
-    infiniteQueryOptions({
-      getNextPageParam: nextCursor,
-      initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
-        api.request("GET /api/jobs", { query: { cursor: pageParam }, signal }),
-      queryKey: keys.jobs,
-    }),
   me: () =>
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/me", { signal }),
@@ -170,16 +172,22 @@ export const queries = {
       queryFn: ({ signal }) => api.request("GET /api/queue", { signal }),
       queryKey: keys.queue,
     }),
-  /** Up to the 100 newest; an account's queue rarely holds more. */
+  /** Every unfinished or failed job, newest first, a page at a time. */
   queueJobs: () =>
     queryOptions({
-      queryFn: async ({ signal }) =>
-        (
-          await api.request("GET /api/jobs", {
-            query: { limit: "100", status: queueStatuses.join(",") },
+      queryFn: async ({ signal }) => {
+        const jobs: StoreJob[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await api.request("GET /api/jobs", {
+            query: { cursor, limit: "100", status: queueStatuses.join(",") },
             signal,
-          })
-        ).items ?? [],
+          });
+          jobs.push(...(page.items ?? []));
+          cursor = page.nextCursor;
+        } while (cursor);
+        return jobs;
+      },
       queryKey: keys.queueJobs,
     }),
   /** How many items in the filter fall in each day or month. */
@@ -208,6 +216,12 @@ export const queries = {
       queryFn: ({ signal }) =>
         api.request("GET /api/media/{id}/shares", { params: { id: String(id) }, signal }),
       queryKey: keys.shares(id),
+    }),
+  /** How the sign-in screen asks, which a signed-out browser may read. */
+  signIn: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/sign-in", { signal }),
+      queryKey: keys.signIn,
     }),
   versions: (id: number) =>
     queryOptions({

@@ -28,11 +28,17 @@ export type Profile = {
   loras?: boolean;
   /** Applies a negative prompt at its default guidance. */
   negative: boolean;
+  /** An image model whose card says it makes a transparent background. */
+  transparent?: boolean;
   /** The only step count a distilled model takes, so neither Steps nor Quality applies. */
   fixedSteps?: number;
+  /** A cloud model's quality choices, where it offers any. */
+  qualities?: string[];
   /** The largest image it makes, as width × height, and the number each side divides by. */
   maxPixels?: number;
   sizeMultiple?: number;
+  /** A Radiance build no Library record names, so it reads its ID. */
+  build?: boolean;
   /** Runs on the cloud plugin (`cloud.image`, `cloud.video`): one result, no LoRAs or references. */
   cloud: boolean;
   /** Settings the Library record sets for this model; a request sends them unless changed. */
@@ -98,19 +104,6 @@ export function useModelName() {
   return useCallback((id: string) => names.get(id) || modelName(id), [names]);
 }
 
-/** Whether a model takes one step count only, so its steps say nothing about a run. */
-export function useFixedSteps() {
-  const models = useQuery(queries.models()).data?.data;
-  const fixed = useMemo(
-    () =>
-      new Set(
-        (models ?? []).flatMap(({ capabilities, id }) => (capabilities.fixedSteps ? [id] : [])),
-      ),
-    [models],
-  );
-  return useCallback((id: string) => fixed.has(id), [fixed]);
-}
-
 /** The cloud plugin's day of use against the account's limit, which `cloud.quota` keeps current. */
 export function useCloudUsage(enabled: boolean) {
   return useQuery({ ...cloudQueries.usage(), enabled }).data;
@@ -142,6 +135,7 @@ function useCloudModels(enabled: boolean): Profile[] {
             kind,
             name: modelName(model.id),
             negative: false,
+            ...(model.qualities?.length && { qualities: model.qualities }),
             references: 0,
             samplers: [],
             status: "Cloud",
@@ -159,11 +153,11 @@ export function useProfiles() {
   const access = useAccess();
   const models = useQuery(queries.models());
   // The Library plugin's events refresh its records.
-  const records = useQuery({ ...libraryQueries.models(), enabled: access.library });
+  const library = useQuery({ ...libraryQueries.models(), enabled: access.library });
   const clouds = useCloudModels(access.cloud);
   const profiles = useMemo(() => {
-    const defaults = new Map(
-      (records.data?.data ?? []).map(
+    const records = new Map(
+      (library.data?.data ?? []).map(
         (row) => [String(object(row.model).id), object(object(row.preset?.data).defaults)] as const,
       ),
     );
@@ -176,8 +170,9 @@ export function useProfiles() {
           {
             audio: Boolean(can.audio),
             cloud: false,
+            build: !records.has(id),
             color,
-            defaults: defaults.get(id) ?? {},
+            defaults: records.get(id) ?? {},
             edit: Boolean(can.edit),
             family,
             familyName,
@@ -196,6 +191,7 @@ export function useProfiles() {
             samplers: can.samplers ?? [],
             sizeMultiple: can.sizeMultiple,
             status,
+            transparent: Boolean(can.transparent),
             unknown: kind === "unknown",
             videoReferences: can.videoReferences ?? 0,
           },
@@ -206,7 +202,7 @@ export function useProfiles() {
     return [...local, ...clouds].sort(
       (a, b) => order(a) - order(b) || a.name.localeCompare(b.name),
     );
-  }, [models.data, records.data, clouds]);
+  }, [models.data, library.data, clouds]);
   return { error: models.error, isPending: models.isPending, profiles };
 }
 
@@ -222,7 +218,7 @@ export const preferred = <Model extends { id: string }>(
   ...ids: (string | undefined)[]
 ) => ids.flatMap((id) => models.filter((model) => id && model.id === id))[0] ?? models[0];
 
-/** The model that writes text: Where Work Runs' Default Text Model, else the first chat model. */
+/** The model that writes text: Settings › Defaults' Default Text Model, else the first chat model. */
 export function useChatModel() {
   const models = useQuery(queries.models()).data?.data ?? [];
   const chosen = useQuery(composerQueries.work()).data?.textModel;

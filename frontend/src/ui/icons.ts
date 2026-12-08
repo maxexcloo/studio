@@ -48,12 +48,16 @@ export const icons = {
   clearFailed: Lucide.ListX,
   /** A hand-picked gallery collection, and adding items to one. */
   collection: Lucide.FolderPlus,
+  /** A Reddit post's comments, which open in Redlib. */
+  comments: Lucide.MessagesSquare,
   /** Comparing variants: Compare runs and the composer's Compare. */
   compare: Lucide.Blend,
   /** Two versions side by side (Compare Upscale). */
   compareSideBySide: Lucide.Columns2,
   /** Two versions one above the other (Compare Upscale on phones). */
   compareStacked: Lucide.Rows2,
+  /** Settings › Configuration: Studio's settings from studio.yaml or the app. */
+  configuration: Lucide.FileSliders,
   copy: Lucide.Copy,
   /** Copying an item's settings as text (Copy Details). */
   copyDetails: Lucide.ListChecks,
@@ -73,7 +77,7 @@ export const icons = {
   duplicate: Lucide.Files,
   edit: Lucide.Pencil,
   enableAccount: Lucide.UserCheck,
-  /** Add to Exclusions in Settings › Taste: never used anywhere. */
+  /** A Taste dislike marked never, used nowhere. */
   exclude: Lucide.Ban,
   /** A link that opens another site in a new tab. */
   external: Lucide.ExternalLink,
@@ -106,8 +110,6 @@ export const icons = {
   invert: Lucide.Contrast,
   /** Keeping something: Dream's Accept. */
   keep: Lucide.CircleCheck,
-  /** Prefer Less in Settings › Taste: a soft down-weight. */
-  less: Lucide.CircleMinus,
   library: Lucide.Library,
   like: Lucide.ThumbsUp,
   /** A pasted web link, such as Import › From URL. */
@@ -125,6 +127,8 @@ export const icons = {
   mute: Lucide.VolumeX,
   /** Moving to the next item: the viewer's, a preview's and a comparison's arrows. */
   next: Lucide.ChevronRight,
+  /** Web Push and what it announces (Settings › Notifications). */
+  notifications: Lucide.Bell,
   /** A Dream project's pacing: its share of turns, pausing it or varying its results. */
   pacing: Lucide.Activity,
   /** Setting or resetting a password. */
@@ -132,8 +136,6 @@ export const icons = {
   paste: Lucide.ClipboardPaste,
   /** Holding and releasing work: the queue and Dream. */
   pause: filled(Lucide.Pause),
-  /** Add to Favourites in Settings › Taste. */
-  pin: Lucide.Pin,
   /** A saved preset: the Presets chip and Library › Presets. */
   preset: Lucide.Bookmark,
   /** Seeing a choice full screen before choosing it, or media alone without its controls. */
@@ -144,7 +146,7 @@ export const icons = {
   profile: Lucide.FileCog,
   /** A Dream project: Dream › Projects and a proposal for a new one. */
   project: Lucide.FolderOpen,
-  /** Editing a prompt and the composer's settings. */
+  /** Editing a prompt and the composer's settings, or putting a Library record there (Use in Composer). */
   prompt: Lucide.SlidersHorizontal,
   queue: Lucide.List,
   /** Running an item again (Recreate). */
@@ -168,7 +170,7 @@ export const icons = {
   reverse: Lucide.Rewind,
   /** Showing a written prompt for editing before it runs (Review Prompt). */
   review: Lucide.ScanText,
-  /** Where work runs: the workers and providers an account's work goes to. */
+  /** Where work runs: the default models new work starts on (Settings › Defaults). */
   routing: Lucide.Route,
   /** A rule an issue suggests, as Dream's Inbox proposes one. */
   rule: Lucide.ShieldCheck,
@@ -200,7 +202,7 @@ export const icons = {
   sort: Lucide.ArrowDownUp,
   sound: Lucide.Volume2,
   stop: filled(Lucide.Square),
-  /** Studio-wide settings an administrator sets (Settings › Studio). */
+  /** Studio's own work, such as its tools in a chat. */
   studio: Lucide.SlidersVertical,
   /** Taste: what Studio learnt of an account's preferences, and their own. */
   taste: Lucide.Fingerprint,
@@ -217,6 +219,8 @@ export const icons = {
   /** The uploaded images: the gallery's Uploads toggle, apart from the Upload action. */
   uploads: Lucide.ImageUp,
   upscale: Lucide.ImageUpscale,
+  /** What Studio made and how it was used (Settings › Usage). */
+  usage: Lucide.ChartColumn,
   /** Accounts as an administrator manages them (Settings › Users). */
   users: Lucide.UsersRound,
   versions: Lucide.Layers,

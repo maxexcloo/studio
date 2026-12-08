@@ -8,8 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -39,7 +37,7 @@ func dreamFixture(t *testing.T, url string, limit int) fixture {
 	return pluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-image-a", "fixture-image-b"}, "image-daily-limit": limit,
 			"video-models": []string{"fixture-video"}, "video-daily-limit": 1}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"taste": {Enabled: true},
 	})
 }
 
@@ -87,6 +85,7 @@ func dreamImage(w http.ResponseWriter) {
 }
 
 func TestDreamNamesTheMissingFeature(t *testing.T) {
+	t.Parallel()
 	f := dreamFixture(t, "http://127.0.0.1:1", 1)
 	if _, err := f.db.SetPersonalFeatures(t.Context(), 1, map[string]bool{"dream": true}); err != nil {
 		t.Fatal(err)
@@ -98,7 +97,7 @@ func TestDreamNamesTheMissingFeature(t *testing.T) {
 }
 
 func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	var jobs atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -127,26 +126,36 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO legacy_import_records VALUES
 			('dream:local',1,'dream','{"recent":["fixture dream"],"settings":{"enabled":true}}'),
-			('gallery:legacy',1,'dream-item','{"state":"kept"}'),
+			('gallery:legacy',1,'dream-item','{"state":"discarded","prompt":"a lantern","decidedAt":"2026-11-23T01:47:17.726Z"}'),
 			('dream:foreign',?,'dream','{"recent":["foreign record"]}')`, other.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if history := readJSON[struct {
-		History []struct {
-			Source string
-			Record json.RawMessage
-		}
-	}](t,
-		request(t, f, "GET", dreamAPI+"/history", "", nil, 200)); len(history.History) != 2 ||
-		!strings.Contains(string(history.History[0].Record)+string(history.History[1].Record), "fixture dream") {
-		t.Fatalf("legacy Dream history was not recovered: %+v", history)
-	}
 	if jobs.Load() != 0 {
 		t.Fatal("history import activated Dream")
 	}
 	liked := likedImage(t, f, 2)
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE media SET legacy_key='legacy' WHERE id=?", liked)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	type past struct {
+		Results []struct {
+			MediaID, DecidedAt int64
+			Choice             string
+		}
+	}
+	// The previous app's item reads its state and ISO time; its account-wide record names no result.
+	if p := readJSON[past](t, request(t, f, "GET", dreamAPI+"/past?kind=image", "", nil, 200)); len(p.Results) != 1 ||
+		p.Results[0].MediaID != liked || p.Results[0].Choice != "pass" || p.Results[0].DecidedAt != 1795398437726 {
+		t.Fatalf("Past should show the legacy item's verdict and time: %+v", p)
+	}
+	if p := readJSON[past](t, request(t, f, "GET", dreamAPI+"/past?kind=image&choice=kept", "", nil, 200)); len(p.Results) != 0 {
+		t.Fatalf("Kept should leave out the discarded legacy item: %+v", p)
+	}
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
@@ -216,7 +225,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 }
 
 func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	var offline, broken atomic.Bool
 	var seconds atomic.Value
 	offline.Store(true)
@@ -280,18 +289,12 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 		t.Fatalf("video did not use its separate allowance: %+v", cards)
 	}
 	if got := seconds.Load(); got != "8" {
-		t.Fatalf("Dream did not ask for Where Work Runs' video length: %v", got)
+		t.Fatalf("Dream did not ask for Settings › Defaults' video length: %v", got)
 	}
 }
 
 func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
-	root := t.TempDir()
-	// The clip's last frame comes back on stdout; other ffmpeg runs write a stand-in derivative.
-	script := "#!/bin/sh\nfor path do :; done\nif [ \"$path\" = pipe:1 ]; then printf 'fixture frame'; else printf 'fixture thumb' > \"$path\"; fi\n"
-	if err := os.WriteFile(filepath.Join(root, "ffmpeg"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Parallel()
 	var starts []bool
 	var mu sync.Mutex
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -317,10 +320,10 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"video-models": []string{"fixture-video"}, "video-daily-limit": 5}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture-embed"}},
+		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":25}`, nil, 400).Body.Close()
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":true,"mixNew":100,"mixComparisons":0,"mixExisting":0,"clipContinuations":0,"targetLength":20}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":true,"mixNew":100,"mixComparisons":0,"mixExisting":0,"clipContinuations":0,"targetLength":20,"pauseAfterUnseen":1}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	ready := func() dreamCard {

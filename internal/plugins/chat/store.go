@@ -18,6 +18,8 @@ type Conversation struct {
 	Error     string `json:"error,omitempty"`
 	Turn      string `json:"turn,omitempty"`
 	UpdatedAt int64  `json:"updatedAt"`
+	// ContextFrom is the oldest message the last turn sent its model; any before it fell outside.
+	ContextFrom int64 `json:"contextFrom,omitempty"`
 }
 
 type Message struct {
@@ -28,11 +30,11 @@ type Message struct {
 	Images []int64 `json:"images,omitempty"`
 }
 
-const fields = "id,title,model,status,error,turn,updated_at"
+const fields = "id,title,model,status,error,turn,updated_at,context_from"
 
 func scan(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
-	err := row.Scan(&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt)
+	err := row.Scan(&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom)
 	return c, err
 }
 
@@ -130,6 +132,9 @@ func (s *service) initial(ctx context.Context) error {
 	return s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET status='failed',error='Studio restarted during this reply', updated_at=?
 			WHERE status='running'`, time.Now().UnixMilli())
-		return err
+		if err != nil {
+			return err
+		}
+		return s.stripResultLinks(ctx, tx)
 	})
 }

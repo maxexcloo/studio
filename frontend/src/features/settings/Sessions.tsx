@@ -9,6 +9,7 @@ import { DataTable } from "../../ui/DataTable";
 import { formatDate, formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
+import { ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup } from "../../ui/SettingRows";
 import { TableRecord } from "../../ui/TableRecord";
 import { useSave } from "./useSave";
@@ -19,14 +20,34 @@ type Session = StoreSessionDevice;
 export function Sessions() {
   const sessions = useQuery(settingsQueries.sessions());
   const [ending, setEnding] = useState<Session | null>(null);
+  // How many other sessions Sign Out Others ends, 0 while it is closed.
+  const [endingOthers, setEndingOthers] = useState(0);
   const signOut = useSave<Session[] | null, Session>({
     queryKey: settingsKeys.sessions,
     run: ({ id }) => api.request("DELETE /api/sessions/{id}", { params: { id } }),
     apply: (list, { id }) => list?.filter((session) => session.id !== id) ?? null,
   });
+  const signOutOthers = useSave<Session[] | null, void>({
+    queryKey: settingsKeys.sessions,
+    run: () => api.request("DELETE /api/sessions"),
+    apply: (list) => list?.filter((session) => session.current) ?? null,
+  });
   const rows = [...(sessions.data ?? [])].sort((a, b) => b.createdAt - a.createdAt);
+  const others = rows.filter((session) => !session.current).length;
   return (
-    <SettingGroup title="Sessions">
+    <SettingGroup
+      title="Sessions"
+      toolbar={
+        others > 0 && (
+          <ToolbarAction
+            label="Sign Out Others"
+            icon={icons.signOut}
+            variant="default"
+            onClick={() => setEndingOthers(others)}
+          />
+        )
+      }
+    >
       <DataTable
         label="Sessions"
         preview
@@ -39,7 +60,7 @@ export function Sessions() {
         columns={[
           {
             key: "session",
-            header: "",
+            header: "Session",
             main: true,
             cell: (session) => (
               <TableRecord
@@ -72,6 +93,16 @@ export function Sessions() {
         onClose={() => setEnding(null)}
       >
         That device signs in again to use Studio.
+      </ConfirmDialog>
+      <ConfirmDialog
+        opened={endingOthers > 0}
+        title="Sign Out Others"
+        action="Sign Out"
+        pending={signOutOthers.isPending}
+        onConfirm={() => signOutOthers.mutate(undefined, { onSuccess: () => setEndingOthers(0) })}
+        onClose={() => setEndingOthers(0)}
+      >
+        {`The other ${endingOthers} ${endingOthers === 1 ? "device signs" : "devices sign"} in again to use Studio.`}
       </ConfirmDialog>
     </SettingGroup>
   );

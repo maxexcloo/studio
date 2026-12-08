@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
-	"strings"
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -34,20 +33,14 @@ type service struct {
 	changes int
 }
 
-func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		EmbeddingModel string `yaml:"embedding-model"`
+func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	if len(values) != 0 {
+		return plugin.Contribution{}, errors.New("Taste has no plugin settings")
 	}
-	if err := plugin.Settings(settings, &cfg); err != nil {
-		return plugin.Contribution{}, err
+	if deps.Models.Embedding == "" {
+		return plugin.Contribution{}, errors.New("Taste needs models.embedding")
 	}
-	if deps.Radiance == nil {
-		return plugin.Contribution{}, errors.New("Taste requires Radiance")
-	}
-	if strings.TrimSpace(cfg.EmbeddingModel) == "" {
-		return plugin.Contribution{}, errors.New("embedding-model is required")
-	}
-	s := &service{Services: deps, embedder: deps.Radiance, model: cfg.EmbeddingModel, wake: make(chan struct{}, 1),
+	s := &service{Services: deps, embedder: deps.Radiance, model: deps.Models.Embedding, wake: make(chan struct{}, 1),
 		learnt: map[int64]learnt{}}
 	migrations, _ := fs.Sub(schema, "migrations")
 	wake := func(account int64, _ any) {
@@ -61,9 +54,9 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		},
 		Tools: map[string]plugin.Tool{
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""),
-				Description: "Read the user's taste: their own preferences (notes, favourites, prefer-less, exclusions and per-area guidance) and what Studio has learnt from their ratings."},
+				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, LoRAs, shapes and tags; a dislike marked never is a hard rule), the areas taste applies in and what Studio has learnt from their ratings."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""),
-				Description: "Change the user's taste preferences when they ask: notes, favourites, prefer-less, exclusions and per-area guidance. Only the fields given change."},
+				Description: "Change the user's taste when they ask: likes, dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed."},
 			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
 			"reset_taste": {Title: "Reset Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.tasteTool("reset"), InputSchema: plugin.Schema("", ""),
@@ -118,18 +111,14 @@ func (s *service) tasteTool(action string) func(context.Context, store.Account, 
 	}
 }
 
-const tasteMarks = `{"type":"object","additionalProperties":false,"description":"Lists to add to or remove from.","properties":{
-"words":{"type":"array","items":{"type":"string"},"description":"Subjects or styles in a few words."},
-"models":{"type":"array","items":{"type":"string"},"description":"Model IDs."},
-"loras":{"type":"array","items":{"type":"string"},"description":"LoRA names."},
-"shapes":{"type":"array","items":{"type":"string"},"description":"Aspect shapes."},
-"tags":{"type":"array","items":{"type":"string"},"description":"Gallery tags."}}}`
+const tasteSide = `{"type":"object","additionalProperties":false,"required":["text","refs"],"properties":{
+"text":{"type":"string","description":"In the user's words."},
+"refs":{"type":"array","description":"Picked values: words, model IDs, LoRA names, shapes as width-over-height ratios such as 0.67, and gallery tags.","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
+"kind":{"type":"string","enum":["words","models","loras","shapes","tags"]},"id":{"type":"string"},
+"never":{"type":"boolean","description":"Dislikes only: never include or use it, everywhere."}}}}}}`
 
-const tasteEditSchema = `"notes":{"type":"string","description":"The user's taste notes, replacing the old ones."},
-"favourites":{"type":"object","additionalProperties":false,"description":"Things to favour.","properties":{"add":` + tasteMarks + `,"remove":` + tasteMarks + `}},
-"less":{"type":"object","additionalProperties":false,"description":"Things to prefer less.","properties":{"add":` + tasteMarks + `,"remove":` + tasteMarks + `}},
-"exclusions":{"type":"object","additionalProperties":false,"description":"Things never to include.","properties":{"add":{"type":"array","items":{"type":"string"},"description":"Phrases to exclude."},"remove":{"type":"array","items":{"type":"string"},"description":"Phrases to allow again."}}},
-"areas":{"type":"object","description":"Per area (dream, suggestions, writing, chats): whether taste applies and the guidance to follow.","additionalProperties":{"type":"object","additionalProperties":false,"properties":{"taste":{"type":"boolean","description":"Whether taste shapes this area."},"guidance":{"type":"string","description":"Guidance for this area."}}}}`
+const tasteEditSchema = `"likes":` + tasteSide + `,"dislikes":` + tasteSide + `,
+"areas":{"type":"array","items":{"type":"string","enum":["chats","dream","suggestions","writing"]},"description":"Where taste applies."}`
 
 func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var edit preferenceEdit

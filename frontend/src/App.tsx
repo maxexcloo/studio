@@ -1,12 +1,15 @@
-import { AppShell, FocusTrap } from "@mantine/core";
+import { AppShell, Button, FocusTrap, Group, Text } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import { onUpdateReady } from "studio-web/pwa";
 
-import { AccountGate, usePlugin } from "./features/auth/AccountGate";
+import { AccountGate, useIsAdmin, usePlugin } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
 import { SettingsPage } from "./features/settings/lazySettings";
+import { usePerformanceProbe } from "./features/settings/usePerformanceProbe";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
 import { lazyLoaded } from "./ui/lazyLoaded";
@@ -18,6 +21,9 @@ import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
 import { usePhone } from "./ui/usePhone";
 import { workspaceModal } from "./ui/workspaceModal";
+const [ConnectRadiance] = lazyLoaded(() =>
+  import("./features/settings/ConnectRadiance").then((m) => m.ConnectRadiance),
+);
 const [ChatPage] = lazyLoaded(() =>
   import("./features/chat/ChatPage").then((module) => module.ChatPage),
 );
@@ -79,6 +85,8 @@ function Workspace() {
   const workspaceLocation = pageLocation;
   const mode = workspaceLocation.pathname;
   const gallery = /^\/(?:images|videos)(?:\/|$)/.test(mode);
+  useEffect(() => onUpdateReady(showUpdate), []);
+  usePerformanceProbe();
   // The viewer covers the header, which keeps its last render while the viewer steps.
   const header = useHeldWhile(
     <AppHeader mode={mode} />,
@@ -200,11 +208,40 @@ function Workspace() {
     </AppShell>
   );
 }
+/** A new Studio asks an administrator where Radiance runs. */
+function FirstRun() {
+  return useIsAdmin() ? (
+    <Suspense fallback={null}>
+      <ConnectRadiance />
+    </Suspense>
+  ) : null;
+}
+
+/** A newer build is running behind this page: the person reloads when ready. */
+function showUpdate() {
+  notifications.show({
+    id: "update",
+    autoClose: false,
+    position: "top-right",
+    role: "status",
+    withCloseButton: false,
+    message: (
+      <Group gap="xs" wrap="nowrap">
+        <Text size="sm">A new version of Studio is ready.</Text>
+        <Button size="compact-sm" variant="subtle" onClick={() => location.reload()}>
+          Update
+        </Button>
+      </Group>
+    ),
+  });
+}
+
 export function App() {
   return (
     <AccountGate>
       <DialogKeyboard />
       <Workspace />
+      <FirstRun />
     </AccountGate>
   );
 }

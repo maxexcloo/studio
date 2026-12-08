@@ -1,6 +1,6 @@
 // Package downloader fetches model and LoRA files from Hugging Face and Civitai into Radiance's
-// models volume. The server runs as a sidecar in Radiance's pod (cmd/studio-downloader); Studio
-// reaches it through Client.
+// models volume. The server (cmd/studio-downloader) is its own service with that volume mounted;
+// Studio reaches it through Client.
 package downloader
 
 import (

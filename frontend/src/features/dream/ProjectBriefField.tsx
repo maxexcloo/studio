@@ -7,41 +7,55 @@ import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
 import { changeSummary } from "../generation/changeSummary";
+import type { BriefText } from "./ProjectFields";
+
+/** The assistant action that writes each brief field. */
+const actions: Record<BriefText, string> = {
+  avoid: "avoid",
+  description: "brief",
+  styles: "style",
+};
 
 /**
- * One brief text box. The Brief itself has an AI tool: Studio's chat model suggests one from the
- * project's name, or improves what is written, replacing it in place with Undo. A reply to text
+ * One brief text box with an AI tool: Studio's chat model suggests the field from the project's
+ * name and Brief, or improves what is written, replacing it in place with Undo. A reply to text
  * that changed meanwhile is dropped.
  */
 export function ProjectBriefField({
-  assisted,
+  field,
   name,
+  brief,
   value,
   onChange,
   ...props
-}: Pick<
-  ComponentProps<typeof TextBox>,
-  "label" | "description" | "inline" | "autosize" | "maxLength"
-> & {
-  assisted: boolean;
+}: Pick<ComponentProps<typeof TextBox>, "label" | "description" | "autosize" | "maxLength"> & {
+  field: BriefText;
   name: string;
+  /** The project's Brief, which the other fields follow. */
+  brief: string;
   value: string;
   onChange: (value: string) => void;
 }) {
   const access = useAccess();
   const chat = useChatModel();
-  const latest = useRef({ name, value });
-  latest.current = { name, value };
+  const latest = useRef({ name, brief, value });
+  latest.current = { name, brief, value };
   const [proposal, setProposal] = useState<{ before: string; after: string }>();
   const shown = proposal?.after === value ? proposal : undefined;
   const summary = shown?.before && changeSummary(shown.before, shown.after);
   const write = useMutation({
-    mutationFn: (sent: { name: string; value: string }) =>
+    mutationFn: (sent: { name: string; brief: string; value: string }) =>
       api.request("POST /api/plugins/chat/assistant", {
         body: {
-          action: "brief",
+          action: actions[field],
           model: chat ?? "",
-          prompt: [sent.name, sent.value].filter(Boolean).join("\n\n"),
+          prompt: [
+            sent.name && `Project: ${sent.name}`,
+            field !== "description" && sent.brief && `Brief: ${sent.brief}`,
+            sent.value && `Current text: ${sent.value}`,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
         },
       }),
   });
@@ -50,7 +64,7 @@ export function ProjectBriefField({
     id: "write",
     icon: icons.assistant,
     label,
-    disabled: write.isPending || !(name.trim() || value.trim()),
+    disabled: write.isPending || !(name.trim() || brief.trim() || value.trim()),
     onClick: () =>
       write.mutate(latest.current, {
         onSuccess: ({ text }, sent) => {
@@ -88,7 +102,7 @@ export function ProjectBriefField({
         setProposal(undefined);
         onChange(text);
       }}
-      tools={assisted && access.assistant && chat ? [tool] : undefined}
+      tools={access.assistant && chat ? [tool] : undefined}
       busy={write.isPending ? "Writing…" : undefined}
       below={
         shown && (

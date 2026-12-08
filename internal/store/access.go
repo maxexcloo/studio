@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 )
 
 const Administrator = "administrator"
@@ -33,6 +34,22 @@ type Group struct {
 	Features  map[string]bool `json:"features"`
 }
 
+// Valid reports whether a group has a name of up to 80 characters, at most 500 model grants and
+// only known features.
+func (g Group) Valid() bool {
+	for _, model := range g.Models {
+		if strings.TrimSpace(model) == "" || len(model) > 256 {
+			return false
+		}
+	}
+	for key := range g.Features {
+		if _, known := features[key]; !known {
+			return false
+		}
+	}
+	return strings.TrimSpace(g.Name) != "" && len(g.Name) <= 80 && len(g.Models) <= 500
+}
+
 type Access struct {
 	AllModels bool            `json:"allModels"`
 	Models    []string        `json:"models"`
@@ -43,14 +60,14 @@ func (a Account) AllowsModel(model string) bool {
 	return a.Access.AllModels || slices.Contains(a.Access.Models, model)
 }
 
-const accountFields = `a.id,a.name,a.role,a.group_id,g.all_models,g.models,g.features,a.feature_off,a.subject='local'`
+const accountFields = `a.id,a.name,a.role,a.group_id,g.name,g.all_models,g.models,g.features,a.feature_off,a.subject='local'`
 const enabledAccount = `a.disabled=0 AND a.deleted=0 AND (a.role='administrator' OR g.id IS NOT NULL)`
 
 func scanAccount(row scanner) (Account, error) {
 	var a Account
 	var models, granted, off *string
 	var all *bool
-	err := row.Scan(&a.ID, &a.Name, &a.Role, &a.GroupID, &all, &models, &granted, &off, &a.Local)
+	err := row.Scan(&a.ID, &a.Name, &a.Role, &a.GroupID, &a.GroupName, &all, &models, &granted, &off, &a.Local)
 	if err != nil {
 		return a, err
 	}

@@ -1,7 +1,7 @@
 import { Badge, Menu } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { api, modelName, useProfiles, useFamilyLabel } from "studio-web";
+import { api, modelName, useFamilyLabel, useProfiles } from "studio-web";
 import { civitaiKeys } from "studio-web/civitai";
 
 import { icons } from "../../ui/icons";
@@ -10,11 +10,26 @@ import { ToolbarAction } from "../../ui/SectionToolbar";
 import { useRemembered } from "../auth/useRemembered";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { useRateLora } from "../generation/composer/loraActions";
-import { useLoraRatings, useModelLoras } from "../generation/composer/loraData";
-import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts, wordsOf } from "./entries";
+import { loraListModel, useLoraRatings, useModelLoras } from "../generation/composer/loraData";
+import {
+  type LibraryEntry,
+  dataOf,
+  numberOf,
+  textOf,
+  useAllEntries,
+  useDrafts,
+  wordsOf,
+} from "./entries";
 import { loraSpec } from "./LoraFields";
 import { LoraTestDialog } from "./LoraTestDialog";
-import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
+import {
+  RecordSection,
+  Secondary,
+  UncensoredFlag,
+  updatedColumn,
+  versionColumn,
+} from "./RecordSection";
+import { useInComposer } from "./useInComposer";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
 const ratings = [
@@ -39,10 +54,7 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
   const catalogue = useAllEntries("loras");
   const drafts = useDrafts("loras", true);
   const { profiles } = useProfiles();
-  // Radiance lists adapters per model; the first ready local image model stands for them all.
-  const model = profiles.find(
-    (profile) => profile.kind === "image" && !profile.cloud && profile.group === "Ready",
-  )?.id;
+  const model = loraListModel(profiles);
   const offered = useModelLoras(model);
   const ratingOf = useLoraRatings();
   const rate = useRateLora();
@@ -53,7 +65,6 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
     queryKey: civitaiKeys.checking,
     queryFn: () => false,
     initialData: false,
-    staleTime: Infinity,
   }).data;
   const check = useMutation({
     mutationFn: () => api.request("POST /api/plugins/civitai/updates/check"),
@@ -102,6 +113,7 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
   };
   const ratingLabel = (row: Row) =>
     ratings.find(({ value }) => value === ratingOf.get(row.entry.id))?.label;
+  const inComposer = useInComposer();
   const records = useRecords(loraSpec, { canEdit: true, duplicate: false, ids: [...saved] });
   return (
     <>
@@ -154,6 +166,7 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
                 },
               ]
             : []),
+          updatedColumn,
           versionColumn,
         ]}
         actions={
@@ -213,6 +226,8 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
                 </Menu.Item>
               )}
             </>,
+            // Only a LoRA Radiance has can join a run.
+            installed(row) && inComposer.lora(row.entry.id, numberOf(dataOf(row.entry).strength)),
           )
         }
       />
@@ -221,6 +236,7 @@ export function LorasSection({ heading }: { heading: ReactNode }) {
         <LoraTestDialog
           name={testing.id}
           prompt={wordsOf(dataOf(testing).triggers).join(", ") || testing.name}
+          range={dataOf(testing).strengthRange}
           close={() => setTesting(null)}
         />
       )}

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/tools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -41,9 +42,8 @@ func (examplePlugin) Configure(s plugin.Services, settings map[string]any) (plug
 			CREATE TABLE example_greeting (value TEXT);
 			INSERT INTO example_greeting VALUES ('hello');
 		`)}},
-		SettingsSchema: json.RawMessage(`{"type":"object","properties":{"message":{"type":"string"}}}`),
-		Events:         []string{"ready"},
-		Jobs:           map[string]queue.Provider{"sample": exampleJob{}},
+		Events: []string{"ready"},
+		Jobs:   map[string]queue.Provider{"sample": exampleJob{}},
 		Tasks: []func(context.Context){func(ctx context.Context) {
 			_ = s.Publish(1, "ready", message)
 			<-ctx.Done()
@@ -72,7 +72,7 @@ func (exampleJob) Run(ctx context.Context, _ store.Job, r *queue.Reporter) error
 func (exampleJob) Cancel(context.Context, store.Job) error { return nil }
 
 func TestPluginContributions(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	dir := t.TempDir()
@@ -84,16 +84,16 @@ func TestPluginContributions(t *testing.T) {
 	hub := events.New()
 	cfg := map[string]config.Plugin{"example": {Enabled: true, Settings: map[string]any{"message": "Studio"}}, "unregistered": {Enabled: false}}
 	factories := map[string]plugin.Plugin{"example": examplePlugin{}}
-	enabled, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub)
+	enabled, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub, tools.Studio)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub); err != nil {
+	if _, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub, tools.Studio); err != nil {
 		t.Fatalf("plugin migration was reapplied: %v", err)
 	}
 	part := enabled["example"]
-	if !json.Valid(part.SettingsSchema) || len(enabled) != 1 {
-		t.Fatal("plugin settings or enablement were lost")
+	if len(enabled) != 1 {
+		t.Fatal("plugin enablement was lost")
 	}
 	services, err := auth.New(ctx, db, config.Auth{Mode: "single-user"}, "http://localhost")
 	if err != nil {

@@ -65,7 +65,6 @@ export function DreamPolicy() {
   const number = (key: Minutes | Limit, label: string, description: string) => (
     <SettingRow label={label} description={description}>
       <NumberSetting
-        key={data[key]}
         label={label}
         value={data[key]}
         min={0}

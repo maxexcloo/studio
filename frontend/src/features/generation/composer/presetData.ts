@@ -1,9 +1,9 @@
 // Presets: the account's saved drafts, Library items of kind "presets" whose data holds the model
 // (and output) they were saved for and the parts chosen. A preset of every part replaces the draft;
 // one of some parts sets only those and keeps the rest.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { api, type Kind, object } from "studio-web";
-import { type LibraryEntry, libraryKeys } from "studio-web/library";
+import { type LibraryEntry } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
 import { useAllEntries } from "../../library/entries";
@@ -139,17 +139,14 @@ export function usePresets(enabled: boolean) {
   return { error, isPending, isSuccess: enabled && !isPending && !error, records };
 }
 
-/** Saves, renames and deletes presets, reading the list back once each settles. */
+/** Saves, renames and deletes presets; Library events read the list back. */
 export function usePresetChanges() {
-  const client = useQueryClient();
-  const settle = () => void client.invalidateQueries({ queryKey: libraryKeys.items("presets") });
   const put = useMutation({
     mutationFn: ({ data, id, name, version }: Pick<Preset, "data" | "id" | "name" | "version">) =>
       api.request("PUT /api/plugins/library/items/{kind}/{id...}", {
         body: { data, description: "", id, kind: "presets", name, uncensored: false, version },
         params: { id, kind: "presets" },
       }),
-    onSettled: settle,
   });
   const remove = useMutation({
     mutationFn: (preset: Preset) =>
@@ -157,7 +154,6 @@ export function usePresetChanges() {
         params: { id: preset.id, kind: "presets" },
         query: { version: String(preset.version) },
       }),
-    onSettled: settle,
   });
   return { put, remove };
 }

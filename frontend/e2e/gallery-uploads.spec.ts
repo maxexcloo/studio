@@ -81,3 +81,21 @@ test("Uploads stay out of Gallery, whose menu count matches the toolbar @shared"
   await search.fill(word);
   await expect(tile(page, name)).toBeVisible();
 });
+
+test("Uploads and Trash have their own address, which Back leaves @shared", async ({ page }) => {
+  const view = page.getByRole("button", { name: "Gallery View", exact: true });
+  await page.goto("/images");
+  await chooseView(page, "Uploads");
+  await expect(page).toHaveURL(/\/images\/uploads$/);
+  await page.reload();
+  await expect(view).toHaveText("Uploads");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(view).toHaveText("Gallery");
+  await chooseView(page, "Trash");
+  await expect(page).toHaveURL(/\/images\/trash$/);
+  // The Images tab opens on Gallery, whichever view was showing.
+  await page.getByRole("link", { name: "Images", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(view).toHaveText("Gallery");
+});

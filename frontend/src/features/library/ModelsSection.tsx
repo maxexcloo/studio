@@ -12,7 +12,15 @@ import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts } from "./e
 import { useGuideUsers } from "./GuidesSection";
 import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
-import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
+import { summary, useModelUse } from "./modelUse";
+import {
+  RecordSection,
+  Secondary,
+  UncensoredFlag,
+  updatedColumn,
+  versionColumn,
+} from "./RecordSection";
+import { useInComposer } from "./useInComposer";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
 const kindLabels: Record<string, string> = { chat: "Chat", image: "Image", video: "Video" };
@@ -28,6 +36,7 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
   const { bindings } = useGuideUsers();
   const guides = useAllEntries("guides");
   const duplicates = useDuplicates("models", true);
+  const use = useModelUse();
   const [merging, setMerging] = useState(false);
   const [guiding, setGuiding] = useState<string | null>(null);
   const models = new Map(listed.map((model) => [model.id, model]));
@@ -68,11 +77,19 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
     const [status, , color] = modelState(model.state);
     return [status, color] as const;
   };
-  const kindOf = (row: Row) => kindLabels[textOf(dataOf(row.entry).kind)] ?? "Image";
+  const kindOf = (row: Row) =>
+    kindLabels[models.get(row.entry.id)?.capabilities.kind ?? textOf(dataOf(row.entry).kind)] ??
+    "Image";
   const familyOf = (row: Row) => {
     const family = textOf(dataOf(row.entry).family);
     return family ? familyLabel(family) : undefined;
   };
+  // Only image and video models have a composer.
+  const outputOf = (id: string) => {
+    const kind = models.get(id)?.capabilities.kind;
+    return kind === "image" || kind === "video" ? kind : undefined;
+  };
+  const inComposer = useInComposer();
   const recordSet = useRecords(modelSpec, { canEdit: true, duplicate: false, ids: [...saved] });
   return (
     <>
@@ -90,8 +107,9 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
           Type: kindOf,
         }}
         flags={(row) => row.entry.uncensored && <UncensoredFlag />}
+        // Phones keep the row to its name and one folded line; Copy ID is in the row menu.
         detail={(row) =>
-          row.entry.name && row.entry.name !== row.entry.id ? row.entry.id : undefined
+          !phone && row.entry.name && row.entry.name !== row.entry.id ? row.entry.id : undefined
         }
         searchText={(row) => [kindOf(row), familyOf(row), guideOf(row)]}
         initialSort={{ key: "kind", descending: false }}
@@ -138,6 +156,13 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
               );
             },
           },
+          {
+            key: "use",
+            header: "Last 30 Days",
+            sortValue: (row) => use.get(row.entry.id)?.runs ?? 0,
+            cell: (row) => <Secondary>{summary(use.get(row.entry.id))}</Secondary>,
+          },
+          updatedColumn,
           versionColumn,
         ]}
         actions={
@@ -167,8 +192,9 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
           </>
         }
         onOpen={recordSet.open}
-        menu={(row) =>
-          recordSet.menu(
+        menu={(row) => {
+          const output = outputOf(row.entry.id);
+          return recordSet.menu(
             row,
             models.has(row.entry.id) && (
               <Menu.Item
@@ -178,8 +204,9 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
                 Guide…
               </Menu.Item>
             ),
-          )
-        }
+            output && inComposer.model(output, row.entry.id),
+          );
+        }}
       />
       {recordSet.dialogs}
       {merging && <DuplicatesDialog kind="models" close={() => setMerging(false)} />}

@@ -1,7 +1,6 @@
 package store
 
 import (
-	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -22,6 +21,13 @@ func TestMigrationNamesIncrease(t *testing.T) {
 	plugins, err := fs.Glob(os.DirFS("../plugins"), "*/migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
+	}
+	library, err := fs.Glob(os.DirFS(".."), "library/migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckMigrationNames(library); err != nil {
+		t.Error(err)
 	}
 	sets := map[string][]string{}
 	for _, name := range plugins {
@@ -69,41 +75,46 @@ func TestMigrationsApplyByName(t *testing.T) {
 		t.Fatal("a database with migrations unknown to the binary was accepted")
 	}
 
-	// A plugin counted by version before names were recorded applies only what follows.
-	if _, err := db.write.ExecContext(ctx, "INSERT INTO plugin_migrations VALUES ('counted', 2)"); err != nil {
-		t.Fatal(err)
-	}
-	counted := fstest.MapFS{"001_a.sql": table("counted_a"), "002_b.sql": table("counted_a"), "003_c.sql": table("counted_c")}
-	if err := db.MigratePlugin(ctx, "counted", counted); err != nil {
-		t.Fatalf("a counted plugin re-ran its migrations: %v", err)
-	}
 	versions, err := db.SchemaVersions(ctx)
-	if err != nil || versions.Plugins["counted"] != 3 || versions.Plugins["fixture"] != 3 || versions.Store == 0 {
+	if err != nil || versions.Plugins["fixture"] != 3 || versions.Store == 0 {
 		t.Fatalf("unexpected schema versions %+v: %v", versions, err)
 	}
 }
 
-func TestStoreBootstrapsFromUserVersion(t *testing.T) {
+// Deleting an item or a Dream card must find what references it by index, since a scan of a
+// table that grows with the gallery holds the only write connection.
+func TestDeletesSearchReferencesByIndex(t *testing.T) {
 	ctx := t.Context()
-	file := filepath.Join(t.TempDir(), "studio.sqlite")
-	db, err := Open(ctx, file)
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	core, _ := fs.Glob(migrations, "migrations/*.sql")
-	// Simulate a database from before migrations were recorded by name.
-	if _, err := db.write.ExecContext(ctx, "DROP TABLE schema_migrations"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.write.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(core))); err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	if db, err = Open(ctx, file); err != nil {
-		t.Fatalf("an existing database re-ran its migrations: %v", err)
-	}
 	defer db.Close()
-	if versions, err := db.SchemaVersions(ctx); err != nil || versions.Store != len(core) {
-		t.Fatalf("bootstrap recorded %+v: %v", versions, err)
+	dirs, err := fs.Glob(os.DirFS("../plugins"), "*/migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range dirs {
+		if err := db.MigratePlugin(ctx, path.Dir(dir), os.DirFS(filepath.Join("../plugins", dir))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, statement := range []string{"DELETE FROM media WHERE id=1", "DELETE FROM dream_cards WHERE id=1"} {
+		rows, err := db.read.QueryContext(ctx, "EXPLAIN QUERY PLAN "+statement)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			// dream_steers holds at most one row per account.
+			if strings.HasPrefix(detail, "SCAN ") && detail != "SCAN dream_steers" {
+				t.Errorf("%s: %s", statement, detail)
+			}
+		}
+		rows.Close()
 	}
 }

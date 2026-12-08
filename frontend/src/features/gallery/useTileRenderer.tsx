@@ -14,13 +14,15 @@ import { type Rating, useRate } from "./rate";
 import { useRunningUpscales } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
 import { useHoldToSelect } from "./useHoldToSelect";
+import { usePendingVersions } from "./versionPending";
 import { WorkTile } from "./WorkTile";
 
 /**
  * The grid's tiles: media with Like, Dislike and ⋯, or unfinished work. A click selects while
  * selecting (or with Ctrl, Cmd or Shift) and otherwise opens; a hold, right-click, the Menu key
- * or Shift+F10 opens the tile's menu, or the selection's menu while selecting. The renderer keeps
- * one identity while only the selection or open menu changes, so placed tiles render alone.
+ * or Shift+F10 opens the tile's menu, or the selection's menu while selecting. Work has no menu
+ * of its own, so there they start selecting with it. The renderer keeps one identity while only
+ * the selection or open menu changes, so placed tiles render alone.
  */
 export function useTileRenderer({
   entries,
@@ -43,6 +45,7 @@ export function useTileRenderer({
   const rate = useRate();
   const retry = useQueueControls().retry;
   const upscales = useRunningUpscales();
+  const pending = usePendingVersions();
   const modelName = useModelName();
   const latest = useRef({ entries, selection, onOpen, onSelectionMenu, rate, dialogs });
   latest.current = { entries, selection, onOpen, onSelectionMenu, rate, dialogs };
@@ -56,10 +59,13 @@ export function useTileRenderer({
     (item: StoreMedia, rating: Rating) => latest.current.rate(item, rating),
     [],
   );
+  const isWork = (key: string) =>
+    latest.current.entries.find((entry) => entry.key === key)?.type === "work";
   const hold = useHoldToSelect((key) => {
     const { selection } = latest.current;
-    if (selection.selecting) selection.toggle([key]);
-    else showMenu(key);
+    if (!selection.selecting && !isWork(key)) return showMenu(key);
+    selection.start();
+    selection.toggle([key]);
   });
   const activate = useCallback(
     (key: string, event: MouseEvent, open?: () => void) => {
@@ -76,6 +82,18 @@ export function useTileRenderer({
     [activate],
   );
   const onWork = useCallback((key: string, event: MouseEvent) => activate(key, event), [activate]);
+  const onWorkMenu = useCallback(
+    (key: string, x: number, y: number) => {
+      const { selection, onSelectionMenu } = latest.current;
+      if (hold.held.current === key) return;
+      if (!selection.selected.has(key)) {
+        selection.start();
+        selection.toggle([key]);
+      }
+      if (selection.selecting) onSelectionMenu(x, y);
+    },
+    [hold],
+  );
   const onMenu = useCallback(
     (item: StoreMedia, x: number, y: number) => {
       const key = `m${item.id}`;
@@ -100,9 +118,27 @@ export function useTileRenderer({
   const onRetry = useCallback((job: StoreJob) => retryJob(job.id), [retryJob]);
   const selecting = selection.selecting;
   const selected = selection.selected;
+  const retrying = retry.isPending ? retry.variables : undefined;
+  /** What each tile shows of the selection, open menu, upscales and retries. */
+  const state = useCallback(
+    (entry: GalleryEntry) =>
+      entry.type === "work"
+        ? [selected.has(entry.key), retrying === entry.job.id]
+        : [
+            selected.has(entry.key),
+            menuKey === entry.key,
+            upscales.get(entry.item.id),
+            pending.has(entry.item.id),
+          ],
+    [selected, menuKey, upscales, pending, retrying],
+  );
+  const shown = useRef({ selected, menuKey, upscales, pending, retrying });
+  shown.current = { selected, menuKey, upscales, pending, retrying };
+  // Reads the state `state` names from `shown`, so it keeps one identity while that state changes.
   const render = useCallback(
-    (entry: GalleryEntry, slot: TileSlot) =>
-      entry.type === "work" ? (
+    (entry: GalleryEntry, slot: TileSlot) => {
+      const { selected, menuKey, upscales, pending, retrying } = shown.current;
+      return entry.type === "work" ? (
         <WorkTile
           entryKey={entry.key}
           job={entry.job}
@@ -111,8 +147,9 @@ export function useTileRenderer({
           slot={slot}
           selecting={selecting}
           selected={selected.has(entry.key)}
-          retrying={retry.isPending && retry.variables === entry.job.id}
+          retrying={retrying === entry.job.id}
           onActivate={onWork}
+          onMenu={onWorkMenu}
           onRetry={onRetry}
           onToggle={onToggleWork}
         />
@@ -128,7 +165,7 @@ export function useTileRenderer({
           onActivate={onActivate}
           onMenu={onMenu}
           onToggle={onToggle}
-          actions={
+          actions={(hovered) => (
             <MediaTileActions
               item={entry.item}
               opened={menuKey === entry.key}
@@ -140,29 +177,32 @@ export function useTileRenderer({
               }}
               rate={rateItem}
               hideMore={phone && caption === "none"}
+              held={pending.has(entry.item.id)}
+              tips={hovered}
             />
-          }
+          )}
         />
-      ),
+      );
+    },
     [
       selecting,
-      selected,
       caption,
-      menuKey,
       modelName,
       phone,
-      retry.isPending,
-      retry.variables,
-      upscales,
       onActivate,
       onMenu,
       onRetry,
       onToggle,
       onToggleWork,
       onWork,
+      onWorkMenu,
       rateItem,
       showMenu,
     ],
   );
-  return { render, handlers: hold.handlers, dialogs: dialogs.dialogs };
+  return {
+    /** The grid's renderer, tile state and pointer handlers. */
+    grid: { renderTile: render, tileState: state, handlers: hold.handlers },
+    dialogs: dialogs.dialogs,
+  };
 }

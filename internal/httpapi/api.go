@@ -23,18 +23,24 @@ import (
 )
 
 type API struct {
-	Auth      *auth.Service
-	DB        *store.Store
-	Events    *events.Hub
-	Media     *media.Files
-	Gallery   *gallery.Service
-	Queue     *queue.Queue
-	Radiance  *radiance.Client
-	PublicURL string
-	Plugins   map[string]plugin.Contribution
-	Push      *push.Service
+	Auth    *auth.Service
+	DB      *store.Store
+	Events  *events.Hub
+	Media   *media.Files
+	Gallery *gallery.Service
+	// Background learns when people use Studio; it may be nil.
+	Background *radiance.Background
+	Queue      *queue.Queue
+	Radiance   *radiance.Client
+	PublicURL  string
+	Plugins    map[string]plugin.Contribution
+	Push       *push.Service
+	// Downloader says whether the downloader beside Radiance is configured, so Library › Files shows.
+	Downloader bool
 	// ShareKey signs share links so they can be listed again; without it each link is shown once.
-	ShareKey    []byte
+	ShareKey []byte
+	// Settings is nil where Studio runs without studio.yaml, as in tests.
+	Settings    *Settings
 	Version     string
 	pluginNames []string
 }
@@ -50,6 +56,10 @@ func (a API) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/auth/login", a.Auth.Login)
 	mux.HandleFunc("GET /api/auth/callback", a.Auth.Callback)
+	mux.HandleFunc("GET /api/sign-in", a.signIn)
+	mux.HandleFunc("POST /api/sign-in", a.password)
+	mux.HandleFunc("POST /api/sign-in/set-up", a.setUp)
+	mux.HandleFunc("PUT /api/me/password", a.authenticated(a.changePassword))
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/me", a.authenticated(a.me))
 	mux.HandleFunc("GET /api/models", a.authenticated(a.models))
@@ -70,9 +80,9 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/media/{id}", a.authenticated(a.editMedia))
 	mux.HandleFunc("PUT /api/media/{id}/verdict", a.authenticated(a.verdict))
 	mux.HandleFunc("DELETE /api/media/{id}/verdict", a.authenticated(a.verdict))
+	mux.HandleFunc("GET /api/media/{id}/derived", a.authenticated(a.derived))
 	mux.HandleFunc("GET /api/media/{id}/versions", a.authenticated(a.versions))
 	mux.HandleFunc("GET /api/sets", a.authenticated(a.listSets))
-	mux.HandleFunc("GET /api/sets/{set}/media", a.authenticated(a.listMedia))
 	mux.HandleFunc("PUT /api/sets/{set}", a.authenticated(a.titleSet))
 	mux.HandleFunc("GET /api/gallery/views", a.authenticated(a.views))
 	mux.HandleFunc("POST /api/gallery/views", a.authenticated(a.views))
@@ -90,12 +100,92 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/admin/groups/{group}", a.authenticated(a.adminGroup))
 	mux.HandleFunc("PUT /api/admin/default-group", a.authenticated(a.adminDefault))
 	mux.HandleFunc("PUT /api/admin/model-policy", a.authenticated(a.adminModelPolicy))
+	if a.Settings != nil {
+		mux.HandleFunc("GET /api/admin/settings", a.authenticated(a.appSettings))
+		mux.HandleFunc("PUT /api/admin/settings/{key}", a.authenticated(a.appSettings))
+		mux.HandleFunc("POST /api/admin/restart", a.authenticated(a.restart))
+	}
 	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
 	mux.HandleFunc("GET /share/{token}", a.sharePage)
 	mux.HandleFunc("GET /api/shares/{token}", a.publicShare)
 	mux.HandleFunc("GET /api/shares/{token}/{part}", a.publicShare)
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
-	a.mountParity(mux)
+	mux.HandleFunc("POST /api/sets/{set}/more", a.authenticated(a.moreResults))
+	mux.HandleFunc("GET /api/maintenance", a.authenticated(a.maintenance))
+	mux.HandleFunc("GET /api/ready", a.ready)
+	mux.HandleFunc("GET /api/diagnostics", a.authenticated(a.diagnostics))
+	mux.HandleFunc("GET /api/diagnostics/performance", a.authenticated(a.performanceReports))
+	mux.HandleFunc("POST /api/diagnostics/performance", a.authenticated(a.performanceReports))
+	mux.HandleFunc("GET /api/services/status", a.authenticated(a.servicesStatus))
+	mux.HandleFunc("GET /api/usage-statistics", a.authenticated(a.usage))
+	mux.HandleFunc("POST /api/usage-events", a.authenticated(a.usageEvents))
+	mux.HandleFunc("GET /api/admin/usage-events", a.authenticated(a.usageEvents))
+	mux.HandleFunc("PUT /api/admin/usage-events", a.authenticated(a.usageEvents))
+	mux.HandleFunc("DELETE /api/admin/usage-events", a.authenticated(a.usageEvents))
+	mux.HandleFunc("POST /api/estimate", a.authenticated(a.estimate))
+	mux.HandleFunc("GET /api/queue", a.authenticated(a.queueState))
+	mux.HandleFunc("PUT /api/queue", a.authenticated(a.pauseQueue))
+	mux.HandleFunc("POST /api/queue/cancel-waiting", a.authenticated(a.cancelWaiting))
+	mux.HandleFunc("DELETE /api/queue/failed", a.authenticated(a.clearFailed))
+	mux.HandleFunc("POST /api/queue/retry", a.authenticated(a.retryJobs))
+	mux.HandleFunc("POST /api/queue/retry-failed", a.authenticated(a.retryFailed))
+	mux.HandleFunc("POST /api/queue/cancel", a.authenticated(a.cancelJobs))
+	mux.HandleFunc("POST /api/queue/groups/{group}/pause", a.authenticated(a.pauseGroup))
+	mux.HandleFunc("POST /api/queue/groups/{group}/resume", a.authenticated(a.resumeGroup))
+	mux.HandleFunc("POST /api/queue/groups/{group}/cancel", a.authenticated(a.cancelGroup))
+	mux.HandleFunc("POST /api/queue/groups/{group}/cancel-waiting", a.authenticated(a.cancelWaitingGroup))
+	mux.HandleFunc("POST /api/queue/groups/{group}/retry-failed", a.authenticated(a.retryFailedGroup))
+	mux.HandleFunc("DELETE /api/queue/groups/{group}/failed", a.authenticated(a.clearFailedGroup))
+	mux.HandleFunc("PUT /api/admin/queue", a.authenticated(a.holdQueue))
+	mux.HandleFunc("GET /api/admin/jobs", a.authenticated(a.adminJobs))
+	mux.HandleFunc("POST /api/admin/jobs", a.authenticated(a.adminJobs))
+	mux.HandleFunc("POST /api/jobs/{id}/retry", a.authenticated(a.retryJob))
+	mux.HandleFunc("PATCH /api/jobs/{id}/position", a.authenticated(a.moveJob))
+	mux.HandleFunc("POST /api/media/recreate", a.authenticated(a.recreateMedia))
+	mux.HandleFunc("POST /share", a.shareTarget)
+	mux.HandleFunc("POST /api/gallery/export", a.authenticated(a.export))
+	mux.HandleFunc("GET /api/gallery/export", a.authenticated(a.export))
+	mux.HandleFunc("POST /api/media/import", a.authenticated(a.uploadMedia))
+	mux.HandleFunc("POST /api/media/import/url", a.authenticated(a.importURL))
+	mux.HandleFunc("GET /api/media/{id}/frame", a.authenticated(a.frame))
+	mux.HandleFunc("GET /api/media/{id}/gif", a.authenticated(a.gif))
+	mux.HandleFunc("POST /api/media/{id}/frames", a.authenticated(a.keepFrame))
+	mux.HandleFunc("POST /api/media/{id}/video-edit", a.authenticated(a.videoEdit))
+	mux.HandleFunc("GET /api/reference-assets", a.authenticated(a.listReferences))
+	mux.HandleFunc("GET /api/reference-assets/{id}", a.authenticated(a.getReference))
+	mux.HandleFunc("DELETE /api/reference-assets/{id}", a.authenticated(a.referenceRoutes))
+	mux.HandleFunc("POST /api/reference-assets/from-gallery", a.authenticated(a.referenceRoutes))
+	mux.HandleFunc("POST /api/reference-assets/upload", a.authenticated(a.uploadReference))
+	mux.HandleFunc("GET /api/reference-assets/{id}/file", a.authenticated(a.referenceFile))
+	mux.HandleFunc("GET /api/gallery/owners", a.authenticated(a.owners))
+	mux.HandleFunc("DELETE /api/admin/accounts/{id}/gallery", a.authenticated(a.deleteGallery))
+	mux.HandleFunc("GET /api/gallery/timeline", a.authenticated(a.timeline))
+	mux.HandleFunc("GET /api/gallery/filters", a.authenticated(a.facets))
+	mux.HandleFunc("GET /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
+	mux.HandleFunc("POST /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
+	mux.HandleFunc("GET /api/gallery/collections", a.authenticated(a.collections))
+	mux.HandleFunc("POST /api/gallery/collections", a.authenticated(a.collections))
+	mux.HandleFunc("PUT /api/gallery/collections/{collection}", a.authenticated(a.collections))
+	mux.HandleFunc("DELETE /api/gallery/collections/{collection}", a.authenticated(a.collections))
+	mux.HandleFunc("POST /api/gallery/collections/{collection}/media", a.authenticated(a.collectionMedia))
+	mux.HandleFunc("DELETE /api/gallery/collections/{collection}/media", a.authenticated(a.collectionMedia))
+	mux.HandleFunc("PATCH /api/media/{id}/marks", a.authenticated(a.markMedia))
+	mux.HandleFunc("POST /api/media/bulk", a.authenticated(a.bulkMedia))
+	mux.HandleFunc("GET /api/preferences", a.authenticated(a.preferences))
+	mux.HandleFunc("PATCH /api/preferences", a.authenticated(a.preferences))
+	mux.HandleFunc("GET /api/sessions", a.authenticated(a.sessions))
+	mux.HandleFunc("DELETE /api/sessions", a.authenticated(a.signOutOthers))
+	mux.HandleFunc("DELETE /api/sessions/{id}", a.authenticated(a.sessions))
+	mux.HandleFunc("GET /api/prompts", a.authenticated(a.prompts))
+	mux.HandleFunc("POST /api/prompts", a.authenticated(a.prompts))
+	mux.HandleFunc("PATCH /api/prompts/{id}", a.authenticated(a.prompts))
+	mux.HandleFunc("DELETE /api/prompts/{id}", a.authenticated(a.prompts))
+	mux.HandleFunc("DELETE /api/prompts", a.authenticated(a.prompts))
+	mux.HandleFunc("GET /api/settings/deployment", a.authenticated(a.deploymentSettings))
+	mux.HandleFunc("GET /api/settings/work", a.authenticated(a.workDefaults))
+	mux.HandleFunc("PUT /api/admin/work", a.authenticated(a.workDefaults))
+	mux.HandleFunc("GET /api/admin/failed", a.authenticated(a.failedItems))
+	mux.HandleFunc("DELETE /api/admin/failed", a.authenticated(a.failedItems))
 	if a.Push != nil {
 		mux.HandleFunc("GET /api/push/key", a.authenticated(a.pushKey))
 		mux.HandleFunc("POST /api/push/seen", a.authenticated(a.pushSeen))
@@ -163,6 +253,7 @@ func (a API) authenticated(next handler) http.HandlerFunc {
 		case err != nil:
 			plugin.Internal(w, err)
 		default:
+			a.Background.Touch()
 			account := session.Account.ID
 			next(w, r.WithContext(radiance.WithLoading(r.Context(), func(model string) {
 				a.Events.Publish(account, "model.loading", map[string]string{"model": model})
@@ -181,14 +272,8 @@ func (a API) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func lookup(w http.ResponseWriter, err error) bool {
-	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, http.StatusNotFound, "Item not found")
-	} else if err != nil {
-		plugin.Internal(w, err)
-	}
-	return err == nil
-}
+// lookup answers a failed request as every feature does, naming a missing record as an item.
+func lookup(w http.ResponseWriter, err error) bool { return plugin.Respond(w, err, "Item not found") }
 
 func positive(value string) (int64, error) {
 	n, err := strconv.ParseInt(value, 10, 64)
@@ -243,6 +328,8 @@ func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	plugin.JSON(w, 200, struct {
 		store.Account
 		EnabledPlugins []string `json:"enabledPlugins"`
-		Version        string   `json:"version"`
-	}{session.Account, a.pluginNames, a.Version})
+		// Similar means the gallery finds similar items.
+		Similar bool   `json:"similar"`
+		Version string `json:"version"`
+	}{session.Account, a.pluginNames, a.Gallery.FindsSimilar(), a.Version})
 }

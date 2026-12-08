@@ -1,3 +1,4 @@
+import { object } from "studio-web";
 // Recreate: run the item again, on its seed or another model, with a change, as a preset, or
 // from the composer as a draft or a comparison.
 import type { StoreMedia } from "studio-web/types";
@@ -24,11 +25,16 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
   // The edit route changes images alone, so a video's change always waits in the viewer's field.
   const asks = image || Boolean(context.propose);
   const templates = useStyles("change", access.library && writing && asks);
-  const [count, setCount] = useRemembered("recreate-count", 1);
+  // As many as the original made until a count is chosen.
+  const [chosen, setCount] = useRemembered("recreate-count", 0);
+  const count = chosen || Number(object(item.params).n) || 1;
   const { put } = usePresetChanges();
   const busy = writes.recreate.isPending || writes.edit.isPending;
   const recreate = (body: { model?: string; sameSeed?: boolean }) =>
-    writes.recreate.mutate({ ids: [item.id], count, ...body }, { onSuccess: queued });
+    writes.recreate.mutate(
+      { ids: [item.id], count, ...context.edited, ...body },
+      { onSuccess: queued },
+    );
   const review = useReviewFirst(false);
   const change = (body: { change?: string; template?: string }, label: string) =>
     context.propose && (review.review || !image)
@@ -128,7 +134,7 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
         ]
       : []),
     itemAction("prompt-composer", {
-      onClick: () => context.stage(itemDraft(item)),
+      onClick: () => context.stage(itemDraft(item, context.edited)),
     }),
   ];
   const settings: Action[] = [

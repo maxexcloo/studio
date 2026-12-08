@@ -1,9 +1,9 @@
 // What the composer knows about LoRAs: the adapters Radiance offers a model, each adapter's Library
-// catalogue entry (name, family, trigger words, strengths, hidden) and the account's ratings. The
-// Library plugin's events refresh them.
+// catalogue entry (name, family, trigger words, strengths, hidden, speed) and the account's
+// ratings. The Library plugin's events refresh them.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { useAccess, object } from "studio-web";
+import { object, type Profile, useAccess } from "studio-web";
 import { libraryQueries } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
@@ -19,6 +19,8 @@ export type LoraInfo = {
   range?: [number, number];
   strength?: number;
   source?: string;
+  /** A speed LoRA, which a model's recipe applies rather than a person choosing it. */
+  speed?: boolean;
 };
 
 const words = (value: JSONValue | undefined) =>
@@ -45,6 +47,17 @@ export function useModelLoras(model: string | undefined) {
   return { error: list.error, ids, isPending: list.isPending && loras && Boolean(model) };
 }
 
+/**
+ * The model whose LoRA list stands for Radiance's: Radiance lists adapters per model, cold ones
+ * included, so any local image model will do, a ready one first.
+ */
+export function loraListModel(profiles: Pick<Profile, "cloud" | "group" | "id" | "kind">[]) {
+  const local = profiles.filter(
+    (profile) => profile.kind === "image" && !profile.cloud && profile.group !== "Unavailable",
+  );
+  return (local.find((profile) => profile.group === "Ready") ?? local[0])?.id;
+}
+
 /** Every catalogue entry by adapter name, its pages loading one after another. */
 export function useLoraCatalogue(enabled = true) {
   const access = useAccess();
@@ -66,6 +79,7 @@ export function useLoraCatalogue(enabled = true) {
         ...(min !== undefined && max !== undefined && { range: [min, max] as [number, number] }),
         ...(text(data.source) && { source: text(data.source) }),
         ...(number(data.strength) !== undefined && { strength: number(data.strength) }),
+        speed: data.role === "speed",
         triggers: words(data.triggers).length
           ? words(data.triggers)
           : words(
@@ -98,4 +112,11 @@ export function useLoraRatings() {
     () => new Map((items ?? []).flatMap((item) => (item.rating ? [[item.name, item.rating]] : []))),
     [items],
   );
+}
+
+/** The account's use of each LoRA by adapter name: its run count and newest result. */
+export function useLoraUsage() {
+  const { loras } = useAccess();
+  const items = useQuery({ ...libraryQueries.loraUsage(), enabled: loras }).data?.items;
+  return useMemo(() => new Map((items ?? []).map((item) => [item.name, item] as const)), [items]);
 }

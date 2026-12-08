@@ -16,8 +16,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -48,6 +48,8 @@ var assistantInstructions = map[string]string{
 	"fix":      "Rewrite the original visual generation prompt to fix the named problem. Preserve the subject, composition and style unless they caused the problem. Return only the revised prompt.",
 	"change":   "Write a reusable change template for the requested visual edit. Preserve constraints and clearly mark any fields the user should fill in.",
 	"brief":    "Write a short project brief for a visual series with a goal, an art direction and three ideas that belong together.",
+	"style":    "Write the art direction for the supplied visual project in one or two sentences: medium, lighting, color and mood. Keep the intent of any current text. Return only that text.",
+	"avoid":    "List what the supplied visual project's results should avoid as a short comma-separated list of unwanted subjects, styles and defects, at most 30 words. Never list anything its brief asks for, and keep the entries of any current text. Return only the list.",
 	"suggest":  `Suggest up to ten useful, distinct changes the person could choose for the supplied draft prompt of a visual generation; do not apply them. ` + specificChanges + ` Preserve every explicit inclusion, exclusion and constraint of the draft. ` + menuItems + ` Write each request as one short sentence of at most 24 words naming the change and its visible result. Reply with JSON only: {"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}.`,
 	"song":     "This video model makes sound with the picture. Write the soundtrack direction for the supplied video prompt in one or two sentences to add to it: the music's genre, tempo, instruments and mood, and the sounds the action makes. Return only that text.",
 }
@@ -69,6 +71,9 @@ type assistantInput struct {
 	Settings map[string]json.RawMessage `json:"settings,omitempty"`
 	// MediaID is the gallery item next-steps suggests changes to.
 	MediaID int64 `json:"mediaId,omitempty"`
+	// LoRAs and ReferenceIDs are the draft's, which the prompt works with.
+	LoRAs        []string `json:"loras,omitempty"`
+	ReferenceIDs []int64  `json:"referenceIds,omitempty"`
 }
 
 // changeAction is how a change is carried out: edit the image itself, recreate it from the
@@ -151,7 +156,8 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	if _, err := chatModel(models, input.Model); err != nil {
+	writer, err := chatModel(models, input.Model)
+	if err != nil {
 		return assistantDraft{}, err
 	}
 	switch input.Action {
@@ -199,10 +205,17 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	reply, err := s.write(ctx, input.Model, instruction+extra+steering, text)
+	messages := written(instruction+extra+draftContext(input)+steering, text)
+	if writer.Capabilities.ImageInput {
+		if messages[1].Images, err = s.imageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
+			return assistantDraft{}, err
+		}
+	}
+	answer, err := s.chat(ctx, input.Model, messages, nil, nil)
 	if err != nil {
 		return assistantDraft{}, err
 	}
+	reply := radiance.WithoutThinking(answer.Content)
 	var draft assistantDraft
 	switch input.Action {
 	case "ideas":
@@ -231,6 +244,23 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		draft.Text = reply
 	}
 	return draft, nil
+}
+
+// draftContext tells the writer what else shapes the generation: the draft's LoRAs and reference
+// images, which a model that reads images also sees.
+func draftContext(input assistantInput) string {
+	var context string
+	if n := len(input.ReferenceIDs); n > 0 {
+		context += fmt.Sprintf("\nThe generation also uses %d reference image(s), attached when you can see images; the prompt may refer to them as reference image 1 and so on.", min(n, queue.MaxReferences))
+	}
+	if len(input.LoRAs) > 0 {
+		names := make([]string, 0, len(input.LoRAs))
+		for _, name := range input.LoRAs[:min(8, len(input.LoRAs))] {
+			names = append(names, menuText(name, 80))
+		}
+		context += "\nIt also applies these LoRAs (style and subject adapters), given as data: " + strings.Join(names, ", ") + "."
+	}
+	return context
 }
 
 // menu keeps the items clean reads with a label, one per label, up to maxSuggestions.
@@ -360,7 +390,7 @@ Candidates: `+string(candidates), input.Prompt)
 	for _, pick := range draft.LoRAs {
 		chosen = append(chosen, pick.Name)
 	}
-	kept, err := library.Combination(ctx, s.Store, s.Enabled("library"), chosen, input.Prompt, input.GenerationModel)
+	kept, err := library.Combination(ctx, s.Store, chosen, input.Prompt, input.GenerationModel)
 	draft.LoRAs = slices.DeleteFunc(draft.LoRAs, func(p loraPick) bool { return !slices.Contains(kept, p.Name) })
 	return draft, err
 }
@@ -647,18 +677,7 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion bool) stri
 
 // guides are the instructions of the prompting guides bound to a generation model for a task.
 func (s *service) guides(ctx context.Context, a store.Account, model, task string) ([]string, error) {
-	if !s.Enabled("library") {
-		return nil, nil
-	}
-	entries, err := library.BoundGuides(ctx, s.Store, a, model, task)
-	var guides []string
-	for _, guide := range entries {
-		var data struct{ Instruction string }
-		if json.Unmarshal(guide.Data, &data) == nil && data.Instruction != "" {
-			guides = append(guides, data.Instruction)
-		}
-	}
-	return guides, err
+	return library.GuideTexts(ctx, s.Store, a, model, task)
 }
 
 func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -674,11 +693,7 @@ func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Acco
 
 // style finds a built-in style, or a Library one when Library is enabled.
 func (s *service) style(ctx context.Context, a store.Account, kind, id string) (library.Style, error) {
-	db := s.Store
-	if !s.Enabled("library") {
-		db = nil
-	}
-	return library.FindStyle(ctx, db, a, kind, id)
+	return library.FindStyle(ctx, s.Store, a, kind, id)
 }
 
 // savedSteps keeps each account's latest next steps per item and mode for a day, and which are

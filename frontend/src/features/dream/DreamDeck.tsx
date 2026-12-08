@@ -1,6 +1,5 @@
 import { useMantineTheme } from "@mantine/core";
 import { type Dispatch, type ReactNode, type SetStateAction, useRef, useState } from "react";
-import { useProfiles } from "studio-web";
 
 import { darkScheme } from "../../theme";
 import { ActionBarSurface } from "../../ui/ActionBar";
@@ -8,14 +7,11 @@ import { useFullScreenLayer } from "../../ui/FullScreenLayer";
 import { LoadingState } from "../../ui/LoadingState";
 import { usePhone } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
-import { ViewerDetails } from "../gallery/ViewerDetails";
 import type { DislikeReason } from "./cards";
 import { type DeckCard, deckPrefetch } from "./deck";
-import { DeckHint, cardLabel, useMarkDisplayed } from "./DeckParts";
+import { DeckDetails, DeckHint, cardLabel, useMarkDisplayed, useOriginal } from "./DeckParts";
 import { CardExtras, DreamCard } from "./DreamCard";
 import { DreamVideo, DreamVideoSlots, useVideoSlots } from "./DreamVideo";
-import { DreamWhy } from "./DreamWhy";
-import { resultHeading } from "./heading";
 import { useCardAssistant } from "./useCardAssistant";
 import { useDeckKeys } from "./useDeckKeys";
 import { useDeckView } from "./useDeckView";
@@ -67,7 +63,6 @@ export function DreamDeck({
 }) {
   const phone = usePhone();
   const theme = useMantineTheme();
-  const { profiles } = useProfiles();
   const root = useRef<HTMLDivElement>(null);
   const fly = useRef<Fly | null>(null);
   const busy = useRef(false);
@@ -104,6 +99,7 @@ export function DreamDeck({
     setHistory((previous) => [...previous, judgement]);
   });
   const onDisplayed = useMarkDisplayed();
+  const original = useOriginal(top);
   const slots = useVideoSlots();
   const videos = top?.members.filter((item) => item.type === "video") ?? [];
   const playback = useDreamPlayback(
@@ -179,7 +175,6 @@ export function DreamDeck({
     );
   const names = verdictNames(top, side, picked, liked);
   const descriptions = verdictDescriptions(top, picked, liked);
-  const why = top.card && <DreamWhy card={top.card} media={shown.media.id} />;
   const cardProps = {
     phone,
     setSide: deck.setSide,
@@ -225,6 +220,7 @@ export function DreamDeck({
               label={cardLabel(top, true)}
               swipe={swipe}
               playback={playback}
+              original={original}
               hint={<DeckHint card={top} picked={picked} solo={phone || deck.view.solo} />}
               extras={
                 !phone && (
@@ -253,15 +249,14 @@ export function DreamDeck({
             )}
           </div>
           {!phone && details && (
-            <ViewerDetails
-              heading={resultHeading(shown, profiles)}
+            <DeckDetails
+              card={top}
+              shown={shown}
               opened={details}
               hidden={bare}
               phone={false}
               close={() => deck.setDetails(false)}
-            >
-              {why}
-            </ViewerDetails>
+            />
           )}
         </div>
         <div className={pill.dock} hidden={bare}>
@@ -280,14 +275,13 @@ export function DreamDeck({
         </div>
       </div>
       {phone && (
-        <ViewerDetails
-          heading={resultHeading(shown, profiles)}
+        <DeckDetails
+          card={top}
+          shown={shown}
           opened={details}
           phone
           close={() => deck.setDetails(false)}
-        >
-          {why}
-        </ViewerDetails>
+        />
       )}
       {assistant.dialogs}
       {videos.map((item) => (

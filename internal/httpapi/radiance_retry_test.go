@@ -1,0 +1,45 @@
+package httpapi_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/radiancefake"
+)
+
+// A Radiance still loading the model (503) gets the request again after its Retry-After, and a
+// video Radiance forgot when it restarted (404) is submitted again.
+func TestRadianceBusyAndRestartsAreRetried(t *testing.T) {
+	t.Parallel()
+	fake := radiancefake.New()
+	var images, polls, videos atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/v1/images/generations" && images.Add(1) == 1:
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, `{"error":{"message":"loading"}}`, http.StatusServiceUnavailable)
+			return
+		case r.Method == "POST" && r.URL.Path == "/v1/videos":
+			videos.Add(1)
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/videos/") && !strings.HasSuffix(r.URL.Path, "/content") && polls.Add(1) == 1:
+			http.Error(w, `{"error":{"message":"not found"}}`, http.StatusNotFound)
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	events := stream(t, f, "")
+	madeImage(t, f, events)
+	if images.Load() != 2 {
+		t.Fatalf("image requests: %d, want a retry after the 503", images.Load())
+	}
+	request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
+	doneResult(t, events)
+	if videos.Load() != 2 {
+		t.Fatalf("video submits: %d, want one more after the 404", videos.Load())
+	}
+}

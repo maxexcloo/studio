@@ -26,12 +26,22 @@ import { useComparisonMenu } from "./useComparisonMenu";
 import toolbarClasses from "../../ui/PageToolbar.module.css";
 import galleryClasses from "../gallery/GalleryPage.module.css";
 
-const sorts = { newest: "Newest First", oldest: "Oldest First" };
+const sorts = {
+  newest: "Newest First",
+  oldest: "Oldest First",
+  most: "Most Variants",
+  fewest: "Fewest Variants",
+  name: "Name A–Z",
+  nameReverse: "Name Z–A",
+};
 type Sort = keyof typeof sorts;
-const ratings = [
-  { value: "like", label: "Liked", empty: "No liked comparisons." },
-  { value: "dislike", label: "Disliked", empty: "No disliked comparisons." },
-  { value: "neutral", label: "Unrated", empty: "No unrated comparisons." },
+const verdicts = [
+  { value: "like", label: "With Liked Variant", empty: "No comparisons with a liked variant." },
+  {
+    value: "dislike",
+    label: "With Disliked Variant",
+    empty: "No comparisons with a disliked variant.",
+  },
 ];
 const shows = [{ value: "archived", label: "Archived" }];
 
@@ -40,8 +50,8 @@ let returning: { id: number; top: number } | null = null;
 
 /**
  * The gallery's Comparisons view: Dream's comparisons waiting for a verdict, then a card per saved
- * comparison, newest first, with search, a rating filter and the archive in the URL. All leaves
- * out disliked comparisons, as the gallery does.
+ * comparison, newest first, with search, a filter on liked or disliked variants and the archive
+ * in the URL.
  */
 export function ComparisonList({ view }: { view: ReactNode }) {
   const navigate = useNavigate();
@@ -60,24 +70,22 @@ export function ComparisonList({ view }: { view: ReactNode }) {
   });
   useLayoutEffect(() => searched(search), [search]);
   const [sort, setSort] = useRemembered<Sort>("gallery-comparisons-sort", "newest");
-  const rating = ratings.find(({ value }) => value === params.get("rating"));
+  const verdict = verdicts.find(({ value }) => value === params.get("verdict"));
   const archived = params.get("archived") === "true";
   const filter: ComparisonFilter = {
     ...(search && { q: search }),
-    ...(rating && { rating: rating.value }),
-    ...(sort === "oldest" && { sort }),
+    ...(verdict && { verdict: verdict.value }),
+    ...(sort !== "newest" && { sort }),
     ...(archived && { archived: "true" }),
   };
   const compare = usePlugin("compare");
   const dream = usePlugin("dream");
   const listing = useInfiniteQuery({ ...compareQueries.list(filter), enabled: compare });
-  const unfiltered = !search && !rating && !archived;
+  const unfiltered = !search && !verdict && !archived;
   const waiting = waitingComparisons(
     useQuery({ ...dreamQueries.comparisons("image"), enabled: dream && unfiltered }).data,
   );
-  const comparisons = (listing.data?.pages.flatMap((page) => page.comparisons ?? []) ?? []).filter(
-    (comparison) => rating || comparison.rating !== "dislike",
-  );
+  const comparisons = listing.data?.pages.flatMap((page) => page.comparisons ?? []) ?? [];
   const { columns } = useGalleryColumns();
   const menu = useComparisonMenu();
   const [opened, setOpened] = useState<number | null>(null);
@@ -96,8 +104,8 @@ export function ComparisonList({ view }: { view: ReactNode }) {
     });
   };
   const chips = [
-    ...(rating
-      ? [{ key: "rating", label: rating.label, remove: () => update("rating", null) }]
+    ...(verdict
+      ? [{ key: "verdict", label: verdict.label, remove: () => update("verdict", null) }]
       : []),
     ...(archived
       ? [{ key: "archived", label: "Archived", remove: () => update("archived", null) }]
@@ -123,16 +131,16 @@ export function ComparisonList({ view }: { view: ReactNode }) {
             label: "Comparison Filters",
             chips,
             clear: () => {
-              update("rating", null);
+              update("verdict", null);
               update("archived", null);
             },
             panel: (
               <>
                 <FilterChoices
-                  label="Rating"
-                  data={ratings}
-                  value={rating?.value ?? null}
-                  onChange={(value) => update("rating", value)}
+                  label="Variants"
+                  data={verdicts}
+                  value={verdict?.value ?? null}
+                  onChange={(value) => update("verdict", value)}
                 />
                 <FilterChoices
                   label="Show"
@@ -198,7 +206,7 @@ export function ComparisonList({ view }: { view: ReactNode }) {
             ? "No matches."
             : archived
               ? "No archived comparisons."
-              : (rating?.empty ?? "No comparisons.")}
+              : (verdict?.empty ?? "No comparisons.")}
         </EmptyState>
       )}
       <MorePages listing={listing} results={JSON.stringify(filter)} />

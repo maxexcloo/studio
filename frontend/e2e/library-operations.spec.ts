@@ -1,6 +1,6 @@
 import { type Page } from "@playwright/test";
 
-import { expandComposer, expect, finishTyping, isPhone, test, unique } from "./fixtures";
+import { expandComposer, expect, generate, isPhone, test, unique } from "./fixtures";
 
 /** A Library section's search: in its toolbar on desktop, behind its button on phones. */
 async function searchSection(page: Page, label: string, query: string) {
@@ -15,20 +15,31 @@ async function searchSection(page: Page, label: string, query: string) {
 test("Library opens on Presets and groups Model Setup, Prompting and Yours @shared", async ({
   page,
 }) => {
+  // The e2e Studio runs without the downloader, so Files shows only once its deployment has one.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), downloader: true } });
+  });
   await page.goto("/images");
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByRole("region", { name: "Library: Presets", exact: true })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
   const group = (name: string) => nav.getByRole("group", { name, exact: true });
   await expect(group("Model Setup").getByRole("link")).toHaveText(["Files", "LoRAs", "Models"]);
-  await expect(group("Prompting").getByRole("link")).toHaveText(["Guides", "Presets", "Templates"]);
-  await expect(group("Yours").getByRole("link")).toHaveText(["People"]);
+  await expect(group("Prompting").getByRole("link")).toHaveText(["Guides", "Templates"]);
+  await expect(group("Yours").getByRole("link")).toHaveText(["People", "Presets"]);
   await expect(nav.getByRole("link", { name: "Presets", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
   await nav.getByRole("link", { name: "Guides", exact: true }).click();
   await expect(page).toHaveURL(/#guides$/);
+  await nav.getByRole("link", { name: "Models", exact: true }).click();
+  await expect(page).toHaveURL(/#models$/);
+  await expect(page.getByRole("textbox", { name: "Search Models", exact: true })).toHaveAttribute(
+    "placeholder",
+    "Search",
+  );
   await page.getByRole("button", { name: "Close Library", exact: true }).click();
   await expect(page).toHaveURL(/\/images$/);
 });
@@ -41,7 +52,6 @@ test("A preset saved in the composer is listed, renamed and deleted in Library",
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill("A calm harbour");
-  await finishTyping(page);
   await composer.getByRole("button", { name: "Presets", exact: true }).click();
   const presets = page.getByRole("dialog", { name: "Presets", exact: true });
   const field = presets.getByLabel("Preset Name", { exact: true });
@@ -78,7 +88,6 @@ test("Edit in Composer loads a Library preset into the draft", async ({ page }) 
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
-  await finishTyping(page);
   await composer.getByRole("button", { name: "Presets", exact: true }).click();
   const presets = page.getByRole("dialog", { name: "Presets", exact: true });
   const field = presets.getByLabel("Preset Name", { exact: true });
@@ -114,7 +123,11 @@ test("Files lists the downloader's files and deletes one after confirming @share
       type: "image",
     },
   ];
-  // The e2e Studio runs without the downloader sidecar beside Radiance, so its answers stand in.
+  // The e2e Studio runs without the downloader service, so its answers stand in.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), downloader: true } });
+  });
   await page.route("**/api/plugins/library/files", (route) =>
     route.fulfill({ json: { downloads: [], files } }),
   );
@@ -137,4 +150,72 @@ test("Files lists the downloader's files and deletes one after confirming @share
     .getByRole("button", { name: "Delete" })
     .click();
   await expect(actions).toHaveCount(0);
+});
+
+test("Library › Models shows each model's runs over the last 30 days @shared", async ({
+  page,
+  request,
+}) => {
+  await generate(request, { prompt: unique("Counted run") });
+  await page.goto("/library#models");
+  await expect(page.getByRole("row", { name: "Fixture Image", exact: true })).toContainText(
+    /\d+ Runs?/,
+  );
+});
+
+test("Library hides Files while Studio has no downloader @shared", async ({ page }) => {
+  await page.goto("/library#files");
+  // An unknown section opens the initial one, Presets.
+  await expect(page.getByRole("region", { name: "Library: Presets", exact: true })).toBeVisible();
+  if (!isPhone(page))
+    await expect(
+      page
+        .getByRole("navigation", { name: "Library Sections", exact: true })
+        .getByRole("link", { name: "Files", exact: true }),
+    ).toHaveCount(0);
+});
+
+test("Use in Composer puts a Library model and person into the image draft", async ({ page }) => {
+  const name = unique("Wren");
+  const saved = await page.request.put(
+    `/api/plugins/library/items/people/${name.toLowerCase().replace(/\W+/g, "-")}`,
+    { data: { data: {}, description: "Short grey hair", name, version: 0 } },
+  );
+  expect(saved.ok()).toBe(true);
+  const composer = page
+    .getByRole("region", { name: "Generate", exact: true })
+    .or(page.getByRole("dialog", { name: "Generate", exact: true }));
+
+  await page.goto("/library#models");
+  await searchSection(page, "Models", "Fixture Image");
+  await page.getByRole("button", { name: "Actions for Fixture Image", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Use in Composer", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(composer.getByRole("combobox", { name: "Model", exact: true })).toContainText(
+    "Fixture Image",
+  );
+
+  await page.goto("/library#people");
+  await searchSection(page, "People", name);
+  await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Use in Composer", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    new RegExp(`@${name}$`),
+  );
+});
+
+test("A model's editor shows Radiance's card instead of asking what it makes", async ({ page }) => {
+  await page.goto("/library#models");
+  await searchSection(page, "Models", "Fixture Image");
+  await page.getByRole("button", { name: "Actions for Fixture Image", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: /Model/ });
+  const card = editor.getByRole("region", { name: "Radiance", exact: true });
+  for (const fact of ["Makes", "Images", "Edits"])
+    await expect(card.getByText(fact, { exact: true })).toBeVisible();
+  await expect(editor.getByRole("radiogroup", { name: "Makes" })).toHaveCount(0);
+  await expect(editor.getByRole("combobox", { name: "Family", exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toBeHidden();
 });

@@ -60,7 +60,7 @@ var issues = []struct{ pattern, avoid string }{
 
 // observeMark hears gallery marks: a reported result may make a proposal.
 func (s *service) observeMark(account int64, value any) {
-	if m, ok := value.(store.Media); ok && m.Review == "reported" {
+	if m, ok := value.(store.Media); ok && m.Issue != "" {
 		s.proposals.signal(account)
 	}
 }
@@ -160,7 +160,7 @@ func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, to
 // limits, and publishes each. Callers hold the account in batching.
 func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal, error) {
 	var drafted []proposal
-	if s.VisionModel != "" {
+	if s.Models.Vision != "" {
 		var err error
 		if drafted, err = s.drafts(ctx, a); err != nil {
 			// The text model's proposals wait for the next batch; the rule-based ones still run.
@@ -273,8 +273,8 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 					Why: "Its recent results look alike", ProjectID: &id, Draft: draft, Evidence: alike})
 			}
 		}
-		reports, err := tx.QueryContext(ctx, `SELECT x.id,lower(x.review_note) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-			JOIN media x ON x.id=m.media_id WHERE c.account_id=?1 AND x.account_id=?1 AND c.project_id=?2 AND x.review='reported'
+		reports, err := tx.QueryContext(ctx, `SELECT x.id,lower(x.issue) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+			JOIN media x ON x.id=m.media_id WHERE c.account_id=?1 AND x.account_id=?1 AND c.project_id=?2 AND x.issue<>''
 			AND x.deleted_at IS NULL AND c.created_at>?3 ORDER BY x.id DESC LIMIT 100`, account, p.ID, time.Now().Add(-snooze).UnixMilli())
 		if err != nil {
 			return nil, err
@@ -550,7 +550,7 @@ func truncateWhy(text, fallback string) string {
 }
 
 func (s *service) chat(ctx context.Context, instruction string) (string, error) {
-	reply, err := s.Radiance.Chat(ctx, s.VisionModel, []radiance.ChatMessage{{Role: "user", Content: instruction}}, nil, nil)
+	reply, err := s.Radiance.Chat(ctx, s.Models.Vision, []radiance.ChatMessage{{Role: "user", Content: instruction}}, nil, nil)
 	return reply.Content, err
 }
 
@@ -564,16 +564,16 @@ const (
 // unreviewed lists the members still waiting for a review, as a SQL condition on c (card), r
 // (result) and x (media) for an account ?1 at time ?2.
 var unreviewed = `c.account_id=?1 AND c.project_id IS NOT NULL AND c.status IN ('ready','decided') AND c.kind='image'
-	AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=r.value
+	AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=x.id
 		AND (m.review_score IS NOT NULL OR m.review_attempts>=` + strconv.Itoa(reviewAttempts) + ` OR m.review_due>?2))`
 
 // reviewStartup queues accounts whose project results still wait for a review.
 func (s *service) reviewStartup(ctx context.Context) error {
 	return s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.account_id FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
-			JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) r JOIN media x ON x.id=r.value AND x.deleted_at IS NULL
+			JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
 			WHERE c.project_id IS NOT NULL AND c.status IN ('ready','decided') AND c.kind='image' AND NOT EXISTS(SELECT 1 FROM dream_members m
-				WHERE m.card_id=c.id AND m.media_id=r.value AND (m.review_score IS NOT NULL OR m.review_attempts>=?))`, reviewAttempts)
+				WHERE m.card_id=c.id AND m.media_id=x.id AND (m.review_score IS NOT NULL OR m.review_attempts>=?))`, reviewAttempts)
 		if err != nil {
 			return err
 		}
@@ -611,9 +611,9 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 			oldest = now.Add(-24 * time.Hour).UnixMilli()
 		}
 		var mediaID int64
-		err := tx.QueryRowContext(ctx, `SELECT c.id,r.value,p.description,p.styles,p.avoid FROM dream_cards c
+		err := tx.QueryRowContext(ctx, `SELECT c.id,x.id,p.description,p.styles,p.avoid FROM dream_cards c
 			JOIN dream_projects p ON p.id=c.project_id JOIN dream_jobs d ON d.card_id=c.id AND d.active
-			JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) r JOIN media x ON x.id=r.value AND x.deleted_at IS NULL
+			JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
 			WHERE `+unreviewed+` AND c.created_at>=?3 ORDER BY c.id DESC LIMIT 1`, account, now.UnixMilli(), oldest).
 			Scan(&cardID, &mediaID, &b.Description, &b.Styles, &b.Avoid)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -641,8 +641,8 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
 	var text string
 	if err == nil {
-		err = s.Background.Do(ctx, radiance.Vision, s.VisionModel, func(ctx context.Context) (err error) {
-			text, err = s.Radiance.Vision(ctx, s.VisionModel, "Score how well this image meets the brief from 1 (misses it) to 10 (meets it). "+
+		err = s.Background.Do(ctx, radiance.Vision, s.Models.Vision, func(ctx context.Context) (err error) {
+			text, err = s.Radiance.Vision(ctx, s.Models.Vision, "Score how well this image meets the brief from 1 (misses it) to 10 (meets it). "+
 				"Reply with JSON only: {\"score\":7,\"note\":\"one short line on what misses or works\"}.\nBrief: "+b.Description+
 				"\nStyle: "+b.Styles+"\nAvoid: "+b.Avoid, []string{image})
 			return err
@@ -700,7 +700,7 @@ func (s *service) backfillWaiting(ctx context.Context, account int64) (bool, err
 	var waiting bool
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
-			JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) r JOIN media x ON x.id=r.value AND x.deleted_at IS NULL
+			JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
 			WHERE `+unreviewed+`)`, account, time.Now().UnixMilli()).Scan(&waiting)
 	})
 	return waiting, err

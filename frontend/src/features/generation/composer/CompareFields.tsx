@@ -1,15 +1,14 @@
 import { Checkbox, Chip, Fieldset, Group, NumberInput, Stack, Text } from "@mantine/core";
 import { modelName, type Profile } from "studio-web";
 
+import { compareNames } from "../../../ui/compareNames";
 import { SelectAll } from "../../../ui/SelectAll";
 import { SelectionList } from "../../../ui/SelectionList";
 import { TextBox } from "../../../ui/TextBox";
-import { maxVariants } from "./compare";
+import { maxVariants, strengthChoices } from "./compare";
 import { type CompareSetup, setPrompt, useDraft, valueOf } from "./draft";
 import { useLoraCatalogue, useModelLoras } from "./loraData";
-import { parseSize, resolutions, sizeOf } from "./size";
-
-const strengthChoices = [0.25, 0.5, 0.75, 1, 1.25];
+import { fits, parseSize, resolutions, sizeOf } from "./size";
 
 /** The composer's own prompt, one variant per line; it follows typing, as the prompt box does. */
 function PromptLines() {
@@ -49,14 +48,14 @@ export function CompareFields({
 }) {
   const settings = useDraft((draft) => draft.settings);
   const stack = useDraft((draft) => draft.loras);
-  const offered = useModelLoras(setup.axis === "lora" ? profile.id : undefined).ids;
+  const offered = useModelLoras(
+    setup.axis === "lora" && !profile.cloud ? profile.id : undefined,
+  ).ids;
   const catalogue = useLoraCatalogue(setup.axis === "lora");
   const loraName = (name: string) => catalogue.get(name)?.name || modelName(name);
   switch (setup.axis) {
     case "model": {
-      const others = profiles.filter(
-        (each) => each.kind === "image" && each.id !== profile.id && !each.cloud,
-      );
+      const others = profiles.filter((each) => each.kind === "image" && each.id !== profile.id);
       const groups = [...new Set(others.map((each) => each.group))].map((group) => ({
         group,
         items: others
@@ -78,7 +77,7 @@ export function CompareFields({
     case "lora": {
       const names = [
         ...new Set([...stack.map((lora) => lora.name), ...offered.map((each) => each.id)]),
-      ];
+      ].sort((a, b) => compareNames(loraName(a), loraName(b)));
       return (
         <>
           <SelectionList
@@ -115,7 +114,9 @@ export function CompareFields({
           )}
           {setup.loras.map(({ name, strengths }) => {
             const range = catalogue.get(name)?.range;
-            const choices = [...new Set([...strengthChoices, ...strengths])].sort((a, b) => a - b);
+            const choices = [
+              ...new Set([...strengthChoices(catalogue.get(name)), ...strengths]),
+            ].sort((a, b) => a - b);
             const all = strengths.length === choices.length;
             const select = (values: number[]) =>
               onChange({
@@ -162,9 +163,12 @@ export function CompareFields({
           label="Resolutions"
           groups={[
             {
-              items: resolutions.image.map((resolution) => {
-                const size = sizeOf(aspect, resolution);
-                return { label: `${resolution} · ${size.replace("x", " × ")}`, value: size };
+              // Only the resolutions the model's card says it makes.
+              items: resolutions.image.flatMap((resolution) => {
+                const size = sizeOf(aspect, resolution, profile.sizeMultiple);
+                return fits(size, profile.maxPixels)
+                  ? [{ label: `${resolution} · ${size.replace("x", " × ")}`, value: size }]
+                  : [];
               }),
             },
           ]}

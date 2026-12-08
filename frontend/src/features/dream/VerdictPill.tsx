@@ -1,4 +1,4 @@
-import { ActionIcon, type MantineColor, Menu, Popover, Tooltip } from "@mantine/core";
+import { ActionIcon, type MantineColor, Menu, Popover, Stack, Text, Tooltip } from "@mantine/core";
 import { Check } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import type { StoreMedia } from "studio-web/types";
@@ -9,6 +9,7 @@ import { ActionMenuItems } from "../../ui/ActionMenu";
 import type { ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { useHold } from "../../ui/useHold";
+import { useSideways, useTouch } from "../../ui/usePhone";
 import { versionPendingReason } from "../gallery/versionPending";
 import { type DislikeReason, dislikeReasonLabels, dislikeReasons } from "./cards";
 import type { DeckCard } from "./deck";
@@ -46,7 +47,11 @@ export function DeckUndo({ disabled, onClick }: { disabled: boolean; onClick: ()
   );
 }
 
-/** A round verdict named by its live name, which its tooltip shows with what it does. */
+/**
+ * A round verdict named by its live name, which its tooltip shows with what it does. Touch screens,
+ * which have no tooltips, show the name under it, except a phone held sideways, which keeps its
+ * height for the media.
+ */
 export function VerdictButton({
   verdict,
   label,
@@ -65,9 +70,10 @@ export function VerdictButton({
   /** A new version of the result is being made (`useVersionPending`). */
   disabled?: boolean;
 }) {
+  const named = useTouch() && !useSideways();
   if (disabled) description = versionPendingReason;
   const { consumeClick: _consume, ...handlers } = hold ?? {};
-  return (
+  const button = (
     <Tooltip label={disabled ? description : `${label}: ${description}`}>
       <ActionIcon
         className={classes.answer}
@@ -85,6 +91,16 @@ export function VerdictButton({
         {look.glyph}
       </ActionIcon>
     </Tooltip>
+  );
+  return named ? (
+    <Stack gap="3xs" align="center" className={classes.verdict}>
+      {button}
+      <Text component="span" size="xs" c="dimmed" className={classes.verdictLabel} aria-hidden>
+        {label}
+      </Text>
+    </Stack>
+  ) : (
+    button
   );
 }
 

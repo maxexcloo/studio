@@ -10,6 +10,7 @@ import { useAccess, readsNegative, useChatModel } from "studio-web";
 import type { Action } from "../../../ui/actions";
 import { icons } from "../../../ui/icons";
 import { useRemembered } from "../../auth/useRemembered";
+import { useReviewFirst } from "../../gallery/viewerReview";
 import { CustomDialog } from "../CustomDialog";
 import { type AssistInput, askAssistant, useAssistChoices, useStyles } from "./assistData";
 import { assistMenu, choiceActions, improveTemplates, templateTools } from "./assistMenu";
@@ -23,6 +24,7 @@ import {
 } from "./assistStore";
 import { type Draft, getDraft, setDraft, useDraft } from "./draft";
 import { useComposerProfile } from "./profile";
+import { activeLoras } from "./request";
 import { composerMutations } from "./settled";
 
 import classes from "./assistant.module.css";
@@ -51,7 +53,8 @@ const working: Record<string, string> = {
 };
 const changed = "Your inputs changed while the assistant worked. Try again to use them.";
 
-export function usePromptAssist(): PromptAssist {
+/** `send` sends the draft, which a change does at once while Review Prompt is off. */
+export function usePromptAssist(send: () => void): PromptAssist {
   const access = useAccess();
   const chat = useChatModel();
   const { profile } = useComposerProfile();
@@ -67,6 +70,8 @@ export function usePromptAssist(): PromptAssist {
   const templates = useStyles("change", available && access.library);
   const styles = useStyles("improve", available && access.library);
   const [style, setStyle] = useRemembered("improve-style", "");
+  // Shared with the viewer: off, an improvement or change runs as soon as it is written.
+  const review = useReviewFirst(true);
   // Suggestions change the prompt as typed, before any proposal.
   const typed = standing?.type === "proposal" ? standing.before.prompt : prompt;
   const choices = useAssistChoices(profile?.id, typed);
@@ -76,11 +81,17 @@ export function usePromptAssist(): PromptAssist {
   const badges = { animate: "Animate", edit: "Edit", recreate: "Generate" };
   const assist = useMutation({
     mutationKey: composerMutations.assistant,
-    mutationFn: ({ input }: { input: AssistInput; base: Draft }) => {
+    mutationFn: ({ input, base }: { input: AssistInput; base: Draft }) => {
       controller.current = new AbortController();
       return askAssistant(
         chat!,
-        { ...input, generationModel: profile!.id },
+        {
+          ...input,
+          generationModel: profile!.id,
+          // The writer works with what else shapes the run, seeing the references if it reads images.
+          loras: activeLoras(base.loras).map((lora) => lora.name),
+          referenceIds: base.references.map((reference) => reference.id),
+        },
         controller.current.signal,
       );
     },
@@ -91,18 +102,21 @@ export function usePromptAssist(): PromptAssist {
       if (now.kind !== base.kind || now.model !== base.model || now.prompt !== base.prompt)
         return void notifications.show({ message: changed });
       const text = answer.text?.trim();
-      if (input.action === "ask-change")
-        return applyProposal(
+      if (input.action === "ask-change") {
+        applyProposal(
           answer.patch ?? {},
           answer.ignored,
           before,
           answer.action ? badges[answer.action] : badge,
         );
+        return void (review.review || send());
+      }
       if (!text)
         return void notifications.show({ message: "The assistant returned an empty prompt." });
-      if (input.action === "rewrite")
+      if (input.action === "rewrite") {
         applyWithUndo("Prompt improved", (draft) => ({ ...draft, prompt: text }));
-      else if (input.action === "negative")
+        if (!review.review) send();
+      } else if (input.action === "negative")
         applyWithUndo("Negative prompt written", (draft) => ({
           ...draft,
           settings: { ...draft.settings, negative_prompt: text },
@@ -164,6 +178,7 @@ export function usePromptAssist(): PromptAssist {
             id: "assistant",
             label: empty ? "Prompt Ideas" : "Improve Prompt",
             menu: assistMenu({
+              settings: empty ? [] : [review.setting],
               custom: empty
                 ? []
                 : [

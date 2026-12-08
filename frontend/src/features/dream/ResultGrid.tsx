@@ -12,6 +12,7 @@ import {
 import { useState } from "react";
 
 import type { Action } from "../../ui/actions";
+import { formatDateTime } from "../../ui/dates";
 import { ViewerFrame } from "../gallery/lazyMedia";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { choiceLabels } from "./cards";
@@ -58,16 +59,19 @@ export function LoadMore({ paging }: { paging: Paging }) {
 
 /**
  * Results as cards: each opens the viewer over the list, carries its verdict and Dream's score
- * as badges, and may offer one action of its own (`action`), which the viewer offers too.
+ * as badges, and may offer one action of its own (`action`), which the viewer offers too. `dated`
+ * adds each result's time beneath.
  */
 export function ResultGrid({
   results,
   label,
   action,
   paging,
+  dated = false,
 }: {
   results: Result[];
   label: string;
+  dated?: boolean;
   action?: (result: Result) => Action | undefined;
   paging?: Paging;
 }) {
@@ -109,6 +113,11 @@ export function ResultGrid({
                   </Badge>
                 )}
               </Group>
+              {dated && (
+                <Text size="xs" c="dimmed" px="sm" pb="xs">
+                  {formatDateTime(result.at)}
+                </Text>
+              )}
               {own && (
                 <Button
                   m="xs"

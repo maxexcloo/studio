@@ -74,7 +74,13 @@ function lists(client: QueryClient) {
   return client.getQueryCache().findAll({ queryKey: keys.mediaLists });
 }
 
-/** Records a new state of an item: its own query, every list and any versions that hold it. */
+/** Whether an item took `id` as a reference without being made from it (`Store.Derived`). */
+function derivedFrom(item: StoreMedia, id: number) {
+  const { referenceIds } = (item.params ?? {}) as { referenceIds?: number[] };
+  return item.parentId !== id && Boolean(referenceIds?.includes(id));
+}
+
+/** Records a new state of an item: its own query, every list and any versions or derived results that hold it. */
 export function upsertMedia(client: QueryClient, item: StoreMedia) {
   // Seeding the item's own query lets a feed show new results without fetching each one.
   if (client.getQueryState(keys.item(item.id)))
@@ -97,12 +103,15 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
       patch(client, query.queryKey, (pages: Pages<StoreMedia>) => remove(pages, item.id));
     }
   }
-  for (const query of client.getQueryCache().findAll({ queryKey: ["item"] })) {
-    if (query.queryKey[2] !== "versions") continue;
+  for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
+    const [, id, part] = query.queryKey as [string, number, string?];
+    if (part !== "versions" && part !== "derived") continue;
     const family = (query.state.data as StoreMedia[] | null | undefined) ?? [];
     const member = family.some((version) => version.id === item.id);
-    const parent =
-      item.parentId !== undefined && family.some((version) => version.id === item.parentId);
+    const joins =
+      part === "derived"
+        ? derivedFrom(item, id)
+        : item.parentId !== undefined && family.some((version) => version.id === item.parentId);
     const listed = item.deletedAt === undefined && !item.hidden;
     if (member && listed)
       patch(client, query.queryKey, (data: StoreMedia[]) =>
@@ -110,7 +119,7 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
       );
     else if (member)
       patch(client, query.queryKey, (data: StoreMedia[]) => data.filter((v) => v.id !== item.id));
-    else if (parent) void client.invalidateQueries({ exact: true, queryKey: query.queryKey });
+    else if (joins) void client.invalidateQueries({ exact: true, queryKey: query.queryKey });
   }
 }
 
@@ -122,9 +131,9 @@ export function purgeMedia(client: QueryClient, id: number) {
       patch(client, query.queryKey, (pages: Pages<StoreMedia>) => remove(pages, id));
     }
   }
-  for (const query of client.getQueryCache().findAll({ queryKey: ["item"] })) {
+  for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
     const family =
-      query.queryKey[2] === "versions"
+      query.queryKey[2] === "versions" || query.queryKey[2] === "derived"
         ? (query.state.data as StoreMedia[] | null | undefined)
         : null;
     if (family?.some((version) => version.id === id)) {

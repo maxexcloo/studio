@@ -2,9 +2,11 @@
 // and deciding drafts. The Library plugin's events refresh the lists; nothing refetches here.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { api, queries } from "studio-web";
+import { api } from "studio-web";
 import { type LibraryEntry, type LibraryProposal, libraryQueries } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
+
+import { saveBlob } from "../../ui/saveBlob";
 
 export type { LibraryEntry, LibraryProposal };
 export type Data = Record<string, JSONValue>;
@@ -12,6 +14,8 @@ export type Data = Record<string, JSONValue>;
 export const dataOf = (entry: { data: JSONValue } | undefined): Data =>
   entry?.data && typeof entry.data === "object" && !Array.isArray(entry.data) ? entry.data : {};
 export const textOf = (value: JSONValue | undefined) => (typeof value === "string" ? value : "");
+export const numberOf = (value: JSONValue | undefined) =>
+  typeof value === "number" ? value : undefined;
 export const wordsOf = (value: JSONValue | undefined) =>
   Array.isArray(value) ? value.filter((word): word is string => typeof word === "string") : [];
 /** A person's gallery images, the cover first. */
@@ -23,11 +27,13 @@ export const personImages = (data: Data) =>
 /** Every record of a kind, its pages loading one after another, A–Z by ID as the server sends. */
 export function useAllEntries(kind: string, enabled = true) {
   const list = useInfiniteQuery({ ...libraryQueries.items(kind), enabled });
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = list;
+  const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = list;
+  // A page that failed stops the run; the error shows, and the next load starts it again.
+  const more = hasNextPage && !isFetchNextPageError;
   useEffect(() => {
     // Every caller shares the query, so one caller's request must not cancel another's.
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage({ cancelRefetch: false });
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+    if (more && !isFetchingNextPage) void fetchNextPage({ cancelRefetch: false });
+  }, [fetchNextPage, more, isFetchingNextPage]);
   const items = useMemo(
     () => (list.data?.pages ?? []).flatMap((page) => page.items ?? []),
     [list.data],
@@ -36,7 +42,7 @@ export function useAllEntries(kind: string, enabled = true) {
     error: list.error,
     items,
     // Still loading until the last page arrives, so filters and counts see every record.
-    isPending: enabled && (list.isPending || Boolean(hasNextPage)),
+    isPending: enabled && (list.isPending || more),
   };
 }
 
@@ -115,20 +121,6 @@ export const useMergeEntries = () =>
       }),
   });
 
-/** What this account may see and change in the Library. */
-export function useLibraryAccess() {
-  const me = useQuery(queries.me()).data;
-  const features = me?.access.features ?? {};
-  const plugins = me?.enabledPlugins ?? [];
-  return {
-    admin: me?.role === "administrator",
-    assistant: Boolean(features.promptAssistant && plugins.includes("chat")),
-    characters: Boolean(features.characters),
-    loras: Boolean(features.loras),
-    uncensored: Boolean(features.uncensoredModels),
-  };
-}
-
 /** A record's ID from its name: "Soft Light" reads "soft-light". */
 export const idFromName = (name: string) =>
   name
@@ -152,12 +144,10 @@ export function copyId(id: string, taken: Set<string>) {
 
 /** Downloads a record as the JSON the Library stores. */
 export function downloadEntry(entry: LibraryEntry) {
-  const blob = new Blob([`${JSON.stringify(entry, null, 2)}\n`], { type: "application/json" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `${entry.id.replace(/[^\w.-]+/g, "-")}.json`;
-  link.click();
-  URL.revokeObjectURL(link.href);
+  saveBlob(
+    new Blob([`${JSON.stringify(entry, null, 2)}\n`], { type: "application/json" }),
+    `${entry.id.replace(/[^\w.-]+/g, "-")}.json`,
+  );
 }
 
 /** A value as JSON with its keys sorted, so equal forms compare equal however they were built. */

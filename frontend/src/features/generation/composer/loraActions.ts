@@ -16,9 +16,12 @@ import { composerMutations } from "./settled";
 export const maxLoras = 8;
 
 const familyKey = (family: string) => family.toLowerCase().replace(/[^a-z0-9]/g, "");
-/** Whether a LoRA's family is the model's, however each spells it. */
+/**
+ * Whether a LoRA's family is the model's, however each spells it. A LoRA whose family no one has
+ * named may fit any model, so it is offered rather than hidden.
+ */
 export const fitsFamily = (lora: string | undefined, family: string) =>
-  Boolean(lora) && familyKey(lora!) === familyKey(family);
+  !lora || familyKey(lora) === familyKey(family);
 
 /** The suggested strengths, or Radiance's usual range, and the strength a new LoRA starts at. */
 export function strengthOf(info: LoraInfo | undefined) {
@@ -40,16 +43,25 @@ type Rating = "dislike" | "like";
 export function useRateLora() {
   const client = useQueryClient();
   const key = libraryKeys.loraRatings;
+  type Ratings = { items: LibraryLoraRating[] | null };
+  const set = (name: string, rating?: LibraryLoraRating) =>
+    client.setQueryData<Ratings>(key, (old) => ({
+      items: [
+        ...(old?.items ?? []).filter((item) => item.name !== name),
+        ...(rating ? [rating] : []),
+      ],
+    }));
   return useMutation({
     mutationFn: ({ name, rating }: { name: string; rating: Rating | null }) =>
       api.request("PUT /api/plugins/library/loras/ratings", {
         body: { ratings: [{ name, rating }] },
       }),
-    onError: () => client.invalidateQueries({ queryKey: key }),
-    onMutate: ({ name, rating }) =>
-      client.setQueryData<{ items: LibraryLoraRating[] | null }>(key, (old) => ({
-        items: [...(old?.items ?? []).filter((item) => item.name !== name), { name, rating }],
-      })),
+    onMutate: ({ name, rating }) => {
+      const previous = client.getQueryData<Ratings>(key)?.items?.find((item) => item.name === name);
+      set(name, { name, rating });
+      return previous;
+    },
+    onError: (_error, { name }, previous) => set(name, previous),
     scope: { id: "lora-ratings" },
   });
 }

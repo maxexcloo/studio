@@ -11,7 +11,6 @@ import {
 } from "react";
 import type { StoreMedia } from "studio-web/types";
 
-import { EmptyState } from "../../ui/EmptyState";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
@@ -19,12 +18,14 @@ import { SelectToggle } from "../../ui/SelectToggle";
 import { usePhone } from "../../ui/usePhone";
 import { chipProps, iconChipProps } from "../generation/chip";
 import { useDifferences } from "./differences";
+import { FacetsOpen } from "./FacetsOpen";
 import { FilterPanel } from "./FilterPanel";
+import { GalleryEmpty } from "./GalleryEmpty";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GalleryReview } from "./GalleryReview";
 import { narrows } from "./galleryState";
 import { GalleryMediaToolbar } from "./GalleryToolbar";
-import { endOfDay } from "./itemLabels";
+import { dayOf, endOfDay } from "./itemLabels";
 import { MediaGrid } from "./MediaGrid";
 import { MorePages } from "./MorePages";
 import { useGalleryChips } from "./useGalleryChips";
@@ -71,8 +72,10 @@ export function GalleryList({
   const { transient } = choice;
   const { entries, list, timeline } = listing;
   const { older, newer } = list;
-  const shown = useDifferences(entries);
-  const selection = useGallerySelection(entries, listing.scope, listing.loadAll);
+  const stale = older.isPlaceholderData || Boolean(newer?.isPlaceholderData);
+  const paused = viewer || stale;
+  const lines = useDifferences(entries);
+  const selection = useGallerySelection(entries, listing.filter);
   useEffect(() => onSelecting(selection.selecting), [selection.selecting, onSelecting]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const tiles = useTileRenderer({
@@ -85,10 +88,7 @@ export function GalleryList({
   const chips = useGalleryChips(gallery, listing, facetsWanted[0]);
   const labels = chips.labels.join("\n");
   useEffect(() => onChips(labels ? labels.split("\n") : []), [labels, onChips]);
-  const upload = useGalleryUpload(() => {
-    gallery.setUploads(true);
-    gallery.setTransient({ collection: undefined, trash: undefined });
-  });
+  const upload = useGalleryUpload(gallery.showUploads);
   const selectButton = useRef<HTMLButtonElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
@@ -117,7 +117,7 @@ export function GalleryList({
         : plural(timeline.total, choice.kind === "video" ? "Video" : "Image");
   const title = route
     ? "Review"
-    : transient.trash
+    : choice.trash
       ? "Trash"
       : choice.uploads
         ? "Uploads"
@@ -128,7 +128,7 @@ export function GalleryList({
     ? "No similar items yet."
     : choice.query || narrowed
       ? "No matches."
-      : transient.trash
+      : choice.trash
         ? "Trash is empty."
         : `No ${title.toLowerCase()}.`;
   const arrived = useNewResults(entries, listing.scope);
@@ -191,13 +191,14 @@ export function GalleryList({
                 onChange={gallery.setFilters}
                 facetCounts={chips.facets}
                 compare={chips.compare}
+                rating={chips.rating}
               />
             </FacetsOpen>
           }
           review={route === "review"}
           actions={
             <>
-              {!transient.trash && <GalleryImport upload={upload} />}
+              {!choice.trash && <GalleryImport upload={upload} />}
               <SelectToggle
                 chip
                 {...(phone ? iconChipProps : chipProps)}
@@ -213,7 +214,7 @@ export function GalleryList({
           <Suspense fallback={null}>
             <GallerySelectionBar
               selection={{ ...selection, end: doneSelecting }}
-              trash={Boolean(transient.trash)}
+              trash={Boolean(choice.trash)}
               menu={menu}
               onMenuClose={() => setMenu(null)}
             />
@@ -239,62 +240,44 @@ export function GalleryList({
       ) : route === "review" ? (
         <GalleryReview listing={listing} narrowed={Boolean(choice.query) || narrowed} />
       ) : entries.length ? (
-        <div className={classes.results} data-stale={older.isPlaceholderData || undefined}>
+        <div className={classes.results} data-stale={stale || undefined}>
           {arrived && (
             <div className={classes.incoming}>
               <Button
                 variant="default"
                 size="compact-sm"
                 radius="xl"
-                leftSection={<ArrowUp size={14} />}
+                leftSection={<ArrowUp />}
                 onClick={() => window.scrollTo({ top: 0 })}
               >
                 New Results
               </Button>
             </div>
           )}
-          {newer && <MorePages above listing={newer} results={listing.scope} paused={viewer} />}
+          {newer && <MorePages above listing={newer} results={listing.scope} paused={paused} />}
           <MediaGrid
-            entries={shown}
+            entries={entries}
+            lines={lines}
             results={listing.scope}
             leading={newer ? entries[0]?.key : undefined}
             focusKey={focusKey}
             timeline={listing.byDay ? timeline.days : undefined}
             onDate={jumpTo}
-            jumpDay={undefined}
-            renderTile={tiles.render}
-            handlers={tiles.handlers}
+            jumpDay={transient.until ? dayOf(transient.until - 1) : undefined}
+            seekPending={stale}
+            {...tiles.grid}
           />
         </div>
       ) : (
-        <EmptyState
-          fill
-          action={
-            narrowed && (
-              <Button variant="default" onClick={chips.clear}>
-                Clear Filters
-              </Button>
-            )
-          }
+        <GalleryEmpty
+          bare={!transient.similar && !choice.trash && !choice.query && !narrowed}
+          onClear={narrowed ? chips.clear : undefined}
         >
           {empty}
-        </EmptyState>
+        </GalleryEmpty>
       )}
-      <MorePages listing={older} results={listing.scope} paused={viewer} />
+      <MorePages listing={older} results={listing.scope} paused={paused} />
       {dock}
     </Stack>
   );
-}
-
-/** Reads the facet counts while the Filter popup shows its panel. */
-function FacetsOpen({
-  onOpen,
-  children,
-}: {
-  onOpen: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  useEffect(() => onOpen(true), [onOpen]);
-  useEffect(() => () => onOpen(false), [onOpen]);
-  return children;
 }

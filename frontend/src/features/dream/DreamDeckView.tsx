@@ -1,6 +1,6 @@
 import { Button, Stack, Text } from "@mantine/core";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { type SetStateAction, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { type DreamState, api, dreamQueries, queries, useAccess } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
@@ -13,20 +13,12 @@ import { plural } from "../../ui/plural";
 import { useUpscaleShown } from "../gallery/upscale";
 import { type DreamKind, mediaOf } from "./cards";
 import { type DeckCard, dreamDeckCard } from "./deck";
-import { dreamQuota } from "./DreamAllocation";
+import { dreamQuota, dreamStatus } from "./DreamAllocation";
 import { DreamDeck } from "./DreamDeck";
 import type { Judgement } from "./verdicts";
 
 /** How many ready cards load their media ahead. */
 const depth = 6;
-
-const reasons: Record<string, string> = {
-  exploring: "Dream is exploring something new.",
-  learning: "Dream is making something.",
-  offline: "Dream waits for its models to return.",
-  quota_reached: "Today's limit is reached.",
-  waiting: "Dream works when the queue is free.",
-};
 
 /** The deck once every card is judged, or while Dream is off or paused. */
 function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
@@ -96,7 +88,7 @@ function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
           <span>
             {pending
               ? `${plural(pending, kind === "image" ? "image" : "video")} on the way.`
-              : state.error || reasons[state.status] || reasons.waiting}
+              : dreamStatus(state)}
           </span>
           {quota && <span>{quota}</span>}
           {failed > 0 && (
@@ -117,11 +109,22 @@ function Empty({ state, kind }: { state: DreamState; kind: DreamKind }) {
   );
 }
 
-/** Dream's deck of one kind: its ready cards, each once its results have loaded, oldest first. */
+/**
+ * Dream's deck of one kind: its ready cards, each once its results have loaded, newest first. Each
+ * kind keeps its own Undo history while the other shows.
+ */
 export function DreamDeckView({ kind, state }: { kind: DreamKind; state: DreamState }) {
   const cards = useQuery({ ...dreamQueries.cards(kind), enabled: state.effective.enabled });
   const [decided, setDecided] = useState<Set<string>>(() => new Set());
-  const [history, setHistory] = useState<Judgement[]>([]);
+  const [histories, setHistories] = useState<Record<DreamKind, Judgement[]>>({
+    image: [],
+    video: [],
+  });
+  const setHistory = (update: SetStateAction<Judgement[]>) =>
+    setHistories((previous) => ({
+      ...previous,
+      [kind]: typeof update === "function" ? update(previous[kind]) : update,
+    }));
   const [upscaleShown] = useUpscaleShown();
   const ready = useMemo(
     () => (cards.data?.cards ?? []).filter((card) => card.status === "ready"),
@@ -151,7 +154,7 @@ export function DreamDeckView({ kind, state }: { kind: DreamKind; state: DreamSt
       cards={state.effective.enabled ? deck : []}
       waiting={deck.length === 0 && waiting.length > 0}
       empty={<Empty state={state} kind={kind} />}
-      history={history}
+      history={histories[kind]}
       setHistory={setHistory}
       setDecided={setDecided}
     />

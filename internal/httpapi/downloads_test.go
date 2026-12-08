@@ -17,14 +17,14 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/downloader"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
 func TestModelFileDownloads(t *testing.T) {
-	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	t.Parallel()
 	const weights = "fixture LoRA weights"
 	sum := sha256.Sum256([]byte(weights))
 	upstream := httptest.NewUnstartedServer(nil)
@@ -58,7 +58,7 @@ func TestModelFileDownloads(t *testing.T) {
 
 	plugins := map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}}
 	flags := map[string]config.Plugin{"library": {Enabled: true},
-		"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-token-env": "STUDIO_TEST_CIVITAI"}}}
+		"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-key-env": "STUDIO_TEST_CIVITAI"}}}
 
 	unavailable := pluginStudio(t, "http://127.0.0.1:1", plugins, flags)
 	request(t, unavailable, "GET", "/api/plugins/library/files", "", nil, 503).Body.Close()
@@ -129,6 +129,7 @@ func TestModelFileDownloads(t *testing.T) {
 }
 
 func TestLibraryListsInstalledLoras(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	loras := t.TempDir()
 	for _, name := range []string{"canon_krea2.safetensors", "styled.safetensors"} {

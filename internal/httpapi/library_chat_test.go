@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/tools"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -18,10 +19,10 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -36,6 +37,11 @@ func libraryStudio(t *testing.T, url string) fixture {
 
 func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin, flags map[string]config.Plugin, options ...func(*plugin.Services)) fixture {
 	t.Helper()
+	// Library runs in every Studio, as main adds it.
+	if _, ok := registered["library"]; !ok {
+		registered["library"] = library.Plugin{}
+	}
+	flags["library"] = config.Plugin{Enabled: true}
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	dir := t.TempDir()
@@ -55,14 +61,16 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	}
 	client := radiance.New(url, "fake-secret")
 	jobsProviders := queue.RadianceProviders(client, time.Second)
+	jobsProviders["upscale"] = queue.NewUpscale(db, files, client, time.Second)
 	jobs := queue.New(ctx, db, files, hub, jobsProviders)
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
-	services := plugin.Services{Store: db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Queue: jobs, Media: files, PublicURL: origin, Assistant: &radiance.Assistant{}}
+	services := plugin.Services{Store: db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Queue: jobs, Media: files, PublicURL: origin, Assistant: &radiance.Assistant{},
+		Models: config.Models{Embedding: radiancefake.EmbedModel}}
 	for _, option := range options {
 		option(&services)
 	}
-	enabled, err := plugin.Load(ctx, registered, flags, services, hub)
+	enabled, err := plugin.Load(ctx, registered, flags, services, hub, tools.Studio)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +102,7 @@ type libraryItem struct {
 }
 
 func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
@@ -166,7 +175,7 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 }
 
 func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
@@ -203,7 +212,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 				}
 				// Queue controls before the generation must not use up the reply's generation limit.
 				for i := range 4 {
-					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"queue_control","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
+					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"control_queue","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
 				}
 				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"models\":[\"qwen-image-2.1-iq8r\"],"}}]}}]}`)
 				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"function":{"arguments":"\"prompt\":\"A gum tree\"}"}}]},"finish_reason":"tool_calls"}]}`)
@@ -214,7 +223,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 						http.Error(w, "generation offered without consent", 400)
 						return
 					}
-					reads = reads || tool.Function.Name == "status"
+					reads = reads || tool.Function.Name == "queue"
 				}
 				if !reads {
 					http.Error(w, "read tools withheld", 400)
@@ -280,13 +289,13 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 		t.Fatalf("a chat's result should name its conversation and turn: %+v %v", made, err)
 	}
 	tools := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", base+"/tools", "", nil, 200))
-	for _, name := range []string{"generate", "status", "search", "result", "gallery", "queue", "queue_control", "reuse", "library",
+	for _, name := range []string{"generate", "search", "result", "gallery", "queue", "control_queue", "reuse", "library",
 		"presets", "save_preset", "rewrite_prompt", "suggest_prompt", "animate", "edit_image", "more_like_this", "preferences"} {
 		if tools[name].Name != name {
 			t.Fatalf("missing %s in catalogue: %+v", name, tools)
 		}
 	}
-	for _, name := range []string{"trash", "delete_preset", "library_edit", "upload"} {
+	for _, name := range []string{"trash", "delete_preset", "edit_library", "upload"} {
 		if tools[name].Name != "" {
 			t.Fatalf("Chat offered the MCP-only tool %s", name)
 		}
@@ -298,6 +307,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 }
 
 func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
@@ -339,6 +349,7 @@ func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
 }
 
 func TestPromptAssistantWaitsForAColdChatModel(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.Cold(200*time.Millisecond, 10*time.Millisecond))
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)

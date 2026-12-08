@@ -225,8 +225,6 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 	if err != nil {
 		return job, err
 	}
-	delete(params, "referenceIds")
-	delete(params, "referenceRoles")
 	images := []map[string]string{}
 	const maxReference = 8 << 20
 	remaining := maxReference

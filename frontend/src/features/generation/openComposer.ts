@@ -65,10 +65,9 @@ function lora(value: JSONValue, chosen: Record<string, JSONValue>): Lora[] {
   return [{ enabled: true, name, strength: strength || 1, triggers }];
 }
 
-/** A reference ID, or a video's { id, role }. */
-function reference(value: JSONValue): Reference[] {
-  if (typeof value === "number") return [{ id: value, role: "reference" }];
-  const { id, role } = object(value);
+/** A reference ID with its recorded role (`referenceRoles`), or a video's { id, role }. */
+function reference(value: JSONValue, recorded: JSONValue | undefined): Reference[] {
+  const { id, role } = typeof value === "number" ? { id: value, role: recorded } : object(value);
   return typeof id === "number"
     ? [{ id, role: role === "start" || role === "end" ? role : "reference" }]
     : [];
@@ -95,7 +94,13 @@ export function runDraft(
     loras: (Array.isArray(params.loras) ? params.loras : []).flatMap((each) =>
       lora(each, object(params.loraTriggers)),
     ),
-    references: (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap(reference),
+    references: (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap(
+      (each, index) =>
+        reference(
+          each,
+          Array.isArray(params.referenceRoles) ? params.referenceRoles[index] : undefined,
+        ),
+    ),
     ...change,
   };
 }

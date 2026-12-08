@@ -1,7 +1,8 @@
 import { Checkbox, Text, UnstyledButton } from "@mantine/core";
-import { type MouseEvent, type ReactNode, memo } from "react";
+import { type MouseEvent, type ReactNode, memo, useState } from "react";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 import { SharedMedia } from "../../ui/SharedMedia";
 import { useTouch } from "../../ui/usePhone";
@@ -55,7 +56,8 @@ export const GalleryTile = memo(function GalleryTile({
   detail: string;
   selecting: boolean;
   selected: boolean;
-  actions: ReactNode;
+  /** The tile's controls, which take tooltips once a mouse has been over the tile. */
+  actions: (hovered: boolean) => ReactNode;
   /** The image's upscale while it is queued or running, shown in place of the caption. */
   upscale?: StoreJob;
   /** Shows the whole picture in a cell of another shape, such as a comparison's. */
@@ -71,6 +73,7 @@ export const GalleryTile = memo(function GalleryTile({
   onToggle: (item: StoreMedia) => void;
 }) {
   const touch = useTouch();
+  const [hovered, setHovered] = useState(false);
   const video = item.kind === "video";
   const title = itemTitle(item);
   const shown = useShownId(item);
@@ -84,6 +87,7 @@ export const GalleryTile = memo(function GalleryTile({
     retryLabel: selecting ? undefined : `Retry Preview: ${title}`,
   });
   const time = timestamp(item.createdAt);
+  // Where it came from is told to assistive tech; Details › Origin shows it to everyone.
   const marks = originMarks(item);
   const duration = durationLabel(item);
   return (
@@ -94,11 +98,12 @@ export const GalleryTile = memo(function GalleryTile({
       onFocus={preloadOpening}
       onPointerEnter={(event) => {
         preloadOpening();
-        if (event.pointerType === "mouse")
-          void event.currentTarget
-            .querySelector("video")
-            ?.play()
-            .catch(() => {});
+        if (event.pointerType !== "mouse") return;
+        setHovered(true);
+        void event.currentTarget
+          .querySelector("video")
+          ?.play()
+          .catch(() => {});
       }}
       onPointerLeave={(event) => {
         const preview = event.currentTarget.querySelector("video");
@@ -169,14 +174,9 @@ export const GalleryTile = memo(function GalleryTile({
         )}
         <span className={classes.metadata}>
           <VideoDurationBadge duration={duration} inline />
-          {marks.map((mark) => (
-            <span key={mark.label} className={classes.sourceBadge} title={mark.label} aria-hidden>
-              <mark.icon size={12} />
-            </span>
-          ))}
           {item.favourite && (
             <span className={classes.sourceBadge} title="Favourite" aria-hidden>
-              <icons.favourite size={12} fill="currentColor" />
+              <icons.favourite size={iconSizes.xs} fill="currentColor" />
             </span>
           )}
           <time className={classes.timestamp} dateTime={time.value}>
@@ -208,7 +208,7 @@ export const GalleryTile = memo(function GalleryTile({
           onChange={() => onToggle(item)}
         />
       ) : (
-        !upscale && actions
+        !upscale && actions(hovered)
       )}
     </div>
   );

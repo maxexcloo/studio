@@ -66,6 +66,11 @@ export function ChatMessageEditor({
 }) {
   const [draft, setDraft] = useState(initial);
   const content = draft.trim();
+  const send = {
+    label: "Send",
+    disabled: !content || content === initial.trim() || pending,
+    onClick: () => onSend(content),
+  };
   return (
     <Stack gap="xs" className={classes.editor}>
       <TextBox
@@ -79,6 +84,7 @@ export function ChatMessageEditor({
         onKeyDown={(event) => {
           if (event.key === "Escape") onCancel();
         }}
+        primary={send}
         data-autofocus
         autoFocus
       />
@@ -91,11 +97,8 @@ export function ChatMessageEditor({
         <Button variant="default" onClick={onCancel}>
           Cancel
         </Button>
-        <Button
-          disabled={!content || content === initial.trim() || pending}
-          onClick={() => onSend(content)}
-        >
-          Send
+        <Button disabled={send.disabled} onClick={send.onClick}>
+          {send.label}
         </Button>
       </Group>
     </Stack>

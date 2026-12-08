@@ -10,6 +10,7 @@ import {
 import { ChevronDown, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
 import { memo, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { ChosenMark } from "../../../ui/NameWithFlags";
 import { chipProps } from "../chip";
@@ -17,6 +18,7 @@ import { setSettings, useDraft, valueOf } from "./draft";
 import { useComposerProfile } from "./profile";
 import {
   aspects,
+  firstTier,
   fits,
   limitSize,
   namedSize,
@@ -36,7 +38,9 @@ export const SizePicker = memo(function SizePicker() {
   const multiple = profile?.sizeMultiple;
   const maxPixels = profile?.maxPixels;
   const named = namedSize(size, kind, multiple);
-  const opening = named?.resolution ?? (size ? "custom" : resolutions[kind][0]!);
+  // A size the model picks itself reads Auto and opens on the usual tier; a chosen one that no
+  // aspect names opens Custom.
+  const opening = named?.resolution ?? (chosen ? "custom" : firstTier[kind]);
   const [tab, setTab] = useState(opening);
   const [opened, setOpened] = useState(false);
   const parsed = parseSize(size);
@@ -65,14 +69,14 @@ export const SizePicker = memo(function SizePicker() {
           {...chipProps}
           aria-label="Aspect"
           aria-expanded={opened}
-          leftSection={<Shape size={16} />}
-          rightSection={<ChevronDown size={14} />}
+          leftSection={<Shape />}
+          rightSection={<ChevronDown size={iconSizes.sm} />}
           onClick={() => {
             if (!opened) setTab(opening);
             setOpened(!opened);
           }}
         >
-          {sizeLabel(size, kind, multiple)}
+          {sizeLabel(chosen || named ? size : undefined, kind, multiple)}
         </Button>
       }
     >
@@ -111,8 +115,8 @@ export const SizePicker = memo(function SizePicker() {
             ))}
           </SimpleGrid>
         ) : (
-          <Stack gap={4} role="group" aria-label="Aspect Presets">
-            {aspects.map((aspect) => {
+          <Stack gap="2xs" role="group" aria-label="Aspect Presets">
+            {aspects[kind].map((aspect) => {
               const at = sizeOf(aspect, tab, multiple);
               const selected = named?.aspect === aspect && named.resolution === tab;
               return (

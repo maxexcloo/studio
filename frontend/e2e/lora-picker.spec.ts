@@ -1,6 +1,6 @@
 import { type Page } from "@playwright/test";
 
-import { expandComposer, expect, finishTyping, isPhone, test, tile, unique } from "./fixtures";
+import { expandComposer, expect, generate, isPhone, test, tile, unique } from "./fixtures";
 
 // Fake Radiance offers one adapter to its image model; Studio spells out its ID.
 const lora = "Fixture Adapter";
@@ -37,7 +37,6 @@ test("A chosen LoRA joins the stack with its strength and runs with the prompt",
   if (isPhone(page)) await page.getByRole("button", { name: "Close LoRAs", exact: true }).click();
   else await page.keyboard.press("Escape");
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
-  await finishTyping(page);
   await composer.getByRole("button", { name: "Generate Image", exact: true }).click();
   await expect(tile(page, prompt)).toBeVisible();
 });
@@ -117,4 +116,35 @@ test("Views sharing the LoRA catalogue load each page once @shared", async ({ pa
   await expect(choices.getByRole("button", { name: lora, exact: true })).toBeVisible();
   await expect.poll(() => after.length).toBeGreaterThan(0);
   expect(after).toEqual(["~fixture-cursor"]);
+});
+
+test("A used LoRA shows its newest result and Most Used sorts by runs @shared", async ({
+  page,
+  request,
+}) => {
+  await generate(request, { prompt: unique("A lit orchard"), loras: ["fixture-adapter:1"] });
+  await page.goto("/images");
+  const { choices } = await openLoras(page);
+  await expect(
+    choices.getByRole("button", { name: lora, exact: true }).locator("img"),
+  ).toHaveAttribute("src", /\/api\/media\/\d+\/thumb$/);
+  await page.getByRole("button", { name: "Sort LoRAs", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Most Used", exact: true }).click();
+  await expect(choices.getByRole("button").first()).toHaveAccessibleName(lora);
+});
+
+test("A LoRA comparison offers strengths across the LoRA's range @shared", async ({ page }) => {
+  await page.goto("/images");
+  const { choices, composer } = await openLoras(page);
+  await choices.getByRole("button", { name: lora, exact: true }).click();
+  await closeLoras(page);
+  await composer.getByRole("button", { name: "Compare", exact: true }).click();
+  const vary = { name: "What to Vary", exact: true };
+  await page.getByRole("textbox", vary).or(page.getByRole("combobox", vary)).click();
+  await page.getByRole("option", { name: "LoRA", exact: true }).click();
+  // Without a range of its own, a LoRA is compared across 0 to 2.
+  const strengths = page.getByRole("group", { name: `${lora} Strengths`, exact: true });
+  // A chip's checkbox is visually hidden behind its label.
+  await expect(strengths.getByRole("checkbox", { name: "2", exact: true })).toBeAttached();
+  await expect(strengths.getByText("2", { exact: true })).toBeVisible();
 });

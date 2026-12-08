@@ -1,82 +1,49 @@
-import { Button, Group, Pill, Stack, Switch, Text } from "@mantine/core";
+import { Button, Chip, Group, Input, NavLink, Stack } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { api, useProfiles } from "studio-web";
+import { api } from "studio-web";
 import { tasteQueries } from "studio-web/taste";
-import type { TasteMarks } from "studio-web/types";
 
-import { compareNames } from "../../ui/compareNames";
-import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
-import { PreviewList } from "../../ui/PreviewList";
+import { PhoneModal } from "../../ui/PhoneModal";
+import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { LearntTaste } from "./LearntTaste";
-import { shapeName } from "./shapeName";
-import { type MarkKind, markKinds, marks, useTasteEdit } from "./tasteEdit";
-import { type Editing, TasteEditors, areas } from "./TasteEditors";
+import { useTasteEdit } from "./tasteEdit";
+import { TasteSide } from "./TasteSide";
 
-const markLabels: Record<MarkKind, string> = {
-  loras: "LoRA",
-  models: "Model",
-  shapes: "Shape",
-  tags: "Tag",
-  words: "Word",
-};
+/** Where taste applies, A–Z; Dislikes marked never apply everywhere. */
+const areas = [
+  ["chats", "Chats"],
+  ["dream", "Dream"],
+  ["writing", "Prompt Writing"],
+  ["suggestions", "Suggestions"],
+] as const;
 
-/** Values the person can remove directly, A–Z, else None. */
-function Pills({
-  values,
-  name,
-  remove,
-}: {
-  values: { key: string; label: string }[];
-  name: string;
-  remove: (key: string) => void;
-}) {
-  if (!values.length) return "None";
-  return (
-    <PreviewList items={[...values].sort((a, b) => compareNames(a.label, b.label))} inline>
-      {(shown) => (
-        <Group component="span" gap={4} mt={4}>
-          {shown.map(({ key, label }) => (
-            <Pill
-              key={key}
-              withRemoveButton
-              onRemove={() => remove(key)}
-              // Standing alone, the remove button is the only way to remove a value by keyboard.
-              removeButtonProps={{
-                "aria-hidden": false,
-                tabIndex: 0,
-                "aria-label": `Remove ${label} from ${name}`,
-              }}
-            >
-              {label}
-            </Pill>
-          ))}
-        </Group>
-      )}
-    </PreviewList>
-  );
-}
-
-/** Settings › Taste: what Studio learnt from ratings, the person's own rules and where taste applies. */
+/** Settings › Taste: the person's likes and dislikes, where taste applies and what Studio learnt. */
 export function TasteProfile({ heading }: { heading: ReactNode }) {
   const taste = useQuery(tasteQueries.profile());
   const dream = usePlugin("dream");
-  const { profiles } = useProfiles();
   const edit = useTasteEdit();
-  const [editing, setEditing] = useState<Editing>(null);
+  const [learnt, setLearnt] = useState(false);
   const [confirming, setConfirming] = useState<"clear" | "reset" | null>(null);
+  // Clearing remounts Likes and Dislikes, which hold their text while it is typed.
+  const [cleared, setCleared] = useState(0);
   const reset = useMutation({
     mutationFn: () =>
       confirming === "clear"
         ? api.request("DELETE /api/plugins/taste/profile")
         : api.request("POST /api/plugins/taste/reset"),
-    onSuccess: () => setConfirming(null),
+    onSuccess: () => {
+      if (confirming === "clear") setCleared((count) => count + 1);
+      setConfirming(null);
+    },
   });
   // Taste's events refresh what it learnt once the refresh finishes.
   const refresh = useMutation({
@@ -112,136 +79,64 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
       </Stack>
     );
   const own = data.preferences;
-  const save = edit.mutateAsync;
-  const nameOf = (kind: MarkKind, value: string) =>
-    kind === "models"
-      ? (profiles.find((profile) => profile.id === value)?.name ?? value)
-      : kind === "shapes"
-        ? shapeName(value)
-        : value;
-  const pills = (list: TasteMarks) =>
-    markKinds.flatMap((kind) =>
-      (list[kind] ?? []).map((value) => ({
-        key: `${kind}:${value}`,
-        kind,
-        value,
-        label: `${markLabels[kind]}: ${nameOf(kind, value)}`,
-      })),
-    );
-  const marked = (list: "favourites" | "less", label: string) => {
-    const values = pills(own[list]);
-    return (
-      <SettingRow
-        label={label}
-        description={
-          <Pills
-            values={values}
-            name={label}
-            remove={(key) => {
-              const { kind, value } = values.find((entry) => entry.key === key)!;
-              edit.mutate({ [list]: { add: marks(kind, []), remove: marks(kind, [value]) } });
-            }}
-          />
-        }
-      >
-        <Button
-          size="compact-sm"
-          variant="default"
-          aria-label={`Edit ${label}`}
-          onClick={() => setEditing(list)}
-        >
-          Edit
-        </Button>
-      </SettingRow>
-    );
-  };
+  const samples = data.learnt?.samples ?? 0;
   const empty =
-    !own.notes &&
-    !own.exclusions?.length &&
-    !pills(own.favourites).length &&
-    !pills(own.less).length;
+    !own.likes.text && !own.likes.refs?.length && !own.dislikes.text && !own.dislikes.refs?.length;
   return (
     <Stack gap="lg">
       {header}
-      <LearntTaste taste={data} />
-      <SettingGroup title="Your Rules">
-        <SettingRow
-          label="Exclusions"
-          description={
-            <>
-              <Text span inherit display="block">
-                Always leave these out.
-              </Text>
-              {own.exclusions?.length ? (
-                <Pills
-                  values={own.exclusions.map((value) => ({ key: value, label: value }))}
-                  name="Exclusions"
-                  remove={(value) => edit.mutate({ exclusions: { remove: [value] } })}
-                />
-              ) : null}
-            </>
-          }
+      <TasteSide
+        key={`likes-${cleared}`}
+        side="likes"
+        label="Likes"
+        description="What you want more of, in your own words, and words, models, LoRAs and shapes to favour."
+        taste={data}
+      />
+      <TasteSide
+        key={`dislikes-${cleared}`}
+        side="dislikes"
+        label="Dislikes"
+        description="What you want less of, and words, models, LoRAs and shapes to use less. Tap an entry to never include it, everywhere."
+        taste={data}
+      />
+      <Input.Wrapper
+        label="Use My Taste In"
+        description="Likes, Dislikes and what Studio learnt shape these; entries marked never apply everywhere."
+        labelElement="div"
+        size="md"
+      >
+        <Chip.Group
+          multiple
+          value={own.areas ?? []}
+          onChange={(next) => edit.mutate({ areas: next })}
         >
-          <Button
-            size="compact-sm"
-            variant="default"
-            aria-label="Edit Exclusions"
-            onClick={() => setEditing("exclusions")}
-          >
-            Edit
-          </Button>
-        </SettingRow>
-        {marked("favourites", "Favourites")}
-        {marked("less", "Prefer Less")}
-        <SettingRow
-          label="Taste Notes"
-          description={
-            own.notes ? (
-              <Text span size="sm" c="text" style={{ whiteSpace: "pre-wrap" }}>
-                {own.notes}
-              </Text>
-            ) : (
-              "Describe what you want Studio to favour."
-            )
-          }
-        >
-          <Button
-            size="compact-sm"
-            variant="default"
-            aria-label="Edit Taste Notes"
-            onClick={() => setEditing("notes")}
-          >
-            Edit
-          </Button>
-        </SettingRow>
-      </SettingGroup>
-      <SettingGroup title="Use My Taste In">
-        {areas
-          .filter(([key]) => dream || key !== "dream")
-          .map(([key, label, description]) => (
-            <SettingRow key={key} label={label} description={description}>
-              <Button
-                size="compact-sm"
-                variant="default"
-                aria-label={`Edit ${label} Guidance`}
-                onClick={() => setEditing({ area: key })}
-              >
-                Guidance
-              </Button>
-              <Switch
-                aria-label={`Use My Taste in ${label}`}
-                checked={own.areas[key].taste}
-                onChange={(event) =>
-                  edit.mutate({ areas: { [key]: { taste: event.currentTarget.checked } } })
-                }
-              />
-            </SettingRow>
-          ))}
-      </SettingGroup>
+          <Group role="group" aria-label="Use My Taste In" gap="xs" mt="xs">
+            {areas
+              .filter(([key]) => dream || key !== "dream")
+              .map(([key, label]) => (
+                <Chip key={key} value={key}>
+                  {label}
+                </Chip>
+              ))}
+          </Group>
+        </Chip.Group>
+      </Input.Wrapper>
+      <NavLink
+        component="button"
+        label="Learnt From Your Ratings"
+        description={
+          samples
+            ? `${plural(samples, "rating")} so far`
+            : "Like or compare results to teach Studio"
+        }
+        rightSection={<ChevronRight size={16} />}
+        onClick={() => setLearnt(true)}
+        px={0}
+      />
       <SettingGroup danger>
         <SettingRow
           label="Reset Learnt Taste"
-          description="Rebuild what Studio learnt from your ratings and keep your preferences."
+          description="Rebuild what Studio learnt from your ratings and keep your own taste."
         >
           <Button
             size="compact-sm"
@@ -254,20 +149,32 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         </SettingRow>
         <SettingRow
           label="Clear Taste Profile"
-          description="Clear what Studio learnt and all your Taste preferences."
+          description="Clear what Studio learnt and your Likes and Dislikes."
         >
           <Button
             size="compact-sm"
             color="red"
             variant="light"
-            disabled={empty && !data.learnt?.samples}
+            disabled={empty && !samples}
             onClick={() => setConfirming("clear")}
           >
             Clear
           </Button>
         </SettingRow>
       </SettingGroup>
-      <TasteEditors editing={editing} own={own} save={save} onClose={() => setEditing(null)} />
+      <PhoneModal
+        opened={learnt}
+        onClose={() => setLearnt(false)}
+        title="Learnt From Your Ratings"
+        size="lg"
+      >
+        <Stack>
+          <LearntTaste taste={data} />
+          <DialogFooter>
+            <Button onClick={() => setLearnt(false)}>Done</Button>
+          </DialogFooter>
+        </Stack>
+      </PhoneModal>
       <ConfirmDialog
         opened={confirming === "reset"}
         title="Reset Learnt Taste"
@@ -276,8 +183,8 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         onConfirm={() => reset.mutate()}
         onClose={() => setConfirming(null)}
       >
-        Studio forgets what it learnt from your ratings and learns it again. Your preferences,
-        favourites and exclusions stay.
+        Studio forgets what it learnt from your ratings and learns it again. Your Likes and Dislikes
+        stay.
       </ConfirmDialog>
       <ConfirmDialog
         opened={confirming === "clear"}
@@ -287,8 +194,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         onConfirm={() => reset.mutate()}
         onClose={() => setConfirming(null)}
       >
-        Studio forgets what it learnt, your preferences, favourites and exclusions. Your gallery and
-        likes stay.
+        Studio forgets what it learnt and your Likes and Dislikes. Your gallery and likes stay.
       </ConfirmDialog>
     </Stack>
   );

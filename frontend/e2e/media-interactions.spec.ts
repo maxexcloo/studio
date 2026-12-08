@@ -107,3 +107,41 @@ test("The tile's picture morphs into the viewer as it opens and back as it close
   await expect(viewer(page)).toBeHidden();
   await expect.poll(morphs).toBeGreaterThan(opened);
 });
+
+test("A result made from a reference lists it in Details and Recreate brings it back @shared", async ({
+  page,
+  request,
+}) => {
+  const [reference] = (await generate(request, { prompt: unique("A reference fox") })).results;
+  const prompt = unique("The fox in snow");
+  const [media] = (await generate(request, { prompt, referenceIds: [reference] })).results;
+  await page.goto(`/images/${media}`);
+  const details = await openDetails(page, prompt);
+  await expect(details.getByRole("link", { name: "Open Reference", exact: true })).toHaveAttribute(
+    "href",
+    new RegExp(`/images/${reference}$`),
+  );
+  await page.goto(`/images/${media}`);
+  await viewer(page).getByRole("button", { name: "Recreate", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Recreate in Composer", exact: true }).click();
+  // The viewer's own Prompt stays until its close finishes, so the composer is named.
+  const composer = page.getByRole("region", { name: "Generate", exact: true });
+  await expect(composer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
+  await expect(
+    composer.getByRole("button", { name: "Choose References", exact: true }).getByRole("img"),
+  ).toHaveCount(1);
+});
+
+test("Lineage lists the results that took this one as a reference @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A carved owl");
+  const derived = unique("An owl lamp");
+  const [media] = (await generate(request, { prompt })).results;
+  const [child] = (await generate(request, { prompt: derived, referenceIds: [media] })).results;
+  await page.goto(`/images/${media}`);
+  const details = await openDetails(page, prompt);
+  await details.getByRole("link", { name: `Derived ${derived}`, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/images/${child}$`));
+});

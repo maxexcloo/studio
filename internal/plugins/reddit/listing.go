@@ -3,6 +3,7 @@ package reddit
 import (
 	"context"
 	"encoding/xml"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -144,13 +146,30 @@ func shown(kind, path, still string) postMedia {
 	return item
 }
 
-// readFeed reads a feed's posts that have images or videos, and the page after it.
-func readFeed(body io.Reader) (listingPage, error) {
+// comment is one of a post's comments; Body is the HTML Reddit renders it as.
+type comment struct {
+	Author  string `json:"author"`
+	Created int64  `json:"created"`
+	Body    string `json:"body"`
+}
+
+// rssDate reads an RSS date, in Unix seconds, or 0.
+func rssDate(value string) int64 {
+	if posted, err := time.Parse("Mon, 2 Jan 2006 15:04:05 -0700", value); err == nil {
+		return posted.Unix()
+	}
+	return 0
+}
+
+// readFeed reads a feed's posts that have images or videos, and the page after it. A post's own
+// feed also holds its comments, newest first, which link to no post.
+func readFeed(body io.Reader) (listingPage, []comment, error) {
 	var raw rssFeed
 	if err := xml.NewDecoder(body).Decode(&raw); err != nil {
-		return listingPage{}, err
+		return listingPage{}, nil, err
 	}
 	page := listingPage{Items: []post{}}
+	comments := []comment{}
 	for _, item := range raw.Items {
 		link, err := url.Parse(item.Link)
 		if err != nil {
@@ -158,13 +177,14 @@ func readFeed(body io.Reader) (listingPage, error) {
 		}
 		match := permalink.FindStringSubmatch(link.Path)
 		if match == nil {
+			if item.Author != "" && item.Content != "" {
+				comments = append(comments, comment{Author: item.Author, Created: rssDate(item.PubDate), Body: item.Content})
+			}
 			continue
 		}
 		page.Next = "t3_" + match[2]
-		entry := post{ID: match[2], Title: html.UnescapeString(item.Title), Author: item.Author, Subreddit: match[1], Media: []postMedia{}}
-		if posted, err := time.Parse("Mon, 2 Jan 2006 15:04:05 -0700", item.PubDate); err == nil {
-			entry.Created = posted.Unix()
-		}
+		entry := post{ID: match[2], Title: html.UnescapeString(item.Title), Author: item.Author, Subreddit: match[1],
+			Created: rssDate(item.PubDate), Media: []postMedia{}}
 		// The post's text follows its media and may hold pictures of its own.
 		content, _, _ := strings.Cut(item.Content, "<!-- SC_OFF -->")
 		for _, tag := range mediaTags.FindAllStringSubmatch(content, -1) {
@@ -181,7 +201,7 @@ func readFeed(body io.Reader) (listingPage, error) {
 	if len(raw.Items) < pageSize {
 		page.Next = ""
 	}
-	return page, nil
+	return page, comments, nil
 }
 
 // listing answers a Redlib listing page (`path`, as the browser's place menu names it) after a
@@ -198,7 +218,7 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, _ store.Accoun
 		return
 	}
 	defer body.Close()
-	page, err := readFeed(body)
+	page, _, err := readFeed(body)
 	if err != nil {
 		plugin.Problem(w, 502, "Redlib answered with a feed Studio can't read")
 		return
@@ -276,4 +296,79 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) 
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.WriteHeader(res.StatusCode)
 	_, _ = io.Copy(w, res.Body)
+}
+
+// post answers one post, as a pasted link names it, with its comments, newest first: its own feed
+// on Redlib (`/r/<subreddit>/comments/<id>.rss`), which Redlib builds from Reddit's thread.
+func (s *service) post(w http.ResponseWriter, r *http.Request, _ store.Account) {
+	id, subreddit := r.PathValue("id"), r.URL.Query().Get("subreddit")
+	if !postID.MatchString(id) || (subreddit != "" && !community.MatchString(subreddit)) {
+		plugin.Problem(w, 400, "Choose a Reddit post")
+		return
+	}
+	shown, comments, err := s.fetchPost(r.Context(), id, subreddit)
+	if err != nil {
+		plugin.Problem(w, 502, err.Error())
+		return
+	}
+	plugin.JSON(w, 200, struct {
+		Post     *post     `json:"post"`
+		Comments []comment `json:"comments"`
+	}{shown, comments})
+}
+
+// fetchPost reads a post and its comments from its own feed; the post is nil when it has no images
+// or videos.
+func (s *service) fetchPost(ctx context.Context, id, subreddit string) (*post, []comment, error) {
+	feed := "/comments/" + id + ".rss"
+	if subreddit != "" {
+		feed = "/r/" + subreddit + feed
+	}
+	body, err := s.client.Download(ctx, s.client.Base.String()+feed, nil)
+	if err != nil {
+		return nil, nil, importRefused("Redlib didn't answer; try again shortly")
+	}
+	defer body.Close()
+	page, comments, err := readFeed(body)
+	if err != nil {
+		return nil, nil, importRefused("Redlib answered with a feed Studio can't read")
+	}
+	for i := range page.Items {
+		if page.Items[i].ID == id {
+			return &page.Items[i], comments, nil
+		}
+	}
+	return nil, comments, nil
+}
+
+// metadata says whether a post's image carries generation metadata (Automatic1111 or ComfyUI), and
+// what it says, reading only the head of the file, where PNG writers put it.
+func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Account) {
+	path := r.URL.Query().Get("path")
+	if len(path) > 4096 || !mediaPath.MatchString(path) {
+		plugin.Problem(w, 400, "Choose a Reddit image")
+		return
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.client.Base.String()+path, nil)
+	if err != nil {
+		plugin.Problem(w, 400, "Choose a Reddit image")
+		return
+	}
+	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", media.MaxAIMetadataRead-1))
+	res, err := s.files.Do(req)
+	if err != nil {
+		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
+		return
+	}
+	defer res.Body.Close()
+	var found *media.AIMetadata
+	if res.StatusCode == http.StatusOK || res.StatusCode == http.StatusPartialContent {
+		if meta, ok := media.ReadAIMetadata(io.LimitReader(res.Body, media.MaxAIMetadataRead)); ok {
+			found = &meta
+		}
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	plugin.JSON(w, 200, struct {
+		Metadata *media.AIMetadata `json:"metadata"`
+	}{found})
 }

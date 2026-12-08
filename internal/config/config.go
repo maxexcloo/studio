@@ -1,161 +1,267 @@
 package config
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"net"
 	"os"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
+// Config is Studio's configuration. Every field documents itself in tags (settings.go): doc, an
+// optional default or example, and app:"true" where administrators may also set it in the app.
 type Config struct {
-	Server     Server            `yaml:"server"`
-	DataDir    string            `yaml:"data-dir"`
-	Auth       Auth              `yaml:"auth"`
-	Radiance   Radiance          `yaml:"radiance"`
-	Downloader *Downloader       `yaml:"downloader"`
-	Gallery    Gallery           `yaml:"gallery"`
-	Background Background        `yaml:"background"`
-	Shares     *Shares           `yaml:"shares"`
-	Plugins    map[string]Plugin `yaml:"plugins"`
-
-	// AssistantModel optionally names the chat model that writes next steps and outlines results.
-	AssistantModel string `yaml:"assistant-model"`
-	// AssistantFallbackModel optionally names the Radiance chat model loaded for next steps a person
-	// asks for while the cloud assistant model is out and no chat model is resident.
-	AssistantFallbackModel string `yaml:"assistant-fallback-model"`
-	// AssistantVisionModel optionally names the chat model that reads images for Recreate with AI.
-	AssistantVisionModel string `yaml:"assistant-vision-model"`
-}
-
-// Shares names the key that signs share links so their owners can list them again.
-type Shares struct {
-	SigningKeyEnv string `yaml:"signing-key-env"`
-	SigningKey    string `yaml:"-"`
+	Server     Server            `yaml:"server" doc:"Where Studio listens and the address people reach it at."`
+	DataDir    string            `yaml:"data-dir" doc:"The folder holding Studio's database and media, relative to where Studio starts (/ in the image, so /data)." default:"data"`
+	Auth       Auth              `yaml:"auth" doc:"How people sign in."`
+	Radiance   Radiance          `yaml:"radiance" doc:"The Radiance server that runs local models."`
+	Assistant  Assistant         `yaml:"assistant" doc:"The chat models that write for Studio itself; each is optional."`
+	Downloader *Downloader       `yaml:"downloader" doc:"The downloader service beside Radiance's models (cmd/studio-downloader), which fetches model and LoRA files for administrators. Downloads are unavailable without it."`
+	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
+	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is resident or a card has room for it."`
+	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles, guides and people."`
+	Shares     *Shares           `yaml:"shares" doc:"Signs share links so owners can copy an existing link again; without it each link shows only when it is made."`
+	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins, each off until enabled."`
 }
 
 type Server struct {
-	Host      string `yaml:"host"`
-	Port      int    `yaml:"port"`
-	PublicURL string `yaml:"public-url"`
+	Host      string `yaml:"host" doc:"The address Studio listens on; 0.0.0.0 listens on every interface. Single-user mode answers only this computer." default:"127.0.0.1"`
+	Port      int    `yaml:"port" doc:"The TCP port Studio listens on." default:"8787"`
+	PublicURL string `yaml:"public-url" doc:"The origin browsers and MCP clients use, HTTPS for single sign-on. Unset, http://localhost:<port>." example:"https://studio.example.org"`
 }
 
 func (s Server) Address() string { return net.JoinHostPort(s.Host, strconv.Itoa(s.Port)) }
 
-type Plugin struct {
-	Enabled  bool           `yaml:"enabled"`
-	Settings map[string]any `yaml:",inline"`
-}
-
 type Auth struct {
-	Mode            string `yaml:"mode"`
-	AdminSubject    string `yaml:"admin-subject"`
-	Issuer          string `yaml:"issuer"`
-	ClientID        string `yaml:"client-id"`
-	ClientSecretEnv string `yaml:"client-secret-env"`
+	Mode            string `yaml:"mode" doc:"single-user, for one person on this computer with no sign-in; local, for accounts with a username and password, the first set up in the browser; or oidc, for single sign-on." default:"single-user"`
+	AdminSubject    string `yaml:"admin-subject" doc:"The trusted single sign-on subject who becomes administrator on sign-in while there is none." example:"subject-id"`
+	Issuer          string `yaml:"issuer" doc:"The single sign-on issuer, for oidc." example:"https://login.example.org"`
+	ClientID        string `yaml:"client-id" doc:"Studio's single sign-on client ID, for oidc." example:"studio"`
+	ClientSecretEnv string `yaml:"client-secret-env" doc:"The environment variable holding the client secret, for oidc." example:"STUDIO_OIDC_CLIENT_SECRET"`
 	ClientSecret    string `yaml:"-"`
 }
 
 type Radiance struct {
-	URL       string `yaml:"url"`
-	APIKeyEnv string `yaml:"api-key-env"`
+	URL       string `yaml:"url" doc:"Radiance's address. A new Studio asks for it on first run." default:"http://localhost:8000" app:"true"`
+	APIKeyEnv string `yaml:"api-key-env" doc:"The environment variable holding Radiance's API key. Unset, Studio sends no key." example:"RADIANCE_API_KEY"`
 	APIKey    string `yaml:"-"`
 }
 
-// Downloader is the sidecar beside Radiance that fetches model and LoRA files; downloads are
-// unavailable without it.
+type Assistant struct {
+	Model         string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results: a Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
+	FallbackModel string `yaml:"fallback-model" options:"models:chat" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat" app:"true"`
+	VisionModel   string `yaml:"vision-model" options:"models:vision+cloud" doc:"Reads images for Recreate with AI: a cloud/ model that takes images or a Radiance chat model, which the ask may load. Unset, Studio writes from a resident vision model or the item's caption." example:"cloud/vision-model" app:"true"`
+}
+
 type Downloader struct {
-	URL    string `yaml:"url"`
-	KeyEnv string `yaml:"key-env"`
-	Key    string `yaml:"-"`
+	URL       string `yaml:"url" doc:"The downloader's address." example:"http://radiance:8790"`
+	APIKeyEnv string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and the downloader share." example:"STUDIO_DOWNLOADER_KEY"`
+	APIKey    string `yaml:"-"`
 }
 
-// Gallery names the Radiance models that describe and embed media in the background; each is optional.
-type Gallery struct {
-	VisionModel    string `yaml:"vision-model"`
-	EmbeddingModel string `yaml:"embedding-model"`
+type Models struct {
+	Vision    string `yaml:"vision" options:"models:vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and people, and reviews Dream project results." example:"vision-chat" app:"true"`
+	Embedding string `yaml:"embedding" options:"models:embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
 }
 
-// Background paces background AI work on Radiance: gallery captions and embeddings, Taste
-// vectors and Dream reviews.
 type Background struct {
-	// Window limits vision work, such as captions, to a daily span of local time such as
-	// "01:00-07:00" in Timezone; embeddings run whenever Radiance is idle.
-	Window       string `yaml:"window"`
-	Timezone     string `yaml:"timezone"`
-	MaxPerMinute int    `yaml:"max-per-minute"`
+	Window       string `yaml:"window" doc:"The daily span of local time when captions and Dream reviews run; embeddings run whenever Radiance is idle. Unset, any time." example:"01:00-07:00" app:"true"`
+	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"Australia/Sydney" app:"true"`
+	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside the window too. 0 keeps them to the window." default:"15" app:"true"`
+	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
 }
 
-func read(path string) (Config, error) {
-	var c Config
-	if path == "" {
-		return c, fmt.Errorf("--config is required")
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return c, fmt.Errorf("--config: %w", err)
-	}
-	defer file.Close()
-	decoder := yaml.NewDecoder(file)
-	decoder.KnownFields(true)
-	if err := decoder.Decode(&c); err != nil {
-		// YAML type errors can include values from the file.
-		return c, fmt.Errorf("--config: expected a Studio YAML configuration matching config/studio.example.yaml")
-	}
-	return c, nil
+type Library struct {
+	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
 }
 
-func Load(path string) (Config, error) {
-	c, err := read(path)
+type Shares struct {
+	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign share links." example:"STUDIO_SHARE_SIGNING_KEY"`
+	SigningKey    string `yaml:"-"`
+}
+
+type Plugin struct {
+	Enabled  bool           `yaml:"enabled" doc:"Run this plugin. Chat and Compare run unless turned off; the rest need their settings first." default:"false" app:"true"`
+	Settings map[string]any `yaml:",inline"`
+}
+
+// File is studio.yaml as read, before the settings stored in the app fill what it leaves out.
+type File struct {
+	tree map[string]any
+}
+
+// Read parses studio.yaml, an empty File without a path; Resolve checks it against Config.
+func Read(path string) (File, error) {
+	f := File{tree: map[string]any{}}
+	if path == "" {
+		return f, nil
+	}
+	raw, err := os.ReadFile(path)
 	if err != nil {
+		return f, fmt.Errorf("--config: %w", err)
+	}
+	if err := yaml.Unmarshal(raw, &f.tree); err != nil {
+		return f, fmt.Errorf("--config: expected YAML settings")
+	}
+	if f.tree == nil {
+		f.tree = map[string]any{}
+	}
+	return f, nil
+}
+
+// Has reports whether the file sets key, a Setting's dotted path.
+func (f File) Has(key string) bool {
+	_, ok := lookup(f.tree, key)
+	return ok
+}
+
+// Values is each setting's value and where it comes from: the file, the app's stored values
+// (JSON by key) or the setting's default. Settings set nowhere are left out.
+func (f File) Values(settings []Setting, stored map[string]json.RawMessage) map[string]Value {
+	values := map[string]Value{}
+	for _, s := range settings {
+		if v, ok := lookup(f.tree, s.Key); ok {
+			values[s.Key] = Value{v, "file"}
+		} else if raw, ok := stored[s.Key]; ok && s.App {
+			var v any
+			if json.Unmarshal(raw, &v) == nil {
+				values[s.Key] = Value{v, "app"}
+			}
+		} else if s.Default != nil {
+			values[s.Key] = Value{s.Default, "default"}
+		}
+	}
+	return values
+}
+
+// Kept is each app setting the file sets whose stored value differs, as the JSON to store, so
+// taking a setting out of the file leaves it as it was.
+func (f File) Kept(settings []Setting, stored map[string]json.RawMessage) map[string]json.RawMessage {
+	kept := map[string]json.RawMessage{}
+	for _, s := range AppSettings(settings) {
+		if v, ok := lookup(f.tree, s.Key); ok {
+			if raw, err := json.Marshal(v); err == nil && !bytes.Equal(raw, stored[s.Key]) {
+				kept[s.Key] = raw
+			}
+		}
+	}
+	return kept
+}
+
+// Value is a setting's value and its source: file, app or default.
+type Value struct {
+	Value  any    `json:"value"`
+	Source string `json:"source"`
+}
+
+// Resolve is the configuration the file and the stored app settings make together, the file
+// winning, with each required secret read from its environment variable.
+func (f File) Resolve(settings []Setting, stored map[string]json.RawMessage) (Config, error) {
+	var c Config
+	tree := clone(f.tree)
+	for key, v := range f.Values(settings, stored) {
+		if v.Source != "file" {
+			assign(tree, key, v.Value)
+		}
+	}
+	if err := Decode(tree, &c); err != nil {
 		return c, err
 	}
-	type field struct{ name, value string }
-	fields := []field{
-		{"server.host", c.Server.Host}, {"server.public-url", c.Server.PublicURL}, {"data-dir", c.DataDir},
-		{"radiance.url", c.Radiance.URL}, {"radiance.api-key-env", c.Radiance.APIKeyEnv},
+	return c, c.validate()
+}
+
+func lookup(tree map[string]any, key string) (any, bool) {
+	var v any = tree
+	for part := range strings.SplitSeq(key, ".") {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		if v, ok = m[part]; !ok {
+			return nil, false
+		}
 	}
+	return v, true
+}
+
+func assign(tree map[string]any, key string, value any) {
+	parts := strings.Split(key, ".")
+	for _, part := range parts[:len(parts)-1] {
+		next, ok := tree[part].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			tree[part] = next
+		}
+		tree = next
+	}
+	tree[parts[len(parts)-1]] = value
+}
+
+func clone(tree map[string]any) map[string]any {
+	out := make(map[string]any, len(tree))
+	for k, v := range tree {
+		if m, ok := v.(map[string]any); ok {
+			v = clone(m)
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func (c *Config) validate() error {
 	if c.Server.Port < 1 || c.Server.Port > 65535 {
-		return c, fmt.Errorf("server.port: expected a TCP port")
+		return fmt.Errorf("server.port: expected a TCP port")
 	}
+	if c.Server.PublicURL == "" {
+		c.Server.PublicURL = "http://localhost:" + strconv.Itoa(c.Server.Port)
+	}
+	type field struct{ name, value string }
+	fields := []field{{"server.host", c.Server.Host}, {"data-dir", c.DataDir}, {"radiance.url", c.Radiance.URL}}
 	switch c.Auth.Mode {
-	case "single-user":
+	case "single-user", "local":
 	case "oidc":
 		fields = append(fields, field{"auth.issuer", c.Auth.Issuer},
 			field{"auth.client-id", c.Auth.ClientID},
 			field{"auth.client-secret-env", c.Auth.ClientSecretEnv})
 	default:
-		return c, fmt.Errorf("auth.mode: expected single-user or oidc")
+		return fmt.Errorf("auth.mode: expected single-user, local or oidc")
 	}
 	if c.Shares != nil {
 		fields = append(fields, field{"shares.signing-key-env", c.Shares.SigningKeyEnv})
 	}
 	if err := c.Background.parse(); err != nil {
-		return c, err
+		return err
 	}
 	if d := c.Downloader; d != nil {
-		fields = append(fields, field{"downloader.url", d.URL}, field{"downloader.key-env", d.KeyEnv})
+		fields = append(fields, field{"downloader.url", d.URL}, field{"downloader.api-key-env", d.APIKeyEnv})
 	}
 	for _, field := range fields {
 		if field.value == "" {
-			return c, fmt.Errorf("%s is required", field.name)
+			return fmt.Errorf("%s is required", field.name)
 		}
 	}
-	c.Radiance.APIKey, err = secret(c.Radiance.APIKeyEnv)
-	if err != nil {
-		return c, err
+	var err error
+	if c.Radiance.APIKeyEnv != "" {
+		c.Radiance.APIKey, err = secret(c.Radiance.APIKeyEnv)
 	}
 	if err == nil && c.Auth.Mode == "oidc" {
 		c.Auth.ClientSecret, err = secret(c.Auth.ClientSecretEnv)
 	}
 	if d := c.Downloader; err == nil && d != nil {
-		d.Key, err = secret(d.KeyEnv)
+		d.APIKey, err = secret(d.APIKeyEnv)
 	}
 	if err == nil && c.Shares != nil {
 		c.Shares.SigningKey, err = secret(c.Shares.SigningKeyEnv)
@@ -163,14 +269,14 @@ func Load(path string) (Config, error) {
 			err = fmt.Errorf("%s: expected at least 32 bytes", c.Shares.SigningKeyEnv)
 		}
 	}
-	return c, err
+	return err
 }
 
 func (b *Background) parse() error {
-	switch {
-	case b.MaxPerMinute == 0:
-		b.MaxPerMinute = 12
-	case b.MaxPerMinute < 0:
+	if b.IdleMinutes < 0 {
+		return fmt.Errorf("background.idle-minutes: expected zero or a positive number")
+	}
+	if b.MaxPerMinute <= 0 {
 		return fmt.Errorf("background.max-per-minute: expected a positive number")
 	}
 	if b.Window == "" {
@@ -197,4 +303,47 @@ func secret(name string) (string, error) {
 		return "", fmt.Errorf("%s is required", name)
 	}
 	return value, nil
+}
+
+// Decode decodes tree into target strictly. A failure names the first key that is unknown or of
+// the wrong type, without its value.
+func Decode(tree map[string]any, target any) error {
+	if decode(tree, target) == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: not a setting here, or the wrong type", failing(tree, nil, reflect.TypeOf(target).Elem()))
+}
+
+func decode(tree map[string]any, target any) error {
+	raw, err := yaml.Marshal(tree)
+	if err != nil {
+		return err
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(raw))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(target); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return nil
+}
+
+// failing is the dotted key below path whose value alone fails to decode into t.
+func failing(tree map[string]any, path []string, t reflect.Type) string {
+	for _, key := range slices.Sorted(maps.Keys(tree)) {
+		at := append(slices.Clone(path), key)
+		single := any(tree[key])
+		for i := len(at) - 1; i >= 0; i-- {
+			single = map[string]any{at[i]: single}
+		}
+		if decode(single.(map[string]any), reflect.New(t).Interface()) == nil {
+			continue
+		}
+		if inner, ok := tree[key].(map[string]any); ok {
+			if deeper := failing(inner, at, t); deeper != "" {
+				return deeper
+			}
+		}
+		return strings.Join(at, ".")
+	}
+	return strings.Join(path, ".")
 }

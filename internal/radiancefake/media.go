@@ -22,6 +22,7 @@ type picture struct {
 	Index  int     `json:"index"`
 	Step   int     `json:"partial_image_index,omitempty"`
 	Seed   *uint64 `json:"seed,omitempty"`
+	Model  string  `json:"model"`
 }
 
 func images(w http.ResponseWriter, r *http.Request, kind string) {
@@ -49,8 +50,12 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 			return
 		}
 	}
-	if input.Model != ImageModel && input.Model != InpaintModel {
+	if !slices.Contains([]string{ImageModel, InpaintModel, PoolModel, PoolOneCard, PoolRefs}, input.Model) {
 		problem(w, http.StatusNotFound, "unknown image model")
+		return
+	}
+	if len(input.Images) >= 4 && (input.Model == PoolModel || input.Model == PoolOneCard) {
+		problem(w, http.StatusInternalServerError, "fixture pool member cannot take 4 or more references")
 		return
 	}
 	if input.N < 1 || input.N > 16 || input.Partials < 0 || input.Partials > 8 {
@@ -64,25 +69,29 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 	if input.Stream {
 		w.Header().Set("Content-Type", "text/event-stream")
 	}
-	output := make([]picture, 0, input.N)
-	for index := range input.N {
-		final := picture{Data: imageData, Format: "png", Size: "64x48", Index: index}
-		if input.Stream {
-			preview := final
-			preview.Type = kind + ".partial_image"
-			for step := 1; step <= input.Partials; step++ {
-				preview.Step = step
+	// Radiance renders a request's images as one batch: each preview step sends every image's
+	// preview, then every image completes.
+	if input.Stream {
+		for step := 1; step <= input.Partials; step++ {
+			for index := range input.N {
+				preview := picture{Type: kind + ".partial_image", Data: imageData, Format: "png", Size: "64x48", Index: index, Step: step, Model: input.Model}
 				if err := event(w, preview.Type, preview); err != nil {
 					return
 				}
-				timer := time.NewTimer(25 * time.Millisecond)
-				select {
-				case <-timer.C:
-				case <-r.Context().Done():
-					timer.Stop()
-					return
-				}
 			}
+			timer := time.NewTimer(25 * time.Millisecond)
+			select {
+			case <-timer.C:
+			case <-r.Context().Done():
+				timer.Stop()
+				return
+			}
+		}
+	}
+	output := make([]picture, 0, input.N)
+	for index := range input.N {
+		final := picture{Data: imageData, Format: "png", Size: "64x48", Index: index, Model: input.Model}
+		if input.Stream {
 			final.Type = kind + ".completed"
 		}
 		seed := input.Seed + uint64(index)
@@ -135,6 +144,8 @@ type video struct {
 	Model    string            `json:"model"`
 	Status   string            `json:"status"`
 	Progress int               `json:"progress"`
+	Done     int               `json:"steps_done"`
+	Total    int               `json:"steps_total"`
 	Seconds  string            `json:"seconds"`
 	Size     string            `json:"size"`
 	Seed     uint64            `json:"seed"`
@@ -143,9 +154,10 @@ type video struct {
 	fail     bool
 }
 
-// start takes a video request as JSON or as a multipart form, refusing references as Radiance
-// does: input_reference on a model that reads file parts, keyframes and reference images on one
-// that does not, and reference images without task ref2va or with keyframes.
+// start takes a video request, or an upscaler's clip upscale, as JSON or as a multipart form,
+// refusing references as Radiance does: input_reference on a model that reads file parts,
+// keyframes and reference images on one that does not, and reference images without task ref2va
+// or with keyframes.
 func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 	fields := map[string]any{}
 	parts := map[string]bool{}
@@ -167,8 +179,18 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 	prompt, _ := fields["prompt"].(string)
 	seed, _ := strconv.ParseUint(fmt.Sprint(fields["seed"]), 10, 64)
 	frames, references := parts["first_frame"] || parts["last_frame"], parts["ref_image_1"]
+	size := "32x18"
+	capabilities, upscaler := restoration(model)
+	var refused string
+	if upscaler {
+		size, refused = upscaleVideo(capabilities, fields, parts)
+	}
 	switch {
-	case model != VideoModel && model != FramesVideoModel:
+	case refused == "" && !validPriority(fields["priority"]):
+		problem(w, http.StatusBadRequest, "expected an integer priority")
+	case refused != "":
+		problem(w, http.StatusBadRequest, refused)
+	case !upscaler && model != VideoModel && model != FramesVideoModel:
 		problem(w, http.StatusNotFound, "unknown video model")
 	case model == FramesVideoModel && (fields["input_reference"] != nil || parts["input_reference"]):
 		problem(w, http.StatusBadRequest, "this server reads reference media as ref_image_N file parts")
@@ -184,7 +206,7 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 		job := video{
 			ID:     fmt.Sprintf("video_fixture_%d", v.next),
 			Object: "video", Model: model, Status: "queued", Seconds: "1",
-			Size: "32x18", Seed: seed, order: v.next, fail: prompt == "fixture:fail",
+			Size: size, Seed: seed, order: v.next, fail: prompt == "fixture:fail",
 		}
 		v.jobs[job.ID] = job
 		v.mu.Unlock()
@@ -210,13 +232,13 @@ func (v *videoJobs) status(w http.ResponseWriter, r *http.Request) {
 	if found {
 		switch job.Status {
 		case "queued":
-			job.Status, job.Progress = "in_progress", 50
+			job.Status, job.Progress, job.Done, job.Total = "in_progress", 50, 1, 4
 		case "in_progress":
 			if job.fail {
 				job.Status = "failed"
 				job.Error = map[string]string{"message": "fixture video generation failed"}
 			} else {
-				job.Status, job.Progress = "completed", 100
+				job.Status, job.Progress, job.Done = "completed", 100, 4
 			}
 		}
 		v.jobs[id] = job

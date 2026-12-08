@@ -12,6 +12,7 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { type ReactNode, useState } from "react";
+import { useAccess } from "studio-web";
 
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
@@ -29,12 +30,12 @@ import {
   dataOf,
   personImages,
   useAllEntries,
-  useLibraryAccess,
   wordsOf,
 } from "./entries";
 import { NameIdeas } from "./NameIdeas";
 import { PersonImages } from "./PersonImages";
 import type { FieldsProps, KindSpec } from "./RecordEditor";
+import { useInComposer } from "./useInComposer";
 import { useRecords } from "./useRecords";
 
 function PersonFields({ data, onChange }: FieldsProps) {
@@ -55,7 +56,7 @@ function PersonName({
   name: string;
   onName: (name: string) => void;
 }) {
-  const { assistant } = useLibraryAccess();
+  const { assistant } = useAccess();
   const images = personImages(data);
   return assistant && images.length > 0 ? <NameIdeas images={images} {...props} /> : null;
 }
@@ -70,17 +71,19 @@ const spec: KindSpec = {
   noun: "Person",
 };
 
-/** Library › People: the account's people, newest first, as cards with their ⋯ menu. */
+/** Library › People: the account's people, last saved first, as cards with their ⋯ menu. */
 export function PeopleSection({ heading }: { heading: ReactNode }) {
   const people = useAllEntries("people");
+  const newest = [...people.items].sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
   const [query, setQuery] = useState("");
+  const inComposer = useInComposer();
   const records = useRecords(spec, {
     canEdit: true,
     details: false,
     duplicate: false,
     ids: people.items.map(({ id }) => id),
   });
-  const { rows, toolbar } = useListFilters(people.items, {
+  const { rows, toolbar } = useListFilters(newest, {
     Images: (person) => (personImages(dataOf(person)).length ? "With Images" : "Without Images"),
   });
   const words = query.trim().toLocaleLowerCase();
@@ -119,7 +122,11 @@ export function PeopleSection({ heading }: { heading: ReactNode }) {
             <PersonCard
               key={person.id}
               person={person}
-              menu={records.menu({ entry: person, saved: true })}
+              menu={records.menu(
+                { entry: person, saved: true },
+                undefined,
+                inComposer.person(person.name),
+              )}
             />
           ))}
         </PickerGrid>

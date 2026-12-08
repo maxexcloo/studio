@@ -2,10 +2,11 @@ import { Alert, Button, Center, Container, Paper, Stack, Text, Title } from "@ma
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { StudioError, queries, useStreamState } from "studio-web";
+import { StudioError, queries, unreachable, useStreamState } from "studio-web";
 
 import { LoadingState } from "../../ui/LoadingState";
 import { StudioLogo } from "../../ui/StudioLogo";
+import { LocalSignIn } from "./LocalSignIn";
 
 // Studio's callback always returns to "/", so this tab remembers the page it signed in from.
 const destinationKey = "studio-sign-in-destination";
@@ -30,6 +31,11 @@ export function useIsAdmin() {
 /** Whether Studio signs people in, rather than serving one local account. */
 export function useMultiUser() {
   return useQuery(queries.deployment()).data?.singleUser === false;
+}
+
+/** Whether people sign in with a Studio username and password, which administrators set. */
+export function useLocalSignIn() {
+  return useQuery(queries.signIn()).data?.mode === "local";
 }
 
 /** A group feature, on unless the account's group turns it off. */
@@ -63,8 +69,11 @@ export function AccountGate({ children }: { children: ReactNode }) {
     () => outcomes[new URLSearchParams(location.search).get("sign-in") ?? ""],
   );
   const unauthorised = account.error instanceof StudioError && account.error.status === 401;
-  // Signed out with single sign-on goes straight to it, unless a sign-in just ended or failed.
-  const toSignIn = unauthorised && !outcome;
+  const signIn = useQuery({ ...queries.signIn(), enabled: unauthorised });
+  const local = signIn.data?.mode === "local";
+  // Signed out with single sign-on goes straight to it, unless a sign-in just ended or failed;
+  // local sign-in asks here.
+  const toSignIn = unauthorised && !outcome && !!signIn.data && !local;
   useEffect(() => {
     if (toSignIn) {
       rememberDestination();
@@ -84,7 +93,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
     if (destination.startsWith("/") && !destination.startsWith("//"))
       void navigate(destination, { replace: true });
   }, [navigate, signedIn]);
-  if (account.isPending || toSignIn)
+  if (account.isPending || toSignIn || (unauthorised && signIn.isPending))
     return (
       <Center h="100dvh">
         <LoadingState fill label="Loading Studio" />
@@ -96,7 +105,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
       <Container py="xl">
         <Alert color="red" title="Can't Reach Studio">
           <Stack gap="sm" align="flex-start">
-            {account.error?.message}
+            {account.error?.message !== unreachable && account.error?.message}
             <Button onClick={() => void refetch()}>Retry</Button>
           </Stack>
         </Alert>
@@ -115,12 +124,16 @@ export function AccountGate({ children }: { children: ReactNode }) {
           <Paper withBorder shadow="md" p="xl" radius="md">
             <Stack gap="lg">
               <Title order={2} size="h3">
-                Welcome Back
+                {local && signIn.data?.setUp ? "Set Up Studio" : "Welcome Back"}
               </Title>
               {outcome && <Alert color={outcome.colour}>{outcome.message}</Alert>}
-              <Button component="a" href={login} fullWidth onClick={rememberDestination}>
-                Sign In
-              </Button>
+              {local ? (
+                <LocalSignIn setUp={!!signIn.data?.setUp} />
+              ) : (
+                <Button component="a" href={login} fullWidth onClick={rememberDestination}>
+                  Sign In
+                </Button>
+              )}
             </Stack>
           </Paper>
         </Stack>

@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { memo, useState } from "react";
 import { useAccess } from "studio-web";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { icons } from "../../../ui/icons";
 import { usePhone } from "../../../ui/usePhone";
@@ -26,7 +27,7 @@ export const LorasChip = memo(function LorasChip() {
   const { profile } = useComposerProfile();
   const loras = useDraft((draft) => draft.loras);
   const emptyPrompt = useDraft((draft) => !draft.prompt.trim());
-  const model = profile && !profile.cloud ? profile.id : undefined;
+  const model = profile?.loras && !profile.cloud ? profile.id : undefined;
   const list = useModelLoras(model);
   const offered = list.ids.map((each) => each.id);
   const catalogue = useLoraCatalogue(access.loras && (loras.length > 0 || offered.length > 0));
@@ -53,7 +54,7 @@ export const LorasChip = memo(function LorasChip() {
       }
       aria-expanded={opened}
       disabled={!loras.length && !offered.length && !list.error}
-      rightSection={<ChevronDown size={14} />}
+      rightSection={<ChevronDown size={iconSizes.sm} />}
       onClick={() => setOpened(!opened)}
     >
       <ChipContent
@@ -75,7 +76,7 @@ export const LorasChip = memo(function LorasChip() {
       disabled={suggestions.disabled || emptyPrompt}
       onClick={suggestions.run}
     >
-      <icons.assistant size={18} />
+      <icons.assistant />
     </ActionIcon>
   );
   const feedback = suggestions.feedback && (

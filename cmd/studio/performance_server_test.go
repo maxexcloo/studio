@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"github.com/maxexcloo/studio/internal/tools"
 	"io"
 	"net"
 	"net/http"
@@ -18,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 func loopbackServer(t testing.TB) config.Server {
@@ -112,12 +113,12 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 		Server: loopbackServer(t), DataDir: data.dir, Auth: config.Auth{Mode: "single-user"},
 		Radiance: config.Radiance{URL: "http://127.0.0.1:1", APIKey: "fixture"},
 		Plugins: map[string]config.Plugin{
-			"taste": {Enabled: true, Settings: map[string]any{"embedding-model": "fixture"}},
+			"taste": {Enabled: true},
 			"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-model"}, "image-daily-limit": 20}},
 		},
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
-	if _, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000)}, events.New()); err != nil {
+	if _, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Models: config.Models{Embedding: "fixture"}}, events.New(), tools.Studio); err != nil {
 		t.Fatal(err)
 	}
 	err := data.db.Write(ctx, func(tx *sql.Tx) error {
@@ -146,7 +147,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 	go func() {
 		exited <- serve(runCtx, cfg, func(ctx context.Context, path string) (*store.Store, error) {
 			return testsqlite.Open(ctx, path, &counts)
-		})
+		}, nil)
 	}()
 	defer func() {
 		stop()

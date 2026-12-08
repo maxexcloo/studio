@@ -204,6 +204,12 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if err := q.fitSize(ctx, job, params); err != nil {
 		return job, FieldError{"request.size", err}
 	}
+	if err := q.fitBackground(ctx, job, params); err != nil {
+		return job, err
+	}
+	if err := q.dropLoRAs(ctx, job, params); err != nil {
+		return job, err
+	}
 	if err := q.checkSeconds(ctx, job, params); err != nil {
 		return job, FieldError{"request.seconds", err}
 	}

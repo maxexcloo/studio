@@ -11,7 +11,6 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { type Learnt, LearntValues, MarkItems } from "./LearntValues";
 import { shapeName } from "./shapeName";
-import type { MarkKind } from "./tasteEdit";
 
 const learnt = (
   traits: TasteTrait[] | null | undefined,
@@ -19,7 +18,7 @@ const learnt = (
 ): Learnt[] =>
   (traits ?? []).map(({ kind, name, score }) => ({
     score: Math.abs(score),
-    kind: kind as MarkKind,
+    kind,
     value: name,
     name: kind === "shapes" ? shapeName(name) : kind === "models" ? modelName(name) : name,
   }));
@@ -32,7 +31,7 @@ function KeepRates({
   taste,
 }: {
   title: string;
-  kind: MarkKind;
+  kind: string;
   rates: DreamKeepRate[];
   taste: Taste;
 }) {
@@ -72,8 +71,8 @@ function KeepRates({
 }
 
 /**
- * Settings › Taste's first part: what Studio learnt from likes, comparisons and Dream verdicts,
- * each value with actions that move it into the person's own rules.
+ * What Studio learnt from likes, comparisons and Dream verdicts, each value with actions that move
+ * it into the person's own Likes or Dislikes, or marks it never.
  */
 export function LearntTaste({ taste }: { taste: Taste }) {
   const dream = usePlugin("dream");
@@ -89,7 +88,7 @@ export function LearntTaste({ taste }: { taste: Taste }) {
           label="Summary"
           description={
             samples
-              ? `${plural(samples, "rating")} so far. Use a value's menu to favourite it, reduce its influence or exclude it.`
+              ? `${plural(samples, "rating")} so far. Use a value's menu to like, dislike or never include it.`
               : "Like, compare or iterate on results to teach Studio your taste."
           }
         />

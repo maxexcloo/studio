@@ -283,6 +283,50 @@ func (s *service) decided(account, id int64, action string, outcome decision) {
 	}
 	s.signal(account)
 	s.proposals.signal(account)
+	if len(outcome.kept) > 0 {
+		go s.upscaleKept(account, outcome.kept)
+	}
+}
+
+// upscaleKept queues Upscale Kept Results' upscale of each kept result without one, on the first
+// upscaler Radiance serves for its kind. It runs after the verdict, so a failure only logs.
+func (s *service) upscaleKept(id int64, kept []int64) {
+	ctx := s.Context
+	a, err := s.Store.EnabledAccount(ctx, id)
+	if err != nil {
+		slog.Warn("Dream could not upscale kept results", "account", id, "error", err)
+		return
+	}
+	var state accountState
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		state, err = s.readState(ctx, tx, a)
+		return err
+	}); err != nil || state.Effective.UpscaleKept == "off" {
+		return
+	}
+	options, err := s.Queue.UpscaleOptions(ctx, a)
+	if err != nil {
+		slog.Warn("Dream could not upscale kept results", "account", id, "error", err)
+		return
+	}
+	request := json.RawMessage(`{}`)
+	if state.Effective.UpscaleKept == "4x" {
+		request = json.RawMessage(`{"scale":4}`)
+	}
+	for _, media := range kept {
+		item, err := s.Store.Media(ctx, id, media)
+		if err != nil || item.UpscaleID != nil {
+			continue
+		}
+		i := slices.IndexFunc(options.Engines, func(e queue.UpscaleEngine) bool { return item.Kind == "image" || e.Videos })
+		if i < 0 {
+			continue
+		}
+		job := store.Job{Kind: "upscale", Model: options.Engines[i].ID, Request: request, ParentID: &media, Origin: "dream"}
+		if _, err := s.Queue.Admit(ctx, a, job); err != nil {
+			slog.Warn("Dream could not upscale a kept result", "media", media, "error", err)
+		}
+	}
 }
 
 func (s *service) teaching(ctx context.Context, account int64, project bool) (bool, error) {
@@ -295,8 +339,8 @@ func (s *service) teaching(ctx context.Context, account int64, project bool) (bo
 
 func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
-		JOIN json_each(j.result_ids) result JOIN media m ON m.id=result.value
-		WHERE d.card_id=? AND d.active=1 AND m.account_id=? AND m.deleted_at IS NULL ORDER BY j.id,result.key`, cardID, account)
+		JOIN media m ON m.job_id=j.id
+		WHERE d.card_id=? AND d.active=1 AND m.account_id=? AND m.deleted_at IS NULL ORDER BY j.id,m.id`, cardID, account)
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +411,7 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 			return err
 		}
 		hidden, err := tx.QueryContext(ctx, `UPDATE media SET hidden=1 WHERE account_id=? AND hidden=0 AND id IN (
-			SELECT result.value FROM dream_jobs d JOIN jobs j ON j.id=d.job_id JOIN json_each(j.result_ids) result
+			SELECT m.id FROM dream_jobs d JOIN jobs j ON j.id=d.job_id JOIN media m ON m.job_id=j.id
 			WHERE d.card_id=? AND d.active=1) RETURNING id`, a.ID, id)
 		if err != nil {
 			return err
@@ -419,7 +463,7 @@ func (s *service) discardWithdrawn(ctx context.Context, account int64) {
 	var ids []int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
-			JOIN jobs j ON j.id=d.job_id AND j.status='done' JOIN json_each(j.result_ids) r JOIN media m ON m.id=r.value
+			JOIN jobs j ON j.id=d.job_id AND j.status='done' JOIN media m ON m.job_id=j.id
 			WHERE c.account_id=? AND c.status='withdrawn' AND m.deleted_at IS NULL`, account)
 		if err != nil {
 			return err
@@ -614,7 +658,7 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 		}
 		var request []byte
 		err = tx.QueryRowContext(ctx, `SELECT j.kind,j.model,j.request FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
-			JOIN json_each(j.result_ids) r WHERE d.card_id=? AND d.active AND r.value=? AND j.account_id=?`, id, input.MediaID, a.ID).
+			JOIN media m ON m.job_id=j.id WHERE d.card_id=? AND d.active AND m.id=? AND j.account_id=?`, id, input.MediaID, a.ID).
 			Scan(&source.Kind, &source.Model, &request)
 		source.Request = request
 		return err
@@ -706,12 +750,13 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 	}
 }
 
-// deleteDiscards removes every passed result for good.
+// deleteDiscards removes every passed result for good and tells each card's views its results went.
 func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
 	var ids []int64
+	cards := map[int64][]int64{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
+		rows, err := tx.QueryContext(ctx, `SELECT c.id,m.id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
 			JOIN media m ON m.id=dm.media_id WHERE c.account_id=?1 AND m.account_id=?1 AND dm.choice='pass'
 			AND c.status='decided' AND m.hidden AND m.deleted_at IS NULL ORDER BY m.id`, a.ID)
 		if err != nil {
@@ -719,11 +764,12 @@ func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
+			var card, id int64
+			if err := rows.Scan(&card, &id); err != nil {
 				return err
 			}
 			ids = append(ids, id)
+			cards[card] = append(cards[card], id)
 		}
 		return rows.Err()
 	})
@@ -739,6 +785,9 @@ func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store
 			replyError(w, err)
 			return
 		}
+	}
+	for card, removed := range cards {
+		s.Publish(a.ID, "card", map[string]any{"id": card, "status": "decided", "tasteChanged": false, "galleryRemoved": removed})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]int{"deleted": len(ids)})
 }

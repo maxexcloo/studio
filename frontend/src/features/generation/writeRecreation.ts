@@ -2,7 +2,12 @@
 // imported for it), the assistant describes it and writes a prompt for the composer's image model,
 // which opens prefilled for review. Studio writes it in the background and keeps it; its
 // `chat.recreation` event brings it.
-import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  QueryObserver,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api, useAccess, useChatModel, useProfiles } from "studio-web";
 import { chatKeys, type Recreation } from "studio-web/chat";
 import type { ChatRecreation, JSONValue } from "studio-web/types";
@@ -13,27 +18,34 @@ import { runDraft } from "./openComposer";
 
 const done = (data?: Recreation): data is ChatRecreation => !!data && !("status" in data);
 
-/** The item's recreation for the model, once its answer or, while Studio writes it, its event. */
+/**
+ * The item's recreation for the model, once its answer or, while Studio writes it, its event.
+ * Watching the query keeps it active, so a stream reset asks again rather than waiting forever.
+ */
 async function recreation(client: QueryClient, id: number, model: string) {
-  const key = chatKeys.recreation(id, model);
-  client.removeQueries({ exact: true, queryKey: key });
-  const answer = await api.request("GET /api/plugins/chat/recreate/{id}", {
-    params: { id: String(id) },
-    query: { model },
-  });
-  const written = done(answer)
-    ? answer
-    : await new Promise<ChatRecreation>((resolve) => {
-        // The event can arrive before the answer that it is being written.
-        const settle = () => {
-          const data = client.getQueryData<Recreation>(key);
-          if (!done(data)) return;
-          stop();
-          resolve(data);
-        };
-        const stop = client.getQueryCache().subscribe(settle);
-        settle();
+  const queryKey = chatKeys.recreation(id, model);
+  client.removeQueries({ exact: true, queryKey });
+  const observer = new QueryObserver<Recreation>(client, {
+    queryKey,
+    queryFn: async () => {
+      const answer = await api.request("GET /api/plugins/chat/recreate/{id}", {
+        params: { id: String(id) },
+        query: { model },
       });
+      // The event can arrive before the answer that it is being written.
+      const filled = client.getQueryData<Recreation>(queryKey);
+      return done(answer) || !done(filled) ? answer : filled;
+    },
+    retry: false,
+  });
+  const written = await new Promise<ChatRecreation>((resolve, reject) => {
+    const stop = observer.subscribe(({ data, error }) => {
+      if (error) reject(error);
+      else if (done(data)) resolve(data);
+      else return;
+      stop();
+    });
+  });
   if (written.error) throw new Error(written.error);
   return written;
 }

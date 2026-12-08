@@ -2,78 +2,59 @@ package radiancefake
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"image"
 	pngcodec "image/png"
+	"math"
 	"net/http"
 	"slices"
-	"sync"
+	"strconv"
 )
 
 const (
-	// RestorationModel upscales images only, like Kandinsky ImageSR.
+	// RestorationModel upscales images, like Kandinsky ImageSR.
 	RestorationModel = "fixture-imagesr"
 	// VideoRestorationModel also upscales clips, like SeedVR2, and makes at most 2048×2048.
 	VideoRestorationModel = "fixture-seedvr2"
 )
 
 var restorationCards = []card{
-	{RestorationModel, "model", "resident", map[string]any{"restoration": map[string]any{
-		"media_types": []string{"image/png", "image/jpeg", "image/webp"}, "scales": []int{1, 2, 4}, "max_output_pixels": 16 << 20}}},
-	{VideoRestorationModel, "model", "resident", map[string]any{"restoration": map[string]any{
-		"media_types": []string{"image/png", "image/jpeg", "image/webp", "video/mp4", "video/quicktime"}, "scales": []int{1, 2, 4},
-		"max_output_pixels": 2048 * 2048, "video": map[string]any{"max_frames": 121, "max_output_side": 2048, "size_multiple": 16,
-			"constant_frame_rate": true, "audio": true, "audio_codec": "aac-lc"}}}},
+	{ID: RestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_upscale": true, "upscale_scales": []int{1, 2, 4}, "upscale_scale": 4,
+		"upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 1, "upscale_max_output_pixels": 16 << 20}},
+	{ID: VideoRestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_upscale": true, "upscale_scales": []int{1, 2, 4}, "upscale_scale": 4,
+		"upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 8, "upscale_max_output_pixels": 2048 * 2048,
+		"upscale_max_clip_side": 64, "upscale_clip_size_multiple": 4}},
 }
 
-type upscale struct {
-	id            string
-	width, height int
-	polls         int
-	cancelled     bool
-}
-
-// status follows a job's polls: in progress at the first, completed from the second.
-func (u *upscale) status() string {
-	switch {
-	case u.cancelled:
-		return "cancelled"
-	case u.polls >= 2:
-		return "completed"
-	case u.polls == 1:
-		return "in_progress"
+// restoration is an upscaler's card, if model is one.
+func restoration(model string) (map[string]any, bool) {
+	i := slices.IndexFunc(restorationCards, func(c card) bool { return c.ID == model })
+	if i < 0 {
+		return nil, false
 	}
-	return "queued"
+	return restorationCards[i].Capabilities, true
 }
 
-func (u *upscale) json() map[string]any {
-	progress := map[string]int{"in_progress": 50, "completed": 100}[u.status()]
-	return map[string]any{"id": u.id, "object": "upscale", "status": u.status(), "progress": progress, "width": u.width, "height": u.height}
-}
-
-// upscaleJobs serves /v1/upscales as Radiance does for a restoration model: one job at a time,
-// refusing another with 429, and a size at the source's aspect ratio within four times it.
-type upscaleJobs struct {
-	mu   sync.Mutex
-	jobs map[string]*upscale
-	next int
-}
-
-func (u *upscaleJobs) start(w http.ResponseWriter, r *http.Request) {
+// upscaleImage answers a multipart /v1/images/edits upscale at once, as Radiance does for an
+// upscaler: it restores at scale, one of the card's, then resizes to outscale times the source.
+func upscaleImage(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
 		problem(w, http.StatusBadRequest, "expected a multipart form")
 		return
 	}
-	switch model := r.FormValue("model"); {
-	case model == RestorationModel || model == VideoRestorationModel:
+	model := r.FormValue("model")
+	capabilities, upscaler := restoration(model)
+	switch {
+	case upscaler:
 	case slices.ContainsFunc(models, func(c card) bool { return c.ID == model }):
-		problem(w, http.StatusNotImplemented, "this model cannot restore images")
+		problem(w, http.StatusNotImplemented, "this model cannot upscale images")
 		return
 	default:
-		problem(w, http.StatusNotFound, "no such restoration model")
+		problem(w, http.StatusNotFound, "no such upscale model")
 		return
 	}
-	file, _, err := r.FormFile("source")
+	file, _, err := r.FormFile("image")
 	if err != nil {
 		problem(w, http.StatusBadRequest, "expected PNG, JPEG or WebP")
 		return
@@ -84,86 +65,60 @@ func (u *upscaleJobs) start(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "expected PNG, JPEG or WebP")
 		return
 	}
-	var width, height int
-	if _, err := fmt.Sscanf(r.FormValue("size"), "%dx%d", &width, &height); err != nil || width <= 0 || height <= 0 {
-		problem(w, http.StatusBadRequest, "expected WIDTHxHEIGHT within the pixel limit")
+	if r.FormValue("creativity") != "" || r.FormValue("level") != "" {
+		problem(w, http.StatusBadRequest, "this model takes no creativity or level")
 		return
 	}
-	if 2*abs(width*source.Height-height*source.Width) > source.Width+source.Height {
-		problem(w, http.StatusBadRequest, "the target must keep the source's aspect ratio")
+	if !validPriority(r.FormValue("priority")) {
+		problem(w, http.StatusBadRequest, "expected an integer priority")
 		return
 	}
-	if width > 4*source.Width || height > 4*source.Height {
-		problem(w, http.StatusBadRequest, "the target exceeds four times the source")
+	scale, err := strconv.Atoi(r.FormValue("scale"))
+	if err != nil || !slices.Contains(capabilities["upscale_scales"].([]int), scale) {
+		problem(w, http.StatusBadRequest, "expected a scale the model restores at")
 		return
 	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	for _, job := range u.jobs {
-		if status := job.status(); status != "completed" && status != "cancelled" {
-			respond(w, http.StatusTooManyRequests, map[string]any{"error": map[string]string{
-				"message": "the restoration model is busy", "type": "server_overloaded"}})
-			return
-		}
-	}
-	u.next++
-	job := &upscale{id: fmt.Sprintf("upscale_%d", u.next), width: width, height: height}
-	u.jobs[job.id] = job
-	respond(w, http.StatusAccepted, job.json())
-}
-
-func (u *upscaleJobs) find(w http.ResponseWriter, r *http.Request) *upscale {
-	job := u.jobs[r.PathValue("id")]
-	if job == nil {
-		problem(w, http.StatusNotFound, "no such upscale")
-	}
-	return job
-}
-
-func (u *upscaleJobs) status(w http.ResponseWriter, r *http.Request) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if job := u.find(w, r); job != nil {
-		job.polls++
-		respond(w, http.StatusOK, job.json())
-	}
-}
-
-func (u *upscaleJobs) content(w http.ResponseWriter, r *http.Request) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	job := u.find(w, r)
-	if job == nil {
+	outscale, err := strconv.ParseFloat(r.FormValue("outscale"), 64)
+	if err != nil || outscale <= 0 || outscale > 16 {
+		problem(w, http.StatusBadRequest, "expected an outscale in (0, 16]")
 		return
 	}
-	if job.status() != "completed" {
-		problem(w, http.StatusConflict, "the upscale has no completed content")
+	width, height := int(math.Round(float64(source.Width)*outscale)), int(math.Round(float64(source.Height)*outscale))
+	if width*height > capabilities["upscale_max_output_pixels"].(int) {
+		problem(w, http.StatusBadRequest, "the upscale exceeds the model's pixel limit")
 		return
 	}
 	var result bytes.Buffer
-	if err := pngcodec.Encode(&result, image.NewGray(image.Rect(0, 0, job.width, job.height))); err != nil {
+	if err := pngcodec.Encode(&result, image.NewGray(image.Rect(0, 0, width, height))); err != nil {
 		problem(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	w.Header().Set("Content-Type", "image/png")
-	_, _ = w.Write(result.Bytes())
+	respond(w, http.StatusOK, map[string]any{"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString(result.Bytes())}},
+		"output_format": "png", "size": fmt.Sprintf("%dx%d", width, height), "scale": scale})
 }
 
-// remove cancels a running job or discards a finished one.
-func (u *upscaleJobs) remove(w http.ResponseWriter, r *http.Request) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	job := u.find(w, r)
-	if job == nil {
-		return
+// upscaleVideo checks a clip's upscale on /v1/videos as Radiance does, answering the size it makes:
+// the fixture clip, 32x18, at scale.
+func upscaleVideo(capabilities map[string]any, fields map[string]any, parts map[string]bool) (string, string) {
+	scale, err := strconv.Atoi(fmt.Sprint(fields["scale"]))
+	switch {
+	case capabilities["upscale_max_frames"].(int) <= 1:
+		return "", "this model cannot upscale videos"
+	case !parts["input_reference"]:
+		return "", "expected the clip as the input_reference file part"
+	case fields["outscale"] != nil:
+		return "", "a video upscale takes scale or size, not outscale"
+	case err != nil || !slices.Contains(capabilities["upscale_scales"].([]int), scale):
+		return "", "expected a scale the model restores at"
 	}
-	if status := job.status(); status == "completed" || status == "cancelled" {
-		delete(u.jobs, job.id)
-		respond(w, http.StatusOK, map[string]any{"id": job.id, "object": "upscale", "deleted": true})
-		return
-	}
-	job.cancelled = true
-	respond(w, http.StatusAccepted, job.json())
+	return fmt.Sprintf("%dx%d", 32*scale, 18*scale), ""
 }
 
-func abs(v int) int { return max(v, -v) }
+// validPriority says whether a request's optional priority is an integer.
+func validPriority(value any) bool {
+	if value == nil || value == "" {
+		return true
+	}
+	_, err := strconv.Atoi(fmt.Sprint(value))
+	return err == nil
+}

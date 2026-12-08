@@ -1,6 +1,6 @@
-import { Alert, Anchor, Loader, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Button, Divider, Group, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, memo, useState } from "react";
 import { Link } from "react-router";
 import { queries } from "studio-web";
 import type { ChatMessage, StoreGallerySet } from "studio-web/types";
@@ -9,9 +9,9 @@ import { type GalleryState, galleryPath } from "../gallery/viewerLink";
 import { ChatImageStrip } from "./ChatImages";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { ChatMessageActions, ChatMessageEditor } from "./ChatMessageActions";
-import { ChatThinking } from "./ChatThinking";
+import { StreamingReply } from "./ChatStreaming";
 import { type OpenMedia, ChatTool } from "./ChatTool";
-import type { Conversation, Streaming } from "./data";
+import type { Conversation } from "./data";
 import { useEditMessage, useRegenerate } from "./turns";
 
 import classes from "./Chat.module.css";
@@ -33,20 +33,22 @@ function useTurnRuns(id: string | undefined) {
 /**
  * A conversation's messages: the person's as bubbles at the end with Copy and Edit, replies as
  * text at the start with their tool calls and, at a turn's end, Show in Gallery, Copy and, for the
- * last, Regenerate; then the reasoning and reply streaming in and any failure. Tool replies show inside their call.
+ * last, Regenerate; then the reasoning and reply streaming in and any failure, with Retry. Tool replies show inside their call.
+ * Memoised, so typing in the composer beside it renders none of it; `open` is stable.
  */
-export function ChatMessages({
+export const ChatMessages = memo(function ChatMessages({
   conversation,
   model,
   messages,
-  streaming,
+  onStream,
   open,
 }: {
   conversation?: Conversation;
   /** The model a regenerated or edited turn answers on. */
   model?: string;
   messages: ChatMessage[];
-  streaming?: Streaming;
+  /** Called as streamed text arrives; stable, so a delta renders only the streaming reply. */
+  onStream: () => void;
   open: OpenMedia;
 }) {
   const results = new Map(
@@ -69,107 +71,121 @@ export function ChatMessages({
       .filter((each) => each.turn === turn && each.role === "assistant" && each.content)
       .map((each) => each.content)
       .join("\n\n");
+  // Messages before the last turn's context start fell outside the model's context.
+  const from = conversation?.contextFrom ?? 0;
+  const contextStart = messages.some(({ id }) => id < from)
+    ? messages.find(({ id }) => id >= from)?.id
+    : undefined;
+  const show = (message: ChatMessage, index: number) => {
+    if (message.role === "user")
+      return editing === message.id && conversation ? (
+        <ChatMessageEditor
+          key={message.id}
+          initial={message.content ?? ""}
+          pending={edit.isPending}
+          error={edit.error?.message}
+          onCancel={() => {
+            setEditing(undefined);
+            edit.reset();
+          }}
+          onSend={(content) =>
+            edit.mutate(
+              {
+                content,
+                id: conversation.id,
+                images: message.images,
+                message: message.id,
+                model,
+              },
+              { onSuccess: () => setEditing(undefined) },
+            )
+          }
+        />
+      ) : (
+        <Fragment key={message.id}>
+          {message.images?.length ? (
+            <ChatImageStrip ids={message.images} label="Your Images" mine />
+          ) : null}
+          {message.content && <div className={classes.mine}>{message.content}</div>}
+          <ChatMessageActions
+            label="Actions for Your Message"
+            text={message.content ?? ""}
+            mine
+            onEdit={busy ? undefined : () => setEditing(message.id)}
+          />
+        </Fragment>
+      );
+    if (message.role !== "assistant") return null;
+    // A turn's last reply leads to the results it made.
+    const last = messages.slice(index + 1).every((later) => later.turn !== message.turn);
+    const run = last ? runs.get(message.turn) : undefined;
+    return (
+      <Stack key={message.id} gap="xs" className={classes.reply}>
+        {message.content && <ChatMarkdown text={message.content} />}
+        {message.tool_calls?.map((call) => (
+          <ChatTool
+            key={call.id}
+            name={call.function.name}
+            result={results.get(call.id)}
+            open={open}
+          />
+        ))}
+        {run && (
+          <Anchor
+            component={Link}
+            to={galleryPath(run.hasVideo ? "video" : "image")}
+            state={{ set: run.id } satisfies GalleryState}
+            size="sm"
+          >
+            Show in Gallery ({run.members})
+          </Anchor>
+        )}
+        {last && (
+          <ChatMessageActions
+            label="Actions for Reply"
+            text={replyText(message.turn)}
+            onRegenerate={
+              conversation && message.turn === lastTurn && !busy
+                ? () => regenerate.mutate({ id: conversation.id, model })
+                : undefined
+            }
+          />
+        )}
+      </Stack>
+    );
+  };
   return (
     <Stack gap="lg" role="log" aria-label="Messages" aria-busy={replying || undefined}>
-      {messages.map((message, index) => {
-        if (message.role === "user")
-          return editing === message.id && conversation ? (
-            <ChatMessageEditor
-              key={message.id}
-              initial={message.content ?? ""}
-              pending={edit.isPending}
-              error={edit.error?.message}
-              onCancel={() => {
-                setEditing(undefined);
-                edit.reset();
-              }}
-              onSend={(content) =>
-                edit.mutate(
-                  {
-                    content,
-                    id: conversation.id,
-                    images: message.images,
-                    message: message.id,
-                    model,
-                  },
-                  { onSuccess: () => setEditing(undefined) },
-                )
-              }
+      {messages.map((message, index) =>
+        message.id === contextStart ? (
+          <Fragment key={message.id}>
+            <Divider
+              label="Earlier messages are outside this model's context"
+              labelPosition="center"
             />
-          ) : (
-            <Fragment key={message.id}>
-              {message.images?.length ? (
-                <ChatImageStrip ids={message.images} label="Your Images" mine />
-              ) : null}
-              {message.content && <div className={classes.mine}>{message.content}</div>}
-              <ChatMessageActions
-                label="Actions for Your Message"
-                text={message.content ?? ""}
-                mine
-                onEdit={busy ? undefined : () => setEditing(message.id)}
-              />
-            </Fragment>
-          );
-        if (message.role !== "assistant") return null;
-        // A turn's last reply leads to the results it made.
-        const last = messages.slice(index + 1).every((later) => later.turn !== message.turn);
-        const run = last ? runs.get(message.turn) : undefined;
-        return (
-          <Stack key={message.id} gap="xs" className={classes.reply}>
-            {message.content && <ChatMarkdown text={message.content} />}
-            {message.tool_calls?.map((call) => (
-              <ChatTool
-                key={call.id}
-                name={call.function.name}
-                result={results.get(call.id)}
-                open={open}
-              />
-            ))}
-            {run && (
-              <Anchor
-                component={Link}
-                to={galleryPath(run.hasVideo ? "video" : "image")}
-                state={{ set: run.id } satisfies GalleryState}
-                size="sm"
-              >
-                Show in Gallery ({run.members})
-              </Anchor>
-            )}
-            {last && (
-              <ChatMessageActions
-                label="Actions for Reply"
-                text={replyText(message.turn)}
-                onRegenerate={
-                  conversation && message.turn === lastTurn && !busy
-                    ? () => regenerate.mutate({ id: conversation.id, model })
-                    : undefined
-                }
-              />
-            )}
-          </Stack>
-        );
-      })}
-      {streaming?.thinking && (
-        <ChatThinking text={streaming.thinking} answering={Boolean(streaming.text)} />
+            {show(message, index)}
+          </Fragment>
+        ) : (
+          show(message, index)
+        ),
       )}
-      {streaming?.text ? (
-        <div className={classes.reply}>
-          <ChatMarkdown text={streaming.text} />
-        </div>
-      ) : (
-        replying &&
-        !streaming?.thinking && (
-          <Text size="sm" c="dimmed" className={classes.replying}>
-            <Loader size={12} color="gray" type="dots" aria-hidden />
-            Replying…
-          </Text>
-        )
-      )}
+      <StreamingReply id={conversation?.id} replying={replying} onText={onStream} />
       {conversation?.status === "failed" && conversation.error && (
         <Alert color="red" variant="light" className={classes.reply}>
-          {conversation.error}
+          <Group justify="space-between" gap="xs">
+            <span>{conversation.error}</span>
+            <Button
+              size="compact-sm"
+              variant="light"
+              color="red"
+              disabled={busy}
+              onClick={() => regenerate.mutate({ id: conversation.id, model })}
+            >
+              Retry
+            </Button>
+          </Group>
         </Alert>
       )}
     </Stack>
   );
-}
+});

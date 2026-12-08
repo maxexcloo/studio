@@ -14,7 +14,7 @@ import (
 )
 
 func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
-	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	t.Parallel()
 	var models, images atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -50,7 +50,7 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}},
-		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-token-env": "STUDIO_TEST_CIVITAI"}}})
+		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}}})
 	const c = "/api/plugins/civitai"
 	path := c + "/models?kind=locon&kind=vae&baseModel=SDXL+1.0&baseModel=Flux.1+D&tag=landscape&rating=3"
 	for range 2 {

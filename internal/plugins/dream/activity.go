@@ -1,13 +1,9 @@
 package dream
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
-	"errors"
-	"math"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -51,11 +47,18 @@ func (s *service) deck(ctx context.Context, tx *sql.Tx, account int64) (deckCoun
 	return counts, rows.Err()
 }
 
+// cardCounts counts the header's badges; the deck shows nothing while Dream is off.
 func (s *service) cardCounts(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var out deckCounts
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		var err error
+		state, err := s.readState(r.Context(), tx, a)
+		if err != nil {
+			return err
+		}
 		out, err = s.deck(r.Context(), tx, a.ID)
+		if !state.Effective.Enabled {
+			out.Image.Ready, out.Video.Ready = 0, 0
+		}
 		return err
 	})
 	if replyError(w, err) {
@@ -63,21 +66,20 @@ func (s *service) cardCounts(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 }
 
+// visitGap joins views of Dream this close together into one visit.
+const visitGap = 30 * time.Minute
+
+// visit notes a view of Dream and answers when the visit before this one ended.
 func (s *service) visit(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
-	stamp := time.Now().UnixMilli()
 	var since *int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, "SELECT (SELECT visited_at FROM dream_visits WHERE account_id=?)", a.ID).Scan(&since)
-		if err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO dream_visits VALUES (?,?)
-			ON CONFLICT(account_id) DO UPDATE SET visited_at=excluded.visited_at`, a.ID, stamp)
-		return err
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_visits(account_id,visited_at) VALUES (?1,?2)
+			ON CONFLICT(account_id) DO UPDATE SET since=CASE WHEN ?2-visited_at<?3 THEN since ELSE visited_at END,visited_at=?2
+			RETURNING since`, a.ID, time.Now().UnixMilli(), visitGap.Milliseconds()).Scan(&since)
 	})
 	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"since": since, "visitedAt": stamp})
+		plugin.JSON(w, http.StatusOK, map[string]any{"since": since})
 	}
 }
 
@@ -132,171 +134,6 @@ func (s *service) setReview(w http.ResponseWriter, r *http.Request, a store.Acco
 	if replyError(w, err) {
 		s.Publish(a.ID, "card", map[string]any{"id": id, "reviewScore": input.Score, "reviewNote": input.Note})
 		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
-type weeklyCount struct {
-	Kind    string `json:"kind"`
-	Created int    `json:"created"`
-	Decided int    `json:"decided"`
-	Kept    int    `json:"kept"`
-}
-
-type weekResult struct {
-	CardID  int64  `json:"cardId"`
-	MediaID int64  `json:"mediaId"`
-	Model   string `json:"model"`
-	Kind    string `json:"kind"`
-}
-
-// digestRow is a model or LoRA with its kept and passed results this week.
-type digestRow struct {
-	Name   string `json:"name"`
-	Kept   int    `json:"kept"`
-	Passed int    `json:"passed"`
-}
-
-// weekNext is what Dream leans on next: its active projects, its explore share and best models.
-type weekNext struct {
-	Projects []string `json:"projects"`
-	Explore  float64  `json:"explore"`
-	Models   []string `json:"models"`
-}
-
-type reasonCount struct {
-	Reason string `json:"reason"`
-	Count  int    `json:"count"`
-}
-
-// week is Dream › This Week: the last seven days of cards and verdicts, the best keep rates, why
-// results were passed, and what Dream leans on next.
-func (s *service) week(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	from := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -6).UnixMilli()
-	counts, highlights := []weeklyCount{}, []weekResult{}
-	best := map[string][]digestRow{"models": {}, "loras": {}}
-	reasons := []reasonCount{}
-	var kept, passed int
-	var next weekNext
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT c.kind,count(*),sum(c.status='decided'),
-			sum(c.status='decided' AND EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like')))
-			FROM dream_cards c WHERE c.account_id=? AND c.created_at>=? AND c.status!='withdrawn'
-			GROUP BY c.kind ORDER BY c.kind`, a.ID, from)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var c weeklyCount
-			if err := rows.Scan(&c.Kind, &c.Created, &c.Decided, &c.Kept); err != nil {
-				rows.Close()
-				return err
-			}
-			counts = append(counts, c)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			return err
-		}
-		top, err := tx.QueryContext(ctx, `SELECT c.id,x.id,x.model,x.kind FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
-			JOIN media x ON x.id=m.media_id WHERE c.account_id=?1 AND x.account_id=?1 AND c.decided_at>=?2
-			AND m.choice IN ('keep','like') AND NOT x.hidden AND x.deleted_at IS NULL
-			ORDER BY m.choice='like' DESC,x.verdict='like' DESC,coalesce(m.review_score,0) DESC,c.decided_at DESC,x.id LIMIT 12`, a.ID, from)
-		if err != nil {
-			return err
-		}
-		for top.Next() {
-			var item weekResult
-			if err := top.Scan(&item.CardID, &item.MediaID, &item.Model, &item.Kind); err != nil {
-				top.Close()
-				return err
-			}
-			highlights = append(highlights, item)
-		}
-		if err := errors.Join(top.Err(), top.Close()); err != nil {
-			return err
-		}
-		rates, err := tx.QueryContext(ctx, `WITH judged AS (
-			SELECT x.model,x.params,m.choice!='pass' AS kept FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
-			JOIN media x ON x.id=m.media_id WHERE c.account_id=?1 AND c.decided_at>=?2 AND m.choice!=''
-		), adapters AS (
-			SELECT kept,coalesce(json_extract(l.value,'$.name'),l.value) AS name FROM judged, json_each(judged.params,'$.loras') l
-		)
-		SELECT 'models',model,sum(kept),sum(NOT kept) FROM judged GROUP BY model HAVING count(*)>=2
-		UNION ALL SELECT 'loras',name,sum(kept),sum(NOT kept) FROM adapters WHERE name!='' GROUP BY name HAVING count(*)>=2
-		ORDER BY 1,2`, a.ID, from)
-		if err != nil {
-			return err
-		}
-		for rates.Next() {
-			var group string
-			var row digestRow
-			if err := rates.Scan(&group, &row.Name, &row.Kept, &row.Passed); err != nil {
-				rates.Close()
-				return err
-			}
-			best[group] = append(best[group], row)
-		}
-		if err := errors.Join(rates.Err(), rates.Close()); err != nil {
-			return err
-		}
-		for _, group := range []string{"models", "loras"} {
-			slices.SortStableFunc(best[group], func(x, y digestRow) int {
-				return cmp.Compare(float64(y.Kept)/float64(y.Kept+y.Passed), float64(x.Kept)/float64(x.Kept+x.Passed))
-			})
-			best[group] = best[group][:min(5, len(best[group]))]
-		}
-		if err := tx.QueryRowContext(ctx, `SELECT count(CASE WHEN m.choice IN ('keep','like') THEN 1 END),count(CASE m.choice WHEN 'pass' THEN 1 END)
-			FROM dream_cards c JOIN dream_members m ON m.card_id=c.id WHERE c.account_id=? AND c.decided_at>=?`, a.ID, from).Scan(&kept, &passed); err != nil {
-			return err
-		}
-		why, err := tx.QueryContext(ctx, `SELECT pass_reason,count(*) FROM dream_cards WHERE account_id=? AND decided_at>=? AND pass_reason!=''
-			GROUP BY pass_reason ORDER BY 2 DESC,1`, a.ID, from)
-		if err != nil {
-			return err
-		}
-		for why.Next() {
-			var row reasonCount
-			if err := why.Scan(&row.Reason, &row.Count); err != nil {
-				why.Close()
-				return err
-			}
-			reasons = append(reasons, row)
-		}
-		if err := errors.Join(why.Err(), why.Close()); err != nil {
-			return err
-		}
-		state, err := s.readState(ctx, tx, a)
-		if err != nil {
-			return err
-		}
-		share, err := exploreShare(ctx, tx, a.ID, state.Effective.Exploration)
-		if err != nil {
-			return err
-		}
-		projects := []string{}
-		names, err := tx.QueryContext(ctx, `SELECT name FROM dream_projects WHERE account_id=? AND enabled AND NOT archived ORDER BY favoured DESC,id`, a.ID)
-		if err != nil {
-			return err
-		}
-		for names.Next() {
-			var name string
-			if err := names.Scan(&name); err != nil {
-				names.Close()
-				return err
-			}
-			projects = append(projects, name)
-		}
-		names.Close()
-		models := []string{}
-		for _, row := range best["models"] {
-			models = append(models, row.Name)
-		}
-		next = weekNext{Projects: projects, Explore: math.Round(share*100) / 100, Models: models}
-		return names.Err()
-	})
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"from": from, "counts": counts, "highlights": highlights,
-			"kept": kept, "passed": passed, "best": best, "reasons": reasons, "next": next})
 	}
 }
 

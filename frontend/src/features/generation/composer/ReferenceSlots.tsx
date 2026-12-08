@@ -11,7 +11,7 @@ import {
 import { ArrowLeft, ArrowRight, GripVertical } from "lucide-react";
 import { type DragEvent, useState } from "react";
 
-import { menuWidth } from "../../../theme";
+import { iconSizes, menuWidth } from "../../../theme";
 import { contextMenuHandlers } from "../../../ui/contextMenu";
 import { icons } from "../../../ui/icons";
 import { dragPicture } from "../PickerTile";
@@ -159,14 +159,14 @@ export function ReferenceSlots({
                         {peers.length > 1 && (
                           <>
                             <Menu.Item
-                              leftSection={<ArrowLeft size={16} />}
+                              leftSection={<ArrowLeft size={iconSizes.md} />}
                               disabled={position === 0}
                               onClick={() => move(peers, reference, -1)}
                             >
                               Move Earlier
                             </Menu.Item>
                             <Menu.Item
-                              leftSection={<ArrowRight size={16} />}
+                              leftSection={<ArrowRight size={iconSizes.md} />}
                               disabled={position === peers.length - 1}
                               onClick={() => move(peers, reference, 1)}
                             >
@@ -175,25 +175,28 @@ export function ReferenceSlots({
                           </>
                         )}
                         <Menu.Item
-                          leftSection={<icons.preview size={16} />}
+                          leftSection={<icons.preview size={iconSizes.md} />}
                           onClick={() => onView(reference)}
                         >
                           Preview
                         </Menu.Item>
                         <Menu.Item
-                          leftSection={<icons.replace size={16} />}
+                          leftSection={<icons.replace size={iconSizes.md} />}
                           onClick={() => onChoose({ replace: reference, role: slot.role })}
                         >
                           Replace
                         </Menu.Item>
                         <Menu.Divider />
-                        <Menu.Item leftSection={<icons.clear size={16} />} onClick={remove}>
+                        <Menu.Item
+                          leftSection={<icons.clear size={iconSizes.md} />}
+                          onClick={remove}
+                        >
                           Remove
                         </Menu.Item>
                       </Menu.Dropdown>
                     </Menu>
                     <div className={`${tileClasses.actions} ${classes.actions}`}>
-                      <Group gap={4} wrap="nowrap">
+                      <Group gap="2xs" wrap="nowrap">
                         <Tooltip label="Preview">
                           <ActionIcon
                             className={tileClasses.control}
@@ -202,7 +205,7 @@ export function ReferenceSlots({
                             size={24}
                             onClick={() => onView(reference)}
                           >
-                            <icons.preview size={14} />
+                            <icons.preview size={iconSizes.sm} />
                           </ActionIcon>
                         </Tooltip>
                         <Tooltip label="Remove">
@@ -213,7 +216,7 @@ export function ReferenceSlots({
                             size={24}
                             onClick={remove}
                           >
-                            <icons.clear size={14} />
+                            <icons.clear size={iconSizes.sm} />
                           </ActionIcon>
                         </Tooltip>
                       </Group>
@@ -229,7 +232,7 @@ export function ReferenceSlots({
                           onDragStart={startDrag}
                           onClick={() => setMenu(key)}
                         >
-                          <GripVertical size={14} />
+                          <GripVertical size={iconSizes.sm} />
                         </ActionIcon>
                       </Tooltip>
                     </div>
@@ -250,7 +253,7 @@ export function ReferenceSlots({
                       onClick={() => onChoose({ role: slot.role })}
                       {...dropProps(`${slot.role}:empty`, { role: slot.role })}
                     >
-                      <icons.add size={18} aria-hidden />
+                      <icons.add size={iconSizes.lg} aria-hidden />
                       <Badge className={classes.number} size="xs" circle variant="default">
                         {number}
                       </Badge>

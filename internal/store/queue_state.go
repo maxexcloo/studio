@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -15,6 +16,8 @@ type QueueState struct {
 	Queued     int     `json:"queued"`
 	Running    int     `json:"running"`
 	Failed     int     `json:"failed"`
+	// Done counts the finished jobs of each group that still has work waiting or running.
+	Done map[int64]int `json:"done"`
 }
 
 // A job waits while its account is paused, its group is paused or an administrator holds the queue.
@@ -24,15 +27,18 @@ const heldJob = `(EXISTS (SELECT 1 FROM queue_hold)
 
 func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, error) {
 	var state QueueState
-	var groups string
+	var groups, done string
 	err := s.read.QueryRowContext(ctx, `SELECT coalesce((SELECT paused FROM queue_controls WHERE account_id=?1),0),
 	  EXISTS (SELECT 1 FROM queue_hold),
 	  (SELECT json_group_array(group_id) FROM (SELECT group_id FROM queue_group_holds WHERE account_id=?1 ORDER BY group_id)),
+	  (SELECT json_group_object(CAST(g AS TEXT), n) FROM (SELECT g, (SELECT count(*) FROM jobs
+	    WHERE account_id=?1 AND coalesce(group_id,id)=g AND status='done') n FROM (SELECT DISTINCT coalesce(group_id,id) g
+	    FROM jobs WHERE account_id=?1 AND status IN ('queued','running','cancelling'))) WHERE n>0),
 	  coalesce(sum(status='queued'),0),coalesce(sum(status IN ('running','cancelling')),0),coalesce(sum(status='failed'),0)
 	  FROM jobs WHERE account_id=?1 AND archived_at IS NULL AND status IN ('queued','running','cancelling','failed')`, account).
-		Scan(&state.Paused, &state.Held, &groups, &state.Queued, &state.Running, &state.Failed)
+		Scan(&state.Paused, &state.Held, &groups, &done, &state.Queued, &state.Running, &state.Failed)
 	if err == nil {
-		err = json.Unmarshal([]byte(groups), &state.HeldGroups)
+		err = errors.Join(json.Unmarshal([]byte(groups), &state.HeldGroups), json.Unmarshal([]byte(done), &state.Done))
 	}
 	return state, err
 }

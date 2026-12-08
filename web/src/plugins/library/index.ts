@@ -7,8 +7,13 @@ import { type DownloaderListing, libraryKeys, withDownload } from "./queries.ts"
 const refresh = (_payload: unknown, client: QueryClient) =>
   void client.invalidateQueries({ queryKey: libraryKeys.all });
 
+// A finished run or a removed result changes how often each LoRA was used.
+const used = (_payload: unknown, client: QueryClient) =>
+  void client.invalidateQueries({ queryKey: libraryKeys.loraUsage });
+
 export default {
   events: {
+    "job.done": used,
     "library.adapter.changed": refresh,
     // A download's progress patches the files listing; Radiance offers a downloaded LoRA on its
     // next listing, so a finished download refreshes.
@@ -23,7 +28,8 @@ export default {
     "library.item.saved": refresh,
     "library.lora.rated": refresh,
     "library.proposal.changed": refresh,
+    "media.deleted": used,
+    "media.restored": used,
   },
   id: "library",
-  title: "Library",
 } satisfies StudioPlugin;

@@ -1,8 +1,14 @@
 package httpapi
 
 import (
+	"cmp"
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -49,8 +55,31 @@ func (a API) sessions(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 }
 
+// signOutOthers ends every session of the account but this one, answering with what is left.
+func (a API) signOutOthers(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	ctx, account := r.Context(), session.Account.ID
+	ended, err := a.DB.RevokeOtherSessions(ctx, account, session.Key)
+	if !lookup(w, err) {
+		return
+	}
+	for id, hash := range ended {
+		a.Events.Disconnect(hash)
+		a.Events.Publish(account, "session.revoked", map[string]string{"id": id})
+	}
+	list, err := a.DB.SessionDevices(ctx, account, session.Key)
+	if lookup(w, err) {
+		plugin.JSON(w, 200, list)
+	}
+}
+
 func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	ctx, account := r.Context(), session.Account.ID
+	// Recent keeps the prompt's and the negative prompt's apart; the prompt's unless named.
+	field := cmp.Or(r.URL.Query().Get("field"), "prompt")
+	if field != "prompt" && field != "negative" {
+		plugin.Problem(w, 400, "Choose the prompt or the negative prompt")
+		return
+	}
 	switch r.Method {
 	case "GET":
 		q := r.URL.Query().Get("q")
@@ -58,9 +87,25 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 			plugin.Problem(w, 400, "Prompt search is too long")
 			return
 		}
-		rows, err := a.DB.Prompts(ctx, account, q)
+		rows, err := a.DB.Prompts(ctx, account, field, q)
 		if lookup(w, err) {
 			plugin.JSON(w, 200, rows)
+		}
+	case "POST":
+		var form struct {
+			Prompt string `json:"prompt"`
+		}
+		if !plugin.Decode(w, r, &form) {
+			return
+		}
+		if prompt := strings.TrimSpace(form.Prompt); prompt == "" || len(prompt) > 16384 {
+			plugin.Problem(w, 400, "Write a prompt to like")
+			return
+		}
+		record, err := a.DB.LikePrompt(ctx, account, field, form.Prompt)
+		if lookup(w, err) {
+			a.Events.Publish(account, "prompt.changed", record)
+			plugin.JSON(w, 200, record)
 		}
 	case "PATCH":
 		n, ok := plugin.PathID(w, r, "id", "prompt")
@@ -87,7 +132,7 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 			}
 			err = a.DB.ForgetPrompt(ctx, account, n)
 		} else {
-			err = a.DB.ClearPrompts(ctx, account)
+			err = a.DB.ClearPrompts(ctx, account, field)
 		}
 		if lookup(w, err) {
 			a.Events.Publish(account, "prompt.removed", struct {
@@ -103,10 +148,55 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
+	// A new Studio asks for Radiance's address until the file or the app sets it.
+	connect, found := false, ""
+	if a.Settings != nil && !a.Settings.File.Has("radiance.url") {
+		stored, err := a.DB.Settings(r.Context())
+		if !lookup(w, err) {
+			return
+		}
+		_, set := stored["radiance.url"]
+		connect = !set
+		if connect {
+			found = a.findRadiance(r.Context())
+		}
+	}
 	plugin.JSON(w, 200, struct {
-		URL        string   `json:"publicUrl"`
-		Plugins    []string `json:"plugins"`
-		SingleUser bool     `json:"singleUser"`
+		URL             string   `json:"publicUrl"`
+		Plugins         []string `json:"plugins"`
+		SingleUser      bool     `json:"singleUser"`
+		ConnectRadiance bool     `json:"connectRadiance"`
+		// SignIn is single-user, password or oidc.
+		SignIn      string `json:"signIn"`
+		Downloader  bool   `json:"downloader"`
+		RadianceURL string `json:"radianceUrl"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local})
+		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Downloader, found})
+}
+
+// findRadiance returns the first of the default address and compose's that answers, or "".
+func (a API) findRadiance(ctx context.Context) string {
+	candidates := []string{"http://radiance:8000"}
+	for _, s := range a.Settings.List {
+		if s.Key == "radiance.url" {
+			candidates = append([]string{fmt.Sprint(s.Default)}, candidates...)
+		}
+	}
+	answers := make([]bool, len(candidates))
+	var wg sync.WaitGroup
+	for i, url := range candidates {
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			_, err := a.Radiance.At(url).Models(ctx)
+			answers[i] = err == nil
+		})
+	}
+	wg.Wait()
+	for i, ok := range answers {
+		if ok {
+			return candidates[i]
+		}
+	}
+	return ""
 }

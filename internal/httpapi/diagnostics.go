@@ -3,7 +3,6 @@ package httpapi
 import (
 	"encoding/json"
 	"log/slog"
-	"math"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -140,7 +139,7 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		return
 	}
 	job, err := a.Queue.Prepare(r.Context(), session.Account, store.Job{Kind: form.Kind, Model: form.Model, Request: form.Request})
-	if !jobResult(w, err) {
+	if !lookup(w, err) {
 		return
 	}
 	history, err := a.DB.RecentTimings(r.Context(), session.Account.ID, form.Kind, form.Model)
@@ -152,49 +151,10 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		Samples int      `json:"samples"`
 		Credits int      `json:"credits,omitempty"`
 	}{Samples: len(history), Credits: a.Queue.Credits(job)}
-	if seconds, ok := expectedSeconds(job.Request, history); ok {
+	if seconds, ok := store.ExpectedSeconds(job.Request, history); ok {
 		result.Seconds = &seconds
 	}
 	plugin.JSON(w, 200, result)
-}
-
-// expectedSeconds averages recent run times, each scaled by how many more steps and seconds of
-// video the request asks for. Results are not scaled: a model makes a batch in parallel lanes,
-// and Radiance's card does not say how many.
-func expectedSeconds(request json.RawMessage, history []store.JobTiming) (float64, bool) {
-	want := workload(request)
-	total := 0.0
-	for _, past := range history {
-		ms := float64(past.Milliseconds)
-		had := workload(past.Request)
-		for key, value := range want {
-			if before, ok := had[key]; ok {
-				ms *= value / before
-			}
-		}
-		total += ms
-	}
-	seconds := math.Round(total/float64(len(history))/100) / 10
-	return seconds, len(history) > 0 && !math.IsInf(seconds, 0) && !math.IsNaN(seconds)
-}
-
-// workload reads the positive, finite work settings a request names.
-func workload(raw json.RawMessage) map[string]float64 {
-	var request map[string]json.RawMessage
-	_ = json.Unmarshal(raw, &request)
-	work := map[string]float64{}
-	for _, key := range []string{"num_inference_steps", "seconds", "duration"} {
-		var value float64
-		if json.Unmarshal(request[key], &value) != nil {
-			var text string
-			_ = json.Unmarshal(request[key], &text)
-			value, _ = strconv.ParseFloat(text, 64)
-		}
-		if value > 0 && !math.IsInf(value, 0) {
-			work[key] = value
-		}
-	}
-	return work
 }
 
 func (a API) maintenance(w http.ResponseWriter, r *http.Request, session auth.Session) {

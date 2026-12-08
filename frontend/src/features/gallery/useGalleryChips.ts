@@ -1,13 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
-import { queries } from "studio-web";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useState } from "react";
+import { type MediaFilter, queries } from "studio-web";
 
 import { formatDate } from "../../ui/dates";
-import { useAccount } from "../auth/AccountGate";
+import { usePlugin } from "../auth/AccountGate";
 import type { FilterChip } from "./FilterChips";
 import { useFilterChips } from "./FilterPanel";
 import { useFacets, useTimeline } from "./galleryData";
 import { type Strictness, emptyFilters } from "./galleryState";
 import { itemTitle } from "./itemLabels";
+import { runTitle } from "./RunCard";
 import { similarChipLabels, similarStrictnessOptions } from "./similarStrictness";
 import type { GalleryChoiceState } from "./useGalleryChoice";
 import type { GalleryListing } from "./useGalleryListing";
@@ -25,22 +27,41 @@ export function useGalleryChips(
 ) {
   const { choice, setFilters, setStrictness, setTransient } = gallery;
   const { transient } = choice;
-  const plugin = Boolean(useAccount().data?.enabledPlugins?.includes("compare"));
+  const plugin = usePlugin("compare");
   const facets = useFacets(listing.filter, facetsWanted);
   // Comparison Status shows only where it would narrow: some items, but not all, are compared.
+  // That is checked once as the panel opens, not again for each choice made in it.
   const chosen = Boolean(choice.filters.comparison);
+  const [opening, setOpening] = useState<{
+    filter: MediaFilter;
+    total: number | null | undefined;
+  }>();
+  const open = useEffectEvent(() =>
+    setOpening((kept) =>
+      kept?.total === undefined ? { filter: listing.filter, total: listing.timeline.total } : kept,
+    ),
+  );
+  const loaded = listing.timeline.total !== undefined;
+  useEffect(() => {
+    if (facetsWanted) open();
+    else setOpening(undefined);
+  }, [facetsWanted, loaded]);
   const compared = useTimeline(
-    { ...listing.filter, comparison: "compared" },
-    plugin && facetsWanted && !chosen,
+    { ...opening?.filter, comparison: "compared" },
+    plugin && !chosen && Boolean(opening),
     true,
   ).total;
-  const compare = plugin && (chosen || (!!compared && compared < (listing.timeline.total ?? 0)));
+  const compare = plugin && (chosen || (!!compared && compared < (opening?.total ?? 0)));
   const similarId = Number(transient.similar) || 0;
   const source = useQuery({ ...queries.item(similarId), enabled: Boolean(similarId) }).data;
   const collections = useQuery({
     ...queries.collections(),
     enabled: Boolean(transient.collection),
   }).data;
+  const run = useInfiniteQuery({
+    ...queries.sets({ set: transient.set }),
+    enabled: Boolean(transient.set),
+  }).data?.pages[0]?.items?.[0];
   // "Chat · Fox Ideas" for one thread's results.
   const thread = useOriginThread({
     origin: transient.thread?.origin ?? "composer",
@@ -62,7 +83,7 @@ export function useGalleryChips(
   if (transient.set)
     extra.push({
       key: "set",
-      label: "This Run",
+      label: run ? runTitle(run) : "This Run",
       remove: () => setTransient({ set: undefined }, true),
     });
   if (transient.thread)
@@ -83,7 +104,11 @@ export function useGalleryChips(
       label: `Before ${formatDate(transient.until)}`,
       remove: () => setTransient({ until: undefined }),
     });
-  const chips = useFilterChips(choice.filters, setFilters, extra);
+  // Review lists unrated items alone, so it offers no Rating.
+  const rating = listing.filter.review !== "pending";
+  const chips = useFilterChips(choice.filters, setFilters, extra).filter(
+    (chip) => rating || chip.key !== "rating",
+  );
   return {
     chips,
     labels: chips.map((chip) => chip.label),
@@ -99,5 +124,6 @@ export function useGalleryChips(
     },
     facets,
     compare,
+    rating,
   };
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -116,7 +117,7 @@ func screenStore(t *testing.T) (*store.Store, store.Account) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	tastes, err := taste.Plugin{}.Configure(plugin.Services{Radiance: &radiance.Client{}}, map[string]any{"embedding-model": "e"})
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

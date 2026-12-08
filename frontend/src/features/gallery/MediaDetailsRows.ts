@@ -13,9 +13,12 @@ export const paramsOf = (item: StoreMedia): Params => object(item.params);
 /** Generation settings worth showing, by their Radiance names. */
 const settings: [string, string][] = [
   ["guidance_scale", "Guidance"],
+  ["n", "Count"],
   ["num_inference_steps", "Steps"],
   ["quality", "Quality"],
+  ["resolution", "Resolution"],
   ["sampler", "Sampler"],
+  ["scheduler", "Scheduler"],
   ["seed", "Seed"],
   ["size", "Size"],
 ];
@@ -40,9 +43,9 @@ export function lorasOf(params: Params): LoraUse[] {
 
 /** The gallery items a run took as references, with a video's role for each. */
 export function referencesOf(params: Params): { id: number; role: string }[] {
-  return (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap((each) => {
-    if (typeof each === "number") return [{ id: each, role: "Reference" }];
-    const { id, role } = object(each);
+  const roles = Array.isArray(params.referenceRoles) ? params.referenceRoles : [];
+  return (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap((each, index) => {
+    const { id, role } = typeof each === "number" ? { id: each, role: roles[index] } : object(each);
     const name = role === "start" ? "Start Frame" : role === "end" ? "End Frame" : "Reference";
     return typeof id === "number" ? [{ id, role: name }] : [];
   });
@@ -124,14 +127,18 @@ export function changesFrom(source: StoreMedia, item: StoreMedia, profiles: Prof
 export const settingRows = (item: StoreMedia): [string, string][] => {
   const params = paramsOf(item);
   return settings.map(([key, label]) => {
-    const value = params[key] == null ? "" : String(params[key]);
+    // A single result goes without saying.
+    const value =
+      params[key] == null || (key === "n" && Number(params[key]) === 1) ? "" : String(params[key]);
     const size = key === "size" && /^(\d+)x(\d+)$/.exec(value);
     return [label, size ? sizeLabel({ width: Number(size[1]), height: Number(size[2]) }) : value];
   });
 };
 
-export const outputRows = (item: StoreMedia): [string, string][] => [
+/** The file shown, with the size the model drew it at when that is its upscale (`original`). */
+export const outputRows = (item: StoreMedia, original?: StoreMedia): [string, string][] => [
   ["Dimensions", sizeLabel(item)],
+  ["Original Size", original ? sizeLabel(original) : ""],
   ["Length", item.kind === "video" && item.duration ? durationLabel(item.duration) : ""],
   ["File", item.fileName ?? ""],
   ["File Size", formatBytes(item.fileSize)],
@@ -160,6 +167,10 @@ export function detailText(item: StoreMedia, profiles: Profile[]) {
     ["Tags", (item.tags ?? []).join(", ")],
     ["Notes", item.notes],
     ["Model", modelName(item, profiles)],
+    [
+      "Ran On",
+      typeof params.served === "string" ? modelName({ model: params.served }, profiles) : "",
+    ],
     ["Fallback", item.fallback ?? ""],
     [
       "LoRAs",

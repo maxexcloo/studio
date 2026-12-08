@@ -17,10 +17,10 @@ import (
 )
 
 type creditSource struct {
-	Kind      string `yaml:"kind"`
-	URL       string `yaml:"url"`
-	KeyEnv    string `yaml:"api-key-env"`
-	Dashboard string `yaml:"dashboard-url"`
+	Kind      string `yaml:"kind" doc:"The provider: deepseek or refuseless." example:"deepseek"`
+	URL       string `yaml:"url" doc:"Its balance endpoint." example:"https://api.deepseek.com/user/balance"`
+	KeyEnv    string `yaml:"api-key-env" doc:"The environment variable holding its API key." example:"DEEPSEEK_API_KEY"`
+	Dashboard string `yaml:"dashboard-url" doc:"Its usage page." example:"https://platform.deepseek.com/usage"`
 }
 
 type creditProvider struct {
@@ -52,8 +52,8 @@ type textCredit struct {
 
 // dashboard links an administrator to a provider's own usage page, such as the gateway's.
 type dashboard struct {
-	Label string `yaml:"label" json:"label"`
-	URL   string `yaml:"url" json:"url"`
+	Label string `yaml:"label" json:"label" doc:"The link's name." example:"Cloud Gateway"`
+	URL   string `yaml:"url" json:"url" doc:"The page." example:"https://cloud-gateway.example.org/management.html"`
 }
 
 type creditCache struct {

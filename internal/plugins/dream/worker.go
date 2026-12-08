@@ -113,7 +113,7 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 	if err == nil {
 		for _, c := range changes {
 			s.Publish(account, "card", map[string]any{"id": c.ID, "status": c.Status})
-			if c.Status == "ready" && c.Project && s.VisionModel != "" {
+			if c.Status == "ready" && c.Project && s.Models.Vision != "" {
 				s.reviews.signal(account)
 			}
 		}
@@ -317,6 +317,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	provider := state.provider(kind)
 	selected := slices.Clone(s.models(kind, provider))
+	cards := map[string]queue.Capabilities{}
 	if provider == store.BackendRadiance {
 		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 		if err != nil {
@@ -325,6 +326,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		available := map[string]bool{}
 		for _, model := range models {
 			available[model.ID] = (kind == "image" && model.Capabilities.Image) || (kind == "video" && model.Capabilities.Video)
+			cards[model.ID] = queue.ModelCapabilities(model)
 		}
 		selected = slices.DeleteFunc(selected, func(name string) bool { return !available[name] })
 	}
@@ -342,7 +344,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if i >= 0 {
 		pending = v.pending[i]
 	} else {
-		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, jobKind(kind, provider), selected), full)
+		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, jobKind(kind, provider), selected, cards), full)
 		if errors.Is(err, errNothing) && (feedFull || comparisonsFull) {
 			return s.transition(ctx, id, state.Version, waiting, unseen)
 		}
@@ -477,7 +479,8 @@ func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules policy)
 	var busy bool
 	var idleSince int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND status IN ('running','done')
+		// +status keeps SQLite on jobs_updated, newest first, rather than sorting every finished job.
+		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND +status IN ('running','done')
 			ORDER BY updated_at DESC,id DESC LIMIT 1),''),
 			EXISTS(SELECT 1 FROM jobs WHERE staged_set NOT LIKE 'dream:%' AND status IN ('queued','running','cancelling')),
 			coalesce((SELECT max(updated_at) FROM jobs WHERE staged_set NOT LIKE 'dream:%'),0)`).Scan(&loaded, &busy, &idleSince)

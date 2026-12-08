@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { AppearanceSettings } from "../../ui/AppearanceMenu";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { WorkspaceSections } from "../../ui/WorkspaceSections";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
@@ -14,15 +13,17 @@ const [About] = lazyLoaded(() => import("./AboutStudio").then((m) => m.AboutStud
 export const [Account, preloadAccount] = lazyLoaded(() =>
   import("./Account").then((m) => m.Account),
 );
+const [Appearance] = lazyLoaded(() => import("./Appearance").then((m) => m.Appearance));
+const [Configuration] = lazyLoaded(() => import("./Configuration").then((m) => m.Configuration));
+const [Defaults] = lazyLoaded(() => import("./Defaults").then((m) => m.Defaults));
 const [DreamPolicy] = lazyLoaded(() => import("./DreamPolicy").then((m) => m.DreamPolicy));
 const [Groups] = lazyLoaded<Heading>(() => import("./GroupsAdmin").then((m) => m.GroupsAdmin));
-const [Preferences] = lazyLoaded(() => import("./Preferences").then((m) => m.Preferences));
-const [Studio] = lazyLoaded(() => import("./StudioSettings").then((m) => m.StudioSettings));
+const [Notifications] = lazyLoaded(() => import("./Notifications").then((m) => m.Notifications));
 const [Taste] = lazyLoaded<Heading>(() =>
   import("../taste/TasteProfile").then((m) => m.TasteProfile),
 );
+const [Usage] = lazyLoaded(() => import("./Usage").then((m) => m.Usage));
 const [Users] = lazyLoaded<Heading>(() => import("./UsersAdmin").then((m) => m.UsersAdmin));
-const [WhereWorkRuns] = lazyLoaded(() => import("./WhereWorkRuns").then((m) => m.WhereWorkRuns));
 const [Workers] = lazyLoaded<Heading>(() =>
   import("./WorkerSettings").then((m) => m.WorkerSettings),
 );
@@ -36,15 +37,16 @@ export function SettingsPage() {
       content={{
         about: <About />,
         account: <Account />,
-        appearance: <AppearanceSettings />,
+        appearance: <Appearance />,
+        configuration: <Configuration />,
+        defaults: <Defaults />,
         "dream-policy": <DreamPolicy />,
         groups: (heading) => <Groups heading={heading} />,
-        preferences: <Preferences />,
+        notifications: <Notifications />,
         shortcuts: <KeyboardShortcuts />,
-        studio: <Studio />,
         taste: (heading) => <Taste heading={heading} />,
+        usage: <Usage />,
         users: (heading) => <Users heading={heading} />,
-        "where-work-runs": <WhereWorkRuns />,
         workers: (heading) => <Workers heading={heading} />,
       }}
     />

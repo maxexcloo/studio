@@ -1,11 +1,13 @@
 import { Button, Divider, Stack } from "@mantine/core";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, startTransition, useOptimistic } from "react";
+import { type Profile, useProfiles } from "studio-web";
 import type { StoreFacetValue, StoreGalleryFacets } from "studio-web/types";
 
 import { compareNames } from "../../ui/compareNames";
 import { FilterChoices } from "../../ui/FilterChoices";
 import { icons } from "../../ui/icons";
 import { chipProps } from "../generation/chip";
+import { pickerGroups } from "../generation/composer/pickerGroups";
 import { useFacetNames } from "./facetNames";
 import type { FilterChip } from "./FilterChips";
 import {
@@ -17,7 +19,7 @@ import {
 } from "./galleryState";
 import { originName } from "./origins";
 
-type Option = { value: string; label: string; count?: number };
+type Option = { value: string; label: string; count?: number; group?: string };
 
 const facetLabels: Record<Facet, string> = {
   aspects: "Aspect Ratio",
@@ -58,6 +60,7 @@ const comparisonChoices = [
   { value: "compared", label: "Comparisons" },
   { value: "standalone", label: "Standalone" },
 ];
+const workChoices = [{ value: "finished", label: "Finished Only" }];
 const marksChoices = [
   { value: "favourite", label: "Favourites" },
   { value: "originals", label: "Originals Only" },
@@ -73,7 +76,22 @@ const valueLabel = (names: Namer, facet: Facet, value: string) =>
       ? originName(value)
       : (valueLabels[value] ?? value);
 
+/** Model choices grouped as the model pickers group them; a gone model sits under Other. */
+function byFamily(options: Option[], profiles: Profile[]) {
+  const known = new Map(profiles.map((profile) => [profile.id, profile]));
+  const models = options.map((option) => ({
+    ...(known.get(option.value) ?? { build: true, cloud: false }),
+    id: option.value,
+    name: option.label,
+  })) as Profile[];
+  const byId = new Map(options.map((option) => [option.value, option]));
+  return pickerGroups(models).flatMap(({ group, items }) =>
+    items.map((model) => ({ ...byId.get(model.id)!, group })),
+  );
+}
+
 function optionsOf(
+  profiles: Profile[],
   names: Namer,
   facet: Facet,
   values: StoreFacetValue[] | null | undefined,
@@ -86,6 +104,7 @@ function optionsOf(
       .filter((value) => !listed.some((each) => each.value === value))
       .map((value) => ({ label: valueLabel(names, facet, value), value })),
   ];
+  if (facet === "models") return byFamily(options, profiles);
   return facet === "sizes"
     ? options.sort((a, b) => sized.indexOf(a.value) - sized.indexOf(b.value))
     : options.sort((a, b) => compareNames(a.label, b.label));
@@ -99,7 +118,7 @@ export function useFilterChips(
 ): FilterChip[] {
   const names = useFacetNames(value.loras.length > 0);
   const single = (
-    key: "comparison" | "date" | "rating" | "viewed",
+    key: "comparison" | "date" | "rating" | "viewed" | "work",
     choices: { value: string; label: string; chip?: string }[],
   ) => {
     const chosen = choices.find((choice) => choice.value === value[key]);
@@ -120,6 +139,7 @@ export function useFilterChips(
     ...single("rating", ratingChoices),
     ...single("viewed", viewedChoices),
     ...single("comparison", comparisonChoices),
+    ...single("work", workChoices),
     ...flag("favourite", "Favourites"),
     ...flag("originals", "Originals Only"),
     ...extra,
@@ -136,10 +156,11 @@ export function useFilterChips(
 
 /** The gallery's Filter popup: each filter's choices as chips, sections A–Z. */
 export function FilterPanel({
-  value,
-  onChange,
+  value: applied,
+  onChange: apply,
   facetCounts,
   compare,
+  rating,
 }: {
   value: GalleryFilters;
   onChange: (value: GalleryFilters) => void;
@@ -151,10 +172,20 @@ export function FilterPanel({
   };
   /** Comparison Status needs the Compare plugin. */
   compare: boolean;
+  /** Review offers no Rating. */
+  rating: boolean;
 }) {
+  // A chip shows as chosen at once while the gallery behind it updates without blocking input.
+  const [value, show] = useOptimistic(applied);
+  const onChange = (next: GalleryFilters) =>
+    startTransition(() => {
+      show(next);
+      apply(next);
+    });
   const names = useFacetNames(Boolean(facetCounts.data?.loras?.length));
+  const { profiles } = useProfiles();
   const single = (
-    key: "comparison" | "date" | "rating" | "viewed",
+    key: "comparison" | "date" | "rating" | "viewed" | "work",
     title: string,
     data: Option[],
   ) => (
@@ -167,7 +198,7 @@ export function FilterPanel({
   );
   const sections: { key: string; node: ReactNode }[] = [
     { key: "Date", node: single("date", "Date", dateChoices) },
-    { key: "Rating", node: single("rating", "Rating", ratingChoices) },
+    ...(rating ? [{ key: "Rating", node: single("rating", "Rating", ratingChoices) }] : []),
     { key: "Viewed Status", node: single("viewed", "Viewed Status", viewedChoices) },
     {
       key: "Show",
@@ -189,6 +220,7 @@ export function FilterPanel({
         />
       ),
     },
+    { key: "Work Status", node: single("work", "Work Status", workChoices) },
     ...(compare
       ? [
           {
@@ -199,7 +231,7 @@ export function FilterPanel({
       : []),
   ];
   for (const facet of facets) {
-    const options = optionsOf(names, facet, facetCounts.data?.[facet], value[facet]);
+    const options = optionsOf(profiles, names, facet, facetCounts.data?.[facet], value[facet]);
     // One origin alone wouldn't narrow the list, until it is chosen.
     const narrows = facet !== "origins" || options.length > 1 || value.origins.length > 0;
     if (!options.length || !narrows) continue;
@@ -227,7 +259,7 @@ export function FilterPanel({
           {...chipProps}
           color="red"
           variant="light"
-          leftSection={<icons.retry size={15} />}
+          leftSection={<icons.retry />}
           disabled={facetCounts.isFetching}
           onClick={() => void facetCounts.refetch()}
         >

@@ -1,11 +1,17 @@
-import { Kbd, Text } from "@mantine/core";
-import { useRef } from "react";
-import { useMarks } from "studio-web";
+import { Kbd, Stack, Text } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
+import { type ComponentProps, useRef, useState } from "react";
+import { queries, useMarks, useProfiles } from "studio-web";
 
 import { usePhone, useTouch } from "../../ui/usePhone";
-import type { MediaPicture } from "../gallery/ViewerPicture";
+import { MediaDetails } from "../gallery/MediaDetails";
+import { useUpscaleShown } from "../gallery/upscale";
+import { ViewerDetails } from "../gallery/ViewerDetails";
+import { type MediaPicture, mediaPicture } from "../gallery/ViewerPicture";
 import { isMulti } from "./cards";
 import type { DeckCard } from "./deck";
+import { DreamWhy } from "./DreamWhy";
+import { resultHeading } from "./heading";
 
 import classes from "./Deck.module.css";
 
@@ -70,3 +76,42 @@ export function useMarkDisplayed() {
     marks.mutate({ id, marks: { viewed: true } });
   };
 }
+
+/** Details for the result shown: why Dream made it, then the result's own details. */
+export function DeckDetails({
+  card,
+  shown,
+  ...props
+}: { card: DeckCard; shown: MediaPicture } & Omit<
+  ComponentProps<typeof ViewerDetails>,
+  "heading" | "children"
+>) {
+  const { profiles } = useProfiles();
+  return (
+    <ViewerDetails heading={resultHeading(shown, profiles)} {...props}>
+      <Stack gap="lg">
+        {card.card && <DreamWhy card={card.card} media={shown.media.id} />}
+        <MediaDetails item={shown.media} />
+      </Stack>
+    </ViewerDetails>
+  );
+}
+
+/**
+ * The image a single card's image was made from, which the card can show in its place as Original
+ * beside Current.
+ */
+export function useOriginal(card: DeckCard | undefined) {
+  const [upscaleShown] = useUpscaleShown();
+  const [shownFor, setShownFor] = useState<string>();
+  const media = card && !isMulti(card) ? card.members[0]!.media : undefined;
+  const parentId = media?.kind === "image" ? media.parentId : undefined;
+  const original = useQuery({ ...queries.item(parentId ?? 0), enabled: parentId !== undefined });
+  if (!card || !parentId || original.data?.kind !== "image" || original.data.deletedAt) return;
+  return {
+    picture: mediaPicture(original.data, upscaleShown),
+    shown: shownFor === card.key,
+    show: (shown: boolean) => setShownFor(shown ? card.key : undefined),
+  };
+}
+export type Original = ReturnType<typeof useOriginal>;

@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/tools"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -24,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -31,7 +35,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -46,7 +49,7 @@ var version = "dev"
 
 var plugins = map[string]plugin.Plugin{
 	"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "cloud": cloud.Plugin{},
-	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "library": library.Plugin{}, "mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
+	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
 }
 
 func main() {
@@ -56,7 +59,7 @@ func main() {
 	}
 }
 
-const usage = "usage: studio --config <studio.yaml> [--check | healthcheck]"
+const usage = "usage: studio [--config <studio.yaml>] [--check | healthcheck]"
 
 func run() error {
 	flags := flag.NewFlagSet("studio", flag.ContinueOnError)
@@ -71,12 +74,20 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	args := flags.Args()
-	cfg, err := config.Load(*path)
+	file, err := config.Read(*path)
+	if err != nil {
+		return err
+	}
+	settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins))}
+	cfg, err := file.Resolve(settings.List, nil)
 	if err != nil {
 		return err
 	}
 	switch {
 	case *check && len(args) == 0:
+		if err := checkStored(ctx, settings, cfg.DataDir); err != nil {
+			return err
+		}
 		fmt.Println("Studio configuration is valid")
 		return nil
 	case !*check && len(args) == 1 && args[0] == "healthcheck":
@@ -84,10 +95,24 @@ func run() error {
 	case *check || len(args) != 0:
 		return errors.New(usage)
 	}
-	return serve(ctx, cfg, store.Open)
+	ctx, restart := context.WithCancelCause(ctx)
+	settings.Restart = func() { restart(errRestart) }
+	if err := serve(ctx, cfg, store.Open, settings); err != nil || !errors.Is(context.Cause(ctx), errRestart) {
+		return err
+	}
+	slog.Info("Studio restarting")
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(exe, os.Args, os.Environ())
 }
 
-func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error)) error {
+var errRestart = errors.New("restart")
+
+// serve runs Studio. Given settings, the app settings stored in its database fill what the file
+// leaves out of cfg.
+func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -98,6 +123,19 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		return err
 	}
 	defer db.Close()
+	if settings != nil {
+		stored, err := db.Settings(ctx)
+		if err != nil {
+			return err
+		}
+		if err := db.KeepSettings(ctx, settings.File.Kept(settings.List, stored)); err != nil {
+			return err
+		}
+		if cfg, err = settings.File.Resolve(settings.List, stored); err != nil {
+			return err
+		}
+		settings.Running = settings.File.Values(settings.List, stored)
+	}
 	hub := events.New()
 	pushService, err := push.New(cfg.DataDir, cfg.Server.PublicURL, db, hub)
 	if err != nil {
@@ -120,7 +158,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
 	providers := queue.RadianceProviders(client, time.Second)
-	providers["upscale"] = queue.NewUpscale(db, files, client, 2*time.Second)
+	providers["upscale"] = queue.NewUpscale(db, files, client, time.Second)
 	jobCtx, stopJobs := context.WithCancel(context.Background())
 	jobs := queue.New(jobCtx, db, files, hub, providers)
 	defer func() {
@@ -129,27 +167,35 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}()
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
+	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL,
-		Assistant: &radiance.Assistant{Model: cfg.AssistantModel, Fallback: cfg.AssistantFallbackModel, Vision: cfg.AssistantVisionModel}}
+		Models: cfg.Models, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Fallback: cfg.Assistant.FallbackModel, Vision: cfg.Assistant.VisionModel}}
 	if d := cfg.Downloader; d != nil {
-		services.Downloader = downloader.NewClient(d.URL, d.Key)
+		services.Downloader = downloader.NewClient(d.URL, d.APIKey)
 	}
-	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, services, hub)
+	described := gallery.New(db, files, client, background, hub, cfg.Models.Vision, cfg.Models.Embedding, services.Assistant)
+	services.Gallery = described
+	registered, configs, err := withLibrary(cfg)
+	if err != nil {
+		return err
+	}
+	enabled, err := plugin.Load(ctx, registered, configs, services, hub, tools.Studio)
 	if err != nil {
 		return err
 	}
 	plugin.AddProviders(providers, enabled)
-	if radiance.CloudModel(cfg.AssistantModel) || radiance.CloudModel(cfg.AssistantVisionModel) {
-		cloud := enabled["cloud"].Cloud
-		if cloud == nil {
-			return errors.New("assistant-model and assistant-vision-model: a cloud model needs plugins.cloud.chat")
-		}
-		services.Assistant.CloudChat = cloud.Chat
+	gateway := enabled["cloud"].Cloud
+	if err := assistantCloud(cfg, gateway); err != nil {
+		return err
 	}
-	if part, ok := enabled["library"]; ok {
-		jobs.SetPrepare(part.Prepare)
-		jobs.SetExpand(part.Expand)
+	if gateway != nil {
+		services.Assistant.CloudChat = gateway.Chat
 	}
+	if settings != nil {
+		settings.Check = func(c config.Config) error { return checkPlugins(c, services) }
+	}
+	jobs.SetPrepare(enabled["library"].Prepare)
+	jobs.SetExpand(enabled["library"].Expand)
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
@@ -157,11 +203,10 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if cfg.Shares != nil {
 		shareKey = []byte(cfg.Shares.SigningKey)
 	}
-	described := gallery.New(db, files, client, background, hub, cfg.Gallery.VisionModel, cfg.Gallery.EmbeddingModel, services.Assistant)
 	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
-		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described,
+		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Version: version,
-		ShareKey: shareKey,
+		ShareKey: shareKey, Settings: settings, Downloader: cfg.Downloader != nil,
 	})
 	var tasks sync.WaitGroup
 	if described != nil {
@@ -198,6 +243,65 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		err := server.Shutdown(shutdown)
 		jobs.Drain(shutdown)
 		return err
+	}
+	return nil
+}
+
+// checkStored checks the file with the settings stored in its database, if there is one yet, as
+// Studio would start with them.
+func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string) error {
+	var stored map[string]json.RawMessage
+	path := filepath.Join(dataDir, "studio.sqlite")
+	if _, err := os.Stat(path); err == nil {
+		db, err := store.Open(ctx, path)
+		if err != nil {
+			return err
+		}
+		stored, err = db.Settings(ctx)
+		db.Close()
+		if err != nil {
+			return err
+		}
+	}
+	cfg, err := settings.File.Resolve(settings.List, stored)
+	if err != nil {
+		return err
+	}
+	return checkPlugins(cfg, plugin.Services{PublicURL: cfg.Server.PublicURL})
+}
+
+// checkPlugins configures cfg's enabled plugins as Studio's start does and checks the assistant.
+func checkPlugins(cfg config.Config, services plugin.Services) error {
+	services.PublicURL, services.Models = cfg.Server.PublicURL, cfg.Models
+	registered, configs, err := withLibrary(cfg)
+	if err != nil {
+		return err
+	}
+	gateway, err := plugin.Check(registered, configs, services)
+	if err == nil {
+		err = assistantCloud(cfg, gateway)
+	}
+	return err
+}
+
+// withLibrary adds Library, which every Studio runs, to the configured plugins.
+func withLibrary(cfg config.Config) (map[string]plugin.Plugin, map[string]config.Plugin, error) {
+	if _, ok := cfg.Plugins["library"]; ok {
+		return nil, nil, errors.New("plugins.library: Library is part of every Studio; its setting is library.adapter-paths")
+	}
+	registered, configs := maps.Clone(plugins), maps.Clone(cfg.Plugins)
+	registered["library"] = library.Plugin{AdapterPaths: cfg.Library.AdapterPaths}
+	if configs == nil {
+		configs = map[string]config.Plugin{}
+	}
+	configs["library"] = config.Plugin{Enabled: true}
+	return registered, configs, nil
+}
+
+// assistantCloud checks a cloud assistant model has the Cloud plugin's chat gateway.
+func assistantCloud(cfg config.Config, gateway *plugin.Cloud) error {
+	if (radiance.CloudModel(cfg.Assistant.Model) || radiance.CloudModel(cfg.Assistant.VisionModel)) && gateway == nil {
+		return errors.New("assistant.model and assistant.vision-model: a cloud model needs plugins.cloud.chat")
 	}
 	return nil
 }

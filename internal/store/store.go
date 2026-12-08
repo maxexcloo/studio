@@ -79,16 +79,11 @@ func (s *Store) migrate(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	// Databases created before migrations were recorded by name kept a count in user_version.
-	var version int
-	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return err
-	}
 	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		scope TEXT NOT NULL, name TEXT NOT NULL, applied_at INTEGER NOT NULL, PRIMARY KEY (scope, name))`); err != nil {
 		return err
 	}
-	if err := applyMigrations(ctx, tx, "", migrations, "migrations/*.sql", version); err != nil {
+	if err := applyMigrations(ctx, tx, "", migrations, "migrations/*.sql"); err != nil {
 		return err
 	}
 	return tx.Commit()

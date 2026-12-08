@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -80,14 +81,31 @@ func (w Window) open(now time.Time) bool {
 	return at >= w.From || at < w.To
 }
 
+// next is when the window next opens, or zero while it is open or unset.
+func (w Window) next(now time.Time) time.Time {
+	if w.open(now) {
+		return time.Time{}
+	}
+	local := now.In(w.Location)
+	start := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, w.Location).Add(w.From)
+	if !start.After(now) {
+		start = time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, w.Location).Add(w.From)
+	}
+	return start
+}
+
 // Background paces Studio's background AI work so it yields to people on a shared Radiance: one
 // request at a time, only to a model the fleet shows resident while no model is loading or waiting
-// for room (vision also only while no model runs anything, and inside the window), at most the rate
-// cap, and backing off while Radiance is busy. It never makes Radiance park or evict a model: only an
-// embedding model may load, and only while that evicts nothing. It waits while the fleet can't be read.
+// for room (vision also only while no model runs anything, and inside the window or once nobody has
+// used Studio for the idle time), at most the rate cap, and backing off while Radiance is busy. It
+// never makes Radiance park or evict a model: only an embedding or vision model may load, and only
+// while that evicts nothing. It waits while the fleet can't be read.
 type Background struct {
-	load    func(context.Context) (Fleet, error)
-	window  Window
+	load   func(context.Context) (Fleet, error)
+	window Window
+	// idle opens the window to vision work once Studio has been quiet this long; zero never does.
+	idle    time.Duration
+	touched atomic.Int64
 	spacing time.Duration
 	backoff Backoff
 	// poll is the longest wait before looking again: at a busy fleet, or for the window to open.
@@ -104,11 +122,13 @@ type Background struct {
 }
 
 func NewBackground(load func(context.Context) (Fleet, error), window Window, perMinute int) *Background {
-	return &Background{
+	b := &Background{
 		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
 		backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64},
 		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1), held: map[string]string{},
 	}
+	b.Touch()
+	return b
 }
 
 // Do runs call, one Radiance request of background work for model, once it may go. It returns
@@ -142,9 +162,30 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 	}
 	defer func() { <-b.turn }()
 	b.hold(model, "")
-	err := call(context.WithValue(ctx, backgroundKey{}, true))
+	err := call(WithBackground(ctx))
 	b.finish(err)
 	return err
+}
+
+// NextOpen is when the window next opens, or zero while it is open or unset.
+func (b *Background) NextOpen() time.Time {
+	return b.window.next(b.now())
+}
+
+// SetIdle sets how long Studio must be unused before vision work runs outside the window.
+func (b *Background) SetIdle(idle time.Duration) { b.idle = idle }
+
+// Touch records that someone is using Studio.
+func (b *Background) Touch() {
+	if b != nil {
+		b.touched.Store(b.now().UnixNano())
+	}
+}
+
+// open reports whether vision work may run now: inside the window, or once Studio has been unused
+// for the idle time.
+func (b *Background) open(now time.Time) bool {
+	return b.window.open(now) || b.idle > 0 && now.Sub(time.Unix(0, b.touched.Load())) >= b.idle
 }
 
 // hold logs why model's background work waits, or that it goes again, once each time it changes.
@@ -168,7 +209,7 @@ func (b *Background) wait(work Work) (time.Duration, string) {
 	defer b.mu.Unlock()
 	now := b.now()
 	wait := max(b.until.Sub(now), b.last.Add(b.spacing).Sub(now), 0)
-	if work == Vision && !b.window.open(now) {
+	if work == Vision && !b.open(now) {
 		return max(wait, b.poll), "outside the window"
 	}
 	return wait, ""
@@ -199,7 +240,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 		case m.Adapter:
 		case m.ID == model || slices.Contains(m.Aliases, model):
 			found = true
-			if m.State != "resident" && (work != Embedding || !fleet.room(m)) {
+			if m.State != "resident" && (work == Text || !fleet.room(m, work)) {
 				return b.poll, m.ID + " is " + m.State
 			}
 			if m.Waiting > 0 {
@@ -226,9 +267,13 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 const embeddingRoom = 5 << 29 // 2.5 GiB
 
 // room reports whether loading m would evict nothing: m is cold or parked, no model runs or waits,
-// no two-card model is resident, and a card has room for it. Only embedding models, which are
-// small, load this way; production parks or evicts them as usual when it needs the room.
-func (f Fleet) room(m FleetModel) bool {
+// no two-card model is resident, and a card has room for it. Only embedding and vision models load
+// this way, a vision model only once Radiance knows its charge; production parks or evicts them as
+// usual when it needs the room.
+func (f Fleet) room(m FleetModel, work Work) bool {
+	if work == Vision && m.Charge == 0 {
+		return false
+	}
 	if m.State != "cold" && m.State != "parked" {
 		return false
 	}

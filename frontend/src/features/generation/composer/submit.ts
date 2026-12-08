@@ -1,12 +1,13 @@
 // Generate: the submit label, why a run can't go yet, the time it should take, and sending it as
 // one job, or as a comparison of variants through the Compare plugin.
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, keys, submitMutation, useAccess } from "studio-web";
-import type { Profile } from "studio-web";
+import { api, type Profile, submitMutation, useAccess } from "studio-web";
 
+import { recordSubmit } from "../../settings/recordUsage";
 import { type ComparisonBody, comparisonRun } from "./compare";
 import { type Draft, getDraft, useDraft, valueOf } from "./draft";
 import { useLoraCatalogue, useModelLoras } from "./loraData";
+import { usePersonModel } from "./people";
 import { useComposerProfile } from "./profile";
 import { activeLoras, jobBody, type JobBody } from "./request";
 import { composerMutations, useSettled } from "./settled";
@@ -83,8 +84,9 @@ export function useSubmitState() {
   const { unused } = placeReferences(draft.references, slots);
   const capacity = slotCapacity(slots);
   const enabledLoras = activeLoras(draft.loras);
-  // LoRAs the model doesn't offer stay in the stack, marked unavailable, but can't run.
-  const offered = useModelLoras(profile?.cloud ? undefined : profile?.id);
+  // LoRAs the model doesn't offer stay in the stack, marked unavailable, but can't run; a model
+  // that takes no LoRAs offers none, whatever Radiance's list holds.
+  const offered = useModelLoras(profile?.loras && !profile.cloud ? profile.id : undefined);
   const unavailable =
     enabledLoras.length > 0 &&
     (profile?.cloud ||
@@ -116,7 +118,19 @@ export function useSubmitState() {
       : assisting
         ? "Wait for the prompt assistant to finish."
         : problems || undefined);
-  return { blockedReason, estimate, label };
+  return { assisting, blockedReason, estimate, label };
+}
+
+/** The draft on the model a run naming people moves to, without settings tuned to its own. */
+function personBody(draft: Draft, keeper: Profile) {
+  const {
+    guidance_scale: _guidance,
+    num_inference_steps: _steps,
+    quality: _quality,
+    sampler: _sampler,
+    ...settings
+  } = draft.settings;
+  return jobBody({ ...draft, model: keeper.id, settings }, keeper);
 }
 
 /** Sends the draft as it is now: one job, or one comparison; the draft stays for the next run. */
@@ -124,16 +138,14 @@ export function useSubmit(onSubmitted: (result: { comparison?: number; job?: num
   const access = useAccess();
   const client = useQueryClient();
   const { profile, profiles } = useComposerProfile();
+  const person = usePersonModel();
   const catalogue = useLoraCatalogue();
   const single = useMutation({ ...submitMutation(client), meta: { inlineError: true } });
   const compare = useMutation({
     meta: { inlineError: true },
     mutationFn: (body: ComparisonBody) =>
       api.request("POST /api/plugins/compare/comparisons", { body }),
-    onSuccess: (queued) => {
-      void client.invalidateQueries({ queryKey: keys.queue });
-      onSubmitted({ comparison: queued.id });
-    },
+    onSuccess: (queued) => onSubmitted({ comparison: queued.id }),
   });
   const comparing = useDraft((draft) => Boolean(draft.compare)) && access.compare;
   const active = comparing ? compare : single;
@@ -145,11 +157,17 @@ export function useSubmit(onSubmitted: (result: { comparison?: number; job?: num
       if (!profile) return;
       if (draft.compare && access.compare) {
         const run = comparisonRun(draft, profile, profiles, catalogue);
-        if (run.body) compare.mutate(run.body);
-      } else
-        single.mutate(jobBody(draft, profile), {
-          onSuccess: (job) => onSubmitted({ job: job.id }),
-        });
+        if (run.body) recordSubmit(false, compare.mutateAsync(run.body));
+      } else {
+        const sent = single.mutateAsync(
+          person ? personBody(draft, person.profile) : jobBody(draft, profile),
+        );
+        recordSubmit(Boolean(draft.parentId), sent);
+        sent.then(
+          (job) => onSubmitted({ job: job.id }),
+          () => {},
+        );
+      }
     },
   };
 }

@@ -16,12 +16,12 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -29,8 +29,7 @@ import (
 )
 
 func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_SIGNING", strings.Repeat("test", 8))
+	t.Parallel()
 	f := pluginStudio(t, "http://127.0.0.1:1",
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}, "library": {Enabled: true}})
@@ -65,7 +64,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	}
 	chat := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", "/api/plugins/chat/tools", "", nil, 200))
 	// MCP alone offers the upload tools and every destructive one.
-	mcpOnly := []string{"clear_failed_items", "delete_card", "delete_preset", "handover", "library_edit", "trash", "upload", "upload_link"}
+	mcpOnly := []string{"clear_failed_items", "delete_person", "delete_preset", "edit_library", "handover", "trash", "unfinished_items", "upload", "upload_link"}
 	for _, name := range mcpOnly {
 		if !names[name] || chat[name].Name != "" {
 			t.Fatalf("%s should be offered to MCP only", name)
@@ -117,8 +116,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 }
 
 func TestCloudQuotaAndGatewayJobs(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/assets/video" && r.Header.Get("Authorization") != "Bearer fixture" {
 			http.Error(w, "missing gateway auth", 403)
@@ -176,8 +174,7 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 }
 
 func TestChatOnCloudModels(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	t.Parallel()
 	var asked, sawImage atomic.Value
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
@@ -216,7 +213,7 @@ func TestChatOnCloudModels(t *testing.T) {
 	}, func(s *plugin.Services) { s.Assistant = &radiance.Assistant{Vision: "cloud/glm-flash"} })
 	type modelList struct{ Data []struct{ ID, Name string } }
 	models := readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
-	if fmt.Sprint(models.Data) != "[{chat-fixture Chat Fixture} {cloud/glm-flash GLM Flash (Cloud)} {cloud/kimi-uncensored Kimi Uncensored (Cloud)}]" {
+	if fmt.Sprint(models.Data) != "[{chat-fixture Chat Fixture} {cloud/glm-flash GLM Flash} {cloud/kimi-uncensored Kimi Uncensored}]" {
 		t.Fatalf("wrong chat models: %+v", models.Data)
 	}
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
@@ -250,8 +247,7 @@ func TestChatOnCloudModels(t *testing.T) {
 }
 
 func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/civitai/") && r.Header.Get("Authorization") != "Bearer fixture-civitai" {
 			http.Error(w, "auth required", 403)
@@ -277,8 +273,8 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}, "library": library.Plugin{}},
-		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/civitai", "api-token-env": "STUDIO_TEST_CIVITAI"}},
-			"reddit": {Enabled: true, Settings: map[string]any{"redlib-embed-url": "https://redlib.example", "redlib-url": upstream.URL}}, "library": {Enabled: true}})
+		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
+			"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}, "library": {Enabled: true}})
 	request(t, f, "GET", "/api/plugins/civitai/models?kind=lora", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/models/42", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/media?modelId=42", "", nil, 200).Body.Close()
@@ -299,7 +295,7 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 }
 
 func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
-	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	t.Parallel()
 	var calls atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -319,7 +315,7 @@ func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"library": {Enabled: true},
-			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-token-env": "STUDIO_TEST_CIVITAI"}}})
+			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}}})
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/11/import", "", nil, 201).Body.Close()
 	ev := stream(t, f, "")
 	request(t, f, "POST", "/api/plugins/civitai/updates/check", "", nil, 202).Body.Close()
@@ -336,8 +332,7 @@ func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
 }
 
 func TestCloudTextCreditsReadOnDemandAndCache(t *testing.T) {
-	t.Setenv("STUDIO_TEST_CLOUD_KEY", "fixture-gateway")
-	t.Setenv("STUDIO_TEST_CREDITS_KEY", "fixture-credit")
+	t.Parallel()
 	var calls atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)

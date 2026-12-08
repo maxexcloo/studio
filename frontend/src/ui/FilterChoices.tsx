@@ -8,16 +8,21 @@ import { usePhone } from "./usePhone";
 
 import classes from "./SectionToolbar.module.css";
 
+const shownLimit = 60;
+
 /**
  * One filter's choices, inline in a toolbar's Filter popover: All, then each option. A single
  * filter chooses exactly one, and All (`null`) filters nothing; `multiple` ones combine options,
  * and All (empty) is chosen while none are. A long list (`searchable`) gets a search and scrolls
- * inside its own area.
+ * inside its own area, listing only its first matches until searched. Options in order by `group` sit under its name.
  */
 export function FilterChoices(
   props: {
     label: string;
-    data: (string | { value: string; label: string; description?: string; count?: number })[];
+    data: (
+      | string
+      | { value: string; label: string; description?: string; count?: number; group?: string }
+    )[];
     searchable?: boolean;
     choiceLimit?: number;
   } & (
@@ -32,9 +37,16 @@ export function FilterChoices(
   const options = data.map((option) =>
     typeof option === "string" ? { value: option, label: option } : option,
   );
-  const shown = searchable
+  const matches = searchable
     ? options.filter((option) => option.label.toLowerCase().includes(search.trim().toLowerCase()))
     : options;
+  // Thousands of chips take seconds to render on a phone, so a long list shows its first
+  // matches and anything chosen; the search finds the rest.
+  const chosen = new Set(props.multiple ? props.value : [props.value]);
+  const shown = searchable
+    ? matches.filter((option, index) => index < shownLimit || chosen.has(option.value))
+    : matches;
+  const hidden = matches.length - shown.length;
   const chip = (option: (typeof options)[number]) => (
     <Chip
       key={option.value}
@@ -53,6 +65,17 @@ export function FilterChoices(
       )}
     </Chip>
   );
+  // A group's name takes its own line before its first chip.
+  const grouped = shown.flatMap((option, index) => [
+    ...(option.group && option.group !== shown[index - 1]?.group
+      ? [
+          <Text key={`group:${option.group}`} size="xs" c="dimmed" w="100%">
+            {option.group}
+          </Text>,
+        ]
+      : []),
+    chip(option),
+  ]);
   const chips = (all: ReactNode, choices: ReactNode) => (
     <Group
       gap="xs"
@@ -66,6 +89,11 @@ export function FilterChoices(
       {searchable && !shown.length && (
         <Text size="xs" c="dimmed">
           No matches.
+        </Text>
+      )}
+      {hidden > 0 && (
+        <Text size="xs" c="dimmed" w="100%">
+          {hidden.toLocaleString()} more. Search to find them.
         </Text>
       )}
     </Group>
@@ -93,7 +121,7 @@ export function FilterChoices(
             All
           </Chip>,
           <Chip.Group multiple value={props.value} onChange={props.onChange}>
-            {shown.map(chip)}
+            {grouped}
           </Chip.Group>,
         )
       ) : (
@@ -102,7 +130,7 @@ export function FilterChoices(
             <Chip name={name} value="" size="xs" variant="light">
               All
             </Chip>,
-            shown.map(chip),
+            grouped,
           )}
         </Chip.Group>
       )}

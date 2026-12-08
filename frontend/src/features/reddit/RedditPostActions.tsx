@@ -1,110 +1,114 @@
 import { Alert, Text } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "studio-web";
+import type { RedditPost } from "studio-web/reddit";
+import type { StoreMedia } from "studio-web/types";
 
 import { ActionBarGroups } from "../../ui/ActionBar";
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { plural } from "../../ui/plural";
-import { usePhone } from "../../ui/usePhone";
+import { useImportedActions } from "../gallery/useImportedActions";
 import { galleryPath } from "../gallery/viewerLink";
-import { useStageDraft } from "../generation/openComposer";
-import { useWriteRecreation } from "../generation/writeRecreation";
-import type { RedlibPost } from "./useRedlibFrame";
 
-/** Saves one of the post's images or videos to the account's Uploads, as the frame shows it. */
-const importMedia = ({ id, title, author, subreddit, media }: RedlibPost, index: number) =>
+/** Saves one of a post's images or videos to the account's Uploads, in the post's run. */
+const importMedia = ({ id, title, author, subreddit, media }: RedditPost, index: number) =>
   api.request("POST /api/plugins/reddit/posts/{id}/import", {
     params: { id },
-    body: { index, ...media[index]!, title, author, subreddit },
+    body: { index, kind: media![index]!.kind, path: media![index]!.path, title, author, subreddit },
   });
 
+/** Saves every image and video of a post, as one run; a partial import says what failed. */
+export async function importPost(post: RedditPost) {
+  const media = post.media ?? [];
+  const results = await Promise.allSettled(media.map((_, index) => importMedia(post, index)));
+  const failed = results.flatMap((result, index) =>
+    result.status === "rejected" ? [`${index + 1}: ${(result.reason as Error).message}`] : [],
+  );
+  if (failed.length === results.length) throw new Error(`Nothing was imported. ${failed[0]}`);
+  if (failed.length)
+    throw new Error(
+      `${plural(results.length - failed.length, "item")} added to Uploads. Item ${failed[0]}`,
+    );
+}
+
 /**
- * The shown post's actions: Import saves every image and video to Uploads as one run, which Open
- * Run then shows; Recreate with AI imports a single-image post's image and writes a prompt for it
- * in the composer.
+ * The shown post's Import, which saves its every image and video to Uploads as one run that Open
+ * Run then shows, and `media`, which imports the one shown once for the viewer's other actions.
  */
-export function useRedditPostActions(post?: RedlibPost) {
+export function useRedditImport(post: RedditPost, index: number) {
   const navigate = useNavigate();
-  const phone = usePhone();
-  const ai = useWriteRecreation(useStageDraft());
   const [imported, setImported] = useState<string>();
+  const shown = useRef(new Map<string, Promise<StoreMedia>>());
   const upload = useMutation({
     meta: { inlineError: true },
-    mutationFn: async (shown: RedlibPost) => {
-      const results = await Promise.allSettled(
-        shown.media.map((_, index) => importMedia(shown, index)),
-      );
-      const failed = results.flatMap((result, index) =>
-        result.status === "rejected" ? [`${index + 1}: ${(result.reason as Error).message}`] : [],
-      );
-      if (failed.length === results.length) throw new Error(`Nothing was imported. ${failed[0]}`);
-      if (failed.length)
-        throw new Error(
-          `${plural(results.length - failed.length, "item")} added to Uploads. Item ${failed[0]}`,
-        );
-    },
-    onSuccess: (_, shown) => setImported(shown.id),
+    mutationFn: importPost,
+    onSuccess: (_, done) => setImported(done.id),
   });
-  if (!post) return { busy: false };
-  const { media } = post;
-  const images = media.filter(({ kind }) => kind === "image").length;
-  const videos = media.length - images;
-  const counts = [images && plural(images, "Image"), videos && plural(videos, "Video")]
-    .filter(Boolean)
-    .join(" · ");
+  const media = post.media ?? [];
   const done = imported === post.id;
-  const progress = upload.isPending ? "Importing…" : ai.write.isPending ? "Writing Prompt…" : "";
   const openRun = () =>
-    navigate(galleryPath(media[0]!.kind === "video" ? "video" : "image"), {
+    navigate(galleryPath(media[0]?.kind === "video" ? "video" : "image"), {
       state: { set: `reddit:${post.id}` },
     });
-  const groups: Action[][] = [
-    [
-      done && media.length > 1
-        ? { id: "open-run", label: "Open Run", icon: icons.gallery, onClick: openRun }
-        : {
-            id: "import",
-            label: done ? "Imported" : "Import",
-            icon: icons.import,
-            disabled: done || !media.length,
-            loading: upload.isPending,
-            onClick: () => upload.mutate(post),
-          },
-      ...(media.length === 1 && images === 1
-        ? [
-            {
-              id: "recreate-ai",
-              label: "Recreate with AI",
-              icon: icons.assistant,
-              emphasis: "filled" as const,
-              disabled: !ai.profile,
-              loading: ai.write.isPending,
-              onClick: () =>
-                ai.write.mutate({
-                  image: false,
-                  media: async () => (await importMedia(post, 0)).id,
-                  model: ai.profile!.id,
-                }),
-            },
-          ]
-        : []),
-    ],
-  ];
-  // The count, or the work in progress, which phones show only while it runs.
-  const label = progress || (phone ? "" : counts || "No Importable Media");
-  const actions = (
-    <>
-      {label && (
-        <Text c="dimmed" size="xs" role="status" ps="xs" flex="none">
-          {label}
-        </Text>
-      )}
-      <ActionBarGroups groups={groups} labelled={["import", "open-run", "recreate-ai"]} fit />
-    </>
-  );
-  const errors = upload.error && <Alert color="red">{upload.error.message}</Alert>;
-  return { actions, busy: upload.isPending, errors };
+  const action: Action =
+    done && media.length > 1
+      ? { id: "open-run", label: "Open Run", icon: icons.gallery, onClick: openRun }
+      : {
+          id: "import",
+          label: done ? "Imported" : "Import",
+          icon: icons.import,
+          disabled: done || !media.length,
+          loading: upload.isPending,
+          onClick: () => upload.mutate(post),
+        };
+  const key = `${post.id}:${index}`;
+  return {
+    action,
+    busy: upload.isPending,
+    /** Import's progress while it runs, for the bar. */
+    progress: upload.isPending ? "Importing…" : "",
+    errors: upload.error && <Alert color="red">{upload.error.message}</Alert>,
+    /** The shown image or video in Uploads, imported on first use. */
+    media: () => {
+      const known = shown.current.get(key);
+      if (known) return known;
+      const pending = importMedia(post, index);
+      shown.current.set(key, pending);
+      pending.catch(() => shown.current.delete(key));
+      return pending;
+    },
+  };
+}
+
+/**
+ * A post's action bar in the viewer: Import (the whole post), then the
+ * shown image or video's Animate ▾, Recreate with AI and Reference in Composer. While Import runs
+ * it says so.
+ */
+export function useRedditPostBar(post: RedditPost, index: number) {
+  const imports = useRedditImport(post, index);
+  const kind = post.media?.[index]?.kind === "video" ? "video" : "image";
+  const more = useImportedActions({ kind, media: imports.media });
+  return {
+    actions: (
+      <>
+        {imports.progress && (
+          <Text c="dimmed" size="xs" role="status" ps="xs" flex="none">
+            {imports.progress}
+          </Text>
+        )}
+        <ActionBarGroups
+          groups={[[imports.action], more.actions]}
+          labelled={["import", "open-run", "animate", "recreate-ai"]}
+          fit
+        />
+      </>
+    ),
+    busy: imports.busy || more.busy,
+    errors: imports.errors,
+    dialogs: more.dialogs,
+  };
 }

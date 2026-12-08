@@ -12,12 +12,13 @@ import {
   useRef,
 } from "react";
 
+import { GridCell } from "./GridCell";
 import {
   type Placeable,
   firstAt,
   headingHeight,
   layOut,
-  lineMinWidth,
+  useOpeningOverscan,
   useWindowSpan,
 } from "./gridLayout";
 import { DateScrubber, type TimelineDay } from "./lazyMedia";
@@ -57,12 +58,19 @@ interface GridProps<T extends GridEntry> {
   measureWindow?: RefObject<(() => void) | null>;
   /** The tile the viewer closed on, to reveal and focus once. */
   focusKey: string | null;
+  /** The line under each tile, by entry key. */
+  lines: ReadonlyMap<string, string>;
   /** By date: the day index for the scrubber. */
   timeline?: TimelineDay[];
   onDate?: (day: TimelineDay) => void;
   jumpDay?: string;
   seekPending?: boolean;
+  /**
+   * A stable renderer, which reads changing state itself; `tileState` names what a tile shows of
+   * that state, so a change renders only the tiles whose state changed.
+   */
   renderTile: (entry: T, slot: TileSlot) => ReactNode;
+  tileState: (entry: T) => readonly unknown[];
   /** Pointer handlers for the whole grid, such as a phone's hold. */
   handlers?: Record<string, unknown>;
 }
@@ -78,21 +86,24 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   leading,
   measureWindow,
   focusKey,
+  lines,
   timeline,
   onDate,
   jumpDay,
   seekPending,
   renderTile,
+  tileState,
   handlers,
 }: GridProps<T>) {
   const { columns, host, width, cell, gap, anchor } = useGalleryLayout();
   const gridId = useId();
   const byDay = entries.some((entry) => entry.day);
   const layout = useMemo(
-    () => (width ? layOut(entries, columns, cell, gap) : null),
-    [entries, columns, cell, gap, width],
+    () => (width ? layOut(entries, columns, cell, gap, lines) : null),
+    [entries, columns, cell, gap, lines, width],
   );
-  const span = useWindowSpan(host, layout?.height || 0, null, overscan, measureWindow);
+  const spread = useOpeningOverscan(overscan);
+  const span = useWindowSpan(host, layout?.height || 0, null, spread, measureWindow);
   const places = useMemo(
     () => layout && new Map(layout.tiles.map((tile, index) => [entries[index].key, tile.top])),
     [layout, entries],
@@ -175,14 +186,13 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   const firstTile = layout ? firstAt(layout.tiles, span.top - layout.tallest) : 0;
   const lastTile = layout ? firstAt(layout.tiles, span.bottom) : 0;
   const within = (top: number, height: number) => top < span.bottom && top + height > span.top;
-  const visibleTop = span.top + overscan * window.innerHeight;
-  const visibleBottom = span.bottom - overscan * window.innerHeight;
+  const visibleTop = span.top + spread * window.innerHeight;
+  const visibleBottom = span.bottom - spread * window.innerHeight;
   return (
     <>
       <div
         ref={host}
         id={gridId}
-        role="list"
         data-gallery-view
         data-by-day={byDay || undefined}
         className={classes.grid}
@@ -218,23 +228,28 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
                 </Title>
               ),
           )}
-        {layout?.tiles.slice(firstTile, lastTile).map((tile, offset) => {
-          if (!within(tile.top, tile.height)) return null;
-          const entry = entries[firstTile + offset];
-          return (
-            <Cell
-              key={entry.key}
-              entry={entry}
-              left={tile.left}
-              top={tile.top}
-              width={cell}
-              height={tile.height}
-              eager={tile.top < visibleBottom && tile.top + tile.height > visibleTop}
-              onArrow={onArrow}
-              renderTile={renderTile as (entry: GridEntry, slot: TileSlot) => ReactNode}
-            />
-          );
-        })}
+        {/* Day headings sit beside the list, which holds only its tiles. */}
+        <div role="list" style={{ position: "absolute", inset: 0 }}>
+          {layout?.tiles.slice(firstTile, lastTile).map((tile, offset) => {
+            if (!within(tile.top, tile.height)) return null;
+            const entry = entries[firstTile + offset];
+            return (
+              <GridCell
+                key={entry.key}
+                entry={entry}
+                left={tile.left}
+                top={tile.top}
+                width={cell}
+                height={tile.height}
+                eager={tile.top < visibleBottom && tile.top + tile.height > visibleTop}
+                line={lines.get(entry.key)}
+                onArrow={onArrow}
+                state={tileState(entry)}
+                renderTile={renderTile as (entry: GridEntry, slot: TileSlot) => ReactNode}
+              />
+            );
+          })}
+        </div>
       </div>
       {byDay && layout && (
         <DateScrubber
@@ -252,49 +267,3 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
     </>
   );
 }) as <T extends GridEntry>(props: GridProps<T>) => ReactNode;
-
-/**
- * One placed tile. Memoised: a scroll changes which tiles are placed, not the tiles themselves, so
- * only those entering the window render. Every prop is a value or a stable callback.
- */
-const Cell = memo(function Cell({
-  entry,
-  left,
-  top,
-  width,
-  height,
-  eager,
-  onArrow,
-  renderTile,
-}: {
-  entry: GridEntry;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  eager: boolean;
-  onArrow: (key: string, event: KeyboardEvent<HTMLElement>) => void;
-  renderTile: (entry: GridEntry, slot: TileSlot) => ReactNode;
-}) {
-  return (
-    <div
-      role="listitem"
-      style={{
-        position: "absolute",
-        top: 0,
-        left,
-        width,
-        height,
-        transform: `translateY(${top}px)`,
-      }}
-    >
-      {renderTile(entry, {
-        style: { width: "100%", height: "100%" },
-        eager,
-        large: width * window.devicePixelRatio > 640,
-        line: width >= lineMinWidth ? entry.line : undefined,
-        onKeyDown: (event) => onArrow(entry.key, event),
-      })}
-    </div>
-  );
-});
