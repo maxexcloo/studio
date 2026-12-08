@@ -16,7 +16,7 @@ import (
 )
 
 func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -59,6 +59,7 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 }
 
 func TestModelsCarryComposerCapabilities(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -104,6 +105,7 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 }
 
 func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
+	t.Parallel()
 	fake := radiancefake.New()
 	var cold atomic.Bool
 	generated := make(chan string, 1)
@@ -177,6 +179,7 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 }
 
 func TestLoRAsCarryTheirCatalogueFamily(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
@@ -200,6 +203,7 @@ func TestLoRAsCarryTheirCatalogueFamily(t *testing.T) {
 }
 
 func TestLibraryListsWhenEachRecordWasSaved(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
@@ -215,6 +219,7 @@ func TestLibraryListsWhenEachRecordWasSaved(t *testing.T) {
 }
 
 func TestEstimateScalesRecentJobs(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)

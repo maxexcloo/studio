@@ -23,8 +23,7 @@ import (
 // MCP's reach: URL-only clients, the upload page, links and estimates, repeated and large generate
 // calls, the queue's order, paged search, comparisons of existing images and group edits.
 func TestMCPToolsReachEveryFeature(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_SIGNING", strings.Repeat("test", 8))
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "compare": compare.Plugin{}},

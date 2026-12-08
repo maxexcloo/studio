@@ -29,8 +29,7 @@ import (
 )
 
 func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_SIGNING", strings.Repeat("test", 8))
+	t.Parallel()
 	f := pluginStudio(t, "http://127.0.0.1:1",
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}, "library": {Enabled: true}})
@@ -117,8 +116,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 }
 
 func TestCloudQuotaAndGatewayJobs(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/assets/video" && r.Header.Get("Authorization") != "Bearer fixture" {
 			http.Error(w, "missing gateway auth", 403)
@@ -176,8 +174,7 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 }
 
 func TestChatOnCloudModels(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	t.Parallel()
 	var asked, sawImage atomic.Value
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
@@ -250,8 +247,7 @@ func TestChatOnCloudModels(t *testing.T) {
 }
 
 func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/civitai/") && r.Header.Get("Authorization") != "Bearer fixture-civitai" {
 			http.Error(w, "auth required", 403)
@@ -299,7 +295,7 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 }
 
 func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
-	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	t.Parallel()
 	var calls atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -336,8 +332,7 @@ func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
 }
 
 func TestCloudTextCreditsReadOnDemandAndCache(t *testing.T) {
-	t.Setenv("STUDIO_TEST_CLOUD_KEY", "fixture-gateway")
-	t.Setenv("STUDIO_TEST_CREDITS_KEY", "fixture-credit")
+	t.Parallel()
 	var calls atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)

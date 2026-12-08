@@ -18,7 +18,7 @@ import (
 )
 
 func TestAdminStorageUsageAndMaintenance(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(http.NotFoundHandler())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -198,6 +198,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 
 // Groups decide LoRA access; a person turns off only uncensored models for themselves.
 func TestPeopleTurnOffOnlyUncensoredModels(t *testing.T) {
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	request(t, f, "PUT", "/api/me/features", `{"loras":true}`, nil, 400).Body.Close()
 	account := readJSON[store.Account](t, request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200))

@@ -54,7 +54,7 @@ func maskURL(t *testing.T, width, height int) string {
 }
 
 func TestMasksInpaintWhereTheModelCan(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var instruction atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +98,7 @@ func TestMasksInpaintWhereTheModelCan(t *testing.T) {
 }
 
 func TestModelCardLimitsShapeImageJobs(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	sizes := make(chan string, 4)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

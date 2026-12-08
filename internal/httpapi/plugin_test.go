@@ -72,7 +72,7 @@ func (exampleJob) Run(ctx context.Context, _ store.Job, r *queue.Reporter) error
 func (exampleJob) Cancel(context.Context, store.Job) error { return nil }
 
 func TestPluginContributions(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	dir := t.TempDir()
