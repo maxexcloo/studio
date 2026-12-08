@@ -43,5 +43,10 @@ test("screens use the spacing tokens", () => {
       .map((path) => [path, rawValues(join(source, path))] as const)
       .filter(([, count]) => count > 0),
   );
-  expect(counts, "raw spacing, radius or size values per file; use tokens").toEqual(baseline);
+  // A count may fall without touching the baseline, so parallel merges that each clean a file
+  // can't turn main red; only growth fails.
+  const grown = Object.entries(counts).filter(
+    ([path, count]) => count > ((baseline as Record<string, number>)[path] ?? 0),
+  );
+  expect(grown, "raw spacing, radius or size values; use tokens").toEqual([]);
 });
