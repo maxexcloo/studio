@@ -15,7 +15,7 @@ import (
 )
 
 func TestGalleryFiltersLineageAndShares(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	var ids []int64
 	for index, kind := range []string{"image", "video", "image"} {
@@ -59,11 +59,11 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo || sets.Items[0].Cover != ids[2] || sets.Items[1].Cover != ids[1] {
 		t.Fatalf("wrong gallery sets: %+v", sets)
 	}
-	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/sets/generation/media?sort=oldest&limit=1", "", nil, 200))
+	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?set=generation&sort=oldest&limit=1", "", nil, 200))
 	if len(first.Items) != 1 || first.Items[0].ID != ids[0] || first.NextCursor == "" {
 		t.Fatalf("wrong first set page: %+v", first)
 	}
-	next := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/sets/generation/media?sort=oldest&limit=1&cursor="+first.NextCursor, "", nil, 200))
+	next := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?set=generation&sort=oldest&limit=1&cursor="+first.NextCursor, "", nil, 200))
 	if len(next.Items) != 1 || next.Items[0].ID != ids[1] || next.NextCursor != "" {
 		t.Fatalf("wrong second set page: %+v", next)
 	}
@@ -109,6 +109,7 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 }
 
 func TestGroupGrantsAndAdminIsolation(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"data":[{"id":"allowed"},{"id":"hidden"}]}`)
 	}))

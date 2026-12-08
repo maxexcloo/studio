@@ -14,6 +14,7 @@ import { plural } from "../../ui/plural";
 import { dateDensity } from "./dateDensity";
 import type { GridSection } from "./gridLayout";
 import { dayHeading } from "./mediaLabels";
+import { type TouchStart, touchDirection } from "./touchDirection";
 
 import classes from "./MediaGrid.module.css";
 
@@ -26,17 +27,6 @@ const noDates: TimelineDay[] = [];
 const clamp = (fraction: number) => Math.min(Math.max(fraction, 0), 1);
 const dateLabel = (day: string) => (day ? dayHeading(day) : "Undated");
 const topInset = (grid: HTMLElement) => parseFloat(getComputedStyle(grid).scrollMarginTop) || 0;
-const touchSlop = 8;
-
-type TouchStart = { x: number; y: number };
-
-function touchDirection(start: TouchStart, event: { clientX: number; clientY: number }) {
-  const x = Math.abs(event.clientX - start.x);
-  const y = Math.abs(event.clientY - start.y);
-  if (Math.max(x, y) < touchSlop) return;
-  return x >= y ? "horizontal" : "vertical";
-}
-
 /** Scrub the date index without reading media until a jump is committed. Ordinary scrolling follows the visible day. */
 export const DateScrubber = memo(function DateScrubber({
   host,
@@ -60,7 +50,7 @@ export const DateScrubber = memo(function DateScrubber({
   results: string;
 }) {
   const track = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState({ fraction: 0, day: "" });
+  const [position, setPosition] = useState({ day: "", percent: 0 });
   const [active, setActive] = useState(false);
   const [focus, setFocus] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
@@ -135,8 +125,10 @@ export const DateScrubber = memo(function DateScrubber({
               window.scrollY /
                 Math.max(document.documentElement.scrollHeight - window.innerHeight, 1),
             );
+      track.current?.style.setProperty("--scrubber-fraction", String(fraction));
+      const percent = Math.round(fraction * 100);
       setPosition((previous) =>
-        previous.fraction === fraction && previous.day === day ? previous : { fraction, day },
+        previous.percent === percent && previous.day === day ? previous : { day, percent },
       );
     };
     const scroll = () => {
@@ -192,9 +184,13 @@ export const DateScrubber = memo(function DateScrubber({
     setDrag(null);
   };
   const pendingIndex = seekPending && jumpDay !== undefined ? indices.get(jumpDay) : undefined;
-  const pendingPosition =
-    pendingIndex === undefined ? position.fraction : (pendingIndex + 0.5) / timeline.length;
-  const fraction = indexed && drag !== null ? drag : pendingPosition;
+  const shown =
+    indexed && drag !== null
+      ? drag
+      : pendingIndex === undefined
+        ? undefined
+        : (pendingIndex + 0.5) / timeline.length;
+  const fraction = shown ?? position.percent / 100;
   const previewing = indexed && (drag !== null || pendingIndex !== undefined);
   const day = previewing ? timeline[indexAt(fraction)].day : position.day;
   const dayIndex = indices.get(day);
@@ -249,7 +245,7 @@ export const DateScrubber = memo(function DateScrubber({
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         const bounds = event.currentTarget.getBoundingClientRect();
-        const fraction = indexed ? fromPointer(event.clientY, bounds) : position.fraction;
+        const fraction = indexed ? fromPointer(event.clientY, bounds) : position.percent / 100;
         const touchStart =
           event.pointerType === "touch" ? { x: event.clientX, y: event.clientY } : undefined;
         pointer.current = { bounds, fraction, frame: 0, touchStart };
@@ -290,7 +286,7 @@ export const DateScrubber = memo(function DateScrubber({
       }}
       onLostPointerCapture={endDrag}
     >
-      <div className={classes.thumb} style={{ "--scrubber-fraction": fraction } as CSSProperties}>
+      <div className={classes.thumb} style={{ "--scrubber-fraction": shown } as CSSProperties}>
         {(drag !== null || focus || pendingIndex !== undefined) && (
           <span className={classes.date}>{label}</span>
         )}

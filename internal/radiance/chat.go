@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -81,6 +83,11 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 }
 
 type backgroundKey struct{}
+
+// WithBackground marks a call's work as background, below what people wait for.
+func WithBackground(ctx context.Context) context.Context {
+	return context.WithValue(ctx, backgroundKey{}, true)
+}
 
 // priority is a chat call's place in Radiance's queue: background work below what people wait for.
 func priority(ctx context.Context) int {
@@ -179,7 +186,11 @@ func Truncate(text string, length int) string {
 	return text
 }
 
-var errSilent = errors.New("Radiance stopped answering")
+// ErrEnded is a streamed reply that ended before it finished: the connection broke, Radiance went
+// silent or the stream closed without a finish reason.
+var ErrEnded = errors.New("Radiance ended the reply early")
+
+var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)
 
 // stream posts a streamed chat completion and reads its reply. Radiance answers a stream for a
 // model that isn't open at once, with a keepalive comment while it loads the model and its own
@@ -207,6 +218,7 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 4096), 2<<20)
 	var content strings.Builder
+	calls := map[int]*ChatCall{}
 	finish := ""
 	total := 0
 	for scanner.Scan() {
@@ -262,14 +274,13 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 				delta(choice.Delta.Content)
 			}
 		}
+		// Parallel calls stream interleaved, each under its own index, which needn't start at 0.
 		for _, c := range choice.Delta.Calls {
-			if c.Index < 0 || c.Index >= 8 {
-				return reply, errors.New("Radiance returned an invalid tool index")
+			call := calls[c.Index]
+			if call == nil {
+				call = &ChatCall{Type: "function"}
+				calls[c.Index] = call
 			}
-			for len(reply.Calls) <= c.Index {
-				reply.Calls = append(reply.Calls, ChatCall{Type: "function"})
-			}
-			call := &reply.Calls[c.Index]
 			if c.ID != "" {
 				call.ID = c.ID
 			}
@@ -281,9 +292,15 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return reply, silent(err)
+		if err = silent(err); ctx.Err() == nil {
+			err = fmt.Errorf("%w: %w", ErrEnded, err)
+		}
+		return reply, err
 	}
 	reply.Content = content.String()
+	for _, index := range slices.Sorted(maps.Keys(calls)) {
+		reply.Calls = append(reply.Calls, *calls[index])
+	}
 	switch finish {
 	case "stop", "length":
 		if len(reply.Calls) > 0 {
@@ -299,7 +316,7 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 			}
 		}
 	default:
-		return reply, fmt.Errorf("Radiance chat ended without a completion: %q", finish)
+		return reply, fmt.Errorf("%w without a completion: %q", ErrEnded, finish)
 	}
 	return reply, nil
 }

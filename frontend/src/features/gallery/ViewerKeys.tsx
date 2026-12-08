@@ -14,9 +14,6 @@ export type ViewerKeys = {
   actions: Record<string, string>;
 };
 
-/** A surface's own actions answer E for their Edit and F for their Like. */
-export const surfaceKeys = { e: "edit", f: "like" };
-
 type Sides = {
   viewable: Picture[];
   currentIndex: number;

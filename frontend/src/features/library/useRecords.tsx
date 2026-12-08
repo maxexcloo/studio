@@ -71,10 +71,12 @@ export function useRecords(
     );
   const create = (entry: Partial<LibraryEntry> = {}) =>
     setEditing({ entry: { ...blank(spec.kind, spec.initial), ...entry, version: 0 } });
-  const menu = (row: Row, more?: ReactNode) => {
+  /** A record's ⋯: `use` (its usual action) first, then Edit, the kind's `more`, and Delete last. */
+  const menu = (row: Row, more?: ReactNode, use?: ReactNode) => {
     const { entry, saved } = row;
     return (
       <>
+        {use}
         <Menu.Item leftSection={<icons.edit size={16} />} onClick={() => open(row)}>
           {canEdit ? "Edit" : "Show"}
         </Menu.Item>

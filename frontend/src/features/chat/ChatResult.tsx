@@ -1,11 +1,12 @@
 import { Loader, Text, UnstyledButton } from "@mantine/core";
 import { useQueries } from "@tanstack/react-query";
 import { Suspense, useState } from "react";
-import { api, queries, useJob } from "studio-web";
+import { queries, useJob } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { icons } from "../../ui/icons";
 import { lazyLoaded } from "../../ui/lazyLoaded";
+import { mediaThumb } from "../generation/composer/referenceMedia";
 
 import classes from "./Chat.module.css";
 import result from "./ChatResult.module.css";
@@ -31,7 +32,7 @@ export function Thumb({
   return (
     <UnstyledButton className={classes.thumb} aria-label={label} onClick={() => open(item, items)}>
       <img
-        src={api.url("GET /api/media/{id}/thumb", { params: { id: String(item.id) } })}
+        src={mediaThumb(item.id)}
         alt=""
         loading="lazy"
         width={item.width || undefined}
@@ -75,12 +76,7 @@ export function Job({ id, open }: { id: number; open: OpenMedia }) {
   });
   const media = results.flatMap((result) => (result.data ? [result.data] : []));
   if (isError) return null;
-  if (
-    !entry ||
-    entry.phase === "queued" ||
-    entry.phase === "running" ||
-    entry.phase === "placeholder"
-  )
+  if (!entry || entry.phase === "queued" || entry.phase === "running")
     return (
       <div className={classes.pending} role="status">
         <Loader size="xs" color="gray" aria-hidden />

@@ -51,11 +51,12 @@ function useAccountAppearance() {
   const save = useMutation({
     mutationFn: (appearance: Appearance) =>
       api.request("PATCH /api/preferences", { body: { appearance } }),
-    onMutate: (appearance) =>
-      client.setQueryData<StorePreferences>(keys.preferences, (current) => ({
-        ...current,
-        appearance,
-      })),
+    onMutate: (appearance) => {
+      const previous = client.getQueryData<StorePreferences>(keys.preferences);
+      client.setQueryData(keys.preferences, { ...previous, appearance });
+      return previous;
+    },
+    onError: (_error, _appearance, previous) => client.setQueryData(keys.preferences, previous),
     onSuccess: (answer) => client.setQueryData(keys.preferences, answer),
   });
   const appearance: Appearance = { ...defaultAppearance, ...(account ?? saved) };

@@ -2,9 +2,13 @@ package httpapi
 
 import (
 	"cmp"
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -145,7 +149,7 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		return
 	}
 	// A new Studio asks for Radiance's address until the file or the app sets it.
-	connect := false
+	connect, found := false, ""
 	if a.Settings != nil && !a.Settings.File.Has("radiance.url") {
 		stored, err := a.DB.Settings(r.Context())
 		if !lookup(w, err) {
@@ -153,13 +157,46 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		}
 		_, set := stored["radiance.url"]
 		connect = !set
+		if connect {
+			found = a.findRadiance(r.Context())
+		}
 	}
 	plugin.JSON(w, 200, struct {
 		URL             string   `json:"publicUrl"`
 		Plugins         []string `json:"plugins"`
 		SingleUser      bool     `json:"singleUser"`
 		ConnectRadiance bool     `json:"connectRadiance"`
-		Agent           bool     `json:"agent"`
+		// SignIn is single-user, password or oidc.
+		SignIn      string `json:"signIn"`
+		Agent       bool   `json:"agent"`
+		RadianceURL string `json:"radianceUrl"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Agent})
+		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Agent, found})
+}
+
+// findRadiance returns the first of the default address and compose's that answers, or "".
+func (a API) findRadiance(ctx context.Context) string {
+	candidates := []string{"http://radiance:8000"}
+	for _, s := range a.Settings.List {
+		if s.Key == "radiance.url" {
+			candidates = append([]string{fmt.Sprint(s.Default)}, candidates...)
+		}
+	}
+	answers := make([]bool, len(candidates))
+	var wg sync.WaitGroup
+	for i, url := range candidates {
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			_, err := a.Radiance.At(url).Models(ctx)
+			answers[i] = err == nil
+		})
+	}
+	wg.Wait()
+	for i, ok := range answers {
+		if ok {
+			return candidates[i]
+		}
+	}
+	return ""
 }

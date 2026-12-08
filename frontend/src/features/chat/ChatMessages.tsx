@@ -1,6 +1,6 @@
-import { Alert, Anchor, Divider, Stack } from "@mantine/core";
+import { Alert, Anchor, Button, Divider, Group, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, memo, useState } from "react";
 import { Link } from "react-router";
 import { queries } from "studio-web";
 import type { ChatMessage, StoreGallerySet } from "studio-web/types";
@@ -33,9 +33,10 @@ function useTurnRuns(id: string | undefined) {
 /**
  * A conversation's messages: the person's as bubbles at the end with Copy and Edit, replies as
  * text at the start with their tool calls and, at a turn's end, Show in Gallery, Copy and, for the
- * last, Regenerate; then the reasoning and reply streaming in and any failure. Tool replies show inside their call.
+ * last, Regenerate; then the reasoning and reply streaming in and any failure, with Retry. Tool replies show inside their call.
+ * Memoised, so typing in the composer beside it renders none of it; `open` is stable.
  */
-export function ChatMessages({
+export const ChatMessages = memo(function ChatMessages({
   conversation,
   model,
   messages,
@@ -171,9 +172,20 @@ export function ChatMessages({
       <StreamingReply id={conversation?.id} replying={replying} onText={onStream} />
       {conversation?.status === "failed" && conversation.error && (
         <Alert color="red" variant="light" className={classes.reply}>
-          {conversation.error}
+          <Group justify="space-between" gap="xs">
+            <span>{conversation.error}</span>
+            <Button
+              size="compact-sm"
+              variant="light"
+              color="red"
+              disabled={busy}
+              onClick={() => regenerate.mutate({ id: conversation.id, model })}
+            >
+              Retry
+            </Button>
+          </Group>
         </Alert>
       )}
     </Stack>
   );
-}
+});

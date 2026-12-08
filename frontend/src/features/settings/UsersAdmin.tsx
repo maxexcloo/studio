@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { api, keys, queries, settingsQueries } from "studio-web";
 import type { StoreAdminAccount, StoreAdminState, StoreOwnerStats } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { formatBytes } from "../../ui/bytes";
 import { copyText } from "../../ui/clipboard";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -16,11 +17,10 @@ import { PhoneModal } from "../../ui/PhoneModal";
 import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { TableRecord } from "../../ui/TableRecord";
-import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount, usePlugin } from "../auth/AccountGate";
-import { type UserAction as Action, NewUser, RenameUser, UserMenu } from "./UserDialogs";
+import { type UserAction as Action, ActionDialogs, NewUser, UserMenu } from "./UserDialogs";
 import { useSave } from "./useSave";
 
 type Account = StoreAdminAccount;
@@ -50,7 +50,6 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [acting, setActing] = useState<{ action: Action; account: Account } | null>(null);
-  const renaming = useLastWhileClosing(acting?.action === "rename" ? acting.account : null);
   const done = () => setActing(null);
   // Changes show at once; access events bring the saved state.
   const change = useSave<StoreAdminState, { id: number; patch: Partial<Account> }>({
@@ -227,7 +226,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
             )}
             {phone && (
               <Menu.Item
-                leftSection={<icons.copy size={16} />}
+                leftSection={<icons.copy size={iconSizes.md} />}
                 onClick={() => void copyText(account.identity, "Sign-In ID")}
               >
                 Copy Sign-In ID
@@ -247,9 +246,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
       <PhoneModal opened={creating} onClose={() => setCreating(false)} title="New User">
         {creating && <NewUser admin={data} onClose={() => setCreating(false)} />}
       </PhoneModal>
-      <PhoneModal opened={acting?.action === "rename"} onClose={done} title="Rename User">
-        {renaming && <RenameUser key={renaming.id} account={renaming} onClose={done} />}
-      </PhoneModal>
+      <ActionDialogs acting={acting} onClose={done} />
       {confirm(
         "role",
         promote ? "Make Administrator" : "Make User",

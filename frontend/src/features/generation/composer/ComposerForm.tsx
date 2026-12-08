@@ -8,7 +8,6 @@ import { lazyLoaded } from "../../../ui/lazyLoaded";
 import { usePhone } from "../../../ui/usePhone";
 import { usePromptAssist } from "./assistant";
 import { type Draft, emptyDraft, getDraft, setDraft, useDraft } from "./draft";
-import { KindSwitch } from "./kindSwitch";
 import type { Kind } from "./models";
 import { PromptFields } from "./PromptFields";
 import { useSubmit, useSubmitState } from "./submit";
@@ -64,14 +63,12 @@ export function ComposerForm({
   compact = false,
   focusPrompt,
   fill,
-  onDone,
   onKindChange,
   onSubmitted,
 }: {
   compact?: boolean;
   focusPrompt?: boolean;
   fill?: boolean;
-  onDone?: () => void;
   onKindChange: (kind: Kind) => void;
   onSubmitted: (result: { comparison?: number; job?: number }) => void;
 }) {
@@ -127,25 +124,20 @@ export function ComposerForm({
       </form>
     );
   return (
-    <KindSwitch.Provider value={onKindChange}>
-      <Suspense fallback={null}>
-        <ComposerEditor
-          assist={assist}
-          submit={{
-            ...state,
-            error: submit.error,
-            pending: submit.isPending,
-            run: submit.submit,
-          }}
-          clear={
-            assist.undo && !clear.onUndo ? { onClear: assist.undo, onUndo: assist.undo } : clear
-          }
-          onKindChange={onKindChange}
-          focusPrompt={focusPrompt}
-          fill={fill}
-          onDone={onDone}
-        />
-      </Suspense>
-    </KindSwitch.Provider>
+    <Suspense fallback={null}>
+      <ComposerEditor
+        assist={assist}
+        submit={{
+          ...state,
+          error: submit.error,
+          pending: submit.isPending,
+          run: submit.submit,
+        }}
+        clear={assist.undo && !clear.onUndo ? { onClear: assist.undo, onUndo: assist.undo } : clear}
+        onKindChange={onKindChange}
+        focusPrompt={focusPrompt}
+        fill={fill}
+      />
+    </Suspense>
   );
 }

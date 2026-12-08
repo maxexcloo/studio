@@ -178,7 +178,7 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   const id = await upload(request, "civitai-heron.png", [40, 90, 160]);
   const imported = await (await request.get(`/api/media/${id}`)).json();
   let imports = 0;
-  await page.route("**/api/media/import/url", (route) => {
+  await page.route("**/api/plugins/civitai/media/*/import", (route) => {
     imports++;
     return route.fulfill({ json: imported });
   });

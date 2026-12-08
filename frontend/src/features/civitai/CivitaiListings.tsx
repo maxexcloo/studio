@@ -11,12 +11,21 @@ import {
   civitaiPath,
 } from "./civitai";
 import { CivitaiMedia } from "./CivitaiMedia";
-import { coverOf, metaOf, mediaQuery, modelsQuery, picture, recipeOf, text } from "./items";
+import {
+  count,
+  coverOf,
+  metaOf,
+  mediaQuery,
+  modelsQuery,
+  picture,
+  reactionsOf,
+  recipeOf,
+  text,
+} from "./items";
 
 const typeLabel = (value: string) =>
   civitaiModelTypes.find((type) => type.value === value.toLowerCase())?.label.replace(/s$/, "") ??
   (value === "LORA" ? "LoRA" : value);
-const count = new Intl.NumberFormat(undefined, { notation: "compact" });
 const matches = (needle: string, values: (string | undefined)[]) =>
   !needle || values.some((value) => value?.toLowerCase().includes(needle));
 
@@ -132,7 +141,12 @@ export function CivitaiMediaListing({
           label: tileName(item),
           picture: picture(item),
           title: item.username || "Unknown",
-          detail: text(metaOf(item).Model),
+          detail: [
+            item.stats && `♥ ${count.format(reactionsOf(item.stats))}`,
+            item.baseModel ?? text(metaOf(item).Model),
+          ]
+            .filter(Boolean)
+            .join(" · "),
         }))}
         selected={selected}
         selectingDisabled={importing}

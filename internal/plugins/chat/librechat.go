@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -227,7 +228,8 @@ func libreChatBranch(branch []libreChatMessage) ([]Message, bool) {
 }
 
 // saveLibreChat writes a conversation as the account's chat, replacing its messages, unless it is
-// as last imported; a chat running a reply, or another account's, is left alone.
+// as last imported; a chat running a reply, or another account's, is left alone. The hash is of
+// LibreChat's text, before dead result links go, so stripping them changes no import.
 func (s *service) saveLibreChat(ctx context.Context, account int64, c libreChatConversation, messages []Message) (bool, error) {
 	data, err := json.Marshal([]any{c.Title, c.Model, messages})
 	if err != nil {
@@ -255,6 +257,9 @@ func (s *service) saveLibreChat(ctx context.Context, account int64, c libreChatC
 			return err
 		}
 		for _, m := range messages {
+			if m.Role == "assistant" {
+				m.Content = withoutResultLinks(m.Content)
+			}
 			if _, err := appendMessages(ctx, tx, Conversation{ID: c.ID, Turn: m.Turn}, Message{ChatMessage: m.ChatMessage}); err != nil {
 				return err
 			}
@@ -271,4 +276,57 @@ func (s *service) saveLibreChat(ctx context.Context, account int64, c libreChatC
 	}
 	s.Publish(account, "conversation.changed", saved)
 	return true, nil
+}
+
+// An earlier Studio linked results under /mcp/results/, which no longer exist: a Markdown link or
+// image keeps its text, and a bare or angle-bracketed link goes.
+var (
+	resultLink     = regexp.MustCompile(`!?\[([^\]]*)\]\(\s*<?https?://[^\s)>]*/mcp/results/[^\s)>]*>?\s*\)`)
+	bareResultLink = regexp.MustCompile(`<?https?://[^\s<>()\]]*/mcp/results/[A-Za-z0-9_.~-]*>?`)
+)
+
+// withoutResultLinks is a reply's text without its dead /mcp/results/ links, all else unchanged.
+func withoutResultLinks(text string) string {
+	if !strings.Contains(text, "/mcp/results/") {
+		return text
+	}
+	return bareResultLink.ReplaceAllString(resultLink.ReplaceAllString(text, "$1"), "")
+}
+
+// stripResultLinks takes dead /mcp/results/ links out of the imported replies saved before the
+// importer did, logging how many replies held them before and after.
+func (s *service) stripResultLinks(ctx context.Context, tx *sql.Tx) error {
+	type reply struct {
+		id      int64
+		content string
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, value->>'$.content' FROM chat_messages
+		WHERE role='assistant' AND value->>'$.content' LIKE '%/mcp/results/%'`)
+	if err != nil {
+		return err
+	}
+	var found []reply
+	for rows.Next() {
+		var r reply
+		if err := rows.Scan(&r.id, &r.content); err != nil {
+			rows.Close()
+			return err
+		}
+		found = append(found, r)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(found) == 0 {
+		return err
+	}
+	left := 0
+	for _, r := range found {
+		stripped := withoutResultLinks(r.content)
+		if strings.Contains(stripped, "/mcp/results/") {
+			left++
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE chat_messages SET value=json_set(value,'$.content',?) WHERE id=?", stripped, r.id); err != nil {
+			return err
+		}
+	}
+	slog.Info("Stripped dead result links from imported chat replies", "before", len(found), "after", left)
+	return nil
 }

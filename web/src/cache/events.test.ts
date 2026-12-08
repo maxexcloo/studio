@@ -118,18 +118,20 @@ test("a purge removes the item everywhere and refreshes sets only when it had on
   expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(true);
 });
 
-test("a new version refreshes the family it joins", () => {
+test("a new version or derived result refreshes the family it joins", () => {
   const client = new QueryClient();
   client.setQueryData(keys.versions(1), [media(1)]);
   client.setQueryData(keys.versions(8), [media(8)]);
+  client.setQueryData(keys.derived(8), []);
   send(client, { payload: media(2, { parentId: 1 }), type: "media.created" });
   expect(client.getQueryState(keys.versions(1))?.isInvalidated).toBe(true);
   expect(client.getQueryState(keys.versions(8))?.isInvalidated).toBe(false);
+  send(client, { payload: media(3, { params: { referenceIds: [8] } }), type: "media.created" });
+  expect(client.getQueryState(keys.derived(8))?.isInvalidated).toBe(true);
 });
 
-test("job events build the feed, attach partial previews and drop them when finished", () => {
+test("job events update the job, attach partial previews and drop them when finished", () => {
   const client = new QueryClient();
-  client.setQueryData(keys.jobs, pages([[job(3)]]));
   send(client, { payload: job(4), type: "job.queued" });
   send(client, {
     payload: job(4, { progress: 25, status: "running", updatedAt: 10 }),
@@ -144,7 +146,7 @@ test("job events build the feed, attach partial previews and drop them when fini
   partial(0, 1);
   partial(0, 2);
   send(client, { payload: {}, type: "reset" });
-  expect(ids(client, keys.jobs)).toEqual([[4, 3]]);
+  expect(client.getQueryData<StoreJob>(keys.job(4))?.progress).toBe(25);
   expect(client.getQueryData<Previews>(keys.previews)?.[4]?.map((p) => p.url)).toEqual([
     "/api/jobs/4/previews/0?step=2",
     "/api/jobs/4/previews/1?step=1",
@@ -155,9 +157,7 @@ test("job events build the feed, attach partial previews and drop them when fini
   });
   expect(client.getQueryData<Previews>(keys.previews)?.[4]).toBeUndefined();
   send(client, { payload: job(4, { status: "running", updatedAt: 10 }), type: "job.progress" });
-  expect(client.getQueryData<Pages<StoreJob>>(keys.jobs)?.pages[0]?.items?.[0]?.status).toBe(
-    "done",
-  );
+  expect(client.getQueryData<StoreJob>(keys.job(4))?.status).toBe("done");
 });
 
 test("a job's older copy arriving after its events leaves the queue as they left it", () => {
@@ -170,15 +170,13 @@ test("a job's older copy arriving after its events leaves the queue as they left
 
 test("a cloud fallback updates the job with its message", () => {
   const client = new QueryClient();
-  client.setQueryData(keys.jobs, pages([[job(4, { updatedAt: 10 })]]));
+  client.setQueryData(keys.job(4), job(4, { updatedAt: 10 }));
   const message = "Cloud limit reached, ran locally on qwen-image";
   send(client, {
     payload: job(4, { fallback: message, model: "qwen-image", updatedAt: 20 }),
     type: "job.fallback",
   });
-  expect(client.getQueryData<Pages<StoreJob>>(keys.jobs)?.pages[0]?.items?.[0]?.fallback).toBe(
-    message,
-  );
+  expect(client.getQueryData<StoreJob>(keys.job(4))?.fallback).toBe(message);
 });
 
 test("views patch in place, while a new view and a replay gap refetch", () => {
@@ -260,7 +258,7 @@ test("a failed job marks the failed list stale and queue state replaces the cach
 test("queue counts go stale when a job changes state, not on its progress", () => {
   const client = new QueryClient();
   const state = queueState({ queued: 1 });
-  client.setQueryData(keys.jobs, pages([[job(4)]]));
+  client.setQueryData(keys.job(4), job(4));
   client.setQueryData(keys.queue, state);
   send(client, { payload: { ...job(4), status: "running" }, type: "job.progress" });
   expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(true);

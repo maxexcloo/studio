@@ -178,8 +178,3 @@
   gap: var(--mantine-spacing-xs);
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
 }
-
-.composerTools {
-  flex: 1;
-  justify-content: flex-end;
-}

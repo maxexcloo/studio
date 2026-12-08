@@ -49,6 +49,36 @@ func TestWindowCrossesMidnight(t *testing.T) {
 	if !(Window{}).open(time.Now()) {
 		t.Fatal("no window should mean any time")
 	}
+	for hour, want := range map[int]int{12: 22, 23: 0, 2: 0} {
+		next := w.next(time.Date(2026, 12, 6, hour, 0, 0, 0, time.UTC))
+		if hour == 12 && next.Hour() != want || hour == 12 && next.Day() != 6 {
+			t.Fatalf("window after %02d:00 opens at %v", hour, next)
+		}
+		if hour != 12 && !next.IsZero() {
+			t.Fatalf("window open at %02d:00 has no next opening: %v", hour, next)
+		}
+	}
+	if next := (Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}).next(time.Date(2026, 12, 6, 5, 0, 0, 0, time.UTC)); next.Day() != 7 || next.Hour() != 1 {
+		t.Fatalf("window opens tomorrow at %v", next)
+	}
+}
+
+func TestVisionRunsOutsideTheWindowOnceStudioIsIdle(t *testing.T) {
+	b := NewBackground(nil, Window{From: 1 * time.Hour, To: 2 * time.Hour, Location: time.UTC}, 60)
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	b.now = func() time.Time { return now }
+	b.SetIdle(15 * time.Minute)
+	b.Touch()
+	if b.open(now.Add(14 * time.Minute)) {
+		t.Fatal("vision work ran while Studio was in use")
+	}
+	if !b.open(now.Add(15 * time.Minute)) {
+		t.Fatal("vision work waited for the window although Studio was idle")
+	}
+	b.SetIdle(0)
+	if b.open(now.Add(time.Hour)) {
+		t.Fatal("no idle time should keep vision work to the window")
+	}
 }
 
 func fastBackground(t *testing.T, fleet *radiancefake.Fleet) (*Background, *Client) {
@@ -261,7 +291,7 @@ func TestEmbeddingRoomFollowsTheModelsCharge(t *testing.T) {
 		{0, 2 << 30, false},
 	} {
 		m := FleetModel{ID: "embed", State: "cold", Charge: c.charge}
-		if got := (Fleet{Models: []FleetModel{m}, Cards: []FleetCard{{FreeBytes: c.free}}}).room(m); got != c.fits {
+		if got := (Fleet{Models: []FleetModel{m}, Cards: []FleetCard{{FreeBytes: c.free}}}).room(m, Embedding); got != c.fits {
 			t.Errorf("charge %d into %d free: %v", c.charge, c.free, got)
 		}
 	}

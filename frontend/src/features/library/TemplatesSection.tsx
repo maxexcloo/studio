@@ -13,7 +13,13 @@ import {
 } from "./entries";
 import { TextField, withValue } from "./fields";
 import type { FieldsProps, KindSpec } from "./RecordEditor";
-import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
+import {
+  RecordSection,
+  Secondary,
+  UncensoredFlag,
+  updatedColumn,
+  versionColumn,
+} from "./RecordSection";
 import { useRecords, withDrafts } from "./useRecords";
 
 const types = [
@@ -176,6 +182,7 @@ export function TemplatesSection({ heading }: { heading: ReactNode }) {
             sortValue: (row) => usedInLabel(row.entry),
             cell: (row) => <Secondary>{usedInLabel(row.entry)}</Secondary>,
           },
+          updatedColumn,
           versionColumn,
         ]}
         onCreate={() => records.create()}

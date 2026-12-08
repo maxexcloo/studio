@@ -19,6 +19,7 @@ import (
 )
 
 func TestPushDevicesAndSettingsAPI(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.sqlite"))
 	if err != nil {

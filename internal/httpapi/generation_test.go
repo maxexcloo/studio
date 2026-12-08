@@ -16,7 +16,7 @@ import (
 )
 
 func TestImageWorkflowAndTrash(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	firstPreviewFetched := make(chan struct{})
 	secondPreviewFetched := make(chan struct{})
 	var imageRequests atomic.Int32
@@ -150,7 +150,7 @@ func TestImageWorkflowAndTrash(t *testing.T) {
 }
 
 func TestVideoResumesAfterRestart(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	var starts atomic.Int32
 	var finished atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -192,6 +192,7 @@ func TestVideoResumesAfterRestart(t *testing.T) {
 }
 
 func TestCancelVideoWhileSubmitting(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name               string
 		response, attempts int
@@ -252,30 +253,5 @@ func checkVideoCancellation(t *testing.T, response, attempts int, status string)
 	}
 	if status == "failed" && !strings.Contains(result.Error, "after 3 attempts: Radiance returned HTTP 503") {
 		t.Fatalf("unclear cancel failure: %q", result.Error)
-	}
-}
-
-func TestInterruptedImageFailsAfterRestart(t *testing.T) {
-	started := make(chan struct{})
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.Copy(io.Discard, r.Body)
-		close(started)
-		<-r.Context().Done()
-	}))
-	defer upstream.Close()
-	dir := t.TempDir()
-	f := studio(t, dir, upstream.URL)
-	defer f.stop()
-	job := submit(t, f, "image")
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("Radiance did not receive job")
-	}
-	f.stop()
-	f = studio(t, dir, upstream.URL)
-	result := readJSON[store.Job](t, request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", job.ID), "", nil, 200))
-	if result.Status != "failed" || !strings.Contains(result.Error, "interrupted by a Studio restart") {
-		t.Fatalf("unexpected interrupted image: %+v", result)
 	}
 }

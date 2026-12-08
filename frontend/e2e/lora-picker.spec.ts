@@ -1,15 +1,6 @@
 import { type Page } from "@playwright/test";
 
-import {
-  expandComposer,
-  expect,
-  finishTyping,
-  generate,
-  isPhone,
-  test,
-  tile,
-  unique,
-} from "./fixtures";
+import { expandComposer, expect, generate, isPhone, test, tile, unique } from "./fixtures";
 
 // Fake Radiance offers one adapter to its image model; Studio spells out its ID.
 const lora = "Fixture Adapter";
@@ -46,7 +37,6 @@ test("A chosen LoRA joins the stack with its strength and runs with the prompt",
   if (isPhone(page)) await page.getByRole("button", { name: "Close LoRAs", exact: true }).click();
   else await page.keyboard.press("Escape");
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
-  await finishTyping(page);
   await composer.getByRole("button", { name: "Generate Image", exact: true }).click();
   await expect(tile(page, prompt)).toBeVisible();
 });

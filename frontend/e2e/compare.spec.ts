@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, isPhone, openDetails, test, tile, unique, upload } from "./fixtures";
 
-type Comparison = { id: number; rating: string; winnerId?: number };
+type Comparison = { id: number; winnerId?: number };
 
 /** Compares images as they are; each side is named by its model and letter. */
 async function compare(api: APIRequestContext, title: string, mediaIds: number[]) {
@@ -59,7 +59,7 @@ test("Number keys pick the winner, which likes it, and again clears it", async (
   const clear = page.getByRole("button", { name: "Clear Winner Fixture Image B", exact: true });
   await expect(clear).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await read(request, id)).winnerId).toBe(second);
-  // The winner's Like lands after the comparison saves it.
+  // Picking a winner likes it.
   await expect
     .poll(async () => (await (await request.get(`/api/media/${second}`)).json()).verdict)
     .toBe("like");
@@ -69,6 +69,29 @@ test("Number keys pick the winner, which likes it, and again clears it", async (
     page.getByRole("button", { name: "Pick Fixture Image B as Winner", exact: true }),
   ).toBeVisible();
   await expect.poll(async () => (await read(request, id)).winnerId).toBeUndefined();
+});
+
+test("A comparison's winner is a liked variant the list can filter by @shared", async ({
+  page,
+  request,
+}) => {
+  const title = unique("Orchard Pair");
+  const first = await upload(request, "Windfall.png", [200, 90, 60]);
+  const second = await upload(request, "Blossom.png", [230, 180, 200]);
+  const id = await compare(request, title, [first, second]);
+  const card = page.getByRole("button", { name: `Open Comparison: ${title}`, exact: true });
+  const list = (verdict: string) =>
+    `/images/comparisons?q=${encodeURIComponent(title)}&verdict=${verdict}`;
+  await page.goto(list("like"));
+  await expect(page.getByText("No matches.")).toBeVisible();
+  const picked = await request.put(`/api/plugins/compare/comparisons/${id}/winner`, {
+    data: { mediaId: first },
+  });
+  expect(picked.ok()).toBe(true);
+  await page.goto(list("like"));
+  await expect(card).toBeVisible();
+  await page.goto(list("dislike"));
+  await expect(page.getByText("No matches.")).toBeVisible();
 });
 
 test("The layout is remembered and Split chooses its pair from the images", async ({

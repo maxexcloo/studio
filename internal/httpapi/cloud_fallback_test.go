@@ -21,8 +21,7 @@ import (
 )
 
 func TestCloudFallsBackToLocalModel(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	t.Parallel()
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/images/generations" {
 			http.NotFound(w, r)
@@ -90,8 +89,7 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 }
 
 func TestCloudBatchFallsBackPastTheLimit(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
+	t.Parallel()
 	gateway := httptest.NewServer(http.NotFoundHandler())
 	defer gateway.Close()
 	local := httptest.NewServer(radiancefake.New())
@@ -128,9 +126,7 @@ func requestBody(t *testing.T, f fixture, id int64) json.RawMessage {
 
 // Once every Grok account has used most of its week, Dream's cloud work runs on the local fallback.
 func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_CLOUD", "fixture")
-	t.Setenv("STUDIO_TEST_CLIPROXY_MANAGEMENT", "management")
+	t.Parallel()
 	cliproxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v8/management/credentials":
