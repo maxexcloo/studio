@@ -11,6 +11,7 @@ import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts } from "./e
 import { useGuideUsers } from "./GuidesSection";
 import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
+import { useRadianceActions } from "./RadianceActions";
 import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
 import { useLibraryModels } from "./useLibraryModels";
 import { type Row, useRecords, withDrafts } from "./useRecords";
@@ -22,6 +23,7 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
   const civitai = useCivitaiLink();
   const phone = usePhone();
   const radiance = useLibraryModels();
+  const control = useRadianceActions();
   const records = useAllEntries("models");
   const drafts = useDrafts("models", true);
   const { bindings } = useGuideUsers();
@@ -179,17 +181,21 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
           recordSet.menu(
             row,
             cards.has(row.entry.id) && (
-              <Menu.Item
-                leftSection={<icons.guide size={16} />}
-                onClick={() => setGuiding(row.entry.id)}
-              >
-                Guide…
-              </Menu.Item>
+              <>
+                <Menu.Item
+                  leftSection={<icons.guide size={16} />}
+                  onClick={() => setGuiding(row.entry.id)}
+                >
+                  Guide…
+                </Menu.Item>
+                {control.menu(row.entry.id)}
+              </>
             ),
           )
         }
       />
       {recordSet.dialogs}
+      {control.dialogs}
       {merging && <DuplicatesDialog kind="models" close={() => setMerging(false)} />}
       {guiding && (
         <GuideDialog model={guiding} binding={bindingOf(guiding)} close={() => setGuiding(null)} />

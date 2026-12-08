@@ -105,7 +105,7 @@ test("Edit in Composer loads a Library preset into the draft", async ({ page }) 
   await expect(reopened.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
 });
 
-test("Files lists studio-agent's files and deletes one after confirming @shared", async ({
+test("Files lists studio-agent's files, renames one and deletes it after confirming @shared", async ({
   page,
 }) => {
   const name = `${unique("qa-file").replace(" ", "-")}.safetensors`;
@@ -124,9 +124,14 @@ test("Files lists studio-agent's files and deletes one after confirming @shared"
   await page.route("**/api/plugins/library/files", (route) =>
     route.fulfill({ json: { downloads: [], files } }),
   );
+  const renamed = name.replace(".safetensors", "-renamed.safetensors");
   await page.route("**/api/plugins/library/files/models/**", (route) => {
+    if (route.request().method() === "PATCH") {
+      files = files.map((file) => ({ ...file, name: renamed, path: `/models/${renamed}` }));
+      return route.fulfill({ json: files[0] });
+    }
     files = [];
-    return route.fulfill({ json: { directory: "models", name } });
+    return route.fulfill({ json: { directory: "models", name: renamed } });
   });
   await page.goto("/library#files");
   // A row's actions name its file; the name itself may wrap at its punctuation.
@@ -137,10 +142,16 @@ test("Files lists studio-agent's files and deletes one after confirming @shared"
   await expect(page.getByRole("cell", { name: "Image", exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "SDXL", exact: true })).toBeVisible();
   await actions.click();
+  await page.getByRole("menuitem", { name: "Rename…", exact: true }).click();
+  const rename = page.getByRole("dialog", { name: "File Name" });
+  await rename.getByRole("textbox", { name: "File Name" }).fill(renamed);
+  await rename.getByRole("button", { name: "Rename" }).click();
+  const renamedActions = page.getByRole("button", { name: `Actions for ${renamed}`, exact: true });
+  await renamedActions.click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Delete File" })
     .getByRole("button", { name: "Delete" })
     .click();
-  await expect(actions).toHaveCount(0);
+  await expect(renamedActions).toHaveCount(0);
 });
