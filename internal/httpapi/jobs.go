@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -39,19 +39,17 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	// Some video models run without a lora-dir (FastH3), so a video model whose card doesn't say
 	// takes LoRAs only where the Library has LoRAs for its family.
 	families, names, guidance := map[string]bool{}, map[string]string{}, map[string]float64{}
-	if _, ok := a.Plugins["library"]; ok {
-		if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {
-			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
-			return
-		}
-		if names, err = library.ModelNames(r.Context(), a.DB); err != nil {
-			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
-			return
-		}
-		if guidance, err = library.ModelGuidance(r.Context(), a.DB); err != nil {
-			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
-			return
-		}
+	if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {
+		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
+		return
+	}
+	if names, err = library.ModelNames(r.Context(), a.DB); err != nil {
+		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
+		return
+	}
+	if guidance, err = library.ModelGuidance(r.Context(), a.DB); err != nil {
+		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
+		return
 	}
 	entries := make([]entry, 0, len(models))
 	for _, model := range models {

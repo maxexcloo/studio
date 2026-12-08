@@ -29,6 +29,7 @@ type Config struct {
 	Downloader *Downloader       `yaml:"downloader" doc:"The downloader service beside Radiance's models (cmd/studio-downloader), which fetches model and LoRA files for administrators. Downloads are unavailable without it."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is already resident."`
+	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles, guides and people."`
 	Shares     *Shares           `yaml:"shares" doc:"Signs share links so owners can copy an existing link again; without it each link shows only when it is made."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins, each off until enabled."`
 }
@@ -82,13 +83,17 @@ type Background struct {
 	Location *time.Location `yaml:"-"`
 }
 
+type Library struct {
+	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
+}
+
 type Shares struct {
 	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign share links." example:"STUDIO_SHARE_SIGNING_KEY"`
 	SigningKey    string `yaml:"-"`
 }
 
 type Plugin struct {
-	Enabled  bool           `yaml:"enabled" doc:"Run this plugin. Chat, Compare and Library run unless turned off; the rest need their settings first." default:"false" app:"true"`
+	Enabled  bool           `yaml:"enabled" doc:"Run this plugin. Chat and Compare run unless turned off; the rest need their settings first." default:"false" app:"true"`
 	Settings map[string]any `yaml:",inline"`
 }
 

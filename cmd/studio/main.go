@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/maxexcloo/studio/internal/tools"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -26,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -33,7 +35,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -48,7 +49,7 @@ var version = "dev"
 
 var plugins = map[string]plugin.Plugin{
 	"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "cloud": cloud.Plugin{},
-	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "library": library.Plugin{}, "mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
+	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
 }
 
 func main() {
@@ -173,7 +174,11 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models.Vision, cfg.Models.Embedding, services.Assistant)
 	services.Gallery = described
-	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, services, hub, tools.Studio)
+	registered, configs, err := withLibrary(cfg)
+	if err != nil {
+		return err
+	}
+	enabled, err := plugin.Load(ctx, registered, configs, services, hub, tools.Studio)
 	if err != nil {
 		return err
 	}
@@ -188,10 +193,8 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if settings != nil {
 		settings.Check = func(c config.Config) error { return checkPlugins(c, services) }
 	}
-	if part, ok := enabled["library"]; ok {
-		jobs.SetPrepare(part.Prepare)
-		jobs.SetExpand(part.Expand)
-	}
+	jobs.SetPrepare(enabled["library"].Prepare)
+	jobs.SetExpand(enabled["library"].Expand)
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
@@ -269,11 +272,29 @@ func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string
 // checkPlugins configures cfg's enabled plugins as Studio's start does and checks the assistant.
 func checkPlugins(cfg config.Config, services plugin.Services) error {
 	services.PublicURL, services.Models = cfg.Server.PublicURL, cfg.Models
-	gateway, err := plugin.Check(plugins, cfg.Plugins, services)
+	registered, configs, err := withLibrary(cfg)
+	if err != nil {
+		return err
+	}
+	gateway, err := plugin.Check(registered, configs, services)
 	if err == nil {
 		err = assistantCloud(cfg, gateway)
 	}
 	return err
+}
+
+// withLibrary adds Library, which every Studio runs, to the configured plugins.
+func withLibrary(cfg config.Config) (map[string]plugin.Plugin, map[string]config.Plugin, error) {
+	if _, ok := cfg.Plugins["library"]; ok {
+		return nil, nil, errors.New("plugins.library: Library is part of every Studio; its setting is library.adapter-paths")
+	}
+	registered, configs := maps.Clone(plugins), maps.Clone(cfg.Plugins)
+	registered["library"] = library.Plugin{AdapterPaths: cfg.Library.AdapterPaths}
+	if configs == nil {
+		configs = map[string]config.Plugin{}
+	}
+	configs["library"] = config.Plugin{Enabled: true}
+	return registered, configs, nil
 }
 
 // assistantCloud checks a cloud assistant model has the Cloud plugin's chat gateway.

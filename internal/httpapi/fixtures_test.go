@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -41,6 +42,10 @@ func studio(t *testing.T, dir, upstream string) fixture {
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		cancel()
+		t.Fatal(err)
+	}
+	// Library is part of every Studio; main migrates it as it loads.
+	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	hub := events.New()

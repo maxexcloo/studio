@@ -28,28 +28,16 @@ func Migrate(ctx context.Context, db *store.Store) error {
 	return db.MigratePlugin(ctx, "library", migrations())
 }
 
-type Plugin struct{}
-
-// On runs the plugin unless the configuration turns it off.
-func (Plugin) On() bool { return true }
+// Plugin is Library, which every Studio runs, with the LoRA files Radiance doesn't list.
+type Plugin struct{ AdapterPaths map[string]string }
 
 type library struct {
 	plugin.Services
 	adapterPaths map[string]string
 }
 
-type settings struct {
-	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
-}
-
-func (Plugin) Settings() any { return &settings{} }
-
-func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin.Contribution, error) {
-	var cfg settings
-	if err := plugin.Settings(values, &cfg); err != nil {
-		return plugin.Contribution{}, err
-	}
-	l := library{Services: services, adapterPaths: cfg.AdapterPaths}
+func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
+	l := library{Services: services, adapterPaths: p.AdapterPaths}
 	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames,
 		Guides: func(ctx context.Context, a store.Account, model string) ([]string, error) {
 			return GuideTexts(ctx, l.Store, a, model, "rewrite")

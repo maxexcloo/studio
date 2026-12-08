@@ -178,7 +178,7 @@ func TestStudioListLatency(t *testing.T) {
 		Server: loopbackServer(t), DataDir: dir, Auth: config.Auth{Mode: "single-user"},
 		Radiance:   config.Radiance{URL: fake.URL, APIKey: "fixture"},
 		Background: config.Background{MaxPerMinute: 12},
-		Plugins:    map[string]config.Plugin{"library": {Enabled: true}, "compare": {Enabled: true}},
+		Plugins:    map[string]config.Plugin{"compare": {Enabled: true}},
 	}
 	run := func() func() {
 		ctx, stop := context.WithCancel(t.Context())

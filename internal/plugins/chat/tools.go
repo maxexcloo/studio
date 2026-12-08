@@ -6,8 +6,8 @@ import (
 	"errors"
 	"github.com/maxexcloo/studio/internal/tools"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/store"
 )
 

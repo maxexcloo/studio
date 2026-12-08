@@ -343,10 +343,6 @@ func (s *service) importReference(w http.ResponseWriter, r *http.Request, a stor
 		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
-	if !s.Enabled("library") {
-		plugin.Problem(w, 409, "Enable the Library plugin to import references")
-		return
-	}
 	m, ok := s.load(w, r, a)
 	if !ok {
 		return

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugins/library"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -588,9 +588,6 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 
 // readLoRAs reads what the Library knows of LoRAs, which nothing does while it is off.
 func (s *service) readLoRAs(ctx context.Context, tx *sql.Tx) (library.LoRAs, error) {
-	if !s.Enabled("library") {
-		return nil, nil
-	}
 	return library.ReadLoRAs(ctx, tx)
 }
 
