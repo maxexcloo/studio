@@ -13,6 +13,7 @@ import { useGuideUsers } from "./GuidesSection";
 import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
 import { summary, useModelUse } from "./modelUse";
+import { useRadianceActions } from "./RadianceActions";
 import {
   RecordSection,
   Secondary,
@@ -31,6 +32,7 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
   const phone = usePhone();
   const radiance = useQuery(queries.models());
   const listed = radiance.data?.data ?? [];
+  const control = useRadianceActions();
   const records = useAllEntries("models");
   const drafts = useDrafts("models", true);
   const { bindings } = useGuideUsers();
@@ -197,18 +199,22 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
           return recordSet.menu(
             row,
             models.has(row.entry.id) && (
-              <Menu.Item
-                leftSection={<icons.guide size={16} />}
-                onClick={() => setGuiding(row.entry.id)}
-              >
-                Guide…
-              </Menu.Item>
+              <>
+                <Menu.Item
+                  leftSection={<icons.guide size={16} />}
+                  onClick={() => setGuiding(row.entry.id)}
+                >
+                  Guide…
+                </Menu.Item>
+                {control.menu(row.entry.id)}
+              </>
             ),
             output && inComposer.model(output, row.entry.id),
           );
         }}
       />
       {recordSet.dialogs}
+      {control.dialogs}
       {merging && <DuplicatesDialog kind="models" close={() => setMerging(false)} />}
       {guiding && (
         <GuideDialog model={guiding} binding={bindingOf(guiding)} close={() => setGuiding(null)} />

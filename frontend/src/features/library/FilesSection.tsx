@@ -1,17 +1,16 @@
-import { Badge, Menu, Stack } from "@mantine/core";
+import { Badge, Menu, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { StudioError, api, useFamilyLabel } from "studio-web";
 import {
-  type DownloaderDownload,
-  type DownloaderListing,
+  type AgentDownload,
+  type AgentListing,
   libraryKeys,
   libraryQueries,
   withDownload,
 } from "studio-web/library";
 
 import { formatBytes } from "../../ui/bytes";
-import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { formatDate } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
@@ -21,18 +20,22 @@ import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionTo
 import { TableRecord } from "../../ui/TableRecord";
 import { useListFilters } from "../../ui/useListFilters";
 import { AddFileDialog, folders } from "./AddFileDialog";
+import { useFileActions } from "./FileActions";
 
 /** A file beside Radiance, or a download that hasn't become one: queued, running, failed or stopped. */
 type Row = {
   key: string;
   directory: string;
   name: string;
+  path: string;
+  /** The SHA-256 a LoRA's metadata records, which Verify compares. */
+  sha256?: string;
   size: number;
   when: number;
   /** A file's kind (LoRA, or the model's Image, Video or Chat) and family; downloads have neither. */
   type?: string;
   family?: string;
-  download?: DownloaderDownload;
+  download?: AgentDownload;
 };
 
 const typeLabels: Record<string, string> = {
@@ -56,7 +59,26 @@ function statusOf({ download }: Row): [string, string] {
   return [download.state === "downloading" && share ? `${label} ${share}%` : label, color];
 }
 
-function rowsOf(listing: DownloaderListing): Row[] {
+const sha256Of = (metadata: unknown) => {
+  const sha256 = (metadata as { sha256?: unknown } | undefined)?.sha256;
+  return typeof sha256 === "string" ? sha256.toLowerCase() : undefined;
+};
+
+/** Free space per disk, once for folders that share one. */
+function diskSpace(listing: AgentListing) {
+  const disks = listing.disks ?? [];
+  const shared = disks.every(
+    (disk) => disk.total === disks[0]?.total && disk.free === disks[0]?.free,
+  );
+  return (shared ? disks.slice(0, 1) : disks)
+    .map(
+      (disk) =>
+        `${shared ? "" : `${folders[disk.directory] ?? disk.directory}: `}${formatBytes(disk.free)} free of ${formatBytes(disk.total)}`,
+    )
+    .join(" · ");
+}
+
+function rowsOf(listing: AgentListing): Row[] {
   return [
     ...(listing.downloads ?? [])
       .filter((download) => download.state !== "done")
@@ -64,6 +86,7 @@ function rowsOf(listing: DownloaderListing): Row[] {
         key: download.id,
         directory: download.directory,
         name: download.name,
+        path: download.path,
         size: download.total ?? download.received,
         when: download.started,
         download,
@@ -72,6 +95,8 @@ function rowsOf(listing: DownloaderListing): Row[] {
       key: `${file.directory}/${file.name}`,
       directory: file.directory,
       name: file.name,
+      path: file.path,
+      sha256: sha256Of(file.metadata),
       size: file.size,
       when: file.modified,
       type: file.type && (typeLabels[file.type] ?? file.type),
@@ -81,7 +106,7 @@ function rowsOf(listing: DownloaderListing): Row[] {
 }
 
 /**
- * Library › Files: the model and LoRA files the downloader keeps beside Radiance, and its downloads.
+ * Library › Files: the model and LoRA files studio-agent keeps beside Radiance, and its downloads.
  * Download events keep the list current.
  */
 export function FilesSection({ heading }: { heading: ReactNode }) {
@@ -91,18 +116,14 @@ export function FilesSection({ heading }: { heading: ReactNode }) {
   const listing = useQuery(libraryQueries.files());
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
-  const [deleting, setDeleting] = useState<Row>();
-  const started = (download: DownloaderDownload) =>
-    client.setQueryData(libraryKeys.files, (data: DownloaderListing | undefined) =>
+  const fileActions = useFileActions();
+  const started = (download: AgentDownload) =>
+    client.setQueryData(libraryKeys.files, (data: AgentListing | undefined) =>
       withDownload(data, download),
     );
   const act = useMutation({
-    mutationFn: ({ row, action }: { row: Row; action: "clear" | "delete" | "retry" }) => {
+    mutationFn: ({ row, action }: { row: Row; action: "clear" | "retry" }) => {
       const { download } = row;
-      if (action === "delete")
-        return api.request("DELETE /api/plugins/library/files/{directory}/{name...}", {
-          params: { directory: row.directory, name: row.name },
-        });
       if (action === "retry" && download)
         return api
           .request("POST /api/plugins/library/files", {
@@ -142,7 +163,9 @@ export function FilesSection({ heading }: { heading: ReactNode }) {
         />
       </SectionHeader>
       {unavailable ? (
-        <EmptyState>Studio has no downloader for model files.</EmptyState>
+        <EmptyState>
+          Managing model files needs studio-agent (agent in Settings › Configuration).
+        </EmptyState>
       ) : listing.error ? (
         <LoadFailed error={listing.error}>Couldn't load Files.</LoadFailed>
       ) : (
@@ -210,13 +233,7 @@ export function FilesSection({ heading }: { heading: ReactNode }) {
           ]}
           rowActions={(row) =>
             !row.download ? (
-              <Menu.Item
-                color="red"
-                leftSection={<icons.delete size={16} />}
-                onClick={() => setDeleting(row)}
-              >
-                Delete
-              </Menu.Item>
+              fileActions.menu(row)
             ) : ["queued", "downloading"].includes(row.download.state) ? (
               <Menu.Item
                 leftSection={<icons.stop size={16} />}
@@ -243,23 +260,13 @@ export function FilesSection({ heading }: { heading: ReactNode }) {
           }
         />
       )}
+      {listing.data?.disks?.length ? (
+        <Text size="sm" c="dimmed">
+          {diskSpace(listing.data)}
+        </Text>
+      ) : null}
       <AddFileDialog opened={adding} onClose={() => setAdding(false)} onStarted={started} />
-      <ConfirmDialog
-        opened={!!deleting}
-        title="Delete File"
-        action="Delete"
-        pending={act.isPending}
-        onConfirm={() =>
-          deleting &&
-          act.mutate(
-            { row: deleting, action: "delete" },
-            { onSuccess: () => setDeleting(undefined) },
-          )
-        }
-        onClose={() => setDeleting(undefined)}
-      >
-        Radiance can no longer load {deleting?.name} once it's deleted.
-      </ConfirmDialog>
+      {fileActions.dialogs}
     </Stack>
   );
 }

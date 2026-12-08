@@ -5,8 +5,8 @@
 !cmd/
 !cmd/studio/
 !cmd/studio/*.go
-!cmd/studio-downloader/
-!cmd/studio-downloader/*.go
+!cmd/studio-agent/
+!cmd/studio-agent/*.go
 !internal/
 !internal/**
 !frontend/

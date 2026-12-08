@@ -156,9 +156,12 @@ export function useProfiles() {
   const library = useQuery({ ...libraryQueries.models(), enabled: access.library });
   const clouds = useCloudModels(access.cloud);
   const profiles = useMemo(() => {
+    // Library lists every Radiance model; one with a preset has a record.
     const records = new Map(
-      (library.data?.data ?? []).map(
-        (row) => [String(object(row.model).id), object(object(row.preset?.data).defaults)] as const,
+      (library.data?.data ?? []).flatMap((row) =>
+        row.preset
+          ? [[String(object(row.model).id), object(object(row.preset.data).defaults)] as const]
+          : [],
       ),
     );
     const local: Profile[] = (models.data?.data ?? []).flatMap(

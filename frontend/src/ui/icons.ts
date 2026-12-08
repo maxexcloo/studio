@@ -136,6 +136,8 @@ export const icons = {
   paste: Lucide.ClipboardPaste,
   /** Holding and releasing work: the queue and Dream. */
   pause: filled(Lucide.Pause),
+  /** Pinning a model so Radiance keeps it loaded (Library › Models). */
+  pin: Lucide.Pin,
   /** A saved preset: the Presets chip and Library › Presets. */
   preset: Lucide.Bookmark,
   /** Seeing a choice full screen before choosing it, or media alone without its controls. */

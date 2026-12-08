@@ -29,9 +29,15 @@ With Docker, run the published image on the host's network, since single-user mo
 docker run -d --name studio --network host -v studio-data:/data ghcr.io/maxexcloo/studio:latest
 ```
 
-[`config/compose.yaml`](config/compose.yaml) runs Studio, Radiance, Redlib and the model downloader from their published images. Copy [`config/.env.example`](config/.env.example) to `config/.env`, fill it in, then run `docker compose -f config/compose.yaml up -d` and open <http://localhost:8787>, where the first visit sets up Studio's administrator.
+[`config/compose.yaml`](config/compose.yaml) runs Studio, Radiance, Redlib and studio-agent from their published images. Copy [`config/.env.example`](config/.env.example) to `config/.env`, fill it in, then run `docker compose -f config/compose.yaml up -d` and open <http://localhost:8787>, where the first visit sets up Studio's administrator.
 
 For Kubernetes, Studio's own deployment in [kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/studio) is an example.
+
+studio-agent (`cmd/studio-agent`) is optional and lets administrators manage Radiance's model and LoRA files and fleet file from the app:
+
+- **Compose:** the `agent` service, which `agent.url` names.
+- **Kubernetes:** the `ghcr.io/maxexcloo/studio-agent` image beside Radiance with its models mounted, named by `agent.url` and `agent.api-key-env`.
+- **One computer:** set `agent.model-dir`, `agent.lora-dir` and `agent.radiance-config`, and Studio runs it itself.
 
 ## Configure
 

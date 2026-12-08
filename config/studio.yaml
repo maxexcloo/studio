@@ -10,6 +10,6 @@ auth:
 radiance:
   url: http://radiance:8000
   api-key-env: RADIANCE_API_KEY
-downloader:
-  url: http://downloader:8790
-  api-key-env: STUDIO_DOWNLOADER_KEY
+agent:
+  url: http://agent:8790
+  api-key-env: STUDIO_AGENT_KEY

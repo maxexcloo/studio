@@ -177,7 +177,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: DownloaderDownload;
+    response: AgentDownload;
     transport: "json";
   };
   "DELETE /api/plugins/library/files/{directory}/{name...}": {
@@ -186,6 +186,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Record<string, string> | null;
+    transport: "json";
+  };
+  "DELETE /api/plugins/library/fleet/models/{name}": {
+    params: { "name": string; };
+    query: { "version"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryFleetFile;
     transport: "json";
   };
   "DELETE /api/plugins/library/items/{kind}/{id...}": {
@@ -881,7 +889,15 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: DownloaderListing;
+    response: AgentListing;
+    transport: "json";
+  };
+  "GET /api/plugins/library/fleet": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryFleetFile;
     transport: "json";
   };
   "GET /api/plugins/library/guides/bound": {
@@ -1161,7 +1177,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "connectRadiance": boolean; "downloader": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
+    response: { "agent": boolean; "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/notifications": {
@@ -1290,6 +1306,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "title"?: string | null; };
     response: void;
+    transport: "json";
+  };
+  "PATCH /api/plugins/library/files/{directory}/{name...}": {
+    params: { "directory": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "name": string; };
+    response: AgentFile;
     transport: "json";
   };
   "PATCH /api/plugins/taste/profile": {
@@ -1609,7 +1633,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: DownloaderDownload;
+    response: AgentDownload;
     transport: "json";
   };
   "POST /api/plugins/civitai/models/{id}/import": {
@@ -1812,12 +1836,20 @@ export interface StudioRoutes {
     response: { "since": number | null; };
     transport: "json";
   };
+  "POST /api/plugins/library/checksums": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "directory": string; "name": string; };
+    response: { "sha256": string; };
+    transport: "json";
+  };
   "POST /api/plugins/library/files": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: { "directory": string; "name"?: string; "sha256"?: string; "url": string; };
-    response: DownloaderDownload;
+    response: AgentDownload;
     transport: "json";
   };
   "POST /api/plugins/library/imports/media/{id}/describe": {
@@ -1882,6 +1914,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "decision": string; "version": number; };
     response: LibraryProposal;
+    transport: "json";
+  };
+  "POST /api/plugins/library/radiance/models/{name}/{action}": {
+    params: { "action": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/plugins/library/radiance/reload": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
     transport: "json";
   };
   "POST /api/plugins/library/versions/{kind}/{id...}": {
@@ -2324,6 +2372,14 @@ export interface StudioRoutes {
     response: DreamAccountState;
     transport: "json";
   };
+  "PUT /api/plugins/library/fleet/models/{name}": {
+    params: { "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: LibraryFleetChangeInput;
+    response: LibraryFleetFile;
+    transport: "json";
+  };
   "PUT /api/plugins/library/items/{kind}/{id...}": {
     params: { "id": string; "kind": string; };
     query: Record<string, never>;
@@ -2424,8 +2480,9 @@ export interface StudioEventMap {
   "job.progress": StoreJob;
   "job.queued": StoreJob;
   "library.adapter.changed": RadianceAdapterAction;
-  "library.download": DownloaderDownload;
+  "library.download": AgentDownload;
   "library.file.removed": { "directory": string; "name": string; };
+  "library.fleet.changed": Record<string, never>;
   "library.item.deleted": { "id": string; "kind": string; "version": number; };
   "library.item.saved": { "id": string; "kind": string; "version": number; };
   "library.lora.rated": Array<LibraryLoraRating> | null;
@@ -2466,6 +2523,14 @@ export type StudioRequest<R extends StudioRoute> = StudioRoutes[R]["request"];
 export type StudioResponse<R extends StudioRoute> = StudioRoutes[R]["response"];
 export type StudioEventName = keyof StudioEventMap;
 export type StudioEvent = { [K in StudioEventName]: { type: K; payload: StudioEventMap[K] } }[StudioEventName];
+
+export type AgentDisk = { "directory": string; "free": number; "total": number; };
+
+export type AgentDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "path": string; "received": number; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };
+
+export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
+
+export type AgentListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<AgentFile> | null; };
 
 export type ChatAnimateInputInput = { "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "settings"?: Record<string, JSONValue> | null; "theme"?: string; };
 
@@ -2564,12 +2629,6 @@ export type CompareVariantInputInput = { "kind": string; "label"?: string; "mode
 export type CompareVariation = { "axis": string; "base": CompareVariantInput; "lora"?: string; "values": Array<JSONValue> | null; };
 
 export type CompareVariationInput = { "axis": string; "base": CompareVariantInputInput; "lora"?: string; "values": Array<JSONValue> | null; };
-
-export type DownloaderDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "path": string; "received": number; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };
-
-export type DownloaderFile = { "directory": string; "family"?: string; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
-
-export type DownloaderListing = { "downloads": Array<DownloaderDownload> | null; "files": Array<DownloaderFile> | null; };
 
 export type DreamAccountState = { "effective": DreamPersonal; "error"?: string; "paused": boolean; "settings": DreamPersonal; "status": string; };
 
@@ -2670,6 +2729,12 @@ export type LibraryEntry = { "data": JSONValue; "description": string; "id": str
 export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
 
 export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "savedBy": string; "uncensored": boolean; "version": number; };
+
+export type LibraryFleetChangeInput = { "aliases"?: Array<string> | null; "loraDir"?: string | null; "maxLoras"?: number | null; "metadata"?: Record<string, JSONValue> | null; "model"?: string; "name": string; "pin"?: boolean | null; "pool"?: Array<string> | null; "priority"?: number | null; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null> | null; "version": string; };
+
+export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "version": string; };
+
+export type LibraryFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "state"?: string; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
 
 export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versionId": number; };
 

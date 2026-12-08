@@ -164,3 +164,13 @@ func TestResolveStaysStrict(t *testing.T) {
 		t.Error("an invalid stored window loaded")
 	}
 }
+
+// Production's studio.yaml names the agent downloader until kubelab moves to agent.
+func TestDownloaderReadsAsAgent(t *testing.T) {
+	t.Setenv("STUDIO_DOWNLOADER_KEY", "fixture")
+	f := file(t, "downloader: { url: http://agent:8790, api-key-env: STUDIO_DOWNLOADER_KEY }\n")
+	c, err := f.Resolve(config.Settings(nil), nil)
+	if err != nil || c.Agent == nil || c.Agent.URL != "http://agent:8790" || c.Agent.APIKey != "fixture" {
+		t.Fatalf("downloader: %+v %v", c.Agent, err)
+	}
+}
