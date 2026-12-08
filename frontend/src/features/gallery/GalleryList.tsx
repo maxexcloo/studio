@@ -11,7 +11,6 @@ import {
 } from "react";
 import type { StoreMedia } from "studio-web/types";
 
-import { EmptyState } from "../../ui/EmptyState";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
@@ -21,6 +20,7 @@ import { chipProps, iconChipProps } from "../generation/chip";
 import { useDifferences } from "./differences";
 import { FacetsOpen } from "./FacetsOpen";
 import { FilterPanel } from "./FilterPanel";
+import { GalleryEmpty } from "./GalleryEmpty";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GalleryReview } from "./GalleryReview";
 import { narrows } from "./galleryState";
@@ -268,18 +268,12 @@ export function GalleryList({
           />
         </div>
       ) : (
-        <EmptyState
-          fill
-          action={
-            narrowed && (
-              <Button variant="default" onClick={chips.clear}>
-                Clear Filters
-              </Button>
-            )
-          }
+        <GalleryEmpty
+          bare={!transient.similar && !choice.trash && !choice.query && !narrowed}
+          onClear={narrowed ? chips.clear : undefined}
         >
           {empty}
-        </EmptyState>
+        </GalleryEmpty>
       )}
       <MorePages listing={older} results={listing.scope} paused={paused} />
       {dock}
