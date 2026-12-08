@@ -117,7 +117,8 @@ func get(ctx context.Context, db *store.Store, owner int64, kind, id string) (En
 	return e, err
 }
 
-func save(ctx context.Context, tx *sql.Tx, e Entry) (Entry, error) {
+// save writes a record's next version, saved by account `by`, or by Studio itself when it is 0.
+func save(ctx context.Context, tx *sql.Tx, e Entry, by int64) (Entry, error) {
 	var result Entry
 	var err error
 	if e.Version == 0 {
@@ -131,10 +132,14 @@ func save(ctx context.Context, tx *sql.Tx, e Entry) (Entry, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, errConflict
 	}
-	if err == nil {
-		err = describeModel(ctx, tx, result)
+	if err != nil {
+		return result, err
 	}
-	return result, err
+	if _, err := tx.ExecContext(ctx, `UPDATE library_item_versions SET saved_by=NULLIF(?,0)
+		WHERE owner_id=? AND kind=? AND id=? AND version=?`, by, result.Owner, result.Kind, result.ID, result.Version); err != nil {
+		return result, err
+	}
+	return result, describeModel(ctx, tx, result)
 }
 
 // describeModel tells Studio's core what a model entry says of its model: that it is restricted,

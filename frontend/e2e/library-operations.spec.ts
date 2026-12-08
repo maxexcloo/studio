@@ -1,6 +1,6 @@
 import { type Page } from "@playwright/test";
 
-import { expandComposer, expect, finishTyping, isPhone, test, unique } from "./fixtures";
+import { expandComposer, expect, finishTyping, generate, isPhone, test, unique } from "./fixtures";
 
 /** A Library section's search: in its toolbar on desktop, behind its button on phones. */
 async function searchSection(page: Page, label: string, query: string) {
@@ -143,4 +143,15 @@ test("Files lists the downloader's files and deletes one after confirming @share
     .getByRole("button", { name: "Delete" })
     .click();
   await expect(actions).toHaveCount(0);
+});
+
+test("Library › Models shows each model's runs over the last 30 days @shared", async ({
+  page,
+  request,
+}) => {
+  await generate(request, { prompt: unique("Counted run") });
+  await page.goto("/library#models");
+  await expect(page.getByRole("row", { name: "Fixture Image", exact: true })).toContainText(
+    /\d+ Runs?/,
+  );
 });

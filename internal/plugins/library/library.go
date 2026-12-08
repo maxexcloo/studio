@@ -71,7 +71,6 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 			{Method: "GET", Path: "/loras/ratings", Handler: l.loraRatings},
 			{Method: "PUT", Path: "/loras/ratings", Handler: l.loraRatings},
 			{Method: "GET", Path: "/loras/usage", Handler: l.loraUsage},
-			{Method: "POST", Path: "/loras/previews", Handler: l.previewAdapter},
 			{Method: "POST", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "GET", Path: "/files", Handler: l.files},
@@ -122,7 +121,7 @@ func (l library) seed(ctx context.Context) error {
 				if entry.Uncensored {
 					return fmt.Errorf("uncensored Library seed %s", entry.ID)
 				}
-				if _, err := save(ctx, tx, entry); err != nil {
+				if _, err := save(ctx, tx, entry, 0); err != nil {
 					return err
 				}
 			}

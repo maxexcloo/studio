@@ -1,33 +1,48 @@
-import { Alert, Button, NumberInput, Select, Stack, Text } from "@mantine/core";
+import { Alert, Button, Select, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "studio-web";
+import type { JSONValue } from "studio-web/types";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { TextBox } from "../../ui/TextBox";
+import { newComparison } from "../generation/composer/compare";
+import { emptyDraft } from "../generation/composer/draft";
 import { useProfiles } from "../generation/composer/models";
+import { useStageDraft } from "../generation/openComposer";
+
+/** Five strengths across the LoRA's suggested range ([low, high]), else around full strength. */
+function sweep(range: JSONValue | undefined) {
+  const [low, high] = Array.isArray(range) ? range : [];
+  if (typeof low !== "number" || typeof high !== "number" || high <= low)
+    return [0.25, 0.5, 0.75, 1, 1.25];
+  return [0, 1, 2, 3, 4].map((step) => Math.round((low + ((high - low) * step) / 4) * 100) / 100);
+}
 
 /**
- * Test a LoRA: one image on a local image model at a chosen strength, queued like any run, so it
- * lands in the gallery. Studio-managed adapters can also be loaded into or unloaded from Radiance.
+ * Test a LoRA: stages a comparison of its strengths, and a run without it, on a local image model
+ * in the composer. Studio-managed adapters can also be loaded into or unloaded from Radiance.
  */
 export function LoraTestDialog({
   name,
   prompt,
+  range,
   close,
 }: {
   name: string;
   prompt: string;
+  /** The LoRA's suggested strength range, [low, high]. */
+  range?: JSONValue;
   close: () => void;
 }) {
+  const stage = useStageDraft();
   const { profiles } = useProfiles();
   const models = profiles.filter((profile) => profile.kind === "image" && !profile.cloud);
   const [model, setModel] = useState<string | null>(
     models.find(({ group }) => group === "Ready")?.id ?? models[0]?.id ?? null,
   );
   const [text, setText] = useState(prompt);
-  const [weight, setWeight] = useState<number | string>(1);
   const info = useQuery({
     enabled: Boolean(model),
     queryFn: ({ signal }) =>
@@ -37,19 +52,6 @@ export function LoraTestDialog({
       }),
     queryKey: ["plugin", "library", "lora-info", name, model],
   });
-  const preview = useMutation({
-    meta: { inlineError: true },
-    mutationFn: () =>
-      api.request("POST /api/plugins/library/loras/previews", {
-        body: {
-          id: name,
-          model: model ?? "",
-          prompt: text,
-          weight: typeof weight === "number" ? weight : null,
-        },
-      }),
-    onSuccess: close,
-  });
   const activation = useMutation({
     meta: { inlineError: true },
     mutationFn: (load: boolean) =>
@@ -57,7 +59,7 @@ export function LoraTestDialog({
         ? api.request("POST /api/plugins/library/loras/activation", { body: { id: name } })
         : api.request("DELETE /api/plugins/library/loras/activation", { body: { id: name } }),
   });
-  const error = preview.error || activation.error || info.error;
+  const error = activation.error || info.error;
   const available = info.data?.available;
   return (
     <PhoneModal opened onClose={close} title={`Test ${name}`}>
@@ -81,17 +83,8 @@ export function LoraTestDialog({
           </Text>
         )}
         <TextBox label="Prompt" autosize minRows={2} value={text} onChange={setText} />
-        <NumberInput
-          label="Strength"
-          min={-4}
-          max={4}
-          step={0.05}
-          decimalScale={2}
-          value={weight}
-          onChange={setWeight}
-        />
         <DialogFooter
-          pending={preview.isPending || activation.isPending}
+          pending={activation.isPending}
           onCancel={close}
           secondary={
             info.data?.managed
@@ -106,10 +99,18 @@ export function LoraTestDialog({
           }
         >
           <Button
-            disabled={!model || !text.trim() || preview.isPending}
-            onClick={() => preview.mutate()}
+            disabled={!model || !text.trim()}
+            onClick={() => {
+              close();
+              stage({
+                ...emptyDraft("image"),
+                model: model ?? "",
+                prompt: text,
+                compare: { ...newComparison("lora"), loras: [{ name, strengths: sweep(range) }] },
+              });
+            }}
           >
-            Test
+            Compare
           </Button>
         </DialogFooter>
       </Stack>

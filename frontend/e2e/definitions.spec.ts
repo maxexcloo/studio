@@ -36,11 +36,17 @@ test("A guide saves new versions and restores an earlier one as the next", async
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toBeHidden();
 
+  // The row shows when it was last saved; the versions name who saved each.
+  // In the browser's time zone, which can differ from the runner's.
+  const today = await page.evaluate(() =>
+    new Intl.DateTimeFormat("en-AU", { dateStyle: "medium" }).format(new Date()),
+  );
+  await expect(page.getByRole("row", { name, exact: true })).toContainText(today);
   await guideAction(page, name, "Versions…");
   const versions = page.getByRole("dialog", { name: `${name} Versions` });
-  await expect(versions.getByRole("row", { name: "Version 2", exact: true })).toContainText(
-    "Current",
-  );
+  const second = versions.getByRole("row", { name: "Version 2", exact: true });
+  await expect(second).toContainText("Current");
+  await expect(second).toContainText("Studio");
   await versions
     .getByRole("row", { name: "Version 1", exact: true })
     .getByRole("button", { name: "Actions for Version 1", exact: true })

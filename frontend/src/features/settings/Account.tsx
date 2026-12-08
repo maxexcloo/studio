@@ -39,7 +39,7 @@ export function Account() {
           }
         >
           <Badge miw="max-content" color="gray">
-            {admin ? "Administrator" : "User"}
+            {admin ? "Administrator" : account?.groupName}
           </Badge>
         </SettingRow>
         {local && (

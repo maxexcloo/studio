@@ -11,7 +11,14 @@ import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts } from "./e
 import { useGuideUsers } from "./GuidesSection";
 import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
-import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
+import { summary, useModelUse } from "./modelUse";
+import {
+  RecordSection,
+  Secondary,
+  UncensoredFlag,
+  updatedColumn,
+  versionColumn,
+} from "./RecordSection";
 import { useLibraryModels } from "./useLibraryModels";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
@@ -27,6 +34,7 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
   const { bindings } = useGuideUsers();
   const guides = useAllEntries("guides");
   const duplicates = useDuplicates("models", true);
+  const use = useModelUse();
   const [merging, setMerging] = useState(false);
   const [guiding, setGuiding] = useState<string | null>(null);
   const cards = new Map(radiance.rows.map(({ card, id }) => [id, card]));
@@ -146,6 +154,13 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
               );
             },
           },
+          {
+            key: "use",
+            header: "Last 30 Days",
+            sortValue: (row) => use.get(row.entry.id)?.runs ?? 0,
+            cell: (row) => <Secondary>{summary(use.get(row.entry.id))}</Secondary>,
+          },
+          updatedColumn,
           versionColumn,
         ]}
         actions={

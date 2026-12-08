@@ -78,8 +78,13 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	}
 	request(t, f, "POST", base+"/merge/models", merge, nil, 409).Body.Close()
 	request(t, f, "GET", base+"/items/models/vision-fixture", "", nil, 404).Body.Close()
-	history := readJSON[struct{ Versions []libraryItem }](t, request(t, f, "GET", base+"/versions/models/image-fixture", "", nil, 200))
-	if len(history.Versions) != 2 || history.Versions[0].Version != 2 || history.Versions[1].Version != 1 {
+	history := readJSON[struct {
+		Versions []struct {
+			libraryItem
+			SavedBy string
+		}
+	}](t, request(t, f, "GET", base+"/versions/models/image-fixture", "", nil, 200))
+	if len(history.Versions) != 2 || history.Versions[0].Version != 2 || history.Versions[1].Version != 1 || history.Versions[0].SavedBy != "Studio" {
 		t.Fatalf("unexpected history %+v", history)
 	}
 	revert := readJSON[struct {
@@ -197,25 +202,20 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 	}
 }
 
-func TestLoRAPreviewUsesValidatedAdapterAndQueue(t *testing.T) {
+func TestLoRAValidationAndAssistantInspection(t *testing.T) {
 	fakeFFmpeg(t)
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
-	const path = "/api/plugins/library/loras/previews"
-	request(t, f, "POST", path, `{"id":"missing","model":"fixture-image","prompt":"test"}`, nil, 404).Body.Close()
 	events := stream(t, f, "")
-	job := readJSON[store.Job](t, request(t, f, "POST", path,
-		`{"id":"fixture-adapter","model":"fixture-image","prompt":"a gum tree","weight":0.4}`, nil, 202))
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
+		`{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree"}}`, nil, 202))
 	done := eventOf(t, events, "job.done")
 	var result store.Job
 	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
-		t.Fatalf("preview did not complete: %s %v", done.data, err)
+		t.Fatalf("the run did not complete: %s %v", done.data, err)
 	}
 	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", result.ResultIDs[0]), "", nil, 200))
-	if !strings.Contains(string(item.Params), `"weight":0.4`) {
-		t.Fatalf("the request lost the adapter: %s", item.Params)
-	}
 	// Radiance checks adapters only against a loaded model; for a cold one they stay unchecked and
 	// the job checks them when it runs.
 	unchecked := readJSON[struct{ Compatibility string }](t, request(t, f, "POST", "/api/plugins/library/loras/validate",
