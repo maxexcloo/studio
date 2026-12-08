@@ -21,10 +21,6 @@
   inset-inline: 0;
 }
 
-.overlay {
-  composes: mediaBackdrop from "../../theme/layout.module.css";
-}
-
 .overlay.overlay {
   inset: 0 !important;
   background: var(--overlay-bg) !important;
