@@ -172,6 +172,38 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/library/downloads/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DownloaderDownload;
+    transport: "json";
+  };
+  "DELETE /api/plugins/library/files/{directory}/{name...}": {
+    params: { "directory": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Record<string, string> | null;
+    transport: "json";
+  };
+  "DELETE /api/plugins/library/items/{kind}/{id...}": {
+    params: { "id": string; "kind": string; };
+    query: { "version"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "DELETE /api/plugins/library/loras/activation": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "id": string; };
+    response: RadianceAdapterAction;
+    transport: "json";
+  };
   "DELETE /api/plugins/mcp/tokens/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -810,6 +842,110 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "best": Record<string, Array<DreamDigestRow> | null> | null; "counts": Array<DreamWeeklyCount> | null; "from": number; "highlights": Array<DreamWeekResult> | null; "kept": number; "next": DreamWeekNext; "passed": number; "reasons": Array<DreamReasonCount> | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/library/duplicates/{kind}": {
+    params: { "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Record<string, Array<LibraryEntry> | null> | null;
+    transport: "json";
+  };
+  "GET /api/plugins/library/export/{kind}": {
+    params: { "kind": string; };
+    query: { "after"?: string; "q"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "entries": Array<LibraryEntry> | null; "nextCursor": string; };
+    transport: "json";
+  };
+  "GET /api/plugins/library/files": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DownloaderListing;
+    transport: "json";
+  };
+  "GET /api/plugins/library/guides/bound": {
+    params: Record<string, never>;
+    query: { "model"?: string; "task"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "guides": Array<LibraryEntry> | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/library/items/{kind}": {
+    params: { "kind": string; };
+    query: { "after"?: string; "limit"?: string; "q"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryEntry> | null; "nextCursor": string; };
+    transport: "json";
+  };
+  "GET /api/plugins/library/items/{kind}/{id...}": {
+    params: { "id": string; "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryEntry;
+    transport: "json";
+  };
+  "GET /api/plugins/library/loras": {
+    params: Record<string, never>;
+    query: { "model"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "data": Array<Record<string, JSONValue> | null> | null; "object": string; };
+    transport: "json";
+  };
+  "GET /api/plugins/library/loras/info": {
+    params: Record<string, never>;
+    query: { "id"?: string; "model"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "available": boolean; "catalogue": LibraryEntry | null; "id": string; "managed": boolean; };
+    transport: "json";
+  };
+  "GET /api/plugins/library/loras/ratings": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryLoraRating> | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/library/models": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "data": Array<{ "model": JSONValue; "preset"?: LibraryEntry; "presets"?: Array<LibraryEntry>; }> | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/library/proposals": {
+    params: Record<string, never>;
+    query: { "status"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: Array<LibraryProposal> | null;
+    transport: "json";
+  };
+  "GET /api/plugins/library/styles/{kind}": {
+    params: { "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<LibraryStyle> | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/library/versions/{kind}/{id...}": {
+    params: { "id": string; "kind": string; };
+    query: { "before"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "before": number; "versions": Array<LibraryEntryVersion> | null; };
     transport: "json";
   };
   "GET /api/plugins/mcp/tokens": {
@@ -1596,6 +1732,86 @@ export interface StudioRoutes {
     response: { "since": number | null; "visitedAt": number; };
     transport: "json";
   };
+  "POST /api/plugins/library/files": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "directory": string; "name"?: string; "sha256"?: string; "url": string; };
+    response: DownloaderDownload;
+    transport: "json";
+  };
+  "POST /api/plugins/library/imports/media/{id}/describe": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "description": string; };
+    transport: "json";
+  };
+  "POST /api/plugins/library/loras/activation": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "id": string; };
+    response: RadianceAdapterAction;
+    transport: "json";
+  };
+  "POST /api/plugins/library/loras/previews": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "id": string; "model": string; "prompt": string; "weight"?: number | null; };
+    response: StoreJob;
+    transport: "json";
+  };
+  "POST /api/plugins/library/loras/validate": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "loras": JSONValue; "model": string; };
+    response: JSONValue;
+    transport: "json";
+  };
+  "POST /api/plugins/library/merge/{kind}": {
+    params: { "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "sources": Array<LibraryMergeEntryInput> | null; "target": LibraryMergeEntryInput; };
+    response: LibraryEntry;
+    transport: "json";
+  };
+  "POST /api/plugins/library/people/ideas": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "assetIds": Array<number> | null; "avoid": Array<string> | null; "request": string; };
+    response: { "options": Array<string> | null; };
+    transport: "json";
+  };
+  "POST /api/plugins/library/proposals": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: LibraryEntryInput;
+    response: LibraryProposal;
+    transport: "json";
+  };
+  "POST /api/plugins/library/proposals/{id}/decision": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "decision": string; "version": number; };
+    response: LibraryProposal;
+    transport: "json";
+  };
+  "POST /api/plugins/library/versions/{kind}/{id...}": {
+    params: { "id": string; "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "from": number; "version": number; };
+    response: LibraryEntry;
+    transport: "json";
+  };
   "POST /api/plugins/mcp/tokens": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1996,6 +2212,22 @@ export interface StudioRoutes {
     response: DreamAccountState;
     transport: "json";
   };
+  "PUT /api/plugins/library/items/{kind}/{id...}": {
+    params: { "id": string; "kind": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: LibraryEntryInput;
+    response: LibraryEntry;
+    transport: "json";
+  };
+  "PUT /api/plugins/library/loras/ratings": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "ratings": Array<LibraryLoraRatingInput> | null; };
+    response: { "items": Array<LibraryLoraRating> | null; };
+    transport: "json";
+  };
   "PUT /api/plugins/reddit/bookmarks/{kind}/{id}": {
     params: { "id": string; "kind": string; };
     query: { "list"?: string; };
@@ -2079,6 +2311,13 @@ export interface StudioEventMap {
   "job.partial": { "index": number; "step": number; "url": string; };
   "job.progress": StoreJob;
   "job.queued": StoreJob;
+  "library.adapter.changed": RadianceAdapterAction;
+  "library.download": DownloaderDownload;
+  "library.file.removed": { "directory": string; "name": string; };
+  "library.item.deleted": { "id": string; "kind": string; "version": number; };
+  "library.item.saved": { "id": string; "kind": string; "version": number; };
+  "library.lora.rated": Array<LibraryLoraRating> | null;
+  "library.proposal.changed": { "id": string; "status": string; "version": number; };
   "mcp.token.changed": McpToken | { "id": string; };
   "media.created": StoreMedia;
   "media.deleted": StoreMedia;
@@ -2212,6 +2451,10 @@ export type CompareVariationInput = { "axis": string; "base": CompareVariantInpu
 
 export type DownloaderDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "path": string; "received": number; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };
 
+export type DownloaderFile = { "directory": string; "family"?: string; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
+
+export type DownloaderListing = { "downloads": Array<DownloaderDownload> | null; "files": Array<DownloaderFile> | null; };
+
 export type DreamAccountState = { "effective": DreamPersonal; "error"?: string; "paused": boolean; "settings": DreamPersonal; "status": string; };
 
 export type DreamAllocation = { "imageLimit": number | null; "videoLimit": number | null; };
@@ -2304,6 +2547,28 @@ export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "nam
 
 export type HttpapiUsageSettingInput = { "enabled": boolean; };
 
+export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
+
+export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
+
+export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "uncensored": boolean; "version": number; };
+
+export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versionId": number; };
+
+export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "versionId": number; };
+
+export type LibraryLoraRating = { "name": string; "rating": string | null; };
+
+export type LibraryLoraRatingInput = { "name": string; "rating"?: string | null; };
+
+export type LibraryMergeEntryInput = { "id": string; "version": number; };
+
+export type LibraryProposal = { "accountId": number; "createdAt": number; "entry": LibraryEntry; "id": string; "status": string; "version": number; };
+
+export type LibraryStyle = { "actions"?: Array<string>; "description": string; "group"?: LibraryStyleGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "system"?: boolean; "video"?: string; };
+
+export type LibraryStyleGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style";
+
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
 
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
@@ -2325,6 +2590,8 @@ export type QueueUpscaleEngine = { "id": string; "targets": Array<number> | null
 export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; };
 
 export type QueueVideoLength = { "fps": number; "frameStep": number; "maxFrames": number; "minFrames": number; };
+
+export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
 
 export type RadianceChatCall = { "function": RadianceChatFunction; "id": string; "type": string; };
 
