@@ -387,7 +387,7 @@ func TestShareTargetOpensTheComposer(t *testing.T) {
 	if item := readJSON[store.Media](t, request(t, f, "GET", "/api/media/"+id, "", nil, 200)); item.Origin != "share" {
 		t.Fatalf("shared file not kept as a share: %+v", item)
 	}
-	if failed := share("notes.txt", strings.NewReader("not media")); failed != "/images?shareFailed=1" {
+	if failed := share("notes.txt", strings.NewReader("not media")); failed != "/images?compose=1&shareFailed=1" {
 		t.Fatalf("failed share went to %q", failed)
 	}
 }

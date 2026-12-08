@@ -3,6 +3,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, keys, submitMutation } from "studio-web";
 
+import { recordSubmit } from "../../usage/recordUsage";
 import { useAccess } from "./access";
 import { type ComparisonBody, comparisonRun } from "./compare";
 import { type Draft, getDraft, useDraft, valueOf } from "./draft";
@@ -146,11 +147,15 @@ export function useSubmit(onSubmitted: (result: { comparison?: number; job?: num
       if (!profile) return;
       if (draft.compare && access.compare) {
         const run = comparisonRun(draft, profile, profiles, catalogue);
-        if (run.body) compare.mutate(run.body);
-      } else
-        single.mutate(jobBody(draft, profile), {
-          onSuccess: (job) => onSubmitted({ job: job.id }),
-        });
+        if (run.body) recordSubmit(false, compare.mutateAsync(run.body));
+      } else {
+        const sent = single.mutateAsync(jobBody(draft, profile));
+        recordSubmit(Boolean(draft.parentId), sent);
+        sent.then(
+          (job) => onSubmitted({ job: job.id }),
+          () => {},
+        );
+      }
     },
   };
 }

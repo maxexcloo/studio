@@ -100,7 +100,7 @@ export function QueueGroupRow({
                 {entry.title}
               </Text>
               <Text size="xs" c="dimmed" lineClamp={1}>
-                {groupSummary(jobs, held)}
+                {groupSummary(jobs, held, entry.done)}
               </Text>
               {lead && (
                 <Text size="xs" c="dimmed" lineClamp={2}>

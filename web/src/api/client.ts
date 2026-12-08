@@ -76,8 +76,12 @@ function split(route: StudioRoute) {
 export const restarting = new Set([502, 503, 504]);
 /** Methods safe to send again; Studio's writes by POST and PATCH carry no idempotency key. */
 const repeatable = new Set(["DELETE", "GET", "HEAD", "PUT"]);
-/** How long a repeatable request keeps retrying through a restart. */
+/** How long a request keeps retrying through a restart. */
 export const retryWindow = 20_000;
+/** A 503 given before Studio handled the request, which a write may send again. */
+const unhandled = (response: Response) =>
+  response.status === 503 &&
+  (response.headers.has("Retry-After") || !response.headers.get("Content-Type")?.includes("json"));
 
 async function failure(route: StudioRoute, response: Response) {
   const problem = (await response.json().catch(() => null)) as StudioProblem | null;
@@ -131,7 +135,8 @@ export function createClient(fetcher: typeof fetch) {
     // A repeatable request rides out a restart, waiting longer between tries up to the window.
     for (let attempt = 0; ; attempt++) {
       const wait = Math.min(500 * 2 ** attempt, 4000);
-      const retry = repeatable.has(method) && Date.now() - started + wait <= retryWindow;
+      const waiting = Date.now() - started + wait <= retryWindow;
+      const retry = waiting && repeatable.has(method);
       let response: Response;
       try {
         response = await fetcher(target, init);
@@ -141,9 +146,9 @@ export function createClient(fetcher: typeof fetch) {
           await pause(wait, signal);
           continue;
         }
-        throw new StudioError(route, 0, error instanceof Error ? error.message : String(error));
+        throw new StudioError(route, 0, "Can't reach Studio. Try again in a moment.");
       }
-      if (retry && restarting.has(response.status)) {
+      if (retry ? restarting.has(response.status) : waiting && unhandled(response)) {
         void response.body?.cancel();
         await pause(wait, signal);
         continue;

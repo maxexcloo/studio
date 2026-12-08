@@ -49,4 +49,8 @@ test("Notification events wait for a device and say why", async ({ page }) => {
   );
   await page.reload();
   await expect(finished).toBeEnabled();
+  await expect(finished).toBeChecked();
+  await expect(
+    settings.getByRole("switch", { name: "Generation Failed", exact: true }),
+  ).toBeChecked();
 });
