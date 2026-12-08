@@ -147,7 +147,14 @@ test("Configuration offers each setting's choices, disables what studio.yaml set
   await expect(models.getByRole("combobox", { name: "Embedding", exact: true })).toBeDisabled();
   await vision.click();
   await expect(page.getByRole("option", { name: "Fixture Image", exact: true })).toHaveCount(0);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/admin/settings/models.vision") &&
+      response.request().method() === "PUT",
+  );
   await page.getByRole("option", { name: "Fixture Chat", exact: true }).click();
+  // The row shows the choice at once; the reload waits for Studio to keep it.
+  expect((await saved).status()).toBe(200);
   await expect(vision).toHaveValue("Fixture Chat");
   await expect(models).toContainText("Applies once Studio restarts.");
   await expect(configuration.getByRole("button", { name: "Restart", exact: true })).toBeVisible();
