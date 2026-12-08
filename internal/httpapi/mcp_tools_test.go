@@ -157,7 +157,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("edit_project dropped the project's limits: %+v", project)
 	}
 	var edited map[string]any
-	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]},"never":["neon"],"areas":["chats","dream","suggestions"]}`, &edited)
+	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"neon","never":true}]},"areas":["chats","dream","suggestions"]}`, &edited)
 	if instructions := initialize(); !strings.Contains(instructions, "What they like: Soft coastal light") ||
 		!strings.Contains(instructions, "Never include these or anything equivalent: neon") {
 		t.Fatalf("the instructions lack the user's taste: %s", instructions)
@@ -211,12 +211,12 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	var explained struct {
 		Preferences struct {
-			Likes struct{ Text string }
-			Never []string
+			Likes    struct{ Text string }
+			Dislikes struct{ Refs []struct{ Never bool } }
 		}
 	}
 	ok("taste", `{}`, &explained)
-	if explained.Preferences.Likes.Text != "Soft coastal light" || len(explained.Preferences.Never) != 1 {
+	if explained.Preferences.Likes.Text != "Soft coastal light" || len(explained.Preferences.Dislikes.Refs) != 1 || !explained.Preferences.Dislikes.Refs[0].Never {
 		t.Fatalf("edit_taste did not change the user's taste: %+v", explained)
 	}
 	var person map[string]any

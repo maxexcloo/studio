@@ -5,9 +5,8 @@ import type { TastePreferenceEditInput, TasteRef } from "studio-web/types";
 import { useSave } from "../settings/useSave";
 
 export type Side = "likes" | "dislikes";
-/** How many values Likes and Dislikes each hold, and Never Include's entries (internal/plugins/taste/profile.go). */
-export const maxRefs = 48;
-export const maxNever = 40;
+/** How many entries Likes and Dislikes each hold (internal/plugins/taste/profile.go). */
+export const maxRefs = 100;
 
 const same = (a: TasteRef, b: TasteRef) =>
   a.kind === b.kind && a.id.toLowerCase() === b.id.toLowerCase();
@@ -36,14 +35,13 @@ export function useTasteEdit() {
           ),
         };
       }
-      if (edit.never) next.never = edit.never;
       if (edit.areas) next.areas = edit.areas;
       return { ...profile, preferences: next };
     },
   });
 }
 
-/** Adds one value to Likes or Dislikes, as a learnt value's menu does. */
+/** Adds one entry to Likes or Dislikes, as a learnt value's menu does. */
 export function pick(profile: TasteProfile, side: Side, ref: TasteRef): TastePreferenceEditInput {
   const current = profile.preferences[side];
   return { [side]: { refs: [...(current.refs ?? []), ref], text: current.text } };

@@ -1,4 +1,4 @@
-import { Button, Chip, Group, Input, NavLink, Stack, TagsInput } from "@mantine/core";
+import { Button, Chip, Group, Input, NavLink, Stack } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -15,10 +15,10 @@ import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionTo
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { LearntTaste } from "./LearntTaste";
-import { maxNever, useTasteEdit } from "./tasteEdit";
+import { useTasteEdit } from "./tasteEdit";
 import { TasteSide } from "./TasteSide";
 
-/** Where taste applies, A–Z; Never Include applies everywhere. */
+/** Where taste applies, A–Z; Dislikes marked never apply everywhere. */
 const areas = [
   ["chats", "Chats"],
   ["dream", "Dream"],
@@ -26,7 +26,7 @@ const areas = [
   ["suggestions", "Suggestions"],
 ] as const;
 
-/** Settings › Taste: the person's likes, dislikes and never-include list, where taste applies and what Studio learnt. */
+/** Settings › Taste: the person's likes and dislikes, where taste applies and what Studio learnt. */
 export function TasteProfile({ heading }: { heading: ReactNode }) {
   const taste = useQuery(tasteQueries.profile());
   const dream = usePlugin("dream");
@@ -81,11 +81,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
   const own = data.preferences;
   const samples = data.learnt?.samples ?? 0;
   const empty =
-    !own.likes.text &&
-    !own.likes.refs?.length &&
-    !own.dislikes.text &&
-    !own.dislikes.refs?.length &&
-    !own.never?.length;
+    !own.likes.text && !own.likes.refs?.length && !own.dislikes.text && !own.dislikes.refs?.length;
   return (
     <Stack gap="lg">
       {header}
@@ -93,27 +89,19 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         key={`likes-${cleared}`}
         side="likes"
         label="Likes"
-        description="What you want more of, in your own words, and models, LoRAs and shapes to favour."
+        description="What you want more of, in your own words, and words, models, LoRAs and shapes to favour."
         taste={data}
       />
       <TasteSide
         key={`dislikes-${cleared}`}
         side="dislikes"
         label="Dislikes"
-        description="What you want less of, and models, LoRAs and shapes to use less."
+        description="What you want less of, and words, models, LoRAs and shapes to use less. Tap an entry to never include it, everywhere."
         taste={data}
-      />
-      <TagsInput
-        label="Never Include"
-        description="Left out everywhere. Add a subject, prop or setting and press Enter."
-        value={own.never ?? []}
-        onChange={(never) => edit.mutate({ never })}
-        maxTags={maxNever}
-        maxLength={80}
       />
       <Input.Wrapper
         label="Use My Taste In"
-        description="Likes, Dislikes and what Studio learnt shape these."
+        description="Likes, Dislikes and what Studio learnt shape these; entries marked never apply everywhere."
         labelElement="div"
         size="md"
       >
@@ -161,7 +149,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         </SettingRow>
         <SettingRow
           label="Clear Taste Profile"
-          description="Clear what Studio learnt and your Likes, Dislikes and Never Include."
+          description="Clear what Studio learnt and your Likes and Dislikes."
         >
           <Button
             size="compact-sm"
@@ -195,8 +183,8 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         onConfirm={() => reset.mutate()}
         onClose={() => setConfirming(null)}
       >
-        Studio forgets what it learnt from your ratings and learns it again. Your Likes, Dislikes
-        and Never Include stay.
+        Studio forgets what it learnt from your ratings and learns it again. Your Likes and Dislikes
+        stay.
       </ConfirmDialog>
       <ConfirmDialog
         opened={confirming === "clear"}
@@ -206,8 +194,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         onConfirm={() => reset.mutate()}
         onClose={() => setConfirming(null)}
       >
-        Studio forgets what it learnt and your Likes, Dislikes and Never Include. Your gallery and
-        likes stay.
+        Studio forgets what it learnt and your Likes and Dislikes. Your gallery and likes stay.
       </ConfirmDialog>
     </Stack>
   );

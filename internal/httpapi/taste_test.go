@@ -274,17 +274,19 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 
 	for _, body := range []string{`{"areas":["imagine"]}`, `{"likes":{"text":"` + strings.Repeat("x", 4001) + `","refs":[]}}`,
 		`{"likes":{"text":"","refs":[{"kind":"shapes","id":"wide"}]}}`, `{"dislikes":{"text":"","refs":[{"kind":"people","id":"ann"}]}}`,
-		`{"never":["` + strings.Repeat("y", 81) + `"]}`, `{"never":{"add":["clown"]}}`, `{"unknown":1}`} {
+		`{"dislikes":{"text":"","refs":[{"kind":"words","id":"` + strings.Repeat("y", 81) + `"}]}}`, `{"never":["clown"]}`, `{"unknown":1}`} {
 		request(t, f, "PATCH", base+"/profile", body, nil, 400).Body.Close()
 	}
-	patch(`{"likes":{"text":" Warm palettes ","refs":[{"kind":"models","id":"fixture-image"}]},"never":["Clown","clown"," "],
-		"dislikes":{"text":"Busy scenes","refs":[{"kind":"models","id":"fixture-image"},{"kind":"tags","id":"Red Dress"}]}}`)
+	patch(`{"likes":{"text":" Warm palettes ","refs":[{"kind":"models","id":"fixture-image","never":true}]},
+		"dislikes":{"text":"Busy scenes","refs":[{"kind":"models","id":"fixture-image"},{"kind":"tags","id":"Red Dress"},
+		{"kind":"words","id":"Clown","never":true},{"kind":"words","id":"clown","never":true},{"kind":"words","id":" ","never":true}]}}`)
 	// Liking a value takes it out of Dislikes, and the other way round.
-	p := patch(`{"likes":{"text":"Warm palettes","refs":[{"kind":"shapes","id":"0.666"},{"kind":"words","id":"lantern"},{"kind":"tags","id":"red dress"}]},
-		"never":["Clown","neon"]}`)
+	p := patch(`{"likes":{"text":"Warm palettes","refs":[{"kind":"shapes","id":"0.666"},{"kind":"words","id":"lantern"},{"kind":"tags","id":"red dress"}]}}`)
+	patch(`{"dislikes":{"text":"Busy scenes","refs":[{"kind":"models","id":"fixture-image"},{"kind":"words","id":"Clown","never":true},{"kind":"words","id":"neon","never":true}]}}`)
+	p = read()
 	got := p.Preferences
-	if got.Likes.Text != "Warm palettes" || fmt.Sprint(got.Never) != "[Clown neon]" || fmt.Sprint(got.Likes.Refs) != "[{shapes 0.67} {words lantern} {tags red dress}]" ||
-		fmt.Sprint(got.Dislikes.Refs) != "[{models fixture-image}]" || got.Dislikes.Text != "Busy scenes" {
+	if got.Likes.Text != "Warm palettes" || fmt.Sprint(got.Likes.Refs) != "[{shapes 0.67 false} {words lantern false} {tags red dress false}]" ||
+		fmt.Sprint(got.Dislikes.Refs) != "[{models fixture-image false} {words Clown true} {words neon true}]" || got.Dislikes.Text != "Busy scenes" {
 		t.Fatalf("preferences not cleaned and saved: %+v", got)
 	}
 	if n := names(p); strings.Contains(n, "words:clown ") || strings.Contains(n, "lantern") || strings.Contains(n, "fixture-image") || !strings.Contains(n, "clownfish") {
@@ -293,7 +295,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 
 	prompts, err := taste.Inspiration(t.Context(), f.db, 1, "dream")
 	if err != nil || fmt.Sprint(prompts) != "[clownfish reef misty forest lantern]" && fmt.Sprint(prompts) != "[misty forest lantern clownfish reef]" {
-		t.Fatalf("Dream inspiration ignored Never Include or carried likes text: %q %v", prompts, err)
+		t.Fatalf("Dream inspiration ignored never-marked dislikes or carried likes text: %q %v", prompts, err)
 	}
 	steering, err := taste.SteeringFor(t.Context(), f.db, 1, "dream")
 	lines := strings.Join(steering.Lines(), "\n")
@@ -309,18 +311,18 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		return sent
 	}
 	if sent := rewrite(); !strings.Contains(sent, "Never include these or anything equivalent: Clown, neon") || strings.Contains(sent, "Warm palettes") {
-		t.Fatalf("the prompt writer missed Never Include, or used likes while its area is off: %s", sent)
+		t.Fatalf("the prompt writer missed never-marked dislikes, or used likes while its area is off: %s", sent)
 	}
 	patch(`{"areas":["dream","suggestions","writing"]}`)
 	if sent := rewrite(); !strings.Contains(sent, "What they like: Warm palettes") || !strings.Contains(sent, "Favourite shapes: Portrait 2:3") {
 		t.Fatalf("the prompt writer missed likes with its area on: %s", sent)
 	}
-	patch(`{"areas":["suggestions","writing"],"never":["Clown"]}`)
+	patch(`{"areas":["suggestions","writing"],"dislikes":{"text":"Busy scenes","refs":[{"kind":"words","id":"Clown","never":true}]}}`)
 	if prompts, err := taste.Inspiration(t.Context(), f.db, 1, "dream"); err != nil || len(prompts) != 0 {
 		t.Fatalf("Dream used taste with its area off: %q %v", prompts, err)
 	}
-	if steering, err := taste.SteeringFor(t.Context(), f.db, 1, "dream"); err != nil || steering.Likes.Text != "" || fmt.Sprint(steering.Never) != "[Clown]" {
-		t.Fatalf("an area off still needs Never Include only: %+v %v", steering, err)
+	if steering, err := taste.SteeringFor(t.Context(), f.db, 1, "dream"); err != nil || steering.Likes.Text != "" || steering.Dislikes.Text != "" || fmt.Sprint(steering.Phrases()) != "[Clown]" {
+		t.Fatalf("an area off still needs only what must never appear: %+v %v", steering, err)
 	}
 
 	other, err := f.db.Account(t.Context(), "other", "Other")
@@ -342,7 +344,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		t.Fatalf("Reset Learnt lost preferences or kept learning: %+v", p)
 	}
 	request(t, f, "DELETE", base+"/profile", "", nil, 204).Body.Close()
-	if p := read(); p.Preferences.Likes.Text != "" || len(p.Preferences.Never) != 0 || fmt.Sprint(p.Preferences.Areas) != "[dream suggestions]" {
+	if p := read(); p.Preferences.Likes.Text != "" || len(p.Preferences.Dislikes.Refs) != 0 || fmt.Sprint(p.Preferences.Areas) != "[dream suggestions]" {
 		t.Fatalf("Clear Profile kept preferences: %+v", p)
 	}
 }

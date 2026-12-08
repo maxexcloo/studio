@@ -7,12 +7,12 @@ import { menuWidth } from "../../theme";
 import { compareNames } from "../../ui/compareNames";
 import { icons } from "../../ui/icons";
 import { PreviewList } from "../../ui/PreviewList";
-import { maxNever, maxRefs, pick, useTasteEdit } from "./tasteEdit";
+import { maxRefs, pick, useTasteEdit } from "./tasteEdit";
 
 /** A learnt value; its kind is words, models, loras, shapes or tags. */
 export type Learnt = { kind: string; value: string; name: string; score: number };
 
-/** A learnt value's actions: Like, Dislike and, for words and tags, Never Include. */
+/** A learnt value's actions: Like, Dislike and Never Include, a Dislike marked never. */
 export function MarkItems({
   kind,
   value,
@@ -37,15 +37,13 @@ export function MarkItems({
       >
         Dislike
       </Menu.Item>
-      {(kind === "words" || kind === "tags") && (
-        <Menu.Item
-          leftSection={<icons.exclude size={16} />}
-          disabled={(own.never?.length ?? 0) >= maxNever}
-          onClick={() => edit.mutate({ never: [...(own.never ?? []), value] })}
-        >
-          Never Include
-        </Menu.Item>
-      )}
+      <Menu.Item
+        leftSection={<icons.exclude size={16} />}
+        disabled={full("dislikes")}
+        onClick={() => edit.mutate(pick(taste, "dislikes", { id: value, kind, never: true }))}
+      >
+        Never Include
+      </Menu.Item>
     </>
   );
 }

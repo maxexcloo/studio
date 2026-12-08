@@ -13,7 +13,7 @@ import (
 )
 
 // Inspiration lists the account's best-liked prompts for an area, steered by its preferences:
-// none while the area's taste is off, and none naming a subject on Never Include. Likes and
+// none while the area's taste is off, and none naming a word or tag disliked as never. Likes and
 // Dislikes text is for text writers (SteeringFor), never added to these prompts.
 func Inspiration(ctx context.Context, db *store.Store, account int64, area string) ([]string, error) {
 	s := service{Services: plugin.Services{Store: db}}
@@ -36,7 +36,7 @@ func Inspiration(ctx context.Context, db *store.Store, account int64, area strin
 		}
 	}
 	prompts = slices.DeleteFunc(prompts, func(p string) bool {
-		return liked[p] <= 0 || slices.ContainsFunc(steering.Never, func(e string) bool { return mentions(p, e) })
+		return liked[p] <= 0 || slices.ContainsFunc(steering.Phrases(), func(e string) bool { return mentions(p, e) })
 	})
 	slices.SortStableFunc(prompts, func(a, b string) int { return cmp.Compare(liked[b], liked[a]) })
 	return prompts[:min(12, len(prompts))], nil

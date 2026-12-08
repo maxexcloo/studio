@@ -69,7 +69,7 @@ function KeepRates({
 
 /**
  * What Studio learnt from likes, comparisons and Dream verdicts, each value with actions that move
- * it into the person's own Likes, Dislikes or Never Include.
+ * it into the person's own Likes or Dislikes, or marks it never.
  */
 export function LearntTaste({ taste }: { taste: Taste }) {
   const dream = usePlugin("dream");

@@ -77,7 +77,7 @@ export const icons = {
   duplicate: Lucide.Files,
   edit: Lucide.Pencil,
   enableAccount: Lucide.UserCheck,
-  /** Never Include in Settings › Taste: never used anywhere. */
+  /** A Taste dislike marked never, used nowhere. */
   exclude: Lucide.Ban,
   /** A link that opens another site in a new tab. */
   external: Lucide.ExternalLink,

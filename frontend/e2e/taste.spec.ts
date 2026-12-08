@@ -2,7 +2,12 @@ import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique } from "./fixtures";
 
-type Edit = { likes?: { text: string }; never?: string[]; areas?: string[] };
+type Ref = { kind: string; id: string; never?: boolean };
+type Edit = {
+  likes?: { text: string; refs: Ref[] };
+  dislikes?: { text: string; refs: Ref[] };
+  areas?: string[];
+};
 
 // Settings › Taste is one page, and Dream's own settings open from Dream.
 
@@ -11,7 +16,7 @@ const dreamMenu = async (page: Page, item: string) => {
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 };
 
-test("Settings › Taste saves Likes as typed, Never Include and where taste applies, and opens what was learnt", async ({
+test("Settings › Taste saves Likes as typed, Dislikes marked never and where taste applies, and opens what was learnt", async ({
   page,
 }) => {
   // Other specs share this account's taste, so saves are answered here and change nothing.
@@ -41,16 +46,19 @@ test("Settings › Taste saves Likes as typed, Never Include and where taste app
   }
   await expect.poll(() => saved.findLast((edit) => edit.likes)?.likes?.text).toBe(text);
 
-  const never = taste.getByRole("combobox", { name: "Never Include", exact: true });
-  await never.fill("laundry rooms");
-  await never.press("Enter");
-  await expect.poll(() => saved.findLast((edit) => edit.never)?.never).toContain("laundry rooms");
+  const dislike = unique("laundry rooms");
+  const dislikes = taste.getByRole("combobox", { name: "Dislikes: Entries", exact: true });
+  await dislikes.fill(dislike);
+  await dislikes.press("Enter");
+  const added = () =>
+    saved.findLast((edit) => edit.dislikes)?.dislikes?.refs.find((ref) => ref.id === dislike);
+  await expect.poll(() => added()?.kind).toBe("words");
+  await taste.getByRole("button", { name: `Never ${dislike}`, exact: true }).click();
+  await expect.poll(() => added()?.never).toBe(true);
 
-  const chats = taste
-    .getByRole("group", { name: "Use My Taste In", exact: true })
-    .getByRole("checkbox", { name: "Chats", exact: true });
-  const was = await chats.isChecked();
-  await chats.click();
+  const areas = taste.getByRole("group", { name: "Use My Taste In", exact: true });
+  const was = await areas.getByRole("checkbox", { name: "Chats", exact: true }).isChecked();
+  await areas.getByText("Chats", { exact: true }).click();
   await expect
     .poll(() => saved.findLast((edit) => edit.areas)?.areas?.includes("chats"))
     .toBe(!was);

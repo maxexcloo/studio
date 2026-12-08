@@ -111,9 +111,14 @@ func (s *sample) setTags(raw string) {
 	}
 }
 
+// excluded reports whether a sample names a word or tag the person never wants, or used a model,
+// LoRA or shape they never want.
 func (s sample) excluded(p Preferences) bool {
 	text := s.prompt + " " + s.title + " " + s.tags + " " + s.caption
-	return slices.ContainsFunc(p.Never, func(e string) bool { return mentions(text, e) })
+	values := s.values()
+	return slices.ContainsFunc(p.Dislikes.Refs, func(r Ref) bool {
+		return r.Never && (r.Kind == "words" && mentions(text, r.ID) || hasFold(values[r.Kind], r.ID))
+	})
 }
 
 // values lists what a sample had of each trait kind but words: its model, LoRAs, shape and tags.
@@ -243,5 +248,5 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 // then shows as theirs rather than as learnt.
 func owned(p Preferences, t trait) bool {
 	return hasFold(p.Likes.ids(t.Kind), t.Name) || hasFold(p.Dislikes.ids(t.Kind), t.Name) ||
-		slices.ContainsFunc(p.Never, func(e string) bool { return mentions(t.Name, e) })
+		slices.ContainsFunc(p.Dislikes.phrases(), func(e string) bool { return mentions(t.Name, e) })
 }

@@ -28,8 +28,8 @@ func TestLikesAndDislikesSteerAsLegacyScoresDid(t *testing.T) {
 		{model: "gamma", weight: -1},
 	}
 	p := defaultPreferences()
-	p.Likes.Refs = []Ref{{"loras", "oil"}, {"loras", "chalk"}, {"models", "gamma"}}
-	p.Dislikes.Refs = []Ref{{"shapes", "0.67"}}
+	p.Likes.Refs = []Ref{{Kind: "loras", ID: "oil"}, {Kind: "loras", ID: "chalk"}, {Kind: "models", ID: "gamma"}}
+	p.Dislikes.Refs = []Ref{{Kind: "shapes", ID: "0.67"}}
 	liked, _ := traits(samples, p)
 	score := map[string]float64{}
 	for _, t := range liked {
@@ -47,6 +47,14 @@ func TestLikesAndDislikesSteerAsLegacyScoresDid(t *testing.T) {
 	steer(samples, p)
 	if samples[0].weight != 0.25 || samples[2].weight != 2 || samples[3].weight != -1 {
 		t.Fatalf("liked samples not steered as their likes and dislikes say, or a disliked one changed: %+v", samples)
+	}
+
+	// A model disliked as never teaches no liking at all, as an excluded subject does.
+	never := []sample{{model: "alpha", weight: 1}, {prompt: "a lantern", weight: 1}, {model: "beta", weight: 1}}
+	p.Dislikes.Refs = []Ref{{Kind: "models", ID: "alpha", Never: true}, {Kind: "words", ID: "lantern", Never: true}}
+	steer(never, p)
+	if never[0].weight != 0 || never[1].weight != 0 || never[2].weight != 1 {
+		t.Fatalf("never-marked dislikes still taught liking: %+v", never)
 	}
 }
 

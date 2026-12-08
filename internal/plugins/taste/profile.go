@@ -17,9 +17,12 @@ import (
 
 // A Ref is something the person likes or dislikes, named as learnt traits name it: kind is "words",
 // "models" (an ID), "loras" (a name), "shapes" (a width-over-height ratio such as "0.67") or "tags".
+// A disliked one marked never is a hard rule, applied everywhere: a word or tag is never included
+// and a model, LoRA or shape never used.
 type Ref struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
+	Kind  string `json:"kind"`
+	ID    string `json:"id"`
+	Never bool   `json:"never,omitempty"`
 }
 
 // A Side is what the person likes or dislikes: their own words and the values they pick.
@@ -28,20 +31,18 @@ type Side struct {
 	Refs []Ref  `json:"refs"`
 }
 
-// Preferences are the person's own steering. Never applies everywhere; likes, dislikes and what
-// Studio learnt apply only in the areas listed.
+// Preferences are the person's own steering. Dislikes marked never apply everywhere; the rest of
+// Likes, Dislikes and what Studio learnt apply only in the areas listed.
 type Preferences struct {
 	Likes    Side     `json:"likes"`
 	Dislikes Side     `json:"dislikes"`
-	Never    []string `json:"never"`
 	Areas    []string `json:"areas"`
 }
 
 const (
 	maxPhrase = 80
 	maxText   = 4000
-	maxRefs   = 48
-	maxNever  = 40
+	maxRefs   = 100
 )
 
 // How many of each kind of learnt trait show.
@@ -50,7 +51,7 @@ var traitLimits = map[string]int{"words": 12, "models": 8, "loras": 8, "shapes":
 var areaNames = []string{"chats", "dream", "suggestions", "writing"}
 
 func defaultPreferences() Preferences {
-	return Preferences{Likes: Side{Refs: []Ref{}}, Dislikes: Side{Refs: []Ref{}}, Never: []string{}, Areas: []string{"dream", "suggestions"}}
+	return Preferences{Likes: Side{Refs: []Ref{}}, Dislikes: Side{Refs: []Ref{}}, Areas: []string{"dream", "suggestions"}}
 }
 
 func readPreferences(ctx context.Context, tx *sql.Tx, account int64) (Preferences, error) {
@@ -81,19 +82,42 @@ func (s Side) ids(kind string) []string {
 	return out
 }
 
+// split separates the references marked never from the rest.
+func (s Side) split() (never, rest Side) {
+	for _, r := range s.Refs {
+		if r.Never {
+			never.Refs = append(never.Refs, r)
+		} else {
+			rest.Refs = append(rest.Refs, r)
+		}
+	}
+	rest.Text = s.Text
+	return never, rest
+}
+
+// phrases lists the words and tags a side marks never.
+func (s Side) phrases() []string {
+	var out []string
+	for _, r := range s.Refs {
+		if r.Never && (r.Kind == "words" || r.Kind == "tags") {
+			out = append(out, r.ID)
+		}
+	}
+	return out
+}
+
 // preferenceEdit replaces only the fields it carries.
 type preferenceEdit struct {
 	Likes    *Side     `json:"likes,omitempty"`
 	Dislikes *Side     `json:"dislikes,omitempty"`
-	Never    *[]string `json:"never,omitempty"`
 	Areas    *[]string `json:"areas,omitempty"`
 }
 
 var refKinds = []string{"words", "models", "loras", "shapes", "tags"}
 
 // cleanSide trims the text and references, lowercases tags, rounds shapes to two places and drops
-// blank and repeated references; it fails on an unknown kind, a shape that isn't a positive ratio
-// or past a limit.
+// blank and repeated references; it fails on an unknown kind, a shape that isn't a positive ratio,
+// a word or tag over 80 characters or past a limit.
 func cleanSide(s Side) (Side, bool) {
 	out := Side{Text: strings.TrimSpace(s.Text), Refs: []Ref{}}
 	for _, r := range s.Refs {
@@ -108,7 +132,7 @@ func cleanSide(s Side) (Side, bool) {
 			}
 			r.ID = strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64)
 		}
-		if !slices.Contains(refKinds, r.Kind) || len(r.ID) > 512 {
+		if !slices.Contains(refKinds, r.Kind) || len(r.ID) > 512 || (r.Kind == "words" || r.Kind == "tags") && len([]rune(r.ID)) > maxPhrase {
 			return out, false
 		}
 		if r.ID != "" && !slices.ContainsFunc(out.Refs, r.same) {
@@ -133,23 +157,13 @@ func (e preferenceEdit) apply(p *Preferences) bool {
 		if !ok {
 			return false
 		}
+		if edit.mine == &p.Likes {
+			for i := range side.Refs {
+				side.Refs[i].Never = false
+			}
+		}
 		*edit.mine = side
 		edit.other.Refs = slices.DeleteFunc(edit.other.Refs, func(r Ref) bool { return slices.ContainsFunc(side.Refs, r.same) })
-	}
-	if e.Never != nil {
-		p.Never = []string{}
-		for _, v := range *e.Never {
-			v = strings.Join(strings.Fields(v), " ")
-			if len([]rune(v)) > maxPhrase {
-				return false
-			}
-			if v != "" && !hasFold(p.Never, v) {
-				p.Never = append(p.Never, v)
-			}
-		}
-		if len(p.Never) > maxNever {
-			return false
-		}
 	}
 	if e.Areas != nil {
 		for _, name := range *e.Areas {
@@ -212,7 +226,7 @@ func (s *service) editProfile(w http.ResponseWriter, r *http.Request, a store.Ac
 		return err
 	})
 	if invalid {
-		plugin.Problem(w, 400, "Keep likes and dislikes under 4,000 characters and 48 picks each, Never Include within 40 entries of 80 characters, and areas known")
+		plugin.Problem(w, 400, "Keep likes and dislikes under 4,000 characters and 100 entries each, words and tags under 80 characters, and areas known")
 		return
 	}
 	if !respond(w, err) {
@@ -279,15 +293,18 @@ func (s *service) resetOwner(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 }
 
-// Steering is what an area's prompt writer receives of an account's taste: Never always; likes,
-// dislikes and what Studio learnt while the area is on.
+// Steering is what an area's prompt writer receives of an account's taste: the dislikes marked
+// never always; likes, the other dislikes and what Studio learnt while the area is on.
 type Steering struct {
-	On       bool     `json:"on"`
-	Likes    Side     `json:"likes"`
-	Dislikes Side     `json:"dislikes"`
-	Learnt   string   `json:"learnt"`
-	Never    []string `json:"never"`
+	On       bool   `json:"on"`
+	Likes    Side   `json:"likes"`
+	Dislikes Side   `json:"dislikes"`
+	Learnt   string `json:"learnt"`
+	Never    Side   `json:"never"`
 }
+
+// Phrases lists the words and tags never to include.
+func (s Steering) Phrases() []string { return s.Never.phrases() }
 
 // Lines labels the steering for a text model, Never last.
 func (s Steering) Lines() []string {
@@ -315,7 +332,10 @@ func (s Steering) Lines() []string {
 	add("Use these LoRAs less: ", s.Dislikes.ids("loras")...)
 	add("Use these shapes less: ", shapes(s.Dislikes)...)
 	add("Their taste, as Studio learnt it: ", s.Learnt)
-	add("Never include these or anything equivalent: ", s.Never...)
+	add("Never include these or anything equivalent: ", s.Phrases()...)
+	add("Never use these models: ", s.Never.ids("models")...)
+	add("Never use these LoRAs: ", s.Never.ids("loras")...)
+	add("Never use these shapes: ", shapes(s.Never)...)
 	return lines
 }
 
@@ -338,11 +358,12 @@ func (s *service) steering(ctx context.Context, account int64, area string) (Ste
 	}); err != nil {
 		return Steering{}, err
 	}
-	out := Steering{On: slices.Contains(p.Areas, area), Never: p.Never}
+	never, rest := p.Dislikes.split()
+	out := Steering{On: slices.Contains(p.Areas, area), Never: never}
 	if !out.On {
 		return out, nil
 	}
-	out.Likes, out.Dislikes = p.Likes, p.Dislikes
+	out.Likes, out.Dislikes = p.Likes, rest
 	samples, _, err := s.samples(ctx, account)
 	if err != nil {
 		return out, err

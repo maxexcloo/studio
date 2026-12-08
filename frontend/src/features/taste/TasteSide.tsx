@@ -1,55 +1,59 @@
-import { MultiSelect, Stack } from "@mantine/core";
+import { Group, Pill, Stack, TagsInput, UnstyledButton } from "@mantine/core";
 import { useDebouncedCallback } from "@mantine/hooks";
 import { useMemo, useState } from "react";
 import type { TasteProfile } from "studio-web/taste";
 import type { TasteRef } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
+import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
 import { useLoraCatalogue } from "../generation/composer/loraData";
 import { useProfiles } from "../generation/composer/models";
 import { shapeName, shapeRatio, shapes } from "./shapeName";
 import { type Side, maxRefs, useTasteEdit } from "./tasteEdit";
 
-const key = (ref: TasteRef) => `${ref.kind}:${ref.id}`;
-const ref = (value: string): TasteRef => {
-  const at = value.indexOf(":");
-  return { id: value.slice(at + 1), kind: value.slice(0, at) };
-};
-
-/** The models, LoRAs and shapes Likes and Dislikes offer, by group, plus words and tags already picked. */
-function useChoices(picked: TasteRef[]) {
+/**
+ * Names every model, LoRA and shape Likes and Dislikes offer, by group, and reads a name back as
+ * the value it stands for; any other entry is a word.
+ */
+function useNames() {
   const { profiles } = useProfiles();
   const catalogue = useLoraCatalogue();
   return useMemo(() => {
     const groups = [
       {
         group: "Models",
-        items: profiles.map((profile) => ({ label: profile.name, value: `models:${profile.id}` })),
+        kind: "models",
+        ids: profiles.map((profile) => profile.id),
+        name: (id: string) => profiles.find((profile) => profile.id === id)?.name ?? id,
       },
       {
         group: "LoRAs",
-        items: [...catalogue].map(([id, info]) => ({ label: info.name, value: `loras:${id}` })),
+        kind: "loras",
+        ids: [...catalogue.keys()],
+        name: (id: string) => catalogue.get(id)?.name ?? id,
       },
-      {
-        group: "Shapes",
-        items: shapes.map((shape) => ({
-          label: shapeName(shapeRatio(shape)),
-          value: `shapes:${shapeRatio(shape)}`,
-        })),
-      },
+      { group: "Shapes", kind: "shapes", ids: shapes.map(shapeRatio), name: shapeName },
     ];
-    const offered = new Set(groups.flatMap((group) => group.items.map((item) => item.value)));
-    const others = picked
-      .filter((each) => !offered.has(key(each)))
-      .map((each) => ({
-        label: each.kind === "shapes" ? shapeName(each.id) : each.id,
-        value: key(each),
-      }));
-    return others.length ? [...groups, { group: "Words & Tags", items: others }] : groups;
-  }, [profiles, catalogue, picked]);
+    const name = (ref: TasteRef) =>
+      groups.find((group) => group.kind === ref.kind)?.name(ref.id) ?? ref.id;
+    const byName = new Map(
+      groups.flatMap(({ kind, ids }) =>
+        ids.map((id) => [name({ id, kind }).toLowerCase(), { id, kind }] as const),
+      ),
+    );
+    const data = groups.map(({ group, kind, ids }) => ({
+      group,
+      items: [...new Set(ids.map((id) => name({ id, kind })))],
+    }));
+    return { data, name, find: (text: string) => byName.get(text.toLowerCase()) };
+  }, [profiles, catalogue]);
 }
 
-/** Likes or Dislikes: the person's own words, saved as they type, and the values they pick. */
+/**
+ * Likes or Dislikes: the person's own words, saved as they type, and the entries they add: words,
+ * or models, LoRAs and shapes picked by name. A Dislike tapped is marked never.
+ */
 export function TasteSide({
   side,
   label,
@@ -62,13 +66,18 @@ export function TasteSide({
   taste: TasteProfile;
 }) {
   const edit = useTasteEdit();
-  const picked = taste.preferences[side].refs ?? [];
+  const refs = taste.preferences[side].refs ?? [];
   const [text, setText] = useState(taste.preferences[side].text);
   const saveText = useDebouncedCallback(
-    (value: string) => edit.mutate({ [side]: { refs: picked, text: value } }),
+    (value: string) => edit.mutate({ [side]: { refs, text: value } }),
     { delay: 600, flushOnUnmount: true },
   );
-  const choices = useChoices(picked);
+  const names = useNames();
+  const named = new Map(refs.map((ref) => [names.name(ref), ref]));
+  const save = (next: TasteRef[]) => {
+    saveText.cancel();
+    edit.mutate({ [side]: { refs: next, text } });
+  };
   return (
     <Stack gap="xs">
       <TextBox
@@ -83,18 +92,56 @@ export function TasteSide({
         minRows={2}
         maxLength={4000}
       />
-      <MultiSelect
-        aria-label={`${label}: Models, LoRAs & Shapes`}
-        placeholder={picked.length ? undefined : "Add models, LoRAs or shapes"}
-        searchable
-        hidePickedOptions
-        data={choices}
-        value={picked.map(key)}
-        maxValues={maxRefs}
-        onChange={(values) => {
-          saveText.cancel();
-          edit.mutate({ [side]: { refs: values.map(ref), text } });
-        }}
+      <TagsInput
+        aria-label={`${label}: Entries`}
+        placeholder={refs.length ? undefined : "Add a word, model, LoRA or shape"}
+        data={names.data}
+        value={[...named.keys()]}
+        maxTags={maxRefs}
+        maxLength={80}
+        onChange={(values) =>
+          save(
+            values.map(
+              (value) => named.get(value) ?? names.find(value) ?? { id: value, kind: "words" },
+            ),
+          )
+        }
+        renderPill={
+          side === "dislikes"
+            ? ({ value, onRemove }) => {
+                const never = Boolean(value && named.get(value)?.never);
+                return (
+                  <Pill
+                    withRemoveButton
+                    onRemove={onRemove}
+                    c={never ? "red" : undefined}
+                    removeButtonProps={{ "aria-label": `Remove ${value}` }}
+                  >
+                    <UnstyledButton
+                      fz="inherit"
+                      c="inherit"
+                      aria-label={`Never ${value}`}
+                      aria-pressed={never}
+                      // Keeps the field's focus, so its typed entry stays as it is.
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() =>
+                        save(
+                          refs.map((ref) =>
+                            ref === named.get(value!) ? { ...ref, never: !never } : ref,
+                          ),
+                        )
+                      }
+                    >
+                      <Group component="span" gap="2xs" wrap="nowrap">
+                        {never && <icons.exclude size={iconSizes.xs} />}
+                        {value}
+                      </Group>
+                    </UnstyledButton>
+                  </Pill>
+                );
+              }
+            : undefined
+        }
       />
     </Stack>
   );

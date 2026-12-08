@@ -13,7 +13,8 @@ import (
 )
 
 // The old profile's writers received, per area, these lines; after the move to Likes, Dislikes and
-// Never Include each area still on receives the same information, and an area off still only Never.
+// never-marked Dislikes each area still on receives the same information, and an area off still
+// receives only what must never appear.
 func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	ctx := t.Context()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
@@ -84,7 +85,7 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(p.Never, []string{"Clown", "neon"}) || len(p.Likes.Refs) != 5 || len(p.Dislikes.Refs) != 3 {
-		t.Fatalf("picks or Never Include not kept: %+v", p)
+	if !slices.Equal(p.Phrases(), []string{"Clown", "neon"}) || len(p.Likes.Refs) != 5 || len(p.Dislikes.Refs) != 3 {
+		t.Fatalf("picks or exclusions not kept: %+v", p)
 	}
 }

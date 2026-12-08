@@ -459,14 +459,14 @@ func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 	fakeFFmpeg(t)
 	f := depthFixture(t, dreamUpstream(t, ""), 4, "")
 	liked := likedImage(t, f, 4)
-	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"never":["lantern"]}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[{"kind":"words","id":"lantern","never":true}]}}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":0,"mixExisting":100}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitState(t, f, "quota_reached", "cannot fit")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("Dream revisited an excluded subject: %+v", cards)
 	}
-	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"never":[],"areas":["suggestions"]}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[]},"areas":["suggestions"]}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"exploration":"familiar"}`, nil, 200).Body.Close()
 	waitState(t, f, "quota_reached", "cannot fit")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {

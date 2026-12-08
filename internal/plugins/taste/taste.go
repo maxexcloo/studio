@@ -54,9 +54,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		},
 		Tools: map[string]plugin.Tool{
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""),
-				Description: "Read the user's taste: their own likes and dislikes (text plus liked or disliked models and LoRAs), what to never include, the areas taste applies in and what Studio has learnt from their ratings."},
+				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, LoRAs, shapes and tags; a dislike marked never is a hard rule), the areas taste applies in and what Studio has learnt from their ratings."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""),
-				Description: "Change the user's taste when they ask: likes, dislikes, never include and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed."},
+				Description: "Change the user's taste when they ask: likes, dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed."},
 			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
 			"reset_taste": {Title: "Reset Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.tasteTool("reset"), InputSchema: plugin.Schema("", ""),
@@ -114,10 +114,10 @@ func (s *service) tasteTool(action string) func(context.Context, store.Account, 
 const tasteSide = `{"type":"object","additionalProperties":false,"required":["text","refs"],"properties":{
 "text":{"type":"string","description":"In the user's words."},
 "refs":{"type":"array","description":"Picked values: words, model IDs, LoRA names, shapes as width-over-height ratios such as 0.67, and gallery tags.","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
-"kind":{"type":"string","enum":["words","models","loras","shapes","tags"]},"id":{"type":"string"}}}}}}`
+"kind":{"type":"string","enum":["words","models","loras","shapes","tags"]},"id":{"type":"string"},
+"never":{"type":"boolean","description":"Dislikes only: never include or use it, everywhere."}}}}}}`
 
 const tasteEditSchema = `"likes":` + tasteSide + `,"dislikes":` + tasteSide + `,
-"never":{"type":"array","items":{"type":"string"},"description":"Subjects never to include, in a few words each."},
 "areas":{"type":"array","items":{"type":"string","enum":["chats","dream","suggestions","writing"]},"description":"Where taste applies."}`
 
 func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

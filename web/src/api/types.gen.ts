@@ -2705,17 +2705,17 @@ export type StudioRPCResponse = { "id"?: string | number | null; "jsonrpc": "2.0
 
 export type TasteLearnt = { "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; "summary": string; };
 
-export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; "never"?: Array<string> | null | null; };
+export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 
-export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; "never": Array<string> | null; };
+export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; };
 
 export type TasteProfile = { "learnt": TasteLearnt; "preferences": TastePreferences; };
 
 export type TasteRatingInput = { "otherId"?: number; "score"?: number; "setId"?: string; "winnerId"?: number; };
 
-export type TasteRef = { "id": string; "kind": string; };
+export type TasteRef = { "id": string; "kind": string; "never"?: boolean; };
 
-export type TasteRefInput = { "id": string; "kind": string; };
+export type TasteRefInput = { "id": string; "kind": string; "never"?: boolean; };
 
 export type TasteSide = { "refs": Array<TasteRef> | null; "text": string; };
 
