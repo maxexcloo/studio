@@ -18,6 +18,8 @@ export type Settings = {
   /** A video's length; Radiance reads it as text. */
   seconds: number;
   seed: number;
+  /** Studio queues a 2× upscale of each image the run makes. */
+  upscaleAfter: boolean;
   /** "WIDTHxHEIGHT". */
   size: string;
 };

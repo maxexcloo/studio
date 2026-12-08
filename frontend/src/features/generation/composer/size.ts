@@ -31,6 +31,15 @@ export function sizeOf(aspect: string, resolution: string, multiple = 16) {
   return `${round(Math.sqrt(area * r))}x${round(Math.sqrt(area / r))}`;
 }
 
+/** A size of about one megapixel in `size`'s shape (square without one), within the model's limits. */
+export function draftSize(size: string | undefined, multiple = 16, maxPixels = Infinity) {
+  const shape = parseSize(size) ?? { height: 1, width: 1 };
+  const [width = 0, height = 0] = sizeOf(`${shape.width}:${shape.height}`, "1K", multiple)
+    .split("x")
+    .map(Number);
+  return limitSize(width, height, multiple, maxPixels);
+}
+
 /** The largest image a model makes: 2K where a 2048 px square fits, else its square's side. */
 export function maxSize(pixels: number) {
   const tier = [4, 2, 1].find((k) => (k * 1024) ** 2 <= pixels);

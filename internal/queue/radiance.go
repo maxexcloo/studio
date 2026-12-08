@@ -205,7 +205,7 @@ func (p videoProvider) Cancel(ctx context.Context, job store.Job) error {
 // images.
 func upstream(request map[string]json.RawMessage) map[string]json.RawMessage {
 	sent := maps.Clone(request)
-	for _, key := range []string{"fallbackFrom", "loraTriggers", "referenceIds", "referenceRoles"} {
+	for _, key := range []string{"fallbackFrom", "loraTriggers", "referenceIds", "referenceRoles", "upscaleAfter"} {
 		delete(sent, key)
 	}
 	return sent

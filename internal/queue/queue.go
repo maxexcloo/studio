@@ -307,6 +307,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if q.ctx.Err() != nil {
 		return q.ctx.Err()
 	}
+	submitted := job.Request
 	if err == nil {
 		job, err = q.files.Commit(ctx, job, batch)
 	}
@@ -317,6 +318,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		active.job = job
 		q.hub.Publish(job.AccountID, "job.done", job)
 		q.settled(job)
+		q.wg.Go(func() { q.upscaleAfter(job, submitted) })
 		return nil
 	}
 	if q.ctx.Err() != nil {
