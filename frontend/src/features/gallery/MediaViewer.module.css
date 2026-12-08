@@ -21,10 +21,6 @@
   inset-inline: 0;
 }
 
-.overlay {
-  composes: mediaBackdrop from "../../theme/layout.module.css";
-}
-
 .overlay.overlay {
   inset: 0 !important;
   background: var(--overlay-bg) !important;
@@ -32,7 +28,7 @@
 
 /* Phones show media alone, so the gallery behind stays out of sight. */
 :where(:root[data-phone]) .overlay.overlay {
-  background: color-mix(in srgb, var(--mantine-color-black) 85%, transparent) !important;
+  background: var(--mantine-color-black) !important;
 }
 
 /* The header only names the dialog; the viewer draws its own close action. */
