@@ -177,6 +177,8 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 		size, refused = upscaleVideo(capabilities, fields, parts)
 	}
 	switch {
+	case refused == "" && !validPriority(fields["priority"]):
+		problem(w, http.StatusBadRequest, "expected an integer priority")
 	case refused != "":
 		problem(w, http.StatusBadRequest, refused)
 	case !upscaler && model != VideoModel && model != FramesVideoModel:

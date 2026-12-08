@@ -82,6 +82,11 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 
 type backgroundKey struct{}
 
+// WithBackground marks a call's work as background, below what people wait for.
+func WithBackground(ctx context.Context) context.Context {
+	return context.WithValue(ctx, backgroundKey{}, true)
+}
+
 // priority is a chat call's place in Radiance's queue: background work below what people wait for.
 func priority(ctx context.Context) int {
 	if ctx.Value(backgroundKey{}) != nil {

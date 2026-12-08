@@ -21,8 +21,8 @@ func (c *Client) UpscaleImage(ctx context.Context, model string, png []byte, sca
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), 30*time.Minute)
 	defer cancel()
 	body, contentType, err := upscaleForm("image", "image.png", "image/png", bytes.NewReader(png),
-		[2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)},
-		[2]string{"outscale", strconv.FormatFloat(outscale, 'f', -1, 64)}, [2]string{"output_format", "png"})
+		append(priorityField(ctx), [2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)},
+			[2]string{"outscale", strconv.FormatFloat(outscale, 'f', -1, 64)}, [2]string{"output_format", "png"})...)
 	if err != nil {
 		return nil, err
 	}
@@ -51,12 +51,20 @@ func (c *Client) StartVideoUpscale(ctx context.Context, model string, clip io.Re
 	defer cancel()
 	var v Video
 	body, contentType, err := upscaleForm("input_reference", "clip", mime, clip,
-		[2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)})
+		append(priorityField(ctx), [2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)})...)
 	if err != nil {
 		return v, err
 	}
 	response, err := c.send(ctx, http.MethodPost, "/v1/videos", contentType, body)
 	return v, decodeBody(response, err, &v)
+}
+
+// priorityField is the form's priority, sent only for background work.
+func priorityField(ctx context.Context) [][2]string {
+	if p := priority(ctx); p != 0 {
+		return [][2]string{{"priority", strconv.Itoa(p)}}
+	}
+	return nil
 }
 
 // upscaleForm is a multipart form of one file part and text fields.

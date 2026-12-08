@@ -155,7 +155,7 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 	}
 	defer func() { <-b.turn }()
 	b.hold(model, "")
-	err := call(context.WithValue(ctx, backgroundKey{}, true))
+	err := call(WithBackground(ctx))
 	b.finish(err)
 	return err
 }

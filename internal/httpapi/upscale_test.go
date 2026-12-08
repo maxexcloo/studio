@@ -243,3 +243,36 @@ func TestUpscaleIsOffWhileNoModelUpscales(t *testing.T) {
 		t.Fatalf("upscale options: %v", options)
 	}
 }
+
+func TestDreamUpscalesRunInTheBackground(t *testing.T) {
+	var mu sync.Mutex
+	var priorities []string
+	fake := radiancefake.New()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/images/edits" {
+			if err := r.ParseMultipartForm(64 << 20); err == nil {
+				mu.Lock()
+				priorities = append(priorities, r.FormValue("priority"))
+				mu.Unlock()
+			}
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	events := stream(t, f, "")
+	source := madeImage(t, f, events)
+	body := fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.RestorationModel, source)
+	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	doneResult(t, events)
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	exec(t, f, "UPDATE jobs SET origin = 'dream' WHERE kind = 'upscale' AND status = 'queued'")
+	request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
+	doneResult(t, events)
+	mu.Lock()
+	defer mu.Unlock()
+	if fmt.Sprint(priorities) != "[ -1]" {
+		t.Fatalf("priorities sent: %q", priorities)
+	}
+}
