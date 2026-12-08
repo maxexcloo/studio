@@ -29,6 +29,8 @@ export type GalleryFilters = Record<Facet, string[]> & {
   /** Disliked items show only under Disliked; All leaves them out. */
   rating: "" | "dislike" | "like" | "neutral";
   viewed: "" | "unviewed" | "viewed";
+  /** Finished leaves unfinished and failed work tiles out; the server never sees it. */
+  work: "" | "finished";
 };
 
 export const emptyFilters: GalleryFilters = {
@@ -44,6 +46,7 @@ export const emptyFilters: GalleryFilters = {
   sizes: [],
   tags: [],
   viewed: "",
+  work: "",
 };
 
 export const sortLabels = {
@@ -208,6 +211,7 @@ export function storedFilter({ filters, kind, query, sort, uploads }: GalleryCho
     tags: list(filters.tags),
     verdict: filters.rating || undefined,
     viewed: filters.viewed ? filters.viewed === "viewed" : undefined,
+    finished: filters.work === "finished" || undefined,
   };
   return Object.fromEntries(
     Object.entries(filter).filter(([, value]) => value !== undefined),
@@ -230,6 +234,7 @@ export function choiceOf(stored: StoreGalleryFilterInput): ShownChoice {
         ? stored.comparison
         : "",
     favourite: stored.favourite === true,
+    work: stored.finished === true ? "finished" : "",
     loras: stored.loras ?? [],
     models: stored.models ?? [],
     origins: (stored.origins ?? []).filter((origin) => !uploadOrigins.includes(origin)),
