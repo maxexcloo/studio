@@ -60,6 +60,7 @@ const comparisonChoices = [
   { value: "compared", label: "Comparisons" },
   { value: "standalone", label: "Standalone" },
 ];
+const workChoices = [{ value: "finished", label: "Finished Only" }];
 const marksChoices = [
   { value: "favourite", label: "Favourites" },
   { value: "originals", label: "Originals Only" },
@@ -117,7 +118,7 @@ export function useFilterChips(
 ): FilterChip[] {
   const names = useFacetNames(value.loras.length > 0);
   const single = (
-    key: "comparison" | "date" | "rating" | "viewed",
+    key: "comparison" | "date" | "rating" | "viewed" | "work",
     choices: { value: string; label: string; chip?: string }[],
   ) => {
     const chosen = choices.find((choice) => choice.value === value[key]);
@@ -138,6 +139,7 @@ export function useFilterChips(
     ...single("rating", ratingChoices),
     ...single("viewed", viewedChoices),
     ...single("comparison", comparisonChoices),
+    ...single("work", workChoices),
     ...flag("favourite", "Favourites"),
     ...flag("originals", "Originals Only"),
     ...extra,
@@ -183,7 +185,7 @@ export function FilterPanel({
   const names = useFacetNames(Boolean(facetCounts.data?.loras?.length));
   const { profiles } = useProfiles();
   const single = (
-    key: "comparison" | "date" | "rating" | "viewed",
+    key: "comparison" | "date" | "rating" | "viewed" | "work",
     title: string,
     data: Option[],
   ) => (
@@ -218,6 +220,7 @@ export function FilterPanel({
         />
       ),
     },
+    { key: "Work Status", node: single("work", "Work Status", workChoices) },
     ...(compare
       ? [
           {

@@ -65,3 +65,34 @@ test("An empty gallery names Radiance's gap and the page that fixes it @shared",
   await page.getByRole("link", { name: "Open Configuration", exact: true }).click();
   await expect(page).toHaveURL(/\/settings#configuration$/);
 });
+
+test("Work Status hides unfinished work, leaving finished media @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A hidden kettle");
+  await generate(request, { prompt });
+  await page.route(/\/api\/jobs\?.*status=/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { items?: object[] };
+    const at = Date.now();
+    const waiting = {
+      ...{ createdAt: at, updatedAt: at, groupId: 0, id: 2 ** 31 - 1, kind: "image" },
+      ...{ model: "fixture-image", origin: "composer", progress: 0, prompt, queuePosition: 1 },
+      ...{ resultIds: null, retryable: false, status: "queued" },
+    };
+    await route.fulfill({ response, json: { ...body, items: [waiting, ...(body.items ?? [])] } });
+  });
+  await page.goto("/images");
+  const work = page.getByRole("button", { name: `Unfinished image: ${prompt}`, exact: true });
+  await expect(work).toBeVisible();
+  await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Filter", exact: true })
+    .getByRole("radiogroup", { name: "Work Status", exact: true })
+    .getByRole("radio", { name: "Finished Only", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(work).toBeHidden();
+  await expect(tile(page, prompt)).toBeVisible();
+});

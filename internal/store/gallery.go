@@ -31,7 +31,9 @@ type GalleryFilter struct {
 	// Comparison is compared or standalone; it needs the Compare plugin.
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
-	Verdict    string `json:"verdict,omitempty"`
+	// Finished leaves unfinished and failed work out; only the client merges work in.
+	Finished bool   `json:"finished,omitempty"`
+	Verdict  string `json:"verdict,omitempty"`
 	// ExcludeDisliked leaves disliked items out.
 	ExcludeDisliked bool   `json:"excludeDisliked,omitempty"`
 	From            *int64 `json:"from,omitempty"`
