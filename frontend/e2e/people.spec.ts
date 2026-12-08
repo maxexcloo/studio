@@ -147,7 +147,7 @@ test.describe(() => {
       route.fulfill({ json: { description: "Short red hair, freckles" } }),
     );
     await page.goto(`/images/${media}`);
-    await viewer(page).getByRole("button", { name: "Discover", exact: true }).click();
+    await viewer(page).getByRole("button", { name: "Edit", exact: true }).click();
     await page.getByRole("menuitem", { name: "Save Person…", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Save Person", exact: true });
     await expect(
