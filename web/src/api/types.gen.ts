@@ -1137,7 +1137,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "singleUser": boolean; };
+    response: { "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/notifications": {
@@ -1171,6 +1171,14 @@ export interface StudioRoutes {
     request: void;
     response: Blob;
     transport: "binary";
+  };
+  "GET /api/sign-in": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "mode": string; "setUp": boolean; };
+    transport: "json";
   };
   "GET /api/upscale": {
     params: Record<string, never>;
@@ -1224,7 +1232,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "role"?: string | null; "subject"?: string; };
+    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
     response: StoreAdminAccount;
     transport: "json";
   };
@@ -1288,7 +1296,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "role"?: string | null; "subject"?: string; };
+    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
     response: StoreAdminAccount;
     transport: "json";
   };
@@ -2044,6 +2052,22 @@ export interface StudioRoutes {
     response: Array<StoreJob> | null;
     transport: "json";
   };
+  "POST /api/sign-in": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiCredentialsInput;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/sign-in/set-up": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiCredentialsInput;
+    response: void;
+    transport: "json";
+  };
   "POST /api/usage-events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2154,6 +2178,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "uncensoredModels": boolean; };
     response: StoreAccount;
+    transport: "json";
+  };
+  "PUT /api/me/password": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "current": string; "password": string; };
+    response: void;
     transport: "json";
   };
   "PUT /api/media/{id}/verdict": {
@@ -2590,6 +2622,8 @@ export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
 export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": number; };
+
+export type HttpapiCredentialsInput = { "password": string; "username": string; };
 
 export type HttpapiJobSelectionInput = { "ids": Array<number> | null; };
 

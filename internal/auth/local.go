@@ -39,5 +39,8 @@ func ThisComputer(r *http.Request, publicURL string) bool {
 	return err == nil && public.Hostname() != "" && strings.EqualFold(public.Hostname(), name)
 }
 
-// SingleUser reports whether Studio runs for one person on this computer.
+// SingleUser reports whether Studio runs for one person on this computer, with no sign-in.
 func (s *Service) SingleUser() bool { return s.local }
+
+// Mode is how people sign in: single-user, local or oidc.
+func (s *Service) Mode() string { return s.mode }
