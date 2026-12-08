@@ -1,4 +1,4 @@
-package downloader
+package agent
 
 import (
 	"context"
@@ -32,8 +32,19 @@ type Config struct {
 	Key string
 	// Directories maps "loras" and "models" to the folders they write into.
 	Directories map[string]string
-	MaxBytes    int64
-	Sources     []Source
+	// Fleet is Radiance's fleet file, which the agent edits; empty leaves it alone.
+	Fleet    string
+	MaxBytes int64
+	// Sources are the hosts with tokens; any other HTTPS link downloads without one.
+	Sources []Source
+}
+
+// Sources are Civitai and Hugging Face with their tokens, either of which may be empty.
+func Sources(civitai, huggingFace string) []Source {
+	return []Source{
+		{Origin: "https://civitai.com", Token: civitai},
+		{Origin: "https://huggingface.co", Token: huggingFace, HuggingFace: true},
+	}
 }
 
 // What each directory accepts. Models stay at the top level so a part of a directory-shaped
@@ -60,6 +71,9 @@ func loraName(name string) bool {
 	return true
 }
 
+// MaxBytes is the largest file the agent downloads unless told otherwise.
+const MaxBytes = 64 << 30
+
 const (
 	running = 2
 	// kept bounds how many finished downloads stay listed.
@@ -70,6 +84,7 @@ const (
 type Server struct {
 	cfg      Config
 	roots    map[string]*os.Root
+	fleet    *fleet
 	ctx      context.Context
 	slots    chan struct{}
 	workers  sync.WaitGroup
@@ -83,7 +98,9 @@ type Server struct {
 type download struct {
 	Download
 	source Source
-	cancel context.CancelFunc
+	// metadata is written beside a LoRA once it lands.
+	metadata json.RawMessage
+	cancel   context.CancelFunc
 	// changed is closed and replaced whenever the download changes, waking its watchers.
 	changed chan struct{}
 }
@@ -110,6 +127,13 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			return nil, err
 		}
 	}
+	if cfg.Fleet != "" {
+		f, err := openFleet(cfg.Fleet, cfg.Directories["models"])
+		if err != nil {
+			return nil, err
+		}
+		s.fleet = f
+	}
 	return s, nil
 }
 
@@ -121,6 +145,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /v1/files", s.list)
 	mux.HandleFunc("DELETE /v1/files/{directory}/{name...}", s.remove)
+	mux.HandleFunc("PATCH /v1/files/{directory}/{name...}", s.rename)
+	mux.HandleFunc("PATCH /v1/metadata/loras/{name...}", s.patchMetadata)
+	mux.HandleFunc("POST /v1/checksums", s.checksum)
+	mux.HandleFunc("GET /v1/fleet", s.getFleet)
+	mux.HandleFunc("PUT /v1/fleet/models/{name}", s.putFleetModel)
+	mux.HandleFunc("DELETE /v1/fleet/models/{name}", s.deleteFleetModel)
+	mux.HandleFunc("POST /v1/fleet/restore", s.restoreFleet)
 	mux.HandleFunc("POST /v1/downloads", s.start)
 	mux.HandleFunc("GET /v1/downloads/{id}", s.get)
 	mux.HandleFunc("GET /v1/downloads/{id}/events", s.events)
@@ -176,7 +207,7 @@ func (s *Server) path(directory, name string) string {
 }
 
 func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
-	listing := Listing{Files: []File{}, Downloads: []Download{}}
+	listing := Listing{Files: []File{}, Downloads: []Download{}, Disks: []Disk{}}
 	for _, directory := range slices.Sorted(func(yield func(string) bool) {
 		for name := range directories {
 			if !yield(name) {
@@ -185,6 +216,9 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 		}
 	}) {
 		root := s.roots[directory]
+		if free, total, ok := usage(s.cfg.Directories[directory]); ok {
+			listing.Disks = append(listing.Disks, Disk{Directory: directory, Free: free, Total: total})
+		}
 		err := fs.WalkDir(root.FS(), ".", func(p string, entry fs.DirEntry, err error) error {
 			switch {
 			case err != nil:
@@ -208,8 +242,11 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 			if err != nil {
 				return err
 			}
-			listing.Files = append(listing.Files, File{Directory: directory, Name: p, Path: s.path(directory, p),
-				Size: info.Size(), Modified: info.ModTime().UnixMilli()})
+			file := File{Directory: directory, Name: p, Path: s.path(directory, p), Size: info.Size(), Modified: info.ModTime().UnixMilli()}
+			if directory == "loras" {
+				file.Metadata = readMetadata(root, p)
+			}
+			listing.Files = append(listing.Files, file)
 			return nil
 		})
 		if err != nil {
@@ -249,21 +286,17 @@ func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	root := s.roots[directory]
-	info, err := root.Lstat(name)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		problem(w, http.StatusNotFound, "File not found")
-	case err != nil:
-		problem(w, http.StatusInternalServerError, "Could not read the file")
-	case !info.Mode().IsRegular():
-		problem(w, http.StatusBadRequest, "Only regular files can be removed")
-	default:
-		if err := root.Remove(name); err != nil {
-			problem(w, http.StatusInternalServerError, "Could not remove the file")
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+	if !regular(w, root, name) {
+		return
 	}
+	if err := root.Remove(name); err != nil {
+		problem(w, http.StatusInternalServerError, "Could not remove the file")
+		return
+	}
+	if directory == "loras" {
+		_ = writeMetadata(root, name, nil)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) source(raw string) (Source, bool) {
@@ -276,7 +309,7 @@ func (s *Server) source(raw string) (Source, bool) {
 			return source, true
 		}
 	}
-	return Source{}, false
+	return Source{}, u.Scheme == "https"
 }
 
 func (s *Server) start(w http.ResponseWriter, r *http.Request) {
@@ -290,11 +323,15 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	req.SHA256 = strings.ToLower(req.SHA256)
 	source, ok := s.source(req.URL)
 	if !ok {
-		problem(w, http.StatusBadRequest, "Download from Hugging Face or Civitai")
+		problem(w, http.StatusBadRequest, "Give an HTTPS download link")
 		return
 	}
 	if err := checkName(req.Directory, req.Name); err != nil {
 		problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.Metadata != nil && (req.Directory != "loras" || !validMetadata(req.Metadata)) {
+		problem(w, http.StatusBadRequest, "Only a LoRA takes metadata, as a JSON object")
 		return
 	}
 	if req.SHA256 != "" && !isSHA256(req.SHA256) {
@@ -310,7 +347,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(s.ctx)
 	d := &download{source: source, cancel: cancel, changed: make(chan struct{}), Download: Download{
 		ID: rand.Text(), URL: req.URL, Directory: req.Directory, Name: req.Name, Path: s.path(req.Directory, req.Name),
-		State: Queued, SHA256: req.SHA256, Started: time.Now().UnixMilli()}}
+		State: Queued, SHA256: req.SHA256, Started: time.Now().UnixMilli()}, metadata: req.Metadata}
 	s.downloads[d.ID] = d
 	s.prune()
 	s.workers.Add(1)

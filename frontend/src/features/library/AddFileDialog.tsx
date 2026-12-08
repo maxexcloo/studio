@@ -2,15 +2,15 @@ import { Button, Input, SegmentedControl, Stack, TextInput } from "@mantine/core
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "studio-web";
-import type { DownloaderDownload } from "studio-web/library";
+import type { AgentDownload } from "studio-web/library";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 
-/** The downloader's folders as Studio names them. */
+/** studio-agent's folders as Studio names them. */
 export const folders: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
-/** Downloads a Hugging Face or Civitai link into the models or LoRA folder beside Radiance. */
+/** Downloads an HTTPS link, such as a Hugging Face or Civitai one, into the models or LoRA folder beside Radiance. */
 export function AddFileDialog({
   opened,
   onClose,
@@ -18,7 +18,7 @@ export function AddFileDialog({
 }: {
   opened: boolean;
   onClose: () => void;
-  onStarted: (download: DownloaderDownload) => void;
+  onStarted: (download: AgentDownload) => void;
 }) {
   return (
     <PhoneModal opened={opened} onClose={onClose} title="Add File">
@@ -32,7 +32,7 @@ function AddFileForm({
   onStarted,
 }: {
   onClose: () => void;
-  onStarted: (download: DownloaderDownload) => void;
+  onStarted: (download: AgentDownload) => void;
 }) {
   const [url, setUrl] = useState("");
   const [directory, setDirectory] = useState("loras");
@@ -58,7 +58,7 @@ function AddFileForm({
       <Stack>
         <TextInput
           label="Link"
-          description="A Hugging Face or Civitai download link."
+          description="A Hugging Face, Civitai or other HTTPS download link."
           data-autofocus
           value={url}
           error={add.error?.message}

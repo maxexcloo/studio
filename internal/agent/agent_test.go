@@ -1,4 +1,4 @@
-package downloader
+package agent
 
 import (
 	"context"
@@ -29,15 +29,18 @@ type fixture struct {
 	server      *Server
 }
 
-// newFixture serves fake Hugging Face and Civitai sources and a downloader that trusts them.
+// newFixture serves fake Hugging Face and Civitai sources and an agent that trusts them.
 func newFixture(t *testing.T, maxBytes int64, hf, civitai http.HandlerFunc) fixture {
 	t.Helper()
 	f := fixture{loras: t.TempDir(), models: t.TempDir(), hf: httptest.NewServer(hf), civitai: httptest.NewServer(civitai)}
 	t.Cleanup(f.hf.Close)
 	t.Cleanup(f.civitai.Close)
+	if err := os.WriteFile(filepath.Join(f.models, "radiance.yaml"), []byte(fleetFixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	server, err := New(ctx, Config{Key: "fixture-key", Directories: map[string]string{"loras": f.loras, "models": f.models},
-		MaxBytes: maxBytes, Sources: []Source{
+		Fleet: filepath.Join(f.models, "radiance.yaml"), MaxBytes: maxBytes, Sources: []Source{
 			{Origin: f.civitai.URL, Token: "civitai-token"},
 			{Origin: f.hf.URL, Token: "hf-token", HuggingFace: true},
 		}})
@@ -192,7 +195,7 @@ func TestRefusedPaths(t *testing.T) {
 		{URL: url, Directory: "loras", Name: "x.bin"},
 		{URL: url, Directory: "models", Name: "sub/x.rad"},
 		{URL: url, Directory: "elsewhere", Name: "x.rad"},
-		{URL: "https://example.com/x", Directory: "loras", Name: "x.safetensors"},
+		{URL: "http://example.com/x", Directory: "loras", Name: "x.safetensors"},
 		{URL: url, Directory: "loras", Name: "x.safetensors", SHA256: "abc"},
 	} {
 		var refusal *Error

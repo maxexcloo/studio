@@ -18,8 +18,8 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/media"
@@ -42,11 +42,11 @@ type Services struct {
 	Radiance    *radiance.Client
 	// Background paces every background request to Radiance; foreground requests skip it.
 	Background *radiance.Background
-	// Downloader is nil when studio.yaml names no downloader.
-	Downloader *downloader.Client
-	Queue      *queue.Queue
-	Store      *store.Store
-	Publish    func(account int64, event string, payload any) error
+	// Agent manages Radiance's files and fleet file; nil without studio.yaml's agent.
+	Agent   *agent.Client
+	Queue   *queue.Queue
+	Store   *store.Store
+	Publish func(account int64, event string, payload any) error
 	// Library is filled in when the Library plugin loads; its functions stay nil otherwise.
 	Library *Library
 	// Cloud is filled in when the Cloud plugin loads with a chat gateway; its functions stay nil
@@ -79,7 +79,7 @@ type Library struct {
 	// People lists the names of the account's saved people.
 	People func(ctx context.Context, a store.Account) ([]string, error)
 	// Download starts a file download and tells administrators how it goes.
-	Download func(ctx context.Context, request downloader.Request) (downloader.Download, error)
+	Download func(ctx context.Context, request agent.Request) (agent.Download, error)
 }
 
 type ModelDefaults struct {

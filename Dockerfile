@@ -17,23 +17,23 @@ FROM scratch AS prebuilt
 COPY --chmod=755 .studio-ci/studio /studio
 COPY .studio-ci/data /data
 
-# The downloader service (cmd/studio-downloader) imports only the standard library.
-FROM docker.io/library/golang:alpine AS downloader-build
+# studio-agent (cmd/studio-agent) imports only the standard library and YAML.
+FROM docker.io/library/golang:alpine AS agent-build
 ENV GOTOOLCHAIN=auto
 WORKDIR /src
 COPY go.mod go.sum ./
-COPY cmd/studio-downloader/ cmd/studio-downloader/
-COPY internal/downloader/ internal/downloader/
+COPY cmd/studio-agent/ cmd/studio-agent/
+COPY internal/agent/ internal/agent/
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /studio-downloader ./cmd/studio-downloader
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /studio-agent ./cmd/studio-agent
 
-# Built with --target downloader; a plain build makes Studio, the last stage.
-FROM scratch AS downloader
-COPY --from=downloader-build /studio-downloader /studio-downloader
-COPY --from=downloader-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+# Built with --target agent; a plain build makes Studio, the last stage.
+FROM scratch AS agent
+COPY --from=agent-build /studio-agent /studio-agent
+COPY --from=agent-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY LICENSE NOTICE /
 USER 1000:1000
-ENTRYPOINT ["/studio-downloader"]
+ENTRYPOINT ["/studio-agent"]
 
 FROM ${STUDIO_BINARY_STAGE} AS studio-binary
 FROM docker.io/mwader/static-ffmpeg:9.0.2-1 AS ffmpeg

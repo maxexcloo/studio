@@ -26,7 +26,7 @@ type Config struct {
 	Auth       Auth              `yaml:"auth" doc:"How people sign in."`
 	Radiance   Radiance          `yaml:"radiance" doc:"The Radiance server that runs local models."`
 	Assistant  Assistant         `yaml:"assistant" doc:"The chat models that write for Studio itself; each is optional."`
-	Downloader *Downloader       `yaml:"downloader" doc:"The downloader service beside Radiance's models (cmd/studio-downloader), which fetches model and LoRA files for administrators. Downloads are unavailable without it."`
+	Agent      *Agent            `yaml:"agent" doc:"studio-agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is already resident."`
 	Shares     *Shares           `yaml:"shares" doc:"Signs share links so owners can copy an existing link again; without it each link shows only when it is made."`
@@ -62,10 +62,15 @@ type Assistant struct {
 	VisionModel   string `yaml:"vision-model" doc:"Reads images for Recreate with AI: a cloud/ model that takes images or a Radiance chat model, which the ask may load. Unset, Studio writes from a resident vision model or the item's caption." example:"cloud/vision-model" app:"true"`
 }
 
-type Downloader struct {
-	URL       string `yaml:"url" doc:"The downloader's address." example:"http://radiance:8790"`
-	APIKeyEnv string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and the downloader share." example:"STUDIO_DOWNLOADER_KEY"`
-	APIKey    string `yaml:"-"`
+type Agent struct {
+	URL                           string `yaml:"url" doc:"The address of studio-agent beside Radiance (cmd/studio-agent)." example:"http://localhost:8790" app:"true"`
+	APIKeyEnv                     string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and studio-agent share, with url." example:"STUDIO_AGENT_KEY"`
+	ModelDir                      string `yaml:"model-dir" doc:"The folder Radiance's models are in, for Studio to run the agent itself." example:"/models" app:"true"`
+	LoRADir                       string `yaml:"lora-dir" doc:"Radiance's lora-dir, with model-dir." example:"/models/loras" app:"true"`
+	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance's fleet file, which administrators may then edit, with model-dir; optional." example:"/models/radiance.yaml" app:"true"`
+	HFTokenEnv                    string `yaml:"hf-token-env" doc:"The environment variable holding a Hugging Face token for downloads, with model-dir; optional." example:"HF_TOKEN"`
+	CivitaiTokenEnv               string `yaml:"civitai-token-env" doc:"The environment variable holding a Civitai API token for downloads, with model-dir; optional." example:"CIVITAI_API_TOKEN"`
+	APIKey, HFToken, CivitaiToken string `yaml:"-"`
 }
 
 type Models struct {
@@ -239,8 +244,15 @@ func (c *Config) validate() error {
 	if err := c.Background.parse(); err != nil {
 		return err
 	}
-	if d := c.Downloader; d != nil {
-		fields = append(fields, field{"downloader.url", d.URL}, field{"downloader.api-key-env", d.APIKeyEnv})
+	if a := c.Agent; a != nil {
+		switch {
+		case a.URL != "" && a.ModelDir != "":
+			return fmt.Errorf("agent: set url or model-dir, not both")
+		case a.ModelDir != "":
+			fields = append(fields, field{"agent.lora-dir", a.LoRADir})
+		default:
+			fields = append(fields, field{"agent.url", a.URL}, field{"agent.api-key-env", a.APIKeyEnv})
+		}
 	}
 	for _, field := range fields {
 		if field.value == "" {
@@ -254,8 +266,16 @@ func (c *Config) validate() error {
 	if err == nil && c.Auth.Mode == "oidc" {
 		c.Auth.ClientSecret, err = secret(c.Auth.ClientSecretEnv)
 	}
-	if d := c.Downloader; err == nil && d != nil {
-		d.APIKey, err = secret(d.APIKeyEnv)
+	if a := c.Agent; err == nil && a != nil {
+		if a.URL != "" {
+			a.APIKey, err = secret(a.APIKeyEnv)
+		}
+		if err == nil && a.HFTokenEnv != "" {
+			a.HFToken, err = secret(a.HFTokenEnv)
+		}
+		if err == nil && a.CivitaiTokenEnv != "" {
+			a.CivitaiToken, err = secret(a.CivitaiTokenEnv)
+		}
 	}
 	if err == nil && c.Shares != nil {
 		c.Shares.SigningKey, err = secret(c.Shares.SigningKeyEnv)

@@ -21,9 +21,15 @@ chmod +x studio
 
 Open <http://localhost:8787>. Studio looks for Radiance at <http://localhost:8000>, and asks for another address on first run. It keeps its data in `data`, in the folder it starts from.
 
-[`config/compose.yaml`](config/compose.yaml) runs Studio, Radiance, Redlib and the model downloader from their published images. Copy [`config/.env.example`](config/.env.example) to `config/.env`, fill it in, then run `docker compose -f config/compose.yaml up -d`.
+[`config/compose.yaml`](config/compose.yaml) runs Studio, Radiance, Redlib and studio-agent from their published images. Copy [`config/.env.example`](config/.env.example) to `config/.env`, fill it in, then run `docker compose -f config/compose.yaml up -d`.
 
 For Kubernetes, Studio's own deployment in [kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/studio) is an example.
+
+studio-agent (`cmd/studio-agent`) is optional and lets administrators manage Radiance's model and LoRA files and fleet file from the app:
+
+- **Compose:** the `agent` service, which `agent.url` names.
+- **Kubernetes:** the `ghcr.io/maxexcloo/studio-agent` image beside Radiance with its models mounted, named by `agent.url` and `agent.api-key-env`.
+- **One computer:** set `agent.model-dir`, `agent.lora-dir` and `agent.radiance-config`, and Studio runs it itself.
 
 ## Configure
 

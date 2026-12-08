@@ -2,27 +2,21 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../../api/client.ts";
 import type {
-  DownloaderDownload,
-  DownloaderListing,
+  AgentDownload,
+  AgentListing,
   LibraryEntry,
   LibraryEntryVersion,
   LibraryProposal,
   StudioResponse,
 } from "../../api/types.gen.ts";
 
-export type {
-  DownloaderDownload,
-  DownloaderListing,
-  LibraryEntry,
-  LibraryEntryVersion,
-  LibraryProposal,
-};
+export type { AgentDownload, AgentListing, LibraryEntry, LibraryEntryVersion, LibraryProposal };
 
 /** The files listing with `download` in place of the one it updates, or added first. */
 export const withDownload = (
-  listing: DownloaderListing | undefined,
-  download: DownloaderDownload,
-): DownloaderListing | undefined =>
+  listing: AgentListing | undefined,
+  download: AgentDownload,
+): AgentListing | undefined =>
   listing && {
     ...listing,
     downloads: [download, ...(listing.downloads ?? []).filter((each) => each.id !== download.id)],

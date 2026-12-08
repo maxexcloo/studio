@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/maxexcloo/studio/internal/downloader"
+	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -54,7 +54,7 @@ func (s Services) Downloads(w http.ResponseWriter, a store.Account) bool {
 	switch {
 	case a.Role != store.Administrator:
 		Problem(w, http.StatusForbidden, "Administrator access required")
-	case s.Downloader == nil:
+	case s.Agent == nil:
 		Problem(w, http.StatusServiceUnavailable, "Model downloads are unavailable")
 	default:
 		return true
@@ -62,16 +62,16 @@ func (s Services) Downloads(w http.ResponseWriter, a store.Account) bool {
 	return false
 }
 
-// DownloadFailed answers a failed downloader call with its refusal (4xx) as it stands, and any
+// DownloadFailed answers a failed studio-agent call with its refusal (4xx) as it stands, and any
 // other failure, including a rejected Studio key, as 502.
 func DownloadFailed(w http.ResponseWriter, err error) {
-	var refusal *downloader.Error
+	var refusal *agent.Error
 	if errors.As(err, &refusal) && refusal.Status >= 400 && refusal.Status < 500 && refusal.Status != http.StatusUnauthorized {
 		Problem(w, refusal.Status, refusal.Message)
 		return
 	}
-	slog.Warn("Studio downloader request", "error", err)
-	Problem(w, http.StatusBadGateway, "The downloader could not complete the request")
+	slog.Warn("studio-agent request", "error", err)
+	Problem(w, http.StatusBadGateway, "studio-agent could not complete the request")
 }
 
 // PathID reads a positive integer path value, answering 400 when it is not one.

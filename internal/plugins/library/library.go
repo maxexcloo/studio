@@ -55,7 +55,7 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 			return GuideTexts(ctx, l.Store, a, model, "rewrite")
 		}}
 	var tasks []func(context.Context)
-	if l.Downloader != nil {
+	if l.Agent != nil {
 		shared.Download = l.download
 		tasks = append(tasks, l.followRunning)
 	}

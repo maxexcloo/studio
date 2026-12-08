@@ -19,9 +19,9 @@ import (
 	// The scratch image has no zoneinfo; the gallery timeline reads the reader's time zone.
 	_ "time/tzdata"
 
+	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
@@ -167,8 +167,15 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL,
 		Models: cfg.Models, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Fallback: cfg.Assistant.FallbackModel, Vision: cfg.Assistant.VisionModel}}
-	if d := cfg.Downloader; d != nil {
-		services.Downloader = downloader.NewClient(d.URL, d.APIKey)
+	if a := cfg.Agent; a != nil && a.URL != "" {
+		services.Agent = agent.NewClient(a.URL, a.APIKey)
+	} else if a != nil {
+		services.Agent, err = agent.Start(jobCtx, agent.Config{MaxBytes: agent.MaxBytes, Fleet: a.RadianceConfig,
+			Directories: map[string]string{"loras": a.LoRADir, "models": a.ModelDir},
+			Sources:     agent.Sources(a.CivitaiToken, a.HFToken)})
+		if err != nil {
+			return fmt.Errorf("agent: %w", err)
+		}
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models.Vision, cfg.Models.Embedding, services.Assistant)
 	services.Gallery = described

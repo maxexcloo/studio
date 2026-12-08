@@ -105,7 +105,7 @@ test("Edit in Composer loads a Library preset into the draft", async ({ page }) 
   await expect(reopened.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
 });
 
-test("Files lists the downloader's files and deletes one after confirming @shared", async ({
+test("Files lists studio-agent's files and deletes one after confirming @shared", async ({
   page,
 }) => {
   const name = `${unique("qa-file").replace(" ", "-")}.safetensors`;
@@ -120,7 +120,7 @@ test("Files lists the downloader's files and deletes one after confirming @share
       type: "image",
     },
   ];
-  // The e2e Studio runs without the downloader service, so its answers stand in.
+  // The e2e Studio runs without studio-agent beside Radiance, so its answers stand in.
   await page.route("**/api/plugins/library/files", (route) =>
     route.fulfill({ json: { downloads: [], files } }),
   );

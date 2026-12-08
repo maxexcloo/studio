@@ -139,10 +139,10 @@ func (l library) previewAdapter(w http.ResponseWriter, r *http.Request, a store.
 // withInstalled marks which LoRA records have their file in Radiance's lora-dir and adds the
 // files without a record as unsaved entries (version 0), keeping the page in ID order.
 func (l library) withInstalled(ctx context.Context, items []Entry, query, after string) ([]Entry, error) {
-	if l.Downloader == nil {
+	if l.Agent == nil {
 		return items, nil
 	}
-	listing, err := l.Downloader.List(ctx)
+	listing, err := l.Agent.List(ctx)
 	if err != nil {
 		slog.Warn("Studio could not list the installed LoRAs", "error", err)
 		return items, nil

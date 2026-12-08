@@ -11,7 +11,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/downloader"
+	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -28,7 +28,7 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return
 	}
 	ctx := r.Context()
-	listing, err := l.Downloader.List(ctx)
+	listing, err := l.Agent.List(ctx)
 	if err != nil {
 		plugin.DownloadFailed(w, err)
 		return
@@ -90,7 +90,7 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 	plugin.JSON(w, 200, listing)
 }
 
-// addFile downloads a Hugging Face or Civitai link. Radiance finds a LoRA in its lora-dir on
+// addFile downloads an HTTPS link, such as a Hugging Face or Civitai one. Radiance finds a LoRA in its lora-dir on
 // the next request that names it, so a finished download is usable without a restart.
 func (l library) addFile(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
@@ -104,7 +104,7 @@ func (l library) addFile(w http.ResponseWriter, r *http.Request, a store.Account
 	}
 	link, err := url.Parse(form.URL)
 	if err != nil || len(form.URL) > 2048 {
-		plugin.Problem(w, 400, "Give a Hugging Face or Civitai download link")
+		plugin.Problem(w, 400, "Give an HTTPS download link")
 		return
 	}
 	// A Hugging Face page link names the same file as its download link.
@@ -114,7 +114,7 @@ func (l library) addFile(w http.ResponseWriter, r *http.Request, a store.Account
 	if form.Name == "" {
 		form.Name = path.Base(link.Path)
 	}
-	d, err := l.download(r.Context(), downloader.Request{URL: link.String(), Directory: form.Directory, Name: form.Name, SHA256: form.SHA256})
+	d, err := l.download(r.Context(), agent.Request{URL: link.String(), Directory: form.Directory, Name: form.Name, SHA256: form.SHA256})
 	if err != nil {
 		plugin.DownloadFailed(w, err)
 		return
@@ -127,7 +127,7 @@ func (l library) removeFile(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	directory, name := r.PathValue("directory"), r.PathValue("name")
-	if err := l.Downloader.Remove(r.Context(), directory, name); err != nil {
+	if err := l.Agent.Remove(r.Context(), directory, name); err != nil {
 		plugin.DownloadFailed(w, err)
 		return
 	}
@@ -143,7 +143,7 @@ func (l library) cancelDownload(w http.ResponseWriter, r *http.Request, a store.
 	if !l.Downloads(w, a) {
 		return
 	}
-	d, err := l.Downloader.Cancel(r.Context(), r.PathValue("id"))
+	d, err := l.Agent.Cancel(r.Context(), r.PathValue("id"))
 	if err != nil {
 		plugin.DownloadFailed(w, err)
 		return
@@ -153,8 +153,8 @@ func (l library) cancelDownload(w http.ResponseWriter, r *http.Request, a store.
 }
 
 // download starts a download and follows it, telling administrators how it goes.
-func (l library) download(ctx context.Context, request downloader.Request) (downloader.Download, error) {
-	d, err := l.Downloader.Start(ctx, request)
+func (l library) download(ctx context.Context, request agent.Request) (agent.Download, error) {
+	d, err := l.Agent.Start(ctx, request)
 	if err == nil {
 		go l.follow(d.ID)
 	}
@@ -162,7 +162,7 @@ func (l library) download(ctx context.Context, request downloader.Request) (down
 }
 
 func (l library) follow(id string) {
-	err := l.Downloader.Follow(l.Context, id, func(d downloader.Download) {
+	err := l.Agent.Follow(l.Context, id, func(d agent.Download) {
 		l.announce(l.Context, d)
 	})
 	if err != nil && l.Context.Err() == nil {
@@ -172,9 +172,9 @@ func (l library) follow(id string) {
 
 // followRunning picks up downloads that were running when Studio started.
 func (l library) followRunning(ctx context.Context) {
-	listing, err := l.Downloader.List(ctx)
+	listing, err := l.Agent.List(ctx)
 	if err != nil {
-		slog.Warn("Studio could not list the downloader's downloads", "error", err)
+		slog.Warn("Studio could not list studio-agent's downloads", "error", err)
 		return
 	}
 	for _, d := range listing.Downloads {
@@ -184,7 +184,7 @@ func (l library) followRunning(ctx context.Context) {
 	}
 }
 
-func (l library) announce(ctx context.Context, d downloader.Download) {
+func (l library) announce(ctx context.Context, d agent.Download) {
 	for _, id := range l.administrators(ctx) {
 		l.Publish(id, "download", d)
 	}

@@ -1,4 +1,4 @@
-package downloader
+package agent
 
 import (
 	"context"
@@ -191,6 +191,11 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	}
 	if err := root.Rename(temp, d.Name); err != nil {
 		return errors.New("could not move the file into place")
+	}
+	if d.metadata != nil {
+		if err := writeMetadata(root, d.Name, d.metadata); err != nil {
+			return errors.New("the file landed, but its metadata couldn't be written")
+		}
 	}
 	return nil
 }

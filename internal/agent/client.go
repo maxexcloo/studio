@@ -1,7 +1,7 @@
-// Package downloader fetches model and LoRA files from Hugging Face and Civitai into Radiance's
-// models volume. The server (cmd/studio-downloader) is its own service with that volume mounted;
-// Studio reaches it through Client.
-package downloader
+// Package agent manages Radiance's model and LoRA files and its fleet file for Studio: downloads,
+// renames, checksums, LoRA metadata and fleet entries. The server runs beside Radiance
+// (cmd/studio-agent) or inside Studio (Start); Studio reaches it through Client.
+package agent
 
 import (
 	"bufio"
@@ -32,6 +32,8 @@ type Request struct {
 	Name      string `json:"name"`
 	// SHA256 is the checksum the source publishes, when the caller knows it.
 	SHA256 string `json:"sha256,omitempty"`
+	// Metadata is a LoRA's facts, written beside it as JSON once it lands.
+	Metadata json.RawMessage `json:"metadata,omitempty"`
 }
 
 type Download struct {
@@ -61,24 +63,34 @@ type File struct {
 	Path      string `json:"path"`
 	Size      int64  `json:"size"`
 	Modified  int64  `json:"modified"`
-	// Type and Family are what Studio's Library records say of the file; the downloader sets neither.
+	// Metadata is a LoRA's metadata file, a JSON object.
+	Metadata json.RawMessage `json:"metadata,omitempty"`
+	// Type and Family are what Studio's Library records say of the file; the agent sets neither.
 	Type   string `json:"type,omitempty"`
 	Family string `json:"family,omitempty"`
+}
+
+// Disk is the space on the disk a directory is on.
+type Disk struct {
+	Directory string `json:"directory"`
+	Free      int64  `json:"free"`
+	Total     int64  `json:"total"`
 }
 
 type Listing struct {
 	Files     []File     `json:"files"`
 	Downloads []Download `json:"downloads"`
+	Disks     []Disk     `json:"disks"`
 }
 
-// Error is the downloader's refusal, with its message.
+// Error is the agent's refusal, with its message.
 type Error struct {
 	Status  int
 	Message string
 }
 
 func (e *Error) Error() string {
-	return fmt.Sprintf("downloader returned HTTP %d: %s", e.Status, e.Message)
+	return fmt.Sprintf("studio-agent returned HTTP %d: %s", e.Status, e.Message)
 }
 
 type Client struct {
@@ -92,6 +104,11 @@ func NewClient(base, key string) *Client {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
+	return c.call(ctx, method, path, "", body, out)
+}
+
+// call sends a JSON request, naming the fleet file's version when ifMatch is set.
+func (c *Client) call(ctx context.Context, method, path, ifMatch string, body, out any) error {
 	var reader io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -102,7 +119,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	res, err := c.send(ctx, method, path, reader)
+	res, err := c.send(ctx, method, path, ifMatch, reader)
 	if err != nil {
 		return err
 	}
@@ -113,7 +130,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	return json.NewDecoder(res.Body).Decode(out)
 }
 
-func (c *Client) send(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+func (c *Client) send(ctx context.Context, method, path, ifMatch string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return nil, err
@@ -121,6 +138,9 @@ func (c *Client) send(ctx context.Context, method, path string, body io.Reader) 
 	req.Header.Set("Authorization", "Bearer "+c.key)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if ifMatch != "" {
+		req.Header.Set("If-Match", `"`+ifMatch+`"`)
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -155,9 +175,67 @@ func (c *Client) Remove(ctx context.Context, directory, name string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/files/"+url.PathEscape(directory)+"/"+escapeName(name), nil, nil)
 }
 
+// Rename moves a file to another name in its directory.
+func (c *Client) Rename(ctx context.Context, directory, name, to string) (File, error) {
+	var f File
+	return f, c.do(ctx, http.MethodPatch, "/v1/files/"+url.PathEscape(directory)+"/"+escapeName(name), map[string]string{"name": to}, &f)
+}
+
+// Checksum reads a file through for its SHA-256, which takes as long as the disk needs.
+func (c *Client) Checksum(ctx context.Context, directory, name string) (string, error) {
+	var out struct{ SHA256 string }
+	res, err := c.send(ctx, http.MethodPost, "/v1/checksums", "",
+		strings.NewReader(fmt.Sprintf(`{"directory":%q,"name":%q}`, directory, name)))
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	return out.SHA256, json.NewDecoder(res.Body).Decode(&out)
+}
+
+// PatchLoRAMetadata merges a JSON merge patch into a LoRA's metadata file and answers the result.
+func (c *Client) PatchLoRAMetadata(ctx context.Context, name string, patch map[string]any) (map[string]any, error) {
+	var merged map[string]any
+	return merged, c.do(ctx, http.MethodPatch, "/v1/metadata/loras/"+escapeName(name), patch, &merged)
+}
+
+// Fleet reads the model entries of Radiance's fleet file; a 404 Error means the agent has none.
+func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
+	var f Fleet
+	return f, c.do(ctx, http.MethodGet, "/v1/fleet", nil, &f)
+}
+
+// SetFleetModel adds or replaces a fleet entry's editable keys at the file's version.
+func (c *Client) SetFleetModel(ctx context.Context, version string, m FleetModel) (Fleet, error) {
+	var f Fleet
+	return f, c.call(ctx, http.MethodPut, "/v1/fleet/models/"+url.PathEscape(m.Name), version, m, &f)
+}
+
+// PreviewFleetModel answers the fleet file SetFleetModel would write, writing nothing.
+func (c *Client) PreviewFleetModel(ctx context.Context, version string, m FleetModel) (string, error) {
+	var p Preview
+	return p.Text, c.call(ctx, http.MethodPut, "/v1/fleet/models/"+url.PathEscape(m.Name)+"?preview=1", version, m, &p)
+}
+
+func (c *Client) RemoveFleetModel(ctx context.Context, version, name string) (Fleet, error) {
+	var f Fleet
+	return f, c.call(ctx, http.MethodDelete, "/v1/fleet/models/"+url.PathEscape(name), version, nil, &f)
+}
+
+// PreviewRemoveFleetModel answers the fleet file RemoveFleetModel would write, writing nothing.
+func (c *Client) PreviewRemoveFleetModel(ctx context.Context, version, name string) (string, error) {
+	var p Preview
+	return p.Text, c.call(ctx, http.MethodDelete, "/v1/fleet/models/"+url.PathEscape(name)+"?preview=1", version, nil, &p)
+}
+
+// RestoreFleet puts the fleet file's previous text back, from the version a change left.
+func (c *Client) RestoreFleet(ctx context.Context, version string) error {
+	return c.call(ctx, http.MethodPost, "/v1/fleet/restore", version, nil, nil)
+}
+
 // Follow calls update with each state of a download until it finishes or the stream ends.
 func (c *Client) Follow(ctx context.Context, id string, update func(Download)) error {
-	res, err := c.send(ctx, http.MethodGet, "/v1/downloads/"+url.PathEscape(id)+"/events", nil)
+	res, err := c.send(ctx, http.MethodGet, "/v1/downloads/"+url.PathEscape(id)+"/events", "", nil)
 	if err != nil {
 		return err
 	}
