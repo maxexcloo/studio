@@ -48,7 +48,7 @@ services:
   # Fetches model and LoRA files into Radiance's models for Studio's administrators. Its LoRA
   # folder is Radiance's lora-dir.
   downloader:
-    image: ghcr.io/maxexcloo/studio-downloader:2026.12.8.1626
+    image: ghcr.io/maxexcloo/studio-downloader:2026.12.8.1645
     restart: unless-stopped
     user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
     environment:
