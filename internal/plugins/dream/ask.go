@@ -64,12 +64,12 @@ type askCard struct {
 // ask answers a question about one of the account's cards with a Radiance chat model, showing it
 // the card's results when the model reads images.
 func (s *service) ask(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		replyError(w, store.ErrForbidden)
+		replyError(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	var input askQuestion

@@ -2,6 +2,7 @@ import { Button, Select, Stack, Text } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { memo, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { EmptyState } from "../../../ui/EmptyState";
 import { icons } from "../../../ui/icons";
@@ -9,7 +10,7 @@ import { plural } from "../../../ui/plural";
 import { useRemembered } from "../../auth/useRemembered";
 import { chipProps } from "../chip";
 import { useAccess } from "./access";
-import { compareAxes, comparisonVariants, maxVariants, newComparison } from "./compare";
+import { axesFor, comparisonVariants, maxVariants, newComparison } from "./compare";
 import { CompareFields } from "./CompareFields";
 import { type CompareSetup, getDraft, updateDraft, useDraft } from "./draft";
 import { useLoraCatalogue } from "./loraData";
@@ -31,7 +32,7 @@ export const CompareChip = memo(function CompareChip() {
   // While comparing, the variant count follows the prompt (each line is one on the Prompt axis).
   const draft = useDraft((each) => (each.compare ? each : null));
   const catalogue = useLoraCatalogue(Boolean(setup));
-  if (!access.compare || !profile || profile.cloud) return null;
+  if (!access.compare || !profile) return null;
   const count = draft ? comparisonVariants(draft, profile, profiles, catalogue).length : 0;
   const apply = (next: CompareSetup | null) => {
     updateDraft({ compare: next });
@@ -63,7 +64,7 @@ export const CompareChip = memo(function CompareChip() {
           miw={0}
           aria-label="What to Vary"
           placeholder="What to Vary"
-          data={compareAxes}
+          data={axesFor(profile)}
           value={setup?.axis ?? null}
           allowDeselect={false}
           comboboxProps={{ withinPortal: false }}
@@ -78,8 +79,8 @@ export const CompareChip = memo(function CompareChip() {
           aria-expanded={opened}
           variant={setup ? "light" : "default"}
           onClick={() => setOpened(!opened)}
-          leftSection={<icons.compare size={15} />}
-          rightSection={<ChevronDown size={14} />}
+          leftSection={<icons.compare />}
+          rightSection={<ChevronDown size={iconSizes.sm} />}
         >
           {setup ? `Compare · ${count}` : "Compare"}
         </Button>

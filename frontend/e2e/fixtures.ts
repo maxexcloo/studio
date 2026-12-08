@@ -81,25 +81,26 @@ export function solidPng(width: number, height: number, [red, green, blue]: numb
 
 /**
  * Queues a generation on the fake Radiance and returns its results once it finishes; the prompt
- * `fixture:fail` makes it fail. `version` makes it from a parent by an action, such as an edit.
+ * `fixture:fail` makes it fail. `job` makes it from a parent by an action, such as an edit, or
+ * on another kind and model, such as a clip on fixture-video.
  */
 export async function generate(
   api: APIRequestContext,
   request: Record<string, unknown>,
   expected = "done",
-  version: { action: string; parentId: number } | Record<string, never> = {},
+  job: Partial<{ action: string; kind: string; model: string; parentId: number }> = {},
 ) {
-  const job = await json<{ id: number }>(
+  const queued = await json<{ id: number }>(
     api.post("/api/jobs", {
-      data: { kind: "image", model: "fixture-image", request, ...version },
+      data: { kind: "image", model: "fixture-image", request, ...job },
     }),
   );
   const done = await until(
-    () => json<{ resultIds?: number[]; status: string }>(api.get(`/api/jobs/${job.id}`)),
+    () => json<{ resultIds?: number[]; status: string }>(api.get(`/api/jobs/${queued.id}`)),
     (value) => value.status !== "queued" && value.status !== "running",
   );
-  if (done.status !== expected) throw new Error(`Job ${job.id} ended ${done.status}`);
-  return { id: job.id, results: done.resultIds ?? [] };
+  if (done.status !== expected) throw new Error(`Job ${queued.id} ended ${done.status}`);
+  return { id: queued.id, results: done.resultIds ?? [] };
 }
 
 export async function upload(
@@ -290,7 +291,7 @@ export async function chooseView(page: Page, view: string) {
 
 /** Opens the header's Queue popover. */
 export async function openQueue(page: Page) {
-  await page.getByRole("button", { name: "Open Status", exact: true }).click();
+  await page.getByRole("button", { name: "Open Queue", exact: true }).click();
   const queue = page.getByRole("dialog", { name: "Queue", exact: true });
   await expect(queue).toBeVisible();
   return queue;

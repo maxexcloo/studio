@@ -2,6 +2,7 @@ import { Button, Group, Scroller, SegmentedControl } from "@mantine/core";
 import { ChevronDown, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { iconSizes } from "../../theme";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { chipProps } from "../generation/chip";
 
@@ -36,9 +37,9 @@ export function FilterChips({
 }) {
   const contents = (
     <Group
-      gap={6}
+      gap="xs"
       wrap={wrap ? "wrap" : "nowrap"}
-      py={4}
+      py="2xs"
       role="group"
       aria-label="Active Filters"
       className={wrap ? classes.wrappedChips : undefined}
@@ -52,7 +53,7 @@ export function FilterChips({
             {...chipProps}
             variant="light"
             aria-label={`Remove ${chip.label} Filter`}
-            rightSection={<X size={14} />}
+            rightSection={<X size={iconSizes.sm} />}
             onClick={chip.remove}
           >
             {chip.label}
@@ -99,7 +100,7 @@ function ChoiceChip({
             {...chipProps}
             variant="light"
             aria-expanded={opened}
-            rightSection={<ChevronDown size={14} />}
+            rightSection={<ChevronDown size={iconSizes.sm} />}
             onClick={() => setOpened(!opened)}
           >
             {chip.label}
@@ -120,7 +121,7 @@ function ChoiceChip({
         aria-label={`Remove ${chip.label} Filter`}
         onClick={chip.remove}
       >
-        <X size={14} />
+        <X size={iconSizes.sm} />
       </Button>
     </Button.Group>
   );

@@ -3,45 +3,74 @@ package radiance
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
-	"net/url"
+	"strconv"
 	"time"
 )
 
-// Restoration is what a restoration model's card says /v1/upscales takes; only such a model's
-// card carries it.
-type Restoration struct {
-	Scales          []int `json:"scales"`
-	MaxOutputPixels int   `json:"max_output_pixels"`
+// UpscaleImage restores a PNG at scale (one of the card's upscale_scales) and resizes it to
+// outscale times the source. Radiance answers once the image is done, waiting while it is busy.
+func (c *Client) UpscaleImage(ctx context.Context, model string, png []byte, scale int, outscale float64) ([]byte, error) {
+	// A cold model loads first, and a large restoration takes minutes, without keepalives.
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), 30*time.Minute)
+	defer cancel()
+	body, contentType, err := upscaleForm("image", "image.png", "image/png", bytes.NewReader(png),
+		[2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)},
+		[2]string{"outscale", strconv.FormatFloat(outscale, 'f', -1, 64)}, [2]string{"output_format", "png"})
+	if err != nil {
+		return nil, err
+	}
+	response, err := c.send(ctx, http.MethodPost, "/v1/images/edits", contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Close()
+	var out struct {
+		Data []struct {
+			Base64 string `json:"b64_json"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response, 1<<30)).Decode(&out); err != nil {
+		return nil, err
+	}
+	if len(out.Data) == 0 || out.Data[0].Base64 == "" {
+		return nil, errors.New("Radiance returned no upscaled image")
+	}
+	return base64.StdEncoding.DecodeString(out.Data[0].Base64)
 }
 
-// Upscale is a /v1/upscales job: queued, in_progress, cancelling, completed, failed or cancelled.
-type Upscale struct {
-	ID       string `json:"id"`
-	Status   string `json:"status"`
-	Progress int    `json:"progress"`
-	Error    string `json:"error"`
-}
-
-// StartUpscale queues a PNG's upscale to size (WIDTHxHEIGHT, at the source's aspect ratio). The
-// model runs one at a time, so Radiance refuses another with 429 while one runs.
-func (c *Client) StartUpscale(ctx context.Context, model string, png []byte, size string) (Upscale, error) {
+// StartVideoUpscale queues a clip's upscale at scale, which then runs as any video job does.
+func (c *Client) StartVideoUpscale(ctx context.Context, model string, clip io.Reader, mime string, scale int) (Video, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	var v Video
+	body, contentType, err := upscaleForm("input_reference", "clip", mime, clip,
+		[2]string{"model", model}, [2]string{"scale", strconv.Itoa(scale)})
+	if err != nil {
+		return v, err
+	}
+	response, err := c.send(ctx, http.MethodPost, "/v1/videos", contentType, body)
+	return v, decodeBody(response, err, &v)
+}
+
+// upscaleForm is a multipart form of one file part and text fields.
+func upscaleForm(name, filename, mime string, file io.Reader, fields ...[2]string) ([]byte, string, error) {
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	header := textproto.MIMEHeader{}
-	header.Set("Content-Disposition", multipart.FileContentDisposition("source", "source.png"))
-	header.Set("Content-Type", "image/png")
+	header.Set("Content-Disposition", multipart.FileContentDisposition(name, filename))
+	header.Set("Content-Type", mime)
 	part, err := form.CreatePart(header)
 	if err == nil {
-		_, err = part.Write(png)
+		_, err = io.Copy(part, file)
 	}
-	for _, field := range [][2]string{{"model", model}, {"size", size}} {
+	for _, field := range fields {
 		if err == nil {
 			err = form.WriteField(field[0], field[1])
 		}
@@ -49,40 +78,5 @@ func (c *Client) StartUpscale(ctx context.Context, model string, png []byte, siz
 	if err == nil {
 		err = form.Close()
 	}
-	var u Upscale
-	if err != nil {
-		return u, err
-	}
-	response, err := c.send(ctx, http.MethodPost, "/v1/upscales", form.FormDataContentType(), body.Bytes())
-	return u, decodeBody(response, err, &u)
+	return body.Bytes(), form.FormDataContentType(), err
 }
-
-func (c *Client) Upscale(ctx context.Context, id string) (Upscale, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	var u Upscale
-	err := c.json(ctx, http.MethodGet, upscalePath(id), nil, &u)
-	return u, err
-}
-
-// UpscaleContent reads a completed upscale's PNG.
-func (c *Client) UpscaleContent(ctx context.Context, id string) (io.ReadCloser, error) {
-	return c.request(ctx, http.MethodGet, upscalePath(id)+"/content", nil)
-}
-
-// DeleteUpscale cancels a running upscale or discards a finished one's result.
-func (c *Client) DeleteUpscale(ctx context.Context, id string) error {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	body, err := c.request(ctx, http.MethodDelete, upscalePath(id), nil)
-	var response *HTTPError
-	if errors.As(err, &response) && response.Status == http.StatusNotFound {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return body.Close()
-}
-
-func upscalePath(id string) string { return "/v1/upscales/" + url.PathEscape(id) }

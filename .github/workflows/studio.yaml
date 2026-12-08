@@ -1,5 +1,6 @@
 name: Studio
 
+# Pull requests get quick checks. Each push to main runs the full suite and, once it passes, releases.
 on:
   pull_request:
   push:
@@ -8,79 +9,33 @@ on:
 permissions:
   contents: read
 
-# A newer push supersedes a pull request's run; main runs never wait for each other.
+# A newer push supersedes the older run.
 concurrency:
-  cancel-in-progress: true
-  group: studio-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # Main finishes the run it started, so releases aren't starved; a newer push replaces only the waiting run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: studio-${{ github.ref }}
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}
   # Radiance's model and LoRA downloader, released only when its inputs change (Release).
   DOWNLOADER_IMAGE: ghcr.io/${{ github.repository }}-downloader
   KUBELAB_REPOSITORY: maxexcloo/kubelab
-  # Fork pull requests cannot write packages.
-  PUBLISH: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
-  plan:
-    name: Plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      screenshots: ${{ steps.plan.outputs.screenshots }}
-      tree: ${{ steps.plan.outputs.tree }}
-      verified: ${{ steps.plan.outputs.verified }}
-      verified-downloader: ${{ steps.plan.outputs.verified-downloader }}
-      version: ${{ steps.plan.outputs.version }}
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - name: Log In to GHCR
-        if: github.event_name == 'push'
-        uses: docker/login-action@v4
-        with:
-          password: ${{ secrets.GITHUB_TOKEN }}
-          registry: ghcr.io
-          username: ${{ github.actor }}
-      - name: Find Verified Image
-        id: plan
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          GH_TOKEN: ${{ github.token }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
-          # Screenshots run for pull requests that change the web app, its harness or the fake Radiance.
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-            gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --paginate --jq '.files[].filename' |
-            grep -E '^(frontend/|web/|internal/radiancefake/|cmd/fake-radiance/|package-lock\.json$)' >/dev/null; then
-            echo "screenshots=true" >> "$GITHUB_OUTPUT"
-          fi
-          echo "tree=$tree" >> "$GITHUB_OUTPUT"
-          echo "version=$(date -u +%Y.%-m.%-d).$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
-          # A pull request run tags the image it verified with its merge tree, which main reuses.
-          if [[ "$GITHUB_EVENT_NAME" == push ]] &&
-            digest="$(docker buildx imagetools inspect "$IMAGE_NAME:tree-$tree" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
-            echo "verified=$IMAGE_NAME@$digest" >> "$GITHUB_OUTPUT"
-            if digest="$(docker buildx imagetools inspect "$DOWNLOADER_IMAGE:tree-$tree" --format '{{.Manifest.Digest}}' 2>/dev/null)"; then
-              echo "verified-downloader=$DOWNLOADER_IMAGE@$digest" >> "$GITHUB_OUTPUT"
-            fi
-          fi
-
   check:
     name: Check
-    needs: plan
-    if: ${{ !needs.plan.outputs.verified }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # The race detector makes the Go tests about ten times slower, so only the full suite uses it.
+      GOFLAGS: ${{ github.event_name != 'pull_request' && '-race' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: check-${{ hashFiles('go.sum', 'package-lock.json') }}
+          key: go-${{ github.event_name != 'pull_request' && 'race-' || '' }}${{ hashFiles('go.sum', 'package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -96,13 +51,13 @@ jobs:
 
   image:
     name: Image
-    needs: plan
-    if: ${{ !needs.plan.outputs.verified }}
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       candidate: ${{ steps.candidate.outputs.candidate }}
       downloader: ${{ steps.candidate.outputs.downloader }}
+      version: ${{ steps.version.outputs.version }}
     permissions:
       contents: read
       packages: write
@@ -112,7 +67,7 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: image-${{ hashFiles('go.sum', 'package-lock.json') }}
+          key: go-${{ hashFiles('go.sum', 'package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -121,27 +76,30 @@ jobs:
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
           project-tools: true
+      - name: Set Version
+        id: version
+        run: echo "version=$(date -u +%Y.%-m.%-d).$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
       - name: Build Studio
         env:
-          VERSION: ${{ needs.plan.outputs.version }}
+          SHA: ${{ github.sha }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mise run setup
-          npm run build -w frontend
+          VERSION="$VERSION (${SHA::7})" mise run dist
           mkdir -p .studio-ci/data
-          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X 'main.version=$VERSION (${GITHUB_SHA::7})'" -o .studio-ci/studio ./cmd/studio
-      - name: Check Server Contract
-        env:
-          STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/studio
-        run: npm run test:server -w web
+          cp .studio-ci/release/studio-Linux-x86_64 .studio-ci/studio
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: .studio-ci/release/
+          retention-days: 1
       - uses: docker/setup-buildx-action@v4
       - name: Log In to GHCR
-        if: env.PUBLISH == 'true'
         uses: docker/login-action@v4
         with:
           password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
-      # Candidates carry sha- tags, which Renovate ignores; Release adds the version tag once checks pass.
       - name: Build Candidate
         id: build
         uses: docker/build-push-action@v7
@@ -152,11 +110,10 @@ jobs:
             org.opencontainers.image.licenses=AGPL-3.0-only
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          load: ${{ env.PUBLISH != 'true' }}
           platforms: linux/amd64
-          provenance: ${{ env.PUBLISH == 'true' && 'mode=max' || 'false' }}
-          push: ${{ env.PUBLISH == 'true' }}
-          sbom: ${{ env.PUBLISH == 'true' }}
+          provenance: mode=max
+          push: true
+          sbom: true
           tags: ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
       - name: Smoke-Test Candidate
         env:
@@ -191,11 +148,10 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             studio.downloader.inputs=${{ steps.inputs.outputs.hash }}
-          load: ${{ env.PUBLISH != 'true' }}
           platforms: linux/amd64
-          provenance: ${{ env.PUBLISH == 'true' && 'mode=max' || 'false' }}
-          push: ${{ env.PUBLISH == 'true' }}
-          sbom: ${{ env.PUBLISH == 'true' }}
+          provenance: mode=max
+          push: true
+          sbom: true
           tags: ${{ env.DOWNLOADER_IMAGE }}:sha-${{ github.sha }}
           target: downloader
       - name: Smoke-Test Downloader Candidate
@@ -212,7 +168,6 @@ jobs:
           exit 1
       - name: Record Candidates
         id: candidate
-        if: env.PUBLISH == 'true'
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
           DOWNLOADER_DIGEST: ${{ steps.downloader.outputs.digest }}
@@ -220,24 +175,23 @@ jobs:
           echo "candidate=$IMAGE_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
           echo "downloader=$DOWNLOADER_IMAGE@$DOWNLOADER_DIGEST" >> "$GITHUB_OUTPUT"
 
-  # Functional browser specs against Studio and the fake Radiance, one job per project.
+  # Functional browser specs against Studio and the fake Radiance, one job per project. Pull requests
+  # run desktop's; the full suite runs every project.
   browser:
     name: Browser (${{ matrix.project }})
-    needs: plan
-    if: ${{ !needs.plan.outputs.verified }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        project: [desktop, phone, phone-webkit]
+        project: ${{ fromJSON(github.event_name == 'pull_request' && '["desktop"]' || '["desktop", "phone", "phone-webkit"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: browser-${{ hashFiles('go.sum', 'package-lock.json') }}
+          key: go-${{ hashFiles('go.sum', 'package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -250,92 +204,37 @@ jobs:
       - env:
           PROJECT: ${{ matrix.project }}
         run: frontend/e2e/container.sh --project "$PROJECT"
+      - name: Check Server Contract
+        if: matrix.project == 'desktop'
+        env:
+          STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/e2e/studio
+        run: npm run test:server -w web
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
           name: browser-${{ matrix.project }}
           path: frontend/test-results/
 
-  # Reports differences from the committed baseline without failing; only a screen that fails to
-  # render fails. `mise run screenshots:update` regenerates the baseline.
-  screenshots:
-    name: Screenshots
-    needs: plan
-    if: ${{ needs.plan.outputs.screenshots == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/cache@v6
-        with:
-          key: screenshots-${{ hashFiles('go.sum', 'package-lock.json') }}
-          path: |
-            ~/.cache/go-build
-            ~/.npm
-            ~/go/pkg/mod
-      - name: Set Up Project Tools
-        uses: maxexcloo/dotfiles/.github/actions/mise@main
-        with:
-          project-tools: true
-      - run: mise run setup
-      - run: mise run screenshots
-      - name: Summarise Screenshots
-        if: ${{ !cancelled() && hashFiles('frontend/test-results/screenshots.md') != '' }}
-        run: cat frontend/test-results/screenshots.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: screenshots
-          path: frontend/test-results/
-
   verified:
     name: Verified
-    needs: [browser, check, image, plan]
+    needs: [browser, check, image]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions:
-      packages: write
+    timeout-minutes: 5
     steps:
-      - name: Check Required Results
-        env:
+      - env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e '
-            .plan.result == "success" and
-            (((.plan.outputs.verified // "") == "" | if . then "success" else "skipped" end) as $expected
-              | all(.browser, .check, .image; .result == $expected))
-          ' <<< "$RESULTS" > /dev/null
-      - name: Log In to GHCR
-        if: env.PUBLISH == 'true' && github.event_name == 'pull_request'
-        uses: docker/login-action@v4
-        with:
-          password: ${{ secrets.GITHUB_TOKEN }}
-          registry: ghcr.io
-          username: ${{ github.actor }}
-      - name: Tag Verified Tree
-        if: env.PUBLISH == 'true' && github.event_name == 'pull_request'
-        env:
-          CANDIDATE: ${{ needs.image.outputs.candidate }}
-          DOWNLOADER: ${{ needs.image.outputs.downloader }}
-          TREE: ${{ needs.plan.outputs.tree }}
-        run: |
-          docker buildx imagetools create --tag "$IMAGE_NAME:tree-$TREE" "$CANDIDATE"
-          docker buildx imagetools create --tag "$DOWNLOADER_IMAGE:tree-$TREE" "$DOWNLOADER"
+          jq -e --arg event "$GITHUB_EVENT_NAME" '[.browser, .check] + if $event == "pull_request" then [] else [.image] end
+            | all(.result == "success")' <<< "$RESULTS" > /dev/null
 
-  # Release applies Verified's rule itself rather than waiting for that job.
   release:
     name: Release
-    needs: [browser, check, image, plan]
-    if: >-
-      ${{ !cancelled() && github.event_name == 'push' && needs.plan.result == 'success' &&
-        (needs.plan.outputs.verified != '' || (needs.browser.result == 'success' && needs.check.result == 'success' &&
-          needs.image.result == 'success')) }}
+    needs: [image, verified]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
+      contents: write
       packages: write
     # Releases queue rather than cancel, so a running one always finishes its kubelab pull request.
     concurrency:
@@ -349,14 +248,30 @@ jobs:
           username: ${{ github.actor }}
       - name: Tag Version
         env:
-          SOURCE: ${{ needs.plan.outputs.verified || needs.image.outputs.candidate }}
-          VERSION: ${{ needs.plan.outputs.version }}
+          SOURCE: ${{ needs.image.outputs.candidate }}
+          VERSION: ${{ needs.image.outputs.version }}
         run: docker buildx imagetools create --tag "$IMAGE_NAME:$VERSION" --tag "$IMAGE_NAME:latest" "$SOURCE"
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - name: Publish Binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          VERSION: ${{ needs.image.outputs.version }}
+        run: |
+          # Runs finish out of order; only the newest version becomes the latest release.
+          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2> /dev/null || true)"
+          newest="$(printf '%s\n' "$latest" "$VERSION" | sort -V | tail -1)"
+          gh release create "$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "Studio $VERSION" \
+            --latest="$([[ "$newest" == "$VERSION" ]] && echo true || echo false)" \
+            --notes "The same release as \`$IMAGE_NAME:$VERSION\`."
       - name: Deploy Through Kubelab
         env:
-          DOWNLOADER: ${{ needs.plan.outputs.verified-downloader || needs.image.outputs.downloader }}
+          DOWNLOADER: ${{ needs.image.outputs.downloader }}
           GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
-          VERSION: ${{ needs.plan.outputs.version }}
+          VERSION: ${{ needs.image.outputs.version }}
         run: |
           repo=$KUBELAB_REPOSITORY
           gh auth setup-git
@@ -364,7 +279,7 @@ jobs:
           cd kubelab
           # Chart values give the tag on the line after the repository.
           deployed="$(git grep -h -A1 -e "repository: $IMAGE_NAME\$" | sed -n 's/.*tag: //p' | sort -V | tail -1)"
-          # Runs finish out of order; never replace the same or a newer release.
+          # A rerun of an older run never replaces the same or a newer release.
           if [[ "$(printf '%s\n' "$deployed" "$VERSION" | sort -V | tail -1)" == "$deployed" ]]; then
             echo "::notice::kubelab already deploys $deployed."
             exit 0

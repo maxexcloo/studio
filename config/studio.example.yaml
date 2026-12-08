@@ -1,144 +1,212 @@
-# Studio's configuration: the server, its data, sign-in, Radiance and the compiled-in
-# plugins. Each secret is named by an *-env key and read from that environment variable,
-# never written here.
+# Studio's configuration, generated from the settings it documents (internal/config and each
+# plugin's settings type; go test ./cmd/studio -run Example -update). Studio runs without a file:
+# every key is optional and shows its default or an example. Settings marked (app) can also be set
+# in Settings › Configuration, where a value here wins and shows locked; Studio keeps it, so taking
+# it out of this file leaves it as it was. Secrets are named by environment variable, never written
+# here.
 #
-#   RADIANCE_API_KEY=x studio --config studio.yaml --check
+#   studio --config studio.yaml --check
 #
-# parses and validates it and serves nothing (the named variables have to be set).
-#
-#   studio --config studio.yaml
-#
-# serves Studio. Commented blocks are optional; uncomment one to use it.
-server:
-  host: "0.0.0.0"
-  port: 8787
-  # The origin browsers use. For OIDC, use HTTPS.
-  public-url: http://localhost:8787
-data-dir: /data
+# validates a file and serves nothing; studio --config studio.yaml serves Studio.
 
-auth:
-  # Use single-user only on a trusted local interface.
-  mode: single-user
-  # issuer: https://login.example.org
-  # admin-subject: the trusted OIDC subject that can bootstrap the first administrator
-  # client-id: studio
-  # client-secret-env: STUDIO_OIDC_CLIENT_SECRET
+# # Where Studio listens and the address people reach it at.
+# server:
+#   # The address Studio listens on; 0.0.0.0 listens on every interface. Single-user mode answers
+#   # only this computer.
+#   host: 127.0.0.1
+#   # The TCP port Studio listens on.
+#   port: 8787
+#   # The origin browsers and MCP clients use, HTTPS for single sign-on. Unset,
+#   # http://localhost:<port>.
+#   public-url: https://studio.example.org
 
-radiance:
-  url: http://radiance:8000
-  api-key-env: RADIANCE_API_KEY
+# # The folder holding Studio's database and media, relative to where Studio starts (/ in the image,
+# # so /data).
+# data-dir: data
 
-# The downloader sidecar beside Radiance (cmd/studio-downloader) fetches model and LoRA files for
-# administrators in Library and Civitai. Downloads are unavailable without it.
+# # How people sign in.
+# auth:
+#   # single-user, for one person on this computer with no sign-in; local, for accounts with a
+#   # username and password, the first set up in the browser; or oidc, for single sign-on.
+#   mode: single-user
+#   # The trusted single sign-on subject who becomes administrator on sign-in while there is none.
+#   admin-subject: subject-id
+#   # The single sign-on issuer, for oidc.
+#   issuer: https://login.example.org
+#   # Studio's single sign-on client ID, for oidc.
+#   client-id: studio
+#   # The environment variable holding the client secret, for oidc.
+#   client-secret-env: STUDIO_OIDC_CLIENT_SECRET
+
+# # The Radiance server that runs local models.
+# radiance:
+#   # Radiance's address. A new Studio asks for it on first run. (app)
+#   url: http://localhost:8000
+#   # The environment variable holding Radiance's API key. Unset, Studio sends no key.
+#   api-key-env: RADIANCE_API_KEY
+
+# # The chat models that write for Studio itself; each is optional.
+# assistant:
+#   # Writes next steps and outlines results: a Radiance chat model, used only while resident, or a
+#   # cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model
+#   # writes them. (app)
+#   model: cloud/text-model
+#   # The Radiance chat model loaded for next steps a person asks for while the cloud model is out
+#   # and no chat model is resident. (app)
+#   fallback-model: text-chat
+#   # Reads images for Recreate with AI: a cloud/ model that takes images or a Radiance chat model,
+#   # which the ask may load. Unset, Studio writes from a resident vision model or the item's
+#   # caption. (app)
+#   vision-model: cloud/vision-model
+
+# # The downloader service beside Radiance's models (cmd/studio-downloader), which fetches model and
+# # LoRA files for administrators. Downloads are unavailable without it.
 # downloader:
+#   # The downloader's address.
 #   url: http://radiance:8790
-#   key-env: STUDIO_DOWNLOADER_KEY
+#   # The environment variable holding the key Studio and the downloader share.
+#   api-key-env: STUDIO_DOWNLOADER_KEY
 
-# Background gallery work, optional: a vision chat model writes captions, titles and tags for
-# search and filters, and an image embedding model finds Similar items.
-# gallery:
-#   vision-model: vision-chat
-#   embedding-model: image-embed
+# # The Radiance models Studio's own AI work uses; each is optional.
+# models:
+#   # The vision chat model that captions, titles and tags gallery media, describes Library imports
+#   # and people, and reviews Dream project results. (app)
+#   vision: vision-chat
+#   # The embedding model that finds Similar items and that Taste learns with; Taste needs it. (app)
+#   embedding: embedding-model
 
-# The chat model that writes viewer next steps and outlines finished results from their prompts,
-# optional: a Radiance chat model, used only while it is resident, or a cloud/ model served by
-# the Cloud plugin's chat gateway. Unset, or while its Radiance model isn't resident, any resident
-# Radiance chat model writes them.
-# assistant-model: cloud/text-model
-# While a cloud assistant model is out (a timeout, rate limit or server error), resident Radiance
-# chat models write for five minutes before Studio tries it again. Next steps a person asks for
-# load this Radiance chat model when none is resident, optional; outlines always wait instead.
-# assistant-fallback-model: text-chat
-# The chat model that reads images for Recreate with AI, which writes a prompt for an item that has
-# none, optional: a cloud/ model that takes images, or a Radiance chat model, which the ask may
-# load. Unset, a resident Radiance chat model that reads images describes them, else
-# assistant-fallback-model loads where it reads images; without either, Studio writes from the
-# item's caption.
-# assistant-vision-model: cloud/vision-model
-
-# Background AI work (gallery captions and embeddings, Taste vectors and Dream reviews) yields to
-# people: one request at a time, only while nothing waits for its model on Radiance, backing off
-# while Radiance is busy. Captions and reviews also wait until nothing runs, and for the window
-# when one is set. Without the block it runs at most 12 requests a minute at any time of day.
+# # Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews),
+# # which yields to people and runs only while its model is already resident.
 # background:
-#   window: "01:00-07:00"
+#   # The daily span of local time when captions and Dream reviews run; embeddings run whenever
+#   # Radiance is idle. Unset, any time. (app)
+#   window: 01:00-07:00
+#   # The window's time zone. (app)
 #   timezone: Australia/Sydney
+#   # The most background requests a minute. (app)
 #   max-per-minute: 12
 
-# Sign share links so owners can copy an existing link again; without a key each link
-# is shown only when it is made. Set the variable to at least 32 random bytes.
+# # Signs share links so owners can copy an existing link again; without it each link shows only
+# # when it is made.
 # shares:
+#   # The environment variable holding at least 32 random bytes that sign share links.
 #   signing-key-env: STUDIO_SHARE_SIGNING_KEY
 
-plugins:
-  # Enable Chat and Library when their API endpoints are needed.
-  chat:
-    enabled: false
-    # Import each account's LibreChat conversations that called Studio's MCP tools, matched by
-    # OIDC subject, as chats. Set the variable to LibreChat's MongoDB URL, naming its database;
-    # Studio only reads it.
-    # librechat:
-    #   mongo-url-env: LIBRECHAT_MONGO_URL
-    #   interval: 15m
-  civitai:
-    enabled: false
-    url: https://civitai.com/api/v1
-    api-token-env: CIVITAI_API_TOKEN
-  cloud:
-    enabled: false
-    url: https://cloud-gateway.example.org
-    api-key-env: STUDIO_CLOUD_API_KEY
-    daily-limit: 10
-    media-hosts: [imagine-public.x.ai]
-    # Run cloud work on a local model when Grok refuses it or the daily limit is used.
-    # fallback: { image: example-image, video: example-video }
-    # An OpenAI-compatible gateway serving cloud/ chat models, which Chat lists and
-    # assistant-model may name; Studio sends their IDs as written.
-    # chat:
-    #   url: https://text-gateway.example.org
-    #   api-key-env: STUDIO_CLOUD_CHAT_API_KEY
-    # Read optional text provider balances for administrators on demand.
-    # text-credits:
-    #   - kind: deepseek
-    #     url: https://api.deepseek.com/user/balance
-    #     api-key-env: DEEPSEEK_API_KEY
-    #     dashboard-url: https://platform.deepseek.com/usage
-    # Read each Grok account's weekly credits through CLIProxyAPI's management API for
-    # administrators. Once every account has used 80%, cloud work Studio starts for an account
-    # (Dream, chats, MCP) runs on its fallback model until the week resets.
-    # grok-usage:
-    #   url: https://cloud-gateway.example.org
-    #   management-key-env: STUDIO_CLIPROXY_MANAGEMENT_KEY
-    # dashboards:
-    #   - { label: Cloud Gateway, url: https://cloud-gateway.example.org/management.html }
-  compare: { enabled: false }
-  dream:
-    enabled: false
-    # Requires Taste. Accounts resume Dream explicitly.
-    # image-models: [image-model-id]
-    # image-daily-limit: 12
-    # Best first: Dream remasters kept videos on the first video model.
-    # video-models: [video-model-id]
-    # video-daily-limit: 4
-    # cloud-image-models: [grok-imagine-image]
-    # cloud-video-models: [grok-imagine-video]
-    # A vision chat model reviews project results against their briefs and writes Inbox proposals.
-    # vision-model: vision-chat
-  library:
-    enabled: false
-    # vision-model: vision-chat
-    # adapter-paths:
-    #   example-adapter: /models/loras/example.safetensors
-  mcp:
-    enabled: false
-    signing-key-env: STUDIO_MCP_SIGNING_KEY
-  reddit:
-    enabled: false
-    # The Redlib site Import frames to browse Reddit, serving the Studio bridge, and the Redlib
-    # Studio's server downloads imported post media through (which may be the same site).
-    redlib-embed-url: https://redlib.example.com
-    redlib-url: https://redlib.example.com
-  taste:
-    enabled: false
-    # Set to your Radiance embedding model when enabled.
-    # embedding-model: text-embed
+# # The compiled-in plugins, each off until enabled.
+# plugins:
+#   chat:
+#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
+#     # settings first. (app)
+#     enabled: true
+#     # Imports each account's LibreChat conversations that called Studio's MCP tools, matched by
+#     # single sign-on subject, as chats. Optional.
+#     librechat:
+#       # The environment variable holding LibreChat's MongoDB URL, naming its database; Studio only
+#       # reads it.
+#       mongo-url-env: LIBRECHAT_MONGO_URL
+#       # How often Studio imports.
+#       interval: 15m
+#   civitai:
+#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
+#     # settings first. (app)
+#     enabled: false
+#     # The Civitai API Studio browses and imports from. (app)
+#     url: https://civitai.com/api/v1
+#     # The environment variable holding a Civitai API key.
+#     api-key-env: CIVITAI_API_KEY
+#   cloud:
+#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
+#     # settings first. (app)
+#     enabled: false
+#     # The cloud gateway that makes cloud images and videos. (app)
+#     url: https://cloud-gateway.example.org
+#     # The environment variable holding the gateway's API key.
+#     api-key-env: STUDIO_CLOUD_API_KEY
+#     # Cloud jobs each account may run a day. (app)
+#     daily-limit: 10
+#     # Hosts Studio may download cloud results from. (app)
+#     media-hosts: [imagine-public.x.ai]
+#     # Text providers whose balances administrators can read on demand; optional.
+#     text-credits:
+#         # The provider: deepseek or refuseless.
+#       - kind: deepseek
+#         # Its balance endpoint.
+#         url: https://api.deepseek.com/user/balance
+#         # The environment variable holding its API key.
+#         api-key-env: DEEPSEEK_API_KEY
+#         # Its usage page.
+#         dashboard-url: https://platform.deepseek.com/usage
+#     # Links administrators to providers' own usage pages; optional.
+#     dashboards:
+#         # The link's name.
+#       - label: Cloud Gateway
+#         # The page.
+#         url: https://cloud-gateway.example.org/management.html
+#     # Reads each Grok account's weekly credits through CLIProxyAPI's management API; once every
+#     # account has used 80%, cloud work Studio starts for an account runs on its fallback model
+#     # until the week resets. Optional.
+#     grok-usage:
+#       # CLIProxyAPI's address.
+#       url: https://cloud-gateway.example.org
+#       # The environment variable holding CLIProxyAPI's management key.
+#       management-key-env: STUDIO_CLIPROXY_MANAGEMENT_KEY
+#     # Local models that run cloud work Grok can't; optional.
+#     fallback:
+#       # The local image model that takes cloud image work Grok refuses, the daily limit leaves no
+#       # room for or Grok's weekly credits hold back. (app)
+#       image: image-model
+#       # The local video model that takes cloud video work Grok refuses, the daily limit leaves no
+#       # room for or Grok's weekly credits hold back. (app)
+#       video: video-model
+#     # An OpenAI-compatible gateway serving cloud/ chat models, which Chat lists and the assistant
+#     # may name; Studio sends their IDs as written. Optional.
+#     chat:
+#       # The gateway's address.
+#       url: https://text-gateway.example.org
+#       # The environment variable holding its API key.
+#       api-key-env: STUDIO_CLOUD_CHAT_API_KEY
+#   compare:
+#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
+#     # settings first. (app)
+#     enabled: true
+#   dream:
+#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
+#     # settings first. (app)
+#     enabled: false
+#     # Cloud image models Dream may use; they need the Cloud plugin. (app)
+#     cloud-image-models: [grok-imagine-image]
+#     # Cloud video models Dream may use; they need the Cloud plugin. (app)
+#     cloud-video-models: [grok-imagine-video]
+#     # Radiance image models Dream may use. Dream needs Taste and at least one model. (app)
+#     image-models: [image-model]
+#     # Radiance video models Dream may use, best first; the first remasters kept videos. (app)
+#     video-models: [video-model]
+#     # Dream's daily image allocation for each account until Dream Policy sets one; required with
+#     # image models. (app)
+#     image-daily-limit: 12
+#     # Dream's daily video allocation for each account until Dream Policy sets one; required with
+#     # video models. (app)
+#     video-daily-limit: 4
+#   library:
+#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
+#     # settings first. (app)
+#     enabled: true
+#     # LoRA files by adapter ID, for adapters Radiance doesn't list; optional.
+#     adapter-paths: {example-adapter: /models/loras/example.safetensors}
+#   mcp:
+#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
+#     # settings first. (app)
+#     enabled: false
+#     # The environment variable holding at least 32 random bytes that sign MCP tokens.
+#     signing-key-env: STUDIO_MCP_SIGNING_KEY
+#   reddit:
+#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
+#     # settings first. (app)
+#     enabled: false
+#     # The Redlib Studio lists Reddit from and downloads imported post media through, a plain
+#     # Redlib with RSS on. (app)
+#     redlib-url: https://redlib.example.com
+#   taste:
+#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
+#     # settings first. (app)
+#     enabled: false

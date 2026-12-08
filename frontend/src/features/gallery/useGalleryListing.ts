@@ -10,7 +10,7 @@ export type ListRoute = "review" | undefined;
 /** The list filter a route shows over the gallery's choices. */
 export function routeFilter(choice: GalleryChoice, route: ListRoute): MediaFilter {
   if (route !== "review") return filterOf(choice);
-  const { trash: _trash, ...rest } = filterOf({ ...choice, uploads: false });
+  const rest = filterOf({ ...choice, trash: false, uploads: false });
   return { ...rest, review: "pending", verdict: "neutral" };
 }
 
@@ -29,7 +29,7 @@ export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabl
   const plain =
     !route &&
     !choice.uploads &&
-    !transient.trash &&
+    !choice.trash &&
     !transient.similar &&
     !transient.collection &&
     !choice.query &&
@@ -54,11 +54,6 @@ export function useGalleryListing(choice: GalleryChoice, route: ListRoute, enabl
     list,
     scope,
     timeline,
-    /** Every page loaded, for Select All. */
-    loadAll: async (signal: AbortSignal) => {
-      let more = older.hasNextPage;
-      while (more && !signal.aborted) more = (await older.fetchNextPage()).hasNextPage;
-    },
     byDay: dated,
   };
 }

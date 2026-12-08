@@ -1,12 +1,12 @@
 // Package plugin defines the contract for compiled Studio extensions. The binary registers
-// factories by ID and loads only entries enabled in studio.yaml. A factory reads its config
-// and declares contributions without starting work. The host applies append-only, lexically
-// ordered SQL migrations before starting background tasks or serving routes.
+// factories by ID and loads only those enabled in studio.yaml or the app's settings. A factory
+// reads its settings and declares contributions without starting work. The host applies
+// append-only, lexically ordered SQL migrations before starting background tasks or serving routes.
 //
 // Plugin routes live below /api/plugins/<id> and require a Studio session. Event and job names
 // are prefixed with the plugin ID. Background tasks return when their context is cancelled.
-// Settings and MCP tool input schemas are JSON Schema documents. MCP transport is a consumer
-// of the registered tool definitions.
+// MCP tool input schemas are JSON Schema documents. MCP transport is a consumer of the
+// registered tool definitions.
 package plugin
 
 import (
@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/downloader"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -51,8 +52,14 @@ type Services struct {
 	// Cloud is filled in when the Cloud plugin loads with a chat gateway; its functions stay nil
 	// otherwise.
 	Cloud *Cloud
+	// Models are the vision and embedding models Studio's own AI work uses.
+	Models config.Models
+	// Posts is filled in when the Reddit plugin loads; its function stays nil otherwise.
+	Posts *Posts
 	// Assistant chooses the chat model that writes next steps.
 	Assistant *radiance.Assistant
+	// Gallery describes and compares media; nil without gallery models.
+	Gallery *gallery.Service
 }
 
 // Cloud lets Studio write with the Cloud plugin's chat models.
@@ -65,10 +72,18 @@ type Cloud struct {
 	Models func(ctx context.Context) ([]string, error)
 }
 
+// Posts lets core tools import a site's post from its link without depending on its plugin.
+type Posts struct {
+	// Import saves the images and videos of the post a link names, and whether the link names one.
+	Import func(ctx context.Context, a store.Account, link string) ([]store.Media, bool, error)
+}
+
 // Library lets core tools read Library records without depending on its tables.
 type Library struct {
 	// Models lists the default size and steps of each model Library defines, of a kind or all.
 	Models func(ctx context.Context, kind string) (map[string]ModelDefaults, error)
+	// Guides lists the prompting guides for writing a model's prompts.
+	Guides func(ctx context.Context, a store.Account, model string) ([]string, error)
 	// People lists the names of the account's saved people.
 	People func(ctx context.Context, a store.Account) ([]string, error)
 	// Download starts a file download and tells administrators how it goes.
@@ -81,20 +96,20 @@ type ModelDefaults struct {
 }
 
 type Contribution struct {
-	Mounts         []Mount
-	Init           func(context.Context) error
-	Prepare        queue.Prepare
-	Expand         queue.Prepare
-	Routes         []Route
-	Events         []string
-	Observe        map[string]func(int64, any)
-	Migrations     fs.FS
-	SettingsSchema json.RawMessage
-	Tools          map[string]Tool
-	Jobs           map[string]queue.Provider
-	Tasks          []func(context.Context)
-	Library        *Library
-	Cloud          *Cloud
+	Mounts     []Mount
+	Init       func(context.Context) error
+	Prepare    queue.Prepare
+	Expand     queue.Prepare
+	Routes     []Route
+	Events     []string
+	Observe    map[string]func(int64, any)
+	Migrations fs.FS
+	Tools      map[string]Tool
+	Jobs       map[string]queue.Provider
+	Tasks      []func(context.Context)
+	Library    *Library
+	Cloud      *Cloud
+	Posts      *Posts
 }
 
 // Mount supplies a protocol handler with its own authentication.
@@ -163,16 +178,13 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	services.PublishCore = hub.Publish
 	services.Library = &Library{}
 	services.Cloud = &Cloud{}
+	services.Posts = &Posts{}
 	services.Enabled = func(id string) bool { return configs[id].Enabled }
 	services.Tools = services.studioTools()
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
 		cfg := configs[id]
 		if !cfg.Enabled {
 			continue
-		}
-		factory := registered[id]
-		if factory == nil {
-			return nil, fmt.Errorf("plugins.%s.enabled: plugin is unavailable in this Studio binary", id)
 		}
 		var declared []string
 		deps := services
@@ -183,9 +195,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 			}
 			return hub.Publish(account, id+"."+event, payload)
 		}
-		part, err := factory.Configure(deps, cfg.Settings)
+		part, err := configure(registered, id, cfg, deps)
 		if err != nil {
-			return nil, fmt.Errorf("plugins.%s: %w", id, err)
+			return nil, err
 		}
 		declared = part.Events
 		if part.Library != nil {
@@ -193,6 +205,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		}
 		if part.Cloud != nil {
 			*services.Cloud = *part.Cloud
+		}
+		if part.Posts != nil {
+			*services.Posts = *part.Posts
 		}
 		if part.Migrations != nil {
 			if err := services.Store.MigratePlugin(ctx, id, part.Migrations); err != nil {
@@ -218,6 +233,62 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		}
 	}
 	return loaded, nil
+}
+
+// Check configures every enabled plugin as Load does, without migrating, starting or serving
+// anything, and returns the Cloud plugin's chat gateway, nil without one.
+func Check(registered map[string]Plugin, configs map[string]config.Plugin, services Services) (*Cloud, error) {
+	services.Library, services.Cloud = &Library{}, &Cloud{}
+	services.Enabled = func(id string) bool { return configs[id].Enabled }
+	services.Publish = func(int64, string, any) error { return nil }
+	var cloud *Cloud
+	for _, id := range slices.Sorted(maps.Keys(configs)) {
+		if !configs[id].Enabled {
+			continue
+		}
+		part, err := configure(registered, id, configs[id], services)
+		if err != nil {
+			return nil, err
+		}
+		if part.Cloud != nil {
+			cloud = part.Cloud
+		}
+	}
+	return cloud, nil
+}
+
+func configure(registered map[string]Plugin, id string, cfg config.Plugin, deps Services) (Contribution, error) {
+	factory := registered[id]
+	if factory == nil {
+		return Contribution{}, fmt.Errorf("plugins.%s.enabled: plugin is unavailable in this Studio binary", id)
+	}
+	part, err := factory.Configure(deps, cfg.Settings)
+	if err != nil {
+		return Contribution{}, fmt.Errorf("plugins.%s: %w", id, err)
+	}
+	return part, nil
+}
+
+// SettingTypes describes each registered plugin for config.Settings.
+func SettingTypes(registered map[string]Plugin) map[string]config.PluginType {
+	types := map[string]config.PluginType{}
+	for id, p := range registered {
+		var t config.PluginType
+		if s, ok := p.(Settable); ok {
+			t.Settings = s.Settings()
+		}
+		if o, ok := p.(interface{ On() bool }); ok {
+			t.On = o.On()
+		}
+		types[id] = t
+	}
+	return types
+}
+
+// Settable is a plugin with settings; Settings returns a pointer to their zero struct, whose
+// fields document themselves (config.Setting).
+type Settable interface {
+	Settings() any
 }
 
 func AddProviders(providers map[string]queue.Provider, loaded map[string]Contribution) {

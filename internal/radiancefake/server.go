@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -23,8 +24,10 @@ const (
 	// FramesVideoModel reads keyframes and reference images only as file parts, like MiniMax H3.
 	FramesVideoModel = "fixture-video-frames"
 	ChatModel        = "fixture-chat"
-	EmbedModel       = "fixture-embed"
-	// ColdModel is listed cold, so its card carries no capabilities.
+	// ChatContext is ChatModel's context in tokens: room for Studio's tools and a few long messages.
+	ChatContext = 32768
+	EmbedModel  = "fixture-embed"
+	// ColdModel is listed cold, with the capabilities its card carries before it first loads.
 	ColdModel = "fixture-cold"
 	Adapter   = "fixture-adapter"
 )
@@ -51,7 +54,6 @@ func Cold(load, keepalive time.Duration) http.Handler {
 
 func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	videos := &videoJobs{jobs: map[string]video{}}
-	upscales := &upscaleJobs{jobs: map[string]*upscale{}}
 	adapters := &adapterCatalogue{names: map[string]bool{Adapter: true}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -64,6 +66,10 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 		images(w, r, "image_generation")
 	})
 	mux.HandleFunc("POST /v1/images/edits", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+			upscaleImage(w, r)
+			return
+		}
 		images(w, r, "image_edit")
 	})
 	mux.HandleFunc("POST /v1/videos", videos.start)
@@ -80,12 +86,9 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 		adapters.change(w, r, false)
 	})
 	mux.HandleFunc("GET /admin/fleet", fleet.status)
+	mux.HandleFunc("POST /v1/chat/completions/input_tokens", inputTokens)
 	mux.HandleFunc("POST /v1/chat/completions", fleet.admit(func(w http.ResponseWriter, r *http.Request) { chat(w, r, chatLoad) }))
 	mux.HandleFunc("POST /v1/embeddings", fleet.admit(embeddings))
-	mux.HandleFunc("POST /v1/upscales", upscales.start)
-	mux.HandleFunc("GET /v1/upscales/{id}", upscales.status)
-	mux.HandleFunc("GET /v1/upscales/{id}/content", upscales.content)
-	mux.HandleFunc("DELETE /v1/upscales/{id}", upscales.remove)
 	return mux
 }
 
@@ -94,19 +97,21 @@ type card struct {
 	Object       string         `json:"object"`
 	State        string         `json:"state"`
 	Capabilities map[string]any `json:"capabilities,omitempty"`
+	// MaxModelLen is a text model's context in tokens, as Radiance's cold and resident cards say.
+	MaxModelLen int `json:"max_model_len,omitempty"`
 }
 
 var models = []card{
-	{ImageModel, "model", "resident", map[string]any{"image_generation": true, "image_edit": true}},
-	{VideoModel, "model", "resident", map[string]any{"video_generation": true, "video_image_cond": true, "video_max_ref_images": 0, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5,
+	{ID: ImageModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true}},
+	{ID: VideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": true, "video_max_ref_images": 0, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5,
 		"video_min_frames": 17, "video_max_frames": 161, "video_frame_step": 4, "video_fps_num": 16, "video_fps_den": 1}},
-	{FramesVideoModel, "model", "resident", map[string]any{"video_generation": true, "video_image_cond": false, "video_max_ref_images": 2, "video_max_text": 512,
+	{ID: FramesVideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": false, "video_max_ref_images": 2, "video_max_text": 512,
 		"video_min_frames": 9, "video_max_frames": 241, "video_frame_step": 8, "video_fps_num": 24000, "video_fps_den": 1001}},
-	{ChatModel, "model", "resident", map[string]any{"chat": true, "tools": true, "image": true}},
-	{EmbedModel, "model", "resident", map[string]any{"embedding": true}},
-	{ColdModel, "model", "cold", nil},
-	{InpaintModel, "model", "resident", map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true,
-		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16}},
+	{ID: ChatModel, Object: "model", State: "resident", Capabilities: map[string]any{"chat": true, "tools": true, "image": true}, MaxModelLen: ChatContext},
+	{ID: EmbedModel, Object: "model", State: "resident", Capabilities: map[string]any{"embedding": true}},
+	{ID: ColdModel, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true}},
+	{ID: InpaintModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true, "image_negative_prompt": true,
+		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16, "image_transparent": true}},
 }
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {

@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, generate, isPhone, test, unique, upload } from "./fixtures";
+import { expect, generate, isPhone, openDetails, test, tile, unique, upload } from "./fixtures";
 
 type Comparison = { id: number; rating: string; winnerId?: number };
 
@@ -59,8 +59,10 @@ test("Number keys pick the winner, which likes it, and again clears it", async (
   const clear = page.getByRole("button", { name: "Clear Winner Fixture Image B", exact: true });
   await expect(clear).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await read(request, id)).winnerId).toBe(second);
-  const media = await (await request.get(`/api/media/${second}`)).json();
-  expect(media.verdict).toBe("like");
+  // The winner's Like lands after the comparison saves it.
+  await expect
+    .poll(async () => (await (await request.get(`/api/media/${second}`)).json()).verdict)
+    .toBe("like");
   await expect(page.getByText("2 Variants · Winner Picked")).toBeVisible();
   await page.keyboard.press("2");
   await expect(
@@ -150,10 +152,122 @@ test("Compare Again runs every variant afresh as a new comparison", async ({ pag
   });
   const { id } = (await response.json()) as { id: number };
   await page.goto(`/compare/${id}`);
-  await page.getByRole("button", { name: "Comparison Actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Compare Again", exact: true }).click();
+  await page.getByRole("button", { name: "Compare Again", exact: true }).click();
   await expect(page).not.toHaveURL(new RegExp(`/compare/${id}$`));
   await expect(page.getByRole("link", { name: "Source Comparison", exact: true })).toBeVisible();
   // The new run's media arrives as its jobs finish, without reloading.
   await expect(page.getByRole("button", { name: "Like Seed 7", exact: true })).toBeVisible();
+});
+
+test("A compared result's Details open its comparison, whose Back returns to the result", async ({
+  page,
+  request,
+}) => {
+  const title = unique("Kite Pair");
+  const prompt = unique("A teal kite");
+  const [first] = (await generate(request, { prompt, seed: 9 })).results;
+  const [second] = (await generate(request, { prompt: unique("A red kite"), seed: 9 })).results;
+  const id = await compare(request, title, [first!, second!]);
+  await page.goto(`/images/${first}`);
+  const details = await openDetails(page, prompt);
+  await details.getByRole("link", { name: "Open Comparison", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/compare/${id}$`));
+  await expect(page.getByText("2 Variants · Seed 9", { exact: true })).toBeVisible();
+  if (!isPhone(page)) {
+    await page.keyboard.press("?");
+    await expect(page.getByRole("dialog", { name: "Shortcuts" })).toContainText("Pick a Winner");
+    await page.keyboard.press("?");
+  }
+  await page.getByRole("link", { name: "Back to Result", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/images/${first}$`));
+});
+
+test("Show in Gallery shows the results a comparison made @shared", async ({ page, request }) => {
+  const prompt = unique("A glass lantern");
+  const response = await request.post("/api/plugins/compare/comparisons", {
+    data: {
+      prompt,
+      vary: { axis: "seed", base: { kind: "image", model: "fixture-image" }, values: [3, 4] },
+    },
+  });
+  const { id } = (await response.json()) as { id: number };
+  await page.goto(`/compare/${id}`);
+  await expect(page.getByRole("button", { name: "Like Seed 4", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Show in Gallery", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(tile(page, prompt)).toHaveCount(2);
+});
+
+test.describe(() => {
+  // Once Studio's service worker takes the page, WebKit sends its requests past `page.route`.
+  test.use({ serviceWorkers: "block" });
+
+  // A real failure would join the shared account's failed queue, which other specs count.
+  test("Retry runs a failed variant again in its place @shared", async ({ page, request }) => {
+    const title = unique("Lamp Pair");
+    const id = await compare(request, title, [
+      await upload(request, "Lamp A.png", [200, 160, 40]),
+      await upload(request, "Lamp B.png", [40, 60, 200]),
+    ]);
+    const path = `/api/plugins/compare/comparisons/${id}`;
+    await page.route(`**${path}`, async (route) => {
+      const comparison = await (await route.fetch()).json();
+      comparison.variants[1] = {
+        ...comparison.variants[1],
+        error: "The model ran out of memory.",
+        mediaIds: [],
+        status: "failed",
+      };
+      await route.fulfill({ json: { ...comparison, status: "failed" } });
+    });
+    const retried = page.waitForRequest(
+      (sent) => sent.method() === "POST" && sent.url().endsWith(`${path}/variants/1/retry`),
+    );
+    await page.route(`**${path}/variants/1/retry`, (route) =>
+      route.fulfill({ status: 202, json: { id, jobIds: [1] } }),
+    );
+    await page.goto(`/compare/${id}`);
+    await expect(page.getByText("The model ran out of memory.")).toBeVisible();
+    await page.getByRole("button", { name: /^Retry / }).click();
+    await retried;
+  });
+});
+
+test("Comparisons search their variants' names and sort by how many they hold @shared", async ({
+  page,
+  request,
+}) => {
+  const word = unique("Teapot");
+  const label = unique("Glazed");
+  const run = async (title: string, labels: string[]) => {
+    const response = await request.post("/api/plugins/compare/comparisons", {
+      data: {
+        prompt: unique("A teapot"),
+        title,
+        variants: labels.map((each, index) => ({
+          kind: "image",
+          label: each,
+          model: "fixture-image",
+          settings: { seed: index + 1 },
+        })),
+      },
+    });
+    expect(response.ok()).toBe(true);
+  };
+  await run(`${word} Small`, [label, "Plain"]);
+  await run(`${word} Large`, ["Matte", "Plain", "Speckled"]);
+  await page.goto(`/images/comparisons?q=${encodeURIComponent(label)}`);
+  const cards = page.getByRole("button", { name: /^Open Comparison: / });
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toHaveAccessibleName(`Open Comparison: ${word} Small`);
+  await page.goto(`/images/comparisons?q=${encodeURIComponent(word)}`);
+  await page.getByRole("button", { name: "Sort Comparisons", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Most Variants", exact: true }).click();
+  await expect(cards.first()).toHaveAccessibleName(`Open Comparison: ${word} Large`);
+  await page.getByRole("button", { name: "Sort Comparisons", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Fewest Variants", exact: true }).click();
+  await expect(cards.first()).toHaveAccessibleName(`Open Comparison: ${word} Small`);
+  // The choice is remembered for the account; put it back for the other specs.
+  await page.getByRole("button", { name: "Sort Comparisons", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Newest First", exact: true }).click();
 });

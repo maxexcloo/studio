@@ -111,6 +111,7 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 		"origin-ref=c2":                    {},
 		"originals=true&set=set-b":         {},
 		"sort=liked":                       {items[3], items[2], items[1], items[0], items[4]},
+		"sort=liked&limit=2&cursor=2":      {items[1], items[0]},
 		"sort=disliked&limit=1":            {items[0]},
 		"sort=oldest&verdict=like":         {items[2], items[3]},
 		"from=2026-02-01&until=2026-02-03": {items[2], items[1]},
@@ -428,6 +429,9 @@ func TestGalleryExcludesDisliked(t *testing.T) {
 	exec(t, f, "UPDATE media SET verdict = 'dislike' WHERE id = ?", items[0])
 	if got := ids(t, f, "/api/media?exclude-disliked=true"); !slices.Equal(got, items[1:]) {
 		t.Fatalf("disliked listed: %v", got)
+	}
+	if all := readJSON[struct{ IDs []int64 }](t, request(t, f, "GET", "/api/media?exclude-disliked=true&ids=true", "", nil, 200)); !slices.Equal(all.IDs, items[1:]) {
+		t.Fatalf("ids=true listed %v", all.IDs)
 	}
 	days := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=day&exclude-disliked=true", "", nil, 200))
 	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters?exclude-disliked=true", "", nil, 200))

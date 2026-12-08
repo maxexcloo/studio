@@ -1,6 +1,6 @@
 // What the assistant suggests doing next with a finished item (`next-steps`): changes for Edit or
 // Recreate, and for an image what animating it could show. Studio keeps them a day; the viewer
-// asks for Recreate's and Animate's once an item stays open, so their menus open ready. Studio
+// asks for every menu's once an item stays open, Edit's first as the slowest, so they open ready. Studio
 // writes them in the background and its `chat.next-steps` event fills them in. Refresh asks for
 // others.
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,6 +12,7 @@ import type { ChatNextStep, StoreMedia } from "studio-web/types";
 import { askAssistant } from "../generation/composer/assistData";
 import { type Choice, choiceActions } from "../generation/composer/assistMenu";
 import { useChatModel } from "../generation/composer/models";
+import { recordOpened } from "../settings/recordUsage";
 
 type Mode = "edit" | "recreate" | "motion";
 const choices = (steps?: ChatNextStep[]): Choice[] =>
@@ -44,13 +45,13 @@ const nextStepsQuery = (item: StoreMedia, mode: Mode) =>
       written(state.data) ? 10 * 60 * 1000 : state.data && "status" in state.data ? Infinity : 0,
   });
 
-/** Asks for the item's Recreate and Animate suggestions once it has stayed open a moment. */
+/** Asks for the item's Edit, Recreate and Animate suggestions once it has stayed open a moment. */
 export function usePrefetchNextSteps(item: StoreMedia) {
   const client = useQueryClient();
   const chat = useChatModel();
   const schedule = useEffectEvent(() => {
     if (!chat || item.deletedAt) return;
-    const modes: Mode[] = item.kind === "image" ? ["recreate", "motion"] : ["recreate"];
+    const modes: Mode[] = item.kind === "image" ? ["edit", "recreate", "motion"] : ["recreate"];
     const timer = setTimeout(() => {
       for (const mode of modes) void client.prefetchQuery(nextStepsQuery(item, mode));
     }, 800);
@@ -72,10 +73,12 @@ export function useNextSteps(
   const refresh = () =>
     askAssistant(chat!, { action: "next-steps", mediaId: item.id, mode: narrowed(item, mode) });
   const fetch = (fresh: boolean) => {
-    if (chat)
-      void client
-        .fetchQuery(fresh ? { ...options, queryFn: refresh, staleTime: 0 } : options)
-        .catch(() => {});
+    if (!chat) return;
+    const loaded = client.fetchQuery(
+      fresh ? { ...options, queryFn: refresh, staleTime: 0 } : options,
+    );
+    if (fresh) void loaded.catch(() => {});
+    else recordOpened(mode === "motion" ? "animate" : "viewer", loaded);
   };
   const data = query.data;
   const pending = !!data && "status" in data;
@@ -84,7 +87,7 @@ export function useNextSteps(
   // No chat model can write them yet.
   const waiting =
     (query.error instanceof StudioError && query.error.status === 503) ||
-    !!failed?.startsWith("not available yet");
+    !!failed?.startsWith("Not available yet");
   return {
     load: () => fetch(false),
     suggestions: choiceActions({

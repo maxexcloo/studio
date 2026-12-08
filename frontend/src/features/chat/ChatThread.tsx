@@ -24,7 +24,6 @@ import {
   useChatModels,
   useCreateConversation,
   useSendMessage,
-  useStreaming,
   useThread,
   useUpdateConversation,
 } from "./data";
@@ -46,12 +45,10 @@ export function ChatThread({ id }: { id?: string }) {
   const client = useQueryClient();
   const thread = useThread(id);
   const models = useChatModels();
-  const streaming = useStreaming(id);
   const create = useCreateConversation();
   const send = useSendMessage();
   const update = useUpdateConversation();
   const stop = useStopReply();
-  const attachments = useAttachments();
   const actions = useChatActions();
   const conversation = thread.data?.conversation;
   const messages = thread.data?.messages ?? [];
@@ -62,6 +59,13 @@ export function ChatThread({ id }: { id?: string }) {
     (key: string, text: string) =>
       setDrafts(({ [key]: _, ...rest }) => (text ? { ...rest, [key]: text } : rest)),
     [setDrafts],
+  );
+  // Text files land at the end of the draft they were attached to.
+  const attachments = useAttachments((text) =>
+    setDrafts(({ [draftKey]: before, ...rest }) => ({
+      ...rest,
+      [draftKey]: before ? `${before}\n\n${text}` : text,
+    })),
   );
   // Text handed over by navigation (Chat About This) becomes the draft once, here where it's kept.
   const location = useLocation();
@@ -96,9 +100,10 @@ export function ChatThread({ id }: { id?: string }) {
     following.current = true;
     toEnd();
   }, [id, loaded]);
-  useLayoutEffect(() => {
+  const follow = useCallback(() => {
     if (following.current) toEnd();
-  }, [messages.length, streaming, conversation?.status]);
+  }, []);
+  useLayoutEffect(follow, [follow, messages.length, conversation?.status]);
 
   if (thread.error instanceof StudioError && thread.error.status === 404)
     return <Navigate to="/chat" replace />;
@@ -174,7 +179,7 @@ export function ChatThread({ id }: { id?: string }) {
             conversation={conversation}
             model={model}
             messages={messages}
-            streaming={streaming}
+            onStream={follow}
             open={(item, items) => setViewing({ id: item.id, items })}
           />
         )}

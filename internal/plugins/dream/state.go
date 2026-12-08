@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// personal holds an account's own Dream choices, as legacy's Dream settings did.
+// personal holds an account's own Dream choices.
 type personal struct {
 	Enabled          bool `json:"enabled"`
 	Images           bool `json:"images"`
@@ -73,7 +73,7 @@ func (p personal) unseen(rules policy) int {
 // wait apart from the feed, so they count apart from the feed's unseen limit.
 const comparisonUnseen = 20
 
-// validUnseen follows legacy: from 1 to the administrator's limit, or only 0 (never wait) when the limit is 0.
+// validUnseen allows from 1 to the administrator's limit, or only 0 (never wait) when the limit is 0.
 func validUnseen(n int, rules policy) bool {
 	if rules.UnseenLimit == 0 {
 		return n == 0
@@ -191,7 +191,7 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 		if allocated, err = readAllocation(ctx, tx, a.ID); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, "SELECT (SELECT visited_at FROM dream_visits WHERE account_id=?)", a.ID).Scan(&lastVisit)
+		return tx.QueryRowContext(ctx, "SELECT (SELECT since FROM dream_visits WHERE account_id=?)", a.ID).Scan(&lastVisit)
 	})
 	if replyError(w, err) {
 		locked := []string{}

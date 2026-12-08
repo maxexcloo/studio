@@ -1,6 +1,7 @@
 import { ActionIcon, Tooltip } from "@mantine/core";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { api } from "studio-web";
 import { civitaiKeys, civitaiQueries } from "studio-web/civitai";
 
 import { BrowserFrame } from "../../ui/BrowserFrame";
@@ -10,6 +11,7 @@ import { ScrollingSegments } from "../../ui/ScrollingSegments";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";
 import { useIsAdmin } from "../auth/AccountGate";
+import { BrowserSelection, useBrowserSelection } from "../gallery/BrowserSelection";
 import { useGalleryColumns } from "../gallery/useGalleryLayout";
 import { ZoomSlider } from "../gallery/ZoomSlider";
 import {
@@ -30,7 +32,6 @@ import { CivitaiFilters } from "./CivitaiFilters";
 import { CivitaiMediaListing, CivitaiModels, useCivitaiMedia } from "./CivitaiListings";
 import { CivitaiMediaPage } from "./CivitaiMedia";
 import { CivitaiModel } from "./CivitaiModel";
-import { CivitaiSelection, useCivitaiSelection } from "./CivitaiSelection";
 import { mediaQuery, modelsQuery } from "./items";
 import { useCivitaiLink, useCivitaiViews } from "./useCivitaiLink";
 
@@ -105,7 +106,9 @@ function Browser({
   };
   const mediaPage = !item && search.view !== "models";
   const media = useCivitaiMedia(search, needle, mediaPage);
-  const selection = useCivitaiSelection(civitaiPath(search), media.items);
+  const selection = useBrowserSelection(civitaiPath(search), media.items, ({ id }) =>
+    api.request("POST /api/plugins/civitai/media/{id}/import", { params: { id: String(id) } }),
+  );
   const model = useQuery({
     ...civitaiQueries.model(item?.id ?? 0),
     enabled: page.view === "model",
@@ -199,7 +202,7 @@ function Browser({
       actions={
         !item &&
         (selection.selected ? (
-          <CivitaiSelection selection={selection} items={media.items} />
+          <BrowserSelection label="Civitai Selection" selection={selection} items={media.items} />
         ) : (
           <>
             <ZoomSlider {...zoom} className={classes.tileZoom} />

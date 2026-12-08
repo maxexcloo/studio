@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // loraNames reads the adapters a request ran with: names, or objects with a name.
@@ -34,7 +36,7 @@ func loraNames(params []byte) []string {
 	return names
 }
 
-// shapeOf is a width-over-height ratio to two places, as Favourites and Prefer Less mark it.
+// shapeOf is a width-over-height ratio to two places.
 func shapeOf(width, height float64) string {
 	if !(width > 0 && height > 0) {
 		return ""
@@ -109,12 +111,17 @@ func (s *sample) setTags(raw string) {
 	}
 }
 
+// excluded reports whether a sample names a word or tag the person never wants, or used a model,
+// LoRA or shape they never want.
 func (s sample) excluded(p Preferences) bool {
 	text := s.prompt + " " + s.title + " " + s.tags + " " + s.caption
-	return slices.ContainsFunc(p.Exclusions, func(e string) bool { return mentions(text, e) })
+	values := s.values()
+	return slices.ContainsFunc(p.Dislikes.Refs, func(r Ref) bool {
+		return r.Never && (r.Kind == "words" && mentions(text, r.ID) || hasFold(values[r.Kind], r.ID))
+	})
 }
 
-// values lists what a sample had of each mark kind but words: its model, LoRAs, shape and tags.
+// values lists what a sample had of each trait kind but words: its model, LoRAs, shape and tags.
 func (s sample) values() map[string][]string {
 	out := map[string][]string{"loras": s.loras, "tags": s.tagList}
 	if s.model != "" {
@@ -126,26 +133,21 @@ func (s sample) values() map[string][]string {
 	return out
 }
 
-// A Prefer Less mark keeps a quarter of what a liked value earned (legacy's lessWeight).
+// A disliked value keeps a quarter of what a liked value earned.
 const lessWeight = 0.25
 
-// steer applies the person's preferences to training samples as legacy steered its scores: an
-// excluded subject teaches no liking; a liked result with a favourite model, LoRA, shape or tag
-// counts at least as much as the best liked result plus one more; with a Prefer Less value it
-// keeps a quarter. Words steer only the text writers, as in legacy.
+// steer applies the person's preferences to training samples: a subject they never want teaches
+// no liking; a liked result with a liked model, LoRA, shape or tag counts at least as much as the
+// best liked result plus one more; with a disliked one it keeps a quarter. Words and text steer
+// only the text writers.
 func steer(samples []sample, p Preferences) {
 	top := 1.0
 	for _, item := range samples {
 		top = max(top, item.weight)
 	}
-	marked := func(item sample, m Marks) bool {
-		lists := m.lists()
-		for kind, values := range item.values() {
-			if slices.ContainsFunc(values, func(v string) bool { return hasFold(*lists[kind], v) }) {
-				return true
-			}
-		}
-		return false
+	marked := func(item sample, s Side) bool {
+		values := item.values()
+		return slices.ContainsFunc(s.Refs, func(r Ref) bool { return hasFold(values[r.Kind], r.ID) })
 	}
 	for i := range samples {
 		item := &samples[i]
@@ -155,16 +157,15 @@ func steer(samples []sample, p Preferences) {
 		switch {
 		case item.excluded(p):
 			item.weight = 0
-		case marked(*item, p.Favourites):
+		case marked(*item, p.Likes):
 			item.weight += top
-		case marked(*item, p.Less):
+		case marked(*item, p.Dislikes):
 			item.weight *= lessWeight
 		}
 	}
 }
 
-// A trait is a learnt word, model, LoRA, shape or tag, named as Favourites, Prefer Less and
-// Exclusions mark it.
+// A trait is a learnt word, model, LoRA, shape or tag.
 type trait struct {
 	Name  string  `json:"name"`
 	Kind  string  `json:"kind"`
@@ -173,10 +174,10 @@ type trait struct {
 
 var ignoredWords = " about after again background before could from have into just made make more only over same some than that their them then there these they this through under very what when where which while will with would "
 
-// traits scores what the samples had, steered by the person's marks as legacy steered its
-// scores: a favourite scores at least as well as the best of its kind plus that again, and a
-// Prefer Less value keeps a quarter of what it earned. Liked lists each kind's best within its
-// limit; disliked the eight that most lean away.
+// traits scores what the samples had, steered by the person's references: a liked model, LoRA,
+// shape or tag scores at least as well as the best of its kind plus that again, and a disliked one keeps a
+// quarter of what it earned. Liked lists each kind's best within its limit; disliked the eight
+// that most lean away.
 func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 	weights := map[[2]string]float64{}
 	for _, item := range samples {
@@ -186,7 +187,7 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 				names[[2]string{v, kind}] = true
 			}
 		}
-		for _, word := range strings.FieldsFunc(strings.ToLower(truncate(item.prompt+" "+item.title+" "+item.tags, 1600)),
+		for _, word := range strings.FieldsFunc(strings.ToLower(radiance.Truncate(item.prompt+" "+item.title+" "+item.tags, 1600)),
 			func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsNumber(c) }) {
 			if len(word) >= 4 && !strings.Contains(ignoredWords, " "+word+" ") {
 				names[[2]string{word, "words"}] = true
@@ -196,17 +197,14 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 			weights[name] += item.weight
 		}
 	}
-	for kind, favourites := range p.Favourites.lists() {
-		if kind == "words" {
-			continue
-		}
+	for _, kind := range []string{"loras", "models", "shapes", "tags"} {
 		top := 1.0
 		for name, w := range weights {
 			if name[1] == kind {
 				top = max(top, w)
 			}
 		}
-		for _, v := range *favourites {
+		for _, v := range p.Likes.ids(kind) {
 			found := false
 			for name, w := range weights {
 				if name[1] == kind && strings.EqualFold(name[0], v) {
@@ -217,7 +215,7 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 				weights[[2]string{v, kind}] = top
 			}
 		}
-		for _, v := range *p.Less.lists()[kind] {
+		for _, v := range p.Dislikes.ids(kind) {
 			for name, w := range weights {
 				if name[1] == kind && strings.EqualFold(name[0], v) && w > 0 {
 					weights[name] = w * lessWeight
@@ -241,14 +239,14 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 	counts := map[string]int{}
 	liked = slices.DeleteFunc(liked, func(t trait) bool {
 		counts[t.Kind]++
-		return counts[t.Kind] > markLimits[t.Kind]
+		return counts[t.Kind] > traitLimits[t.Kind]
 	})
 	return liked, disliked[:min(8, len(disliked))]
 }
 
-// owned reports whether the person already marked or excluded a learnt trait, which then
-// shows as theirs rather than as learnt.
+// owned reports whether the person already likes, dislikes or never wants a learnt trait, which
+// then shows as theirs rather than as learnt.
 func owned(p Preferences, t trait) bool {
-	return hasFold(*p.Favourites.lists()[t.Kind], t.Name) || hasFold(*p.Less.lists()[t.Kind], t.Name) ||
-		slices.ContainsFunc(p.Exclusions, func(e string) bool { return mentions(t.Name, e) })
+	return hasFold(p.Likes.ids(t.Kind), t.Name) || hasFold(p.Dislikes.ids(t.Kind), t.Name) ||
+		slices.ContainsFunc(p.Dislikes.phrases(), func(e string) bool { return mentions(t.Name, e) })
 }

@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -13,20 +12,19 @@ import (
 
 func (l library) describe(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
-	if l.visionModel == "" || l.Media == nil {
+	if l.Models.Vision == "" || l.Media == nil {
 		plugin.Problem(w, 503, "Library image description is unavailable")
 		return
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id < 1 {
-		plugin.Problem(w, 400, "Choose an image")
+	id, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
 		return
 	}
 	ctx := r.Context()
-	if !respond(w, l.Store.CheckModel(ctx, a, l.visionModel)) {
+	if !respond(w, l.Store.CheckModel(ctx, a, l.Models.Vision)) {
 		return
 	}
 	entry, err := l.Store.Media(ctx, a.ID, id)
@@ -41,7 +39,7 @@ func (l library) describe(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if !ok {
 		return
 	}
-	description, err := l.Radiance.Caption(ctx, l.visionModel, content)
+	description, err := l.Radiance.Caption(ctx, l.Models.Vision, content)
 	if err != nil {
 		plugin.Upstream(w, err)
 		return

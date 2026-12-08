@@ -22,3 +22,6 @@ export const sideShortcuts: Shortcut[] = [
   { keys: [["1–3"], ["Space"]], action: "Pick a Side" },
   { keys: [["Z"]], action: "One Side at a Time" },
 ];
+
+/** The keys a comparison's page answers, as its shortcuts popover and Settings list them. */
+export const compareShortcuts: Shortcut[] = [{ keys: [["1–9"], ["0"]], action: "Pick a Winner" }];

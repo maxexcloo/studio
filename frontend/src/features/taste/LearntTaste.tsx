@@ -9,15 +9,17 @@ import { EmptyState } from "../../ui/EmptyState";
 import { plural } from "../../ui/plural";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
-import { modelName } from "../generation/composer/models";
+import { useModelName } from "../generation/composer/models";
 import { type Learnt, LearntValues, MarkItems } from "./LearntValues";
 import { shapeName } from "./shapeName";
-import type { MarkKind } from "./tasteEdit";
 
-const learnt = (traits: TasteTrait[] | null | undefined): Learnt[] =>
+const learnt = (
+  traits: TasteTrait[] | null | undefined,
+  modelName: (id: string) => string,
+): Learnt[] =>
   (traits ?? []).map(({ kind, name, score }) => ({
     score: Math.abs(score),
-    kind: kind as MarkKind,
+    kind,
     value: name,
     name: kind === "shapes" ? shapeName(name) : kind === "models" ? modelName(name) : name,
   }));
@@ -30,10 +32,11 @@ function KeepRates({
   taste,
 }: {
   title: string;
-  kind: MarkKind;
+  kind: string;
   rates: DreamKeepRate[];
   taste: Taste;
 }) {
+  const modelName = useModelName();
   const name = (rate: DreamKeepRate) => (kind === "models" ? modelName(rate.name) : rate.name);
   if (!rates.length) return null;
   return (
@@ -69,15 +72,16 @@ function KeepRates({
 }
 
 /**
- * Settings › Taste's first part: what Studio learnt from likes, comparisons and Dream verdicts,
- * each value with actions that move it into the person's own rules.
+ * What Studio learnt from likes, comparisons and Dream verdicts, each value with actions that move
+ * it into the person's own Likes or Dislikes, or marks it never.
  */
 export function LearntTaste({ taste }: { taste: Taste }) {
   const dream = usePlugin("dream");
   const rates = useQuery({ ...dreamQueries.keepRates(), enabled: dream });
   const samples = taste.learnt?.samples ?? 0;
-  const liked = learnt(taste.learnt?.liked);
-  const disliked = learnt(taste.learnt?.disliked);
+  const modelName = useModelName();
+  const liked = learnt(taste.learnt?.liked, modelName);
+  const disliked = learnt(taste.learnt?.disliked, modelName);
   return (
     <>
       <SettingGroup>
@@ -85,7 +89,7 @@ export function LearntTaste({ taste }: { taste: Taste }) {
           label="Summary"
           description={
             samples
-              ? `${plural(samples, "rating")} so far. Use a value's menu to favourite it, reduce its influence or exclude it.`
+              ? `${plural(samples, "rating")} so far. Use a value's menu to like, dislike or never include it.`
               : "Like, compare or iterate on results to teach Studio your taste."
           }
         />

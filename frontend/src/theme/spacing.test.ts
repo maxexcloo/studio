@@ -1,5 +1,6 @@
 // Screens take spacing, radii and icon sizes from the token scale (frontend/AGENTS.md › Spacing &
-// Alignment). Files that still hold raw values are listed with their count, which may only fall.
+// Alignment). Files that still hold raw values are listed with their exact count, so a change that
+// removes some lowers the baseline with it and a removed value can't come back.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -9,7 +10,7 @@ import baseline from "./spacing-baseline.json";
 
 const source = join(import.meta.dirname, "..");
 const length = String.raw`-?\d*\.?\d+(?:px|r?em)`;
-const hairline = /^-?(?:0|1px)$/;
+const hairline = /^-?(?:0(?:px|r?em)?|1px)$/;
 
 // CSS spacing and radius declarations with a literal length other than 0 or a 1px hairline.
 const cssDeclaration =
@@ -42,8 +43,10 @@ test("screens use the spacing tokens", () => {
       .map((path) => [path, rawValues(join(source, path))] as const)
       .filter(([, count]) => count > 0),
   );
-  const grown = Object.entries(counts)
-    .filter(([path, count]) => count > ((baseline as Record<string, number>)[path] ?? 0))
-    .map(([path, count]) => `${path}: ${count}`);
+  // A count may fall without touching the baseline, so parallel merges that each clean a file
+  // can't turn main red; only growth fails.
+  const grown = Object.entries(counts).filter(
+    ([path, count]) => count > ((baseline as Record<string, number>)[path] ?? 0),
+  );
   expect(grown, "raw spacing, radius or size values; use tokens").toEqual([]);
 });

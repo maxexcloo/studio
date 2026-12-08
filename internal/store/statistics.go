@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"math"
+	"strconv"
 	"time"
 )
 
@@ -64,4 +66,43 @@ func (s *Store) RecentTimings(ctx context.Context, account int64, kind, model st
 		items = append(items, JobTiming{ms, json.RawMessage(request)})
 	}
 	return items, rows.Err()
+}
+
+// ExpectedSeconds averages recent run times, each scaled by how many more steps and seconds of
+// video the request asks for. Results are not scaled: a model makes a batch in parallel lanes,
+// and Radiance's card does not say how many.
+func ExpectedSeconds(request json.RawMessage, history []JobTiming) (float64, bool) {
+	want := workload(request)
+	total := 0.0
+	for _, past := range history {
+		ms := float64(past.Milliseconds)
+		had := workload(past.Request)
+		for key, value := range want {
+			if before, ok := had[key]; ok {
+				ms *= value / before
+			}
+		}
+		total += ms
+	}
+	seconds := math.Round(total/float64(len(history))/100) / 10
+	return seconds, len(history) > 0 && !math.IsInf(seconds, 0) && !math.IsNaN(seconds)
+}
+
+// workload reads the positive, finite work settings a request names.
+func workload(raw json.RawMessage) map[string]float64 {
+	var request map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &request)
+	work := map[string]float64{}
+	for _, key := range []string{"num_inference_steps", "seconds", "duration"} {
+		var value float64
+		if json.Unmarshal(request[key], &value) != nil {
+			var text string
+			_ = json.Unmarshal(request[key], &text)
+			value, _ = strconv.ParseFloat(text, 64)
+		}
+		if value > 0 && !math.IsInf(value, 0) {
+			work[key] = value
+		}
+	}
+	return work
 }

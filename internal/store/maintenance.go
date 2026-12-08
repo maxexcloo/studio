@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"time"
 )
 
 // UnfinishedCount counts queued, running and cancelling jobs.
@@ -40,4 +42,60 @@ func (s *Store) SchemaVersions(ctx context.Context) (SchemaVersions, error) {
 		return rows.Err()
 	})
 	return out, err
+}
+
+// AccountJob is a job with the account it belongs to, for administrators.
+type AccountJob struct {
+	Job
+	AccountID int64  `json:"accountId"`
+	Account   string `json:"account"`
+}
+
+// OpenJobs lists every account's unfinished jobs, then the failed and cancelled ones still in the
+// queue, at most 500.
+func (s *Store) OpenJobs(ctx context.Context, actor int64) ([]AccountJob, error) {
+	names := map[int64]string{}
+	err := s.Read(ctx, func(tx *sql.Tx) error {
+		if err := requireAdmin(ctx, tx, actor); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT id,name FROM accounts")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			var name string
+			if err := rows.Scan(&id, &name); err != nil {
+				return err
+			}
+			names[id] = name
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := s.jobs(ctx, jobSummaryColumns, `WHERE archived_at IS NULL AND status IN ('queued','running','cancelling','failed','cancelled')
+		ORDER BY status IN ('failed','cancelled'), id LIMIT 500`)
+	out := make([]AccountJob, 0, len(jobs))
+	for _, job := range jobs {
+		out = append(out, AccountJob{Job: job, AccountID: job.AccountID, Account: names[job.AccountID]})
+	}
+	return out, err
+}
+
+// ArchiveJobs takes an account's named failed and cancelled jobs out of the queue; their records stay.
+func (s *Store) ArchiveJobs(ctx context.Context, account int64, ids []int64) (int64, error) {
+	wanted, err := json.Marshal(ids)
+	if err != nil {
+		return 0, err
+	}
+	result, err := s.write.ExecContext(ctx, `UPDATE jobs SET archived_at=? WHERE account_id=? AND archived_at IS NULL
+		AND status IN ('failed','cancelled') AND id IN (SELECT value FROM json_each(?))`, time.Now().UnixMilli(), account, string(wanted))
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

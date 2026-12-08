@@ -10,9 +10,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var ErrJobState = errors.New("the job cannot be changed in its current state")
+var ErrJobState = errors.New("The job cannot be changed in its current state")
 
-var ErrLinkedJob = errors.New("this job belongs to a Dream card or comparison; run it again there")
+var ErrLinkedJob = errors.New("This job belongs to a Dream card or comparison; run it again there")
 
 // dispatch starts a committed job unless a pause or hold keeps it waiting. When the hold can't be
 // read, the job stays queued: a later resume or release starts it.
@@ -145,11 +145,6 @@ func (q *Queue) Hold(ctx context.Context, held bool) error {
 // Retry submits a fresh attempt of a failed or cancelled job and archives the original, which it
 // claims first so two retries never both run.
 func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job, error) {
-	return q.retry(ctx, a, id, false)
-}
-
-// retry marks an automatic retry so it isn't retried automatically again.
-func (q *Queue) retry(ctx context.Context, a store.Account, id int64, automatic bool) (store.Job, error) {
 	old, err := q.db.JobRequest(ctx, a.ID, id)
 	if err != nil {
 		return old, err
@@ -172,7 +167,7 @@ func (q *Queue) retry(ctx context.Context, a store.Account, id int64, automatic 
 		return old, ErrJobState
 	}
 	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Model: old.Model, Request: old.Request, ParentID: old.ParentID,
-		ResultSet: old.ResultSet, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action, Retried: automatic})
+		ResultSet: old.ResultSet, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action})
 	if err != nil {
 		if undo := q.db.Unarchive(context.WithoutCancel(ctx), a.ID, id); undo != nil {
 			slog.Error("return a job to the failed list after its retry was refused", "job", id, "error", undo)
@@ -202,7 +197,7 @@ func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]
 		case errors.Is(err, sql.ErrNoRows):
 			outcome.Error = "Job not found"
 		case errors.Is(err, ErrJobState), errors.Is(err, ErrLinkedJob), errors.Is(err, ErrDailyLimit), errors.Is(err, ErrInvalidJob),
-			errors.Is(err, ErrUnknownKind), errors.Is(err, ErrReference), errors.Is(err, ErrAdapterAccess),
+			errors.Is(err, ErrUnknownKind), errors.Is(err, ErrReference), errors.As(err, new(store.FeatureError)),
 			errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
 			outcome.Error = err.Error()
 		default:

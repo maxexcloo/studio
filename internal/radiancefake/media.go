@@ -143,9 +143,10 @@ type video struct {
 	fail     bool
 }
 
-// start takes a video request as JSON or as a multipart form, refusing references as Radiance
-// does: input_reference on a model that reads file parts, keyframes and reference images on one
-// that does not, and reference images without task ref2va or with keyframes.
+// start takes a video request, or an upscaler's clip upscale, as JSON or as a multipart form,
+// refusing references as Radiance does: input_reference on a model that reads file parts,
+// keyframes and reference images on one that does not, and reference images without task ref2va
+// or with keyframes.
 func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 	fields := map[string]any{}
 	parts := map[string]bool{}
@@ -167,8 +168,16 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 	prompt, _ := fields["prompt"].(string)
 	seed, _ := strconv.ParseUint(fmt.Sprint(fields["seed"]), 10, 64)
 	frames, references := parts["first_frame"] || parts["last_frame"], parts["ref_image_1"]
+	size := "32x18"
+	capabilities, upscaler := restoration(model)
+	var refused string
+	if upscaler {
+		size, refused = upscaleVideo(capabilities, fields, parts)
+	}
 	switch {
-	case model != VideoModel && model != FramesVideoModel:
+	case refused != "":
+		problem(w, http.StatusBadRequest, refused)
+	case !upscaler && model != VideoModel && model != FramesVideoModel:
 		problem(w, http.StatusNotFound, "unknown video model")
 	case model == FramesVideoModel && (fields["input_reference"] != nil || parts["input_reference"]):
 		problem(w, http.StatusBadRequest, "this server reads reference media as ref_image_N file parts")
@@ -184,7 +193,7 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 		job := video{
 			ID:     fmt.Sprintf("video_fixture_%d", v.next),
 			Object: "video", Model: model, Status: "queued", Seconds: "1",
-			Size: "32x18", Seed: seed, order: v.next, fail: prompt == "fixture:fail",
+			Size: size, Seed: seed, order: v.next, fail: prompt == "fixture:fail",
 		}
 		v.jobs[job.ID] = job
 		v.mu.Unlock()

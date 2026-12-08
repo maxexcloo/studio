@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
 )
@@ -13,8 +12,6 @@ type Reporter struct {
 	queue *Queue
 	run   *run
 	batch *media.Batch
-	// committed run once the job's results are saved, such as tidying the provider's copy.
-	committed []func()
 }
 
 func (r *Reporter) Progress(progress int) error {
@@ -25,10 +22,6 @@ func (r *Reporter) Progress(progress int) error {
 	progress = min(progress, 99)
 	if job.Status != "running" || r.run.finishing {
 		return nil
-	}
-	// The first report means the run is executing; a later one counts only if it advances.
-	if r.run.progressAt.IsZero() || progress > job.Progress {
-		r.run.progressAt = time.Now()
 	}
 	if progress <= job.Progress {
 		return nil
@@ -44,7 +37,6 @@ func (r *Reporter) Partial(index, step int, preview Preview) {
 	if job.Status != "running" || r.run.finishing {
 		return
 	}
-	r.run.progressAt = time.Now()
 	if r.run.previews == nil {
 		r.run.previews = make(map[int]Preview)
 	}
@@ -93,9 +85,4 @@ func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, 
 
 func (r *Reporter) Save(ctx context.Context, input media.Input) error {
 	return r.batch.Add(ctx, input)
-}
-
-// AfterCommit runs done once Studio has saved the job's results, never before.
-func (r *Reporter) AfterCommit(done func()) {
-	r.committed = append(r.committed, done)
 }

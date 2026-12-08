@@ -67,7 +67,7 @@ export function ShortcutsPopover({
             aria-label="Shortcuts"
             onClick={() => setOpened(!opened)}
           >
-            <icons.shortcuts size={18} />
+            <icons.shortcuts />
           </ActionIcon>
         </Popover.Target>
       </PopupTooltip>

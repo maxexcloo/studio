@@ -29,25 +29,31 @@ func Migrate(ctx context.Context, db *store.Store) error {
 }
 
 type Plugin struct{}
+
+// On runs the plugin unless the configuration turns it off.
+func (Plugin) On() bool { return true }
+
 type library struct {
 	plugin.Services
 	adapterPaths map[string]string
-	visionModel  string
 }
 
-func (Plugin) Configure(services plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		AdapterPaths map[string]string `yaml:"adapter-paths"`
-		VisionModel  string            `yaml:"vision-model"`
-	}
-	if err := plugin.Settings(settings, &cfg); err != nil {
+type settings struct {
+	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
+func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	var cfg settings
+	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	if services.Store == nil || services.Radiance == nil {
-		return plugin.Contribution{}, fmt.Errorf("Library requires storage and Radiance")
-	}
-	l := library{Services: services, adapterPaths: cfg.AdapterPaths, visionModel: cfg.VisionModel}
-	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames}
+	l := library{Services: services, adapterPaths: cfg.AdapterPaths}
+	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames,
+		Guides: func(ctx context.Context, a store.Account, model string) ([]string, error) {
+			return GuideTexts(ctx, l.Store, a, model, "rewrite")
+		}}
 	var tasks []func(context.Context)
 	if l.Downloader != nil {
 		shared.Download = l.download
@@ -64,6 +70,7 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 			{Method: "GET", Path: "/loras/info", Handler: l.adapterInfo},
 			{Method: "GET", Path: "/loras/ratings", Handler: l.loraRatings},
 			{Method: "PUT", Path: "/loras/ratings", Handler: l.loraRatings},
+			{Method: "GET", Path: "/loras/usage", Handler: l.loraUsage},
 			{Method: "POST", Path: "/loras/previews", Handler: l.previewAdapter},
 			{Method: "POST", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},
@@ -73,6 +80,7 @@ func (Plugin) Configure(services plugin.Services, settings map[string]any) (plug
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
 			{Method: "GET", Path: "/guides/bound", Handler: l.guides},
 			{Method: "POST", Path: "/imports/media/{id}/describe", Handler: l.describe},
+			{Method: "POST", Path: "/people/describe", Handler: l.personLooks},
 			{Method: "POST", Path: "/people/ideas", Handler: l.personIdeas},
 			{Method: "GET", Path: "/styles/{kind}", Handler: l.styles},
 			{Method: "GET", Path: "/items/{kind}", Handler: l.list},
@@ -177,12 +185,8 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, errConflict):
 		plugin.Problem(w, http.StatusConflict, err.Error())
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, http.StatusNotFound, "Library record not found")
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
-		plugin.Problem(w, http.StatusForbidden, err.Error())
 	default:
-		plugin.Internal(w, err)
+		return plugin.Respond(w, err, "Library record not found")
 	}
 	return false
 }

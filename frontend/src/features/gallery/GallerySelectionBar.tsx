@@ -1,7 +1,7 @@
 import { Button, Divider, Menu, Text } from "@mantine/core";
 import { X } from "lucide-react";
 
-import { menuWidth } from "../../theme";
+import { iconSizes, menuWidth } from "../../theme";
 import { ActionBarGroups, ActionBarRow } from "../../ui/ActionBar";
 import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionMenu";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -114,7 +114,7 @@ export function GallerySelectionBar({
               groups={actions.groups}
               leading={
                 <>
-                  <Menu.Item leftSection={<X size={16} />} onClick={selection.end}>
+                  <Menu.Item leftSection={<X size={iconSizes.md} />} onClick={selection.end}>
                     Exit Selection
                   </Menu.Item>
                   <Menu.Divider />

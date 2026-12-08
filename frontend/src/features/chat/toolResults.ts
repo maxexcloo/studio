@@ -11,7 +11,7 @@ const isMedia = (value: unknown): value is StoreMedia =>
 
 /**
  * Reads a tool message's JSON: Studio's tools return media as `{ media, file, thumbnail }` links
- * (search, result, status) and queued work as `jobs` (generate, edit_image, animate and the rest).
+ * (search, result, queue) and queued work as `jobs` (generate, edit_image, animate and the rest).
  */
 export function toolOutcome(content: string | undefined): ToolOutcome {
   const outcome: ToolOutcome = { media: [], jobs: [] };

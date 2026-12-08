@@ -6,7 +6,6 @@ import (
 	"errors"
 	"math"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -68,12 +67,11 @@ func inserted(result sql.Result, err error) error {
 }
 
 func (s *service) undoRating(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Invalid rating ID")
+	id, ok := plugin.PathID(w, r, "id", "rating")
+	if !ok {
 		return
 	}
-	err = s.Store.Write(r.Context(), func(tx *sql.Tx) error {
+	err := s.Store.Write(r.Context(), func(tx *sql.Tx) error {
 		return inserted(tx.ExecContext(r.Context(), "DELETE FROM taste_ratings WHERE id=? AND account_id=?", id, a.ID))
 	})
 	if respond(w, err) {
@@ -86,14 +84,10 @@ func respond(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, 404, "Taste item not found")
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
-		plugin.Problem(w, 403, err.Error())
 	case errors.Is(err, errProvider):
 		plugin.Problem(w, 502, "Radiance could not analyse your preferences")
 	default:
-		plugin.Internal(w, err)
+		return plugin.Respond(w, err, "Taste item not found")
 	}
 	return false
 }

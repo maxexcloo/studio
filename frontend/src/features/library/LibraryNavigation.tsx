@@ -15,7 +15,7 @@ export const librarySections = {
     admin: true,
     group: "Model Setup",
   },
-  profiles: {
+  models: {
     label: "Models",
     icon: icons.profile,
     admin: true,

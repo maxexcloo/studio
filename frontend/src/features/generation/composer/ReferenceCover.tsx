@@ -14,7 +14,7 @@ export function ReferenceCover() {
       <ActionIcon
         aria-label="Preview References"
         variant="transparent"
-        size={44}
+        size="xl"
         onClick={() => preview.show(references)}
       >
         <Image src={mediaThumb(cover.id)} alt="" w={34} h={34} radius="md" />

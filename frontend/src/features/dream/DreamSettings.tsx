@@ -12,6 +12,7 @@ import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useSave } from "../settings/useSave";
+import { dreamStatus } from "./DreamAllocation";
 
 type Mix = "mixComparisons" | "mixExisting" | "mixNew";
 type Choice = "comparisonSize" | "exploration" | "imageSeries" | "videoRemasters";
@@ -78,7 +79,6 @@ function DreamSettingsForm() {
   const source = (key: Mix, label: string, description: string) => (
     <SettingRow label={label} description={`${description} Set 0 to turn it off.${note(key)}`}>
       <NumberSetting
-        key={settings[key]}
         label={label}
         value={settings[key]}
         min={0}
@@ -115,7 +115,6 @@ function DreamSettingsForm() {
         description={`The most ${kind}s Dream makes a day, up to ${ceiling}.`}
       >
         <NumberSetting
-          key={value}
           label={label}
           value={value}
           min={0}
@@ -130,11 +129,9 @@ function DreamSettingsForm() {
     <Stack gap="lg">
       {/* Owner order: General, Mix, Images, Videos. */}
       <SettingGroup title="General">
-        {(data.paused || data.error) && (
-          <Text size="xs" c="dimmed" role="status" aria-label="Dream Status">
-            {data.paused ? "Dream is paused." : data.error}
-          </Text>
-        )}
+        <Text size="xs" c="dimmed" role="status" aria-label="Dream Status">
+          {dreamStatus(data)}
+        </Text>
         {toggle("enabled", "Dream", "Make new media while Studio is idle.")}
         {toggle("images", "Make Images", "Generate still images while Studio is idle.")}
         {toggle("videos", "Make Videos", "Animate images you keep or like.")}
@@ -147,7 +144,6 @@ function DreamSettingsForm() {
           }
         >
           <NumberSetting
-            key={settings.pauseAfterUnseen}
             label="Pause After Unseen"
             value={settings.pauseAfterUnseen}
             min={limits.unseenLimit ? 1 : 0}
@@ -166,7 +162,6 @@ function DreamSettingsForm() {
           description={`Chance (%) to extend an eligible clip without a Target Length. Set 0 to turn it off.${note("clipContinuations")}`}
         >
           <NumberSetting
-            key={settings.clipContinuations}
             label="Clip Continuations"
             value={settings.clipContinuations}
             min={0}

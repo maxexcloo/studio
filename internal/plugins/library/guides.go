@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -50,4 +51,18 @@ func BoundGuides(ctx context.Context, db *store.Store, a store.Account, model, t
 		return rows.Err()
 	})
 	return result, err
+}
+
+// GuideTexts are the instructions of the prompting guides bound to a model, for every task or
+// the one named.
+func GuideTexts(ctx context.Context, db *store.Store, a store.Account, model, task string) ([]string, error) {
+	entries, err := BoundGuides(ctx, db, a, model, task)
+	var guides []string
+	for _, guide := range entries {
+		var data struct{ Instruction string }
+		if json.Unmarshal(guide.Data, &data) == nil && data.Instruction != "" {
+			guides = append(guides, data.Instruction)
+		}
+	}
+	return guides, err
 }

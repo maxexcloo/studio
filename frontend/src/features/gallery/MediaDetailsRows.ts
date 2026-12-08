@@ -4,7 +4,7 @@ import type { JSONValue, StoreMedia } from "studio-web/types";
 
 import { formatBytes } from "../../ui/bytes";
 import { formatDateTime } from "../../ui/dates";
-import { object, type Profile } from "../generation/composer/models";
+import { modelName as idName, object, type Profile } from "../generation/composer/models";
 import { durationLabel } from "./ViewerPicture";
 
 type Params = Record<string, JSONValue>;
@@ -13,9 +13,12 @@ export const paramsOf = (item: StoreMedia): Params => object(item.params);
 /** Generation settings worth showing, by their Radiance names. */
 const settings: [string, string][] = [
   ["guidance_scale", "Guidance"],
+  ["n", "Count"],
   ["num_inference_steps", "Steps"],
   ["quality", "Quality"],
+  ["resolution", "Resolution"],
   ["sampler", "Sampler"],
+  ["scheduler", "Scheduler"],
   ["seed", "Seed"],
   ["size", "Size"],
 ];
@@ -40,9 +43,9 @@ export function lorasOf(params: Params): LoraUse[] {
 
 /** The gallery items a run took as references, with a video's role for each. */
 export function referencesOf(params: Params): { id: number; role: string }[] {
-  return (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap((each) => {
-    if (typeof each === "number") return [{ id: each, role: "Reference" }];
-    const { id, role } = object(each);
+  const roles = Array.isArray(params.referenceRoles) ? params.referenceRoles : [];
+  return (Array.isArray(params.referenceIds) ? params.referenceIds : []).flatMap((each, index) => {
+    const { id, role } = typeof each === "number" ? { id: each, role: roles[index] } : object(each);
     const name = role === "start" ? "Start Frame" : role === "end" ? "End Frame" : "Reference";
     return typeof id === "number" ? [{ id, role: name }] : [];
   });
@@ -56,9 +59,9 @@ function elapsed(ms: number) {
     : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** The model's Library name, else its ID. */
+/** The model's name as its profile reads (`useModelName`), else one read from its ID. */
 export const modelName = (item: Pick<StoreMedia, "model">, profiles: Profile[]) =>
-  profiles.find((profile) => profile.id === item.model)?.name ?? item.model;
+  profiles.find((profile) => profile.id === item.model)?.name ?? idName(item.model);
 
 /** Details › Model: its name, with Cloud for a model that runs there ("Grok Imagine · Cloud"). */
 export function modelLabel(item: StoreMedia, profiles: Profile[]) {
@@ -121,14 +124,18 @@ export function changesFrom(source: StoreMedia, item: StoreMedia, profiles: Prof
 export const settingRows = (item: StoreMedia): [string, string][] => {
   const params = paramsOf(item);
   return settings.map(([key, label]) => {
-    const value = params[key] == null ? "" : String(params[key]);
+    // A single result goes without saying.
+    const value =
+      params[key] == null || (key === "n" && Number(params[key]) === 1) ? "" : String(params[key]);
     const size = key === "size" && /^(\d+)x(\d+)$/.exec(value);
     return [label, size ? sizeLabel({ width: Number(size[1]), height: Number(size[2]) }) : value];
   });
 };
 
-export const outputRows = (item: StoreMedia): [string, string][] => [
+/** The file shown, with the size the model drew it at when that is its upscale (`original`). */
+export const outputRows = (item: StoreMedia, original?: StoreMedia): [string, string][] => [
   ["Dimensions", sizeLabel(item)],
+  ["Original Size", original ? sizeLabel(original) : ""],
   ["Length", item.kind === "video" && item.duration ? durationLabel(item.duration) : ""],
   ["File", item.fileName ?? ""],
   ["File Size", formatBytes(item.fileSize)],

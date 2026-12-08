@@ -10,6 +10,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 
+import { iconSizes } from "../../../theme";
 import { PopupHeading } from "../../../ui/ChipPopup";
 import { EmptyState } from "../../../ui/EmptyState";
 import { icons } from "../../../ui/icons";
@@ -105,9 +106,9 @@ function StackEntry({
   const words = info?.triggers ?? [];
   const chosen = loraTriggers(lora, words);
   return (
-    <Stack gap={4} className={classes.entry} data-disabled={!enabled || undefined}>
+    <Stack gap="2xs" className={classes.entry} data-disabled={!enabled || undefined}>
       <Group gap="xs" wrap="nowrap">
-        <Group gap={4} wrap="nowrap" className={classes.heading}>
+        <Group gap="2xs" wrap="nowrap" className={classes.heading}>
           <Switch
             classNames={{
               body: classes.enable,
@@ -136,7 +137,7 @@ function StackEntry({
                 color="gray"
                 aria-label={`View Source for ${title}`}
               >
-                <icons.external size={14} />
+                <icons.external size={iconSizes.sm} />
               </ActionIcon>
             </Tooltip>
           )}
@@ -148,7 +149,7 @@ function StackEntry({
             aria-label={`Remove ${title}`}
             onClick={onRemove}
           >
-            <icons.clear size={16} />
+            <icons.clear />
           </ActionIcon>
         </Tooltip>
       </Group>
@@ -157,7 +158,7 @@ function StackEntry({
           Unavailable on this model.
         </Text>
       )}
-      <Stack gap={4} className={classes.details}>
+      <Stack gap="2xs" className={classes.details}>
         <StrengthControl
           label={`${title} Strength`}
           value={lora.strength}
@@ -168,6 +169,11 @@ function StackEntry({
           disabled={!available}
           onChange={(strength) => onChange({ strength })}
         />
+        {enabled && (lora.strength < min || lora.strength > max) && (
+          <Text size="xs" c="red">
+            {title} supports strength {min} to {max}.
+          </Text>
+        )}
         {words.length > 0 && (
           <Chip.Group
             multiple
@@ -181,7 +187,7 @@ function StackEntry({
             }}
           >
             <Scroller controlSize={28} edgeGradientColor="transparent">
-              <Group gap={6} wrap="nowrap" role="group" aria-label={`${title} Trigger Words`}>
+              <Group gap="xs" wrap="nowrap" role="group" aria-label={`${title} Trigger Words`}>
                 <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
                   Trigger Words
                 </Text>

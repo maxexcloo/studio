@@ -39,7 +39,7 @@ func (l library) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"library": {Title: "Library", Call: l.tool(nil, l.lookup), InputSchema: lookup(userKinds), AdminSchema: lookup(userKinds + `,"profiles"`),
 			Description: "Search Studio Library or read one record with its history: model definitions, Animate themes, change templates, guides, shared presets and LoRAs."},
-		"library_edit": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(nil, l.edit),
+		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(nil, l.edit),
 			InputSchema: plugin.Schema(readAction(`"save","delete","revert","proposals","accept","decline"`, "save or delete a record at the version you read, restore an older version, or list, accept or decline AI drafts.")+`,
 "kind":{"enum":[`+userKinds+`,"profiles"],"description":"The collection."},
 `+recordFields+`,
@@ -54,17 +54,17 @@ func (l library) tools() map[string]plugin.Tool {
 			Description: "Save a generation preset: data holds model and the request settings; a LoRA stack preset has parts [\"loras\"], a family and loras."},
 		"delete_preset": {Title: "Delete Preset", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.collection(presetKind)),
 			InputSchema: plugin.Schema(recordID+`,`+recordVersion, `"id","version"`), Description: "Delete one of the user's presets. Only when the user asks."},
-		"cards": {Title: "People", Call: l.tool([]string{"list", "get", "describe"}, l.peopleAction),
+		"people": {Title: "People", Call: l.tool([]string{"list", "get", "describe"}, l.peopleAction),
 			InputSchema: plugin.Schema(readAction(`"list","get","describe"`, "list saved people, read one, or describe a person's appearance from an image.")+`,`+queryField+`,`+recordID+`,
 "image":{"type":"integer","description":"describe: a gallery image of the person."}`, `"action"`),
 			Description: "Read the saved people the user mentions as @Name, or describe someone's lasting appearance from a gallery image."},
-		"save_card": {Title: "Save Person", Mutates: true, Call: l.tool([]string{"save"}, l.peopleAction), InputSchema: plugin.Schema(recordID+`,
+		"save_person": {Title: "Save Person", Mutates: true, Call: l.tool([]string{"save"}, l.peopleAction), InputSchema: plugin.Schema(recordID+`,
 "name":{"type":"string","description":"The name the user mentions as @Name."},
 "description":{"type":"string","description":"Their lasting appearance, in American English."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":12,"description":"Gallery image IDs of them; the first is the primary."},
 `+recordVersion, `"id","name"`),
 			Description: "Save a person the user can mention as @Name, with a description and reference images."},
-		"delete_card": {Title: "Delete Person", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.peopleAction),
+		"delete_person": {Title: "Delete Person", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.peopleAction),
 			InputSchema: plugin.Schema(recordID+`,`+recordVersion, `"id","version"`), Description: "Delete a saved person. Only when the user asks."},
 		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info","ratings"`, "list a model's LoRAs, read one, or read the user's likes.")+`,
 "model":{"type":"string","description":"list and info: the generation model."},
@@ -172,13 +172,17 @@ func (l library) collection(kind string) func(context.Context, store.Account, re
 
 func (l library) peopleAction(ctx context.Context, a store.Account, args recordArgs) (any, error) {
 	if !a.Access.Features["characters"] {
-		return nil, store.ErrForbidden
+		return nil, store.FeatureError("characters")
 	}
 	switch args.Action {
 	case "list":
 		return plugin.Invoke(ctx, l.list, a, http.MethodGet, "/?q="+url.QueryEscape(args.Query), map[string]string{"kind": peopleKind}, nil)
 	case "describe":
-		return l.describePerson(ctx, a, args.Image)
+		description, err := l.describePerson(ctx, a, args.Image)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"description": description}, nil
 	case "save":
 		data := map[string]any{"referenceIds": args.References}
 		if len(args.References) == 0 {
@@ -187,32 +191,6 @@ func (l library) peopleAction(ctx context.Context, a store.Account, args recordA
 		args.Data, _ = json.Marshal(data)
 	}
 	return l.record(ctx, a, peopleKind, args)
-}
-
-// describePerson writes a saved person's lasting appearance from a gallery image.
-func (l library) describePerson(ctx context.Context, a store.Account, id int64) (any, error) {
-	if l.visionModel == "" || l.Media == nil {
-		return nil, plugin.ToolError{Message: "Describing people needs Library's vision model"}
-	}
-	if !a.Access.Features["promptAssistant"] {
-		return nil, store.ErrForbidden
-	}
-	item, err := l.Store.Media(ctx, a.ID, id)
-	if err != nil {
-		return nil, err
-	}
-	if item.DeletedAt != nil || item.Kind != "image" {
-		return nil, plugin.ToolError{Message: "Choose an available image"}
-	}
-	image, err := l.Media.ThumbnailURL(item, 1<<20)
-	if err != nil {
-		return nil, err
-	}
-	text, err := l.Radiance.Vision(ctx, l.visionModel, "Describe the main person's lasting appearance in one short phrase for an image prompt: apparent age range, build, skin tone, face, and hair color and style. Leave out clothing, pose, expression and setting. Use American English. Reply with only the phrase.", []string{image})
-	if err != nil {
-		return nil, err
-	}
-	return map[string]string{"description": strings.Trim(strings.TrimSpace(text), `".`)}, nil
 }
 
 func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -225,7 +203,7 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 		return nil, err
 	}
 	if !a.Access.Features["loras"] {
-		return nil, store.ErrForbidden
+		return nil, store.FeatureError("loras")
 	}
 	switch args.Action {
 	case "list":
@@ -247,7 +225,7 @@ func (l library) rateTool(ctx context.Context, a store.Account, raw json.RawMess
 		return nil, err
 	}
 	if !a.Access.Features["loras"] {
-		return nil, store.ErrForbidden
+		return nil, store.FeatureError("loras")
 	}
 	rating := &args.Rating
 	if args.Rating == "none" {

@@ -2,6 +2,7 @@ import { ActionIcon, Badge, Button } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import type { KeyboardEvent, Ref } from "react";
 
+import { iconSizes } from "../theme";
 import { icons } from "./icons";
 import { usePhone } from "./usePhone";
 
@@ -57,10 +58,10 @@ export function FilterButton({
         variant={active ? "light" : "subtle"}
         color={active ? undefined : "gray"}
         w="auto"
-        px={4}
+        px="2xs"
       >
-        <icons.filter size={18} />
-        <ChevronDown size={12} />
+        <icons.filter />
+        <ChevronDown size={iconSizes.xs} />
         {badge}
       </ActionIcon>
     );
@@ -71,10 +72,10 @@ export function FilterButton({
       radius="xl"
       className={phone ? `${classes.button} ${classes.icon}` : classes.button}
       variant={active ? "light" : "default"}
-      leftSection={phone ? undefined : <icons.filter size={15} />}
-      rightSection={chip ? undefined : <ChevronDown size={14} />}
+      leftSection={phone ? undefined : <icons.filter />}
+      rightSection={chip ? undefined : <ChevronDown size={iconSizes.sm} />}
     >
-      {phone ? <icons.filter size={16} /> : "Filter"}
+      {phone ? <icons.filter size={iconSizes.md} /> : "Filter"}
       {badge}
     </Button>
   );

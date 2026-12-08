@@ -12,14 +12,8 @@ import {
   useRef,
 } from "react";
 
-import {
-  type Placeable,
-  firstAt,
-  headingHeight,
-  layOut,
-  lineMinWidth,
-  useWindowSpan,
-} from "./gridLayout";
+import { GridCell } from "./GridCell";
+import { type Placeable, firstAt, headingHeight, layOut, useWindowSpan } from "./gridLayout";
 import { DateScrubber, type TimelineDay } from "./lazyMedia";
 import { dayHeading } from "./mediaLabels";
 import { useGalleryLayout, useScrollAnchor } from "./useGalleryLayout";
@@ -62,7 +56,12 @@ interface GridProps<T extends GridEntry> {
   onDate?: (day: TimelineDay) => void;
   jumpDay?: string;
   seekPending?: boolean;
+  /**
+   * A stable renderer, which reads changing state itself; `tileState` names what a tile shows of
+   * that state, so a change renders only the tiles whose state changed.
+   */
   renderTile: (entry: T, slot: TileSlot) => ReactNode;
+  tileState: (entry: T) => readonly unknown[];
   /** Pointer handlers for the whole grid, such as a phone's hold. */
   handlers?: Record<string, unknown>;
 }
@@ -83,6 +82,7 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
   jumpDay,
   seekPending,
   renderTile,
+  tileState,
   handlers,
 }: GridProps<T>) {
   const { columns, host, width, cell, gap, anchor } = useGalleryLayout();
@@ -182,7 +182,6 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
       <div
         ref={host}
         id={gridId}
-        role="list"
         data-gallery-view
         data-by-day={byDay || undefined}
         className={classes.grid}
@@ -218,23 +217,27 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
                 </Title>
               ),
           )}
-        {layout?.tiles.slice(firstTile, lastTile).map((tile, offset) => {
-          if (!within(tile.top, tile.height)) return null;
-          const entry = entries[firstTile + offset];
-          return (
-            <Cell
-              key={entry.key}
-              entry={entry}
-              left={tile.left}
-              top={tile.top}
-              width={cell}
-              height={tile.height}
-              eager={tile.top < visibleBottom && tile.top + tile.height > visibleTop}
-              onArrow={onArrow}
-              renderTile={renderTile as (entry: GridEntry, slot: TileSlot) => ReactNode}
-            />
-          );
-        })}
+        {/* Day headings sit beside the list, which holds only its tiles. */}
+        <div role="list" style={{ position: "absolute", inset: 0 }}>
+          {layout?.tiles.slice(firstTile, lastTile).map((tile, offset) => {
+            if (!within(tile.top, tile.height)) return null;
+            const entry = entries[firstTile + offset];
+            return (
+              <GridCell
+                key={entry.key}
+                entry={entry}
+                left={tile.left}
+                top={tile.top}
+                width={cell}
+                height={tile.height}
+                eager={tile.top < visibleBottom && tile.top + tile.height > visibleTop}
+                onArrow={onArrow}
+                state={tileState(entry)}
+                renderTile={renderTile as (entry: GridEntry, slot: TileSlot) => ReactNode}
+              />
+            );
+          })}
+        </div>
       </div>
       {byDay && layout && (
         <DateScrubber
@@ -252,49 +255,3 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
     </>
   );
 }) as <T extends GridEntry>(props: GridProps<T>) => ReactNode;
-
-/**
- * One placed tile. Memoised: a scroll changes which tiles are placed, not the tiles themselves, so
- * only those entering the window render. Every prop is a value or a stable callback.
- */
-const Cell = memo(function Cell({
-  entry,
-  left,
-  top,
-  width,
-  height,
-  eager,
-  onArrow,
-  renderTile,
-}: {
-  entry: GridEntry;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  eager: boolean;
-  onArrow: (key: string, event: KeyboardEvent<HTMLElement>) => void;
-  renderTile: (entry: GridEntry, slot: TileSlot) => ReactNode;
-}) {
-  return (
-    <div
-      role="listitem"
-      style={{
-        position: "absolute",
-        top: 0,
-        left,
-        width,
-        height,
-        transform: `translateY(${top}px)`,
-      }}
-    >
-      {renderTile(entry, {
-        style: { width: "100%", height: "100%" },
-        eager,
-        large: width * window.devicePixelRatio > 640,
-        line: width >= lineMinWidth ? entry.line : undefined,
-        onKeyDown: (event) => onArrow(entry.key, event),
-      })}
-    </div>
-  );
-});

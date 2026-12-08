@@ -2,7 +2,6 @@ package dream
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 	"errors"
 	"io/fs"
@@ -17,21 +16,21 @@ import (
 //go:embed migrations/*.sql
 var schema embed.FS
 
-var errConflict = errors.New("the Dream card or settings changed")
+var errConflict = errors.New("The Dream card or settings changed")
 var errQuota = errors.New("Dream daily quota reached")
 
 type Plugin struct{}
 
 type settings struct {
-	CloudImageModels []string `yaml:"cloud-image-models"`
-	CloudVideoModels []string `yaml:"cloud-video-models"`
-	ImageModels      []string `yaml:"image-models"`
-	VideoModels      []string `yaml:"video-models"`
-	ImageLimit       int      `yaml:"image-daily-limit"`
-	VideoLimit       int      `yaml:"video-daily-limit"`
-	// VisionModel reviews project results against their briefs and writes Inbox proposals.
-	VisionModel string `yaml:"vision-model"`
+	CloudImageModels []string `yaml:"cloud-image-models" options:"models:cloud:image" doc:"Cloud image models Dream may use; they need the Cloud plugin." example:"[grok-imagine-image]" app:"true"`
+	CloudVideoModels []string `yaml:"cloud-video-models" options:"models:cloud:video" doc:"Cloud video models Dream may use; they need the Cloud plugin." example:"[grok-imagine-video]" app:"true"`
+	ImageModels      []string `yaml:"image-models" options:"models:image" doc:"Radiance image models Dream may use. Dream needs Taste and at least one model." example:"[image-model]" app:"true"`
+	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; the first remasters kept videos." example:"[video-model]" app:"true"`
+	ImageLimit       int      `yaml:"image-daily-limit" min:"1" max:"10000" doc:"Dream's daily image allocation for each account until Dream Policy sets one; required with image models." example:"12" app:"true"`
+	VideoLimit       int      `yaml:"video-daily-limit" min:"1" max:"10000" doc:"Dream's daily video allocation for each account until Dream Policy sets one; required with video models." example:"4" app:"true"`
 }
+
+func (Plugin) Settings() any { return &settings{} }
 
 type service struct {
 	plugin.Services
@@ -58,7 +57,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, errors.New("cloud Dream models require the Cloud plugin")
 	}
 	if len(cfg.ImageModels)+len(cfg.VideoModels)+len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) == 0 {
-		return plugin.Contribution{}, errors.New("image-models or video-models is required")
+		return plugin.Contribution{}, errors.New("image-models, video-models, cloud-image-models or cloud-video-models is required")
 	}
 	if len(cfg.ImageModels)+len(cfg.CloudImageModels) > 0 && cfg.ImageLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit is required")
@@ -66,16 +65,13 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if len(cfg.VideoModels)+len(cfg.CloudVideoModels) > 0 && cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("video-daily-limit is required")
 	}
-	if cfg.VisionModel != "" && deps.Media == nil {
-		return plugin.Contribution{}, errors.New("vision-model requires media storage")
-	}
 	proposals, reviews := newScheduler(), newScheduler()
 	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews}
 	migrations, _ := fs.Sub(schema, "migrations")
 	tasks := []func(context.Context){s.worker, func(ctx context.Context) {
 		s.proposals.run(ctx, s.proposalStartup, s.proposalStep)
 	}}
-	if cfg.VisionModel != "" {
+	if deps.Models.Vision != "" {
 		tasks = append(tasks, func(ctx context.Context) { s.reviews.run(ctx, s.reviewStartup, s.reviewStep) })
 	}
 	return plugin.Contribution{
@@ -86,9 +82,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/state", Handler: s.access(s.state)},
 			{Method: "GET", Path: "/count", Handler: s.access(s.cardCounts)},
-			{Method: "GET", Path: "/discarded", Handler: s.access(s.discarded)},
-			{Method: "GET", Path: "/review", Handler: s.access(s.review)},
-			{Method: "GET", Path: "/week", Handler: s.access(s.week)},
 			{Method: "GET", Path: "/keep-rates", Handler: s.access(s.keepRates)},
 			{Method: "POST", Path: "/visit", Handler: s.access(s.visit)},
 			{Method: "PUT", Path: "/allocation", Handler: s.access(s.setAllocation)},
@@ -115,7 +108,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/settings", Handler: s.access(s.configure)},
 			{Method: "GET", Path: "/cards", Handler: s.access(s.cards)},
 			{Method: "GET", Path: "/comparisons", Handler: s.access(s.comparisons)},
-			{Method: "GET", Path: "/history", Handler: s.access(s.history)},
+			{Method: "GET", Path: "/past", Handler: s.access(s.past)},
 			{Method: "POST", Path: "/pause", Handler: s.access(s.pause)},
 			{Method: "POST", Path: "/resume", Handler: s.access(s.pause)},
 			{Method: "POST", Path: "/retry", Handler: s.access(s.retry)},
@@ -133,7 +126,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 func (s *service) access(handler func(http.ResponseWriter, *http.Request, store.Account)) func(http.ResponseWriter, *http.Request, store.Account) {
 	return func(w http.ResponseWriter, r *http.Request, a store.Account) {
 		if !a.Access.Features["dream"] {
-			replyError(w, store.ErrForbidden)
+			replyError(w, store.FeatureError("dream"))
 			return
 		}
 		handler(w, r, a)
@@ -144,16 +137,12 @@ func replyError(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, 404, "Dream card or account not found")
 	case errors.Is(err, errConflict):
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errQuota):
 		plugin.Problem(w, 429, err.Error())
-	case errors.Is(err, store.ErrForbidden):
-		plugin.Problem(w, 403, err.Error())
 	default:
-		plugin.Internal(w, err)
+		return plugin.Respond(w, err, "Dream card or account not found")
 	}
 	return false
 }

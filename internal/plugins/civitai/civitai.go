@@ -27,6 +27,8 @@ type service struct {
 	client   *remote.Client
 	cache    *answers
 	checking atomic.Bool
+	// download fetches media originals, from public addresses only.
+	download *http.Client
 }
 
 type model struct {
@@ -93,15 +95,19 @@ type modelFile struct {
 	} `json:"hashes"`
 }
 
+type settings struct {
+	URL   string `yaml:"url" doc:"The Civitai API Studio browses and imports from." default:"https://civitai.com/api/v1" app:"true"`
+	Token string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"CIVITAI_API_KEY"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		URL   string `yaml:"url"`
-		Token string `yaml:"api-token-env"`
-	}
+	var cfg settings
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	key, err := plugin.Env("api-token-env", cfg.Token)
+	key, err := plugin.Env("api-key-env", cfg.Token)
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
@@ -109,7 +115,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}}
+	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
@@ -119,6 +125,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
 			{Method: "GET", Path: "/media/{id}", Handler: s.mediaDetail},
+			{Method: "POST", Path: "/media/{id}/import", Handler: s.importMedia},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
 			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},
@@ -272,9 +279,8 @@ func listed(m model) model {
 
 func (s *service) load(w http.ResponseWriter, r *http.Request, a store.Account) (model, bool) {
 	var m model
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Choose a Civitai model ID")
+	id, ok := plugin.PathID(w, r, "id", "Civitai model")
+	if !ok {
 		return m, false
 	}
 	if err := s.get(r.Context(), "/models/"+strconv.FormatInt(id, 10), &m); err != nil {

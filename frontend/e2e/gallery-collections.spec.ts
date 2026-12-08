@@ -1,4 +1,13 @@
-import { chooseView, expect, generate, isPhone, test, tile, unique } from "./fixtures";
+import {
+  chooseView,
+  expect,
+  generate,
+  isPhone,
+  test,
+  tile,
+  unique,
+  withActiveFilters,
+} from "./fixtures";
 
 test("A selection becomes a new collection the view menu opens", async ({ page, request }) => {
   const kept = unique("A collected leaf");
@@ -41,4 +50,7 @@ test("Runs lists each request's results as a run that opens in the gallery", asy
   // A run is named by its prompt until renamed.
   await page.getByRole("button", { name: prompt, exact: true }).click();
   await expect(tile(page, prompt)).toBeVisible();
+  await withActiveFilters(page, (chips) =>
+    expect(chips.getByText(prompt, { exact: true })).toBeVisible(),
+  );
 });

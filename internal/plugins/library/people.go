@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -15,15 +16,18 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !a.Access.Features["characters"] || !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
-		return
+	for _, feature := range []string{"characters", "promptAssistant"} {
+		if !a.Access.Features[feature] {
+			respond(w, store.FeatureError(feature))
+			return
+		}
 	}
-	if l.visionModel == "" || l.Media == nil {
+	if l.Models.Vision == "" || l.Media == nil {
 		plugin.Problem(w, 503, "Character suggestions are unavailable")
 		return
 	}
@@ -41,7 +45,7 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 		return
 	}
 	ctx := r.Context()
-	if !respond(w, l.Store.CheckModel(ctx, a, l.visionModel)) {
+	if !respond(w, l.Store.CheckModel(ctx, a, l.Models.Vision)) {
 		return
 	}
 	images := make([]string, 0, len(form.AssetIDs))
@@ -62,7 +66,7 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	optionsPrompt, _ := json.Marshal(map[string]any{"request": form.Request, "avoid": form.Avoid})
 	instruction := "Suggest up to five fictional character names inspired by the reference images. Return only a JSON array of short strings. Follow the request if provided and exclude names in avoid. Preferences: " + string(optionsPrompt)
-	answer, err := l.Radiance.Vision(ctx, l.visionModel, instruction, images)
+	answer, err := l.Radiance.Vision(ctx, l.Models.Vision, instruction, images)
 	if err != nil {
 		plugin.Upstream(w, err)
 		return
@@ -83,6 +87,61 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 		}
 	}
 	plugin.JSON(w, 200, map[string][]string{"options": result})
+}
+
+// personLooks prefills Save Person's Visual Description from its first image.
+func (l library) personLooks(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if !a.Access.Features["characters"] {
+		respond(w, store.FeatureError("characters"))
+		return
+	}
+	var form struct {
+		MediaID int64 `json:"mediaId"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	ctx := r.Context()
+	if l.Models.Vision != "" && !respond(w, l.Store.CheckModel(ctx, a, l.Models.Vision)) {
+		return
+	}
+	description, err := l.describePerson(ctx, a, form.MediaID)
+	var refusal plugin.ToolError
+	var upstream *radiance.HTTPError
+	switch {
+	case errors.As(err, &refusal):
+		plugin.Problem(w, http.StatusBadRequest, refusal.Message)
+	case errors.As(err, &upstream), errors.Is(err, context.DeadlineExceeded):
+		plugin.Upstream(w, err)
+	case respond(w, err):
+		plugin.JSON(w, http.StatusOK, map[string]string{"description": description})
+	}
+}
+
+// describePerson writes a saved person's lasting appearance from a gallery image.
+func (l library) describePerson(ctx context.Context, a store.Account, id int64) (string, error) {
+	if l.Models.Vision == "" || l.Media == nil {
+		return "", plugin.ToolError{Message: "Describing people needs Library's vision model"}
+	}
+	if !a.Access.Features["promptAssistant"] {
+		return "", store.FeatureError("promptAssistant")
+	}
+	item, err := l.Store.Media(ctx, a.ID, id)
+	if err != nil {
+		return "", err
+	}
+	if item.DeletedAt != nil || item.Kind != "image" {
+		return "", plugin.ToolError{Message: "Choose an available image"}
+	}
+	image, err := l.Media.ThumbnailURL(item, 1<<20)
+	if err != nil {
+		return "", err
+	}
+	text, err := l.Radiance.Vision(ctx, l.Models.Vision, "Describe the main person's lasting appearance in one short phrase for an image prompt: apparent age range, build, skin tone, face, and hair color and style. Leave out clothing, pose, expression and setting. Use American English. Reply with only the phrase.", []string{image})
+	if err != nil {
+		return "", err
+	}
+	return strings.Trim(strings.TrimSpace(text), `".`), nil
 }
 
 type person struct {

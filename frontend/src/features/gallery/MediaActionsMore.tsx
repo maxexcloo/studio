@@ -10,7 +10,6 @@ import type { Action } from "../../ui/actions";
 import { copyText } from "../../ui/clipboard";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
-import { useChatAbout } from "../chat/links";
 import { issues } from "./IssueDialog";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
@@ -149,11 +148,10 @@ export function useDislikeIssues(item: StoreMedia | undefined, context: ItemCont
   return { busy, working, groups };
 }
 
-/** Discover: variations written from the item or its set, Taste's Similar, and Save Person. */
+/** Discover: variations written from the item or its set, and Similar. */
 export function useDiscoverAction(item: StoreMedia, context: ItemContext): Action | null {
-  const { access, dialogs, queued, writer, writes, writing } = context;
+  const { access, queued, writer, writes, writing } = context;
   const navigate = useNavigate();
-  const taste = useQuery(queries.me()).data?.enabledPlugins?.includes("taste");
   const more = (scope: "image" | "set") =>
     writes.more.mutate({ count: 2, id: item.id, model: writer!, scope }, { onSuccess: queued });
   const image = item.kind === "image";
@@ -178,7 +176,7 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
           },
         ]
       : []),
-    ...(taste && image
+    ...(access.similar && image
       ? [
           {
             id: "similar",
@@ -191,14 +189,6 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
           },
         ]
       : []),
-    ...(access.characters && image
-      ? [
-          itemAction("savePerson", {
-            label: "Save Person…",
-            onClick: () => dialogs.open({ kind: "person" }),
-          }),
-        ]
-      : []),
   ].sort((a, b) => a.label.localeCompare(b.label));
   return choices.length ? itemAction("discover", { menu: [choices] }) : null;
 }
@@ -207,19 +197,27 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
  * Share: copy the details or prompt, download the file (a video also as a GIF), or copy a public
  * link to it. The link and download are of the upscale while Show Upscale is on. A download keeps
  * the name the original came with, read as the menu opens. Phones that share files lead with
- * Share (shareFile.ts).
+ * Share (shareFile.ts), an image's file prepared while the viewer shows it.
  */
 export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const client = useQueryClient();
-  const chatAbout = useChatAbout();
   const shown = useShownId(item);
   const original = useQuery({ ...queries.detail(item.id), enabled: false }).data?.fileName;
   const stem = original?.replace(/\.[^.]+$/, "") ?? `studio-${item.id}`;
   const extension = item.mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
-  // An upscale is always a PNG (internal/queue/upscale.go).
-  const name = shown === item.id ? (original ?? `${stem}.${extension}`) : `${stem}.png`;
+  // An image's upscale is a PNG and a video's an MP4 (internal/queue/upscale.go).
+  const upscaleMime = item.kind === "video" ? "video/mp4" : "image/png";
+  const name =
+    shown === item.id
+      ? (original ?? `${stem}.${extension}`)
+      : `${stem}.${upscaleMime.split("/")[1]}`;
   const file = api.url("GET /api/media/{id}/file", { params: { id: String(shown) } });
-  const native = useShareFile(file, name, shown === item.id ? item.mime : "image/png");
+  const native = useShareFile(
+    file,
+    name,
+    shown === item.id ? item.mime : upscaleMime,
+    context.viewing && item.kind === "image",
+  );
   const link = async () => {
     const existing = await client.fetchQuery(queries.shares(shown));
     const share =
@@ -236,16 +234,6 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
     menu: [
       [
         ...(native.action ? [native.action] : []),
-        ...(chatAbout
-          ? [
-              {
-                id: "chat-about",
-                label: "Chat About This",
-                icon: icons.chat,
-                onClick: () => chatAbout(item),
-              },
-            ]
-          : []),
         {
           id: "copy-details",
           label: "Copy Details",

@@ -8,11 +8,17 @@ import { DeleteFailedItems } from "./DeleteFailedItems";
 import { GalleryUpkeep } from "./GalleryUpkeep";
 import { useSave } from "./useSave";
 
+const signInNames: Record<string, string> = {
+  local: "Studio Accounts",
+  oidc: "Single Sign-On",
+  "single-user": "Single User",
+};
+
 type UsageEvents = StudioResponse<"GET /api/admin/usage-events">;
 
 /**
  * Settings › Studio: how this Studio is deployed, the gallery's upkeep, usage collection and
- * failed items. The deployment's file sets the rest.
+ * failed items. Configuration holds the rest.
  */
 export function StudioSettings() {
   const deployment = useQuery(queries.deployment()).data;
@@ -26,16 +32,20 @@ export function StudioSettings() {
     <Stack gap="lg">
       {/* Groups run A–Z, the Danger Zone last. */}
       <SettingGroup title="Deployment">
-        <SettingRow label="Address" description="Where people and MCP clients reach Studio.">
+        <SettingRow label="Address" description="Where people and MCP clients reach Studio." wide>
           <Text size="sm" style={{ wordBreak: "break-all" }}>
             {deployment?.publicUrl}
           </Text>
         </SettingRow>
-        <SettingRow label="Plugins" description="Set in Studio's configuration file.">
+        <SettingRow
+          label="Plugins"
+          description="Running now; Configuration turns them on and off."
+          wide
+        >
           <Text size="sm">{deployment?.plugins?.join(", ") || "None"}</Text>
         </SettingRow>
         <SettingRow label="Sign-In">
-          <Text size="sm">{deployment?.singleUser ? "Single User" : "Single Sign-On"}</Text>
+          <Text size="sm">{deployment && signInNames[deployment.signIn]}</Text>
         </SettingRow>
       </SettingGroup>
       <GalleryUpkeep />

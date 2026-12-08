@@ -4,7 +4,7 @@
 import type { JSONValue, StudioRequest } from "studio-web/types";
 
 import type { CompareSetup, Draft, Lora } from "./draft";
-import { fitsFamily } from "./loraActions";
+import { fitsFamily, maxLoras, strengthOf } from "./loraActions";
 import type { LoraInfo } from "./loraData";
 import type { Profile } from "./models";
 import { jobBody } from "./request";
@@ -22,6 +22,25 @@ export const compareAxes: { label: string; value: CompareSetup["axis"] }[] = [
   { label: "Resolution", value: "size" },
   { label: "Seed", value: "seed" },
 ];
+
+/** A cloud model takes no LoRAs, so a comparison on one varies anything else. */
+export const axesFor = (profile: Profile) =>
+  profile.cloud ? compareAxes.filter(({ value }) => value !== "lora") : compareAxes;
+
+/**
+ * Strengths to compare a LoRA at: its range's ends, its default and round steps between (0 to 2
+ * without a range), never 0, since leaving the LoRA out is its own choice.
+ */
+export function strengthChoices(info: LoraInfo | undefined) {
+  const { max, min, start } = strengthOf(info);
+  const step =
+    [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10].find((each) => (max - min) / each <= 8) ?? 10;
+  const values = new Set([min, max, start]);
+  for (let index = Math.ceil(min / step - 1e-9); index * step <= max + 1e-9; index++)
+    values.add(Math.round(index * step * 100) / 100);
+  values.delete(0);
+  return [...values].filter((value) => value >= min && value <= max).sort((a, b) => a - b);
+}
 
 export const newComparison = (axis: CompareSetup["axis"]): CompareSetup => ({
   axis,
@@ -125,7 +144,10 @@ export function comparisonVariants(
       });
     }
     case "size":
-      return setup.sizes.map((size) => variant(size.replace("x", " × "), { size }));
+      // Sizes picked for a larger model drop out when the draft moves to a smaller one.
+      return setup.sizes
+        .filter((size) => fits(size, profile.maxPixels))
+        .map((size) => variant(size.replace("x", " × "), { size }));
     case "lora": {
       const others = draft.loras.filter(
         (lora) => lora.enabled && !setup.loras.some((each) => each.name === lora.name),
@@ -145,6 +167,18 @@ export function comparisonVariants(
   }
 }
 
+/** Why a variant can't run on its model, as the composer would refuse that run alone. */
+function variantProblem(variant: Variant, draft: Draft, profiles: Profile[]) {
+  const profile = profiles.find((each) => each.id === variant.model);
+  const settings = variant.settings ?? {};
+  const loras = Array.isArray(settings.loras) ? settings.loras.length : 0;
+  const references = Array.isArray(settings.referenceIds) ? settings.referenceIds.length : 0;
+  if (!profile || profile.status === "Failed") return "This model isn't ready.";
+  if (loras && profile.cloud) return "This model takes no LoRAs.";
+  if (loras > maxLoras) return `This model takes at most ${maxLoras} enabled LoRAs.`;
+  if (references < draft.references.length) return "This model can't use every reference.";
+}
+
 /** The comparison request, or why it can't run yet. */
 export function comparisonRun(
   draft: Draft,
@@ -156,6 +190,10 @@ export function comparisonRun(
   const count = variants.length;
   if (count < 2 || count > maxVariants)
     return { blockedReason: `Choose 2–${maxVariants} variants to compare.`, count };
+  for (const variant of variants) {
+    const problem = variantProblem(variant, draft, profiles);
+    if (problem) return { blockedReason: `${variant.label}: ${problem}`, count };
+  }
   const keys = variants.map((each) => JSON.stringify([each.model, each.settings]));
   if (new Set(keys).size < keys.length)
     return { blockedReason: "Change a variant so each one differs.", count };

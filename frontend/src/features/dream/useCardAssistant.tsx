@@ -13,12 +13,13 @@ const questions = ["Why This Card?", "What Would Make It Better?"];
 
 /**
  * The top card's AI control: the gallery's Edit and Recreate for the result shown, then questions
- * about a Dream card, and for a single result More Like This and Variations, which keep it.
+ * about a Dream card, and for a single result More Like This and Variations, which keep it, as
+ * taking it to the composer does.
  */
 export function useCardAssistant(
   card: DeckCard | undefined,
   side: number,
-  act: (action: "more" | "variations") => void,
+  act: (action: "keep" | "more" | "variations") => void,
 ) {
   const [asking, setAsking] = useState<{ key: string; question: string }>();
   const [custom, setCustom] = useState<string>();
@@ -62,7 +63,14 @@ export function useCardAssistant(
     : [];
   const item = card?.members[side]?.media;
   return {
-    control: item && <DeckAssistant key={item.id} item={item} dream={actions} />,
+    control: item && (
+      <DeckAssistant
+        key={item.id}
+        item={item}
+        dream={actions}
+        onLeave={card.kind === "set" ? undefined : () => act("keep")}
+      />
+    ),
     dialogs: dream && (
       <>
         {asking?.key === card.key && (

@@ -135,12 +135,23 @@ export function MediaViewer({
   );
   const [shownRun, setShownRun] = useState<{ from: number; job: number }>();
   const showingRun = useRun(shownRun?.from === item.id ? shownRun.job : undefined);
-  // A finished run gives way to its first result.
+  // A finished run gives way to its first result while the viewer still follows it: leaving,
+  // closing or choosing another item lets it go.
+  const following = useRef<number>(undefined);
+  useEffect(() => () => (following.current = undefined), []);
+  const leave = () => (following.current = undefined);
+  const closeViewer = () => {
+    leave();
+    close();
+  };
   const runFinished = useEffectEvent(() => {
     const result = showingRun?.mediaIds[0];
     if (result === undefined) return;
+    const job = showingRun?.job.id;
     setShownRun(undefined);
-    void client.fetchQuery(queries.item(result)).then((made) => (navigate ?? follow)?.(made));
+    void client.fetchQuery(queries.item(result)).then((made) => {
+      if (job !== undefined && following.current === job) (navigate ?? follow)?.(made);
+    });
   });
   useEffect(() => runFinished(), [showingRun?.phase]);
   useMarkViewed(item);
@@ -151,15 +162,27 @@ export function MediaViewer({
     setDrafts((all) => ({ ...all, [shown.id]: proposal.prompt }));
     return drafts[shown.id];
   });
-  const dialogs = useItemDialogs(item, close);
+  const dialogs = useItemDialogs(item, closeViewer);
+  const edited = drafts[item.id]?.trim();
   const groups = useRef<ActionGroups>([]);
   groups.current = useMediaActions(item, {
     dialogs,
     onLeave: () => {
+      leave();
       restore.current = false;
     },
+    // A new version shows its progress in the stage, under Versions, and opens once it saves.
+    onQueued: (jobs) => {
+      const run = jobs.find((job) => job.parentId === item.id);
+      if (!run) return;
+      show.setShow("versions");
+      following.current = run.id;
+      setShownRun({ from: item.id, job: run.id });
+    },
     playback: () => playback(item),
+    prompt: edited && edited !== item.prompt.trim() ? edited : undefined,
     propose: (ask) => review.ask(item, ask),
+    viewing: true,
     upscale: {
       shown: upscaleShown,
       setShown: setUpscaleShown,
@@ -168,6 +191,7 @@ export function MediaViewer({
     },
   });
   const choose = (next: StoreMedia) => {
+    leave();
     setShownRun(undefined);
     if (next.id !== item.id) (navigate ?? follow)?.(next);
   };
@@ -179,7 +203,7 @@ export function MediaViewer({
         total={results ? total : undefined}
         navigate={navigate && ((next) => choose(next.media))}
         pageRetry={results ? pageRetry : undefined}
-        close={close}
+        close={closeViewer}
         onReturnFocus={onReturnFocus && ((shown) => onReturnFocus(shown.media))}
         restoreFocus={restore}
         itemLabel={sides && ((shown) => sides.label(shown.media))}
@@ -213,7 +237,10 @@ export function MediaViewer({
             shownRun={showingRun ? showingRun.job.id : undefined}
             showThumbnails={thumbnails}
             choose={choose}
-            chooseRun={(job: StoreJob) => setShownRun({ from: item.id, job: job.id })}
+            chooseRun={(job: StoreJob) => {
+              following.current = job.id;
+              setShownRun({ from: item.id, job: job.id });
+            }}
             actions={
               <>
                 <MediaViewerPrompt

@@ -21,6 +21,8 @@ export const icons = {
   archive: Lucide.Archive,
   /** Prompt assistance, including suggestions and templates. */
   assistant: Lucide.WandSparkles,
+  /** Attaching files to a chat message. */
+  attach: Lucide.Paperclip,
   /** Playing a video forwards then backwards (Back & Forth). */
   backAndForth: Lucide.ArrowLeftRight,
   /** Measuring a local text model's speed (Settings › Workers). */
@@ -46,12 +48,16 @@ export const icons = {
   clearFailed: Lucide.ListX,
   /** A hand-picked gallery collection, and adding items to one. */
   collection: Lucide.FolderPlus,
+  /** A Reddit post's comments, which open in Redlib. */
+  comments: Lucide.MessagesSquare,
   /** Comparing variants: Compare runs and the composer's Compare. */
   compare: Lucide.Blend,
   /** Two versions side by side (Compare Upscale). */
   compareSideBySide: Lucide.Columns2,
   /** Two versions one above the other (Compare Upscale on phones). */
   compareStacked: Lucide.Rows2,
+  /** Settings › Configuration: Studio's settings from studio.yaml or the app. */
+  configuration: Lucide.FileSliders,
   copy: Lucide.Copy,
   /** Copying an item's settings as text (Copy Details). */
   copyDetails: Lucide.ListChecks,
@@ -71,7 +77,7 @@ export const icons = {
   duplicate: Lucide.Files,
   edit: Lucide.Pencil,
   enableAccount: Lucide.UserCheck,
-  /** Add to Exclusions in Settings › Taste: never used anywhere. */
+  /** A Taste dislike marked never, used nowhere. */
   exclude: Lucide.Ban,
   /** A link that opens another site in a new tab. */
   external: Lucide.ExternalLink,
@@ -104,8 +110,6 @@ export const icons = {
   invert: Lucide.Contrast,
   /** Keeping something: Dream's Accept. */
   keep: Lucide.CircleCheck,
-  /** Prefer Less in Settings › Taste: a soft down-weight. */
-  less: Lucide.CircleMinus,
   library: Lucide.Library,
   like: Lucide.ThumbsUp,
   /** A pasted web link, such as Import › From URL. */
@@ -130,8 +134,6 @@ export const icons = {
   paste: Lucide.ClipboardPaste,
   /** Holding and releasing work: the queue and Dream. */
   pause: filled(Lucide.Pause),
-  /** Add to Favourites in Settings › Taste. */
-  pin: Lucide.Pin,
   /** A saved preset: the Presets chip and Library › Presets. */
   preset: Lucide.Bookmark,
   /** Seeing a choice full screen before choosing it, or media alone without its controls. */

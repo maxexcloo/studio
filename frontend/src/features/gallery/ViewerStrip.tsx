@@ -5,6 +5,7 @@ import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { useMotionDuration } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
+import { useModelName } from "../generation/composer/models";
 import { mediaThumb } from "../generation/composer/referenceMedia";
 import { jobReason, jobStatus } from "../shell/queueModel";
 import { JobProgressBar } from "../shell/QueueParts";
@@ -13,7 +14,8 @@ import { useUpscaleShown } from "./upscale";
 import { VideoDurationBadge } from "./VideoDurationBadge";
 import { durationLabel } from "./ViewerPicture";
 
-import classes from "./MediaViewer.module.css";
+import viewerClasses from "./MediaViewer.module.css";
+import classes from "./ViewerStrip.module.css";
 
 export type StripEntry = {
   key: string;
@@ -56,7 +58,7 @@ export function ViewerStrip({
   }, [current, motion]);
   return (
     <ScrollArea
-      className={classes.strip}
+      className={viewerClasses.strip}
       viewportRef={viewport}
       onClick={(event) => event.stopPropagation()}
     >
@@ -94,7 +96,8 @@ function Thumbnail({
   shown: boolean;
   entering: boolean;
 }) {
-  const status = job && [jobStatus(job), jobReason(job)].filter(Boolean).join(" · ");
+  const modelName = useModelName();
+  const status = job && [jobStatus(job, modelName), jobReason(job)].filter(Boolean).join(" · ");
   const [upscaleShown] = useUpscaleShown();
   return (
     <UnstyledButton

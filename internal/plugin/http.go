@@ -2,13 +2,16 @@ package plugin
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/maxexcloo/studio/internal/downloader"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -24,8 +27,46 @@ func Problem(w http.ResponseWriter, status int, message string) {
 }
 
 func Internal(w http.ResponseWriter, err error) {
-	slog.Error("Studio plugin request", "error", err)
+	slog.Error("Studio HTTP request", "error", err)
 	Problem(w, http.StatusInternalServerError, "Studio could not complete the request")
+}
+
+// Respond answers the errors Studio's features share, naming a missing record with notFound,
+// and reports whether err is nil. A feature answers its own errors before calling it. A refused
+// request field is named as the body's field.
+func Respond(w http.ResponseWriter, err error, notFound string) bool {
+	status := http.StatusInternalServerError
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, sql.ErrNoRows):
+		Problem(w, http.StatusNotFound, notFound)
+		return false
+	case errors.As(err, new(*radiance.HTTPError)):
+		Upstream(w, err)
+		return false
+	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing):
+		status = http.StatusConflict
+	case errors.Is(err, queue.ErrDailyLimit):
+		status = http.StatusTooManyRequests
+	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
+		status = http.StatusForbidden
+	case errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrUnknownKind), errors.Is(err, queue.ErrReference),
+		errors.Is(err, ErrToolArguments), errors.As(err, new(ToolError)):
+		status = http.StatusBadRequest
+	case errors.Is(err, queue.ErrUpscaleUnavailable):
+		status = http.StatusServiceUnavailable
+	default:
+		Internal(w, err)
+		return false
+	}
+	body := map[string]string{"error": err.Error()}
+	var field queue.FieldError
+	if errors.As(err, &field) {
+		body["field"] = field.Field
+	}
+	JSON(w, status, body)
+	return false
 }
 
 // Upstream answers a failed Radiance call with Radiance's own message: its refusals (4xx) as
@@ -71,6 +112,16 @@ func DownloadFailed(w http.ResponseWriter, err error) {
 	}
 	slog.Warn("Studio downloader request", "error", err)
 	Problem(w, http.StatusBadGateway, "The downloader could not complete the request")
+}
+
+// PathID reads a positive integer path value, answering 400 when it is not one.
+func PathID(w http.ResponseWriter, r *http.Request, name, label string) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	if err != nil || id < 1 {
+		Problem(w, http.StatusBadRequest, "Invalid "+label+" ID")
+		return 0, false
+	}
+	return id, true
 }
 
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {

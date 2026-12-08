@@ -3,6 +3,7 @@
 import { Input, SegmentedControl, Select, SimpleGrid, Stack, Text } from "@mantine/core";
 
 import { SettingGroup } from "../../ui/SettingRows";
+import { useProfiles } from "../generation/composer/models";
 import { dataOf, textOf } from "./entries";
 import { NumberField, TextField, withValue } from "./fields";
 import type { FieldsProps, KindSpec } from "./RecordEditor";
@@ -13,9 +14,11 @@ const makes = [
   { value: "chat", label: "Chat" },
 ];
 
-function ModelFields({ data, onChange }: FieldsProps) {
+function ModelFields({ data, id, onChange }: FieldsProps) {
   const kind = textOf(data.kind) || "image";
   const defaults = dataOf({ data: data.defaults ?? {} });
+  const { profiles } = useProfiles();
+  const transparent = profiles.some((profile) => profile.id === id && profile.transparent);
   const put = (next: typeof defaults) =>
     onChange(withValue(data, "defaults", Object.keys(next).length ? next : undefined));
   const field = { data: defaults, onChange: put };
@@ -73,18 +76,20 @@ function ModelFields({ data, onChange }: FieldsProps) {
                   }
                 />
                 <TextField {...field} field="quality" label="Quality" placeholder="Default" />
-                <Select
-                  label="Background"
-                  placeholder="Default"
-                  clearable
-                  data={[
-                    { value: "auto", label: "Auto" },
-                    { value: "opaque", label: "Opaque" },
-                    { value: "transparent", label: "Transparent" },
-                  ]}
-                  value={textOf(defaults.background) || null}
-                  onChange={(value) => put(withValue(defaults, "background", value ?? undefined))}
-                />
+                {(transparent || defaults.background !== undefined) && (
+                  <Select
+                    label="Background"
+                    placeholder="Default"
+                    clearable
+                    data={[
+                      { value: "auto", label: "Auto" },
+                      { value: "opaque", label: "Opaque" },
+                      { value: "transparent", label: "Transparent" },
+                    ]}
+                    value={textOf(defaults.background) || null}
+                    onChange={(value) => put(withValue(defaults, "background", value ?? undefined))}
+                  />
+                )}
               </>
             )}
           </SimpleGrid>

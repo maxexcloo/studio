@@ -15,7 +15,7 @@ import { useListFilters } from "../../ui/useListFilters";
 import { usePhone } from "../../ui/usePhone";
 import { NameDialog } from "../gallery/NameDialog";
 import { draftFor, emptyDraft, setDraft } from "../generation/composer/draft";
-import { useFamilyLabel } from "../generation/composer/models";
+import { useFamilyLabel, useModelName } from "../generation/composer/models";
 import {
   type Preset,
   loadPreset,
@@ -26,7 +26,6 @@ import {
   usePresets,
 } from "../generation/composer/presetData";
 import { useOpenComposer } from "../generation/openComposer";
-import { useModelNames } from "./useModelNames";
 
 const kindLabels = { image: "Image", video: "Video" };
 /** What a draft holds, to tell whether loading a preset would replace unsaved work. */
@@ -43,7 +42,7 @@ export function PresetsSection({ heading }: { heading: ReactNode }) {
   const presets = usePresets(true);
   const { put, remove } = usePresetChanges();
   const openComposer = useOpenComposer();
-  const modelName = useModelNames();
+  const modelName = useModelName();
   const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<Preset | null>(null);
   const [replacing, setReplacing] = useState<Preset | null>(null);

@@ -56,6 +56,15 @@ export default async function globalSetup() {
     '#!/bin/sh\nfor arg do [ "$previous" = -i ] && input=$arg; previous=$arg; done\ncp "$input" "$arg"\n',
   );
   await chmod(join(dir, "ffmpeg"), 0o700);
+  // ffprobe reads every video as the fake Radiance's clip: 8 frames of 32x18 in a second.
+  await writeFile(
+    join(dir, "ffprobe"),
+    `#!/bin/sh\nprintf '%s' '${JSON.stringify({
+      streams: [{ codec_type: "video", width: 32, height: 18, r_frame_rate: "8/1" }],
+      format: { duration: "1" },
+    })}'\n`,
+  );
+  await chmod(join(dir, "ffprobe"), 0o700);
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const config = `
@@ -63,14 +72,15 @@ server: { host: "127.0.0.1", port: ${port}, public-url: "${origin}" }
 data-dir: ${join(dir, "data")}
 auth: { mode: single-user }
 radiance: { url: "${radiance.url}", api-key-env: RADIANCE_API_KEY }
+models: { embedding: fixture-embed }
 plugins:
   chat: { enabled: true }
-  civitai: { enabled: true, url: "${upstream.origin}/civitai", api-token-env: PROVIDER_TOKEN }
+  civitai: { enabled: true, url: "${upstream.origin}/civitai", api-key-env: PROVIDER_TOKEN }
   compare: { enabled: true }
   dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
   library: { enabled: true }
-  reddit: { enabled: true, redlib-embed-url: "${redlib.origin}", redlib-url: "${redlib.origin}" }
-  taste: { enabled: true, embedding-model: fixture-embed }
+  reddit: { enabled: true, redlib-url: "${redlib.origin}" }
+  taste: { enabled: true }
 `;
   await writeFile(join(dir, "studio.yaml"), config);
   const studio = spawn(process.env.STUDIO_BINARY!, ["--config", join(dir, "studio.yaml")], {

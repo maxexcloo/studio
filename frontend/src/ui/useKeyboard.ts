@@ -9,9 +9,14 @@ import surfaces from "../theme/surfaces.module.css";
  * scrolls the page to the focused text) and how much of the layout viewport's bottom lies below it,
  * behind the keyboard. A full-screen phone `surface` being typed into moves down by `top` instead,
  * so `inset` is how much of the moved surface lies below it, even before the surface mounts. The
- * page returns where it was afterwards.
+ * page returns where it was afterwards, unless `restore` is off for a page that keeps its own
+ * place, as a chat thread follows its newest message.
  */
-export function useKeyboard(active: boolean, surface?: RefObject<HTMLElement | null>) {
+export function useKeyboard(
+  active: boolean,
+  surface?: RefObject<HTMLElement | null>,
+  restore = true,
+) {
   const [keyboard, setKeyboard] = useState({ top: 0, inset: 0 });
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -30,9 +35,9 @@ export function useKeyboard(active: boolean, surface?: RefObject<HTMLElement | n
       viewport.removeEventListener("resize", resize);
       viewport.removeEventListener("scroll", resize);
       setKeyboard({ top: 0, inset: 0 });
-      if (window.scrollY !== scrolled) window.scrollTo({ top: scrolled });
+      if (restore && window.scrollY !== scrolled) window.scrollTo({ top: scrolled });
     };
-  }, [active, surface]);
+  }, [active, surface, restore]);
   return keyboard;
 }
 

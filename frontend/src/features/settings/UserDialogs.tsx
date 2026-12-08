@@ -1,22 +1,38 @@
-import { Alert, Button, Menu, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Menu, PasswordInput, Select, Stack, Text, TextInput } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "studio-web";
 import type { StoreAdminAccount, StoreAdminState } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
+import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
+import { useLocalSignIn } from "../auth/AccountGate";
+import { SetPasswordDialog } from "./PasswordDialogs";
 
-/** New User: a name, the single sign-on identity it signs in as and its access group. */
+/**
+ * New User: a name, what it signs in as (a username and password, or a single sign-on identity)
+ * and its access group.
+ */
 export function NewUser({ admin, onClose }: { admin: StoreAdminState; onClose: () => void }) {
+  const local = useLocalSignIn();
   const [name, setName] = useState("");
   const [subject, setSubject] = useState("");
+  const [password, setPassword] = useState("");
   const [groupId, setGroupId] = useState<string | null>(admin.defaultGroup);
   const create = useMutation({
     meta: { inlineError: true },
     mutationFn: () =>
       api.request("POST /api/admin/accounts", {
-        body: { groupId, name: name.trim(), role: "user", subject: subject.trim() },
+        body: {
+          groupId,
+          name: name.trim(),
+          role: "user",
+          subject: subject.trim(),
+          ...(local && { password }),
+        },
       }),
     onSuccess: onClose,
   });
@@ -36,12 +52,27 @@ export function NewUser({ admin, onClose }: { admin: StoreAdminState; onClose: (
           onChange={(event) => setName(event.currentTarget.value)}
         />
         <TextInput
-          label="Sign-In Identity"
-          description="The single sign-on subject this account signs in as."
+          label={local ? "Username" : "Sign-In Identity"}
+          description={
+            local
+              ? "Letters, digits, dots, dashes or underscores."
+              : "The single sign-on subject this account signs in as."
+          }
           required
+          autoCapitalize="none"
           value={subject}
           onChange={(event) => setSubject(event.currentTarget.value)}
         />
+        {local && (
+          <PasswordInput
+            label="Password"
+            description="At least 8 characters; they can change it in Settings › Account."
+            required
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.currentTarget.value)}
+          />
+        )}
         <Select
           label="Access Group"
           allowDeselect={false}
@@ -51,7 +82,10 @@ export function NewUser({ admin, onClose }: { admin: StoreAdminState; onClose: (
         />
         {create.error && <Alert color="red">{create.error.message}</Alert>}
         <DialogFooter pending={create.isPending} onCancel={onClose}>
-          <Button type="submit" disabled={!name.trim() || !subject.trim() || create.isPending}>
+          <Button
+            type="submit"
+            disabled={!name.trim() || !subject.trim() || (local && !password) || create.isPending}
+          >
             Create
           </Button>
         </DialogFooter>
@@ -60,14 +94,30 @@ export function NewUser({ admin, onClose }: { admin: StoreAdminState; onClose: (
   );
 }
 
-/** Rename…: the account's name as Studio shows it. */
-export function RenameUser({
-  account,
+/** The row menu's dialogs, Rename User and Set Password…, for the account being acted on. */
+export function ActionDialogs({
+  acting,
   onClose,
 }: {
-  account: StoreAdminAccount;
+  acting: { action: UserAction; account: StoreAdminAccount } | null;
   onClose: () => void;
 }) {
+  const renaming = useLastWhileClosing(acting?.action === "rename" ? acting.account : null);
+  return (
+    <>
+      <PhoneModal opened={acting?.action === "rename"} onClose={onClose} title="Rename User">
+        {renaming && <RenameUser key={renaming.id} account={renaming} onClose={onClose} />}
+      </PhoneModal>
+      <SetPasswordDialog
+        account={acting?.action === "password" ? acting.account : null}
+        onClose={onClose}
+      />
+    </>
+  );
+}
+
+/** Rename…: the account's name as Studio shows it. */
+function RenameUser({ account, onClose }: { account: StoreAdminAccount; onClose: () => void }) {
   const [name, setName] = useState(account.name);
   const rename = useMutation({
     meta: { inlineError: true },
@@ -106,7 +156,14 @@ export function RenameUser({
   );
 }
 
-export type UserAction = "delete" | "disable" | "gallery" | "rename" | "role" | "taste";
+export type UserAction =
+  | "delete"
+  | "disable"
+  | "gallery"
+  | "password"
+  | "rename"
+  | "role"
+  | "taste";
 
 /** A user's row menu; your own account changes only its name, through you. */
 export function UserMenu({
@@ -124,6 +181,7 @@ export function UserMenu({
   onAct: (action: UserAction) => void;
   onEnable: () => void;
 }) {
+  const local = useLocalSignIn();
   return (
     <>
       {account.disabled && (
@@ -148,6 +206,14 @@ export function UserMenu({
       <Menu.Item leftSection={<icons.rename size={16} />} onClick={() => onAct("rename")}>
         Rename…
       </Menu.Item>
+      {local && (
+        <Menu.Item
+          leftSection={<icons.password size={iconSizes.md} />}
+          onClick={() => onAct("password")}
+        >
+          Set Password…
+        </Menu.Item>
+      )}
       {!own && taste && (
         <Menu.Item leftSection={<icons.reset size={16} />} onClick={() => onAct("taste")}>
           Reset Learnt Taste

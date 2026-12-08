@@ -43,7 +43,7 @@ export function NotUsed({
                     aria-label={`Remove ${label}`}
                     onClick={() => onRemove(reference)}
                   >
-                    <icons.clear size={16} />
+                    <icons.clear />
                   </ActionIcon>
                 </Tooltip>
               }

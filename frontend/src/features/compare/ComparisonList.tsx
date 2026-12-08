@@ -26,7 +26,14 @@ import { useComparisonMenu } from "./useComparisonMenu";
 import toolbarClasses from "../../ui/PageToolbar.module.css";
 import galleryClasses from "../gallery/GalleryPage.module.css";
 
-const sorts = { newest: "Newest First", oldest: "Oldest First" };
+const sorts = {
+  newest: "Newest First",
+  oldest: "Oldest First",
+  most: "Most Variants",
+  fewest: "Fewest Variants",
+  name: "Name A–Z",
+  nameReverse: "Name Z–A",
+};
 type Sort = keyof typeof sorts;
 const ratings = [
   { value: "like", label: "Liked", empty: "No liked comparisons." },
@@ -40,7 +47,7 @@ let returning: { id: number; top: number } | null = null;
 
 /**
  * The gallery's Comparisons view: Dream's comparisons waiting for a verdict, then a card per saved
- * comparison, newest first, with search, a rating filter and the archive in the URL. All leaves
+ * comparison in the chosen order, with search, a rating filter and the archive in the URL. All leaves
  * out disliked comparisons, as the gallery does.
  */
 export function ComparisonList({ view }: { view: ReactNode }) {
@@ -65,7 +72,7 @@ export function ComparisonList({ view }: { view: ReactNode }) {
   const filter: ComparisonFilter = {
     ...(search && { q: search }),
     ...(rating && { rating: rating.value }),
-    ...(sort === "oldest" && { sort }),
+    ...(sort !== "newest" && { sort }),
     ...(archived && { archived: "true" }),
   };
   const compare = usePlugin("compare");

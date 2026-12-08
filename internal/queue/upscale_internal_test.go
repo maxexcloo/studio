@@ -1,23 +1,20 @@
 package queue
 
 import (
+	"math"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Radiance refuses a still's size unless 2|W·h − H·w| ≤ w + h (restorations.cpp), so every size
-// Studio asks for, odd sources included, has to pass that rule and reach its target.
-func TestUpscaleSizesKeepRadiancesAspectRule(t *testing.T) {
+// Radiance resizes to outscale times the source, so every target, odd sources included, has to
+// come out at exactly its long side.
+func TestUpscaleFactorsReachTheirTarget(t *testing.T) {
 	for _, source := range [][2]int{{833, 1251}, {1251, 833}, {1023, 1023}, {997, 1499}, {1, 1999}, {1217, 641}, {1024, 1536}} {
-		w, h := source[0], source[1]
-		for _, target := range []int{0, 2048, 4096} {
-			width, height := upscaleSize(store.Media{Width: w, Height: h}, target)
-			if d := width*h - height*w; 2*max(d, -d) > w+h {
-				t.Errorf("%dx%d to %d asks %dx%d, which Radiance refuses", w, h, target, width, height)
-			}
-			if target != 0 && max(width, height) != target {
-				t.Errorf("%dx%d to %d asks %dx%d", w, h, target, width, height)
+		item := store.Media{Width: source[0], Height: source[1]}
+		for _, target := range []int{2048, 4096} {
+			if long := math.Round(float64(max(item.Width, item.Height)) * upscaleFactor(item, upscaleInput{Target: target})); int(long) != target {
+				t.Errorf("%v to %d makes %v", source, target, long)
 			}
 		}
 	}

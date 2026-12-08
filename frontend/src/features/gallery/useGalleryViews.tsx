@@ -4,6 +4,7 @@ import { type MediaFilter, queries } from "studio-web";
 
 import { ViewMenu } from "../../ui/ViewMenu";
 import { useAccount } from "../auth/AccountGate";
+import { useGalleryExport } from "./GalleryExport";
 import {
   type GalleryChoice,
   type Kind,
@@ -14,7 +15,7 @@ import {
 } from "./galleryState";
 import { useSavedViews } from "./SavedViews";
 import { useReviewFilters } from "./useGalleryChoice";
-import { routeFilter } from "./useGalleryListing";
+import { type GalleryListing, routeFilter } from "./useGalleryListing";
 import type { GalleryRouteView } from "./viewerLink";
 
 /** A built-in view, a saved one (`saved:` and its ID) or a collection (`collection:`). */
@@ -31,11 +32,17 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** How many items each built-in list holds, read once the menu opens, by the lists' own filters. */
 function useCounts(kind: Kind, wanted: boolean) {
   const [reviewChoices] = useReviewFilters();
-  const home = { ...homeChoice("newest"), kind, strictness: "similar" as const, transient: {} };
+  const home = {
+    ...homeChoice("newest"),
+    kind,
+    strictness: "similar" as const,
+    transient: {},
+    trash: false,
+  };
   const lists: MediaFilter[] = [
     filterOf(home),
     filterOf({ ...home, uploads: true }),
-    filterOf({ ...home, transient: { trash: true } }),
+    filterOf({ ...home, trash: true }),
     routeFilter({ ...home, filters: reviewChoices }, "review"),
   ].map(summaryFilter);
   const counts = useQueries({
@@ -52,10 +59,11 @@ function useCounts(kind: Kind, wanted: boolean) {
 
 /**
  * The gallery's view menu: Gallery, Uploads and Trash; Comparisons, Review and Sets; saved views
- * and collections; with Save, Update, Rename and Delete for saved views.
+ * and collections; with Save, Update, Rename and Delete for saved views, and Export Gallery….
  */
 export function useGalleryViews({
   choice,
+  listing,
   route,
   chipLabels,
   selecting,
@@ -63,6 +71,7 @@ export function useGalleryViews({
   ref,
 }: {
   choice: GalleryChoice;
+  listing: GalleryListing;
   route: GalleryRouteView | undefined;
   chipLabels: string[];
   selecting: boolean;
@@ -72,23 +81,23 @@ export function useGalleryViews({
   const [wanted, setWanted] = useState(false);
   const counts = useCounts(choice.kind, wanted);
   const saved = useSavedViews(choice, chipLabels);
+  const exporter = useGalleryExport(listing.filter, listing.timeline.total, choice.kind);
   const collections = useQuery(queries.collections()).data ?? [];
   const plugins = useAccount().data?.enabledPlugins;
   // Comparisons holds the Compare plugin's and Dream's.
   const comparing = Boolean(plugins?.includes("compare") || plugins?.includes("dream"));
   const { transient } = choice;
+  // Trash and Uploads are routes too, but a saved view may show Uploads narrowed.
   const value: GalleryView =
-    route && route !== "chats"
+    route === "comparisons" || route === "review" || route === "runs" || route === "trash"
       ? route
       : transient.collection
         ? `collection:${transient.collection}`
         : saved.current
           ? `saved:${saved.current}`
-          : transient.trash
-            ? "trash"
-            : choice.uploads
-              ? "uploads"
-              : "gallery";
+          : choice.uploads
+            ? "uploads"
+            : "gallery";
   const menu = (
     <ViewMenu<GalleryView>
       label="Gallery View"
@@ -117,9 +126,18 @@ export function useGalleryViews({
             ]
           : []),
       ]}
-      actions={route || transient.trash || transient.collection ? [] : saved.actions}
+      actions={[
+        ...((route && route !== "uploads") || transient.collection ? [] : saved.actions),
+        ...(route ? [] : [exporter.action]),
+      ]}
       onChange={(next) => onChange(next, next.startsWith("saved:") ? saved.open(next) : undefined)}
     />
   );
-  return { menu, dialogs: saved.dialogs, value };
+  const dialogs = (
+    <>
+      {saved.dialogs}
+      {exporter.dialog}
+    </>
+  );
+  return { menu, dialogs, value };
 }

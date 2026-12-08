@@ -26,7 +26,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"compare": {Enabled: true},
-		"taste":   {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+		"taste":   {Enabled: true},
 	})
 	me := readJSON[struct {
 		ID             int64
@@ -103,6 +103,10 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		t.Fatalf("variant did not join the comparison: %+v", appended)
 	}
 	eventOf(t, events, "job.done")
+	found := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", fmt.Sprintf("%s?q=detail&media=%d&sort=most", url, winner), "", nil, 200))
+	if len(found.Comparisons) != 1 || found.Comparisons[0].ID != started.ID {
+		t.Fatalf("a result's comparison should be found by its media and a variant's label: %+v", found)
+	}
 	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
 	request(t, f, "POST", path+"/again", "", nil, 404).Body.Close()
 	request(t, f, "POST", path+"/restore", "", nil, 204).Body.Close()
@@ -111,12 +115,19 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		t.Fatalf("rerun should preserve the original: %+v", rerun)
 	}
 	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
-	request(t, f, "POST", path+"/again", "", nil, 202).Body.Close()
+	paused := readJSON[submitted](t, request(t, f, "POST", path+"/again", "", nil, 202))
 	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel-waiting", "", nil, 200))
 	if len(cancelled) != 3 || cancelled[0].Status != "cancelled" || cancelled[0].Retryable {
 		t.Fatalf("comparison jobs should not be retryable: %+v", cancelled)
 	}
 	request(t, f, "POST", fmt.Sprint("/api/jobs/", cancelled[0].ID, "/retry"), "", nil, 409).Body.Close()
+	variant := fmt.Sprintf("%s/%d/variants/%d/retry", url, paused.ID, 0)
+	retried := readJSON[submitted](t, request(t, f, "POST", variant, "", nil, 202))
+	again := readJSON[struct{ Variants []struct{ JobID int64 } }](t, request(t, f, "GET", fmt.Sprint(url, "/", paused.ID), "", nil, 200))
+	if len(retried.JobIDs) != 1 || again.Variants[0].JobID != retried.JobIDs[0] {
+		t.Fatalf("a retried variant should run again in its place: %+v %+v", retried, again)
+	}
+	request(t, f, "POST", variant, "", nil, 404).Body.Close()
 }
 
 // Dream runs where Settings › Where Work Runs says, and a change there alone moves it, withdrawing
@@ -140,7 +151,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
 			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 2}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+		"taste": {Enabled: true},
 	})
 	events := stream(t, f, "")
 	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
@@ -148,8 +159,8 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
-	if len(cards) != 2 || cards[0].Status != "ready" || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != "grok-imagine-image" ||
-		len(cards[0].Jobs[0].MediaIDs) != 1 || cards[1].Status != "pending" || len(cards[1].Jobs) != 0 {
+	if len(cards) != 2 || cards[1].Status != "ready" || len(cards[1].Jobs) != 1 || cards[1].Jobs[0].Model != "grok-imagine-image" ||
+		len(cards[1].Jobs[0].MediaIDs) != 1 || cards[0].Status != "pending" || len(cards[0].Jobs) != 0 {
 		t.Fatalf("Dream did not run on cloud or reflect the cloud quota: %+v", cards)
 	}
 
@@ -161,7 +172,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":60}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	cards = dreamCards(t, f)
-	if last := cards[len(cards)-1]; last.Status != "ready" || len(last.Jobs) != 1 || last.Jobs[0].Model != radiancefake.ImageModel {
+	if newest := cards[0]; newest.Status != "ready" || len(newest.Jobs) != 1 || newest.Jobs[0].Model != radiancefake.ImageModel {
 		t.Fatalf("Dream did not move to Radiance: %+v", cards)
 	}
 }
@@ -176,7 +187,7 @@ func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
 			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+		"taste": {Enabled: true},
 	})
 	if _, err := f.db.SetPersonalFeatures(t.Context(), 1, map[string]bool{"cloudModels": true}); err != nil {
 		t.Fatal(err)
@@ -198,7 +209,7 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"compare": {Enabled: true},
 		"dream":   {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 2}},
-		"taste":   {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+		"taste":   {Enabled: true},
 	})
 	type inboxItem struct {
 		ID        int64
@@ -221,8 +232,8 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	request(t, f, "PUT", project, `{"name":"Stale","enabled":true,"version":5,"brief":{"description":"a moonlit reef"}}`, nil, 409).Body.Close()
 	request(t, f, "POST", dreamAPI+"/visit", "", nil, 200).Body.Close()
 	visited := readJSON[struct{ Since *int64 }](t, request(t, f, "POST", dreamAPI+"/visit", "", nil, 200))
-	if visited.Since == nil {
-		t.Fatal("the previous visit was not recorded")
+	if visited.Since != nil {
+		t.Fatal("views moments apart should be one visit")
 	}
 	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":1}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
@@ -255,9 +266,20 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 		}
 	}
 	request(t, f, "PUT", card+"/verdict", `{"action":"dislike"}`, nil, 204).Body.Close()
-	discards := readJSON[struct{ Cards []dreamCard }](t, request(t, f, "GET", dreamAPI+"/discarded", "", nil, 200))
-	if len(discards.Cards) != 1 || discards.Cards[0].ID != items[0].ID {
-		t.Fatalf("discard view did not include the passed card: %+v", discards)
+	discards := readJSON[struct {
+		Results []struct{ Key string }
+		Week    struct {
+			Reasons []struct {
+				Reason string
+				Count  int
+			}
+		}
+	}](t, request(t, f, "GET", dreamAPI+"/past?kind=image&choice=discarded", "", nil, 200))
+	if len(discards.Results) == 0 || !strings.HasPrefix(discards.Results[0].Key, fmt.Sprintf("next:%020d:", items[0].ID)) {
+		t.Fatalf("Past did not list the disliked card as discarded: %+v", discards)
+	}
+	if reasons := discards.Week.Reasons; len(reasons) != 1 || reasons[0].Reason != "skip" || reasons[0].Count != 1 {
+		t.Fatalf("Past's week did not count the plain dislike: %+v", reasons)
 	}
 	kept := dreamCards(t, f)[0].ID
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, kept), `{"action":"keep"}`, nil, 204).Body.Close()
@@ -265,7 +287,6 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	if len(results.Results) != 1 || results.Results[0].CardID != kept {
 		t.Fatalf("comparisons did not find the kept result: %+v", results)
 	}
-	request(t, f, "GET", dreamAPI+"/week", "", nil, 200).Body.Close()
 	request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200).Body.Close()
 }
 
@@ -277,7 +298,7 @@ func TestDreamRefusesOnlyImagesWithoutImageModels(t *testing.T) {
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 1}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 200).Body.Close()
 	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()

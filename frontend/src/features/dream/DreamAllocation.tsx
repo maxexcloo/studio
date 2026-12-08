@@ -9,13 +9,33 @@ import type { DreamKind } from "./cards";
 
 const labels = { image: "Images", video: "Videos" } as const;
 
-/** Today's share in one line, such as "12/100 images · 0/50 videos today". */
+const reasons: Record<string, string> = {
+  exploring: "Dream is exploring something new.",
+  learning: "Dream is making something.",
+  offline: "Dream waits for its models to return.",
+  quota_reached: "Today's limit is reached.",
+  waiting: "Dream works when the queue is free.",
+};
+
+/** What Dream is doing, in one line. */
+export const dreamStatus = (state: DreamState) =>
+  !state.effective.enabled
+    ? "Dream is off."
+    : state.paused
+      ? "Dream is paused."
+      : state.error || reasons[state.status] || reasons.waiting;
+
+/**
+ * Today's share in one line, such as "12/100 images · 0/50 videos today"; after Reset Limit the
+ * counts run from the reset instead.
+ */
 export function dreamQuota({ effective, image, video }: DreamState) {
   const shares = [
     effective.images && `${image.used}/${image.limit} images`,
     effective.videos && `${video.used}/${video.limit} videos`,
   ].filter(Boolean);
-  return shares.length ? `${shares.join(" · ")} today` : "";
+  const reset = image.used !== image.admitted || video.used !== video.admitted;
+  return shares.length ? `${shares.join(" · ")} ${reset ? "since reset" : "today"}` : "";
 }
 
 /**
