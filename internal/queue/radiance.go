@@ -136,6 +136,8 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 
 func (imageProvider) Cancel(context.Context, store.Job) error { return nil }
 
+func (imageProvider) startsOnEvent() {}
+
 func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	request, err := parameters(job)
 	if err != nil {
