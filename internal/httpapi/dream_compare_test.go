@@ -71,24 +71,26 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":999999}`, nil, 404).Body.Close()
 	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, winner), nil, 204).Body.Close()
-	eventOf(t, events, "taste.changed")
+	eventOf(t, events, "media.verdict")
+	if liked, err := f.db.Media(t.Context(), 1, winner); err != nil || liked.Verdict != "like" {
+		t.Fatalf("the winner should be liked: %+v %v", liked, err)
+	}
 	got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200))
 	if got.WinnerID == nil || *got.WinnerID != winner {
 		t.Fatalf("winner was not stored: %+v", got)
 	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":null}`, nil, 204).Body.Close()
-	eventOf(t, events, "taste.changed")
 	trashed := fmt.Sprint("/api/media/", got.Variants[0].MediaIDs[0])
 	request(t, f, "DELETE", trashed, "", nil, 204).Body.Close()
 	if got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200)); len(got.Variants[0].MediaIDs) != 0 {
 		t.Fatalf("comparison listed trashed media: %+v", got)
 	}
 	request(t, f, "POST", trashed+"/restore", "", nil, 200).Body.Close()
-	request(t, f, "PATCH", path, `{"rating":"like"}`, nil, 204).Body.Close()
-	filtered := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", url+"?q=coral&rating=like&kind=image&status=ready", "", nil, 200))
+	filtered := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", url+"?q=coral&verdict=like&kind=image&status=ready", "", nil, 200))
 	if len(filtered.Comparisons) != 1 {
 		t.Fatalf("comparison filters: %+v", filtered)
 	}
+	request(t, f, "GET", url+"?verdict=neutral", "", nil, 400).Body.Close()
 	template := readJSON[struct {
 		Variants []struct {
 			Settings map[string]json.RawMessage
@@ -103,7 +105,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		t.Fatalf("variant did not join the comparison: %+v", appended)
 	}
 	eventOf(t, events, "job.done")
-	found := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", fmt.Sprintf("%s?q=detail&media=%d&sort=most", url, winner), "", nil, 200))
+	found := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", fmt.Sprintf("%s?q=detail&media=%d", url, winner), "", nil, 200))
 	if len(found.Comparisons) != 1 || found.Comparisons[0].ID != started.ID {
 		t.Fatalf("a result's comparison should be found by its media and a variant's label: %+v", found)
 	}
@@ -115,19 +117,12 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		t.Fatalf("rerun should preserve the original: %+v", rerun)
 	}
 	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
-	paused := readJSON[submitted](t, request(t, f, "POST", path+"/again", "", nil, 202))
+	request(t, f, "POST", path+"/again", "", nil, 202).Body.Close()
 	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel-waiting", "", nil, 200))
 	if len(cancelled) != 3 || cancelled[0].Status != "cancelled" || cancelled[0].Retryable {
 		t.Fatalf("comparison jobs should not be retryable: %+v", cancelled)
 	}
 	request(t, f, "POST", fmt.Sprint("/api/jobs/", cancelled[0].ID, "/retry"), "", nil, 409).Body.Close()
-	variant := fmt.Sprintf("%s/%d/variants/%d/retry", url, paused.ID, 0)
-	retried := readJSON[submitted](t, request(t, f, "POST", variant, "", nil, 202))
-	again := readJSON[struct{ Variants []struct{ JobID int64 } }](t, request(t, f, "GET", fmt.Sprint(url, "/", paused.ID), "", nil, 200))
-	if len(retried.JobIDs) != 1 || again.Variants[0].JobID != retried.JobIDs[0] {
-		t.Fatalf("a retried variant should run again in its place: %+v %+v", retried, again)
-	}
-	request(t, f, "POST", variant, "", nil, 404).Body.Close()
 }
 
 // Dream runs where Settings › Defaults says, and a change there alone moves it, withdrawing

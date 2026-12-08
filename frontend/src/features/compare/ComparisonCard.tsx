@@ -8,7 +8,6 @@ import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { CollectionCard } from "../gallery/CollectionCard";
 import { mediaThumb } from "../generation/composer/referenceMedia";
-import { ComparisonRating } from "./ComparisonRating";
 import { type Comparison, summaryOf, titleOf } from "./comparisons";
 
 import tileClasses from "../gallery/MediaTileActions.module.css";
@@ -25,7 +24,7 @@ const states: Record<string, string> = { failed: "Failed", running: "Running" };
 
 /**
  * A comparison's card: its cover pairs two sides, opening it; the caption names it with its
- * variants and rating, and ⋯ (or right-click, the Menu key or a hold) opens its actions. A Dream
+ * variants, and ⋯ (or right-click, the Menu key or a hold) opens its actions. A Dream
  * comparison waiting for a verdict has no `menu`: its caption names its sides instead.
  */
 export function ComparisonCard({
@@ -51,7 +50,6 @@ export function ComparisonCard({
           ? [summaryOf(comparison), state].filter(Boolean).join(" · ")
           : (comparison.variants ?? []).map((variant) => variant.label).join(" · "),
       ]}
-      trailing={menu && <ComparisonRating comparison={comparison} />}
       cover={
         <div
           className={classes.cover}

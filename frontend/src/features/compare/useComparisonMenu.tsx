@@ -22,7 +22,7 @@ const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 /**
  * A comparison's own actions, on its page and its card: Compare Again, Compare in Composer and
- * Add Variant | Rename… | Like, Dislike | Archive, or Restore once archived. `open` leads on a card.
+ * Add Variant | Rename… | Archive, or Restore once archived. `open` leads on a card.
  */
 export function useComparisonMenu() {
   const navigate = useNavigate();
@@ -73,12 +73,6 @@ export function useComparisonMenu() {
     const models = ofKind(profiles, kind)
       .filter((profile) => !shown.has(profile.id))
       .sort((a, b) => a.name.localeCompare(b.name));
-    const rating = (id: "like" | "dislike") =>
-      itemAction(id, {
-        pressed: comparison.rating === id,
-        disabled: actions.edit.isPending,
-        onClick: () => actions.rate(comparison, id),
-      });
     return [
       [
         ...opening,
@@ -124,7 +118,6 @@ export function useComparisonMenu() {
           onClick: () => setRenaming(comparison),
         },
       ],
-      [rating("like"), rating("dislike")],
       [
         {
           id: "archive",

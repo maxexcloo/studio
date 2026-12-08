@@ -145,7 +145,7 @@ export function ComparisonSummary({ comparison }: { comparison: Comparison }) {
 
 /**
  * A saved comparison's Compare Again, Show in Gallery for the results it generated, and ⋯ for the
- * rest of its actions; its sides carry the ratings.
+ * rest of its actions.
  */
 export function ComparisonActions({
   comparison,

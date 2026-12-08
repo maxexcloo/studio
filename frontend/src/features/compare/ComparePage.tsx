@@ -2,7 +2,6 @@ import { Alert, Button, Group, Stack } from "@mantine/core";
 import { type InfiniteData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { useVerdict } from "studio-web";
 import { type ComparisonPage, compareKeys, compareQueries } from "studio-web/compare";
 
 import { LoadingState } from "../../ui/LoadingState";
@@ -75,20 +74,12 @@ function Workspace({ comparison }: { comparison: Comparison }) {
   const sides = useComparisonSides(comparison, phone);
   const menu = useComparisonMenu();
   const actions = useCompareActions();
-  const verdict = useVerdict();
   const pick = (index: number) => {
     const item = sides.sides[index]?.item;
     if (!item || item.deletedAt || actions.winner.isPending) return;
     sides.select(index);
     const won = comparison.winnerId === item.id;
-    actions.winner.mutate(
-      { id: comparison.id, mediaId: won ? null : item.id },
-      {
-        onSuccess: () => {
-          if (!won && item.verdict !== "like") verdict.mutate({ id: item.id, verdict: "like" });
-        },
-      },
-    );
+    actions.winner.mutate({ id: comparison.id, mediaId: won ? null : item.id });
   };
   return (
     <>
@@ -107,14 +98,6 @@ function Workspace({ comparison }: { comparison: Comparison }) {
         )}
         pick={archived(comparison) ? undefined : pick}
         picking={actions.winner.isPending}
-        retry={
-          archived(comparison)
-            ? undefined
-            : {
-                pending: actions.retry.isPending,
-                run: (position) => actions.retry.mutate({ id: comparison.id, position }),
-              }
-        }
       />
       {menu.dialogs}
     </>

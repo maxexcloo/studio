@@ -28,7 +28,6 @@ export function dreamComparison(card: DreamCard): Comparison {
     createdAt: card.createdAt,
     id: card.id,
     prompt: card.prompt,
-    rating: "neutral",
     status: card.status,
     title: card.question || "Which Is Better?",
     variants: (card.jobs ?? []).map((job, position) => ({
