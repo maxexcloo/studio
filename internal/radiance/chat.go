@@ -90,6 +90,24 @@ func priority(ctx context.Context) int {
 	return 0
 }
 
+// InputTokens counts the tokens a chat request's prompt takes on model, rendered as Radiance
+// renders it for a reply.
+func (c *Client) InputTokens(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool) (int, error) {
+	payload, err := json.Marshal(struct {
+		Model    string     `json:"model"`
+		Messages []any      `json:"messages"`
+		Tools    []ChatTool `json:"tools,omitempty"`
+	}{model, Wire(messages), tools})
+	if err != nil {
+		return 0, err
+	}
+	var counted struct {
+		InputTokens int `json:"input_tokens"`
+	}
+	err = c.json(ctx, http.MethodPost, "/v1/chat/completions/input_tokens", payload, &counted)
+	return counted.InputTokens, err
+}
+
 // WithLoading has chat calls made with ctx call loading, once per call, with the model Radiance
 // reports it is loading for them.
 func WithLoading(ctx context.Context, loading func(model string)) context.Context {

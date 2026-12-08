@@ -55,7 +55,8 @@ export function useItemWrites() {
       mutationFn: (item: StoreMedia) => api.request("DELETE /api/media/{id}/purge", params(item)),
     }),
     recreate: useMutation({
-      mutationFn: (body: Recreate) => api.request("POST /api/media/recreate", { body }),
+      mutationFn: async (body: Recreate) =>
+        (await api.request("POST /api/media/recreate", { body })).jobs,
     }),
     /** Makes the item, or a video's frame at `at` seconds, a composer reference. */
     reference: useMutation({

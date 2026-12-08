@@ -25,7 +25,7 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	before := fstest.MapFS{}
 	names, _ := fs.Glob(schema, "migrations/*.sql")
 	for _, name := range names {
-		if name < "migrations/006" {
+		if name < "migrations/007" {
 			body, _ := fs.ReadFile(schema, name)
 			before[filepath.Base(name)] = &fstest.MapFile{Data: body}
 		}

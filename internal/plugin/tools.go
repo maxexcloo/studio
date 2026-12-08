@@ -32,10 +32,10 @@ func Arguments(raw json.RawMessage, target any) error {
 
 func invalid(reason string) error { return fmt.Errorf("%w: %s", ErrToolArguments, reason) }
 
-// MediaLinks gives an item with its file and thumbnail links, which MCP signs.
+// MediaLinks gives an item with its file and thumbnail links, which MCP signs, and where Studio shows it.
 func MediaLinks(m store.Media) map[string]any {
 	base := fmt.Sprintf("/api/media/%d", m.ID)
-	return map[string]any{"media": m, "file": base + "/file", "thumbnail": base + "/thumb"}
+	return map[string]any{"media": m, "file": base + "/file", "thumbnail": base + "/thumb", "app": fmt.Sprintf("/%ss/%d", m.Kind, m.ID)}
 }
 
 func (s Services) studioTools() map[string]Tool {

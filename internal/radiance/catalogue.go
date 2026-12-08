@@ -18,7 +18,10 @@ import (
 type Model struct {
 	ID string `json:"id"`
 	// State is the model's place in Radiance's router: cold, loading, resident, closing, failed or parked.
-	State        string `json:"state"`
+	State string `json:"state"`
+	// MaxModelLen is a text model's context in tokens, prompt and reply together; 0 where the card
+	// doesn't say.
+	MaxModelLen  int `json:"max_model_len"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
 		ImageEdit bool `json:"image_edit"`
@@ -30,6 +33,9 @@ type Model struct {
 		ImageMaxRefs      int `json:"image_max_ref_images"`
 		ImageMaxPixels    int `json:"image_max_output_pixels"`
 		ImageSizeMultiple int `json:"image_size_multiple"`
+		// ImageTransparent says whether an image model makes a transparent background; false
+		// while the card doesn't say.
+		ImageTransparent bool `json:"image_transparent"`
 		// ImageNegative says whether an image model applies a negative prompt, nil while the card
 		// doesn't say. ImageGuidance is its default guidance, omitted for an unguided model;
 		// ImageFixedSteps is the only step count a distilled model takes, else ImageDefaultSteps

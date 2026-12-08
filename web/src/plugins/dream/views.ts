@@ -1,9 +1,12 @@
-// Dream's views beyond the deck: Review, Discards, History, This Week, projects and the Inbox.
+// Dream's views beyond the deck: Past, projects and the Inbox.
 // A separate entry point (studio-web/dream), so they load with the screens that show them.
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../../api/client.ts";
-import { dreamKeys, type DreamKind, type DreamView } from "./queries.ts";
+import { dreamKeys, type DreamKind } from "./queries.ts";
+
+/** Which of Past's results: every one, the kept and liked, or the discarded. */
+export type DreamPastChoice = "" | "kept" | "discarded";
 
 const pageOf = (page: { nextCursor?: string }) => page.nextCursor || undefined;
 
@@ -18,22 +21,23 @@ export const dreamViews = {
         }),
       queryKey: dreamKeys.changes(id),
     }),
-  history: (kind: DreamKind) =>
-    infiniteQueryOptions({
-      getNextPageParam: pageOf,
-      initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
-        api.request("GET /api/plugins/dream/history", {
-          query: { before: pageParam, kind },
-          signal,
-        }),
-      queryKey: [...dreamKeys.history, kind],
-    }),
   inbox: () =>
     queryOptions({
       queryFn: ({ signal }) =>
         api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" }, signal }),
       queryKey: dreamKeys.inbox,
+    }),
+  /** Decided results of one kind, newest first, with the week's counts. */
+  past: (kind: DreamKind, choice: DreamPastChoice) =>
+    infiniteQueryOptions({
+      getNextPageParam: pageOf,
+      initialPageParam: undefined as string | undefined,
+      queryFn: ({ pageParam, signal }) =>
+        api.request("GET /api/plugins/dream/past", {
+          query: { choice: choice || undefined, cursor: pageParam, kind },
+          signal,
+        }),
+      queryKey: [...dreamKeys.past, kind, choice],
     }),
   project: (id: number) =>
     queryOptions({
@@ -57,21 +61,5 @@ export const dreamViews = {
           signal,
         }),
       queryKey: dreamKeys.results(id),
-    }),
-  view: (view: DreamView, kind: DreamKind) =>
-    infiniteQueryOptions({
-      getNextPageParam: pageOf,
-      initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
-        api.request(
-          view === "review" ? "GET /api/plugins/dream/review" : "GET /api/plugins/dream/discarded",
-          { query: { cursor: pageParam, kind }, signal },
-        ),
-      queryKey: [...dreamKeys.view(view), kind],
-    }),
-  week: () =>
-    queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/dream/week", { signal }),
-      queryKey: dreamKeys.week,
     }),
 };

@@ -29,7 +29,7 @@ export const MaskChip = memo(function MaskChip() {
     <>
       <Button
         {...chipProps}
-        leftSection={<icons.mask size={14} />}
+        leftSection={<icons.mask />}
         onPointerEnter={loadMaskEditor}
         onFocus={loadMaskEditor}
         onClick={() => setOpened(true)}

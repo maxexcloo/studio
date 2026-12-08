@@ -255,9 +255,9 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 		}
 	}
 	request(t, f, "PUT", card+"/verdict", `{"action":"dislike"}`, nil, 204).Body.Close()
-	discards := readJSON[struct{ Cards []dreamCard }](t, request(t, f, "GET", dreamAPI+"/discarded", "", nil, 200))
-	if len(discards.Cards) != 1 || discards.Cards[0].ID != items[0].ID {
-		t.Fatalf("discard view did not include the passed card: %+v", discards)
+	discards := readJSON[struct{ Results []struct{ Key string } }](t, request(t, f, "GET", dreamAPI+"/past?kind=image&choice=discarded", "", nil, 200))
+	if len(discards.Results) == 0 || !strings.HasPrefix(discards.Results[0].Key, fmt.Sprintf("next:%020d:", items[0].ID)) {
+		t.Fatalf("Past did not list the passed card as discarded: %+v", discards)
 	}
 	kept := dreamCards(t, f)[0].ID
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, kept), `{"action":"keep"}`, nil, 204).Body.Close()
@@ -265,7 +265,6 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	if len(results.Results) != 1 || results.Results[0].CardID != kept {
 		t.Fatalf("comparisons did not find the kept result: %+v", results)
 	}
-	request(t, f, "GET", dreamAPI+"/week", "", nil, 200).Body.Close()
 	request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200).Body.Close()
 }
 

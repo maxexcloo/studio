@@ -29,7 +29,7 @@ export function SendButton({
         onPointerDown={keepFocus}
         onClick={onClick}
       >
-        <ArrowUp size={16} />
+        <ArrowUp />
       </ActionIcon>
     </Tooltip>
   );

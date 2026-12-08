@@ -10,33 +10,39 @@ import {
   useRef,
   useState,
 } from "react";
-import { composerQueries, useMediaList } from "studio-web";
+import { composerQueries, type MediaFilter, useMediaList } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { EmptyState } from "../../../ui/EmptyState";
 import { LoadingState } from "../../../ui/LoadingState";
 import { SortMenu } from "../../../ui/SortMenu";
 import { useRemembered } from "../../auth/useRemembered";
+import { useFilterChips } from "../../gallery/FilterPanel";
+import {
+  emptyFilters,
+  type GalleryFilters,
+  type Sort,
+  sortGroups,
+} from "../../gallery/galleryState";
 import { useGridRows } from "../../gallery/gridLayout";
 import { pictureItem, useMediaPreview } from "../../gallery/MediaPreview";
 import { MorePages } from "../../gallery/MorePages";
 import { PickerHeader } from "../Picker";
 import { PickerGrid } from "../PickerGrid";
 import { PickerTile } from "../PickerTile";
+import { galleryFilter, ReferenceFilters } from "./ReferenceFilters";
 import { galleryReferenceType } from "./referenceInput";
 import { mediaFile, mediaThumb } from "./referenceMedia";
-
-/** The picker's gallery orders: by time, then by rating. */
-const sortGroups = [
-  { newest: "Newest First", oldest: "Oldest First" },
-  { liked: "Liked First", disliked: "Disliked First" },
-];
-type GallerySort = "newest" | "oldest" | "liked" | "disliked";
 
 export type ReferenceTab = "gallery" | "uploads";
 
 /** Kept by the chip while it is mounted, so closing the popup keeps the browsing place. */
-export type ReferenceBrowsing = { tab: ReferenceTab; query: string; scroll: RefObject<number> };
+export type ReferenceBrowsing = {
+  tab: ReferenceTab;
+  query: string;
+  filters: GalleryFilters;
+  scroll: RefObject<number>;
+};
 
 const tabs: { value: ReferenceTab; label: string }[] = [
   { label: "Gallery", value: "gallery" },
@@ -56,11 +62,8 @@ export type TileChoice = (
 };
 
 /** The account's finished images, searched in the Gallery tab or its uploaded references. */
-function useChoices(tab: ReferenceTab, query: string, sort: GallerySort, enabled: boolean) {
-  const gallery = useMediaList(
-    { kind: "image", ...(query && { q: query }), ...(sort !== "newest" && { sort }) },
-    { enabled: enabled && tab === "gallery" },
-  );
+function useChoices(tab: ReferenceTab, filter: MediaFilter, query: string, enabled: boolean) {
+  const gallery = useMediaList(filter, { enabled: enabled && tab === "gallery" });
   const uploads = useInfiniteQuery({
     ...composerQueries.references(),
     enabled: enabled && tab === "uploads",
@@ -94,7 +97,7 @@ export function ReferenceChoices({
   tile: TileChoice;
   onLayer: (open: boolean) => void;
 }) {
-  const [sort, setSort] = useRemembered<GallerySort>("reference-media-sort", "newest");
+  const [sort, setSort] = useRemembered<Sort>("reference-media-sort", "newest");
   const scrollRef = browsing.scroll;
   const [query, setQuery] = useState(browsing.query);
   const [search] = useDebouncedValue(query, 250);
@@ -105,7 +108,13 @@ export function ReferenceChoices({
   });
   useLayoutEffect(() => searched(search), [search]);
   const uploads = browsing.tab === "uploads";
-  const { items, listing } = useChoices(browsing.tab, search, sort, enabled);
+  const filter = galleryFilter(search, browsing.filters, sort);
+  const filters = (value: GalleryFilters) => {
+    scrollRef.current = 0;
+    onBrowse({ filters: value });
+  };
+  const filterCount = useFilterChips(browsing.filters, filters).length;
+  const { items, listing } = useChoices(browsing.tab, filter, search, enabled);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const leading = uploads ? 1 : 0;
@@ -133,7 +142,7 @@ export function ReferenceChoices({
   const more = (
     <MorePages
       listing={listing}
-      results={JSON.stringify([search, browsing.tab, sort])}
+      results={JSON.stringify([filter, browsing.tab])}
       root={items.length ? viewport : null}
     />
   );
@@ -150,6 +159,13 @@ export function ReferenceChoices({
         searched={kind}
         query={query}
         onQueryChange={setQuery}
+        filters={
+          !uploads && (
+            <ReferenceFilters filter={filter} value={browsing.filters} onChange={filters} />
+          )
+        }
+        filterCount={filterCount}
+        onClearFilters={() => filters(emptyFilters)}
         actions={
           !uploads && (
             <SortMenu

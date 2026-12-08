@@ -70,7 +70,7 @@ plugins:
   compare: { enabled: true }
   dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
   library: { enabled: true }
-  reddit: { enabled: true, redlib-embed-url: "${redlib.origin}", redlib-url: "${redlib.origin}" }
+  reddit: { enabled: true, redlib-url: "${redlib.origin}" }
   taste: { enabled: true }
 `;
   await writeFile(join(dir, "studio.yaml"), config);

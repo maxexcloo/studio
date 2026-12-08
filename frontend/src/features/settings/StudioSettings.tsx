@@ -26,12 +26,16 @@ export function StudioSettings() {
     <Stack gap="lg">
       {/* Groups run A–Z, the Danger Zone last. */}
       <SettingGroup title="Deployment">
-        <SettingRow label="Address" description="Where people and MCP clients reach Studio.">
+        <SettingRow label="Address" description="Where people and MCP clients reach Studio." wide>
           <Text size="sm" style={{ wordBreak: "break-all" }}>
             {deployment?.publicUrl}
           </Text>
         </SettingRow>
-        <SettingRow label="Plugins" description="Running now; Configuration turns them on and off.">
+        <SettingRow
+          label="Plugins"
+          description="Running now; Configuration turns them on and off."
+          wide
+        >
           <Text size="sm">{deployment?.plugins?.join(", ") || "None"}</Text>
         </SettingRow>
         <SettingRow label="Sign-In">
