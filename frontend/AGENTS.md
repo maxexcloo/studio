@@ -4,6 +4,8 @@
 
 Use Mantine for standard controls, forms, dialogs, menus, notifications and focus, checking APIs against the installed version ([index](https://mantine.dev/llms.txt)); only media tools such as masking, zoom, comparison and virtualised layouts are custom. Add no other primitive or styling framework. These rules recur across features; feature behaviour belongs to its code.
 
+Use stock Mantine components with theme defaults; one component per job; no one-off variants. Custom parts stay only where Mantine can't do the job: gestures and layer order (`popupClicks`, `useSwipe`), the measured action bar, `TextBox`'s tools and phone editor, the Popover-or-Drawer `ChipPopup`, `@` mentions, drag ordering, scrolling segments and media layout.
+
 ### Code & Data
 
 - `ui/` never imports `features/`. Server data comes from `studio-web` (`web/`); account events patch the query cache, so add an event handler in `web/` rather than invalidating or refetching from a screen.
@@ -24,7 +26,7 @@ Use Mantine for standard controls, forms, dialogs, menus, notifications and focu
 
 ### Spacing & Alignment
 
-- Spacing is the 4 px scale in `tokens.ts` (`3xs` 2 px for nudges, `2xs` 4, `xs` 8, `sm` 12, `md` 16, `lg` 20, `xl` 24); icons take `iconSizes`, thumbnails `thumbSizes`, corners the radius steps. `theme/spacing.test.ts` holds the exact count of raw values left in each file outside `theme/`; a change that removes some lowers it in the same commit.
+- Spacing is the 4 px scale in `tokens.ts` (`3xs` 2 px for nudges, `2xs` 4, `xs` 8, `sm` 12, `md` 16, `lg` 20, `xl` 24); icons take `iconSizes`, thumbnails `thumbSizes`, corners the radius steps. `theme/spacing.test.ts` holds the most raw values each file outside `theme/` may keep; a change that adds one fails, and one that removes some lowers its count.
 - A page, section or dialog has one left edge: headings, toolbars, rows and footers share its inset, and nested content indents by a scale step, never a nudge.
 - Icons centre on the text beside them; a row's icon, label and actions align on one centre line.
 - Bars (toolbars, action rows, dialog headers) are the bar height; list rows are at least the form height with the same block padding throughout a list. Touch raises both to 44 px.

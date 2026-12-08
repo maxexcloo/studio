@@ -119,3 +119,49 @@ test("The prompt's AI menu starts a chat draft that names the image", async ({ p
     `About gallery image ${media}: `,
   );
 });
+
+test("Recreate runs the viewer's edited prompt, as many as the original made @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A counted jetty");
+  const [media] = (await generate(request, { prompt, n: 2 })).results;
+  await page.goto(`/images/${media}`);
+  await viewer(page)
+    .getByRole("textbox", { name: "Prompt", exact: true })
+    .fill(`${prompt} at dusk`);
+  await action(page, "Recreate").click();
+  await expect(page.getByRole("radio", { name: "2", exact: true })).toBeChecked();
+  await page.getByRole("menuitem", { name: "Run Again", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (await request.get(`/api/media/${media}/versions`)).json()) as { prompt: string }[]
+        ).filter((each) => each.prompt === `${prompt} at dusk`).length,
+    )
+    .toBe(2);
+});
+
+test("Edit's Model is remembered and its changes run on it", async ({ page, request }) => {
+  await open(page, request);
+  await action(page, "Edit").click();
+  await page.getByRole("menuitem", { name: "Model", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }).click();
+  const { media } = await open(page, request);
+  await action(page, "Edit").click();
+  const sent = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/plugins/chat/edit",
+  );
+  await page.getByRole("menuitem", { name: "Ask for a Change…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Ask for a Change", exact: true });
+  // The fake chat model replies with whatever follows `fixture:reply`.
+  await dialog
+    .getByRole("textbox", { name: "Change", exact: true })
+    .fill(`fixture:reply ${JSON.stringify({ prompt: unique("A jetty at dusk") })}`);
+  await dialog.getByRole("button", { name: "Edit", exact: true }).click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    generationModel: "fixture-inpaint",
+    id: media,
+  });
+});

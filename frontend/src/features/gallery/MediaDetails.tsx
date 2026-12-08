@@ -9,6 +9,7 @@ import { ComparisonLink } from "../compare/ComparisonLink";
 import { useAccess } from "../generation/composer/access";
 import { useProfiles } from "../generation/composer/models";
 import { dataOf, personImages, useAllEntries } from "../library/entries";
+import { useFacetNames } from "./facetNames";
 import { Caption, LineageFlow, PartLabel, ReferenceLink } from "./MediaDetailsParts";
 import {
   changesFrom,
@@ -21,6 +22,7 @@ import {
   timingRows,
 } from "./MediaDetailsRows";
 import { OriginRow } from "./OriginChip";
+import { useShownId } from "./upscale";
 import { galleryPath, type GalleryState } from "./viewerLink";
 import { mediaKind } from "./ViewerPicture";
 
@@ -95,8 +97,17 @@ export function MediaDetails({
   const versions = useQuery(queries.versions(item.id)).data ?? [];
   const derived = useQuery(queries.derived(item.id)).data ?? [];
   const detail = { ...item, ...useQuery(queries.detail(item.id)).data };
+  // Output describes the file shown: the upscale while Show Upscale is on.
+  const shownId = useShownId(item);
+  const upscaled = shownId !== item.id;
+  const shown = {
+    ...detail,
+    ...useQuery({ ...queries.item(shownId), enabled: upscaled }).data,
+    ...useQuery({ ...queries.detail(shownId), enabled: upscaled }).data,
+  };
   const params = paramsOf(item);
   const loras = lorasOf(params);
+  const loraName = useFacetNames(loras.length > 0);
   const references = referencesOf(params);
   const negative = typeof params.negative_prompt === "string" ? params.negative_prompt : "";
   const chat = item.origin === "chat" && Boolean(item.originRef);
@@ -162,7 +173,7 @@ export function MediaDetails({
           {loras.map((lora) => (
             <Group key={lora.name} wrap="nowrap" gap="xs">
               <Text size="sm" truncate flex={1} miw={0} title={lora.name}>
-                {lora.name}
+                {loraName("loras", lora.name)}
               </Text>
               <Badge variant="default" radius="sm" style={{ flexShrink: 0 }}>
                 {lora.strength}
@@ -190,7 +201,7 @@ export function MediaDetails({
         </DetailSection>
       )}
       <DetailTable title="Settings" rows={settingRows(item)} />
-      <DetailTable title="Output" rows={outputRows(detail)} />
+      <DetailTable title="Output" rows={upscaled ? outputRows(shown, item) : outputRows(detail)} />
       <DetailTable title="Timing" rows={timingRows(detail)} inOrder />
     </Stack>
   );

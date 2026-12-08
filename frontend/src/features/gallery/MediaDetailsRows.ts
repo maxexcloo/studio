@@ -13,9 +13,12 @@ export const paramsOf = (item: StoreMedia): Params => object(item.params);
 /** Generation settings worth showing, by their Radiance names. */
 const settings: [string, string][] = [
   ["guidance_scale", "Guidance"],
+  ["n", "Count"],
   ["num_inference_steps", "Steps"],
   ["quality", "Quality"],
+  ["resolution", "Resolution"],
   ["sampler", "Sampler"],
+  ["scheduler", "Scheduler"],
   ["seed", "Seed"],
   ["size", "Size"],
 ];
@@ -121,14 +124,18 @@ export function changesFrom(source: StoreMedia, item: StoreMedia, profiles: Prof
 export const settingRows = (item: StoreMedia): [string, string][] => {
   const params = paramsOf(item);
   return settings.map(([key, label]) => {
-    const value = params[key] == null ? "" : String(params[key]);
+    // A single result goes without saying.
+    const value =
+      params[key] == null || (key === "n" && Number(params[key]) === 1) ? "" : String(params[key]);
     const size = key === "size" && /^(\d+)x(\d+)$/.exec(value);
     return [label, size ? sizeLabel({ width: Number(size[1]), height: Number(size[2]) }) : value];
   });
 };
 
-export const outputRows = (item: StoreMedia): [string, string][] => [
+/** The file shown, with the size the model drew it at when that is its upscale (`original`). */
+export const outputRows = (item: StoreMedia, original?: StoreMedia): [string, string][] => [
   ["Dimensions", sizeLabel(item)],
+  ["Original Size", original ? sizeLabel(original) : ""],
   ["Length", item.kind === "video" && item.duration ? durationLabel(item.duration) : ""],
   ["File", item.fileName ?? ""],
   ["File Size", formatBytes(item.fileSize)],

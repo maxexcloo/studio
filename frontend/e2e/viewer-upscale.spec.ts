@@ -1,11 +1,12 @@
-import { expect, generate, test, unique, upload, viewer } from "./fixtures";
+import { expect, generate, openDetails, test, unique, upload, viewer } from "./fixtures";
 
 test("Upscale runs with its remembered settings, then Show Upscale and Compare Upscale use the copy", async ({
   page,
   request,
 }) => {
   // 2K is twice this, within the four times an upscale may enlarge.
-  const media = await upload(request, `${unique("Reef")}.png`, [40, 150, 170], [1024, 768]);
+  const name = `${unique("Reef")}.png`;
+  const media = await upload(request, name, [40, 150, 170], [1024, 768]);
   await page.goto(`/images/${media}`);
   const upscale = viewer(page).getByRole("button", { name: "Upscale", exact: true });
   const menu = page.getByRole("menu", { name: "Upscale", exact: true });
@@ -31,6 +32,12 @@ test("Upscale runs with its remembered settings, then Show Upscale and Compare U
     .getByRole("button", { name: "Change Image Zoom", exact: true })
     .locator("img");
   await expect(picture).toHaveAttribute("src", new RegExp(`/api/media/${upscaleId}/file`));
+  // Details › Output describes the copy shown, with the size the original was made at.
+  const details = await openDetails(page, name);
+  await expect(details.getByRole("row", { name: "Original Size 1024 × 768" })).toBeVisible();
+  await expect(details.getByRole("row", { name: "Dimensions 1024 × 768" })).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
 
   await upscale.click();
   await expect(menu.getByRole("radio", { name: "2K", exact: true })).toBeChecked();
