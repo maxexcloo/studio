@@ -17,19 +17,38 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// Frame reads the frame a video shows `seconds` in as WebP. Negative seconds, or a time past the
+// last frame's start (the clip's last moments), read its last frame.
 func (f *Files) Frame(ctx context.Context, item store.Media, seconds float64) ([]byte, error) {
 	source, err := f.original(item)
 	if err != nil {
 		return nil, err
 	}
-	var data bytes.Buffer
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
-		"-ss", strconv.FormatFloat(seconds, 'f', 3, 64), "-threads", "1", "-i", source,
-		"-map", "0:v:0", "-frames:v", "1", "-an", "-vf", "scale=w='min(2048,iw)':h=-2", "-filter_threads", "1",
-		"-threads", "1", "-c:v", "libwebp", "-f", "webp", "pipe:1")
-	cmd.Stdout = &data
-	err = cmd.Run()
-	return data.Bytes(), err
+	frame := func(seek []string, output ...string) *exec.Cmd {
+		args := append([]string{"-nostdin", "-v", "error", "-protocol_whitelist", "file"}, seek...)
+		args = append(args, "-threads", "1", "-i", source, "-map", "0:v:0", "-an",
+			"-vf", "scale=w='min(2048,iw)':h=-2", "-filter_threads", "1", "-threads", "1", "-c:v", "libwebp")
+		return exec.CommandContext(ctx, "ffmpeg", append(args, output...)...)
+	}
+	if seconds >= 0 {
+		var data bytes.Buffer
+		cmd := frame([]string{"-ss", strconv.FormatFloat(seconds, 'f', 3, 64)}, "-frames:v", "1", "-f", "webp", "pipe:1")
+		cmd.Stdout = &data
+		if err := cmd.Run(); err != nil || data.Len() > 0 {
+			return data.Bytes(), err
+		}
+	}
+	// The last frame is what remains of the clip's final half second once each frame overwrites it.
+	dir, err := os.MkdirTemp(f.root, ".staging-frame-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	target := filepath.Join(dir, "frame.webp")
+	if err := frame([]string{"-sseof", "-0.5"}, "-update", "1", "-f", "image2", target).Run(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(target)
 }
 
 // GIF makes a looping GIF of a video's first 15 seconds at 12 frames per second, at most 480 pixels wide.

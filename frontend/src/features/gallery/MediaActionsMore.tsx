@@ -197,7 +197,7 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
  * Share: copy the details or prompt, download the file (a video also as a GIF), or copy a public
  * link to it. The link and download are of the upscale while Show Upscale is on. A download keeps
  * the name the original came with, read as the menu opens. Phones that share files lead with
- * Share (shareFile.ts).
+ * Share (shareFile.ts), an image's file prepared while the viewer shows it.
  */
 export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const client = useQueryClient();
@@ -212,7 +212,12 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
       ? (original ?? `${stem}.${extension}`)
       : `${stem}.${upscaleMime.split("/")[1]}`;
   const file = api.url("GET /api/media/{id}/file", { params: { id: String(shown) } });
-  const native = useShareFile(file, name, shown === item.id ? item.mime : upscaleMime);
+  const native = useShareFile(
+    file,
+    name,
+    shown === item.id ? item.mime : upscaleMime,
+    context.viewing && item.kind === "image",
+  );
   const link = async () => {
     const existing = await client.fetchQuery(queries.shares(shown));
     const share =
