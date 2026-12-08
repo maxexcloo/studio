@@ -9,6 +9,7 @@ import { icons } from "../../../ui/icons";
 import { LoadingState } from "../../../ui/LoadingState";
 import { ChosenMark } from "../../../ui/NameWithFlags";
 import { useRemembered } from "../../auth/useRemembered";
+import { useUpscaleOptions } from "../../gallery/upscale";
 import { iconChipProps } from "../chip";
 import { SavedName, useNaming } from "../SavedName";
 import {
@@ -17,8 +18,10 @@ import {
   emptyDraft,
   getDraft,
   setDraft,
+  setSettings,
   updateDraft,
   useDraft,
+  valueOf,
 } from "./draft";
 import type { Kind } from "./models";
 import {
@@ -33,6 +36,7 @@ import {
   usePresets,
 } from "./presetData";
 import { defaultProfile, useComposerProfile } from "./profile";
+import { draftSize } from "./size";
 
 /** A value as JSON with its keys sorted, so equal drafts compare equal however they were built. */
 const stable = (value: unknown) =>
@@ -65,6 +69,8 @@ export const PresetsChip = memo(function PresetsChip({
   const presets = usePresets(opened);
   const { put, remove } = usePresetChanges();
   const naming = useNaming();
+  const upscalers = useUpscaleOptions(opened && draft.kind === "image")?.engines?.length;
+  const drafting = Boolean(draft.settings.upscaleAfter);
   const [parts, setParts] = useRemembered<PresetPart[]>("preset-parts", defaultParts);
   // A preset of every part holds them all.
   const savedParts = parts.length < presetParts.length ? parts : undefined;
@@ -160,6 +166,33 @@ export const PresetsChip = memo(function PresetsChip({
                     </Menu.Item>
                   );
                 })}
+                {(upscalers || drafting) && (
+                  <>
+                    <Menu.Divider />
+                    <Menu.Item
+                      renderRoot={(props) => <button {...props} role="menuitemcheckbox" />}
+                      closeMenuOnClick={false}
+                      aria-checked={drafting}
+                      rightSection={<ChosenMark chosen={drafting} />}
+                      onClick={() =>
+                        setSettings(
+                          drafting
+                            ? { upscaleAfter: undefined }
+                            : {
+                                size: draftSize(
+                                  valueOf(draft.settings, profile, "size"),
+                                  profile?.sizeMultiple,
+                                  profile?.maxPixels,
+                                ),
+                                upscaleAfter: true,
+                              },
+                        )
+                      }
+                    >
+                      Draft Then Upscale
+                    </Menu.Item>
+                  </>
+                )}
               </>
             }
             onLoad={(preset) => {

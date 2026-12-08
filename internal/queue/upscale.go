@@ -11,6 +11,7 @@ import (
 	"image"
 	_ "image/png"
 	"io"
+	"log/slog"
 	"math"
 	"slices"
 	"strconv"
@@ -94,6 +95,34 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 		return 1
 	})
 	return UpscaleOptions{engines}, nil
+}
+
+// upscaleAfter queues a 2× upscale of each image a finished job made, with the account's first
+// upscaler, when the job's request asked for it: the second half of a draft then upscale.
+func (q *Queue) upscaleAfter(job store.Job, submitted json.RawMessage) {
+	var request struct {
+		UpscaleAfter bool `json:"upscaleAfter"`
+	}
+	if job.Kind != "image" || json.Unmarshal(submitted, &request) != nil || !request.UpscaleAfter {
+		return
+	}
+	ctx := context.WithoutCancel(q.ctx)
+	a, err := q.db.EnabledAccount(ctx, job.AccountID)
+	if err != nil {
+		slog.Error("find the account to upscale for", "job", job.ID, "error", err)
+		return
+	}
+	options, err := q.UpscaleOptions(ctx, a)
+	if err != nil || len(options.Engines) == 0 {
+		slog.Warn("upscale after a draft", "job", job.ID, "engines", len(options.Engines), "error", err)
+		return
+	}
+	for _, id := range job.ResultIDs {
+		_, err := q.Admit(ctx, a, store.Job{Kind: "upscale", Model: options.Engines[0].ID, Request: json.RawMessage("{}"), ParentID: &id})
+		if err != nil {
+			slog.Error("upscale after a draft", "job", job.ID, "media", id, "error", err)
+		}
+	}
 }
 
 // Authorize lets check refuse a model, since it reads the model's card anyway.
