@@ -1,6 +1,7 @@
 import { ActionIcon, Button, Tooltip } from "@mantine/core";
 import type { ComponentPropsWithRef } from "react";
 
+import { iconSizes } from "../theme";
 import { icons } from "./icons";
 import { usePhone } from "./usePhone";
 
@@ -28,7 +29,7 @@ export function SelectToggle({
           aria-label="Select Items"
           aria-pressed={selecting}
         >
-          <icons.select size={18} />
+          <icons.select />
         </ActionIcon>
       </Tooltip>
     );
@@ -40,9 +41,9 @@ export function SelectToggle({
         {...props}
         aria-label="Select Items"
         aria-pressed={selecting}
-        leftSection={phone ? undefined : <icons.select size={16} />}
+        leftSection={phone ? undefined : <icons.select />}
       >
-        {phone ? <icons.select size={16} /> : "Select"}
+        {phone ? <icons.select size={iconSizes.md} /> : "Select"}
       </Button>
     </Tooltip>
   );

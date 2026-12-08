@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -73,6 +74,7 @@ type modelVersion struct {
 
 type versionImage struct {
 	URL       string          `json:"url"`
+	Thumbnail string          `json:"thumbnail"`
 	Type      string          `json:"type,omitempty"`
 	NSFWLevel json.RawMessage `json:"nsfwLevel,omitempty"`
 	Width     int             `json:"width"`
@@ -91,15 +93,19 @@ type modelFile struct {
 	} `json:"hashes"`
 }
 
+type settings struct {
+	URL   string `yaml:"url" doc:"The Civitai API Studio browses and imports from." default:"https://civitai.com/api/v1" app:"true"`
+	Token string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"CIVITAI_API_KEY"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		URL   string `yaml:"url"`
-		Token string `yaml:"api-token-env"`
-	}
+	var cfg settings
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	key, err := plugin.Env("api-token-env", cfg.Token)
+	key, err := plugin.Env("api-key-env", cfg.Token)
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
@@ -117,6 +123,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
 			{Method: "GET", Path: "/media/{id}", Handler: s.mediaDetail},
+			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
 			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},
 			{Method: "POST", Path: "/models/{id}/link", Handler: s.link},
@@ -239,9 +246,18 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		plugin.Internal(w, err)
 		return
 	}
+	covers := []string{}
 	for i := range items {
 		items[i] = listed(items[i])
+		for _, version := range items[i].Versions {
+			for _, cover := range version.Images {
+				if strings.HasPrefix(cover.URL, imageHost) {
+					covers = append(covers, cover.URL)
+				}
+			}
+		}
 	}
+	s.Media.WarmRemoteThumbs(s.Context, covers, fetchRendition)
 	plugin.JSON(w, 200, map[string]any{"items": items, "hasNext": list.Metadata.NextPage != "" || list.Metadata.NextCursor != "",
 		"nextCursor": list.Metadata.NextCursor})
 }
@@ -260,9 +276,8 @@ func listed(m model) model {
 
 func (s *service) load(w http.ResponseWriter, r *http.Request, a store.Account) (model, bool) {
 	var m model
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Choose a Civitai model ID")
+	id, ok := plugin.PathID(w, r, "id", "Civitai model")
+	if !ok {
 		return m, false
 	}
 	if err := s.get(r.Context(), "/models/"+strconv.FormatInt(id, 10), &m); err != nil {

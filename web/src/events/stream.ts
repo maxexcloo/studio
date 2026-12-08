@@ -6,7 +6,8 @@ import type { StudioEvent } from "../api/types.gen.ts";
 import { createParser } from "./parse.ts";
 
 export type StreamState =
-  | { status: "connecting" }
+  /** `retrying` once a connection has failed, until one opens. */
+  | { retrying: boolean; status: "connecting" }
   | { status: "offline" }
   | { status: "open" }
   | { status: "paused" }
@@ -107,7 +108,7 @@ export function openStream({ fetch, lifecycle, receive, url }: StreamOptions) {
     stop();
     const current = new AbortController();
     connection = current;
-    set({ status: "connecting" });
+    set({ retrying: attempt > 0, status: "connecting" });
     try {
       const headers: Record<string, string> = { Accept: "text/event-stream" };
       if (lastEventId) headers["Last-Event-ID"] = lastEventId;

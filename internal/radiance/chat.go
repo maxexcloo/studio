@@ -62,14 +62,18 @@ func Wire(messages []ChatMessage) []any {
 }
 
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
+	limit := cmp.Or(MaxTokens(ctx), 4096)
+	if limit == Uncapped {
+		limit = 0
+	}
 	payload, err := json.Marshal(struct {
 		Model    string     `json:"model"`
 		Messages []any      `json:"messages"`
 		Tools    []ChatTool `json:"tools,omitempty"`
 		Stream   bool       `json:"stream"`
-		Max      int        `json:"max_completion_tokens"`
+		Max      int        `json:"max_completion_tokens,omitempty"`
 		Priority int        `json:"priority,omitempty"`
-	}{model, Wire(messages), tools, true, cmp.Or(MaxTokens(ctx), 4096), priority(ctx)})
+	}{model, Wire(messages), tools, true, limit, priority(ctx)})
 	if err != nil {
 		return ChatMessage{}, err
 	}
@@ -84,6 +88,24 @@ func priority(ctx context.Context) int {
 		return -1
 	}
 	return 0
+}
+
+// InputTokens counts the tokens a chat request's prompt takes on model, rendered as Radiance
+// renders it for a reply.
+func (c *Client) InputTokens(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool) (int, error) {
+	payload, err := json.Marshal(struct {
+		Model    string     `json:"model"`
+		Messages []any      `json:"messages"`
+		Tools    []ChatTool `json:"tools,omitempty"`
+	}{model, Wire(messages), tools})
+	if err != nil {
+		return 0, err
+	}
+	var counted struct {
+		InputTokens int `json:"input_tokens"`
+	}
+	err = c.json(ctx, http.MethodPost, "/v1/chat/completions/input_tokens", payload, &counted)
+	return counted.InputTokens, err
 }
 
 // WithLoading has chat calls made with ctx call loading, once per call, with the model Radiance
@@ -108,7 +130,11 @@ func WithThinking(ctx context.Context, thinking func(text string)) context.Conte
 
 type thinkingKey struct{}
 
-// WithMaxTokens caps the reply chat calls made with ctx write, on Radiance or the cloud gateway.
+// Uncapped, as WithMaxTokens' cap, leaves a streamed reply's length to the model and its server.
+const Uncapped = -1
+
+// WithMaxTokens caps the reply chat calls made with ctx write, on Radiance or the cloud gateway;
+// streamed replies stop at 4,096 tokens without it.
 func WithMaxTokens(ctx context.Context, tokens int) context.Context {
 	return context.WithValue(ctx, maxTokensKey{}, tokens)
 }
@@ -130,6 +156,27 @@ var (
 // WithoutThinking is a chat reply without the reasoning a model writes in <think> blocks.
 func WithoutThinking(reply string) string {
 	return strings.TrimSpace(thinkEdge.ReplaceAllString(thinkBlock.ReplaceAllString(reply, ""), ""))
+}
+
+// ReplyJSON reads the JSON object in a chat reply, which models sometimes fence as Markdown or
+// set in prose.
+func ReplyJSON(reply string, target any) error {
+	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
+	if start < 0 || end < start {
+		return errors.New("the reply holds no JSON object")
+	}
+	return json.Unmarshal([]byte(reply[start:end+1]), target)
+}
+
+// Truncate is text cut to at most length runes.
+func Truncate(text string, length int) string {
+	for i := range text {
+		if length == 0 {
+			return text[:i]
+		}
+		length--
+	}
+	return text
 }
 
 var errSilent = errors.New("Radiance stopped answering")

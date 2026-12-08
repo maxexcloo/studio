@@ -18,6 +18,7 @@ import (
 type item struct {
 	ID        int64           `json:"id"`
 	URL       string          `json:"url"`
+	Thumbnail string          `json:"thumbnail"`
 	Kind      string          `json:"kind"`
 	Width     int             `json:"width"`
 	Height    int             `json:"height"`
@@ -98,13 +99,19 @@ func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		result.Items = matching
 	}
+	sources := make([]string, 0, len(result.Items))
+	for _, media := range result.Items {
+		if strings.HasPrefix(media.URL, imageHost) {
+			sources = append(sources, media.URL)
+		}
+	}
+	s.Media.WarmRemoteThumbs(s.Context, sources, fetchRendition)
 	plugin.JSON(w, 200, result)
 }
 
 func (s *service) mediaDetail(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Choose a Civitai media ID")
+	id, ok := plugin.PathID(w, r, "id", "Civitai media")
+	if !ok {
 		return
 	}
 	query := url.Values{"imageId": {strconv.FormatInt(id, 10)}, "limit": {"1"}}
@@ -193,7 +200,7 @@ func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (
 				tags = append(tags, tag)
 			}
 		}
-		result.Items = append(result.Items, item{ID: raw.ID, URL: link.String(), Kind: kind, Width: raw.Width,
+		result.Items = append(result.Items, item{ID: raw.ID, URL: link.String(), Thumbnail: thumbnail(link.String()), Kind: kind, Width: raw.Width,
 			Height: raw.Height, NSFWLevel: level, Username: raw.Username, Meta: raw.Meta, CreatedAt: raw.CreatedAt,
 			Source: fmt.Sprintf("https://civitai.com/images/%d", raw.ID), Tags: tags})
 	}

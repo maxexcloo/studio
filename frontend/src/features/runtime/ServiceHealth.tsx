@@ -4,6 +4,7 @@ import { Circle } from "lucide-react";
 import { queries } from "studio-web";
 import type { HttpapiServiceDiagnostic } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { EmptyState } from "../../ui/EmptyState";
 import { plural } from "../../ui/plural";
 
@@ -74,7 +75,7 @@ function SummaryLine({
   return (
     <Group gap="xs" wrap="nowrap" aria-label={`${label}: ${detail}`}>
       <Circle
-        size={10}
+        size={iconSizes.xs}
         strokeWidth={2.5}
         fill={hollow ? "none" : "currentColor"}
         style={{ flexShrink: 0, color: `var(--mantine-color-${colour}-6)` }}
@@ -133,7 +134,7 @@ export function ServiceHealthSummary() {
   };
   const shown = services.filter((service) => kinds.includes(service.id));
   return (
-    <Stack gap={4} component="section" aria-label="Service Status">
+    <Stack gap="2xs" component="section" aria-label="Service Status">
       {status.isPending && (
         <Text size="sm" c="dimmed">
           Checking Services

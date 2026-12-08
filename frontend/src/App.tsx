@@ -1,8 +1,9 @@
 import { AppShell, FocusTrap } from "@mantine/core";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import { reloadForUpdate } from "studio-web/pwa";
 
-import { AccountGate, usePlugin } from "./features/auth/AccountGate";
+import { AccountGate, useIsAdmin, usePlugin } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
@@ -18,6 +19,9 @@ import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
 import { usePhone } from "./ui/usePhone";
 import { workspaceModal } from "./ui/workspaceModal";
+const [ConnectRadiance] = lazyLoaded(() =>
+  import("./features/settings/ConnectRadiance").then((m) => m.ConnectRadiance),
+);
 const [ChatPage] = lazyLoaded(() =>
   import("./features/chat/ChatPage").then((module) => module.ChatPage),
 );
@@ -79,6 +83,9 @@ function Workspace() {
   const workspaceLocation = pageLocation;
   const mode = workspaceLocation.pathname;
   const gallery = /^\/(?:images|videos)(?:\/|$)/.test(mode);
+  // A newer build that took control loads when the person moves to another page.
+  const page = mode.split("/")[1];
+  useEffect(() => reloadForUpdate(), [page]);
   // The viewer covers the header, which keeps its last render while the viewer steps.
   const header = useHeldWhile(
     <AppHeader mode={mode} />,
@@ -200,11 +207,21 @@ function Workspace() {
     </AppShell>
   );
 }
+/** A new Studio asks an administrator where Radiance runs. */
+function FirstRun() {
+  return useIsAdmin() ? (
+    <Suspense fallback={null}>
+      <ConnectRadiance />
+    </Suspense>
+  ) : null;
+}
+
 export function App() {
   return (
     <AccountGate>
       <DialogKeyboard />
       <Workspace />
+      <FirstRun />
     </AccountGate>
   );
 }

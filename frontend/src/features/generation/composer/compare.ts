@@ -125,7 +125,10 @@ export function comparisonVariants(
       });
     }
     case "size":
-      return setup.sizes.map((size) => variant(size.replace("x", " × "), { size }));
+      // Sizes picked for a larger model drop out when the draft moves to a smaller one.
+      return setup.sizes
+        .filter((size) => fits(size, profile.maxPixels))
+        .map((size) => variant(size.replace("x", " × "), { size }));
     case "lora": {
       const others = draft.loras.filter(
         (lora) => lora.enabled && !setup.loras.some((each) => each.name === lora.name),

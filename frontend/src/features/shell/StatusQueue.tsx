@@ -55,7 +55,7 @@ export function StatusQueue() {
         The queue is empty.
       </EmptyState>
     );
-  const entries = queueEntries(jobs);
+  const entries = queueEntries(jobs, state?.done);
   const places = linePositions(jobs, state);
   const groupHeld = (group?: number) => group !== undefined && !!state?.heldGroups?.includes(group);
   const failures = (group: number) =>
@@ -83,7 +83,7 @@ export function StatusQueue() {
     />
   );
   const row = (entry: QueueEntry, drag?: QueueRowDrag) =>
-    entry.jobs.length > 1 ? (
+    entry.jobs.length > 1 || entry.done ? (
       <QueueGroupRow
         key={entry.id}
         entry={entry}

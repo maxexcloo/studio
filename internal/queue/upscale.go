@@ -21,7 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var ErrUpscaleUnavailable = errors.New("upscaling is unavailable")
+var ErrUpscaleUnavailable = errors.New("Upscaling is unavailable")
 
 // UpscaleEngine is a Radiance model that upscales, the long sides it can reach, and whether it
 // also upscales clips.
@@ -227,14 +227,14 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 		return err
 	}
 	if job.ParentID == nil {
-		return errors.New("the upscale has no source image")
+		return errors.New("The upscale has no source image")
 	}
 	source, err := p.db.Media(ctx, job.AccountID, *job.ParentID)
 	if err != nil {
 		return fmt.Errorf("the upscale's source is no longer in the gallery: %w", err)
 	}
 	if source.Kind == "video" && job.RadianceID != "" {
-		return p.followVideo(ctx, job, source, request.factor(), job.RadianceID, reporter)
+		return p.upscaleVideo(ctx, job, source, request.factor(), reporter)
 	}
 	// A job queued before a release, or before Radiance changed its fleet, is checked again, so
 	// only a model that upscales is ever asked.
@@ -276,28 +276,25 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 	}})
 }
 
-// upscaleVideo queues a clip's upscale on Radiance, then follows it as any video job.
+// upscaleVideo queues a clip's upscale on Radiance, or follows the one already queued, as any video
+// job.
 func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.Media, scale int, reporter *Reporter) error {
-	clip, err := p.files.Open(source, false)
-	if err != nil {
-		return fmt.Errorf("Studio could not read the video to upscale: %w", err)
-	}
-	defer clip.Close()
-	id, err := reporter.Submit(func(ctx context.Context) (string, error) {
-		video, err := p.client.StartVideoUpscale(ctx, job.Model, clip, source.MIME, scale)
-		if err == nil && video.ID == "" {
-			err = errors.New("Radiance returned no video job ID")
+	submit := submitVideo(ctx, reporter, func(ctx context.Context) (radiance.Video, error) {
+		clip, err := p.files.Open(source, false)
+		if err != nil {
+			return radiance.Video{}, fmt.Errorf("Studio could not read the video to upscale: %w", err)
 		}
-		return video.ID, err
+		defer clip.Close()
+		return p.client.StartVideoUpscale(ctx, job.Model, clip, source.MIME, scale)
 	})
-	if err != nil {
-		return fmt.Errorf("Upscale failed: %w", err)
+	id := job.RadianceID
+	if id == "" {
+		var err error
+		if id, err = submit(); err != nil {
+			return fmt.Errorf("Upscale failed: %w", err)
+		}
 	}
-	return p.followVideo(ctx, job, source, scale, id, reporter)
-}
-
-func (p *Upscale) followVideo(ctx context.Context, job store.Job, source store.Media, scale int, id string, reporter *Reporter) error {
-	return followVideo(ctx, p.client, p.interval, id, reporter, func(video radiance.Video) (store.Media, error) {
+	return followVideo(ctx, p.client, p.interval, id, submit, reporter, func(video radiance.Video) (store.Media, error) {
 		width, height := radiance.Size(video.Size)
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
 		params, err := json.Marshal(map[string]any{"upscale": map[string]any{"engine": job.Model, "scale": scale}})

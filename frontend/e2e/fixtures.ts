@@ -291,7 +291,7 @@ export async function chooseView(page: Page, view: string) {
 
 /** Opens the header's Queue popover. */
 export async function openQueue(page: Page) {
-  await page.getByRole("button", { name: "Open Status", exact: true }).click();
+  await page.getByRole("button", { name: "Open Queue", exact: true }).click();
   const queue = page.getByRole("dialog", { name: "Queue", exact: true });
   await expect(queue).toBeVisible();
   return queue;

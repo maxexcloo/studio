@@ -41,6 +41,7 @@ type Files struct {
 	failed   map[string]bool
 	queued   []string
 	requests int
+	remote   remoteThumbs
 }
 
 func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
@@ -59,7 +60,8 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 		}
 	}
 	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, display: display,
-		making: map[string]chan struct{}{}, failed: map[string]bool{}, wake: make(chan struct{}, 1)}
+		making: map[string]chan struct{}{}, failed: map[string]bool{}, wake: make(chan struct{}, 1),
+		remote: remoteThumbs{warming: make(chan struct{}, 4)}}
 	return f, nil
 }
 
@@ -106,7 +108,7 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 		return item, err
 	}
 	if size == 0 {
-		return item, errors.New("empty generated media")
+		return item, errors.New("Empty generated media")
 	}
 	// Uploads and imports arrive without a length, which Animate's extend and the viewer need.
 	if item.record.Kind == "video" && (item.record.Duration <= 0 || item.record.Width <= 0) {
@@ -157,7 +159,7 @@ func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(batch.items) == 0 {
-		return job, errors.New("generation returned no media")
+		return job, errors.New("Generation returned no media")
 	}
 	records := make([]store.Media, 0, len(batch.items))
 	for _, item := range batch.items {

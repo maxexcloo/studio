@@ -9,12 +9,15 @@ import { EmptyState } from "../../ui/EmptyState";
 import { plural } from "../../ui/plural";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
-import { modelName } from "../generation/composer/models";
+import { useModelName } from "../generation/composer/models";
 import { type Learnt, LearntValues, MarkItems } from "./LearntValues";
 import { shapeName } from "./shapeName";
 import type { MarkKind } from "./tasteEdit";
 
-const learnt = (traits: TasteTrait[] | null | undefined): Learnt[] =>
+const learnt = (
+  traits: TasteTrait[] | null | undefined,
+  modelName: (id: string) => string,
+): Learnt[] =>
   (traits ?? []).map(({ kind, name, score }) => ({
     score: Math.abs(score),
     kind: kind as MarkKind,
@@ -34,6 +37,7 @@ function KeepRates({
   rates: DreamKeepRate[];
   taste: Taste;
 }) {
+  const modelName = useModelName();
   const name = (rate: DreamKeepRate) => (kind === "models" ? modelName(rate.name) : rate.name);
   if (!rates.length) return null;
   return (
@@ -76,8 +80,9 @@ export function LearntTaste({ taste }: { taste: Taste }) {
   const dream = usePlugin("dream");
   const rates = useQuery({ ...dreamQueries.keepRates(), enabled: dream });
   const samples = taste.learnt?.samples ?? 0;
-  const liked = learnt(taste.learnt?.liked);
-  const disliked = learnt(taste.learnt?.disliked);
+  const modelName = useModelName();
+  const liked = learnt(taste.learnt?.liked, modelName);
+  const disliked = learnt(taste.learnt?.disliked, modelName);
   return (
     <>
       <SettingGroup>

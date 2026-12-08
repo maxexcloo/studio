@@ -2,15 +2,17 @@ package radiance
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
-	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -23,15 +25,7 @@ type Client struct {
 	// Silence is how long a chat stream may send nothing, Radiance's keepalives while it loads the
 	// model included, before Studio gives up on it.
 	Silence time.Duration
-	// down is set when Radiance could not be reached or answered 5xx, as it does through the proxy
-	// while restarting, so the next other answer counts as a reconnect.
-	down        atomic.Bool
-	reconnected func()
 }
-
-// OnReconnect runs f, in its own goroutine, whenever Radiance answers after being down.
-// Set it before the client is used.
-func (c *Client) OnReconnect(f func()) { c.reconnected = f }
 
 // LoadWait bounds a call that Radiance answers only after loading a cold model without streaming
 // keepalives, such as listing LoRAs; it matches the fleet's scheduler.load-timeout in kubelab.
@@ -73,6 +67,26 @@ func Temporary(err error) bool {
 	return !errors.As(err, &response) || response.Status == 429 || response.Status >= 500 && response.Status != http.StatusNotImplemented
 }
 
+// Again reports how long to wait before sending a request again that Radiance couldn't take
+// yet: a 503 while it loads the model, after its Retry-After, or a connection lost while it
+// restarts. Anything else, cancellation included, isn't worth another try.
+func Again(err error) (time.Duration, bool) {
+	var response *HTTPError
+	switch {
+	case errors.As(err, &response):
+		if response.Status != http.StatusServiceUnavailable {
+			return 0, false
+		}
+		return cmp.Or(response.RetryAfter, 5*time.Second), true
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return 0, false
+	case errors.As(err, new(*net.OpError)), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET),
+		errors.Is(err, syscall.ECONNREFUSED):
+		return 5 * time.Second, true
+	}
+	return 0, false
+}
+
 type errorBody struct {
 	Error struct {
 		Message string `json:"message"`
@@ -91,7 +105,9 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.key)
+	if c.key != "" {
+		req.Header.Set("Authorization", "Bearer "+c.key)
+	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
@@ -101,15 +117,7 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		if ctx.Err() == nil {
-			c.down.Store(true)
-		}
 		return nil, err
-	}
-	if res.StatusCode >= 500 {
-		c.down.Store(true)
-	} else if c.down.CompareAndSwap(true, false) && c.reconnected != nil {
-		go c.reconnected()
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		defer res.Body.Close()
