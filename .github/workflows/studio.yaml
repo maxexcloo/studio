@@ -74,6 +74,11 @@ jobs:
                 | select($pulls == "  " or ($pulls | contains(" \($number) ")))
                 | "\(.number) \(.headRefOid)"' > queued
             while read -r number head; do
+              # GITHUB_TOKEN can't push workflow changes to the train branch, so those pulls merge directly.
+              if gh pr diff "$number" --name-only | grep -q '^\.github/workflows/'; then
+                echo "::warning::#$number changes a workflow; merge it directly once Verified."
+                continue
+              fi
               git fetch --quiet origin "$head"
               if git merge --squash --quiet "$head" && git commit --quiet --message "#$number"; then
                 picked+=("$number:$head")
