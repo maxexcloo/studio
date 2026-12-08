@@ -204,7 +204,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 				}
 				// Queue controls before the generation must not use up the reply's generation limit.
 				for i := range 4 {
-					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"queue_control","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
+					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"control_queue","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
 				}
 				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"models\":[\"qwen-image-2.1-iq8r\"],"}}]}}]}`)
 				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"function":{"arguments":"\"prompt\":\"A gum tree\"}"}}]},"finish_reason":"tool_calls"}]}`)
@@ -215,7 +215,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 						http.Error(w, "generation offered without consent", 400)
 						return
 					}
-					reads = reads || tool.Function.Name == "status"
+					reads = reads || tool.Function.Name == "queue"
 				}
 				if !reads {
 					http.Error(w, "read tools withheld", 400)
@@ -281,13 +281,13 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 		t.Fatalf("a chat's result should name its conversation and turn: %+v %v", made, err)
 	}
 	tools := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", base+"/tools", "", nil, 200))
-	for _, name := range []string{"generate", "status", "search", "result", "gallery", "queue", "queue_control", "reuse", "library",
+	for _, name := range []string{"generate", "search", "result", "gallery", "queue", "control_queue", "reuse", "library",
 		"presets", "save_preset", "rewrite_prompt", "suggest_prompt", "animate", "edit_image", "more_like_this", "preferences"} {
 		if tools[name].Name != name {
 			t.Fatalf("missing %s in catalogue: %+v", name, tools)
 		}
 	}
-	for _, name := range []string{"trash", "delete_preset", "library_edit", "upload"} {
+	for _, name := range []string{"trash", "delete_preset", "edit_library", "upload"} {
 		if tools[name].Name != "" {
 			t.Fatalf("Chat offered the MCP-only tool %s", name)
 		}
