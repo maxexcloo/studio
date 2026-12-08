@@ -3,13 +3,12 @@ import type { PopoverContextValue } from "@mantine/core";
 import themeClasses from "../theme/surfaces.module.css";
 
 // A click outside an open popup (popover, menu or dropdown, marked `data-popup` by the theme) only
-// closes the topmost layer through its Mantine state owner. The press keeps focus where it is,
-// and its release and click never reach what lies beneath. A popup's own trigger still toggles it.
+// closes the topmost layer through its Mantine state owner. On touch screens the popup's overlay
+// (see the theme) takes the tap, so its release and click never reach what lies beneath.
 
 /** Matches every popup dropdown, including kept-mounted hidden and closing ones. */
 export const popupLayer = "[data-popup]";
 const customScreen = "[data-full-screen-layer]";
-let closing = false;
 let managedPress = false;
 const popups = new WeakMap<HTMLElement, PopoverContextValue>();
 
@@ -24,9 +23,6 @@ const dismiss = (context: PopoverContextValue) => {
   context.onClose?.();
   context.onDismiss?.();
 };
-
-/** Whether the current press is dismissing a popup, so outside-click handlers can ignore it. */
-export const closingPopup = () => closing;
 
 // Select keeps its dropdown mounted but hidden, and a closing layer fades towards opacity 0. A
 // popover's trigger (Mantine gives it the dropdown's id less `-dropdown`) reports it collapsed a
@@ -140,16 +136,10 @@ export function installPopupClicks() {
       // Sees dialogs before a press closes one, and excludes native popups as soon as they close.
       const layers = openLayers();
       managedPress = layers.some((layer) => popups.has(layer));
-      if (target.closest(".mantine-Notification-root")) {
-        closing = false;
-        return;
-      }
+      if (target.closest(".mantine-Notification-root")) return;
       const top = layers.at(-1);
       const context = top && popups.get(top);
-      if (!top || !context) {
-        closing = false;
-        return;
-      }
+      if (!top || !context) return;
       // Comboboxes control a listbox inside the dropdown rather than the dropdown itself.
       const trigger =
         document.getElementById(context.getTargetId()) ||
@@ -167,7 +157,7 @@ export function installPopupClicks() {
         (trigger?.getAttribute("role") === "combobox" &&
           trigger.closest(".mantine-Input-wrapper")) ||
         trigger;
-      closing =
+      const closing =
         top.dataset.popupOutside !== "false" && !top.contains(target) && !control?.contains(target);
       if (
         closing &&
@@ -177,7 +167,7 @@ export function installPopupClicks() {
       ) {
         // A parent menu command still acts on the press that closes its hovered submenu.
         dismiss(context);
-        closing = false;
+        return;
       }
       if (closing) {
         dismiss(context);
@@ -213,22 +203,10 @@ export function installPopupClicks() {
   window.addEventListener(
     "pointercancel",
     () => {
-      closing = false;
       if (swiped) swiped.moved = true;
     },
     true,
   );
-  for (const name of ["mousedown", "touchstart"]) {
-    window.addEventListener(
-      name,
-      (event) => {
-        if (!closing) return;
-        if (name === "mousedown") event.preventDefault();
-        event.stopPropagation();
-      },
-      true,
-    );
-  }
   // Let React and native controls handle presses inside the popup first. Mantine's independent
   // document listeners (the theme limits them to mousedown) must not then dismiss its parents,
   // including parents in other portals. Touchstart passes: a dialog's scroll lock measures each
@@ -236,15 +214,6 @@ export function installPopupClicks() {
   document.addEventListener("mousedown", (event) => {
     if (managedPress) event.stopImmediatePropagation();
   });
-  for (const name of ["pointerup", "mouseup", "touchend"]) {
-    window.addEventListener(
-      name,
-      (event) => {
-        if (closing) event.stopPropagation();
-      },
-      true,
-    );
-  }
   window.addEventListener(
     "click",
     (event) => {
@@ -256,10 +225,6 @@ export function installPopupClicks() {
         event.stopPropagation();
         return;
       }
-      if (!closing) return;
-      closing = false;
-      event.preventDefault();
-      event.stopPropagation();
     },
     true,
   );
