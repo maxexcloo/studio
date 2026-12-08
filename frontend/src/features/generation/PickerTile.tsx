@@ -2,6 +2,7 @@ import { ActionIcon, FileButton, Group, Image, Text, UnstyledButton } from "@man
 import { Check, type LucideIcon } from "lucide-react";
 import { type DragEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
 
+import { iconSizes } from "../../theme";
 import { icons } from "../../ui/icons";
 import { useTouch } from "../../ui/usePhone";
 import { mediaMimes } from "../gallery/mediaMimes";
@@ -154,7 +155,7 @@ export function PickerTile({
           )}
           {mediaOverlay}
           <span className={classes.check} aria-hidden>
-            <Check size={14} strokeWidth={3} />
+            <Check size={iconSizes.sm} strokeWidth={3} />
           </span>
         </div>
         {title && (
@@ -171,7 +172,7 @@ export function PickerTile({
         )}
       </UnstyledButton>
       {(action || preview) && (
-        <Group className={classes.action} gap={4} wrap="nowrap">
+        <Group className={classes.action} gap="2xs" wrap="nowrap">
           {preview && (
             <ActionIcon
               variant="default"
@@ -196,7 +197,7 @@ export function PickerTile({
                 preview.open();
               }}
             >
-              <icons.preview size={14} />
+              <icons.preview />
             </ActionIcon>
           )}
           {action}

@@ -11,15 +11,17 @@ import (
 
 // Capabilities is what a job request can set for a Radiance model, read from its model card.
 type Capabilities struct {
-	// Kind is image, video, chat, embedding (rerankers included) or unknown, for a model whose card
-	// Studio has never seen and no Library model names.
+	// Kind is image, video, chat, embedding (rerankers included), other (upscalers) or unknown, for
+	// a model whose card lists no capabilities until Radiance first opens it.
 	Kind string `json:"kind"`
 	// References is how many pictures a request takes; for an image model, only once its card says.
 	References   int      `json:"references,omitempty"`
 	PromptTokens int      `json:"promptTokens,omitempty"`
 	Samplers     []string `json:"samplers,omitempty"`
 	Audio        bool     `json:"audio,omitempty"`
-	// Inpaint is an image model whose edits take a mask.
+	// Edit is an image model that edits pictures, and Inpaint one whose edits take a mask, as its
+	// card says.
+	Edit    bool `json:"edit,omitempty"`
 	Inpaint bool `json:"inpaint,omitempty"`
 	// MaxPixels caps an image's width × height and SizeMultiple divides each side, once the
 	// card says.
@@ -30,6 +32,8 @@ type Capabilities struct {
 	// Negative is a model that applies a negative prompt; unknown reads as false, so a negative
 	// prompt is offered only where it works.
 	Negative bool `json:"negative,omitempty"`
+	// Transparent is an image model that makes a transparent background, once its card says.
+	Transparent bool `json:"transparent,omitempty"`
 	// Guidance is the model's default guidance, 0 for an unguided model or one whose card doesn't
 	// say. FixedSteps is the only step count a distilled model takes, else DefaultSteps its default.
 	Guidance     float64 `json:"guidance,omitempty"`
@@ -61,9 +65,9 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	switch {
 	case m.Capabilities.Image:
 		c := m.Capabilities
-		out := Capabilities{Kind: "image", References: c.ImageMaxRefs, Inpaint: inpaints(m),
+		out := Capabilities{Kind: "image", References: c.ImageMaxRefs, Edit: c.ImageEdit, Inpaint: inpaints(m),
 			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: m.Family != "",
-			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps}
+			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps, Transparent: c.ImageTransparent}
 		if c.ImageGuidance != nil {
 			out.Guidance = *c.ImageGuidance
 		}
@@ -84,6 +88,8 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		return Capabilities{Kind: "chat"}
 	case m.Capabilities.Embedding || m.Capabilities.Rerank:
 		return Capabilities{Kind: "embedding"}
+	case m.Stated():
+		return Capabilities{Kind: "other"}
 	}
 	return Capabilities{Kind: "unknown"}
 }

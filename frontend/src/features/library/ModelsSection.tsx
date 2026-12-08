@@ -12,7 +12,7 @@ import { useGuideUsers } from "./GuidesSection";
 import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
 import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
-import { useLibraryModels } from "./useModelNames";
+import { useLibraryModels } from "./useLibraryModels";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
 const kindLabels: Record<string, string> = { chat: "Chat", image: "Image", video: "Video" };
@@ -97,8 +97,9 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
           Type: kindOf,
         }}
         flags={(row) => row.entry.uncensored && <UncensoredFlag />}
+        // Phones keep the row to its name and one folded line; Copy ID is in the row menu.
         detail={(row) =>
-          row.entry.name && row.entry.name !== row.entry.id ? row.entry.id : undefined
+          !phone && row.entry.name && row.entry.name !== row.entry.id ? row.entry.id : undefined
         }
         searchText={(row) => [kindOf(row), familyOf(row), guideOf(row)]}
         initialSort={{ key: "kind", descending: false }}

@@ -4,13 +4,11 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"math"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,7 +51,7 @@ const (
 // variety is the line a Vary proposal adds to a brief's description.
 const variety = "vary the setting, pose, framing and lighting from one result to the next"
 
-// issues maps a report's wording to what a brief avoids for it, from legacy's quick issues.
+// issues maps a report's wording to what a brief avoids for it.
 var issues = []struct{ pattern, avoid string }{
 	{"anatom", "distorted anatomy"}, {"artefact", "visual artefacts"}, {"artifact", "visual artefacts"},
 	{"face", "distorted faces"}, {"hand", "malformed hands"}, {"text", "garbled text"},
@@ -162,7 +160,7 @@ func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, to
 // limits, and publishes each. Callers hold the account in batching.
 func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal, error) {
 	var drafted []proposal
-	if s.VisionModel != "" {
+	if s.Models.Vision != "" {
 		var err error
 		if drafted, err = s.drafts(ctx, a); err != nil {
 			// The text model's proposals wait for the next batch; the rule-based ones still run.
@@ -392,12 +390,6 @@ func meanAndSpread(values []float64) (float64, float64) {
 	return mean, math.Sqrt(squares / float64(len(values)))
 }
 
-var jsonObject = regexp.MustCompile(`(?s)\{.*\}`)
-
-func parseObject(text string, target any) error {
-	return json.Unmarshal([]byte(jsonObject.FindString(text)), target)
-}
-
 // drafts are the proposals the account's text model writes: brief edits for projects whose
 // reviewed results keep missing, and new projects from themes recurring in liked results.
 func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, error) {
@@ -489,7 +481,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		if err != nil {
 			return out, err
 		}
-		if parseObject(text, &reply) != nil || reply.Text == "" || len(reply.Text) > 2048 {
+		if radiance.ReplyJSON(text, &reply) != nil || reply.Text == "" || len(reply.Text) > 2048 {
 			continue
 		}
 		draft := m.project.input()
@@ -529,7 +521,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	if err != nil {
 		return out, err
 	}
-	if parseObject(text, &reply) != nil {
+	if radiance.ReplyJSON(text, &reply) != nil {
 		return out, nil
 	}
 	for _, idea := range reply.Projects {
@@ -554,21 +546,11 @@ func truncateWhy(text, fallback string) string {
 	if text == "" {
 		return fallback
 	}
-	return truncate(text, 160)
-}
-
-func truncate(text string, length int) string {
-	for i := range text {
-		if length == 0 {
-			return text[:i]
-		}
-		length--
-	}
-	return text
+	return radiance.Truncate(text, 160)
 }
 
 func (s *service) chat(ctx context.Context, instruction string) (string, error) {
-	reply, err := s.Radiance.Chat(ctx, s.VisionModel, []radiance.ChatMessage{{Role: "user", Content: instruction}}, nil, nil)
+	reply, err := s.Radiance.Chat(ctx, s.Models.Vision, []radiance.ChatMessage{{Role: "user", Content: instruction}}, nil, nil)
 	return reply.Content, err
 }
 
@@ -607,8 +589,8 @@ func (s *service) reviewStartup(ctx context.Context) error {
 	})
 }
 
-// reviewStep scores the account's next unreviewed project image against its brief, as legacy's
-// self-review did, then queues the next. Each review is one vision request with a thumbnail of at
+// reviewStep scores the account's next unreviewed project image against its brief, then queues
+// the next. Each review is one vision request with a thumbnail of at
 // most 1 MiB and about 128 tokens of reply.
 func (s *service) reviewStep(ctx context.Context, account int64) error {
 	var item store.Media
@@ -659,8 +641,8 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
 	var text string
 	if err == nil {
-		err = s.Background.Do(ctx, radiance.Vision, s.VisionModel, func(ctx context.Context) (err error) {
-			text, err = s.Radiance.Vision(ctx, s.VisionModel, "Score how well this image meets the brief from 1 (misses it) to 10 (meets it). "+
+		err = s.Background.Do(ctx, radiance.Vision, s.Models.Vision, func(ctx context.Context) (err error) {
+			text, err = s.Radiance.Vision(ctx, s.Models.Vision, "Score how well this image meets the brief from 1 (misses it) to 10 (meets it). "+
 				"Reply with JSON only: {\"score\":7,\"note\":\"one short line on what misses or works\"}.\nBrief: "+b.Description+
 				"\nStyle: "+b.Styles+"\nAvoid: "+b.Avoid, []string{image})
 			return err
@@ -674,13 +656,13 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 		Score int
 		Note  string
 	}
-	if err != nil || parseObject(text, &reply) != nil || reply.Score < 1 || reply.Score > 10 {
+	if err != nil || radiance.ReplyJSON(text, &reply) != nil || reply.Score < 1 || reply.Score > 10 {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		return s.reviewFailed(ctx, account, cardID, item.ID)
 	}
-	note := truncate(strings.TrimSpace(reply.Note), 300)
+	note := radiance.Truncate(strings.TrimSpace(reply.Note), 300)
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,review_score,review_note,reviewed_at) VALUES (?,?,?,?,?)
 			ON CONFLICT(card_id,media_id) DO UPDATE SET review_score=excluded.review_score,review_note=excluded.review_note,reviewed_at=excluded.reviewed_at`,

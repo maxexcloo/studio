@@ -15,6 +15,7 @@ import { TransitionViewer } from "./lazyMedia";
 import { useGalleryChoice } from "./useGalleryChoice";
 import { type ListRoute, useGalleryListing } from "./useGalleryListing";
 import { type GalleryView, useGalleryViews } from "./useGalleryViews";
+import { useListReturn } from "./useListReturn";
 import { useViewedItem } from "./useViewedItem";
 import {
   galleryPath,
@@ -98,6 +99,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const [chipLabels, setChipLabels] = useState<string[]>([]);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
+  const place = useListReturn(route, kind, viewButton);
   /** Shows a view: route views push an entry Back leaves; list views change state in place. */
   const showView = (view: GalleryView, saved?: ShownChoice) => {
     const base = galleryPath(kind);
@@ -114,9 +116,10 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         },
       });
     if (view === "review" || view === "runs" || view === "comparisons") {
-      void navigate(galleryViewPath(kind, view), { replace: Boolean(route) });
-      return;
+      place.leave(views.value);
+      return void navigate(galleryViewPath(kind, view), { replace: Boolean(route) });
     }
+    if (place.back(view)) return;
     if (saved) {
       gallery.show(saved);
       return keep({ collection: undefined, trash: undefined });
@@ -129,6 +132,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   };
   const views = useGalleryViews({
     choice,
+    listing,
     route,
     chipLabels,
     selecting,

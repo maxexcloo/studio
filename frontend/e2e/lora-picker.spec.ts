@@ -1,6 +1,15 @@
 import { type Page } from "@playwright/test";
 
-import { expandComposer, expect, finishTyping, isPhone, test, tile, unique } from "./fixtures";
+import {
+  expandComposer,
+  expect,
+  finishTyping,
+  generate,
+  isPhone,
+  test,
+  tile,
+  unique,
+} from "./fixtures";
 
 // Fake Radiance offers one adapter to its image model; Studio spells out its ID.
 const lora = "Fixture Adapter";
@@ -117,4 +126,19 @@ test("Views sharing the LoRA catalogue load each page once @shared", async ({ pa
   await expect(choices.getByRole("button", { name: lora, exact: true })).toBeVisible();
   await expect.poll(() => after.length).toBeGreaterThan(0);
   expect(after).toEqual(["~fixture-cursor"]);
+});
+
+test("A used LoRA shows its newest result and Most Used sorts by runs @shared", async ({
+  page,
+  request,
+}) => {
+  await generate(request, { prompt: unique("A lit orchard"), loras: ["fixture-adapter:1"] });
+  await page.goto("/images");
+  const { choices } = await openLoras(page);
+  await expect(
+    choices.getByRole("button", { name: lora, exact: true }).locator("img"),
+  ).toHaveAttribute("src", /\/api\/media\/\d+\/thumb$/);
+  await page.getByRole("button", { name: "Sort LoRAs", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Most Used", exact: true }).click();
+  await expect(choices.getByRole("button").first()).toHaveAccessibleName(lora);
 });

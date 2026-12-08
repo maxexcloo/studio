@@ -1,4 +1,5 @@
 import {
+  chooseView,
   expect,
   generate,
   isPhone,
@@ -124,6 +125,27 @@ test("Select All downloads every matching item as one ZIP @shared", async ({ pag
     .getByRole("button", { name: "Download", exact: true })
     .click();
   expect((await download).suggestedFilename()).toBe("Studio Export.zip");
+});
+
+test("Export Gallery downloads everything the view matches as one ZIP", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("An exported pebble");
+  await generate(request, { prompt, n: 2 });
+  await page.goto("/images");
+  if (isPhone(page))
+    await page.getByRole("button", { name: "Search Gallery", exact: true }).click();
+  await page.getByRole("textbox", { name: "Search Gallery", exact: true }).fill(prompt);
+  await expect(tile(page, prompt)).toHaveCount(2);
+  await chooseView(page, "Export Gallery…");
+  const dialog = page.getByRole("dialog", { name: "Export Gallery", exact: true });
+  await expect(dialog).toContainText("Download 2 images matching this view as one ZIP");
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("link", { name: "Export", exact: true }).click();
+  // WebKit reports the name with underscores for its spaces.
+  expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Images[ _][\d-]+\.zip$/);
+  await expect(dialog).toBeHidden();
 });
 
 test("The viewer counts every matching item, not only those loaded @shared", async ({

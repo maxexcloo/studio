@@ -14,8 +14,8 @@ const modelKind = "models"
 const presetKind = "presets"
 const peopleKind = "people"
 
-var errConflict = errors.New("this Library record changed since it was loaded")
-var errInvalid = errors.New("provide a name and valid Library data")
+var errConflict = errors.New("This Library record changed since it was loaded")
+var errInvalid = errors.New("Provide a name and valid Library data")
 
 type Entry struct {
 	Owner       int64           `json:"-"`
@@ -138,7 +138,7 @@ func save(ctx context.Context, tx *sql.Tx, e Entry) (Entry, error) {
 }
 
 // describeModel tells Studio's core what a model entry says of its model: that it is restricted,
-// its family, and its kind until Radiance shows the model resident.
+// and its family.
 func describeModel(ctx context.Context, tx *sql.Tx, e Entry) error {
 	if e.Kind != modelKind {
 		return nil
@@ -152,8 +152,8 @@ func describeModel(ctx context.Context, tx *sql.Tx, e Entry) error {
 	if err := json.Unmarshal(e.Data, &settings); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO model_capabilities(model,fallback_kind,family) VALUES (?,NULLIF(?,''),NULLIF(?,''))
-		ON CONFLICT(model) DO UPDATE SET fallback_kind=excluded.fallback_kind,family=excluded.family`, e.ID, settings.Kind, settings.Family)
+	_, err := tx.ExecContext(ctx, `INSERT INTO model_capabilities(model,family) VALUES (?,NULLIF(?,''))
+		ON CONFLICT(model) DO UPDATE SET family=excluded.family`, e.ID, settings.Family)
 	return err
 }
 

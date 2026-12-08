@@ -17,21 +17,21 @@ import (
 //go:embed migrations/*.sql
 var schema embed.FS
 
-var errConflict = errors.New("the Dream card or settings changed")
+var errConflict = errors.New("The Dream card or settings changed")
 var errQuota = errors.New("Dream daily quota reached")
 
 type Plugin struct{}
 
 type settings struct {
-	CloudImageModels []string `yaml:"cloud-image-models"`
-	CloudVideoModels []string `yaml:"cloud-video-models"`
-	ImageModels      []string `yaml:"image-models"`
-	VideoModels      []string `yaml:"video-models"`
-	ImageLimit       int      `yaml:"image-daily-limit"`
-	VideoLimit       int      `yaml:"video-daily-limit"`
-	// VisionModel reviews project results against their briefs and writes Inbox proposals.
-	VisionModel string `yaml:"vision-model"`
+	CloudImageModels []string `yaml:"cloud-image-models" doc:"Cloud image models Dream may use; they need the Cloud plugin." example:"[grok-imagine-image]" app:"true"`
+	CloudVideoModels []string `yaml:"cloud-video-models" doc:"Cloud video models Dream may use; they need the Cloud plugin." example:"[grok-imagine-video]" app:"true"`
+	ImageModels      []string `yaml:"image-models" doc:"Radiance image models Dream may use. Dream needs Taste and at least one model." example:"[image-model]" app:"true"`
+	VideoModels      []string `yaml:"video-models" doc:"Radiance video models Dream may use, best first; the first remasters kept videos." example:"[video-model]" app:"true"`
+	ImageLimit       int      `yaml:"image-daily-limit" doc:"Dream's daily image allocation for each account until Dream Policy sets one; required with image models." example:"12" app:"true"`
+	VideoLimit       int      `yaml:"video-daily-limit" doc:"Dream's daily video allocation for each account until Dream Policy sets one; required with video models." example:"4" app:"true"`
 }
+
+func (Plugin) Settings() any { return &settings{} }
 
 type service struct {
 	plugin.Services
@@ -66,16 +66,13 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if len(cfg.VideoModels)+len(cfg.CloudVideoModels) > 0 && cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("video-daily-limit is required")
 	}
-	if cfg.VisionModel != "" && deps.Media == nil {
-		return plugin.Contribution{}, errors.New("vision-model requires media storage")
-	}
 	proposals, reviews := newScheduler(), newScheduler()
 	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews}
 	migrations, _ := fs.Sub(schema, "migrations")
 	tasks := []func(context.Context){s.worker, func(ctx context.Context) {
 		s.proposals.run(ctx, s.proposalStartup, s.proposalStep)
 	}}
-	if cfg.VisionModel != "" {
+	if deps.Models.Vision != "" {
 		tasks = append(tasks, func(ctx context.Context) { s.reviews.run(ctx, s.reviewStartup, s.reviewStep) })
 	}
 	return plugin.Contribution{
@@ -86,9 +83,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/state", Handler: s.access(s.state)},
 			{Method: "GET", Path: "/count", Handler: s.access(s.cardCounts)},
-			{Method: "GET", Path: "/discarded", Handler: s.access(s.discarded)},
-			{Method: "GET", Path: "/review", Handler: s.access(s.review)},
-			{Method: "GET", Path: "/week", Handler: s.access(s.week)},
 			{Method: "GET", Path: "/keep-rates", Handler: s.access(s.keepRates)},
 			{Method: "POST", Path: "/visit", Handler: s.access(s.visit)},
 			{Method: "PUT", Path: "/allocation", Handler: s.access(s.setAllocation)},
@@ -115,7 +109,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/settings", Handler: s.access(s.configure)},
 			{Method: "GET", Path: "/cards", Handler: s.access(s.cards)},
 			{Method: "GET", Path: "/comparisons", Handler: s.access(s.comparisons)},
-			{Method: "GET", Path: "/history", Handler: s.access(s.history)},
+			{Method: "GET", Path: "/past", Handler: s.access(s.past)},
 			{Method: "POST", Path: "/pause", Handler: s.access(s.pause)},
 			{Method: "POST", Path: "/resume", Handler: s.access(s.pause)},
 			{Method: "POST", Path: "/retry", Handler: s.access(s.retry)},
@@ -133,7 +127,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 func (s *service) access(handler func(http.ResponseWriter, *http.Request, store.Account)) func(http.ResponseWriter, *http.Request, store.Account) {
 	return func(w http.ResponseWriter, r *http.Request, a store.Account) {
 		if !a.Access.Features["dream"] {
-			replyError(w, store.ErrForbidden)
+			replyError(w, store.FeatureError("dream"))
 			return
 		}
 		handler(w, r, a)
@@ -150,7 +144,7 @@ func replyError(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errQuota):
 		plugin.Problem(w, 429, err.Error())
-	case errors.Is(err, store.ErrForbidden):
+	case errors.Is(err, store.ErrForbidden), errors.As(err, new(store.FeatureError)):
 		plugin.Problem(w, 403, err.Error())
 	default:
 		plugin.Internal(w, err)

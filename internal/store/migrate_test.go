@@ -107,3 +107,41 @@ func TestStoreBootstrapsFromUserVersion(t *testing.T) {
 		t.Fatalf("bootstrap recorded %+v: %v", versions, err)
 	}
 }
+
+// Deleting an item or a Dream card must find what references it by index, since a scan of a
+// table that grows with the gallery holds the only write connection.
+func TestDeletesSearchReferencesByIndex(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	dirs, err := fs.Glob(os.DirFS("../plugins"), "*/migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range dirs {
+		if err := db.MigratePlugin(ctx, path.Dir(dir), os.DirFS(filepath.Join("../plugins", dir))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, statement := range []string{"DELETE FROM media WHERE id=1", "DELETE FROM dream_cards WHERE id=1"} {
+		rows, err := db.read.QueryContext(ctx, "EXPLAIN QUERY PLAN "+statement)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			// dream_steers holds at most one row per account.
+			if strings.HasPrefix(detail, "SCAN ") && detail != "SCAN dream_steers" {
+				t.Errorf("%s: %s", statement, detail)
+			}
+		}
+		rows.Close()
+	}
+}

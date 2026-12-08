@@ -152,3 +152,12 @@ export const subredditsOf = (text: string) => [
   ),
 ];
 export const isSubreddit = (value: string) => /^[a-z0-9_]{2,21}$/.test(value);
+
+/** The post a Redlib path shows (`/r/pics/comments/abc/title`, `/comments/abc`). */
+export function redlibPost(path: string) {
+  if (!URL.canParse(path, local)) return;
+  const match = /^\/(?:r\/(\w+)\/)?comments\/([a-z0-9]{1,16})(?:\/|$)/i.exec(
+    new URL(path, local).pathname,
+  );
+  return match ? { subreddit: match[1], id: match[2]!.toLowerCase() } : undefined;
+}

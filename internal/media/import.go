@@ -15,11 +15,16 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 const MaxUpload = 128 << 20
+
+// UploadTime is how long an upload of up to four maximum-size files may take to arrive, past the
+// server's usual read deadline.
+const UploadTime = 15 * time.Minute
 
 var ErrMediaType = errors.New("Studio accepts images and videos")
 

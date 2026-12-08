@@ -7,7 +7,7 @@ import { maxVariants } from "./compare";
 import { type CompareSetup, setPrompt, useDraft, valueOf } from "./draft";
 import { useLoraCatalogue, useModelLoras } from "./loraData";
 import { modelName, type Profile } from "./models";
-import { parseSize, resolutions, sizeOf } from "./size";
+import { fits, parseSize, resolutions, sizeOf } from "./size";
 
 const strengthChoices = [0.25, 0.5, 0.75, 1, 1.25];
 
@@ -162,9 +162,12 @@ export function CompareFields({
           label="Resolutions"
           groups={[
             {
-              items: resolutions.image.map((resolution) => {
-                const size = sizeOf(aspect, resolution);
-                return { label: `${resolution} · ${size.replace("x", " × ")}`, value: size };
+              // Only the resolutions the model's card says it makes.
+              items: resolutions.image.flatMap((resolution) => {
+                const size = sizeOf(aspect, resolution, profile.sizeMultiple);
+                return fits(size, profile.maxPixels)
+                  ? [{ label: `${resolution} · ${size.replace("x", " × ")}`, value: size }]
+                  : [];
               }),
             },
           ]}

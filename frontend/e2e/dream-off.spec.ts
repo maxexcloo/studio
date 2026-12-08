@@ -1,7 +1,5 @@
 import { expect, test } from "./fixtures";
 
-test.use({ serviceWorkers: "block" });
-
 test("Dream turned off by the policy offers the administrator Dream Policy @shared", async ({
   page,
 }) => {

@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -27,7 +26,8 @@ type Plugin struct{}
 type service struct {
 	plugin.Services
 	client *remote.Client
-	embed  string
+	// files streams media from Redlib for as long as the viewer plays it.
+	files *http.Client
 }
 
 var community = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
@@ -36,33 +36,33 @@ var postID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
 // mediaPath is a post's image or video as Redlib proxies it.
 var mediaPath = regexp.MustCompile(`^/(?:img|packaged|preview|vid)/[^?#]+(?:\?[^#]*)?$`)
 
-// Configure reads the Redlib site browsers frame (`redlib-embed-url`) and the Redlib Studio's
-// server downloads post media through (`redlib-url`), which may be the same site.
+// settings name the plain Redlib, RSS on, that Studio lists Reddit from and downloads post media
+// through.
+type settings struct {
+	Redlib string `yaml:"redlib-url" doc:"The Redlib Studio lists Reddit from and downloads imported post media through, a plain Redlib with RSS on." example:"https://redlib.example.com" app:"true"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		RedlibEmbed string `yaml:"redlib-embed-url"`
-		Redlib      string `yaml:"redlib-url"`
-	}
+	var cfg settings
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
-	}
-	embed, err := url.Parse(cfg.RedlibEmbed)
-	if err != nil || (embed.Scheme != "http" && embed.Scheme != "https") || embed.Host == "" {
-		return plugin.Contribution{}, fmt.Errorf("redlib-embed-url must be an http or https URL")
 	}
 	client, err := remote.New(cfg.Redlib, "", 60*time.Second)
 	if err != nil {
 		return plugin.Contribution{}, fmt.Errorf("redlib-url: %w", err)
 	}
-	if deps.Media == nil {
-		return plugin.Contribution{}, fmt.Errorf("Reddit requires the media store")
-	}
-	s := &service{Services: deps, client: client, embed: embed.Scheme + "://" + embed.Host}
+	s := &service{Services: deps, client: client,
+		files: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"}, Routes: []plugin.Route{
 		{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
 		{Method: "DELETE", Path: "/feeds/{id}", Handler: s.deleteFeed},
-		{Method: "GET", Path: "/redlib", Handler: s.redlib},
+		{Method: "GET", Path: "/listing", Handler: s.listing},
+		{Method: "GET", Path: "/file/{path...}", Handler: s.file},
+		{Method: "GET", Path: "/thumb", Handler: s.thumb},
+		{Method: "GET", Path: "/posts/{id}", Handler: s.post},
 		{Method: "POST", Path: "/posts/{id}/import", Handler: s.importMedia},
 		{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
 		{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
@@ -70,14 +70,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}}, nil
 }
 
-// redlib names the origin Studio frames Redlib from.
-func (s *service) redlib(w http.ResponseWriter, _ *http.Request, _ store.Account) {
-	plugin.JSON(w, 200, struct {
-		EmbedURL string `json:"redlibEmbedUrl"`
-	}{s.embed})
-}
-
-// importMedia saves one image or video of the post the Redlib frame shows, as its bridge read it.
+// importMedia saves one image or video of a post Studio listed.
 func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id := r.PathValue("id")
 	var input struct {
