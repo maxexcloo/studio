@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/tools"
 	"log/slog"
 	"net"
 	"net/http"
@@ -170,7 +171,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if d := cfg.Downloader; d != nil {
 		services.Downloader = downloader.NewClient(d.URL, d.APIKey)
 	}
-	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, services, hub)
+	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, services, hub, tools.Studio)
 	if err != nil {
 		return err
 	}

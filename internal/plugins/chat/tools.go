@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/maxexcloo/studio/internal/tools"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/library"
@@ -50,7 +51,7 @@ func (s *service) writer(ctx context.Context, a store.Account, model string) (st
 	if model != "" {
 		return model, nil
 	}
-	return s.PickModel(ctx, a, "chat", "")
+	return tools.PickModel(ctx, s.Services, a, "chat", "")
 }
 
 // refused turns Chat's own refusals into messages a tool caller can act on.
@@ -102,7 +103,7 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 		}
 	}
 	if args.GenerationModel == "" {
-		if args.GenerationModel, err = s.PickModel(ctx, a, "video", ""); err != nil {
+		if args.GenerationModel, err = tools.PickModel(ctx, s.Services, a, "video", ""); err != nil {
 			return refused(nil, err)
 		}
 	}

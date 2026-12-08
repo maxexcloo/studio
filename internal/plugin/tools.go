@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -30,18 +29,8 @@ func Arguments(raw json.RawMessage, target any) error {
 	return nil
 }
 
-func invalid(reason string) error { return fmt.Errorf("%w: %s", ErrToolArguments, reason) }
-
 // MediaLinks gives an item with its file and thumbnail links, which MCP signs.
 func MediaLinks(m store.Media) map[string]any {
 	base := fmt.Sprintf("/api/media/%d", m.ID)
 	return map[string]any{"media": m, "file": base + "/file", "thumbnail": base + "/thumb"}
-}
-
-func (s Services) studioTools() map[string]Tool {
-	tools := map[string]Tool{}
-	for _, group := range []map[string]Tool{s.generationTools(), s.galleryTools(), s.queueTools(), s.accountTools(), s.adminTools()} {
-		maps.Copy(tools, group)
-	}
-	return tools
 }

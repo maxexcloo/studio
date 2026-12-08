@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/tools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -83,11 +84,11 @@ func TestPluginContributions(t *testing.T) {
 	hub := events.New()
 	cfg := map[string]config.Plugin{"example": {Enabled: true, Settings: map[string]any{"message": "Studio"}}, "unregistered": {Enabled: false}}
 	factories := map[string]plugin.Plugin{"example": examplePlugin{}}
-	enabled, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub)
+	enabled, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub, tools.Studio)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub); err != nil {
+	if _, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub, tools.Studio); err != nil {
 		t.Fatalf("plugin migration was reapplied: %v", err)
 	}
 	part := enabled["example"]
