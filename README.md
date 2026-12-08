@@ -9,7 +9,7 @@ Studio is a clean, fast app for generating and refining images and videos with [
 
 ## Run
 
-Studio needs a Radiance server, and ffmpeg for thumbnails and video: `brew install ffmpeg` on macOS or `sudo apt install ffmpeg` on Debian and Ubuntu.
+Studio needs a Radiance server, and ffmpeg for thumbnails and video: `brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Debian and Ubuntu or `winget install ffmpeg` on Windows.
 
 Download the binary for your system from the [latest release](https://github.com/maxexcloo/studio/releases/latest) and run it:
 
@@ -18,6 +18,8 @@ curl -fLo studio "https://github.com/maxexcloo/studio/releases/latest/download/s
 chmod +x studio
 ./studio
 ```
+
+On Windows, download [`studio-Windows-x86_64.exe`](https://github.com/maxexcloo/studio/releases/latest/download/studio-Windows-x86_64.exe) and run it.
 
 Open <http://localhost:8787>. Studio looks for Radiance at <http://localhost:8000>, and asks for another address on first run. It keeps its data in `data`, in the folder it starts from.
 
