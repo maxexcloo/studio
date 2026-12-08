@@ -6,7 +6,7 @@ import classes from "./GenerationInputControls.module.css";
 export const chipProps = {
   variant: "default",
   size: "sm",
-  radius: "xl",
+  radius: "md",
   className: classes.chip,
   classNames: { section: classes.chipSection },
   // A tapped combobox chip is focused by Mantine without preventScroll, which jumps an iOS page;
