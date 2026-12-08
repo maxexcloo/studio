@@ -12,6 +12,8 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { ServiceHealthSummary } from "../runtime/ServiceHealth";
 import { CloudCredits } from "./CloudCredits";
+import { DeleteFailedItems } from "./DeleteFailedItems";
+import { GalleryUpkeep } from "./GalleryUpkeep";
 import { UnfinishedItems } from "./UnfinishedItems";
 import { useSave } from "./useSave";
 import { WorkerModels } from "./WorkerModels";
@@ -26,7 +28,8 @@ const workerKeys = [
 ];
 
 /**
- * Settings › Workers: what Radiance serves and how, the shared queue and cloud credits. Job and
+ * Settings › Workers: what Radiance serves and how, the shared queue, cloud credits, the gallery's
+ * background upkeep and failed items. Job and
  * model events keep them current; Refresh reads them again, such as after Radiance loads a model.
  */
 export function WorkerSettings({ heading }: { heading: ReactNode }) {
@@ -65,6 +68,7 @@ export function WorkerSettings({ heading }: { heading: ReactNode }) {
       </SectionHeader>
       {/* Groups run A–Z. */}
       {cloud && <CloudCredits />}
+      <GalleryUpkeep />
       <WorkerModels />
       <SettingGroup title="Queue">
         <SettingRow
@@ -93,6 +97,9 @@ export function WorkerSettings({ heading }: { heading: ReactNode }) {
       </SettingGroup>
       <SettingGroup title="Services">
         <ServiceHealthSummary />
+      </SettingGroup>
+      <SettingGroup danger>
+        <DeleteFailedItems />
       </SettingGroup>
     </Stack>
   );

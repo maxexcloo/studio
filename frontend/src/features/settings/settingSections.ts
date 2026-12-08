@@ -1,68 +1,69 @@
 import { icons } from "../../ui/icons";
 
-// Personal settings and administration, each by name, with About last.
+// What a person sets for themselves, then how Studio runs for everyone, each A–Z, with Keyboard
+// Shortcuts and About last.
 export const settingSections = {
   account: {
     label: "Account",
     icon: icons.account,
-    group: "Personal",
+    group: "You",
   },
   appearance: {
     label: "Appearance",
     icon: icons.appearance,
-    group: "Personal",
+    group: "You",
   },
-  preferences: {
-    label: "Preferences",
-    icon: icons.settings,
-    group: "Personal",
+  notifications: {
+    label: "Notifications",
+    icon: icons.notifications,
+    group: "You",
   },
   taste: {
     label: "Taste",
     icon: icons.taste,
-    group: "Personal",
+    group: "You",
   },
   configuration: {
     label: "Configuration",
     icon: icons.configuration,
     admin: true,
-    group: "Administration",
+    group: "Studio",
+  },
+  defaults: {
+    label: "Defaults",
+    icon: icons.routing,
+    admin: true,
+    group: "Studio",
   },
   "dream-policy": {
     label: "Dream Policy",
     icon: icons.dream,
     admin: true,
-    group: "Administration",
+    group: "Studio",
   },
   groups: {
     label: "Groups",
     icon: icons.group,
     admin: true,
-    group: "Administration",
+    group: "Studio",
   },
-  studio: {
-    label: "Studio",
-    icon: icons.studio,
+  usage: {
+    label: "Usage",
+    icon: icons.usage,
     admin: true,
-    group: "Administration",
+    group: "Studio",
   },
   users: {
     label: "Users",
     icon: icons.users,
     admin: true,
-    group: "Administration",
-  },
-  "where-work-runs": {
-    label: "Where Work Runs",
-    icon: icons.routing,
-    admin: true,
-    group: "Administration",
+    group: "Studio",
   },
   workers: {
     label: "Workers",
     icon: icons.workers,
     admin: true,
-    group: "Administration",
+    group: "Studio",
   },
   shortcuts: {
     label: "Keyboard Shortcuts",

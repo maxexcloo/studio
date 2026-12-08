@@ -68,7 +68,7 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
   const templates = useStyles("change", access.library && writing && item.kind === "image");
   const [saved, flash] = useFlash<string>();
   const review = useReviewFirst(false);
-  // Where Work Runs' Default Edit Model, else the image's own model when it edits, else the first.
+  // Settings › Defaults' Default Edit Model, else the image's own model when it edits, else the first.
   const editors = profiles.filter((profile) => profile.kind === "image" && profile.edit);
   const editor = preferred(editors, context.work?.editModel, item.model);
   const edit = (change: { change?: string; template?: string }, label: string) =>

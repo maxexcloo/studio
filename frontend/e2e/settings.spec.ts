@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique, upload } from "./fixtures";
 
-// Settings › Administration on the spec Studio. It runs single-user, so Groups and Users show only
+// Settings › Studio on the spec Studio. It runs single-user, so Groups and Users show only
 // once its deployment reads multi-user; their records are the spec's own, made through the page.
 
 const section = (page: Page, name: string) =>
@@ -93,7 +93,7 @@ test("Users creates, renames, disables and deletes an account @shared", async ({
   await expect(row(renamed)).toHaveCount(0);
 });
 
-test("Studio switches follow at once and settle back after a failed save @shared", async ({
+test("Usage's Collect switch follows at once and settles back after a failed save @shared", async ({
   page,
 }) => {
   let release!: () => void;
@@ -105,9 +105,9 @@ test("Studio switches follow at once and settle back after a failed save @shared
     await held;
     return route.fulfill({ status: 500, json: { error: "The setting could not be saved" } });
   });
-  await page.goto("/settings#studio");
-  const studio = section(page, "Studio");
-  const collect = studio.getByRole("switch", { name: "Collect Usage Statistics", exact: true });
+  await page.goto("/settings#usage");
+  const usage = section(page, "Usage");
+  const collect = usage.getByRole("switch", { name: "Collect Usage Statistics", exact: true });
   await expect(collect).toBeEnabled();
   const before = await collect.isChecked();
   await flip(page, "Collect Usage Statistics");
@@ -116,9 +116,12 @@ test("Studio switches follow at once and settle back after a failed save @shared
   release();
   await expect(page.getByText("The setting could not be saved")).toBeVisible();
   await expect(collect).toBeChecked({ checked: before });
+});
 
+test("Workers offers Delete Failed Items in its Danger Zone @shared", async ({ page }) => {
+  await page.goto("/settings#workers");
   // The seeded failed job makes Delete Failed Items available; Cancel leaves it be.
-  const danger = studio.getByRole("region", { name: "Danger Zone", exact: true });
+  const danger = section(page, "Workers").getByRole("region", { name: "Danger Zone", exact: true });
   await danger.getByRole("button", { name: "Delete", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Delete Failed Items", exact: true });
   await expect(confirm).toContainText("Remove all failed and cancelled items from the gallery?");
@@ -190,7 +193,7 @@ test("Dream Policy saves a number on Enter and a switch at once @shared", async 
   await expect(ceiling).toBeChecked({ checked: !enforced });
 });
 
-test("Where Work Runs keeps the owner order and saves each choice for everyone @shared", async ({
+test("Defaults keeps the owner order and saves each choice for everyone @shared", async ({
   page,
 }) => {
   // Studio's work defaults are shared, so the save is answered here and changes nothing.
@@ -200,8 +203,8 @@ test("Where Work Runs keeps the owner order and saves each choice for everyone @
     saved.push(body);
     return route.fulfill({ json: body });
   });
-  await page.goto("/settings#where-work-runs");
-  const where = section(page, "Where Work Runs");
+  await page.goto("/settings#defaults");
+  const where = section(page, "Defaults");
   await expect(where.getByRole("region")).toHaveText([/^Images/, /^Videos/, /^Dream/, /^Text/]);
   const length = where.getByRole("combobox", { name: "Starting Clip Length", exact: true });
   await length.click();
@@ -253,9 +256,9 @@ test("Unfinished Items retries and clears failed work for any account @shared", 
   await expect(row).toHaveCount(0);
 });
 
-test("About's usage statistics count each model's results, named on phones", async ({ page }) => {
-  await page.goto("/settings#about");
-  const usage = section(page, "About");
+test("Usage counts each model's results, named on phones", async ({ page }) => {
+  await page.goto("/settings#usage");
+  const usage = section(page, "Usage");
   const row = usage
     .getByRole("table", { name: "Generation Usage", exact: true })
     .getByRole("row", { name: "Fixture Image", exact: true });
@@ -271,13 +274,13 @@ test("About's usage statistics count each model's results, named on phones", asy
   await expect(usage.getByRole("region", { name: "Danger Zone", exact: true })).toBeVisible();
 });
 
-test("About's usage statistics name upscales as their kind", async ({ page, request }) => {
+test("Usage names upscales as their kind", async ({ page, request }) => {
   const media = await upload(request, `${unique("Gum")}.png`, [90, 120, 60], [1024, 768]);
   await request.post("/api/jobs", {
     data: { kind: "upscale", model: "fixture-seedvr2", parentId: media, request: { target: 2048 } },
   });
-  await page.goto("/settings#about");
-  const table = section(page, "About").getByRole("table", {
+  await page.goto("/settings#usage");
+  const table = section(page, "Usage").getByRole("table", {
     name: "Generation Usage",
     exact: true,
   });

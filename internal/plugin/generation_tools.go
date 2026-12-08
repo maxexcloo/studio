@@ -438,7 +438,7 @@ func (s Services) catalogue(ctx context.Context, a store.Account, kind string) (
 }
 
 // PickModel chooses the account's model of a kind: image, edit (an image model that takes
-// references), video or chat. Without a tier it takes the kind's default from Where Work Runs, an
+// references), video or chat. Without a tier it takes the kind's default from Settings › Defaults, an
 // edit falling back to the image default. Otherwise it takes the tier, or the fastest sensible one:
 // fast, turbo, standard, then quality. An empty standard tier falls back to quality and turbo to fast.
 func (s Services) PickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {

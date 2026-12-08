@@ -129,6 +129,8 @@ export const icons = {
   mute: Lucide.VolumeX,
   /** Moving to the next item: the viewer's, a preview's and a comparison's arrows. */
   next: Lucide.ChevronRight,
+  /** Web Push and what it announces (Settings › Notifications). */
+  notifications: Lucide.Bell,
   /** A Dream project's pacing: its share of turns, pausing it or varying its results. */
   pacing: Lucide.Activity,
   /** Setting or resetting a password. */
@@ -172,7 +174,7 @@ export const icons = {
   reverse: Lucide.Rewind,
   /** Showing a written prompt for editing before it runs (Review Prompt). */
   review: Lucide.ScanText,
-  /** Where work runs: the workers and providers an account's work goes to. */
+  /** Where work runs: the default models new work starts on (Settings › Defaults). */
   routing: Lucide.Route,
   /** A rule an issue suggests, as Dream's Inbox proposes one. */
   rule: Lucide.ShieldCheck,
@@ -204,7 +206,7 @@ export const icons = {
   sort: Lucide.ArrowDownUp,
   sound: Lucide.Volume2,
   stop: filled(Lucide.Square),
-  /** Studio-wide settings an administrator sets (Settings › Studio). */
+  /** Studio's own work, such as its tools in a chat. */
   studio: Lucide.SlidersVertical,
   /** Taste: what Studio learnt of an account's preferences, and their own. */
   taste: Lucide.Fingerprint,
@@ -221,6 +223,8 @@ export const icons = {
   /** The uploaded images: the gallery's Uploads toggle, apart from the Upload action. */
   uploads: Lucide.ImageUp,
   upscale: Lucide.ImageUpscale,
+  /** What Studio made and how it was used (Settings › Usage). */
+  usage: Lucide.ChartColumn,
   /** Accounts as an administrator manages them (Settings › Users). */
   users: Lucide.UsersRound,
   versions: Lucide.Layers,
