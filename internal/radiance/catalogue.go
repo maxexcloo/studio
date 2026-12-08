@@ -27,7 +27,14 @@ type Model struct {
 	Pool    []string `json:"pool"`
 	// Parent is the model an alias, virtual name or adapter runs on; Catalogue lists only models
 	// without one.
-	Parent       string `json:"parent"`
+	Parent string `json:"parent"`
+	// Member marks a card a pool lists: a request may name it to force it, but no list offers it.
+	Member bool `json:"-"`
+	// Metadata holds the facts radiance.yaml states for the model; Studio reads its own keys.
+	Metadata struct {
+		Name   string `json:"name"`
+		Family string `json:"family"`
+	} `json:"metadata"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
 		ImageEdit bool `json:"image_edit"`
@@ -115,6 +122,18 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	if err != nil {
 		return nil, err
 	}
+	// A pool's members share its restriction.
+	poolOf := map[string]string{}
+	for _, card := range envelope.Data {
+		var pool struct {
+			ID   string   `json:"id"`
+			Pool []string `json:"pool"`
+		}
+		_ = json.Unmarshal(card, &pool)
+		for _, member := range pool.Pool {
+			poolOf[member] = pool.ID
+		}
+	}
 	seen := map[string]json.RawMessage{}
 	models := []Model{}
 	for _, card := range envelope.Data {
@@ -125,14 +144,17 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 			continue
 		}
 		model.Card = card
+		pool, member := poolOf[model.ID]
+		model.Member = member
 		if capabilities := present(fields["capabilities"]); capabilities != nil && !bytes.Equal(capabilities, known[model.ID].Capabilities) {
 			seen[model.ID] = capabilities
 		}
-		if account.AllowsModel(model.ID) && !restricted[model.ID] {
-			model.Family = known[model.ID].Family
+		if account.AllowsModel(model.ID) && !restricted[model.ID] && !restricted[pool] {
+			model.Family = cmp.Or(model.Metadata.Family, known[model.ID].Family)
 			models = append(models, model)
 		}
 	}
+
 	if len(seen) > 0 {
 		if err := db.SaveModelCapabilities(ctx, seen); err != nil {
 			return nil, err
