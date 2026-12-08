@@ -80,7 +80,10 @@ export const layerAbove = (
       layer !== ignore &&
       !layer.contains(owner) &&
       (target === undefined || layer.contains(target as Node | null)) &&
-      (!owner || owner.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING),
+      // A closed layer has no document position, and WebKit orders it at random.
+      (!owner ||
+        !layer.isConnected ||
+        owner.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING),
   );
 };
 

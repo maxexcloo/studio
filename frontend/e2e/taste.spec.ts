@@ -21,15 +21,17 @@ test("Settings › Taste saves Likes as typed, Dislikes marked never and where t
 }) => {
   // Other specs share this account's taste, so saves are answered here and change nothing.
   const saved: Edit[] = [];
+  let kept: Edit = {};
   await page.route("**/api/plugins/taste/profile", async (route) => {
     if (route.request().method() !== "PATCH") return route.fallback();
     const edit = route.request().postDataJSON() as Edit;
     saved.push(edit);
+    kept = { ...kept, ...edit };
     const current = (await (await page.request.get("/api/plugins/taste/profile")).json()) as {
       preferences: object;
     };
     return route.fulfill({
-      json: { ...current, preferences: { ...current.preferences, ...edit } },
+      json: { ...current, preferences: { ...current.preferences, ...kept } },
     });
   });
   await page.goto("/settings#taste");
