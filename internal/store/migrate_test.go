@@ -1,7 +1,6 @@
 package store
 
 import (
-	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -69,42 +68,9 @@ func TestMigrationsApplyByName(t *testing.T) {
 		t.Fatal("a database with migrations unknown to the binary was accepted")
 	}
 
-	// A plugin counted by version before names were recorded applies only what follows.
-	if _, err := db.write.ExecContext(ctx, "INSERT INTO plugin_migrations VALUES ('counted', 2)"); err != nil {
-		t.Fatal(err)
-	}
-	counted := fstest.MapFS{"001_a.sql": table("counted_a"), "002_b.sql": table("counted_a"), "003_c.sql": table("counted_c")}
-	if err := db.MigratePlugin(ctx, "counted", counted); err != nil {
-		t.Fatalf("a counted plugin re-ran its migrations: %v", err)
-	}
 	versions, err := db.SchemaVersions(ctx)
-	if err != nil || versions.Plugins["counted"] != 3 || versions.Plugins["fixture"] != 3 || versions.Store == 0 {
+	if err != nil || versions.Plugins["fixture"] != 3 || versions.Store == 0 {
 		t.Fatalf("unexpected schema versions %+v: %v", versions, err)
-	}
-}
-
-func TestStoreBootstrapsFromUserVersion(t *testing.T) {
-	ctx := t.Context()
-	file := filepath.Join(t.TempDir(), "studio.sqlite")
-	db, err := Open(ctx, file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	core, _ := fs.Glob(migrations, "migrations/*.sql")
-	// Simulate a database from before migrations were recorded by name.
-	if _, err := db.write.ExecContext(ctx, "DROP TABLE schema_migrations"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.write.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(core))); err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	if db, err = Open(ctx, file); err != nil {
-		t.Fatalf("an existing database re-ran its migrations: %v", err)
-	}
-	defer db.Close()
-	if versions, err := db.SchemaVersions(ctx); err != nil || versions.Store != len(core) {
-		t.Fatalf("bootstrap recorded %+v: %v", versions, err)
 	}
 }
 

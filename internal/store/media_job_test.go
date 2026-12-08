@@ -59,7 +59,7 @@ func TestMigrationLinksMediaToTheJobsThatMadeThem(t *testing.T) {
 	if _, err := tx.ExecContext(ctx, "CREATE TABLE schema_migrations (scope TEXT NOT NULL, name TEXT NOT NULL, applied_at INTEGER NOT NULL, PRIMARY KEY (scope, name))"); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyMigrations(ctx, tx, "", earlier, "migrations/*.sql", 0); err != nil {
+	if err := applyMigrations(ctx, tx, "", earlier, "migrations/*.sql"); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
