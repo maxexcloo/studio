@@ -26,7 +26,14 @@ import { useComparisonMenu } from "./useComparisonMenu";
 import toolbarClasses from "../../ui/PageToolbar.module.css";
 import galleryClasses from "../gallery/GalleryPage.module.css";
 
-const sorts = { newest: "Newest First", oldest: "Oldest First" };
+const sorts = {
+  newest: "Newest First",
+  oldest: "Oldest First",
+  most: "Most Variants",
+  fewest: "Fewest Variants",
+  name: "Name A–Z",
+  nameReverse: "Name Z–A",
+};
 type Sort = keyof typeof sorts;
 const verdicts = [
   { value: "like", label: "With Liked Variant", empty: "No comparisons with a liked variant." },
@@ -68,7 +75,7 @@ export function ComparisonList({ view }: { view: ReactNode }) {
   const filter: ComparisonFilter = {
     ...(search && { q: search }),
     ...(verdict && { verdict: verdict.value }),
-    ...(sort === "oldest" && { sort }),
+    ...(sort !== "newest" && { sort }),
     ...(archived && { archived: "true" }),
   };
   const compare = usePlugin("compare");

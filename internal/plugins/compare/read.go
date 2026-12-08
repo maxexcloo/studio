@@ -45,11 +45,18 @@ type variant struct {
 	MediaIDs []int64 `json:"mediaIds"`
 }
 
+// orders are the list's sorts. Newest and oldest page by ID; the rest page by offset.
+var orders = map[string]string{
+	"": "id DESC", "oldest": "id", "most": "variants DESC, id DESC", "fewest": "variants, id DESC",
+	"name": "lower(title), id DESC", "nameReverse": "lower(title) DESC, id DESC",
+}
+
 type listOptions struct {
 	id       int64
 	cursor   int64
+	offset   int64
 	media    int64
-	oldest   bool
+	sort     string
 	archived bool
 	status   string
 	kind     string
@@ -59,18 +66,23 @@ type listOptions struct {
 
 func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 	values := r.URL.Query()
-	opts := listOptions{oldest: values.Get("sort") == "oldest", status: values.Get("status"),
+	opts := listOptions{sort: values.Get("sort"), status: values.Get("status"),
 		verdict: values.Get("verdict"), kind: values.Get("kind"), search: strings.TrimSpace(values.Get("q")),
 		archived: values.Get("archived") == "true", cursor: math.MaxInt64}
-	if opts.oldest {
+	byID := opts.sort == "" || opts.sort == "oldest"
+	if opts.sort == "oldest" {
 		opts.cursor = 0
 	}
-	var err error
 	if raw := values.Get("cursor"); raw != "" {
-		opts.cursor, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || opts.cursor <= 0 {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n <= 0 {
 			plugin.Problem(w, http.StatusBadRequest, "Invalid comparison cursor")
 			return
+		}
+		if byID {
+			opts.cursor = n
+		} else {
+			opts.offset = n
 		}
 	}
 	if raw := values.Get("media"); raw != "" {
@@ -81,7 +93,7 @@ func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		opts.media = n
 	}
-	if len(opts.search) > 512 || (opts.verdict != "" && opts.verdict != "like" && opts.verdict != "dislike") ||
+	if _, ok := orders[opts.sort]; !ok || len(opts.search) > 512 || (opts.verdict != "" && opts.verdict != "like" && opts.verdict != "dislike") ||
 		(opts.status != "" && opts.status != "running" && opts.status != "ready" && opts.status != "failed") ||
 		(opts.kind != "" && opts.kind != "image" && opts.kind != "video") {
 		plugin.Problem(w, http.StatusBadRequest, "Invalid comparison filter")
@@ -93,6 +105,9 @@ func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if len(list) > pageSize {
 			list = list[:pageSize]
 			nextCursor = strconv.FormatInt(list[pageSize-1].ID, 10)
+			if !byID {
+				nextCursor = strconv.FormatInt(opts.offset+pageSize, 10)
+			}
 		}
 		plugin.JSON(w, http.StatusOK, map[string]any{"comparisons": list, "nextCursor": nextCursor})
 	}
@@ -123,8 +138,10 @@ func (s *service) one(ctx context.Context, account, id int64) (comparison, error
 func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]comparison, error) {
 	items := []comparison{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		order := orders[opts.sort]
 		rows, err := tx.QueryContext(ctx, `WITH runs AS (
 			SELECT c.*,
+			 (SELECT count(*) FROM comparison_variants v WHERE v.comparison_id=c.id) AS variants,
 			 CASE WHEN EXISTS(SELECT 1 FROM comparison_variants v JOIN jobs j ON v.job_id=j.id
 			                WHERE v.comparison_id=c.id AND j.status IN ('queued','running','cancelling')) THEN 'running'
 			      WHEN EXISTS(SELECT 1 FROM comparison_variants v LEFT JOIN jobs j ON v.job_id=j.id
@@ -132,7 +149,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			      ELSE 'ready' END AS status
 			FROM comparisons c
 			WHERE c.account_id=?1 AND (?2!=0 AND c.id=?2 OR ?2=0 AND (c.archived_at IS NOT NULL)=?3)
-			AND ((?4 AND c.id>?5) OR (NOT ?4 AND c.id<?5)) AND (?6='' OR EXISTS(SELECT 1 FROM comparison_variants v LEFT JOIN jobs j ON j.id=v.job_id
+			AND (?4 NOT IN ('','oldest') OR (?4='oldest' AND c.id>?5) OR (?4='' AND c.id<?5)) AND (?6='' OR EXISTS(SELECT 1 FROM comparison_variants v LEFT JOIN jobs j ON j.id=v.job_id
 			     JOIN json_each(`+variantMedia+`) ids JOIN media m ON m.id=ids.value
 			     WHERE v.comparison_id=c.id AND m.verdict=?6 AND m.deleted_at IS NULL AND NOT m.hidden))
 			AND (?7='' OR instr(lower(c.title||' '||c.prompt),lower(?7))>0
@@ -142,7 +159,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			 AND (v.media_id=?11 OR v.job_id=(SELECT job_id FROM media WHERE id=?11 AND account_id=?1))))
 		), page AS (
 			SELECT * FROM runs WHERE ?9='' OR status=?9
-			ORDER BY CASE WHEN ?4 THEN id ELSE -id END LIMIT ?10
+			ORDER BY `+order+` LIMIT ?10 OFFSET ?12
 		)
 		SELECT id,title,prompt,status,created_at,archived_at,parent_id,source_id,winner_id,
 		 (SELECT iif(count(*)=count(seed) AND count(DISTINCT seed)=1,min(seed),NULL) FROM (SELECT
@@ -154,9 +171,9 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 				FROM json_each(`+variantMedia+`) ids JOIN media m ON m.id=ids.value WHERE NOT m.hidden AND m.deleted_at IS NULL)))
 				ORDER BY v.position)
 		  FROM comparison_variants v LEFT JOIN jobs j ON j.id=v.job_id WHERE v.comparison_id=page.id)
-		FROM page ORDER BY CASE WHEN ?4 THEN id ELSE -id END`,
-			account, opts.id, opts.archived, opts.oldest, opts.cursor, opts.verdict, opts.search, opts.kind, opts.status, pageSize+1,
-			opts.media)
+		FROM page ORDER BY `+order,
+			account, opts.id, opts.archived, opts.sort, opts.cursor, opts.verdict, opts.search, opts.kind, opts.status, pageSize+1,
+			opts.media, opts.offset)
 		if err != nil {
 			return err
 		}

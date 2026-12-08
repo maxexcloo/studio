@@ -1,8 +1,10 @@
-import { Text } from "@mantine/core";
+import { Button, Stack, Text } from "@mantine/core";
 import type { MouseEvent } from "react";
 import { useJob } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
+import { icons } from "../../ui/icons";
 import { GalleryTile } from "../gallery/GalleryTile";
 import type { ItemDialogs } from "../gallery/MediaActionsDialogs";
 import type { TileSlot } from "../gallery/MediaGrid";
@@ -17,10 +19,12 @@ import classes from "./ComparePage.module.css";
 
 const noKeys = () => {};
 
+const stopped = ["cancelled", "cleared", "failed"];
+
 /**
  * One side's tile: its media, with the gallery's Like, Dislike and ⋯ menu given `actions`, its
- * variant's run while it has no media yet (progress, or why it failed), or "Unavailable" once its
- * media is gone.
+ * variant's run while it has no media yet, why it stopped (with Retry given `retry`), or
+ * "Unavailable" once its media is gone.
  */
 export function SideTile({
   side,
@@ -29,6 +33,7 @@ export function SideTile({
   label,
   pressed,
   actions,
+  retry,
   onActivate,
 }: {
   side: Side;
@@ -43,6 +48,7 @@ export function SideTile({
     dialogs: ItemDialogs;
     rate: (item: StoreMedia, rating: Rating) => void;
   };
+  retry?: { pending: boolean; run: () => void };
   onActivate: (event: MouseEvent) => void;
 }) {
   const modelName = useModelName();
@@ -83,16 +89,39 @@ export function SideTile({
         }
       />
     );
-  if (side.mediaId === undefined && side.variant.jobId !== undefined)
+  const { status, error } = side.variant;
+  const unfinished = side.mediaId === undefined && stopped.includes(status);
+  if (side.mediaId === undefined && side.variant.jobId !== undefined && !unfinished)
     return <SideRun jobId={side.variant.jobId} slot={slot} />;
   return (
-    <Text size="sm" c="dimmed" className={classes.missing}>
-      {side.variant.status === "failed" ? side.variant.error || "Failed" : "Unavailable"}
-    </Text>
+    <div className={classes.missing}>
+      <Stack gap="xs" align="center">
+        <Text size="sm" c="dimmed">
+          {status === "failed"
+            ? error || "Failed"
+            : status === "cancelled" && unfinished
+              ? "Cancelled"
+              : "Unavailable"}
+        </Text>
+        {retry && unfinished && (
+          <Button
+            size="compact-sm"
+            variant="default"
+            radius="xl"
+            leftSection={<icons.retry size={iconSizes.sm} />}
+            aria-label={`Retry ${side.label}`}
+            disabled={retry.pending}
+            onClick={retry.run}
+          >
+            Retry
+          </Button>
+        )}
+      </Stack>
+    </div>
   );
 }
 
-/** A variant still running, or failed, kept current by its job's events. */
+/** A variant still waiting or running, kept current by its job's events. */
 function SideRun({ jobId, slot }: { jobId: number; slot: TileSlot }) {
   const { data: job, entry } = useJob(jobId);
   if (!job) return null;

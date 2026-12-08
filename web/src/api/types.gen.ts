@@ -1684,6 +1684,14 @@ export interface StudioRoutes {
     response: CompareSubmission;
     transport: "json";
   };
+  "POST /api/plugins/compare/comparisons/{id}/variants/{position}/retry": {
+    params: { "id": string; "position": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: CompareSubmission;
+    transport: "json";
+  };
   "POST /api/plugins/dream/accounts/{id}/quota": {
     params: { "id": string; };
     query: Record<string, never>;
