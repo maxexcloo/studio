@@ -60,7 +60,7 @@ var issues = []struct{ pattern, avoid string }{
 
 // observeMark hears gallery marks: a reported result may make a proposal.
 func (s *service) observeMark(account int64, value any) {
-	if m, ok := value.(store.Media); ok && m.Review == "reported" {
+	if m, ok := value.(store.Media); ok && m.Issue != "" {
 		s.proposals.signal(account)
 	}
 }
@@ -273,8 +273,8 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 					Why: "Its recent results look alike", ProjectID: &id, Draft: draft, Evidence: alike})
 			}
 		}
-		reports, err := tx.QueryContext(ctx, `SELECT x.id,lower(x.review_note) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-			JOIN media x ON x.id=m.media_id WHERE c.account_id=?1 AND x.account_id=?1 AND c.project_id=?2 AND x.review='reported'
+		reports, err := tx.QueryContext(ctx, `SELECT x.id,lower(x.issue) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+			JOIN media x ON x.id=m.media_id WHERE c.account_id=?1 AND x.account_id=?1 AND c.project_id=?2 AND x.issue<>''
 			AND x.deleted_at IS NULL AND c.created_at>?3 ORDER BY x.id DESC LIMIT 100`, account, p.ID, time.Now().Add(-snooze).UnixMilli())
 		if err != nil {
 			return nil, err

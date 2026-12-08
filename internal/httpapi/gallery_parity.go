@@ -16,7 +16,7 @@ import (
 )
 
 func validReview(state string) bool {
-	return state == "pending" || state == "reviewed" || state == "reported"
+	return state == "pending" || state == "reviewed"
 }
 
 func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Session) {

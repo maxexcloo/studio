@@ -316,16 +316,20 @@ func (s *Store) DeleteCollection(ctx context.Context, account int64, id string) 
 	return s.write.QueryRowContext(ctx, `DELETE FROM gallery_collections WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
 }
 
-// ReportMedia dislikes an item and marks it reported with the issue, together.
+// ReportMedia dislikes an item, records its issue and marks it reviewed, together.
 func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string) (Media, error) {
 	var item Media
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		disliked, reported := "dislike", "reported"
+		disliked, reviewed := "dislike", "reviewed"
 		if _, err := setVerdict(ctx, tx, account, id, &disliked); err != nil {
 			return err
 		}
 		var err error
-		item, err = markMedia(ctx, tx, account, id, MediaMarks{Review: &reported, ReviewNote: &issue})
+		if item, err = markMedia(ctx, tx, account, id, MediaMarks{Review: &reviewed}); err != nil {
+			return err
+		}
+		item.Issue = issue
+		_, err = tx.ExecContext(ctx, "UPDATE media SET issue=? WHERE id=?", issue, id)
 		return err
 	})
 	return item, err

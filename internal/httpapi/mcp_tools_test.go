@@ -114,7 +114,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 
 	var acted []struct{ Media store.Media }
 	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d],"issue":"Text: garbled"}`, uploaded.Media.ID), &acted)
-	if len(acted) != 1 || acted[0].Media.Verdict != "dislike" || acted[0].Media.Review != "reported" {
+	if len(acted) != 1 || acted[0].Media.Verdict != "dislike" || acted[0].Media.Issue == "" {
 		t.Fatalf("gallery dislike with an issue: %+v", acted)
 	}
 	var found struct{ Items []struct{ Media store.Media } }

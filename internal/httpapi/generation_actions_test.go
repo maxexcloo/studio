@@ -184,8 +184,12 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 
 	reported := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"dislike","issue":"Hands: six fingers"}`, nil, 200))
-	if reported.Verdict != "dislike" || reported.Review != "reported" || reported.ReviewNote != "Hands: six fingers" {
+	if reported.Verdict != "dislike" || reported.Review != "reviewed" || reported.Issue != "Hands: six fingers" {
 		t.Fatalf("the disliked issue was not recorded: %+v", reported)
+	}
+	liked := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"like"}`, nil, 200))
+	if liked.Issue != "" || liked.Review != "reviewed" {
+		t.Fatalf("a like kept the issue or reset the review: %+v", liked)
 	}
 }
 
