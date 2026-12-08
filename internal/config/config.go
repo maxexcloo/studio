@@ -42,7 +42,7 @@ type Server struct {
 func (s Server) Address() string { return net.JoinHostPort(s.Host, strconv.Itoa(s.Port)) }
 
 type Auth struct {
-	Mode            string `yaml:"mode" doc:"single-user, for one person on this computer, or oidc for single sign-on." default:"single-user"`
+	Mode            string `yaml:"mode" doc:"single-user, for one person on this computer with no sign-in; local, for accounts with a username and password, the first set up in the browser; or oidc, for single sign-on." default:"single-user"`
 	AdminSubject    string `yaml:"admin-subject" doc:"The trusted single sign-on subject who becomes administrator on sign-in while there is none." example:"subject-id"`
 	Issuer          string `yaml:"issuer" doc:"The single sign-on issuer, for oidc." example:"https://login.example.org"`
 	ClientID        string `yaml:"client-id" doc:"Studio's single sign-on client ID, for oidc." example:"studio"`
@@ -57,9 +57,9 @@ type Radiance struct {
 }
 
 type Assistant struct {
-	Model         string `yaml:"model" doc:"Writes next steps and outlines results: a Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
-	FallbackModel string `yaml:"fallback-model" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat" app:"true"`
-	VisionModel   string `yaml:"vision-model" doc:"Reads images for Recreate with AI: a cloud/ model that takes images or a Radiance chat model, which the ask may load. Unset, Studio writes from a resident vision model or the item's caption." example:"cloud/vision-model" app:"true"`
+	Model         string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results: a Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
+	FallbackModel string `yaml:"fallback-model" options:"models:chat" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat" app:"true"`
+	VisionModel   string `yaml:"vision-model" options:"models:vision+cloud" doc:"Reads images for Recreate with AI: a cloud/ model that takes images or a Radiance chat model, which the ask may load. Unset, Studio writes from a resident vision model or the item's caption." example:"cloud/vision-model" app:"true"`
 }
 
 type Downloader struct {
@@ -69,14 +69,14 @@ type Downloader struct {
 }
 
 type Models struct {
-	Vision    string `yaml:"vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and people, and reviews Dream project results." example:"vision-chat" app:"true"`
-	Embedding string `yaml:"embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
+	Vision    string `yaml:"vision" options:"models:vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and people, and reviews Dream project results." example:"vision-chat" app:"true"`
+	Embedding string `yaml:"embedding" options:"models:embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
 }
 
 type Background struct {
 	Window       string `yaml:"window" doc:"The daily span of local time when captions and Dream reviews run; embeddings run whenever Radiance is idle. Unset, any time." example:"01:00-07:00" app:"true"`
-	Timezone     string `yaml:"timezone" doc:"The window's time zone." example:"Australia/Sydney" app:"true"`
-	MaxPerMinute int    `yaml:"max-per-minute" doc:"The most background requests a minute." default:"12" app:"true"`
+	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"Australia/Sydney" app:"true"`
+	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
@@ -225,13 +225,13 @@ func (c *Config) validate() error {
 	type field struct{ name, value string }
 	fields := []field{{"server.host", c.Server.Host}, {"data-dir", c.DataDir}, {"radiance.url", c.Radiance.URL}}
 	switch c.Auth.Mode {
-	case "single-user":
+	case "single-user", "local":
 	case "oidc":
 		fields = append(fields, field{"auth.issuer", c.Auth.Issuer},
 			field{"auth.client-id", c.Auth.ClientID},
 			field{"auth.client-secret-env", c.Auth.ClientSecretEnv})
 	default:
-		return fmt.Errorf("auth.mode: expected single-user or oidc")
+		return fmt.Errorf("auth.mode: expected single-user, local or oidc")
 	}
 	if c.Shares != nil {
 		fields = append(fields, field{"shares.signing-key-env", c.Shares.SigningKeyEnv})

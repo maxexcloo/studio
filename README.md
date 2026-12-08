@@ -21,7 +21,7 @@ chmod +x studio
 
 Open <http://localhost:8787>. Studio looks for Radiance at <http://localhost:8000>, and asks for another address on first run. It keeps its data in `data`, in the folder it starts from.
 
-[`config/compose.yaml`](config/compose.yaml) runs Studio, Radiance, Redlib and the model downloader from their published images. Copy [`config/.env.example`](config/.env.example) to `config/.env`, fill it in, then run `docker compose -f config/compose.yaml up -d`.
+[`config/compose.yaml`](config/compose.yaml) runs Studio, Radiance, Redlib and the model downloader from their published images. Copy [`config/.env.example`](config/.env.example) to `config/.env`, fill it in, then run `docker compose -f config/compose.yaml up -d` and open <http://localhost:8787>, where the first visit sets up Studio's administrator.
 
 For Kubernetes, Studio's own deployment in [kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/studio) is an example.
 

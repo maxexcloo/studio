@@ -1137,7 +1137,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "singleUser": boolean; };
+    response: { "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/notifications": {
@@ -1171,6 +1171,14 @@ export interface StudioRoutes {
     request: void;
     response: Blob;
     transport: "binary";
+  };
+  "GET /api/sign-in": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "mode": string; "setUp": boolean; };
+    transport: "json";
   };
   "GET /api/upscale": {
     params: Record<string, never>;
@@ -1224,7 +1232,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "role"?: string | null; "subject"?: string; };
+    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
     response: StoreAdminAccount;
     transport: "json";
   };
@@ -1288,7 +1296,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "role"?: string | null; "subject"?: string; };
+    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
     response: StoreAdminAccount;
     transport: "json";
   };
@@ -2044,6 +2052,22 @@ export interface StudioRoutes {
     response: Array<StoreJob> | null;
     transport: "json";
   };
+  "POST /api/sign-in": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiCredentialsInput;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/sign-in/set-up": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiCredentialsInput;
+    response: void;
+    transport: "json";
+  };
   "POST /api/usage-events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2154,6 +2178,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "uncensoredModels": boolean; };
     response: StoreAccount;
+    transport: "json";
+  };
+  "PUT /api/me/password": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "current": string; "password": string; };
+    response: void;
     transport: "json";
   };
   "PUT /api/media/{id}/verdict": {
@@ -2585,11 +2617,13 @@ export type DreamVersionedPolicyInput = { "hardCeiling": boolean; "imageIdleMinu
 
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "vectors": number; "vectorsOn": boolean; };
 
-export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "key": string; "kind": string; "restart": boolean; "source": string; "value": JSONValue; };
+export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "key": string; "kind": string; "max"?: number; "min"?: number; "options"?: string; "restart": boolean; "source": string; "value": JSONValue; };
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
 export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": number; };
+
+export type HttpapiCredentialsInput = { "password": string; "username": string; };
 
 export type HttpapiJobSelectionInput = { "ids": Array<number> | null; };
 
@@ -2765,29 +2799,23 @@ export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"
 
 export type StudioRPCResponse = { "id"?: string | number | null; "jsonrpc": "2.0"; "result": JSONValue; } | { "error": { "code": number; "data"?: JSONValue; "message": string; }; "id"?: string | number | null; "jsonrpc": "2.0"; };
 
-export type TasteArea = { "guidance": string; "taste": boolean; };
-
-export type TasteAreaEditInput = { "guidance"?: string | null; "taste"?: boolean | null; };
-
-export type TasteAreas = { "chats": TasteArea; "dream": TasteArea; "suggestions": TasteArea; "writing": TasteArea; };
-
 export type TasteLearnt = { "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; "summary": string; };
 
-export type TasteListEditInput = { "add"?: Array<string> | null; "remove"?: Array<string> | null; };
+export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 
-export type TasteMarks = { "loras": Array<string> | null; "models": Array<string> | null; "shapes": Array<string> | null; "tags": Array<string> | null; "words": Array<string> | null; };
-
-export type TasteMarksEditInput = { "add": TasteMarksInput; "remove": TasteMarksInput; };
-
-export type TasteMarksInput = { "loras": Array<string> | null; "models": Array<string> | null; "shapes": Array<string> | null; "tags": Array<string> | null; "words": Array<string> | null; };
-
-export type TastePreferenceEditInput = { "areas"?: Record<string, TasteAreaEditInput> | null; "exclusions"?: TasteListEditInput | null; "favourites"?: TasteMarksEditInput | null; "less"?: TasteMarksEditInput | null; "notes"?: string | null; };
-
-export type TastePreferences = { "areas": TasteAreas; "exclusions": Array<string> | null; "favourites": TasteMarks; "less": TasteMarks; "notes": string; };
+export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; };
 
 export type TasteProfile = { "learnt": TasteLearnt; "preferences": TastePreferences; };
 
 export type TasteRatingInput = { "otherId"?: number; "score"?: number; "setId"?: string; "winnerId"?: number; };
+
+export type TasteRef = { "id": string; "kind": string; "never"?: boolean; };
+
+export type TasteRefInput = { "id": string; "kind": string; "never"?: boolean; };
+
+export type TasteSide = { "refs": Array<TasteRef> | null; "text": string; };
+
+export type TasteSideInput = { "refs": Array<TasteRefInput> | null; "text": string; };
 
 export type TasteSuggestion = { "id": number; "score": number; };
 

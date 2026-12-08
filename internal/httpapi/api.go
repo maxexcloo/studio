@@ -52,6 +52,10 @@ func (a API) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/auth/login", a.Auth.Login)
 	mux.HandleFunc("GET /api/auth/callback", a.Auth.Callback)
+	mux.HandleFunc("GET /api/sign-in", a.signIn)
+	mux.HandleFunc("POST /api/sign-in", a.password)
+	mux.HandleFunc("POST /api/sign-in/set-up", a.setUp)
+	mux.HandleFunc("PUT /api/me/password", a.authenticated(a.changePassword))
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/me", a.authenticated(a.me))
 	mux.HandleFunc("GET /api/models", a.authenticated(a.models))
@@ -189,14 +193,8 @@ func (a API) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func lookup(w http.ResponseWriter, err error) bool {
-	if errors.Is(err, sql.ErrNoRows) {
-		plugin.Problem(w, http.StatusNotFound, "Item not found")
-	} else if err != nil {
-		plugin.Internal(w, err)
-	}
-	return err == nil
-}
+// lookup answers a failed request as every feature does, naming a missing record as an item.
+func lookup(w http.ResponseWriter, err error) bool { return plugin.Respond(w, err, "Item not found") }
 
 func positive(value string) (int64, error) {
 	n, err := strconv.ParseInt(value, 10, 64)

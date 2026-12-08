@@ -98,7 +98,7 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 		return
 	}
 	job, err := a.Queue.Admit(r.Context(), session.Account, job)
-	if jobResult(w, err) {
+	if lookup(w, err) {
 		plugin.JSON(w, http.StatusAccepted, job)
 	}
 }
@@ -153,7 +153,7 @@ func (a API) cancelJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 		plugin.Problem(w, http.StatusConflict, "Job results are being saved")
 		return
 	}
-	if jobResult(w, err) {
+	if lookup(w, err) {
 		plugin.JSON(w, http.StatusAccepted, job)
 	}
 }
@@ -182,7 +182,7 @@ func (a API) preview(w http.ResponseWriter, r *http.Request, session auth.Sessio
 
 func (a API) upscaleOptions(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	options, err := a.Queue.UpscaleOptions(r.Context(), session.Account)
-	if jobResult(w, err) {
+	if lookup(w, err) {
 		plugin.JSON(w, http.StatusOK, options)
 	}
 }

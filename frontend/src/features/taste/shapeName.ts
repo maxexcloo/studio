@@ -1,4 +1,5 @@
-const shapes: [number, number][] = [
+/** Common shapes as width and height. */
+export const shapes: [number, number][] = [
   [1, 1],
   [4, 5],
   [3, 4],
@@ -21,3 +22,6 @@ export function shapeName(shape: string) {
   const orientation = ratio > 1.02 ? "Landscape" : ratio < 0.98 ? "Portrait" : "Square";
   return `${orientation} ${near ? `${near[0]}:${near[1]}` : `${shape}:1`}`;
 }
+
+/** A shape as Taste stores it: its width-over-height ratio to two places, such as "0.67". */
+export const shapeRatio = ([w, h]: [number, number]) => String(Math.round((w / h) * 100) / 100);
