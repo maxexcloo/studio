@@ -42,7 +42,7 @@ type Server struct {
 func (s Server) Address() string { return net.JoinHostPort(s.Host, strconv.Itoa(s.Port)) }
 
 type Auth struct {
-	Mode            string `yaml:"mode" doc:"single-user, for one person on this computer, or oidc for single sign-on." default:"single-user"`
+	Mode            string `yaml:"mode" doc:"single-user, for one person on this computer with no sign-in; local, for accounts with a username and password, the first set up in the browser; or oidc, for single sign-on." default:"single-user"`
 	AdminSubject    string `yaml:"admin-subject" doc:"The trusted single sign-on subject who becomes administrator on sign-in while there is none." example:"subject-id"`
 	Issuer          string `yaml:"issuer" doc:"The single sign-on issuer, for oidc." example:"https://login.example.org"`
 	ClientID        string `yaml:"client-id" doc:"Studio's single sign-on client ID, for oidc." example:"studio"`
@@ -225,13 +225,13 @@ func (c *Config) validate() error {
 	type field struct{ name, value string }
 	fields := []field{{"server.host", c.Server.Host}, {"data-dir", c.DataDir}, {"radiance.url", c.Radiance.URL}}
 	switch c.Auth.Mode {
-	case "single-user":
+	case "single-user", "local":
 	case "oidc":
 		fields = append(fields, field{"auth.issuer", c.Auth.Issuer},
 			field{"auth.client-id", c.Auth.ClientID},
 			field{"auth.client-secret-env", c.Auth.ClientSecretEnv})
 	default:
-		return fmt.Errorf("auth.mode: expected single-user or oidc")
+		return fmt.Errorf("auth.mode: expected single-user, local or oidc")
 	}
 	if c.Shares != nil {
 		fields = append(fields, field{"shares.signing-key-env", c.Shares.SigningKeyEnv})

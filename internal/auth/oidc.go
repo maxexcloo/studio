@@ -14,6 +14,11 @@ import (
 const loginCookie = "studio_oidc"
 
 func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
+	// Local sign-in asks on Studio's own page.
+	if s.mode == "local" {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	if s.local {
 		if _, err := s.Authenticate(w, r); err != nil {
 			signInResult(w, r, "unavailable")
