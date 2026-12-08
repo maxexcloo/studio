@@ -198,7 +198,7 @@ func (s *Service) caption(ctx context.Context) (bool, error) {
 	if idle, err := s.db.QueueIdle(ctx); err != nil || !idle {
 		return false, err
 	}
-	item, err := s.db.Undescribed(ctx)
+	item, err := s.db.Undescribed(ctx, s.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

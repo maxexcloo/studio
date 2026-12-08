@@ -49,6 +49,18 @@ func TestWindowCrossesMidnight(t *testing.T) {
 	if !(Window{}).open(time.Now()) {
 		t.Fatal("no window should mean any time")
 	}
+	for hour, want := range map[int]int{12: 22, 23: 0, 2: 0} {
+		next := w.next(time.Date(2026, 12, 6, hour, 0, 0, 0, time.UTC))
+		if hour == 12 && next.Hour() != want || hour == 12 && next.Day() != 6 {
+			t.Fatalf("window after %02d:00 opens at %v", hour, next)
+		}
+		if hour != 12 && !next.IsZero() {
+			t.Fatalf("window open at %02d:00 has no next opening: %v", hour, next)
+		}
+	}
+	if next := (Window{From: time.Hour, To: 2 * time.Hour, Location: time.UTC}).next(time.Date(2026, 12, 6, 5, 0, 0, 0, time.UTC)); next.Day() != 7 || next.Hour() != 1 {
+		t.Fatalf("window opens tomorrow at %v", next)
+	}
 }
 
 func fastBackground(t *testing.T, fleet *radiancefake.Fleet) (*Background, *Client) {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"math"
 	"time"
 )
@@ -18,10 +19,17 @@ func notRetrying(task string) string {
 	return " AND NOT EXISTS (SELECT 1 FROM gallery_retries r WHERE r.media_id = media.id AND r.task = '" + task + "' AND r.due > ?)"
 }
 
-// Undescribed is the newest visible item without a caption, or sql.ErrNoRows.
-func (s *Store) Undescribed(ctx context.Context) (Media, error) {
-	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE described = '' AND "+visibleMedia+
-		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", time.Now().UnixMilli()))
+// Undescribed is the newest visible item without a caption, else the newest whose caption was
+// written under other instructions than version, or sql.ErrNoRows.
+func (s *Store) Undescribed(ctx context.Context, version string) (Media, error) {
+	now := time.Now().UnixMilli()
+	item, err := scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE described = '' AND "+visibleMedia+
+		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", now))
+	if !errors.Is(err, sql.ErrNoRows) {
+		return item, err
+	}
+	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE described <> ? AND "+visibleMedia+
+		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", version, now))
 }
 
 // Unembedded lists the newest visible or staged items without a vector: staged results awaiting a
@@ -181,8 +189,8 @@ func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 	return !busy, err
 }
 
-// DescriptionStatus is what the background description has left: items without a caption and
-// items without a vector from the embedding model.
+// DescriptionStatus is what the background description has left: items without a caption from the
+// current instructions and items without a vector from the embedding model.
 type DescriptionStatus struct {
 	Captions int `json:"captions"`
 	Vectors  int `json:"vectors"`
@@ -190,11 +198,11 @@ type DescriptionStatus struct {
 	Failed int `json:"failed"`
 }
 
-func (s *Store) DescriptionStatus(ctx context.Context, model string) (DescriptionStatus, error) {
+func (s *Store) DescriptionStatus(ctx context.Context, model, version string) (DescriptionStatus, error) {
 	var out DescriptionStatus
-	err := s.read.QueryRowContext(ctx, `SELECT coalesce(sum(described = ''), 0), coalesce(sum(v.media_id IS NULL OR v.model <> ?1), 0),
+	err := s.read.QueryRowContext(ctx, `SELECT coalesce(sum(described <> ?3), 0), coalesce(sum(v.media_id IS NULL OR v.model <> ?1), 0),
 		(SELECT count(*) FROM gallery_retries WHERE due = ?2)
-		FROM media LEFT JOIN media_vectors v ON v.media_id = media.id WHERE `+visibleMedia, model, int64(math.MaxInt64)).
+		FROM media LEFT JOIN media_vectors v ON v.media_id = media.id WHERE `+visibleMedia, model, int64(math.MaxInt64), version).
 		Scan(&out.Captions, &out.Vectors, &out.Failed)
 	return out, err
 }
