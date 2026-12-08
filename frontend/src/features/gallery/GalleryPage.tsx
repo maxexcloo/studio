@@ -6,7 +6,6 @@ import { lazyLoaded } from "../../ui/lazyLoaded";
 import { failure } from "../../ui/notify";
 import { OpenMediaProvider } from "../../ui/SharedMedia";
 import { useHeldWhile } from "../../ui/useHeldWhile";
-import { ComposerDock } from "../generation/composer/ComposerDock";
 import type { OpenComposerState } from "../generation/openComposer";
 import { GalleryList } from "./GalleryList";
 import { type Kind, type ShownChoice, type Transient, homeChoice } from "./galleryState";
@@ -25,6 +24,11 @@ import {
   viewerPathId,
 } from "./viewerLink";
 
+// The composer loads beside the page rather than in its first chunk; it starts loading at once.
+const [ComposerDock, preloadComposerDock] = lazyLoaded(() =>
+  import("../generation/composer/ComposerDock").then((module) => module.ComposerDock),
+);
+void preloadComposerDock();
 const [GalleryRuns] = lazyLoaded(() =>
   import("./GalleryRuns").then((module) => module.GalleryRuns),
 );
@@ -214,16 +218,18 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     else void navigate(galleryPath(kind), { replace: true, state: current.location.state });
   }, [navigate, kind]);
   const dock = !selecting && !route && (
-    <ComposerDock
-      kind={kind}
-      compose={Boolean(state.compose)}
-      shared={state.shared ?? ""}
-      opening={opening}
-      onBack={source ? backToSource : undefined}
-      onDropState={(name) => setTransient({ [name]: undefined } as Partial<Transient>)}
-      onKindChange={switchKind}
-      onCompared={(id) => void navigate(`/compare/${id}`)}
-    />
+    <Suspense fallback={null}>
+      <ComposerDock
+        kind={kind}
+        compose={Boolean(state.compose)}
+        shared={state.shared ?? ""}
+        opening={opening}
+        onBack={source ? backToSource : undefined}
+        onDropState={(name) => setTransient({ [name]: undefined } as Partial<Transient>)}
+        onKindChange={switchKind}
+        onCompared={(id) => void navigate(`/compare/${id}`)}
+      />
+    </Suspense>
   );
   // Covered by the viewer, the list, grid and composer keep their last render while it steps.
   const page = useHeldWhile(
