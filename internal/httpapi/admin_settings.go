@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -37,7 +38,7 @@ type appSetting struct {
 // out (PUT), after checking Studio would still start with it.
 func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if session.Account.Role != store.Administrator {
-		problem(w, http.StatusForbidden, "Administrator access required")
+		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
 		return
 	}
 	ctx := r.Context()
@@ -51,11 +52,11 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		key := r.PathValue("key")
 		i := indexSetting(app, key)
 		if i < 0 {
-			problem(w, http.StatusNotFound, "Setting not found")
+			plugin.Problem(w, http.StatusNotFound, "Setting not found")
 			return
 		}
 		if s.File.Has(key) {
-			problem(w, http.StatusConflict, "Set in studio.yaml")
+			plugin.Problem(w, http.StatusConflict, "Set in studio.yaml")
 			return
 		}
 		var body struct {
@@ -66,7 +67,7 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		}
 		value, ok := settingValue(app[i].Kind, body.Value)
 		if !ok {
-			problem(w, http.StatusBadRequest, "Invalid "+app[i].Kind+" for "+key)
+			plugin.Problem(w, http.StatusBadRequest, "Invalid "+app[i].Kind+" for "+key)
 			return
 		}
 		candidate := maps.Clone(stored)
@@ -80,7 +81,7 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 			err = s.Check(cfg)
 		}
 		if err != nil {
-			problem(w, http.StatusBadRequest, err.Error())
+			plugin.Problem(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		if value == nil {
@@ -99,13 +100,13 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		v := values[setting.Key]
 		out[i] = appSetting{setting, v, !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
 	}
-	send(w, http.StatusOK, out)
+	plugin.JSON(w, http.StatusOK, out)
 }
 
 // restart restarts Studio for an administrator, applying changed settings.
 func (a API) restart(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if session.Account.Role != store.Administrator {
-		problem(w, http.StatusForbidden, "Administrator access required")
+		plugin.Problem(w, http.StatusForbidden, "Administrator access required")
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
