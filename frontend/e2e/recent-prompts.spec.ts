@@ -1,4 +1,4 @@
-import { expandComposer, expect, finishTyping, generate, test, unique } from "./fixtures";
+import { expandComposer, expect, generate, test, unique } from "./fixtures";
 
 test("Recent counts a prompt's runs and likes one not yet run @shared", async ({
   page,
@@ -11,7 +11,6 @@ test("Recent counts a prompt's runs and likes one not yet run @shared", async ({
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(unsent);
-  await finishTyping(page);
   await composer.getByRole("button", { name: "Recent", exact: true }).click();
   const recent = page.getByRole("dialog", { name: "Recent", exact: true });
   const search = recent.getByRole("textbox", { name: "Search Prompt History", exact: true });
@@ -31,7 +30,6 @@ test("The negative prompt keeps its own Recent @shared", async ({ page, request 
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill("A pier at dusk");
-  await finishTyping(page);
   // The model reads a negative prompt only with guidance above 1.
   await composer.getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });

@@ -9,14 +9,12 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { iconSizes } from "../../../theme";
 import { ClearButton } from "../../../ui/ClearButton";
 import { icons } from "../../../ui/icons";
-import { keepFocus } from "../../../ui/keepFocus";
 import { LoadingState } from "../../../ui/LoadingState";
-import { TextToolsBar } from "../../../ui/TextBox";
 import { useFailureBanner } from "../../../ui/useFailureBanner";
 import { usePhone } from "../../../ui/usePhone";
 import type { PromptAssist } from "./assistant";
@@ -29,7 +27,6 @@ import { RecentButton } from "./recent";
 import { emptyPromptReason } from "./submit";
 import { blockedProps, submitShortcut } from "./submitControls";
 
-import textClasses from "../../../ui/TextBox.module.css";
 import classes from "./ComposerEditor.module.css";
 
 /** The expanded composer: prompt, negative prompt, chips and actions. */
@@ -40,7 +37,6 @@ export function ComposerEditor({
   onKindChange,
   focusPrompt = false,
   fill = false,
-  onDone,
 }: {
   assist: PromptAssist;
   submit: {
@@ -57,17 +53,14 @@ export function ComposerEditor({
   focusPrompt?: boolean;
   /**
    * Fills the phone Generate sheet without scrolling: the prompt takes the room above a bottom bar
-   * of the chips and actions, and a text box being edited takes it alone.
+   * of the chips and actions.
    */
   fill?: boolean;
-  /** Done in the filled sheet: leaves the text box being edited, keeping focus in the sheet. */
-  onDone?: () => void;
 }) {
   const { error, isPending } = useComposerProfile();
   useFailureBanner(error);
   const phone = usePhone();
   const kind = useDraft((draft) => draft.kind);
-  const [toolsBar, setToolsBar] = useState<HTMLDivElement | null>(null);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const placedCaret = useRef(false);
   useLayoutEffect(() => {
@@ -109,9 +102,20 @@ export function ComposerEditor({
             {blockedReason}
           </Text>
         )}
-        <TextToolsBar.Provider value={fill ? toolsBar : null}>
-          <PromptFields assist={assist} fill={fill} textareaRef={prompt} />
-        </TextToolsBar.Provider>
+        <PromptFields
+          assist={assist}
+          fill={fill}
+          textareaRef={prompt}
+          primary={
+            fill
+              ? {
+                  label: submit.label.split(" ")[0]!,
+                  disabled: !!blockedReason || submit.pending,
+                  onClick: submit.run,
+                }
+              : undefined
+          }
+        />
         {!fill && inputs}
         {!!submit.error && (
           <Alert color="red">
@@ -119,7 +123,7 @@ export function ComposerEditor({
           </Alert>
         )}
       </div>
-      <div className={fill ? `${classes.footer} ${textClasses.footerSurface}` : classes.footer}>
+      <div className={classes.footer}>
         {fill && inputs}
         <Group
           role="group"
@@ -128,10 +132,7 @@ export function ComposerEditor({
           gap="xs"
           wrap="nowrap"
         >
-          {/* A text box being edited puts its tools here, with Done, in place of the output and Clear. */}
-          {fill && <div ref={setToolsBar} className={classes.textTools} />}
           <SegmentedControl
-            className={classes.resting}
             aria-label="Generation Output"
             radius="xl"
             style={{ flexShrink: 0 }}
@@ -154,21 +155,14 @@ export function ComposerEditor({
             }))}
           />
           <Group className={classes.actions} gap="xs" wrap="nowrap" miw={0} justify="flex-end">
-            <ClearButton
-              className={classes.resting}
-              onClear={clear.onClear}
-              onUndo={clear.onUndo}
-            />
-            <div className={classes.resting}>
-              <RecentButton />
-            </div>
+            <ClearButton onClear={clear.onClear} onUndo={clear.onUndo} />
+            <RecentButton />
             <Tooltip
               label={blockedReason}
               disabled={phone || !blockedReason}
               events={{ focus: true, hover: true, touch: false }}
             >
               <Button
-                className={fill ? classes.resting : undefined}
                 type="submit"
                 radius="xl"
                 rightSection={phone ? undefined : <ArrowUp size={iconSizes.lg} />}
@@ -181,17 +175,6 @@ export function ComposerEditor({
                 {phone ? submit.label.split(" ")[0] : submit.label}
               </Button>
             </Tooltip>
-            {fill && (
-              <Button
-                className={classes.typing}
-                radius="xl"
-                // The text keeps focus until the press ends, so the bar keeps Done under it.
-                onMouseDown={keepFocus}
-                onClick={onDone}
-              >
-                Done
-              </Button>
-            )}
           </Group>
         </Group>
       </div>

@@ -96,7 +96,6 @@
   "ui/SectionToolbar.tsx": 5,
   "ui/SettingRows.tsx": 2,
   "ui/TextBox.module.css": 3,
-  "ui/TextBoxEditor.tsx": 2,
   "ui/TextBoxTools.tsx": 10,
   "ui/TextEntrySheet.tsx": 1,
   "ui/TitleSelect.tsx": 3,

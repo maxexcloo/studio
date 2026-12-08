@@ -1,6 +1,6 @@
 import { type Page } from "@playwright/test";
 
-import { expandComposer, expect, finishTyping, generate, isPhone, test, unique } from "./fixtures";
+import { expandComposer, expect, generate, isPhone, test, unique } from "./fixtures";
 
 /** A Library section's search: in its toolbar on desktop, behind its button on phones. */
 async function searchSection(page: Page, label: string, query: string) {
@@ -52,7 +52,6 @@ test("A preset saved in the composer is listed, renamed and deleted in Library",
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill("A calm harbour");
-  await finishTyping(page);
   await composer.getByRole("button", { name: "Presets", exact: true }).click();
   const presets = page.getByRole("dialog", { name: "Presets", exact: true });
   const field = presets.getByLabel("Preset Name", { exact: true });
@@ -89,7 +88,6 @@ test("Edit in Composer loads a Library preset into the draft", async ({ page }) 
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
-  await finishTyping(page);
   await composer.getByRole("button", { name: "Presets", exact: true }).click();
   const presets = page.getByRole("dialog", { name: "Presets", exact: true });
   const field = presets.getByLabel("Preset Name", { exact: true });

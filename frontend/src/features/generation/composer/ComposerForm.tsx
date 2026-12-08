@@ -63,14 +63,12 @@ export function ComposerForm({
   compact = false,
   focusPrompt,
   fill,
-  onDone,
   onKindChange,
   onSubmitted,
 }: {
   compact?: boolean;
   focusPrompt?: boolean;
   fill?: boolean;
-  onDone?: () => void;
   onKindChange: (kind: Kind) => void;
   onSubmitted: (result: { comparison?: number; job?: number }) => void;
 }) {
@@ -139,7 +137,6 @@ export function ComposerForm({
         onKindChange={onKindChange}
         focusPrompt={focusPrompt}
         fill={fill}
-        onDone={onDone}
       />
     </Suspense>
   );

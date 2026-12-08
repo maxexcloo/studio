@@ -1,11 +1,11 @@
 import { ActionIcon, Box, Group, Paper, Tooltip } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, useEffect, useRef } from "react";
 
 import { icons } from "../../ui/icons";
-import { TextBox, TextToolsBar } from "../../ui/TextBox";
+import { TextBox } from "../../ui/TextBox";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
-import { usePhone, useTouch } from "../../ui/usePhone";
+import { useTouch } from "../../ui/usePhone";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
 import { useModelName } from "../generation/composer/models";
 import { usePeopleMentions } from "../generation/composer/people";
@@ -19,7 +19,8 @@ import classes from "./Chat.module.css";
  * The message box, offering saved people after `@`, its images (picked, pasted or dropped, for a
  * model that reads them) and text files (written into the message), its model and Send. Enter
  * sends and Shift+Enter starts a line where there is a keyboard with Enter to spare; touch
- * keyboards keep Enter for new lines. While a phone types in it, it alone rises above the keyboard.
+ * keyboards keep Enter for new lines. A phone edits the message in its full-screen editor, whose Send
+ * sends it; other touch screens type in place, the box rising above the keyboard.
  */
 export function ChatComposer({
   draft,
@@ -53,11 +54,9 @@ export function ChatComposer({
   readsImages: boolean;
 }) {
   const modelName = useModelName();
-  const phone = usePhone();
   const touch = useTouch();
   const field = useRef<HTMLTextAreaElement>(null);
   const surface = useRef<HTMLDivElement>(null);
-  const [toolsBar, setToolsBar] = useState<HTMLDivElement | null>(null);
   const mentions = usePeopleMentions();
   const typing = useTypingIn(touch, (element) => Boolean(surface.current?.contains(element)));
   // The thread keeps its own place, so leaving the field doesn't scroll back to where typing began.
@@ -95,24 +94,22 @@ export function ChatComposer({
             onRemove={attachments.remove}
           />
         )}
-        <TextToolsBar.Provider value={phone ? toolsBar : null}>
-          <TextBox
-            ref={field}
-            aria-label="Message"
-            placeholder="Message"
-            variant="unstyled"
-            inline
-            autosize
-            minRows={1}
-            maxRows={8}
-            maxLength={maxMessage}
-            value={draft}
-            onChange={onDraft}
-            onKeyDown={enter}
-            mentions={mentions}
-          />
-        </TextToolsBar.Provider>
-        <Group gap="xs" wrap="nowrap" justify="space-between">
+        <TextBox
+          ref={field}
+          aria-label="Message"
+          placeholder="Message"
+          variant="unstyled"
+          autosize
+          minRows={1}
+          maxRows={8}
+          maxLength={maxMessage}
+          value={draft}
+          onChange={onDraft}
+          onKeyDown={enter}
+          mentions={mentions}
+          primary={{ label: "Send", disabled: !canSend, onClick: send }}
+        />
+        <Group gap="xs" wrap="nowrap">
           <ChipSelect
             name="Model"
             label={
@@ -136,10 +133,10 @@ export function ChatComposer({
             disabled={attachments.uploading}
             onFiles={(files) => attachments.add(files, readsImages)}
           />
-          <Group gap={4} wrap="nowrap" ref={setToolsBar} className={classes.composerTools} />
           <Tooltip label={onStop ? "Stop" : "Send"} disabled={touch}>
             <ActionIcon
               aria-label={onStop ? "Stop" : "Send"}
+              ml="auto"
               size={36}
               radius="xl"
               variant="filled"
