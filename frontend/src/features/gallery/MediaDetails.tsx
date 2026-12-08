@@ -15,6 +15,7 @@ import {
   changesFrom,
   lorasOf,
   modelLabel,
+  modelName,
   outputRows,
   paramsOf,
   referencesOf,
@@ -159,6 +160,11 @@ export function MediaDetails({
           {admin && (
             <Text size="xs" c="dimmed">
               {item.model}
+            </Text>
+          )}
+          {typeof paramsOf(item).served === "string" && (
+            <Text size="xs" c="dimmed">
+              Ran On {modelName({ model: String(paramsOf(item).served) }, profiles)}
             </Text>
           )}
           {item.fallback && (

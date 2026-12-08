@@ -22,6 +22,7 @@ type picture struct {
 	Index  int     `json:"index"`
 	Step   int     `json:"partial_image_index,omitempty"`
 	Seed   *uint64 `json:"seed,omitempty"`
+	Model  string  `json:"model"`
 }
 
 func images(w http.ResponseWriter, r *http.Request, kind string) {
@@ -49,7 +50,7 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 			return
 		}
 	}
-	if input.Model != ImageModel && input.Model != InpaintModel {
+	if input.Model != ImageModel && input.Model != InpaintModel && input.Model != PoolModel {
 		problem(w, http.StatusNotFound, "unknown image model")
 		return
 	}
@@ -66,7 +67,10 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 	}
 	output := make([]picture, 0, input.N)
 	for index := range input.N {
-		final := picture{Data: imageData, Format: "png", Size: "64x48", Index: index}
+		final := picture{Data: imageData, Format: "png", Size: "64x48", Index: index, Model: input.Model}
+		if input.Model == PoolModel {
+			final.Model = PoolMember
+		}
 		if input.Stream {
 			preview := final
 			preview.Type = kind + ".partial_image"

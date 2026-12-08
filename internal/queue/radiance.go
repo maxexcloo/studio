@@ -72,7 +72,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 				// Radiance counts previews per image, starting at one.
 				return reporter.Progress(100 * (image.Index*(previews+1) + image.Step) / max(1, n*(previews+1)))
 			}
-			record, err := result(job, request, "image", mime, image.Size, 0, image.Seed)
+			record, err := result(job, request, "image", mime, image.Size, 0, image.Seed, image.Served)
 			if err != nil {
 				return err
 			}
@@ -121,7 +121,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	}
 	return followVideo(ctx, p.client, p.interval, id, submit, reporter, func(video radiance.Video) (store.Media, error) {
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
-		return result(job, request, "video", "video/mp4", video.Size, duration, video.Seed)
+		return result(job, request, "video", "video/mp4", video.Size, duration, video.Seed, "")
 	})
 }
 
@@ -229,7 +229,7 @@ func parameters(job store.Job) (map[string]json.RawMessage, error) {
 	return request, err
 }
 
-func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64) (store.Media, error) {
+func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64, served string) (store.Media, error) {
 	params := make(map[string]json.RawMessage, len(request))
 	for key, value := range request {
 		switch {
@@ -242,6 +242,9 @@ func result(job store.Job, request map[string]json.RawMessage, kind, mime, size 
 	}
 	if seed != nil {
 		params["seed"] = json.RawMessage(strconv.FormatUint(*seed, 10))
+	}
+	if served != "" && served != job.Model {
+		params["served"], _ = json.Marshal(served)
 	}
 	var prompt string
 	_ = json.Unmarshal(request["prompt"], &prompt)
