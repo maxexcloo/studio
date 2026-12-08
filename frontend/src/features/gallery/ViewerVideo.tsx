@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { LoadingState } from "../../ui/LoadingState";
-import { closingPopup } from "../../ui/popupClicks";
 import type { useSwipe } from "../../ui/useSwipe";
 import { useVideoSound } from "./useVideoSound";
 import { type PlaybackFailure, playVideo, useVideoFrame, videoLifecycle } from "./videoPlayback";
@@ -99,7 +98,7 @@ export function ViewerVideo({
     hide.current = window.setTimeout(() => setShowProgress(false), 2500);
   };
   const tap = () => {
-    if (!playbackFailure && !closingPopup()) onTap?.();
+    if (!playbackFailure) onTap?.();
     reveal();
   };
   return (

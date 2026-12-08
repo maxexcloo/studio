@@ -190,6 +190,10 @@ export const overlays = ({
       clickOutsideEvents: ["mousedown"],
       floatingStrategy: "fixed",
       middlewares: popupMiddlewares,
+      ...(touch && {
+        withOverlay: true,
+        overlayProps: { backgroundOpacity: 0, fixed: true, zIndex: 299 },
+      }),
       transitionProps: popupTransition,
     },
     classNames: { dropdown: classes.glass },
