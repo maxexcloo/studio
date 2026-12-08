@@ -79,13 +79,6 @@
 #   # The environment variable holding a Civitai API token for downloads, with model-dir; optional.
 #   civitai-token-env: CIVITAI_API_TOKEN
 
-# # Replaced by agent: read as agent.url and agent.api-key-env.
-# downloader:
-#   # Read as agent.url.
-#   url: http://localhost:8790
-#   # Read as agent.api-key-env.
-#   api-key-env: STUDIO_AGENT_KEY
-
 # # The Radiance models Studio's own AI work uses; each is optional.
 # models:
 #   # The vision chat model that captions, titles and tags gallery media, describes Library imports
