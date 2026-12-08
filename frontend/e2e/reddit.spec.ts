@@ -2,16 +2,13 @@ import type { Page } from "@playwright/test";
 
 import { expect, test, withActiveFilters } from "./fixtures";
 
-// Reddit lists the Redlib stand-in (redlib.ts) natively; a post's comments open in its frame,
-// whose bridge answers as the real one does.
+// Reddit lists the Redlib stand-in's RSS (redlib.ts) natively, comments included.
 const browser = (page: Page) => page.getByRole("dialog", { name: "Reddit", exact: true });
 const posts = (page: Page) => browser(page).getByRole("list", { name: "Posts", exact: true });
 const button = (page: Page, name: string) =>
   browser(page).getByRole("button", { name, exact: true });
 const post = (page: Page, title: string) =>
   page.getByRole("dialog", { name: new RegExp(`^${title}( ·|$)`) });
-const comments = (page: Page) => page.getByRole("dialog", { name: "Comments", exact: true });
-const redlib = (page: Page) => page.frameLocator('iframe[title="Redlib"]');
 
 async function openReddit(page: Page) {
   await page.goto("/images");
@@ -64,17 +61,17 @@ test("Search lists its results, which Back leaves @shared", async ({ page }) => 
   await expect(button(page, "Front Page")).toBeVisible();
 });
 
-test("A post's Comments open in Redlib, whose Back returns to the listing", async ({ page }) => {
+test("A post's comments show in the viewer, from its feed @shared", async ({ page }) => {
   await openReddit(page);
   await posts(page).getByRole("button", { name: "A heron at dawn" }).click();
-  await post(page, "A heron at dawn").getByRole("button", { name: "Comments" }).click();
-  await expect(redlib(page).getByRole("heading", { name: "A heron at dawn" })).toBeVisible();
-  await expect(comments(page).getByRole("button", { name: "Import", exact: true })).toBeEnabled();
-  await comments(page).getByRole("button", { name: "Back", exact: true }).click();
-  await expect(posts(page).getByRole("button", { name: "A heron at dawn" })).toBeVisible();
+  const viewer = post(page, "A heron at dawn");
+  await viewer.getByRole("button", { name: "Comments", exact: true }).click();
+  const comments = viewer.getByRole("list", { name: "Comments", exact: true });
+  await expect(comments.getByText("What a patient bird.")).toBeVisible();
+  await expect(comments.getByText(/^u\/robin · /)).toBeVisible();
 });
 
-test("Import From URL opens a Reddit post's page, which imports", async ({ page }) => {
+test("Import From URL opens a Reddit post natively, and it imports", async ({ page }) => {
   await page.goto("/images");
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: "From URL…", exact: true }).click();
@@ -84,8 +81,9 @@ test("Import From URL opens a Reddit post's page, which imports", async ({ page 
     .fill("https://www.reddit.com/r/birds/comments/heron1/a_heron_at_dawn/");
   await dialog.getByRole("button", { name: "Import", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(redlib(page).getByRole("heading", { name: "A heron at dawn" })).toBeVisible();
-  await expect(comments(page).getByRole("button", { name: "Import", exact: true })).toBeEnabled();
+  const viewer = post(page, "A heron at dawn");
+  await viewer.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(viewer.getByRole("button", { name: "Imported", exact: true })).toBeDisabled();
 });
 
 test("Recreate with AI imports the image shown and opens the composer with a written prompt @shared", async ({

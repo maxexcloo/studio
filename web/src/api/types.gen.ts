@@ -964,12 +964,12 @@ export interface StudioRoutes {
     response: RedditListingPage;
     transport: "json";
   };
-  "GET /api/plugins/reddit/redlib": {
-    params: Record<string, never>;
-    query: Record<string, never>;
+  "GET /api/plugins/reddit/posts/{id}": {
+    params: { "id": string; };
+    query: { "subreddit"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "redlibEmbedUrl": string; };
+    response: { "comments": Array<RedditComment> | null; "post": RedditPost | null; };
     transport: "json";
   };
   "GET /api/plugins/reddit/thumb": {
@@ -2568,6 +2568,8 @@ export type RadianceChatCall = { "function": RadianceChatFunction; "id": string;
 export type RadianceChatFunction = { "arguments": string; "name": string; };
 
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "savedAt": number; };
+
+export type RedditComment = { "author": string; "body": string; "created": number; };
 
 export type RedditFeed = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 

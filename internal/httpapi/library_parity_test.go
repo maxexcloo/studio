@@ -156,7 +156,7 @@ func TestCivitaiAndRedditDiscoveryParity(t *testing.T) {
 		map[string]config.Plugin{
 			"library": {Enabled: true},
 			"civitai": {Enabled: true, Settings: map[string]any{"url": provider.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
-			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-embed-url": "https://redlib.example", "redlib-url": provider.URL}},
+			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": provider.URL}},
 		})
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
 	c := "/api/plugins/civitai"
