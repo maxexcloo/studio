@@ -1,8 +1,9 @@
 import { Anchor, Group, Text } from "@mantine/core";
-import type { UseInfiniteQueryResult } from "@tanstack/react-query";
+import { type UseInfiniteQueryResult, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import type { RedditPost } from "studio-web/reddit";
+import { type RedditPost, redditQueries } from "studio-web/reddit";
 
+import { AIMetadataBadge, AIMetadataDetails } from "../gallery/AIMetadata";
 import { BrowserGrid } from "../gallery/BrowserGrid";
 import { type BrowserMedia, BrowserViewer } from "../gallery/BrowserViewer";
 import { RedditComments } from "./RedditComments";
@@ -153,6 +154,11 @@ function ShownViewer({
   onClose: () => void;
 }) {
   const bar = useRedditPostBar(post, index);
+  const path = post.media?.[index]?.path ?? "";
+  const embedded = useQuery({
+    ...redditQueries.metadata(path),
+    enabled: media.kind === "image" && Boolean(path),
+  }).data?.metadata;
   const count = post.media?.length ?? 0;
   return (
     <BrowserViewer
@@ -167,6 +173,7 @@ function ShownViewer({
       busy={bar.busy}
       details={
         <>
+          <AIMetadataBadge metadata={embedded} />
           <Text fw={500}>{post.title}</Text>
           <Group gap="xs">
             <Anchor component="button" size="sm" onClick={() => onOpen(`/r/${post.subreddit}`)}>
@@ -189,6 +196,7 @@ function ShownViewer({
           )}
           <RedditLinks path={`/r/${post.subreddit}/comments/${post.id}/`} />
           {bar.errors}
+          {embedded && <AIMetadataDetails metadata={embedded} />}
           <RedditComments post={post} />
         </>
       }

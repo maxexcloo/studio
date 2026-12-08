@@ -126,6 +126,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/media", Handler: s.browse},
 			{Method: "GET", Path: "/media/{id}", Handler: s.mediaDetail},
 			{Method: "POST", Path: "/media/{id}/import", Handler: s.importMedia},
+			{Method: "GET", Path: "/media/{id}/metadata", Handler: s.metadata},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
 			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},

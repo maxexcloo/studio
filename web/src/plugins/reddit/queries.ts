@@ -16,6 +16,7 @@ export const redditKeys = {
   bookmarks: ["plugin", "reddit", "bookmarks"],
   feeds: ["plugin", "reddit", "feeds"],
   listing: (path: string) => ["plugin", "reddit", "listing", path],
+  metadata: (path: string) => ["plugin", "reddit", "metadata", path],
   post: (id: string) => ["plugin", "reddit", "post", id],
   site: ["plugin", "reddit", "site"],
 } as const;
@@ -50,6 +51,14 @@ export const redditQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/site", { signal }),
       queryKey: redditKeys.site,
+      staleTime: Infinity,
+    }),
+  /** The generation metadata (Automatic1111 or ComfyUI) a post's image carries, if any. */
+  metadata: (path: string) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/reddit/metadata", { query: { path }, signal }),
+      queryKey: redditKeys.metadata(path),
       staleTime: Infinity,
     }),
   /** One post, as a pasted link names it, with its comments, newest first. */

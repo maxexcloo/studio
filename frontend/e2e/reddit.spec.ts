@@ -114,3 +114,12 @@ test("A post opens on Studio's Redlib or Reddit in a new tab @shared", async ({ 
     "https://www.reddit.com/r/birds/comments/heron1/",
   );
 });
+
+test("A post whose image carries its generation settings says so @shared", async ({ page }) => {
+  await page.goto(`/images?${new URLSearchParams({ reddit: "/r/birds" })}`);
+  await posts(page).getByRole("button", { name: "A flock over the bay" }).click();
+  const viewer = post(page, "A flock over the bay");
+  await expect(viewer.getByLabel("Generation metadata from Automatic1111")).toBeVisible();
+  await expect(viewer.getByText("a flock over the bay, dusk", { exact: true })).toBeVisible();
+  await expect(viewer.getByText("dreamshaper_8", { exact: true })).toBeVisible();
+});

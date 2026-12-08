@@ -73,6 +73,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
 			{Method: "DELETE", Path: "/feeds/{id}", Handler: s.deleteFeed},
 			{Method: "GET", Path: "/listing", Handler: s.listing},
+			{Method: "GET", Path: "/metadata", Handler: s.metadata},
 			{Method: "GET", Path: "/site", Handler: s.site},
 			{Method: "GET", Path: "/file/{path...}", Handler: s.file},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
