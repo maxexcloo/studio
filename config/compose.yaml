@@ -48,7 +48,7 @@ services:
   # Fetches model and LoRA files into Radiance's models for Studio's administrators. Its LoRA
   # folder is Radiance's lora-dir.
   downloader:
-    image: ghcr.io/maxexcloo/studio-downloader:2026.12.7.1142
+    image: ghcr.io/maxexcloo/studio-downloader:2026.12.8.1381
     restart: unless-stopped
     user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
     environment:
@@ -61,7 +61,8 @@ services:
       - ${RADIANCE_MODELS:?set RADIANCE_MODELS in .env}:/models
 
   # Studio's Reddit browser, turned on in Settings › Configuration with Redlib at
-  # http://localhost:8080. A signed-in Reddit cookie lets it list NSFW subreddits.
+  # http://redlib:8080 for Studio and http://localhost:8080 for the browser. A signed-in Reddit
+  # cookie lets it list NSFW subreddits.
   redlib:
     image: ghcr.io/nachtalb/redlib:latest
     restart: unless-stopped
@@ -76,9 +77,6 @@ services:
   studio:
     image: ghcr.io/maxexcloo/studio:latest
     restart: unless-stopped
-    # Single-user mode answers only this computer, which a published port would hide; Studio
-    # listens on 127.0.0.1:8787 and reaches the others through their ports.
-    network_mode: host
     env_file: .env
     configs:
       - source: studio
@@ -92,5 +90,7 @@ services:
       - downloader
       - radiance
       - redlib
+    ports:
+      - "8787:8787"
     volumes:
       - studio-data:/data

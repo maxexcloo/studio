@@ -2,7 +2,6 @@ package dream
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 	"errors"
 	"io/fs"
@@ -23,12 +22,12 @@ var errQuota = errors.New("Dream daily quota reached")
 type Plugin struct{}
 
 type settings struct {
-	CloudImageModels []string `yaml:"cloud-image-models" doc:"Cloud image models Dream may use; they need the Cloud plugin." example:"[grok-imagine-image]" app:"true"`
-	CloudVideoModels []string `yaml:"cloud-video-models" doc:"Cloud video models Dream may use; they need the Cloud plugin." example:"[grok-imagine-video]" app:"true"`
-	ImageModels      []string `yaml:"image-models" doc:"Radiance image models Dream may use. Dream needs Taste and at least one model." example:"[image-model]" app:"true"`
-	VideoModels      []string `yaml:"video-models" doc:"Radiance video models Dream may use, best first; the first remasters kept videos." example:"[video-model]" app:"true"`
-	ImageLimit       int      `yaml:"image-daily-limit" doc:"Dream's daily image allocation for each account until Dream Policy sets one; required with image models." example:"12" app:"true"`
-	VideoLimit       int      `yaml:"video-daily-limit" doc:"Dream's daily video allocation for each account until Dream Policy sets one; required with video models." example:"4" app:"true"`
+	CloudImageModels []string `yaml:"cloud-image-models" options:"models:cloud:image" doc:"Cloud image models Dream may use; they need the Cloud plugin." example:"[grok-imagine-image]" app:"true"`
+	CloudVideoModels []string `yaml:"cloud-video-models" options:"models:cloud:video" doc:"Cloud video models Dream may use; they need the Cloud plugin." example:"[grok-imagine-video]" app:"true"`
+	ImageModels      []string `yaml:"image-models" options:"models:image" doc:"Radiance image models Dream may use. Dream needs Taste and at least one model." example:"[image-model]" app:"true"`
+	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; the first remasters kept videos." example:"[video-model]" app:"true"`
+	ImageLimit       int      `yaml:"image-daily-limit" min:"1" max:"10000" doc:"Dream's daily image allocation for each account until Dream Policy sets one; required with image models." example:"12" app:"true"`
+	VideoLimit       int      `yaml:"video-daily-limit" min:"1" max:"10000" doc:"Dream's daily video allocation for each account until Dream Policy sets one; required with video models." example:"4" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -58,7 +57,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, errors.New("cloud Dream models require the Cloud plugin")
 	}
 	if len(cfg.ImageModels)+len(cfg.VideoModels)+len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) == 0 {
-		return plugin.Contribution{}, errors.New("image-models or video-models is required")
+		return plugin.Contribution{}, errors.New("image-models, video-models, cloud-image-models or cloud-video-models is required")
 	}
 	if len(cfg.ImageModels)+len(cfg.CloudImageModels) > 0 && cfg.ImageLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit is required")
@@ -138,16 +137,12 @@ func replyError(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, 404, "Dream card or account not found")
 	case errors.Is(err, errConflict):
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errQuota):
 		plugin.Problem(w, 429, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.As(err, new(store.FeatureError)):
-		plugin.Problem(w, 403, err.Error())
 	default:
-		plugin.Internal(w, err)
+		return plugin.Respond(w, err, "Dream card or account not found")
 	}
 	return false
 }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -53,7 +54,6 @@ func Cold(load, keepalive time.Duration) http.Handler {
 
 func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	videos := &videoJobs{jobs: map[string]video{}}
-	upscales := &upscaleJobs{jobs: map[string]*upscale{}}
 	adapters := &adapterCatalogue{names: map[string]bool{Adapter: true}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -66,6 +66,10 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 		images(w, r, "image_generation")
 	})
 	mux.HandleFunc("POST /v1/images/edits", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+			upscaleImage(w, r)
+			return
+		}
 		images(w, r, "image_edit")
 	})
 	mux.HandleFunc("POST /v1/videos", videos.start)
@@ -85,10 +89,6 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	mux.HandleFunc("POST /v1/chat/completions/input_tokens", inputTokens)
 	mux.HandleFunc("POST /v1/chat/completions", fleet.admit(func(w http.ResponseWriter, r *http.Request) { chat(w, r, chatLoad) }))
 	mux.HandleFunc("POST /v1/embeddings", fleet.admit(embeddings))
-	mux.HandleFunc("POST /v1/upscales", upscales.start)
-	mux.HandleFunc("GET /v1/upscales/{id}", upscales.status)
-	mux.HandleFunc("GET /v1/upscales/{id}/content", upscales.content)
-	mux.HandleFunc("DELETE /v1/upscales/{id}", upscales.remove)
 	return mux
 }
 

@@ -178,7 +178,11 @@ func (l library) peopleAction(ctx context.Context, a store.Account, args recordA
 	case "list":
 		return plugin.Invoke(ctx, l.list, a, http.MethodGet, "/?q="+url.QueryEscape(args.Query), map[string]string{"kind": peopleKind}, nil)
 	case "describe":
-		return l.describePerson(ctx, a, args.Image)
+		description, err := l.describePerson(ctx, a, args.Image)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"description": description}, nil
 	case "save":
 		data := map[string]any{"referenceIds": args.References}
 		if len(args.References) == 0 {
@@ -187,32 +191,6 @@ func (l library) peopleAction(ctx context.Context, a store.Account, args recordA
 		args.Data, _ = json.Marshal(data)
 	}
 	return l.record(ctx, a, peopleKind, args)
-}
-
-// describePerson writes a saved person's lasting appearance from a gallery image.
-func (l library) describePerson(ctx context.Context, a store.Account, id int64) (any, error) {
-	if l.Models.Vision == "" || l.Media == nil {
-		return nil, plugin.ToolError{Message: "Describing people needs Library's vision model"}
-	}
-	if !a.Access.Features["promptAssistant"] {
-		return nil, store.FeatureError("promptAssistant")
-	}
-	item, err := l.Store.Media(ctx, a.ID, id)
-	if err != nil {
-		return nil, err
-	}
-	if item.DeletedAt != nil || item.Kind != "image" {
-		return nil, plugin.ToolError{Message: "Choose an available image"}
-	}
-	image, err := l.Media.ThumbnailURL(item, 1<<20)
-	if err != nil {
-		return nil, err
-	}
-	text, err := l.Radiance.Vision(ctx, l.Models.Vision, "Describe the main person's lasting appearance in one short phrase for an image prompt: apparent age range, build, skin tone, face, and hair color and style. Leave out clothing, pose, expression and setting. Use American English. Reply with only the phrase.", []string{image})
-	if err != nil {
-		return nil, err
-	}
-	return map[string]string{"description": strings.Trim(strings.TrimSpace(text), `".`)}, nil
 }
 
 func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

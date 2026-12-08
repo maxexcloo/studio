@@ -5,7 +5,7 @@ import type { LibraryStyle } from "studio-web/types";
 
 import type { Action, ActionGroups } from "../../../ui/actions";
 import { icons } from "../../../ui/icons";
-import { recordPick, type SuggestionSurface } from "../../usage/recordUsage";
+import { recordPick, type SuggestionSurface } from "../../settings/recordUsage";
 
 type Choices = { options: Action[]; refresh: Action };
 /** A template and the group whose submenu holds it; General holds ungrouped ones. */

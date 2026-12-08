@@ -3,7 +3,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, keys, submitMutation } from "studio-web";
 
-import { recordSubmit } from "../../usage/recordUsage";
+import { recordSubmit } from "../../settings/recordUsage";
 import { useAccess } from "./access";
 import { type ComparisonBody, comparisonRun } from "./compare";
 import { type Draft, getDraft, useDraft, valueOf } from "./draft";

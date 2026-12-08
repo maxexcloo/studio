@@ -48,8 +48,8 @@ func isNumber(word string) bool {
 // cloudBrands are the brands cloud chat model IDs can't spell.
 var cloudBrands = map[string]string{"deepseek": "DeepSeek", "glm": "GLM", "mimo": "MiMo"}
 
-// CloudModelName is a cloud chat model as people read it: "cloud/glm-flash" reads
-// "GLM Flash (Cloud)".
+// CloudModelName is a cloud chat model as people read it: "cloud/glm-flash" reads "GLM Flash".
+// Pickers list it under Cloud, so its name doesn't repeat that.
 func CloudModelName(id string) string {
 	words := strings.Split(strings.TrimPrefix(id, "cloud/"), "-")
 	for n, word := range words {
@@ -57,7 +57,7 @@ func CloudModelName(id string) string {
 			words[n] = brand
 		}
 	}
-	return ModelName(strings.Join(words, " ")) + " (Cloud)"
+	return ModelName(strings.Join(words, " "))
 }
 
 // familyNames are families' published names, which their identifiers can't spell.

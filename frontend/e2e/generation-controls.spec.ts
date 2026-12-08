@@ -46,15 +46,18 @@ test("An empty prompt holds Generate back and Clear's Undo restores the draft", 
   await expect(prompt).toHaveValue("A paper crane");
 });
 
-test("The model chip lists Radiance's models for the output", async ({ page }) => {
+test("The model chip lists Radiance's models for the output by family", async ({ page }) => {
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("combobox", { name: "Model", exact: true }).click();
   const image = page.getByRole("option", { name: /^Fixture Image/ });
-  // The Ready heading names its state; each row gives its family and what it takes.
-  await expect(page.getByRole("group", { name: "Ready" })).toContainText("Fixture Image");
-  await expect(image).toContainText("SDXL · 4 References · Edit");
+  // A Library model sits under its family's heading, giving what it takes.
+  await expect(page.getByRole("group", { name: "SDXL" })).toContainText("Fixture Image");
+  await expect(image).toContainText("4 References · Edit");
   await expect(image.getByText("Ready", { exact: true })).toHaveCount(0);
+  // A build no Library record names sits under Other.
+  await expect(page.getByRole("group", { name: "Other" })).toContainText("Fixture Inpaint");
+  await expect(page.getByRole("option", { name: /^Fixture Inpaint/ })).toContainText("Build ·");
   // Video models belong to the Videos composer.
   await expect(page.getByRole("option", { name: /^Fixture Video/ })).toHaveCount(0);
   await page.getByRole("option", { name: /^Fixture Image/ }).click();
@@ -107,6 +110,21 @@ test("Transparent Background shows only for a model whose card says it makes one
   // The fake Radiance's inpainting card says image_transparent; its plain image card doesn't.
   expect(await transparent(/^Fixture Inpaint/)).toBe(1);
   expect(await transparent(/^Fixture Image/)).toBe(0);
+});
+
+test("A video's Size & Aspect offers aspects at each resolution @shared", async ({ page }) => {
+  await page.goto("/videos");
+  const composer = await expandComposer(page);
+  const chip = composer.getByRole("button", { name: "Aspect", exact: true });
+  // The model's own size reads Auto, and the popup opens on 720p.
+  await expect(chip).toHaveText("Auto");
+  await chip.click();
+  await expect(page.getByRole("radio", { name: "720p", exact: true })).toBeChecked();
+  await page
+    .getByRole("group", { name: "Aspect Presets" })
+    .getByRole("button", { name: /^9:16/ })
+    .click();
+  await expect(chip).toHaveText("9:16 · 720p");
 });
 
 test("A queued run shows among the gallery's media before it starts @shared", async ({ page }) => {

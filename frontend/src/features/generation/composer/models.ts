@@ -37,6 +37,8 @@ export type Profile = {
   /** The largest image it makes, as width × height, and the number each side divides by. */
   maxPixels?: number;
   sizeMultiple?: number;
+  /** A Radiance build no Library record names, so it reads its ID. */
+  build?: boolean;
   /** Runs on the cloud plugin (`cloud.image`, `cloud.video`): one result, no LoRAs or references. */
   cloud: boolean;
   /** Settings the Library record sets for this model; a request sends them unless changed. */
@@ -183,6 +185,7 @@ export function useProfiles() {
         return [
           {
             audio: Boolean(capabilities.audio),
+            build: !record,
             cloud: false,
             color,
             defaults: object(data.defaults),

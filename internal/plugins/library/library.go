@@ -80,6 +80,7 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
 			{Method: "GET", Path: "/guides/bound", Handler: l.guides},
 			{Method: "POST", Path: "/imports/media/{id}/describe", Handler: l.describe},
+			{Method: "POST", Path: "/people/describe", Handler: l.personLooks},
 			{Method: "POST", Path: "/people/ideas", Handler: l.personIdeas},
 			{Method: "GET", Path: "/styles/{kind}", Handler: l.styles},
 			{Method: "GET", Path: "/items/{kind}", Handler: l.list},
@@ -184,12 +185,8 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, errConflict):
 		plugin.Problem(w, http.StatusConflict, err.Error())
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, http.StatusNotFound, "Library record not found")
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
-		plugin.Problem(w, http.StatusForbidden, err.Error())
 	default:
-		plugin.Internal(w, err)
+		return plugin.Respond(w, err, "Library record not found")
 	}
 	return false
 }

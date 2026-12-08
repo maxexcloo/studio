@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "studio-web";
 import type { StudioRequest } from "studio-web/types";
 
-import { recordOpened } from "../../usage/recordUsage";
+import { recordOpened } from "../../settings/recordUsage";
 import { useAccess } from "./access";
 import type { Choice } from "./assistMenu";
 import { ideaLabel, splitIdeas } from "./assistStore";

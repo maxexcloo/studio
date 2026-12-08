@@ -182,7 +182,6 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
       <div
         ref={host}
         id={gridId}
-        role="list"
         data-gallery-view
         data-by-day={byDay || undefined}
         className={classes.grid}
@@ -218,24 +217,27 @@ export const MediaGrid = memo(function MediaGrid<T extends GridEntry>({
                 </Title>
               ),
           )}
-        {layout?.tiles.slice(firstTile, lastTile).map((tile, offset) => {
-          if (!within(tile.top, tile.height)) return null;
-          const entry = entries[firstTile + offset];
-          return (
-            <GridCell
-              key={entry.key}
-              entry={entry}
-              left={tile.left}
-              top={tile.top}
-              width={cell}
-              height={tile.height}
-              eager={tile.top < visibleBottom && tile.top + tile.height > visibleTop}
-              onArrow={onArrow}
-              state={tileState(entry)}
-              renderTile={renderTile as (entry: GridEntry, slot: TileSlot) => ReactNode}
-            />
-          );
-        })}
+        {/* Day headings sit beside the list, which holds only its tiles. */}
+        <div role="list" style={{ position: "absolute", inset: 0 }}>
+          {layout?.tiles.slice(firstTile, lastTile).map((tile, offset) => {
+            if (!within(tile.top, tile.height)) return null;
+            const entry = entries[firstTile + offset];
+            return (
+              <GridCell
+                key={entry.key}
+                entry={entry}
+                left={tile.left}
+                top={tile.top}
+                width={cell}
+                height={tile.height}
+                eager={tile.top < visibleBottom && tile.top + tile.height > visibleTop}
+                onArrow={onArrow}
+                state={tileState(entry)}
+                renderTile={renderTile as (entry: GridEntry, slot: TileSlot) => ReactNode}
+              />
+            );
+          })}
+        </div>
       </div>
       {byDay && layout && (
         <DateScrubber

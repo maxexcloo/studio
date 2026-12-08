@@ -14,17 +14,17 @@ import {
 } from "react";
 import { queries } from "studio-web";
 
-import { useMotionDuration } from "../../ui/Appearance";
-import { TextEntrySheet } from "../../ui/TextEntrySheet";
-import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
-import { usePhone, useTouch } from "../../ui/usePhone";
-import { ComposerForm, preloadComposerEditor } from "./composer/ComposerForm";
-import { loadDrafts, showKind } from "./composer/draft";
-import type { Kind } from "./composer/models";
-import { useDockDismiss } from "./composer/useDockDismiss";
-import { useDockInput } from "./composer/useDockInput";
+import { useMotionDuration } from "../../../ui/Appearance";
+import { TextEntrySheet } from "../../../ui/TextEntrySheet";
+import { useKeyboard, useTypingIn } from "../../../ui/useKeyboard";
+import { usePhone, useTouch } from "../../../ui/usePhone";
+import { ComposerForm, preloadComposerEditor } from "./ComposerForm";
+import { loadDrafts, showKind } from "./draft";
+import type { Kind } from "./models";
+import { useDockDismiss } from "./useDockDismiss";
+import { useDockInput } from "./useDockInput";
 
-import classes from "./composer/ComposerDock.module.css";
+import classes from "./ComposerDock.module.css";
 
 /**
  * The gallery's generation composer; it answers `useOpenComposer` and shared images. The gallery

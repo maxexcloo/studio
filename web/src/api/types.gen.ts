@@ -492,6 +492,14 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
+  "GET /api/media/{id}/derived": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreMedia> | null;
+    transport: "json";
+  };
   "GET /api/media/{id}/file": {
     params: { "id": string; };
     query: { "size"?: string; };
@@ -710,7 +718,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/compare/comparisons": {
     params: Record<string, never>;
-    query: { "archived"?: string; "cursor"?: string; "kind"?: string; "q"?: string; "rating"?: string; "sort"?: string; "status"?: string; };
+    query: { "archived"?: string; "cursor"?: string; "kind"?: string; "media"?: string; "q"?: string; "rating"?: string; "sort"?: string; "status"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "comparisons": Array<CompareComparison> | null; "nextCursor": string; };
@@ -1129,7 +1137,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "singleUser": boolean; };
+    response: { "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/notifications": {
@@ -1163,6 +1171,14 @@ export interface StudioRoutes {
     request: void;
     response: Blob;
     transport: "binary";
+  };
+  "GET /api/sign-in": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "mode": string; "setUp": boolean; };
+    transport: "json";
   };
   "GET /api/upscale": {
     params: Record<string, never>;
@@ -1216,7 +1232,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "role"?: string | null; "subject"?: string; };
+    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
     response: StoreAdminAccount;
     transport: "json";
   };
@@ -1280,7 +1296,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "role"?: string | null; "subject"?: string; };
+    request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
     response: StoreAdminAccount;
     transport: "json";
   };
@@ -1540,6 +1556,14 @@ export interface StudioRoutes {
     response: JSONValue;
     transport: "json";
   };
+  "POST /api/plugins/civitai/media/{id}/import": {
+    params: { "id": string; };
+    query: { "type"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: StoreMedia;
+    transport: "json";
+  };
   "POST /api/plugins/civitai/model-versions/{id}/import": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1625,6 +1649,14 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: { "variants": Array<CompareVariantInputInput> | null; };
+    response: CompareSubmission;
+    transport: "json";
+  };
+  "POST /api/plugins/compare/comparisons/{id}/variants/{position}/retry": {
+    params: { "id": string; "position": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
     response: CompareSubmission;
     transport: "json";
   };
@@ -1745,7 +1777,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "since": number | null; "visitedAt": number; };
+    response: { "since": number | null; };
     transport: "json";
   };
   "POST /api/plugins/library/files": {
@@ -1794,6 +1826,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "sources": Array<LibraryMergeEntryInput> | null; "target": LibraryMergeEntryInput; };
     response: LibraryEntry;
+    transport: "json";
+  };
+  "POST /api/plugins/library/people/describe": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "mediaId": number; };
+    response: { "description": string; };
     transport: "json";
   };
   "POST /api/plugins/library/people/ideas": {
@@ -2012,6 +2052,22 @@ export interface StudioRoutes {
     response: Array<StoreJob> | null;
     transport: "json";
   };
+  "POST /api/sign-in": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiCredentialsInput;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/sign-in/set-up": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiCredentialsInput;
+    response: void;
+    transport: "json";
+  };
   "POST /api/usage-events": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2122,6 +2178,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "uncensoredModels": boolean; };
     response: StoreAccount;
+    transport: "json";
+  };
+  "PUT /api/me/password": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "current": string; "password": string; };
+    response: void;
     transport: "json";
   };
   "PUT /api/media/{id}/verdict": {
@@ -2419,9 +2483,11 @@ export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number;
 
 export type CivitaiCreator = { "image"?: string; "username": string; };
 
-export type CivitaiItem = { "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
+export type CivitaiItem = { "baseModel"?: string; "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "stats"?: CivitaiMediaStats; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
 
 export type CivitaiMediaPage = { "hasNext": boolean; "items": Array<CivitaiItem> | null; "nextCursor": string; };
+
+export type CivitaiMediaStats = { "commentCount": number; "cryCount": number; "heartCount": number; "laughCount": number; "likeCount": number; };
 
 export type CivitaiMediaTag = { "id": number; "name": string; };
 
@@ -2455,7 +2521,7 @@ export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboard
 
 export type CompareChange = { "action": string; "id": number; };
 
-export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "rating": string; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
+export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "rating": string; "seed"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
 
 export type CompareDreamResult = { "cardId": number; "kind": string; "mediaId": number; "model": string; "prompt": string; "verdict": string; };
 
@@ -2517,7 +2583,7 @@ export type DreamMemberState = { "choice"?: string; "mediaId": number; "reviewNo
 
 export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; };
 
-export type DreamPastWeek = { "decided": number; "kept": number; "made": number; };
+export type DreamPastWeek = { "decided": number; "kept": number; "made": number; "reasons": Array<DreamReasonCount> | null; };
 
 export type DreamPersonal = { "clipContinuations": number; "comparisonSize": string; "enabled": boolean; "exploration": string; "imageSeries": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseen": number; "targetLength": number; "videoRemasters": string; "videos": boolean; };
 
@@ -2539,6 +2605,8 @@ export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft"
 
 export type DreamQuota = { "admitted": number; "ceiling": number; "hard": boolean; "limit": number; "used": number; };
 
+export type DreamReasonCount = { "count": number; "reason": string; };
+
 export type DreamSpan = { "max"?: number; "min"?: number; };
 
 export type DreamSpanInput = { "max"?: number | null; "min"?: number | null; };
@@ -2549,11 +2617,13 @@ export type DreamVersionedPolicyInput = { "hardCeiling": boolean; "imageIdleMinu
 
 export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed": number; "vectors": number; "vectorsOn": boolean; };
 
-export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "key": string; "kind": string; "restart": boolean; "source": string; "value": JSONValue; };
+export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "key": string; "kind": string; "max"?: number; "min"?: number; "options"?: string; "restart": boolean; "source": string; "value": JSONValue; };
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
 export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": number; };
+
+export type HttpapiCredentialsInput = { "password": string; "username": string; };
 
 export type HttpapiJobSelectionInput = { "ids": Array<number> | null; };
 
@@ -2607,7 +2677,7 @@ export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "e
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
-export type QueueUpscaleEngine = { "id": string; "targets": Array<number> | null; };
+export type QueueUpscaleEngine = { "id": string; "targets": Array<number> | null; "videos": boolean; };
 
 export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; };
 

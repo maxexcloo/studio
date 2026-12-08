@@ -169,6 +169,11 @@ function StackEntry({
           disabled={!available}
           onChange={(strength) => onChange({ strength })}
         />
+        {enabled && (lora.strength < min || lora.strength > max) && (
+          <Text size="xs" c="red">
+            {title} supports strength {min} to {max}.
+          </Text>
+        )}
         {words.length > 0 && (
           <Chip.Group
             multiple

@@ -205,10 +205,14 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const original = useQuery({ ...queries.detail(item.id), enabled: false }).data?.fileName;
   const stem = original?.replace(/\.[^.]+$/, "") ?? `studio-${item.id}`;
   const extension = item.mime.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
-  // An upscale is always a PNG (internal/queue/upscale.go).
-  const name = shown === item.id ? (original ?? `${stem}.${extension}`) : `${stem}.png`;
+  // An image's upscale is a PNG and a video's an MP4 (internal/queue/upscale.go).
+  const upscaleMime = item.kind === "video" ? "video/mp4" : "image/png";
+  const name =
+    shown === item.id
+      ? (original ?? `${stem}.${extension}`)
+      : `${stem}.${upscaleMime.split("/")[1]}`;
   const file = api.url("GET /api/media/{id}/file", { params: { id: String(shown) } });
-  const native = useShareFile(file, name, shown === item.id ? item.mime : "image/png");
+  const native = useShareFile(file, name, shown === item.id ? item.mime : upscaleMime);
   const link = async () => {
     const existing = await client.fetchQuery(queries.shares(shown));
     const share =

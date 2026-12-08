@@ -50,7 +50,7 @@ test("New Person saves a description and a gallery image, then is edited and del
   await expect(choices.getByRole("listitem")).toHaveCount(1);
   await choices.getByRole("button", { name: `Add image: ${source}`, exact: true }).click();
   await choices.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(editor.getByRole("img", { name: "Image 1", exact: true })).toBeVisible();
+  await expect(editor.getByRole("img", { name: "Cover", exact: true })).toBeVisible();
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editor).toBeHidden();
   const card = await findPerson(page, name);
@@ -113,7 +113,47 @@ test("Save Person keeps a selection of images as one person", async ({ page, req
   await card.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit Person", exact: true });
-  await expect(edit.getByRole("img", { name: "Image 2", exact: true })).toBeVisible();
+  const second = edit.getByRole("img", { name: "Image 2", exact: true });
+  const picture = await second.getAttribute("src");
+  await edit.getByRole("button", { name: "Move Image 2 Earlier", exact: true }).click();
+  await expect(edit.getByRole("img", { name: "Cover", exact: true })).toHaveAttribute(
+    "src",
+    picture!,
+  );
+});
+
+test("People list the last saved first @shared", async ({ page }) => {
+  const word = unique("Quill");
+  await savePerson(page, `${word} Elder`);
+  await savePerson(page, `${word} Younger`);
+  const people = page.getByRole("list", { name: "People", exact: true }).getByRole("listitem");
+  await findPerson(page, word);
+  await expect(people).toHaveCount(2);
+  await expect(people.first()).toHaveAccessibleName(`${word} Younger`);
+});
+
+test.describe(() => {
+  // Once Studio's service worker takes the page, WebKit sends its requests past `page.route`.
+  test.use({ serviceWorkers: "block" });
+
+  // The fake Radiance has no vision model to read a face.
+  test("Save Person fills the Visual Description from the image @shared", async ({
+    page,
+    request,
+  }) => {
+    const prompt = unique("A ranger by the fire");
+    const [media] = (await generate(request, { prompt })).results;
+    await page.route("**/api/plugins/library/people/describe", (route) =>
+      route.fulfill({ json: { description: "Short red hair, freckles" } }),
+    );
+    await page.goto(`/images/${media}`);
+    await viewer(page).getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Save Person…", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Save Person", exact: true });
+    await expect(
+      dialog.getByRole("textbox", { name: "Visual Description", exact: true }),
+    ).toHaveValue("Short red hair, freckles");
+  });
 });
 
 test("@ lists saved people in the prompt and inserts the one picked", async ({ page }) => {

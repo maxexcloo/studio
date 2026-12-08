@@ -60,8 +60,9 @@ export function ProjectForm({
     const box = (
       <ProjectBriefField
         key={key}
-        assisted={key === "description"}
+        field={key}
         name={draft.name}
+        brief={draft.brief.description}
         label={label}
         description={field ? undefined : description}
         autosize={field !== key}

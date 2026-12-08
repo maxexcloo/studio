@@ -48,6 +48,8 @@ var assistantInstructions = map[string]string{
 	"fix":      "Rewrite the original visual generation prompt to fix the named problem. Preserve the subject, composition and style unless they caused the problem. Return only the revised prompt.",
 	"change":   "Write a reusable change template for the requested visual edit. Preserve constraints and clearly mark any fields the user should fill in.",
 	"brief":    "Write a short project brief for a visual series with a goal, an art direction and three ideas that belong together.",
+	"style":    "Write the art direction for the supplied visual project in one or two sentences: medium, lighting, color and mood. Keep the intent of any current text. Return only that text.",
+	"avoid":    "List what the supplied visual project's results should avoid as a short comma-separated list of unwanted subjects, styles and defects, at most 30 words. Never list anything its brief asks for, and keep the entries of any current text. Return only the list.",
 	"suggest":  `Suggest up to ten useful, distinct changes the person could choose for the supplied draft prompt of a visual generation; do not apply them. ` + specificChanges + ` Preserve every explicit inclusion, exclusion and constraint of the draft. ` + menuItems + ` Write each request as one short sentence of at most 24 words naming the change and its visible result. Reply with JSON only: {"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}.`,
 	"song":     "This video model makes sound with the picture. Write the soundtrack direction for the supplied video prompt in one or two sentences to add to it: the music's genre, tempo, instruments and mood, and the sounds the action makes. Return only that text.",
 }

@@ -17,3 +17,6 @@ export function videoLengths(length?: QueueVideoLength) {
     ...new Set([minFrames, ...common.map(frames).filter((each) => each < maxFrames), maxFrames]),
   ].map((each) => each / fps);
 }
+
+/** A length as Studio writes it everywhere: "5 s", "2.5 s". */
+export const secondsLabel = (seconds: number) => `${Number(seconds.toFixed(1))} s`;

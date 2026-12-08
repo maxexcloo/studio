@@ -60,7 +60,8 @@ export function ChatComposer({
   const [toolsBar, setToolsBar] = useState<HTMLDivElement | null>(null);
   const mentions = usePeopleMentions();
   const typing = useTypingIn(touch, (element) => Boolean(surface.current?.contains(element)));
-  const keyboard = useKeyboard(typing);
+  // The thread keeps its own place, so leaving the field doesn't scroll back to where typing began.
+  const keyboard = useKeyboard(typing, undefined, false);
   const content = draft.trim();
   const images = attachments.ids.length;
   const canSend =

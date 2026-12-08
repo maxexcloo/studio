@@ -13,7 +13,7 @@ import {
   emptyFilters,
 } from "./galleryState";
 import { useSimilarStrictness } from "./similarStrictness";
-import { galleryKind, galleryRouteView } from "./viewerLink";
+import { galleryKind, galleryRouteView, galleryViewPath } from "./viewerLink";
 
 /** The gallery's remembered order, which the header's tabs warm their list with. */
 export const useGallerySort = () => useRemembered<Sort>("gallery-sort", "newest");
@@ -24,9 +24,10 @@ export const useReviewFilters = () =>
   useRemembered<GalleryFilters>("gallery-review-filters", reviewFilters);
 
 /**
- * The gallery's choices: filters, order and Uploads are remembered per account, Review's filters
- * and order apart from the gallery's; the search lasts
- * while the page does; a set, collection, Similar, Trash and the date jump live in history state.
+ * The gallery's choices: filters and order are remembered per account, Review's apart from the
+ * gallery's; Trash and Uploads are routes, which an item opened from them keeps in history state;
+ * the search lasts while the page does; a set, collection, Similar and the date jump live in
+ * history state.
  * `query` follows typing; the list reads `search`, which settles a moment after it.
  */
 export function useGalleryChoice() {
@@ -34,14 +35,15 @@ export function useGalleryChoice() {
   const navigate = useNavigate();
   const kind: Kind = galleryKind(location.pathname) ?? "image";
   const transient = (location.state ?? {}) as Transient;
-  const review = galleryRouteView(location.pathname) === "review";
+  const route = galleryRouteView(location.pathname);
+  const review = route === "review";
+  const list = route ?? transient.list;
   const galleryFilters = useRemembered<GalleryFilters>("gallery-filters", emptyFilters);
   const reviewChoices = useReviewFilters();
   const [filters, setFilters] = review ? reviewChoices : galleryFilters;
   const gallerySort = useGallerySort();
   const reviewSort = useRemembered<Sort>("gallery-review-sort", "newest");
   const [sort, setSort] = review ? reviewSort : gallerySort;
-  const [uploads, setUploads] = useRemembered("gallery-uploads", false);
   const [strictness, setStrictness] = useSimilarStrictness();
   const [query, setQueryText] = useState("");
   const [search, setSearch] = useState("");
@@ -75,7 +77,8 @@ export function useGalleryChoice() {
     sort,
     strictness,
     transient,
-    uploads,
+    trash: list === "trash",
+    uploads: list === "uploads",
   };
   return {
     choice,
@@ -85,15 +88,18 @@ export function useGalleryChoice() {
     setSort,
     setStrictness,
     setTransient,
-    setUploads,
-    /** Shows a saved view's choices at once, without waiting for the search to settle. */
+    /** Shows Uploads, as an import finishes. */
+    showUploads: () => {
+      if (list !== "uploads") void navigate(galleryViewPath(kind, "uploads"));
+    },
+    /** Shows a saved view's choices at once, without waiting for the search to settle; its
+     * Uploads is the route's to show. */
     show: (next: ShownChoice) => {
       settle.cancel();
       setQueryText(next.query);
       setSearch(next.query);
       setFilters(next.filters);
       setSort(next.sort);
-      setUploads(next.uploads);
     },
   };
 }

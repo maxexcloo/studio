@@ -3,7 +3,8 @@ import type { DreamConstraints, DreamSpan } from "studio-web/types";
 
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useLoraCatalogue } from "../generation/composer/loraData";
-import { modelGroups, useProfiles } from "../generation/composer/models";
+import { useProfiles } from "../generation/composer/models";
+import { pickerGroups } from "../generation/composer/pickerGroups";
 import { aspects, resolutions, sizeLabel, sizeOf } from "../generation/composer/size";
 import { aspectLabels, maxNames, rangeFields, resolutionLabel } from "./ProjectFields";
 
@@ -13,7 +14,7 @@ type Data = (Choice | { group: string; items: Choice[] })[];
 const sizes: Data = (["image", "video"] as const).map((kind) => ({
   group: kind === "image" ? "Images" : "Videos",
   items: resolutions[kind].flatMap((resolution) =>
-    aspects.map((aspect) => {
+    aspects[kind].map((aspect) => {
       const size = sizeOf(aspect, resolution);
       return { value: size, label: sizeLabel(size, kind) };
     }),
@@ -109,12 +110,10 @@ export function ProjectLimits({
   const catalogue = useLoraCatalogue();
   const set = (patch: Partial<DreamConstraints>) => onChange({ ...c, ...patch });
   const loras = [...catalogue].map(([id, info]) => ({ value: id, label: info.name || id }));
-  const models = modelGroups.flatMap((group) => {
-    const items = profiles
-      .filter((profile) => profile.group === group)
-      .map((profile) => ({ value: profile.id, label: profile.name }));
-    return items.length ? [{ group, items }] : [];
-  });
+  const models = pickerGroups(profiles).map(({ group, items }) => ({
+    group,
+    items: items.map((profile) => ({ value: profile.id, label: profile.name })),
+  }));
   const transparent = c.transparent === undefined ? "any" : c.transparent ? "on" : "off";
   return (
     <SettingGroup title="Generation Limits">

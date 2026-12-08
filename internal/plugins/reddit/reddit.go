@@ -2,12 +2,15 @@ package reddit
 
 import (
 	"bufio"
+	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -56,18 +59,19 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	s := &service{Services: deps, client: client,
 		files: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	migrations, _ := fs.Sub(contents, "migrations")
-	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"}, Routes: []plugin.Route{
-		{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
-		{Method: "DELETE", Path: "/feeds/{id}", Handler: s.deleteFeed},
-		{Method: "GET", Path: "/listing", Handler: s.listing},
-		{Method: "GET", Path: "/file/{path...}", Handler: s.file},
-		{Method: "GET", Path: "/thumb", Handler: s.thumb},
-		{Method: "GET", Path: "/posts/{id}", Handler: s.post},
-		{Method: "POST", Path: "/posts/{id}/import", Handler: s.importMedia},
-		{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
-		{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
-		{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
-	}}, nil
+	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"},
+		Posts: &plugin.Posts{Import: s.importPost}, Routes: []plugin.Route{
+			{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
+			{Method: "DELETE", Path: "/feeds/{id}", Handler: s.deleteFeed},
+			{Method: "GET", Path: "/listing", Handler: s.listing},
+			{Method: "GET", Path: "/file/{path...}", Handler: s.file},
+			{Method: "GET", Path: "/thumb", Handler: s.thumb},
+			{Method: "GET", Path: "/posts/{id}", Handler: s.post},
+			{Method: "POST", Path: "/posts/{id}/import", Handler: s.importMedia},
+			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
+			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
+			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
+		}}, nil
 }
 
 // importMedia saves one image or video of a post Studio listed.
@@ -90,33 +94,86 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		plugin.Problem(w, 400, "Choose a Reddit post's image or video")
 		return
 	}
-	ctx := r.Context()
-	body, err := s.client.Download(ctx, s.client.Base.String()+input.Path, nil)
-	if err != nil {
-		plugin.Problem(w, 502, "Could not download Reddit media")
+	item, err := s.ingest(r.Context(), a, post{ID: id, Title: input.Title, Author: input.Author, Subreddit: input.Subreddit},
+		input.Index, input.Kind, input.Path)
+	var refused importRefused
+	if errors.As(err, &refused) {
+		plugin.Problem(w, 502, refused.Error())
 		return
 	}
-	reader := bufio.NewReader(body)
-	header, _ := reader.Peek(512)
-	mime := http.DetectContentType(header)
-	if !strings.HasPrefix(mime, input.Kind+"/") {
-		body.Close()
-		plugin.Problem(w, 502, "Reddit did not return supported media")
-		return
-	}
-	source := "https://www.reddit.com/comments/" + id + "/"
-	metadata, _ := json.Marshal(map[string]string{"source": source, "author": input.Author, "subreddit": input.Subreddit})
-	key := "reddit:" + strconv.FormatInt(a.ID, 10) + ":" + id + ":" + strconv.Itoa(input.Index)
-	item, err := s.Media.Ingest(ctx, key, media.Input{Record: store.Media{
-		AccountID: a.ID, Kind: input.Kind, Title: strings.TrimSpace(input.Title), MIME: mime, Params: metadata,
-		SetID: "reddit:" + id, Origin: "reddit", OriginRef: source, OriginDetail: "r/" + input.Subreddit,
-	}, Body: struct {
-		io.Reader
-		io.Closer
-	}{reader, body}})
 	if err != nil {
 		plugin.Internal(w, err)
 		return
 	}
 	plugin.JSON(w, 201, item)
+}
+
+// importRefused is a post's media Studio couldn't fetch or that isn't an image or video.
+type importRefused string
+
+func (e importRefused) Error() string { return string(e) }
+
+// ingest saves one image or video of a post to the account's Uploads, in the post's run.
+func (s *service) ingest(ctx context.Context, a store.Account, shown post, index int, kind, path string) (store.Media, error) {
+	body, err := s.client.Download(ctx, s.client.Base.String()+path, nil)
+	if err != nil {
+		return store.Media{}, importRefused("Could not download Reddit media")
+	}
+	reader := bufio.NewReader(body)
+	header, _ := reader.Peek(512)
+	mime := http.DetectContentType(header)
+	if !strings.HasPrefix(mime, kind+"/") {
+		body.Close()
+		return store.Media{}, importRefused("Reddit did not return supported media")
+	}
+	source := "https://www.reddit.com/comments/" + shown.ID + "/"
+	metadata, _ := json.Marshal(map[string]string{"source": source, "author": shown.Author, "subreddit": shown.Subreddit})
+	key := "reddit:" + strconv.FormatInt(a.ID, 10) + ":" + shown.ID + ":" + strconv.Itoa(index)
+	return s.Media.Ingest(ctx, key, media.Input{Record: store.Media{
+		AccountID: a.ID, Kind: kind, Title: strings.TrimSpace(shown.Title), MIME: mime, Params: metadata,
+		SetID: "reddit:" + shown.ID, Origin: "reddit", OriginRef: source, OriginDetail: "r/" + shown.Subreddit,
+	}, Body: struct {
+		io.Reader
+		io.Closer
+	}{reader, body}})
+}
+
+// redditLink is the post a Reddit link names (`reddit.com/r/pics/comments/abc/…`, `redd.it/abc`).
+var redditLink = regexp.MustCompile(`^/(?:r/([A-Za-z0-9_]{2,21})/)?comments/([a-z0-9]{1,16})(?:/|$)`)
+
+// importPost saves every image and video of the Reddit post a link names, for MCP's import.
+func (s *service) importPost(ctx context.Context, a store.Account, link string) ([]store.Media, bool, error) {
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil, false, nil
+	}
+	host := strings.ToLower(u.Hostname())
+	var id, subreddit string
+	switch {
+	case host == "redd.it":
+		id = strings.ToLower(strings.Trim(u.Path, "/"))
+	case host == "reddit.com" || strings.HasSuffix(host, ".reddit.com"):
+		if match := redditLink.FindStringSubmatch(u.Path); match != nil {
+			subreddit, id = match[1], strings.ToLower(match[2])
+		}
+	}
+	if !postID.MatchString(id) {
+		return nil, false, nil
+	}
+	shown, _, err := s.fetchPost(ctx, id, subreddit)
+	if err != nil {
+		return nil, true, err
+	}
+	if shown == nil {
+		return nil, true, importRefused("That Reddit post has no images or videos")
+	}
+	items := make([]store.Media, 0, len(shown.Media))
+	for index, each := range shown.Media {
+		item, err := s.ingest(ctx, a, *shown, index, each.Kind, each.Path)
+		if err != nil {
+			return items, true, err
+		}
+		items = append(items, item)
+	}
+	return items, true, nil
 }

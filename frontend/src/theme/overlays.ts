@@ -111,6 +111,8 @@ export const overlays = ({
   // a clear border and a deep shadow. Full-screen dialogs fill the viewport instead.
   Modal: {
     defaultProps: {
+      // A dialog's header is not a second page banner.
+      attributes: { header: { role: "none" } },
       centered: true,
       closeButtonProps: { "aria-label": "Close" },
       overlayProps: { backgroundOpacity: 0.55 },
