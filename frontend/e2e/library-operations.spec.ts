@@ -114,7 +114,7 @@ test("Files lists the downloader's files and deletes one after confirming @share
       type: "image",
     },
   ];
-  // The e2e Studio runs without the downloader sidecar beside Radiance, so its answers stand in.
+  // The e2e Studio runs without the downloader service, so its answers stand in.
   await page.route("**/api/plugins/library/files", (route) =>
     route.fulfill({ json: { downloads: [], files } }),
   );
