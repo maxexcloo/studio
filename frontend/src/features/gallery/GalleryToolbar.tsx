@@ -6,7 +6,6 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { iconSizes } from "../../theme";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { FilterButton } from "../../ui/FilterButton";
-import { icons } from "../../ui/icons";
 import { layerAbove } from "../../ui/popupClicks";
 import { SearchInput } from "../../ui/SearchInput";
 import { SortMenu } from "../../ui/SortMenu";
@@ -238,19 +237,7 @@ export function GalleryToolbar<Order extends string>({
       )}
       {/* Desktop chips fill the row's free width; either way the actions end the row. */}
       {(!phone && filterChips) || <div className={classes.chips} />}
-      {sort && (
-        <SortMenu
-          {...sort}
-          withinPortal
-          trigger={
-            phone ? (
-              <Button {...iconChipProps} aria-label={sort.label}>
-                <icons.sort size={iconSizes.md} />
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
+      {sort && <SortMenu {...sort} withinPortal />}
       {tileSize && !phone && <GalleryZoomSlider />}
       {actions}
     </Group>

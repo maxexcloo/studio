@@ -1,15 +1,37 @@
-import { ActionIcon, Menu } from "@mantine/core";
-import { Fragment, type ReactElement } from "react";
+import { ActionIcon, Button, Menu } from "@mantine/core";
+import { ChevronDown } from "lucide-react";
+import { Fragment } from "react";
 
-import { menuWidth } from "../theme";
+import { iconSizes, menuWidth } from "../theme";
 import { icons } from "./icons";
 import { ChosenMark } from "./NameWithFlags";
 import { PopupTooltip } from "./PopupTooltip";
+import { usePhone } from "./usePhone";
 
 export const nameSortLabels = {
   "name-asc": "Name A–Z",
   "name-desc": "Name Z–A",
 };
+
+/** A sort menu's trigger: the chosen sort's name and ▾ on desktop, the sort icon alone on phones. */
+export function SortButton({ label, shown }: { label: string; shown: string }) {
+  const phone = usePhone();
+  return phone ? (
+    <ActionIcon variant="default" aria-label={label}>
+      <icons.sort />
+    </ActionIcon>
+  ) : (
+    <Button
+      variant="default"
+      size="sm"
+      radius="xl"
+      aria-label={label}
+      rightSection={<ChevronDown size={iconSizes.sm} />}
+    >
+      {shown}
+    </Button>
+  );
+}
 
 export function SortMenu<Sort extends string>({
   label,
@@ -17,26 +39,19 @@ export function SortMenu<Sort extends string>({
   value,
   onChange,
   withinPortal = false,
-  trigger,
 }: {
   label: string;
   groups: readonly Partial<Record<Sort, string>>[];
   value: Sort;
   onChange: (sort: Sort) => void;
   withinPortal?: boolean;
-  /** Replaces the subtle icon button, for a toolbar of bordered chips. */
-  trigger?: ReactElement;
 }) {
   const selected = groups.find((group) => group[value])?.[value];
   return (
     <Menu position="bottom-end" width={menuWidth} withinPortal={withinPortal}>
       <PopupTooltip label={selected || label}>
         <Menu.Target>
-          {trigger ?? (
-            <ActionIcon aria-label={label} variant="subtle" color="gray">
-              <icons.sort />
-            </ActionIcon>
-          )}
+          <SortButton label={label} shown={selected ?? ""} />
         </Menu.Target>
       </PopupTooltip>
       <Menu.Dropdown aria-label={label}>
