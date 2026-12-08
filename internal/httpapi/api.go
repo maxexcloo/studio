@@ -2,9 +2,7 @@ package httpapi
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"log/slog"
 	"maps"
 	"math"
 	"net/http"
@@ -36,7 +34,9 @@ type API struct {
 	Plugins   map[string]plugin.Contribution
 	Push      *push.Service
 	// ShareKey signs share links so they can be listed again; without it each link is shown once.
-	ShareKey    []byte
+	ShareKey []byte
+	// Settings is nil where Studio runs without studio.yaml, as in tests.
+	Settings    *Settings
 	Version     string
 	pluginNames []string
 }
@@ -48,7 +48,7 @@ func (a API) Handler() http.Handler {
 	slices.Sort(a.pluginNames)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) {
-		send(w, http.StatusOK, map[string]string{"status": "ok"})
+		plugin.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /api/auth/login", a.Auth.Login)
 	mux.HandleFunc("GET /api/auth/callback", a.Auth.Callback)
@@ -92,6 +92,11 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/admin/groups/{group}", a.authenticated(a.adminGroup))
 	mux.HandleFunc("PUT /api/admin/default-group", a.authenticated(a.adminDefault))
 	mux.HandleFunc("PUT /api/admin/model-policy", a.authenticated(a.adminModelPolicy))
+	if a.Settings != nil {
+		mux.HandleFunc("GET /api/admin/settings", a.authenticated(a.appSettings))
+		mux.HandleFunc("PUT /api/admin/settings/{key}", a.authenticated(a.appSettings))
+		mux.HandleFunc("POST /api/admin/restart", a.authenticated(a.restart))
+	}
 	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
 	mux.HandleFunc("GET /share/{token}", a.sharePage)
 	mux.HandleFunc("GET /api/shares/{token}", a.publicShare)
@@ -120,7 +125,7 @@ func (a API) Handler() http.Handler {
 		}
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		problem(w, http.StatusNotFound, "API route not found")
+		plugin.Problem(w, http.StatusNotFound, "API route not found")
 	})
 	mux.HandleFunc("/", webHandler(frontend.Files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -133,11 +138,11 @@ func (a API) Handler() http.Handler {
 		}
 		// Single-user Studio answers only this computer; health checks still reach it.
 		if a.Auth != nil && a.Auth.SingleUser() && r.URL.Path != "/api/ping" && r.URL.Path != "/api/ready" && !auth.ThisComputer(r, a.PublicURL) {
-			problem(w, http.StatusForbidden, "Single-user Studio opens only on the computer it runs on")
+			plugin.Problem(w, http.StatusForbidden, "Single-user Studio opens only on the computer it runs on")
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !a.sameOrigin(r) {
-			problem(w, http.StatusForbidden, "Request must come from Studio's origin")
+			plugin.Problem(w, http.StatusForbidden, "Request must come from Studio's origin")
 			return
 		}
 		mux.ServeHTTP(w, r)
@@ -161,9 +166,9 @@ func (a API) authenticated(next handler) http.HandlerFunc {
 		session, err := a.Auth.Authenticate(w, r)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			problem(w, http.StatusUnauthorized, "Sign in to Studio")
+			plugin.Problem(w, http.StatusUnauthorized, "Sign in to Studio")
 		case err != nil:
-			internal(w, err)
+			plugin.Internal(w, err)
 		default:
 			account := session.Account.ID
 			next(w, r.WithContext(radiance.WithLoading(r.Context(), func(model string) {
@@ -176,33 +181,18 @@ func (a API) authenticated(next handler) http.HandlerFunc {
 func (a API) logout(w http.ResponseWriter, r *http.Request) {
 	key := a.Auth.SessionKey(r)
 	if err := a.Auth.Logout(w, r); err != nil {
-		internal(w, err)
+		plugin.Internal(w, err)
 		return
 	}
 	a.Events.Disconnect(key)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func send(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
-}
-
-func problem(w http.ResponseWriter, status int, message string) {
-	send(w, status, map[string]string{"error": message})
-}
-
-func internal(w http.ResponseWriter, err error) {
-	slog.Error("Studio HTTP request", "error", err)
-	problem(w, http.StatusInternalServerError, "Studio could not complete the request")
-}
-
 func lookup(w http.ResponseWriter, err error) bool {
 	if errors.Is(err, sql.ErrNoRows) {
-		problem(w, http.StatusNotFound, "Item not found")
+		plugin.Problem(w, http.StatusNotFound, "Item not found")
 	} else if err != nil {
-		internal(w, err)
+		plugin.Internal(w, err)
 	}
 	return err == nil
 }
@@ -215,21 +205,13 @@ func positive(value string) (int64, error) {
 	return n, err
 }
 
-func id(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	n, err := positive(r.PathValue("id"))
-	if err != nil {
-		problem(w, http.StatusNotFound, "Item not found")
-	}
-	return n, err == nil
-}
-
 func pagination(w http.ResponseWriter, r *http.Request) (before int64, limit int, ok bool) {
 	before, limit = math.MaxInt64, 50
 	var err error
 	if raw := r.URL.Query().Get("cursor"); raw != "" {
 		before, err = positive(raw)
 		if err != nil {
-			problem(w, http.StatusBadRequest, "Invalid cursor")
+			plugin.Problem(w, http.StatusBadRequest, "Invalid cursor")
 			return 0, 0, false
 		}
 	}
@@ -244,7 +226,7 @@ func pageLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
 	}
 	n, err := positive(raw)
 	if err != nil || n > 100 {
-		problem(w, http.StatusBadRequest, "Limit must be between 1 and 100")
+		plugin.Problem(w, http.StatusBadRequest, "Limit must be between 1 and 100")
 		return 0, false
 	}
 	return int(n), true
@@ -261,11 +243,11 @@ func page[T any](w http.ResponseWriter, items []T, limit int, key func(T) int64)
 		result.Items = items[:limit]
 		result.NextCursor = strconv.FormatInt(key(items[limit-1]), 10)
 	}
-	send(w, http.StatusOK, result)
+	plugin.JSON(w, http.StatusOK, result)
 }
 
 func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	send(w, 200, struct {
+	plugin.JSON(w, 200, struct {
 		store.Account
 		EnabledPlugins []string `json:"enabledPlugins"`
 		// Similar means the gallery finds similar items.

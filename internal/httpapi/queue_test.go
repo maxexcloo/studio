@@ -103,6 +103,9 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	if item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", items[1].ID), "", nil, 200)); item.Verdict != "dislike" {
 		t.Fatalf("verdict not saved: %+v", item)
 	}
+	if refusal := readJSON[struct{ Error string }](t, request(t, f, "GET", "/api/media/abc", "", nil, 400)); refusal.Error != "Invalid media ID" {
+		t.Fatalf("invalid media ID refused with %q", refusal.Error)
+	}
 	refs := readJSON[[]result](t, request(t, f, "POST", "/api/media/bulk", `{"action":"reference","ids":`+ids+`}`, nil, 200))
 	if refs[0].Error != "" || refs[1].Error == "" {
 		t.Fatalf("bulk reference should take only the image: %+v", refs)

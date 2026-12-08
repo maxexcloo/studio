@@ -90,11 +90,15 @@ const animator = (profiles: Profile[], kind: string) =>
       (kind === "video" || profile.frames.start || profile.videoReferences > 0),
   );
 
-/** The selection's Animate ▾: Length, Modifiers, then a theme queues each finished image. */
-export function useSelectionAnimate(
-  images: number[],
+/**
+ * Animate ▾ for items whose IDs `ids` gives as a theme is chosen (a selection, or a picture from
+ * another site imported first): Length, Modifiers, then a theme queues each one.
+ */
+export function useAnimateEach(
+  ids: () => Promise<number[]>,
   run: (work: () => Promise<unknown>) => void,
   busy: boolean,
+  available = true,
 ): Action | false {
   const access = useAccess();
   const writer = useChatModel();
@@ -102,7 +106,7 @@ export function useSelectionAnimate(
   const writing = access.assistant && Boolean(writer);
   const choices = useAnimateChoices(access.library && writing);
   const video = animator(profiles, "image");
-  if (!images.length || !writing || !video || !choices.themes.length) return false;
+  if (!available || !writing || !video || !choices.themes.length) return false;
   return itemAction("animate", {
     loading: busy,
     working: "Writing Motion…",
@@ -113,18 +117,22 @@ export function useSelectionAnimate(
         label: style.name,
         description: style.description,
         onClick: () =>
-          run(() =>
+          run(async () =>
             api.request("POST /api/plugins/chat/animate", {
-              body: {
-                ...choices.body(images, video.id, writer),
-                theme: style.id,
-              },
+              body: { ...choices.body(await ids(), video.id, writer), theme: style.id },
             }),
           ),
       })),
     }),
   });
 }
+
+/** The selection's Animate ▾: Length, Modifiers, then a theme queues each finished image. */
+export const useSelectionAnimate = (
+  images: number[],
+  run: (work: () => Promise<unknown>) => void,
+  busy: boolean,
+) => useAnimateEach(async () => images, run, busy, images.length > 0);
 
 export function useAnimateAction(item: StoreMedia, context: ItemContext): Action | null {
   const { access, dialogs, profiles, queued, stage, writer, writes } = context;

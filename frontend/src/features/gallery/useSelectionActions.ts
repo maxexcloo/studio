@@ -30,7 +30,7 @@ import { showUndo } from "./rate";
 import { useSelectionShare } from "./shareFile";
 import { useSelectionUpscale, useUpscaleShown } from "./upscale";
 import type { GallerySelection } from "./useGallerySelection";
-import { useSelectionPerson } from "./useSelectionPerson";
+import { useSelectionEdit } from "./useSelectionEdit";
 
 /** Studio exports up to this many items at once, and compares up to 26 images. */
 const exportLimit = 100;
@@ -159,7 +159,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
   const queue = (work: () => Promise<unknown>) => run.mutate(async () => void (await work()));
   const animate = useSelectionAnimate(images, queue, busy);
   const upscale = useSelectionUpscale(images, queue, busy);
-  const person = useSelectionPerson(selection, images);
+  const edit = useSelectionEdit(selection, images, placeReferences, busy);
   const actions: (Action | false)[] = trash
     ? [
         ids.length > 0 && itemAction("restore", { disabled: busy, onClick: () => bulk("restore") }),
@@ -204,14 +204,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
                 })),
             ],
           }),
-        images.length > 0 &&
-          itemAction("edit", {
-            label: "Reference in Composer",
-            icon: icons.reference,
-            disabled: busy,
-            onClick: placeReferences,
-          }),
-        person.action,
+        images.length > 0 && edit.action,
         ids.length > 0 && share,
         ids.length > 0 &&
           itemAction("collection", {
@@ -260,7 +253,7 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     },
     deletable: ids.length,
     /** Save Person's dialog, holding the images. */
-    person: person.dialog,
+    person: edit.dialog,
     /** New Collection's dialog, holding the selection. */
     naming: {
       opened: naming,

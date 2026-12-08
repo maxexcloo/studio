@@ -150,7 +150,7 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 			"grok-usage": map[string]any{"url": cliproxy.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
 			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+		"taste": {Enabled: true},
 	})
 	credits := readJSON[struct {
 		Providers []struct {

@@ -87,7 +87,7 @@ func (s *service) vectors(ctx context.Context, account int64, samples []sample) 
 func (s *service) fill(ctx context.Context, account int64, batch []embedding) error {
 	inputs := make([]string, 0, len(batch))
 	for _, entry := range batch {
-		text := truncate(strings.TrimSpace(entry.text), 1200)
+		text := radiance.Truncate(strings.TrimSpace(entry.text), 1200)
 		if text == "" {
 			text = "Untitled media"
 		}
@@ -182,14 +182,4 @@ func (s *service) scores(ctx context.Context, account int64, training, candidate
 		}
 	}
 	return scores, nil
-}
-
-func truncate(text string, length int) string {
-	for i := range text {
-		if length == 0 {
-			return text[:i]
-		}
-		length--
-	}
-	return text
 }

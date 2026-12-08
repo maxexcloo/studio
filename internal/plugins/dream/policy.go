@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -259,9 +258,8 @@ func (s *service) raise(w http.ResponseWriter, r *http.Request, a store.Account)
 		replyError(w, store.ErrForbidden)
 		return
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Invalid account ID")
+	id, ok := plugin.PathID(w, r, "id", "account")
+	if !ok {
 		return
 	}
 	var input struct {
@@ -276,12 +274,12 @@ func (s *service) raise(w http.ResponseWriter, r *http.Request, a store.Account)
 		return
 	}
 	ctx := r.Context()
-	if _, err = s.Store.EnabledAccount(ctx, id); !replyError(w, err) {
+	if _, err := s.Store.EnabledAccount(ctx, id); !replyError(w, err) {
 		return
 	}
 	now := time.Now()
 	var q quota
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO dream_quota VALUES (?,?,?,?)
 			ON CONFLICT(account_id,day,kind) DO UPDATE SET extra=extra+excluded.extra`,
 			id, now.UTC().Format(time.DateOnly), input.Kind, input.Additional)

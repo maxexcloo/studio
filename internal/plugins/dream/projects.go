@@ -32,8 +32,8 @@ type span struct {
 }
 
 // constraints are the request settings a project's cards keep to: a list allows only its values
-// and an empty one any; NoLoRAs runs without LoRAs. Legacy's sound, FPS, frames and denoise limits
-// have no Radiance request field, so a clip's length is limited in seconds instead.
+// and an empty one any; NoLoRAs runs without LoRAs. A clip's length is
+// limited in seconds, as Radiance requests have no frames field.
 type constraints struct {
 	Models      []string        `json:"models,omitempty"`
 	Aspects     []string        `json:"aspects,omitempty"`
@@ -174,7 +174,7 @@ func getProject(ctx context.Context, tx *sql.Tx, account, id int64) (project, er
 		FROM dream_projects p WHERE p.account_id=? AND p.id=?`, account, id))
 }
 
-// Projects share Dream's project turns by how their results fare, as legacy's turnShares: kept
+// Projects share Dream's project turns by how their results fare: kept
 // and liked results over judged ones and the average review, both starting even; every active
 // project keeps at least turnFloor of an equal share, and a favoured one weighs favouredWeight times.
 const (
@@ -309,7 +309,7 @@ func (s *service) listProjects(ctx context.Context, account int64, archived bool
 }
 
 func (s *service) project(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -335,7 +335,7 @@ func (s *service) createProject(w http.ResponseWriter, r *http.Request, a store.
 }
 
 func (s *service) editProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if ok {
 		s.saveProject(w, r, a, id)
 	}
@@ -421,7 +421,7 @@ func rememberProject(ctx context.Context, tx *sql.Tx, current project, by change
 }
 
 func (s *service) archiveProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -452,7 +452,7 @@ func archiveProject(ctx context.Context, tx *sql.Tx, account, id int64, by chang
 }
 
 func (s *service) undoProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}
@@ -493,18 +493,17 @@ func revertProject(ctx context.Context, tx *sql.Tx, account, id int64) (project,
 
 // projectChange is one entry of a project's changes log: who changed it, why, and what it was before.
 type projectChange struct {
-	Version   int64        `json:"version"`
-	By        string       `json:"by"`
-	Why       string       `json:"why,omitempty"`
-	At        int64        `json:"at"`
-	Fields    []string     `json:"fields"`
-	Before    projectInput `json:"before"`
-	Undoable  bool         `json:"undoable"`
-	afterJSON map[string]json.RawMessage
+	Version  int64        `json:"version"`
+	By       string       `json:"by"`
+	Why      string       `json:"why,omitempty"`
+	At       int64        `json:"at"`
+	Fields   []string     `json:"fields"`
+	Before   projectInput `json:"before"`
+	Undoable bool         `json:"undoable"`
 }
 
 func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := cardID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "card")
 	if !ok {
 		return
 	}

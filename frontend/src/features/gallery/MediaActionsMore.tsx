@@ -10,7 +10,6 @@ import type { Action } from "../../ui/actions";
 import { copyText } from "../../ui/clipboard";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
-import { useChatAbout } from "../chat/links";
 import { issues } from "./IssueDialog";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
@@ -149,9 +148,9 @@ export function useDislikeIssues(item: StoreMedia | undefined, context: ItemCont
   return { busy, working, groups };
 }
 
-/** Discover: variations written from the item or its set, Similar, and Save Person. */
+/** Discover: variations written from the item or its set, and Similar. */
 export function useDiscoverAction(item: StoreMedia, context: ItemContext): Action | null {
-  const { access, dialogs, queued, writer, writes, writing } = context;
+  const { access, queued, writer, writes, writing } = context;
   const navigate = useNavigate();
   const more = (scope: "image" | "set") =>
     writes.more.mutate({ count: 2, id: item.id, model: writer!, scope }, { onSuccess: queued });
@@ -190,14 +189,6 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
           },
         ]
       : []),
-    ...(access.characters && image
-      ? [
-          itemAction("savePerson", {
-            label: "Save Person…",
-            onClick: () => dialogs.open({ kind: "person" }),
-          }),
-        ]
-      : []),
   ].sort((a, b) => a.label.localeCompare(b.label));
   return choices.length ? itemAction("discover", { menu: [choices] }) : null;
 }
@@ -210,7 +201,6 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
  */
 export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const client = useQueryClient();
-  const chatAbout = useChatAbout();
   const shown = useShownId(item);
   const original = useQuery({ ...queries.detail(item.id), enabled: false }).data?.fileName;
   const stem = original?.replace(/\.[^.]+$/, "") ?? `studio-${item.id}`;
@@ -235,16 +225,6 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
     menu: [
       [
         ...(native.action ? [native.action] : []),
-        ...(chatAbout
-          ? [
-              {
-                id: "chat-about",
-                label: "Chat About This",
-                icon: icons.chat,
-                onClick: () => chatAbout(item),
-              },
-            ]
-          : []),
         {
           id: "copy-details",
           label: "Copy Details",

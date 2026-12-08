@@ -29,6 +29,9 @@ export function useStreaming(id: string | undefined) {
 
 export type Streaming = ReturnType<typeof useStreaming>;
 
+/** The longest message Studio takes, in characters, with room for attached text files. */
+export const maxMessage = 65536;
+
 export type ChatModel = { id: string; name: string; cloud: boolean };
 
 const titled = (word: string) => {

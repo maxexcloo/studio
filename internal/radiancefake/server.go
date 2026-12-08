@@ -24,7 +24,7 @@ const (
 	FramesVideoModel = "fixture-video-frames"
 	ChatModel        = "fixture-chat"
 	EmbedModel       = "fixture-embed"
-	// ColdModel is listed cold, so its card carries no capabilities.
+	// ColdModel is listed cold, with the capabilities its card carries before it first loads.
 	ColdModel = "fixture-cold"
 	Adapter   = "fixture-adapter"
 )
@@ -104,7 +104,7 @@ var models = []card{
 		"video_min_frames": 9, "video_max_frames": 241, "video_frame_step": 8, "video_fps_num": 24000, "video_fps_den": 1001}},
 	{ChatModel, "model", "resident", map[string]any{"chat": true, "tools": true, "image": true}},
 	{EmbedModel, "model", "resident", map[string]any{"embedding": true}},
-	{ColdModel, "model", "cold", nil},
+	{ColdModel, "model", "cold", map[string]any{"image_generation": true}},
 	{InpaintModel, "model", "resident", map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true,
 		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16}},
 }
