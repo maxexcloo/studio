@@ -135,7 +135,13 @@ func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	}
 	id := r.PathValue("id")
 	if id == "" {
-		respond(w, http.StatusOK, map[string]any{"object": "list", "data": cards})
+		// Radiance lists each chat model's chat/ alias beside it, as a card naming its parent.
+		data := []any{}
+		for _, card := range cards {
+			data = append(data, card)
+		}
+		data = append(data, map[string]any{"id": "chat/" + ChatModel, "object": "model", "state": "resident", "parent": ChatModel})
+		respond(w, http.StatusOK, map[string]any{"object": "list", "data": data})
 		return
 	}
 	for _, model := range cards {
