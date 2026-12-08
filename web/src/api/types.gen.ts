@@ -2703,29 +2703,23 @@ export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"
 
 export type StudioRPCResponse = { "id"?: string | number | null; "jsonrpc": "2.0"; "result": JSONValue; } | { "error": { "code": number; "data"?: JSONValue; "message": string; }; "id"?: string | number | null; "jsonrpc": "2.0"; };
 
-export type TasteArea = { "guidance": string; "taste": boolean; };
-
-export type TasteAreaEditInput = { "guidance"?: string | null; "taste"?: boolean | null; };
-
-export type TasteAreas = { "chats": TasteArea; "dream": TasteArea; "suggestions": TasteArea; "writing": TasteArea; };
-
 export type TasteLearnt = { "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; "summary": string; };
 
-export type TasteListEditInput = { "add"?: Array<string> | null; "remove"?: Array<string> | null; };
+export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; "never"?: Array<string> | null | null; };
 
-export type TasteMarks = { "loras": Array<string> | null; "models": Array<string> | null; "shapes": Array<string> | null; "tags": Array<string> | null; "words": Array<string> | null; };
-
-export type TasteMarksEditInput = { "add": TasteMarksInput; "remove": TasteMarksInput; };
-
-export type TasteMarksInput = { "loras": Array<string> | null; "models": Array<string> | null; "shapes": Array<string> | null; "tags": Array<string> | null; "words": Array<string> | null; };
-
-export type TastePreferenceEditInput = { "areas"?: Record<string, TasteAreaEditInput> | null; "exclusions"?: TasteListEditInput | null; "favourites"?: TasteMarksEditInput | null; "less"?: TasteMarksEditInput | null; "notes"?: string | null; };
-
-export type TastePreferences = { "areas": TasteAreas; "exclusions": Array<string> | null; "favourites": TasteMarks; "less": TasteMarks; "notes": string; };
+export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; "never": Array<string> | null; };
 
 export type TasteProfile = { "learnt": TasteLearnt; "preferences": TastePreferences; };
 
 export type TasteRatingInput = { "otherId"?: number; "score"?: number; "setId"?: string; "winnerId"?: number; };
+
+export type TasteRef = { "id": string; "kind": string; };
+
+export type TasteRefInput = { "id": string; "kind": string; };
+
+export type TasteSide = { "refs": Array<TasteRef> | null; "text": string; };
+
+export type TasteSideInput = { "refs": Array<TasteRefInput> | null; "text": string; };
 
 export type TasteSuggestion = { "id": number; "score": number; };
 

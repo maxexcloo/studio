@@ -20,7 +20,7 @@ func TestMentionsMatchesWholeWords(t *testing.T) {
 	}
 }
 
-func TestMarksSteerAsLegacyScoresDid(t *testing.T) {
+func TestLikesAndDislikesSteerAsLegacyScoresDid(t *testing.T) {
 	samples := []sample{
 		{model: "alpha", loras: []string{"ink"}, shape: "0.67", weight: 1},
 		{model: "alpha", loras: []string{"ink"}, shape: "0.67", weight: 1},
@@ -28,14 +28,15 @@ func TestMarksSteerAsLegacyScoresDid(t *testing.T) {
 		{model: "gamma", weight: -1},
 	}
 	p := defaultPreferences()
-	p.Favourites.LoRAs, p.Favourites.Models, p.Less.Shapes = []string{"oil", "chalk"}, []string{"gamma"}, []string{"0.67"}
+	p.Likes.Refs = []Ref{{"loras", "oil"}, {"loras", "chalk"}, {"models", "gamma"}}
+	p.Dislikes.Refs = []Ref{{"shapes", "0.67"}}
 	liked, _ := traits(samples, p)
 	score := map[string]float64{}
 	for _, t := range liked {
 		score[t.Kind+":"+t.Name] = t.Score
 	}
-	// A favourite scores its own (never below 0) plus its family's best; one never seen scores
-	// that best; Prefer Less keeps a quarter.
+	// A liked value scores its own (never below 0) plus its family's best; one never seen scores
+	// that best; a disliked one keeps a quarter.
 	want := map[string]float64{"loras:oil": 3, "loras:chalk": 2, "loras:ink": 2, "models:gamma": 2, "models:alpha": 2, "shapes:0.67": 0.5, "shapes:1.5": 1}
 	for name, w := range want {
 		if score[name] != w {
@@ -45,7 +46,7 @@ func TestMarksSteerAsLegacyScoresDid(t *testing.T) {
 
 	steer(samples, p)
 	if samples[0].weight != 0.25 || samples[2].weight != 2 || samples[3].weight != -1 {
-		t.Fatalf("liked samples not steered as their marks say, or a disliked one changed: %+v", samples)
+		t.Fatalf("liked samples not steered as their likes and dislikes say, or a disliked one changed: %+v", samples)
 	}
 }
 

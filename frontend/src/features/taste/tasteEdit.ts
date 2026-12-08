@@ -1,70 +1,50 @@
 import { api } from "studio-web";
 import { type TasteProfile, tasteKeys } from "studio-web/taste";
-import type { TasteMarks, TasteMarksInput, TastePreferenceEditInput } from "studio-web/types";
+import type { TastePreferenceEditInput, TasteRef } from "studio-web/types";
 
 import { useSave } from "../settings/useSave";
 
-export type MarkKind = keyof TasteMarks;
-export const markKinds: MarkKind[] = ["loras", "models", "shapes", "tags", "words"];
-const none: TasteMarksInput = { loras: [], models: [], shapes: [], tags: [], words: [] };
-/** Marks of one kind, for an edit's `add` or `remove`. */
-export const marks = (kind: MarkKind, values: string[]): TasteMarksInput => ({
-  ...none,
-  [kind]: values,
-});
+export type Side = "likes" | "dislikes";
+/** How many values Likes and Dislikes each hold, and Never Include's entries (internal/plugins/taste/profile.go). */
+export const maxRefs = 48;
+export const maxNever = 40;
 
-/** Marks a value in Favourites or Prefer Less, taking it out of the other. */
-export function markAs(list: "favourites" | "less", kind: MarkKind, value: string) {
-  const other = list === "favourites" ? "less" : "favourites";
-  return {
-    [list]: { add: marks(kind, [value]), remove: none },
-    [other]: { add: none, remove: marks(kind, [value]) },
-  } satisfies TastePreferenceEditInput;
-}
-
-const edited = (
-  list: string[] | null,
-  change?: { add?: string[] | null; remove?: string[] | null },
-) =>
-  [...new Set([...(list ?? []), ...(change?.add ?? [])])].filter(
-    (value) => !change?.remove?.includes(value),
-  );
-const editedMarks = (current: TasteMarks, change?: TastePreferenceEditInput["favourites"]) =>
-  Object.fromEntries(
-    markKinds.map((kind) => [
-      kind,
-      edited(current[kind], { add: change?.add[kind], remove: change?.remove[kind] }),
-    ]),
-  ) as TasteMarks;
+const same = (a: TasteRef, b: TasteRef) =>
+  a.kind === b.kind && a.id.toLowerCase() === b.id.toLowerCase();
 
 /**
- * Edits the account's own taste: what an edit adds or removes shows at once, and Studio's answer
- * settles it.
+ * Edits the account's own taste: each field an edit carries replaces the old one at once, and
+ * Studio's answer settles it. Liking a value takes it out of Dislikes, and the other way round.
  */
 export function useTasteEdit() {
   return useSave<TasteProfile, TastePreferenceEditInput>({
     queryKey: tasteKeys.profile,
     run: (body) => api.request("PATCH /api/plugins/taste/profile", { body }),
     apply: (profile, edit) => {
-      const own = profile.preferences;
-      const areas = { ...own.areas };
-      for (const [area, change] of Object.entries(edit.areas ?? {})) {
-        const key = area as keyof typeof areas;
-        areas[key] = {
-          guidance: change.guidance ?? areas[key].guidance,
-          taste: change.taste ?? areas[key].taste,
+      const next = { ...profile.preferences };
+      for (const [side, other] of [
+        ["likes", "dislikes"],
+        ["dislikes", "likes"],
+      ] as const) {
+        const change = edit[side];
+        if (!change) continue;
+        next[side] = { refs: change.refs ?? [], text: change.text };
+        next[other] = {
+          ...next[other],
+          refs: (next[other].refs ?? []).filter(
+            (ref) => !change.refs?.some((picked) => same(ref, picked)),
+          ),
         };
       }
-      return {
-        ...profile,
-        preferences: {
-          areas,
-          exclusions: edited(own.exclusions, edit.exclusions ?? undefined),
-          favourites: editedMarks(own.favourites, edit.favourites ?? undefined),
-          less: editedMarks(own.less, edit.less ?? undefined),
-          notes: edit.notes ?? own.notes,
-        },
-      };
+      if (edit.never) next.never = edit.never;
+      if (edit.areas) next.areas = edit.areas;
+      return { ...profile, preferences: next };
     },
   });
+}
+
+/** Adds one value to Likes or Dislikes, as a learnt value's menu does. */
+export function pick(profile: TasteProfile, side: Side, ref: TasteRef): TastePreferenceEditInput {
+  const current = profile.preferences[side];
+  return { [side]: { refs: [...(current.refs ?? []), ref], text: current.text } };
 }
