@@ -1,6 +1,5 @@
 // Defaults for surfaces and layers: the shell, dialogs, drawers, popups, menus, banners and tips.
 import {
-  type ActionBarFactory,
   type AppShellFactory,
   type CSSProperties,
   type DrawerFactory,
@@ -54,9 +53,6 @@ export const overlays = ({
   touch,
   transitionProps,
 }: ThemeContext) => ({
-  ActionBar: {
-    defaultProps: { transitionProps: popupTransition },
-  } satisfies ExtendComponent<ActionBarFactory>,
   AppShell: {
     classNames: {
       header: classes.shellHeader,
@@ -175,7 +171,7 @@ export const overlays = ({
       },
     },
   } satisfies ExtendComponent<NotificationFactory>,
-  // Paper also renders Card, Dialog, ActionBar and Modal/Drawer content.
+  // Paper also renders Card, Dialog and Modal/Drawer content.
   Paper: {
     classNames: { root: classes.glass },
     styles: { root: { "--paper-border-color": "var(--mantine-color-default-border)" } },
