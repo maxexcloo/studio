@@ -38,7 +38,7 @@ func actionStudio(t *testing.T) fixture {
 	return pluginStudio(t, upstream.URL,
 		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
-			"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
+			"taste": {Enabled: true}})
 }
 
 func generated(t *testing.T, f fixture, prompt string) store.Media {
@@ -65,17 +65,28 @@ func requestOf(t *testing.T, f fixture, id int64) map[string]json.RawMessage {
 	return params
 }
 
+type recreated struct {
+	Jobs    []store.Job
+	Skipped []int64
+}
+
 func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	f := actionStudio(t)
 	item := generated(t, f, "a gum tree")
 
-	again := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"sameSeed":true,"count":3}`, item.ID), nil, 202))
+	again := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"sameSeed":true,"count":3}`, item.ID), nil, 202)).Jobs
 	if params := requestOf(t, f, again[0].ID); len(again) != 1 || string(params["seed"]) != "7" || string(params["n"]) != "3" {
 		t.Fatalf("Same Seed did not keep the seed and count: %+v %s", again, params)
 	}
-	on := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"kind":"video","model":%q,"count":2}`, item.ID, radiancefake.VideoModel), nil, 202))
+	upload := addItems(t, f, []fixtureItem{{"image", "", "", "{}", 64, 64, 1000}})[0]
+	mixed := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d]}`, item.ID, upload), nil, 202))
+	if len(mixed.Jobs) != 1 || !slices.Equal(mixed.Skipped, []int64{upload}) {
+		t.Fatalf("Recreate should skip the upload and run the rest: %+v", mixed)
+	}
+	request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d]}`, upload), nil, 400).Body.Close()
+	on := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"kind":"video","model":%q,"count":2}`, item.ID, radiancefake.VideoModel), nil, 202)).Jobs
 	if params := requestOf(t, f, on[0].ID); len(on) != 2 || on[0].Kind != "video" || params["seed"] != nil || params["size"] != nil {
 		t.Fatalf("Recreate On carried the image model's settings: %+v %s", on, params)
 	}
@@ -147,10 +158,14 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		return readJSON[map[string]string](t, request(t, f, "POST", change, fmt.Sprintf(`{"id":%d,"model":"fixture-chat",%s}`, item.ID, fields), nil, status))
 	}
 	// A failed or empty rewrite queues nothing rather than rerunning the source without it.
-	if refused := changed(`"template":"change:relight"`, 502); refused["error"] != "the chat model returned an unusable reply" {
+	if refused := changed(`"template":"change:relight"`, 502); refused["error"] != "The chat model returned an unusable reply" {
 		t.Fatalf("failed edit hid the assistant's reason: %+v", refused)
 	}
 	changed(`"change":"fixture:reply {}"`, 400)
+	// An edit runs only on a model whose card says it edits, rather than failing on Radiance.
+	if refused := changed(`"mode":"edit","generationModel":"`+radiancefake.FramesVideoModel+`","change":"relight"`, 400); refused["error"] != "Choose a model that edits images" {
+		t.Fatalf("an edit on a model that doesn't edit: %+v", refused)
+	}
 	if after := jobs(); after != before {
 		t.Fatalf("a failed edit queued %d jobs", after-before)
 	}
@@ -305,6 +320,15 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
 			t.Fatalf("the run should lead with each missing chosen trigger once and keep the typed prompt: %q %q %s", sent.Prompt, item.Prompt, requestOf(t, f, id)["prompt"])
 		}
 	}
+	usage := readJSON[struct {
+		Items []struct {
+			Name         string
+			Uses, Latest int64
+		}
+	}](t, request(t, f, "GET", "/api/plugins/library/loras/usage", "", nil, 200))
+	if len(usage.Items) != 2 || usage.Items[0].Name != radiancefake.Adapter || usage.Items[0].Uses != 2 || usage.Items[0].Latest == 0 {
+		t.Fatalf("each LoRA should count its runs and name the newest: %+v", usage.Items)
+	}
 }
 
 func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
@@ -447,7 +471,7 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 	}))
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "taste": taste.Plugin{}},
-		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}}})
+		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true}})
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Bite","request":"Take a bite out of it."}]}`)
 	if _, err := f.db.Describe(t.Context(), item.ID, "test", store.Description{Title: "Red Apple",
 		Caption: "A small red apple on a white table.", Tags: []string{"red apple", "white table"}}); err != nil {
@@ -698,7 +722,7 @@ func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	problem := readJSON[struct{ Error string }](t, request(t, c.f, "GET", saved, "", nil, 503))
-	if !strings.HasPrefix(written.Error, "not available yet") || problem.Error != written.Error || len(c.local()) != 0 {
+	if !strings.HasPrefix(written.Error, "Not available yet") || problem.Error != written.Error || len(c.local()) != 0 {
 		t.Fatalf("next steps event %+v then %+v after asking Radiance %v, want not available yet", written, problem, c.local())
 	}
 }

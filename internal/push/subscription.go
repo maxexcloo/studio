@@ -28,7 +28,7 @@ type SubscribeRequest struct {
 	Subscription BrowserSubscription `json:"subscription"`
 }
 
-var ErrInput = errors.New("provide a device ID, label and valid browser push subscription")
+var ErrInput = errors.New("Provide a device ID, label and valid browser push subscription")
 
 func (in SubscribeRequest) Record() (store.PushSubscription, error) {
 	s := in.Subscription

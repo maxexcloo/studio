@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -43,8 +45,11 @@ func (s Services) galleryTools() map[string]Tool {
 "seed":{"type":"string","description":"random and variety: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
 "sets":{"type":"boolean","description":"List result sets instead of items."},
+"similar":{"type":"integer","description":"Rank items by how alike they look to this gallery item, closest first; other filters still apply."},
+"strictness":{"enum":["close","similar","loose"],"description":"similar: how alike; defaults to similar."},
+"cursor":{"type":"string","description":"The nextCursor of the previous page, to read the next one."},
 "limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, ""),
-			Description: "Search the user's gallery with filters or a saved view, or list result sets. Returns items with signed links and the saved view names."},
+			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns items with signed links, nextCursor when more match, and the saved view names."},
 		"import": {Title: "Import", Mutates: true, Call: s.importURL, InputSchema: Schema(
 			`"url":{"type":"string","description":"A public link to an image or video, such as a Reddit post's media."}`, `"url"`),
 			Description: "Save an image or video from a public link into the user's gallery as an import."},
@@ -94,6 +99,9 @@ type searchArgs struct {
 	Originals  bool     `json:"originals"`
 	View       string   `json:"view"`
 	Sets       bool     `json:"sets"`
+	Similar    int64    `json:"similar"`
+	Strictness string   `json:"strictness"`
+	Cursor     string   `json:"cursor"`
 	Limit      int      `json:"limit"`
 }
 
@@ -169,19 +177,53 @@ func (s Services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if !filter.Valid(s.Enabled("compare")) {
 		return nil, invalid("use the listed filter values; comparison needs the Compare plugin")
 	}
-	items, err := s.Store.Gallery(ctx, a.ID, filter, nil, args.Limit)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]any, 0, len(items))
-	for _, m := range items {
-		out = append(out, MediaLinks(m))
-	}
 	names := make([]string, 0, len(views))
 	for _, view := range views {
 		names = append(names, view.Name)
 	}
-	return map[string]any{"items": out, "savedViews": names}, nil
+	out := []any{}
+	result := map[string]any{"items": out, "savedViews": names}
+	if args.Similar != 0 {
+		strictness := cmp.Or(args.Strictness, "similar")
+		if gallery.Strictness[strictness] == 0 {
+			return nil, invalid("choose a strictness of close, similar or loose")
+		}
+		if _, err := s.Store.Media(ctx, a.ID, args.Similar); err != nil {
+			return nil, err
+		}
+		var pending bool
+		filter.IDs, pending, err = s.Gallery.Similar(ctx, a.ID, args.Similar, strictness)
+		if errors.Is(err, gallery.ErrOff) {
+			return nil, ToolError{"Similar needs a gallery embedding model"}
+		}
+		if err != nil {
+			return nil, err
+		}
+		if pending {
+			result["note"] = "Studio hasn't read that item yet; try again shortly."
+		}
+		if len(filter.IDs) == 0 {
+			return result, nil
+		}
+	}
+	chronological := store.ChronologicalSort(filter.Sort) && len(filter.IDs) == 0
+	cursor, ok := store.ParseGalleryCursor(args.Cursor, chronological)
+	if !ok {
+		return nil, invalid("pass the nextCursor the previous page returned")
+	}
+	items, err := s.Store.Gallery(ctx, a.ID, filter, cursor, args.Limit+1)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) > args.Limit {
+		items = items[:args.Limit]
+		result["nextCursor"] = store.NextGalleryCursor(items[args.Limit-1], cursor, args.Limit, chronological)
+	}
+	for _, m := range items {
+		out = append(out, MediaLinks(m))
+	}
+	result["items"] = out
+	return result, nil
 }
 
 type galleryArgs struct {

@@ -6,7 +6,7 @@ import type { Action, ActionGroups } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { itemAction } from "../gallery/itemActions";
 import { NameDialog } from "../gallery/NameDialog";
-import { useProfiles } from "../generation/composer/models";
+import { ofKind, useProfiles } from "../generation/composer/models";
 import { useStageDraft } from "../generation/openComposer";
 import { comparisonDraft } from "./compareDraft";
 import {
@@ -18,6 +18,9 @@ import {
 } from "./comparisons";
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
+
+/** A variant's output, cloud or local. */
+const outputOf = (kind = "image") => (kind.replace("cloud.", "") === "video" ? "video" : "image");
 
 /**
  * A comparison's own actions, on its page and its card: Compare Again, Compare in Composer and
@@ -38,7 +41,7 @@ export function useComparisonMenu() {
     const [base] = (await comparisonTemplate(comparison.id)).variants ?? [];
     if (!base) return;
     const settings: Record<string, JSONValue> = { ...base.settings };
-    const profile = profiles.find((each) => each.id === change.model);
+    const profile = ofKind(profiles, outputOf(base.kind)).find((each) => each.id === change.model);
     if (profile && profile.id !== base.model) delete settings.loras;
     else settings.seed = randomSeed();
     actions.variants.mutate({
@@ -67,10 +70,10 @@ export function useComparisonMenu() {
           }),
         ],
       ];
-    const kind = comparison.variants?.[0]?.kind.replace("cloud.", "") ?? "image";
+    const kind = outputOf(comparison.variants?.[0]?.kind);
     const shown = new Set(comparison.variants?.map((variant) => variant.model));
-    const models = profiles
-      .filter((profile) => profile.kind === kind && !shown.has(profile.id))
+    const models = ofKind(profiles, kind)
+      .filter((profile) => !shown.has(profile.id))
       .sort((a, b) => a.name.localeCompare(b.name));
     const rating = (id: "like" | "dislike") =>
       itemAction(id, {

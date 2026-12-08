@@ -2,7 +2,9 @@ package store
 
 import (
 	"database/sql"
+	"maps"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -62,5 +64,45 @@ func TestUpscaleOfTrashedImageGoesToTrash(t *testing.T) {
 	}
 	if copy := upscale(false, true); copy.DeletedAt == nil {
 		t.Fatal("an upscale of a purged image stayed out of Trash")
+	}
+}
+
+// The queue reads what a run asked for and how far each unfinished group has got from the summary
+// and the queue state.
+func TestQueueSummaryAndGroupProgress(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := `{"prompt":"gum","negative_prompt":"blur","loras":["ink:0.8",3],"referenceIds":[7,"x",9]}`
+	// Group 1 has two done and work left; group 2's done job has nothing left to count towards.
+	for _, job := range []struct {
+		status  string
+		group   int
+		request string
+	}{{"done", 1, asked}, {"done", 1, "{}"}, {"running", 1, "{}"}, {"queued", 1, "{}"}, {"done", 2, "{}"}} {
+		if _, err := db.write.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,group_id,created_at,updated_at)
+			VALUES (?,'image','m',?,?,?,0,0)`, a.ID, job.request, job.status, job.group); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jobs, err := db.ListJobs(ctx, a.ID, 0, 1<<62, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary := jobs[len(jobs)-1].RequestSummary
+	if summary == nil || summary.NegativePrompt == nil || *summary.NegativePrompt != "blur" ||
+		!slices.Equal(summary.Loras, []string{"ink:0.8"}) || !slices.Equal(summary.References, []int64{7, 9}) {
+		t.Fatalf("summary left out what the run asked for: %+v", summary)
+	}
+	state, err := db.QueueState(ctx, a.ID)
+	if err != nil || !maps.Equal(state.Done, map[int64]int{1: 2}) {
+		t.Fatalf("done counts: %+v %v", state.Done, err)
 	}
 }

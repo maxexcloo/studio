@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -69,7 +70,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	face, faceData := picture("face")
 	street, streetData := picture("street")
 	events := stream(t, f, "")
-	run := func(kind, model string, references ...string) {
+	run := func(kind, model string, references ...string) int64 {
 		t.Helper()
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 			`{"kind":%q,"model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, kind, model, strings.Join(references, ",")), nil, 202))
@@ -79,6 +80,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 			}
 			return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
 		})
+		return job.ID
 	}
 	dataURL := func(raw json.RawMessage) bool {
 		var p struct {
@@ -88,13 +90,26 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	}
 	reference := func(id int64, role string) string { return fmt.Sprintf(`{"id":%d,"role":%q}`, id, role) }
 
-	run("image", radiancefake.ImageModel, reference(face.ID, "reference"))
+	edit := run("image", radiancefake.ImageModel, reference(face.ID, "reference"))
 	var images []json.RawMessage
 	mu.Lock()
 	_ = json.Unmarshal(sent["/v1/images/edits"]["images"], &images)
+	_, leaked := sent["/v1/images/edits"]["referenceIds"]
 	mu.Unlock()
-	if len(images) != 1 || !dataURL(images[0]) {
-		t.Fatalf("an image reference did not reach Radiance's edit pictures: %s", images)
+	if len(images) != 1 || !dataURL(images[0]) || leaked {
+		t.Fatalf("an image reference did not reach Radiance's edit pictures alone: %s", images)
+	}
+	done, err := f.db.Job(t.Context(), 1, edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recorded struct{ ReferenceIDs []int64 }
+	if _ = json.Unmarshal(result.Params, &recorded); !slices.Equal(recorded.ReferenceIDs, []int64{face.ID}) {
+		t.Fatalf("the result should record its references: %s", result.Params)
 	}
 
 	run("video", radiancefake.VideoModel, reference(face.ID, "start"))

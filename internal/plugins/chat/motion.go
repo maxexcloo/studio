@@ -25,10 +25,6 @@ var cameraMoves = []string{"push in", "push-in", "pushes in", "dolly", "dollies"
 	"pulls out", "pan", "pans", "whip pan", "whip pans", "whip-pans", "tilt", "tilts", "tracking", "tracks", "truck", "trucks",
 	"arc", "arcs", "orbit", "orbits", "crane", "cranes", "handheld", "rack focus", "racks focus", "zoom", "zooms"}
 
-// cameraTerms are the camera language a motion prompt may use: a move, a framing or an angle.
-var cameraTerms = append([]string{"camera", "static", "close-up", "wide shot", "medium shot", "insert", "over-the-shoulder",
-	"low angle", "low-angle", "high angle", "overhead", "point of view", "pov"}, cameraMoves...)
-
 // cutTerms name a cut between shots in prose or H3's shot markers.
 var cutTerms = []string{"cut", "cuts", "cuts to", "hard cut", "shot 2"}
 

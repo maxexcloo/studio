@@ -17,7 +17,7 @@ func validRating(rating string) bool {
 }
 
 func (s *service) edit(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := parseID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {
 		return
 	}
@@ -57,7 +57,7 @@ func (s *service) restore(w http.ResponseWriter, r *http.Request, a store.Accoun
 }
 
 func (s *service) setArchive(w http.ResponseWriter, r *http.Request, a store.Account, archive bool) {
-	id, ok := parseID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {
 		return
 	}
@@ -79,7 +79,7 @@ func (s *service) setArchive(w http.ResponseWriter, r *http.Request, a store.Acc
 }
 
 func (s *service) winner(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := parseID(w, r)
+	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {
 		return
 	}

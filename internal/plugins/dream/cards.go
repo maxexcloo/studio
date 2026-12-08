@@ -73,16 +73,8 @@ func (s *service) comparisons(w http.ResponseWriter, r *http.Request, a store.Ac
 	s.cardsView(w, r, a, "comparisons", 0)
 }
 
-func (s *service) discarded(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.cardsView(w, r, a, "discarded", 0)
-}
-
-func (s *service) review(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.cardsView(w, r, a, "review", 0)
-}
-
 func (s *service) projectResults(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if id, ok := cardID(w, r); ok {
+	if id, ok := plugin.PathID(w, r, "id", "card"); ok {
 		s.cardsView(w, r, a, "project", id)
 	}
 }
@@ -138,10 +130,6 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		FROM dream_cards c WHERE c.account_id=?1 AND (?2='' OR c.kind=?2)
 		AND (CASE ?3 WHEN 'active' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source!='comparison'
 			WHEN 'comparisons' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source='comparison'
-			WHEN 'discarded' THEN c.status='decided' AND c.id<?5
-				AND EXISTS(SELECT 1 FROM dream_members dm JOIN media m ON m.id=dm.media_id
-					WHERE dm.card_id=c.id AND dm.choice='pass' AND m.hidden AND m.deleted_at IS NULL)
-			WHEN 'review' THEN c.status IN ('ready','decided','failed') AND c.id<?5
 			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
 		ORDER BY CASE WHEN ?3 IN ('active','comparisons') THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
 	if err != nil {
@@ -165,63 +153,4 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		result = append(result, c)
 	}
 	return result, rows.Err()
-}
-
-func (s *service) history(w http.ResponseWriter, r *http.Request, a store.Account) {
-	type entry struct {
-		Source string          `json:"source"`
-		Record json.RawMessage `json:"record"`
-	}
-	if kind := r.URL.Query().Get("kind"); kind != "" && kind != "image" && kind != "video" {
-		plugin.Problem(w, http.StatusBadRequest, "Choose image or video")
-		return
-	}
-	result := []entry{}
-	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		// The page is chosen before its records are built.
-		rows, err := tx.QueryContext(r.Context(), `WITH history(source,legacy,card) AS (
-			SELECT 'legacy:'||source_key,source_key,NULL FROM dream_legacy_history WHERE account_id=?1
-			UNION ALL
-			SELECT 'next:'||printf('%020d',id),NULL,id FROM dream_cards WHERE account_id=?1 AND status='decided' AND (?3='' OR kind=?3)
-			), page AS MATERIALIZED (SELECT * FROM history WHERE (?2='' OR source<?2) ORDER BY source DESC LIMIT 51)
-			SELECT source,coalesce(
-			  (SELECT json_object('kind',kind,'mediaId',media_id,'data',json(value)) FROM dream_legacy_history WHERE source_key=page.legacy),
-			  (SELECT json_object('id',c.id,'kind',c.kind,'format',c.format,'source',c.source,'verdict',c.verdict,
-			    'passReason',c.pass_reason,'prompt',c.prompt,'decidedAt',c.decided_at,'notes',c.notes,'projectId',c.project_id,
-			    'members',json((SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice)) FROM dream_members m WHERE m.card_id=c.id AND m.choice!='')))
-			  FROM dream_cards c WHERE c.id=page.card))
-			FROM page ORDER BY source DESC`,
-			a.ID, r.URL.Query().Get("before"), r.URL.Query().Get("kind"))
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var e entry
-			var raw []byte
-			if err := rows.Scan(&e.Source, &raw); err != nil {
-				return err
-			}
-			e.Record = raw
-			result = append(result, e)
-		}
-		return rows.Err()
-	})
-	if replyError(w, err) {
-		var next string
-		if len(result) > 50 {
-			result = result[:50]
-			next = result[len(result)-1].Source
-		}
-		plugin.JSON(w, 200, map[string]any{"history": result, "nextCursor": next})
-	}
-}
-
-func cardID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		plugin.Problem(w, 400, "Invalid card ID")
-		return 0, false
-	}
-	return id, true
 }

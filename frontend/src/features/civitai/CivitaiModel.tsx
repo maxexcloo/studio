@@ -65,7 +65,7 @@ export function CivitaiModel({
   return (
     <div className={classes.scroller} data-scroll-owner>
       <Stack maw={1100} mx="auto">
-        <Stack gap={4}>
+        <Stack gap="2xs">
           <Title order={2} size="h3">
             {model.name}
           </Title>
@@ -83,7 +83,7 @@ export function CivitaiModel({
           </Group>
         </Stack>
         {!!model.tags?.length && (
-          <Group gap={6} role="list" aria-label="Tags">
+          <Group gap="xs" role="list" aria-label="Tags">
             {model.tags.map((tag) => (
               <Button
                 key={tag}
@@ -117,7 +117,7 @@ export function CivitaiModel({
             )}
             {admin && (
               <Button
-                leftSection={<icons.library size={16} />}
+                leftSection={<icons.library />}
                 disabled={version.imported || add.isPending}
                 onClick={() => add.mutate(version.id)}
               >
@@ -126,7 +126,7 @@ export function CivitaiModel({
             )}
             <Button
               variant="default"
-              leftSection={<icons.image size={16} />}
+              leftSection={<icons.image />}
               onClick={() => onPage(civitaiSearch("images", { modelVersionId: version.id }))}
             >
               Images
@@ -137,7 +137,7 @@ export function CivitaiModel({
               href={civitaiSiteUrl(path, model.nsfw)}
               target="_blank"
               rel="noreferrer"
-              leftSection={<icons.external size={16} />}
+              leftSection={<icons.external />}
             >
               Open on Civitai
             </Button>
@@ -184,7 +184,7 @@ export function CivitaiModel({
               [
                 "Files",
                 files.length ? (
-                  <Stack gap={4}>
+                  <Stack gap="2xs">
                     {files.map(({ name, sizeKB }) => (
                       <Text size="sm" key={name}>
                         {name} · {formatBytes(sizeKB * 1024)}

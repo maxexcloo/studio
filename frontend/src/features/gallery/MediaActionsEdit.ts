@@ -1,6 +1,6 @@
 // Edit: an image changes through a change template or the person's words on a model that edits,
-// or goes to the composer to edit there or as a reference. A video saves a frame, a reference or
-// a new version played back and forth, reversed, slowed or smoothed.
+// goes to the composer to edit there or as a reference, or is saved as a person. A video saves a
+// frame, a reference or a new version played back and forth, reversed, slowed or smoothed.
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
@@ -9,6 +9,7 @@ import { useFlash } from "../../ui/useFlash";
 import { useStyles } from "../generation/composer/assistData";
 import { assistMenu, styleTemplates } from "../generation/composer/assistMenu";
 import { draftFor } from "../generation/composer/draft";
+import { preferred } from "../generation/composer/models";
 import { itemDraft } from "../generation/openComposer";
 import { itemAction } from "./itemActions";
 import type { ItemContext } from "./MediaActionsContext";
@@ -67,9 +68,9 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
   const templates = useStyles("change", access.library && writing && item.kind === "image");
   const [saved, flash] = useFlash<string>();
   const review = useReviewFirst(false);
-  // The image's own model when it edits, else the first that does.
-  const editors = profiles.filter((profile) => profile.kind === "image" && profile.references);
-  const editor = editors.find((profile) => profile.id === item.model) ?? editors[0];
+  // Where Work Runs' Default Edit Model, else the image's own model when it edits, else the first.
+  const editors = profiles.filter((profile) => profile.kind === "image" && profile.edit);
+  const editor = preferred(editors, context.work?.editModel, item.model);
   const edit = (change: { change?: string; template?: string }, label: string) =>
     context.propose && review.review
       ? context.propose({ label, mode: "edit", model: editor!.id, ...change })
@@ -135,9 +136,17 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
         ),
     },
     referenceAction(item, context),
+    ...(access.characters
+      ? [
+          itemAction("savePerson", {
+            label: "Save Person…",
+            onClick: () => dialogs.open({ kind: "person" }),
+          }),
+        ]
+      : []),
   ];
   return itemAction("edit", {
-    disabled: !editor,
+    disabled: !editor && !access.characters,
     loading: busy,
     working: "Writing Edit…",
     onOpen: writing ? steps.load : undefined,

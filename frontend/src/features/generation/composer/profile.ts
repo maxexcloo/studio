@@ -5,17 +5,17 @@ import { useMemo } from "react";
 import { composerQueries } from "studio-web";
 
 import { type Draft, setDraft, useDraft } from "./draft";
-import { type Kind, type Profile, useProfiles } from "./models";
+import { type Kind, type Profile, ofKind, useProfiles } from "./models";
 
 export const useWork = () => useQuery(composerQueries.work()).data;
 
 export function defaultProfile(profiles: Profile[], kind: Kind, work: ReturnType<typeof useWork>) {
   const chosen = kind === "image" ? work?.imageModel : work?.videoModel;
-  const ofKind = profiles.filter((profile) => profile.kind === kind);
+  const offered = ofKind(profiles, kind);
   return (
-    ofKind.find((profile) => profile.id === chosen) ??
-    ofKind.find((profile) => profile.group === "Ready") ??
-    ofKind[0]
+    offered.find((profile) => profile.id === chosen) ??
+    offered.find((profile) => profile.group === "Ready") ??
+    offered[0]
   );
 }
 
@@ -26,13 +26,13 @@ export function useComposerProfile() {
   const kind = useDraft((draft) => draft.kind);
   const model = useDraft((draft) => draft.model);
   return useMemo(() => {
-    const ofKind = profiles.filter((profile) => profile.kind === kind);
-    const picked = ofKind.find((profile) => profile.id === model);
+    const offered = ofKind(profiles, kind);
+    const picked = offered.find((profile) => profile.id === model);
     return {
       error,
       following: !picked,
       isPending,
-      ofKind,
+      ofKind: offered,
       profile: picked ?? defaultProfile(profiles, kind, work),
       profiles,
       work,

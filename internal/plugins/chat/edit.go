@@ -43,11 +43,27 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if item.DeletedAt != nil || item.Kind != "image" {
 		return editResult{}, plugin.ToolError{Message: "Choose an available image"}
 	}
+	if input.GenerationModel == "" && input.Mode == "edit" {
+		work, _, err := s.Store.Work(ctx)
+		if err != nil {
+			return editResult{}, err
+		}
+		input.GenerationModel = work.EditModel
+	}
 	if input.GenerationModel == "" {
 		input.GenerationModel = item.Model
 	}
 	if input.GenerationModel == "" {
 		return editResult{}, plugin.ToolError{Message: "This image has no model: name a generation model that edits images"}
+	}
+	if input.Mode == "edit" {
+		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+		if err != nil {
+			return editResult{}, err
+		}
+		if c, err := generation(models, input.GenerationModel); err != nil || !c.Edit {
+			return editResult{}, plugin.ToolError{Message: "Choose a model that edits images"}
+		}
 	}
 	model, err := s.writer(ctx, a, input.Model)
 	if err != nil {
@@ -68,7 +84,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	} else {
 		reuse.SameSeed = true
 	}
-	jobs, err := s.Queue.Recreate(ctx, a, []int64{item.ID}, reuse)
+	jobs, _, err := s.Queue.Recreate(ctx, a, []int64{item.ID}, reuse)
 	return editResult{Prompt: prompt, Jobs: jobs}, err
 }
 

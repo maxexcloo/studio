@@ -15,8 +15,8 @@
 
 /* The phone toolbar scrolls sideways until search opens. Padding keeps focus rings in view. */
 :root[data-phone] .mode:not([data-search-open]) {
-  margin: -4px;
-  padding: 4px;
+  margin: calc(-1 * var(--mantine-spacing-2xs));
+  padding: var(--mantine-spacing-2xs);
   overflow-x: auto;
   scrollbar-width: none;
 }

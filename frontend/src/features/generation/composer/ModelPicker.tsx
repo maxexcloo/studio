@@ -1,10 +1,11 @@
-import { Badge } from "@mantine/core";
+import { Badge, Text } from "@mantine/core";
 import { memo } from "react";
 
 import { plural } from "../../../ui/plural";
 import { ChipOption, ChipSelect, type ChipSelectProps } from "../ChipSelect";
 import { useAccess } from "./access";
 import { type Profile, modelGroups, useCloudFallbacks, useCloudUsage } from "./models";
+import { usePersonModel } from "./people";
 import { selectModel, useComposerProfile } from "./profile";
 import { maxSize } from "./size";
 
@@ -28,10 +29,11 @@ export function modelLabel(profile: Profile, profiles: Profile[]) {
 function abilities(profile: Profile, label: string) {
   const steps = Number(profile.defaults.num_inference_steps) || 0;
   return [
+    profile.unknown && "Capabilities unknown until first use",
     profile.familyName,
     steps > 0 && !label.includes(`${steps} Steps`) && plural(steps, "Step"),
     profile.references > 0 && plural(profile.references, "Reference"),
-    profile.references > 0 && "Edit",
+    profile.edit && "Edit",
     profile.inpaint && "Inpaint",
     profile.loras && "LoRAs",
     profile.maxPixels && maxSize(profile.maxPixels),
@@ -122,9 +124,10 @@ export function ModelSelect({
   );
 }
 
-/** The composer's Model chip: the draft's output's models. */
+/** The composer's Model chip: the draft's output's models, and the one a run naming people moves to. */
 export const ModelPicker = memo(function ModelPicker() {
   const { ofKind, profile, work } = useComposerProfile();
+  const person = usePersonModel();
   return (
     <ModelSelect
       name="Model"
@@ -132,6 +135,17 @@ export const ModelPicker = memo(function ModelPicker() {
       profiles={ofKind}
       value={profile?.id ?? null}
       onChange={(next) => selectModel(next, work?.videoSeconds)}
+      {...(person && {
+        label: (
+          <>
+            {modelLabel(person.profile, ofKind)}
+            <Text span size="xs" c="green" ml="xs">
+              {person.note}
+            </Text>
+          </>
+        ),
+        title: person.why,
+      })}
     />
   );
 });

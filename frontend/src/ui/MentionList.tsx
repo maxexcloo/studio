@@ -144,7 +144,7 @@ export function useMentions({
             </Suspense>
           )}
           {phone ? field : <Popover.Target>{field}</Popover.Target>}
-          <Popover.Dropdown p={4} style={{ overflowY: "auto" }}>
+          <Popover.Dropdown p="2xs" style={{ overflowY: "auto" }}>
             <Suspense>
               <MentionOptions
                 id={id}

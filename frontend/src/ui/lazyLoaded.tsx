@@ -1,6 +1,5 @@
 import { type ComponentType, lazy, useState } from "react";
-
-import { reloadOnce } from "./reloadOnce";
+import { reloadForChunk } from "studio-web/pwa";
 
 /**
  * A component loaded on demand. Once `preload` has run it renders at once, where `lazy` alone would
@@ -15,7 +14,7 @@ export function lazyLoaded<Props extends object>(load: () => Promise<ComponentTy
     loadComponent()
       .then((component) => ({ default: component }))
       .catch((error: unknown) => {
-        reloadOnce();
+        reloadForChunk();
         throw error;
       }),
   );

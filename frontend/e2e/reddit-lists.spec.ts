@@ -5,9 +5,8 @@ import { expect, test, unique } from "./fixtures";
 // Reddit's lists: the place menu beside its title and Add to List beside it, over the Redlib
 // stand-in (redlib.ts).
 const browser = (page: Page) => page.getByRole("dialog", { name: "Reddit", exact: true });
-const redlib = (page: Page) => page.frameLocator('iframe[title="Redlib"]');
-const showing = (page: Page, title: string) =>
-  expect(redlib(page).getByRole("heading", { name: title, exact: true })).toBeVisible();
+const showing = (page: Page, place: string) =>
+  expect(browser(page).getByRole("button", { name: place, exact: true })).toBeVisible();
 const button = (page: Page, name: string) =>
   browser(page).getByRole("button", { name, exact: true });
 const choice = (page: Page, name: string) =>

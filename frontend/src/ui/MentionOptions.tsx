@@ -92,7 +92,7 @@ export function MentionOptions({
           aria-selected={index === active}
           tabIndex={-1}
           w="100%"
-          p={6}
+          p="xs"
           style={{
             borderRadius: "var(--mantine-radius-sm)",
             background: index === active ? "var(--mantine-color-default-hover)" : undefined,

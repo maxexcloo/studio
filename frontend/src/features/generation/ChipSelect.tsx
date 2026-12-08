@@ -19,7 +19,7 @@ import {
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, type Ref, useState } from "react";
 
-import { popupMiddlewares } from "../../theme";
+import { iconSizes, popupMiddlewares } from "../../theme";
 import { NameWithFlags } from "../../ui/NameWithFlags";
 import { ChosenMark } from "../../ui/NameWithFlags";
 import { SearchInput } from "../../ui/SearchInput";
@@ -162,7 +162,7 @@ export function ChipSelect({
                   }}
                 />
               ) : (
-                <ChevronDown size={16} />
+                <ChevronDown size={iconSizes.md} />
               )
             }
             rightSectionPointerEvents={canClear ? "all" : "none"}
@@ -184,7 +184,7 @@ export function ChipSelect({
             {...chipProps}
             {...target}
             leftSection={swatchDot}
-            rightSection={<ChevronDown size={14} />}
+            rightSection={<ChevronDown size={iconSizes.sm} />}
             title={title}
           >
             <span className={classes.label}>{label}</span>
@@ -238,7 +238,7 @@ function OptionSearch({
     <SearchInput
       {...keyboard}
       {...props}
-      m={4}
+      m="2xs"
       value={value}
       onChange={(event) => onSearch(event.currentTarget.value)}
       onClear={() => onSearch("")}

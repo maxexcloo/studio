@@ -2,6 +2,7 @@ import { ActionIcon, Button, Text } from "@mantine/core";
 import { ChevronDown } from "lucide-react";
 import { memo, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { icons } from "../../../ui/icons";
 import { usePhone } from "../../../ui/usePhone";
@@ -53,7 +54,7 @@ export const LorasChip = memo(function LorasChip() {
       }
       aria-expanded={opened}
       disabled={!loras.length && !offered.length && !list.error}
-      rightSection={<ChevronDown size={14} />}
+      rightSection={<ChevronDown size={iconSizes.sm} />}
       onClick={() => setOpened(!opened)}
     >
       <ChipContent
@@ -75,7 +76,7 @@ export const LorasChip = memo(function LorasChip() {
       disabled={suggestions.disabled || emptyPrompt}
       onClick={suggestions.run}
     >
-      <icons.assistant size={18} />
+      <icons.assistant />
     </ActionIcon>
   );
   const feedback = suggestions.feedback && (
