@@ -28,7 +28,7 @@ type Config struct {
 	Assistant  Assistant         `yaml:"assistant" doc:"The chat models that write for Studio itself; each is optional."`
 	Downloader *Downloader       `yaml:"downloader" doc:"The downloader service beside Radiance's models (cmd/studio-downloader), which fetches model and LoRA files for administrators. Downloads are unavailable without it."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
-	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is already resident."`
+	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is resident or a card has room for it."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles, guides and people."`
 	Shares     *Shares           `yaml:"shares" doc:"Signs share links so owners can copy an existing link again; without it each link shows only when it is made."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins, each off until enabled."`
@@ -77,6 +77,7 @@ type Models struct {
 type Background struct {
 	Window       string `yaml:"window" doc:"The daily span of local time when captions and Dream reviews run; embeddings run whenever Radiance is idle. Unset, any time." example:"01:00-07:00" app:"true"`
 	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"Australia/Sydney" app:"true"`
+	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside the window too. 0 keeps them to the window." default:"15" app:"true"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
@@ -272,6 +273,9 @@ func (c *Config) validate() error {
 }
 
 func (b *Background) parse() error {
+	if b.IdleMinutes < 0 {
+		return fmt.Errorf("background.idle-minutes: expected zero or a positive number")
+	}
 	if b.MaxPerMinute <= 0 {
 		return fmt.Errorf("background.max-per-minute: expected a positive number")
 	}

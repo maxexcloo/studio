@@ -23,16 +23,18 @@ import (
 )
 
 type API struct {
-	Auth      *auth.Service
-	DB        *store.Store
-	Events    *events.Hub
-	Media     *media.Files
-	Gallery   *gallery.Service
-	Queue     *queue.Queue
-	Radiance  *radiance.Client
-	PublicURL string
-	Plugins   map[string]plugin.Contribution
-	Push      *push.Service
+	Auth    *auth.Service
+	DB      *store.Store
+	Events  *events.Hub
+	Media   *media.Files
+	Gallery *gallery.Service
+	// Background learns when people use Studio; it may be nil.
+	Background *radiance.Background
+	Queue      *queue.Queue
+	Radiance   *radiance.Client
+	PublicURL  string
+	Plugins    map[string]plugin.Contribution
+	Push       *push.Service
 	// Downloader says whether the downloader beside Radiance is configured, so Library › Files shows.
 	Downloader bool
 	// ShareKey signs share links so they can be listed again; without it each link is shown once.
@@ -251,6 +253,7 @@ func (a API) authenticated(next handler) http.HandlerFunc {
 		case err != nil:
 			plugin.Internal(w, err)
 		default:
+			a.Background.Touch()
 			account := session.Account.ID
 			next(w, r.WithContext(radiance.WithLoading(r.Context(), func(model string) {
 				a.Events.Publish(account, "model.loading", map[string]string{"model": model})
