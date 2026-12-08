@@ -54,15 +54,8 @@ func (l library) versions(w http.ResponseWriter, r *http.Request, a store.Accoun
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			v, err := scanVersion(rows)
-			if err != nil {
-				return err
-			}
-			result = append(result, v)
-		}
-		return rows.Err()
+		result, err = store.Collect(rows, func(rows *sql.Rows) (entryVersion, error) { return scanVersion(rows) })
+		return err
 	})
 	if !respond(w, err) {
 		return

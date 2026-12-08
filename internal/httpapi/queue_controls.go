@@ -245,8 +245,7 @@ func jobResult(w http.ResponseWriter, err error) bool {
 		return lookup(w, err)
 	}
 	body := map[string]string{"error": err.Error()}
-	var field queue.FieldError
-	if errors.As(err, &field) {
+	if field, ok := errors.AsType[queue.FieldError](err); ok {
 		body["field"] = field.Field
 	}
 	plugin.JSON(w, status, body)

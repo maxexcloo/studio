@@ -21,16 +21,11 @@ func (s *Store) PendingBlobs(ctx context.Context, after string) ([]string, error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	paths := []string{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (string, error) {
 		var path string
-		if err := rows.Scan(&path); err != nil {
-			return nil, err
-		}
-		paths = append(paths, path)
-	}
-	return paths, rows.Err()
+		err := rows.Scan(&path)
+		return path, err
+	})
 }
 
 func (s *Store) ClearPendingBlob(ctx context.Context, path string) error {

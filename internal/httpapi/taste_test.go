@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,8 +51,8 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 				return
 			}
 			data := []map[string]any{}
-			for i := len(input.Input) - 1; i >= 0; i-- {
-				text := input.Input[i]
+			for i, text := range slices.Backward(input.Input) {
+
 				vector := [3]int{0, 0, 1}
 				switch {
 				case strings.Contains(text, "forest") && strings.Contains(text, "soft light"):

@@ -188,18 +188,18 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 	}
 	keeper := motionExamples(t)[1].motionCase
 	before := []motionIdea{
-		{Approach: "subtle", nextStep: nextStep{Label: "Lantern Raised Slowly", Request: "The keeper lifts the lantern to his chest and its flame steadies."}},
-		{Approach: "expressive", nextStep: nextStep{Label: "Stepping Down the Rocks", Request: "The keeper braces as a wave breaks and steps down the rocks, spray soaking his coat."}},
-		{Approach: "camera", nextStep: nextStep{Label: "Crane to the Beam", Request: "The camera cranes up past the keeper until the lighthouse beam fills the frame."}},
+		{Approach: "subtle", Label: "Lantern Raised Slowly", Request: "The keeper lifts the lantern to his chest and its flame steadies."},
+		{Approach: "expressive", Label: "Stepping Down the Rocks", Request: "The keeper braces as a wave breaks and steps down the rocks, spray soaking his coat."},
+		{Approach: "camera", Label: "Crane to the Beam", Request: "The camera cranes up past the keeper until the lighthouse beam fills the frame."},
 	}
 	if failed := checkIdeas(keeper, before); !slices.Equal(failed, []string{"unfit: Lantern Raised Slowly", "unfit: Stepping Down the Rocks", "kinds", "dialogue"}) {
 		t.Errorf("one-shot ideas fail %v", failed)
 	}
 	after := []motionIdea{
-		{Approach: "dialogue", nextStep: nextStep{Label: "Ship on the Horizon", Request: `The keeper spots a light at sea and shouts over the wind, "She's coming in!" Cut to a close-up as a distant horn answers and he grins, lantern raised high.`}},
-		{Approach: "action", nextStep: nextStep{Label: "Rogue Wave", Request: "A wave bursts over the rocks; the keeper staggers, plants a boot and shields the lantern with his body as spray drenches him, tracked in a handheld medium shot."}},
-		{Approach: "camera", nextStep: nextStep{Label: "Orbit to the Beam", Request: "The camera orbits the keeper at slow speed from the sea side, then cranes up past the lantern until the lighthouse beam sweeps through the frame overhead, wind roaring."}},
-		{Approach: "sequence", nextStep: nextStep{Label: "Lantern Signal", Request: "Wide on the keeper at the rocks' edge; cut to an insert of his thumb flicking the lantern's shutter three times; cut to a far wide of the dark sea as one light blinks back."}},
+		{Approach: "dialogue", Label: "Ship on the Horizon", Request: `The keeper spots a light at sea and shouts over the wind, "She's coming in!" Cut to a close-up as a distant horn answers and he grins, lantern raised high.`},
+		{Approach: "action", Label: "Rogue Wave", Request: "A wave bursts over the rocks; the keeper staggers, plants a boot and shields the lantern with his body as spray drenches him, tracked in a handheld medium shot."},
+		{Approach: "camera", Label: "Orbit to the Beam", Request: "The camera orbits the keeper at slow speed from the sea side, then cranes up past the lantern until the lighthouse beam sweeps through the frame overhead, wind roaring."},
+		{Approach: "sequence", Label: "Lantern Signal", Request: "Wide on the keeper at the rocks' edge; cut to an insert of his thumb flicking the lantern's shutter three times; cut to a far wide of the dark sea as one light blinks back."},
 	}
 	if failed := checkIdeas(keeper, after); failed != nil {
 		t.Errorf("varied ideas fail %v", failed)
@@ -250,7 +250,7 @@ func TestMotionInstructionFollowsTheModel(t *testing.T) {
 
 func TestMotionIdeasKeepFittingKindsInTurn(t *testing.T) {
 	idea := func(approach, label, request string) motionIdea {
-		return motionIdea{Approach: approach, nextStep: nextStep{Label: label, Request: request}}
+		return motionIdea{Approach: approach, Label: label, Request: request}
 	}
 	kept := motionIdeas([]motionIdea{
 		idea("action", "Rogue Wave", "A wave bursts over the rocks and the keeper staggers, shielding the lantern."),

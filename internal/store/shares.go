@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 )
 
@@ -32,16 +33,11 @@ func (s *Store) Shares(ctx context.Context, account, item int64) ([]Share, error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []Share{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (Share, error) {
 		var link Share
-		if err := rows.Scan(&link.ID, &link.CreatedAt, &link.Salt); err != nil {
-			return nil, err
-		}
-		out = append(out, link)
-	}
-	return out, rows.Err()
+		err := rows.Scan(&link.ID, &link.CreatedAt, &link.Salt)
+		return link, err
+	})
 }
 
 func (s *Store) RevokeShare(ctx context.Context, account, item int64, id string) error {

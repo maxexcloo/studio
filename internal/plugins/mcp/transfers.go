@@ -67,7 +67,7 @@ func (s *service) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ids []int64
-	for _, value := range strings.Split(object, ",") {
+	for value := range strings.SplitSeq(object, ",") {
 		id, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {
 			http.NotFound(w, r)

@@ -197,8 +197,8 @@ func upperFirst(name string) string {
 
 func lowerField(name string) string {
 	for _, suffix := range []string{"ID", "URL", "IDs", "URLs"} {
-		if strings.HasSuffix(name, suffix) {
-			name = strings.TrimSuffix(name, suffix) + upperFirst(strings.ToLower(suffix))
+		if before, ok := strings.CutSuffix(name, suffix); ok {
+			name = before + upperFirst(strings.ToLower(suffix))
 			break
 		}
 	}
@@ -206,7 +206,7 @@ func lowerField(name string) string {
 		return strings.ToLower(name)
 	}
 	runes := []rune(name)
-	for i := 0; i < len(runes); i++ {
+	for i := range runes {
 		if i > 0 && (unicode.IsLower(runes[i]) || i+1 < len(runes) && unicode.IsLower(runes[i+1])) {
 			break
 		}

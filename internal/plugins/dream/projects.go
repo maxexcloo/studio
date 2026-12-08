@@ -217,16 +217,7 @@ func activeProjects(ctx context.Context, tx *sql.Tx, account int64) ([]project, 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []project
-	for rows.Next() {
-		p, err := scanProject(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, rows.Err()
+	return store.Collect(rows, func(rows *sql.Rows) (project, error) { return scanProject(rows) })
 }
 
 // withShares fills in each project's share of the account's project turns.
@@ -292,15 +283,8 @@ func (s *service) listProjects(ctx context.Context, account int64, archived bool
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			p, err := scanProject(rows)
-			if err != nil {
-				return err
-			}
-			list = append(list, p)
-		}
-		if err := rows.Err(); err != nil {
+		list, err = store.Collect(rows, func(rows *sql.Rows) (project, error) { return scanProject(rows) })
+		if err != nil {
 			return err
 		}
 		return withShares(ctx, tx, account, list)

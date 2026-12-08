@@ -119,19 +119,18 @@ func (s *service) readFeeds(r *http.Request, a store.Account) ([]feed, error) {
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		list, err = store.Collect(rows, func(rows *sql.Rows) (feed, error) {
 			var f feed
 			var names string
 			if err := rows.Scan(&f.ID, &f.Name, &names, &f.User); err != nil {
-				return err
+				return f, err
 			}
 			if err := json.Unmarshal([]byte(names), &f.Subreddits); err != nil {
-				return err
+				return f, err
 			}
-			list = append(list, f)
-		}
-		return rows.Err()
+			return f, nil
+		})
+		return err
 	})
 	return list, err
 }

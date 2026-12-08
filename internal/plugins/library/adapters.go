@@ -208,15 +208,12 @@ func CivitaiLoras(ctx context.Context, db *store.Store) ([]CivitaiLora, error) {
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		loras, err = store.Collect(rows, func(rows *sql.Rows) (CivitaiLora, error) {
 			var lora CivitaiLora
-			if err := rows.Scan(&lora.ID, &lora.ModelID, &lora.VersionID); err != nil {
-				return err
-			}
-			loras = append(loras, lora)
-		}
-		return rows.Err()
+			err := rows.Scan(&lora.ID, &lora.ModelID, &lora.VersionID)
+			return lora, err
+		})
+		return err
 	})
 	return loras, err
 }

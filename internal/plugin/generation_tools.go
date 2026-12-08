@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -171,9 +172,7 @@ func (s Services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				}
 			}
 			params := map[string]json.RawMessage{}
-			for key, value := range settings {
-				params[key] = value
-			}
+			maps.Copy(params, settings)
 			params["prompt"], _ = json.Marshal(prompt)
 			for left := count; left > 0; left -= perJob {
 				n := min(left, perJob)
@@ -274,9 +273,7 @@ func (s Services) people(ctx context.Context, a store.Account, names []string) (
 // requestSettings turns the tool's named controls into a Radiance request for one model.
 func (s Services) requestSettings(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (map[string]json.RawMessage, error) {
 	settings := map[string]json.RawMessage{}
-	for key, value := range args.Settings {
-		settings[key] = value
-	}
+	maps.Copy(settings, args.Settings)
 	set := func(key string, value any) { settings[key], _ = json.Marshal(value) }
 	if args.NegativePrompt != "" {
 		set("negative_prompt", args.NegativePrompt)

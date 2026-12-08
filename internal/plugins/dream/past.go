@@ -73,15 +73,12 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		results, err = store.Collect(rows, func(rows *sql.Rows) (pastResult, error) {
 			row := pastResult{Kind: kind}
-			if err := rows.Scan(&row.Key, &row.MediaID, &row.Choice, &row.DecidedAt, &row.Prompt, &row.Hidden); err != nil {
-				return err
-			}
-			results = append(results, row)
-		}
-		return rows.Err()
+			err := rows.Scan(&row.Key, &row.MediaID, &row.Choice, &row.DecidedAt, &row.Prompt, &row.Hidden)
+			return row, err
+		})
+		return err
 	})
 	if replyError(w, err) {
 		var next string

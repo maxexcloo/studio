@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 )
 
@@ -18,18 +19,16 @@ func (s *Store) Views(ctx context.Context, account int64) ([]View, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	views := []View{}
-	for rows.Next() {
+	views, err := Collect(rows, func(rows *sql.Rows) (View, error) {
 		var v View
 		var raw string
 		if err := rows.Scan(&v.ID, &v.Name, &raw); err != nil {
-			return nil, err
+			return v, err
 		}
 		v.Filters = json.RawMessage(raw)
-		views = append(views, v)
-	}
-	if err := rows.Err(); err != nil {
+		return v, nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	for i, v := range views {

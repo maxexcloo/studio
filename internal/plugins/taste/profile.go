@@ -381,7 +381,7 @@ var errArea = errors.New("Unknown taste area")
 
 // SteeringFor reads an account's steering for one area (dream, suggestions, writing or chats).
 func SteeringFor(ctx context.Context, db *store.Store, account int64, area string) (Steering, error) {
-	s := &service{Services: plugin.Services{Store: db}}
+	s := &service{Store: db}
 	return s.steering(ctx, account, area)
 }
 

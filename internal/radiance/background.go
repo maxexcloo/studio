@@ -16,8 +16,7 @@ import (
 // Busy reports whether err means Radiance is busy (429, 503) or did not answer, so the request
 // should wait for Radiance rather than count against what it was for.
 func Busy(err error) bool {
-	var response *HTTPError
-	if errors.As(err, &response) {
+	if response, ok := errors.AsType[*HTTPError](err); ok {
 		return response.Status == 429 || response.Status == 503
 	}
 	var transport *url.Error
@@ -37,8 +36,7 @@ type Backoff struct {
 func (b *Backoff) Fail(err error) time.Duration {
 	b.step = min(max(2*b.step, b.Min), b.Max)
 	delay := b.step - time.Duration(b.jitter()*float64(b.step)/5)
-	var response *HTTPError
-	if errors.As(err, &response) {
+	if response, ok := errors.AsType[*HTTPError](err); ok {
 		delay = max(delay, response.RetryAfter)
 	}
 	return delay

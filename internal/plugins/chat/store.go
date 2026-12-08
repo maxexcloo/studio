@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 type Conversation struct {
@@ -61,15 +62,8 @@ func (s *service) list(ctx context.Context, account int64, query string, afterTi
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			c, err := scan(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, c)
-		}
-		return rows.Err()
+		out, err = store.Collect(rows, func(rows *sql.Rows) (Conversation, error) { return scan(rows) })
+		return err
 	})
 	return out, err
 }
@@ -90,19 +84,18 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) {
 			var m Message
 			var raw string
 			if err := rows.Scan(&m.ID, &m.Turn, &raw); err != nil {
-				return err
+				return m, err
 			}
 			if err := json.Unmarshal([]byte(raw), &m); err != nil {
-				return err
+				return m, err
 			}
-			out = append(out, m)
-		}
-		return rows.Err()
+			return m, nil
+		})
+		return err
 	})
 	return out, err
 }

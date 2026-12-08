@@ -405,24 +405,23 @@ func (s *service) template(ctx context.Context, account, id int64) (runInput, er
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		input.Variants, err = store.Collect(rows, func(rows *sql.Rows) (variantInput, error) {
 			var variant variantInput
 			var request string
 			if err := rows.Scan(&variant.Label, &variant.Kind, &variant.Model, &request); err != nil {
-				return err
+				return variant, err
 			}
 			if err := json.Unmarshal([]byte(request), &variant.Settings); err != nil {
-				return err
+				return variant, err
 			}
 			// A prompt comparison keeps each variant's own prompt.
 			var prompt string
 			if json.Unmarshal(variant.Settings["prompt"], &prompt) == nil && prompt == input.Prompt {
 				delete(variant.Settings, "prompt")
 			}
-			input.Variants = append(input.Variants, variant)
-		}
-		return rows.Err()
+			return variant, nil
+		})
+		return err
 	})
 	return input, err
 }

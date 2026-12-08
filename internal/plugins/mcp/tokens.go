@@ -65,15 +65,12 @@ func (s *service) tokens(w http.ResponseWriter, r *http.Request, a store.Account
 			if err != nil {
 				return err
 			}
-			defer rows.Close()
-			for rows.Next() {
+			list, err = store.Collect(rows, func(rows *sql.Rows) (token, error) {
 				var t token
-				if err := rows.Scan(&t.ID, &t.Label, &t.CreatedAt); err != nil {
-					return err
-				}
-				list = append(list, t)
-			}
-			return rows.Err()
+				err := rows.Scan(&t.ID, &t.Label, &t.CreatedAt)
+				return t, err
+			})
+			return err
 		})
 		if err != nil {
 			plugin.Internal(w, err)

@@ -204,16 +204,7 @@ func (s *Store) ExpiredMedia(ctx context.Context, cutoff int64) ([]Media, error)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := []Media{}
-	for rows.Next() {
-		m, err := scanMedia(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, m)
-	}
-	return items, rows.Err()
+	return Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
 }
 
 func (s *Store) PurgeMedia(ctx context.Context, account, id, cutoff int64) (string, error) {

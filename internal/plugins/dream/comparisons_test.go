@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -155,7 +154,7 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 	db, a := dreamStore(t)
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s := &service{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "fixture")}}
+	s := &service{Store: db, Radiance: radiance.New(upstream.URL, "fixture")}
 	a.Access.Features = map[string]bool{"loras": true}
 	if got := s.loraCatalogue(t.Context(), a, []string{radiancefake.ImageModel}); len(got) != 0 {
 		t.Fatalf("offered LoRAs without knowing which are uncensored: %v", got)

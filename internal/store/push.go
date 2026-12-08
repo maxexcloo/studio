@@ -63,16 +63,11 @@ func (s *Store) PushSubscriptions(ctx context.Context, account int64) ([]PushSub
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []PushSubscription{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (PushSubscription, error) {
 		var sub PushSubscription
-		if err := rows.Scan(&sub.ID, &sub.Label, &sub.Endpoint, &sub.Auth, &sub.P256DH, &sub.SubscribedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, sub)
-	}
-	return out, rows.Err()
+		err := rows.Scan(&sub.ID, &sub.Label, &sub.Endpoint, &sub.Auth, &sub.P256DH, &sub.SubscribedAt)
+		return sub, err
+	})
 }
 
 func (s *Store) DeletePushSubscription(ctx context.Context, account int64, id string) error {

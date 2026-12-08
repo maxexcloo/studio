@@ -66,7 +66,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session
 			}))
 			return
 		}
-		for _, value := range strings.Split(query.Get("ids"), ",") {
+		for value := range strings.SplitSeq(query.Get("ids"), ",") {
 			id, err := strconv.ParseInt(value, 10, 64)
 			if err != nil {
 				plugin.Problem(w, 400, "Invalid export selection")

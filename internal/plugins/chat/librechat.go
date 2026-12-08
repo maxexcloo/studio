@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -157,13 +158,13 @@ func libreChatThread(c libreChatConversation) ([]Message, bool) {
 	for _, m := range c.Messages {
 		byID[m.ID], parents[m.Parent] = m, true
 	}
-	for i := len(c.Messages) - 1; i >= 0; i-- {
-		if parents[c.Messages[i].ID] {
+	for _, v := range slices.Backward(c.Messages) {
+		if parents[v.ID] {
 			continue
 		}
 		var branch []libreChatMessage
 		seen := map[string]bool{}
-		for m, ok := c.Messages[i], true; ok && !seen[m.ID]; m, ok = byID[m.Parent] {
+		for m, ok := v, true; ok && !seen[m.ID]; m, ok = byID[m.Parent] {
 			branch = append([]libreChatMessage{m}, branch...)
 			seen[m.ID] = true
 		}
@@ -182,7 +183,7 @@ func libreChatBranch(branch []libreChatMessage) ([]Message, bool) {
 	for _, m := range branch {
 		if m.Mine {
 			turn = m.Parent
-			out = append(out, Message{Turn: turn, ChatMessage: radiance.ChatMessage{Role: "user", Content: m.Text}})
+			out = append(out, Message{Turn: turn, Role: "user", Content: m.Text})
 			continue
 		}
 		reply := radiance.ChatMessage{Role: "assistant"}

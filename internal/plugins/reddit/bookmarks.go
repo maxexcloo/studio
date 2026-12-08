@@ -32,15 +32,12 @@ func (s *service) bookmarks(w http.ResponseWriter, r *http.Request, a store.Acco
 			if err != nil {
 				return err
 			}
-			defer rows.Close()
-			for rows.Next() {
+			items, err = store.Collect(rows, func(rows *sql.Rows) (bookmark, error) {
 				var b bookmark
-				if err := rows.Scan(&b.List, &b.Kind, &b.ID, &b.SavedAt); err != nil {
-					return err
-				}
-				items = append(items, b)
-			}
-			return rows.Err()
+				err := rows.Scan(&b.List, &b.Kind, &b.ID, &b.SavedAt)
+				return b, err
+			})
+			return err
 		})
 		if err != nil {
 			plugin.Internal(w, err)

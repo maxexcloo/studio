@@ -9,7 +9,7 @@ import (
 
 func TestFitKeepsTheNewestTurnsThatFit(t *testing.T) {
 	message := func(id int64, role string) Message {
-		return Message{ID: id, ChatMessage: radiance.ChatMessage{Role: role}}
+		return Message{ID: id, Role: role}
 	}
 	turns := []Message{message(1, "user"), message(2, "assistant"), message(3, "user"), message(4, "assistant"), message(5, "user")}
 	// Each message counts 4,000 tokens, so a 16,000-token context, a quarter kept for the reply,

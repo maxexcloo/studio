@@ -81,16 +81,11 @@ func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilte
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []GalleryPeriod{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (GalleryPeriod, error) {
 		var p GalleryPeriod
-		if err := rows.Scan(&p.Period, &p.Items); err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, rows.Err()
+		err := rows.Scan(&p.Period, &p.Items)
+		return p, err
+	})
 }
 
 type FacetValue struct {
@@ -134,13 +129,15 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter) (GalleryFacets, error) {
 	where, args := galleryWhere(account, filter)
 	kept := "WITH kept AS (SELECT id, model, width, height, origin FROM media WHERE " + strings.Join(where, " AND ") + ") "
-	sizes := "CASE WHEN width <= 0 OR height <= 0 THEN ''"
+	var sizes strings.Builder
+	sizes.WriteString("CASE WHEN width <= 0 OR height <= 0 THEN ''")
 	for _, band := range GallerySizes {
-		sizes += fmt.Sprintf(" WHEN max(width, height) BETWEEN %d AND %d THEN '%s'", band.Min, band.Max, band.ID)
+		sizes.WriteString(fmt.Sprintf(" WHEN max(width, height) BETWEEN %d AND %d THEN '%s'", band.Min, band.Max, band.ID))
 	}
-	aspects := "CASE WHEN width <= 0 OR height <= 0 THEN ''"
+	var aspects strings.Builder
+	aspects.WriteString("CASE WHEN width <= 0 OR height <= 0 THEN ''")
 	for _, id := range slices.Sorted(maps.Keys(GalleryAspects)) {
-		aspects += " WHEN " + GalleryAspects[id] + " THEN '" + id + "'"
+		aspects.WriteString(" WHEN " + GalleryAspects[id] + " THEN '" + id + "'")
 	}
 	out := GalleryFacets{Models: []FacetValue{}, LoRAs: []FacetValue{}, Tags: []FacetValue{}, Sizes: []FacetValue{}, Aspects: []FacetValue{}, Origins: []FacetValue{}}
 	counts := map[*[]FacetValue]map[string]int{&out.Models: {}, &out.Sizes: {}, &out.Aspects: {}, &out.Origins: {}}
@@ -174,7 +171,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	}()
 	err := s.Read(ctx, func(tx *sql.Tx) error {
 		// One scan groups the plain columns; LoRAs and tags join their indexed tables.
-		if err := scan(tx, "SELECT model, "+sizes+" END, "+aspects+" END, origin, count(*) FROM kept GROUP BY 1, 2, 3, 4",
+		if err := scan(tx, "SELECT model, "+sizes.String()+" END, "+aspects.String()+" END, origin, count(*) FROM kept GROUP BY 1, 2, 3, 4",
 			func(rows *sql.Rows) error {
 				var model, size, aspect, origin string
 				var n int
@@ -234,16 +231,11 @@ func (s *Store) Collections(ctx context.Context, account int64) ([]Collection, e
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []Collection{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (Collection, error) {
 		var c Collection
-		if err := rows.Scan(&c.ID, &c.Name, &c.Count); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
+		err := rows.Scan(&c.ID, &c.Name, &c.Count)
+		return c, err
+	})
 }
 
 func (s *Store) SaveCollection(ctx context.Context, account int64, c Collection, ids *[]int64) (Collection, error) {

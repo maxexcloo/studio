@@ -34,15 +34,12 @@ func (l library) loraUsage(w http.ResponseWriter, r *http.Request, a store.Accou
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		list, err = store.Collect(rows, func(rows *sql.Rows) (loraUse, error) {
 			var use loraUse
-			if err := rows.Scan(&use.Name, &use.Uses, &use.Latest); err != nil {
-				return err
-			}
-			list = append(list, use)
-		}
-		return rows.Err()
+			err := rows.Scan(&use.Name, &use.Uses, &use.Latest)
+			return use, err
+		})
+		return err
 	})
 	if respond(w, err) {
 		plugin.JSON(w, http.StatusOK, map[string][]loraUse{"items": list})

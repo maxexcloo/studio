@@ -7,7 +7,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -55,7 +54,7 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Services: plugin.Services{Store: db}}
+	s := &service{Store: db}
 	found := func(query string) []string {
 		list, err := s.list(ctx, account, query, 0, "", 10)
 		if err != nil {

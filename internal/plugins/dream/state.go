@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -234,9 +235,7 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 		if err := json.Unmarshal(current, &merged); err != nil {
 			return err
 		}
-		for key, value := range patch {
-			merged[key] = value
-		}
+		maps.Copy(merged, patch)
 		raw, _ := json.Marshal(merged)
 		decoder := json.NewDecoder(bytes.NewReader(raw))
 		decoder.DisallowUnknownFields()
@@ -295,8 +294,7 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account
 			error='',version=version+1`, a.ID, state.Paused, state.Status, string(settings))
 		return err
 	})
-	var refused invalid
-	if errors.As(err, &refused) {
+	if refused, ok := errors.AsType[invalid](err); ok {
 		plugin.Problem(w, 400, refused.Error())
 		return
 	}

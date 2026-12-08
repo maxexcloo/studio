@@ -441,8 +441,7 @@ func (s Services) importURL(ctx context.Context, a store.Account, raw json.RawMe
 		return nil, err
 	}
 	item, err := s.Media.ImportURL(ctx, a.ID, args.URL)
-	var refused media.ImportError
-	if errors.As(err, &refused) {
+	if refused, ok := errors.AsType[media.ImportError](err); ok {
 		return nil, ToolError{refused.Message}
 	}
 	return MediaLinks(item), err

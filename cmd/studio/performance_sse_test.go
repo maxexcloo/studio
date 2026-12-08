@@ -77,7 +77,7 @@ func sseBurst(t testing.TB, api perfAPI, burst int) []time.Duration {
 		}
 	}
 	for i := range events {
-		value := perfProgress{Job: store.Job{ID: 1, Kind: "image", Model: "fixture-image", Status: "running", Progress: i, ResultIDs: []int64{}},
+		value := perfProgress{ID: 1, Kind: "image", Model: "fixture-image", Status: "running", Progress: i, ResultIDs: []int64{},
 			Sequence: burst*events + i, Sent: time.Now().UnixNano()}
 		if err := api.hub.Publish(1, "job.progress", value); err != nil {
 			t.Fatal(err)

@@ -49,15 +49,8 @@ func (l library) proposals(w http.ResponseWriter, r *http.Request, a store.Accou
 			if err != nil {
 				return err
 			}
-			defer rows.Close()
-			for rows.Next() {
-				p, err := scanProposal(rows)
-				if err != nil {
-					return err
-				}
-				result = append(result, p)
-			}
-			return rows.Err()
+			result, err = store.Collect(rows, func(rows *sql.Rows) (proposal, error) { return scanProposal(rows) })
+			return err
 		})
 		if respond(w, err) {
 			plugin.JSON(w, 200, result)

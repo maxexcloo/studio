@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"math"
 	"slices"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // A ready comparison whose sides all look more alike than screenPercentile of the account's latest
@@ -108,19 +110,18 @@ func (s *service) screenThreshold(ctx context.Context, account int64) (float64, 
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		cards, err = store.Collect(rows, func(rows *sql.Rows) ([]int64, error) {
 			var raw []byte
 			var ids []int64
 			if err := rows.Scan(&raw); err != nil {
-				return err
+				return ids, err
 			}
 			if err := json.Unmarshal(raw, &ids); err != nil {
-				return err
+				return ids, err
 			}
-			cards = append(cards, ids)
-		}
-		return rows.Err()
+			return ids, nil
+		})
+		return err
 	})
 	if err != nil {
 		return 0, err

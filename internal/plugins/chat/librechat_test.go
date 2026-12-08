@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -67,7 +66,7 @@ func TestImportLibreChat(t *testing.T) {
 		{ID: "theirs", Subject: "someone", Title: "Their Fox", UpdatedAt: start, Messages: studio.Messages},
 		{ID: "members", Subject: "member", Title: "Member's Fox", UpdatedAt: start, Messages: studio.Messages},
 	}
-	s := &service{Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }}, libreChat: fixture}
+	s := &service{Store: db, Publish: func(int64, string, any) error { return nil }, libreChat: fixture}
 	since, err := s.importLibreChat(ctx, time.Time{})
 	if err != nil {
 		t.Fatal(err)
