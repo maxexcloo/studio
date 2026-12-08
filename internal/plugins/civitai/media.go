@@ -156,6 +156,60 @@ func (s *service) findMedia(w http.ResponseWriter, r *http.Request, a store.Acco
 	return item{}, false
 }
 
+// metadata says what generation metadata an image carries in its file (Automatic1111 or ComfyUI),
+// else what Civitai lists for it, which names ComfyUI when its graph came along.
+func (s *service) metadata(w http.ResponseWriter, r *http.Request, a store.Account) {
+	record, ok := s.findMedia(w, r, a)
+	if !ok {
+		return
+	}
+	var found *media.AIMetadata
+	if record.Kind == "image" {
+		if req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, record.URL, nil); err == nil {
+			req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", media.MaxAIMetadataRead-1))
+			if res, err := s.download.Do(req); err == nil {
+				if meta, ok := media.ReadAIMetadata(io.LimitReader(res.Body, media.MaxAIMetadataRead)); ok {
+					found = &meta
+				}
+				res.Body.Close()
+			}
+		}
+	}
+	if found == nil {
+		var listed struct {
+			Prompt   string          `json:"prompt"`
+			Negative string          `json:"negativePrompt"`
+			Model    string          `json:"Model"`
+			Seed     json.Number     `json:"seed"`
+			Comfy    json.RawMessage `json:"comfy"`
+		}
+		_ = json.Unmarshal(metaOf(record.Meta), &listed)
+		if listed.Prompt != "" || listed.Comfy != nil {
+			tool := "Civitai"
+			if listed.Comfy != nil {
+				tool = "ComfyUI"
+			}
+			found = &media.AIMetadata{Tool: tool, Prompt: listed.Prompt, Negative: listed.Negative, Model: listed.Model,
+				Seed: listed.Seed.String()}
+		}
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	plugin.JSON(w, 200, struct {
+		Metadata *media.AIMetadata `json:"metadata"`
+	}{found})
+}
+
+// metaOf is the settings Civitai lists for an item, which it nests one level deeper for one item.
+func metaOf(raw json.RawMessage) json.RawMessage {
+	var nested struct {
+		Meta json.RawMessage `json:"meta"`
+	}
+	if json.Unmarshal(raw, &nested) == nil && len(nested.Meta) > 0 && nested.Meta[0] == '{' {
+		return nested.Meta
+	}
+	return raw
+}
+
 // importMedia saves a Civitai image or video's original to the account's Uploads with what made
 // it, its prompt and negative prompt, and who posted it, so the gallery can recreate it and say
 // where it came from.
@@ -188,16 +242,8 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	var meta struct {
 		Prompt   string `json:"prompt"`
 		Negative string `json:"negativePrompt"`
-		Meta     *struct {
-			Prompt   string `json:"prompt"`
-			Negative string `json:"negativePrompt"`
-		} `json:"meta"`
 	}
-	_ = json.Unmarshal(record.Meta, &meta)
-	// A single item's meta nests its settings one level deeper.
-	if meta.Meta != nil && meta.Prompt == "" {
-		meta.Prompt, meta.Negative = meta.Meta.Prompt, meta.Meta.Negative
-	}
+	_ = json.Unmarshal(metaOf(record.Meta), &meta)
 	params := map[string]string{"source": record.Source, "author": record.Username}
 	if negative := strings.TrimSpace(meta.Negative); negative != "" {
 		params["negative_prompt"] = negative

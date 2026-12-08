@@ -22,6 +22,61 @@ type Fleet struct {
 	embed         string
 	free          int64
 	twoCard       bool
+	// refuse is why reloads and checks fail, empty while they pass; actions and reloads record the
+	// admin calls the fake answered.
+	refuse  string
+	noCheck bool
+	actions []string
+	reloads int
+}
+
+// NoCheck answers /admin/reload/check with 404, as a Radiance without the check does.
+func (f *Fleet) NoCheck() {
+	f.mu.Lock()
+	f.noCheck = true
+	f.mu.Unlock()
+}
+
+// Refuse has reloads and fleet checks refuse with reason, or pass again when it is empty.
+func (f *Fleet) Refuse(reason string) {
+	f.mu.Lock()
+	f.refuse = reason
+	f.mu.Unlock()
+}
+
+// Admin returns the model actions ("name/action") and the reloads the fake answered.
+func (f *Fleet) Admin() ([]string, int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.actions...), f.reloads
+}
+
+func (f *Fleet) action(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.actions = append(f.actions, r.PathValue("name")+"/"+r.PathValue("action"))
+	f.mu.Unlock()
+	respond(w, http.StatusOK, map[string]any{"id": r.PathValue("name"), "state": "resident"})
+}
+
+// reload answers /admin/reload and, with check, /admin/reload/check as Radiance does.
+func (f *Fleet) reload(check bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		reason, missing := f.refuse, check && f.noCheck
+		if reason == "" && !check {
+			f.reloads++
+		}
+		f.mu.Unlock()
+		if missing {
+			http.NotFound(w, r)
+			return
+		}
+		if reason != "" {
+			respond(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "reload refused: " + reason}})
+			return
+		}
+		respond(w, http.StatusOK, map[string]any{"reloaded": "/models/radiance.yaml"})
+	}
 }
 
 // Room sets the embedding model's state, the memory card 0 has free and whether a two-card model is

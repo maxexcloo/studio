@@ -46,6 +46,9 @@ func New(origin, key string) *Client {
 	}
 }
 
+// At is a client for another Radiance address with the same key.
+func (c *Client) At(origin string) *Client { return New(origin, c.key) }
+
 type HTTPError struct {
 	Status  int
 	Message string

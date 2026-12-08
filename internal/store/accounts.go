@@ -7,12 +7,13 @@ import (
 )
 
 type Account struct {
-	ID      int64   `json:"id"`
-	Name    string  `json:"name"`
-	Role    string  `json:"role"`
-	GroupID *string `json:"groupId"`
-	Local   bool    `json:"-"`
-	Access  Access  `json:"access"`
+	ID        int64   `json:"id"`
+	Name      string  `json:"name"`
+	Role      string  `json:"role"`
+	GroupID   *string `json:"groupId"`
+	GroupName *string `json:"groupName"`
+	Local     bool    `json:"-"`
+	Access    Access  `json:"access"`
 }
 
 func (s *Store) Account(ctx context.Context, subject, name string) (Account, error) {

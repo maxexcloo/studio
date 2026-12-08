@@ -5,13 +5,23 @@ import { icons } from "../../ui/icons";
 import { ToolbarAction } from "../../ui/SectionToolbar";
 import { usePhone } from "../../ui/usePhone";
 import { useCivitaiLink } from "../civitai/useCivitaiLink";
-import { modelName, modelState, object, useFamilyLabel } from "../generation/composer/models";
+import { modelName, modelState, useFamilyLabel } from "../generation/composer/models";
 import { DuplicatesDialog, useDuplicates } from "./DuplicatesDialog";
 import { type LibraryEntry, dataOf, textOf, useAllEntries, useDrafts } from "./entries";
 import { useGuideUsers } from "./GuidesSection";
+import { cardKind } from "./ModelCard";
 import { GuideDialog } from "./ModelDialogs";
 import { modelSpec } from "./ModelFields";
-import { RecordSection, Secondary, UncensoredFlag, versionColumn } from "./RecordSection";
+import { summary, useModelUse } from "./modelUse";
+import { useRadianceActions } from "./RadianceActions";
+import {
+  RecordSection,
+  Secondary,
+  UncensoredFlag,
+  updatedColumn,
+  versionColumn,
+} from "./RecordSection";
+import { useInComposer } from "./useInComposer";
 import { useLibraryModels } from "./useLibraryModels";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
@@ -22,25 +32,20 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
   const civitai = useCivitaiLink();
   const phone = usePhone();
   const radiance = useLibraryModels();
+  const control = useRadianceActions();
   const records = useAllEntries("models");
   const drafts = useDrafts("models", true);
   const { bindings } = useGuideUsers();
   const guides = useAllEntries("guides");
   const duplicates = useDuplicates("models", true);
+  const use = useModelUse();
   const [merging, setMerging] = useState(false);
   const [guiding, setGuiding] = useState<string | null>(null);
   const cards = new Map(radiance.rows.map(({ card, id }) => [id, card]));
   const saved = new Set(records.items.map(({ id }) => id));
   // A Radiance model without a record shows as one to create, named from its ID.
   const unsaved: LibraryEntry[] = radiance.rows.flatMap(({ card, id }) => {
-    const can = object(card.capabilities);
-    const kind = can.video_generation
-      ? "video"
-      : can.image_generation
-        ? "image"
-        : can.chat
-          ? "chat"
-          : undefined;
+    const kind = cardKind(card);
     // Embedding and other models have no Library record.
     if (!kind || saved.has(id)) return [];
     const data = { defaults: {}, kind };
@@ -75,11 +80,18 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
     const [status, , color] = modelState(card.state);
     return [status, color] as const;
   };
-  const kindOf = (row: Row) => kindLabels[textOf(dataOf(row.entry).kind)] ?? "Image";
+  const kindOf = (row: Row) =>
+    kindLabels[cardKind(cards.get(row.entry.id)) ?? textOf(dataOf(row.entry).kind)] ?? "Image";
   const familyOf = (row: Row) => {
     const family = textOf(dataOf(row.entry).family);
     return family ? familyLabel(family) : undefined;
   };
+  // Chat models have no composer.
+  const outputOf = (id: string) => {
+    const kind = cardKind(cards.get(id));
+    return kind === "chat" ? undefined : kind;
+  };
+  const inComposer = useInComposer();
   const recordSet = useRecords(modelSpec, { canEdit: true, duplicate: false, ids: [...saved] });
   return (
     <>
@@ -146,6 +158,13 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
               );
             },
           },
+          {
+            key: "use",
+            header: "Last 30 Days",
+            sortValue: (row) => use.get(row.entry.id)?.runs ?? 0,
+            cell: (row) => <Secondary>{summary(use.get(row.entry.id))}</Secondary>,
+          },
+          updatedColumn,
           versionColumn,
         ]}
         actions={
@@ -175,21 +194,27 @@ export function ModelsSection({ heading }: { heading: ReactNode }) {
           </>
         }
         onOpen={recordSet.open}
-        menu={(row) =>
-          recordSet.menu(
+        menu={(row) => {
+          const output = outputOf(row.entry.id);
+          return recordSet.menu(
             row,
             cards.has(row.entry.id) && (
-              <Menu.Item
-                leftSection={<icons.guide size={16} />}
-                onClick={() => setGuiding(row.entry.id)}
-              >
-                Guide…
-              </Menu.Item>
+              <>
+                <Menu.Item
+                  leftSection={<icons.guide size={16} />}
+                  onClick={() => setGuiding(row.entry.id)}
+                >
+                  Guide…
+                </Menu.Item>
+                {control.menu(row.entry.id)}
+              </>
             ),
-          )
-        }
+            output && inComposer.model(output, row.entry.id),
+          );
+        }}
       />
       {recordSet.dialogs}
+      {control.dialogs}
       {merging && <DuplicatesDialog kind="models" close={() => setMerging(false)} />}
       {guiding && (
         <GuideDialog model={guiding} binding={bindingOf(guiding)} close={() => setGuiding(null)} />

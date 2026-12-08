@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { StoreJob, StoreQueueState, StudioEventMap } from "../api/types.gen.ts";
-import { contains, find, insert, patch, remove, replace, type Pages } from "./lists.ts";
+import { patch } from "./lists.ts";
 import { keys, queueStatuses } from "./queries.ts";
 
 export type Preview = { index: number; step: number; url: string };
@@ -10,10 +10,6 @@ export type Previews = Record<number, Preview[]>;
 
 export const finished = (job: StoreJob) => ["cancelled", "done", "failed"].includes(job.status);
 
-/** Unsubmitted placeholders (negative IDs) lead, newest first; then jobs, newest first. */
-const rank = (job: StoreJob) => (job.id < 0 ? 2 ** 52 - job.id : job.id);
-const newer = (a: StoreJob, b: StoreJob) => rank(a) > rank(b);
-
 /** Records a job state unless the cache already holds a later one (responses can trail events). */
 export function upsertJob(client: QueryClient, job: StoreJob) {
   const known = cachedJob(client, job.id);
@@ -21,9 +17,6 @@ export function upsertJob(client: QueryClient, job: StoreJob) {
   // Kept even when nothing shows the job, so a slower, older copy (a submit's answer arriving
   // after the job's events) is recognised as stale.
   client.setQueryData(keys.job(job.id), job);
-  patch<Pages<StoreJob>>(client, keys.jobs, (pages) =>
-    contains(pages, job.id) ? replace(pages, job) : insert(pages, job, newer),
-  );
   patch<StoreJob[]>(client, keys.queueJobs, (list) => {
     const others = list.filter((each) => each.id !== job.id);
     return queueStatuses.includes(job.status) ? [job, ...others] : others;
@@ -47,15 +40,10 @@ export function queueDrifted(client: QueryClient, state: StoreQueueState) {
   );
 }
 
-export function removeJob(client: QueryClient, id: number) {
-  patch<Pages<StoreJob>>(client, keys.jobs, (pages) => remove(pages, id));
-}
-
-/** The newest cached copy of a job: its own, or one a refetched list holds. */
+/** The newest cached copy of a job: its own, or the one a refetched queue holds. */
 export function cachedJob(client: QueryClient, id: number) {
   return [
     client.getQueryData<StoreJob>(keys.job(id)),
-    find(client.getQueryData<Pages<StoreJob>>(keys.jobs), id),
     client.getQueryData<StoreJob[]>(keys.queueJobs)?.find((job) => job.id === id),
   ].reduce<StoreJob | undefined>(
     (newest, copy) => (copy && (!newest || copy.updatedAt > newest.updatedAt) ? copy : newest),

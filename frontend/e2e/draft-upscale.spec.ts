@@ -1,4 +1,4 @@
-import { expandComposer, expect, finishTyping, test, unique } from "./fixtures";
+import { expandComposer, expect, test, unique } from "./fixtures";
 
 test("Draft Then Upscale makes a one-megapixel draft, then upscales it @shared", async ({
   page,
@@ -8,7 +8,6 @@ test("Draft Then Upscale makes a one-megapixel draft, then upscales it @shared",
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
-  await finishTyping(page);
   await composer.getByRole("button", { name: "Presets", exact: true }).click();
   const presets = page.getByRole("dialog", { name: "Presets", exact: true });
   await presets.getByRole("button", { name: "Actions for Preset", exact: true }).click();

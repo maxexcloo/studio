@@ -1,0 +1,54 @@
+.variation {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-md);
+  background: var(--studio-glass-raised);
+  outline: 1px solid var(--mantine-color-default-border);
+  outline-offset: -1px;
+  opacity: 0.7;
+  transition: opacity var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.variationProgress {
+  position: absolute;
+  inset: auto 0 0;
+}
+
+.variation[data-entering] {
+  --studio-enter-from: scale(0.98);
+  animation: global(studio-enter) var(--studio-motion-duration) var(--studio-ease-enter);
+}
+
+.variation:hover,
+.variation[data-current] {
+  opacity: 1;
+}
+
+.variation[data-current] {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+/* A dot for each generation from the original, up to three. */
+.variationDepth {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  width: calc(var(--depth) * 6px - 2px);
+  height: 4px;
+  background: radial-gradient(circle, white 2px, transparent 2px) 0 0 / 6px 4px repeat-x;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
+}
+
+.variationBadge {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  color: white;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
+}

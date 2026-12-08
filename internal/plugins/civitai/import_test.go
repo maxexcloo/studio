@@ -72,3 +72,43 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 		t.Fatalf("imported %+v with %v", saved, params)
 	}
 }
+
+func TestMetadataReadsTheFileElseCivitaisListing(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("imageId") == "6" {
+			io.WriteString(w, `{"items":[{"id":6,"url":"https://image.civitai.com/key/b/original=true/b.jpeg","type":"image","nsfwLevel":1,
+"meta":{"meta":{"prompt":"a moth","comfy":"{}"}}}]}`)
+			return
+		}
+		io.WriteString(w, `{"items":[{"id":5,"url":"https://image.civitai.com/key/a/original=true/a.png","type":"image","nsfwLevel":1}]}`)
+	}))
+	defer upstream.Close()
+	var png bytes.Buffer
+	png.WriteString("\x89PNG\r\n\x1a\n")
+	text := "parameters\x00a lantern\nSteps: 9, Seed: 3, Model: sdxl"
+	png.Write([]byte{0, 0, 0, byte(len(text))})
+	png.WriteString("tEXt" + text + "\x00\x00\x00\x00")
+	client, err := remote.New(upstream.URL, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{client: client, cache: &answers{entries: map[string]answer{}}, download: &http.Client{Transport: pictures{png.Bytes()}}}
+	read := func(id string) map[string]string {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/media/"+id+"/metadata", nil)
+		r.SetPathValue("id", id)
+		s.metadata(w, r, store.Account{Access: store.Access{Features: map[string]bool{}}})
+		var answer struct{ Metadata map[string]string }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &answer) != nil {
+			t.Fatalf("metadata %s answered %d: %s", id, w.Code, w.Body)
+		}
+		return answer.Metadata
+	}
+	if file := read("5"); file["tool"] != "Automatic1111" || file["prompt"] != "a lantern" || file["model"] != "sdxl" {
+		t.Fatalf("file metadata = %v", file)
+	}
+	s.download = &http.Client{Transport: pictures{[]byte("\xff\xd8\xff jpeg")}}
+	if listed := read("6"); listed["tool"] != "ComfyUI" || listed["prompt"] != "a moth" {
+		t.Fatalf("listed metadata = %v", listed)
+	}
+}

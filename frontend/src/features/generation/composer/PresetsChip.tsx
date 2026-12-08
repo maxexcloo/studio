@@ -23,7 +23,7 @@ import {
   useDraft,
   valueOf,
 } from "./draft";
-import { useKindSwitch } from "./kindSwitch";
+import type { Kind } from "./models";
 import {
   type Preset,
   type PresetPart,
@@ -47,9 +47,12 @@ const stable = (value: unknown) =>
   );
 
 /** The Presets chip: load, save, update, rename and delete the account's saved drafts. */
-export const PresetsChip = memo(function PresetsChip() {
+export const PresetsChip = memo(function PresetsChip({
+  onKindChange: switchKind,
+}: {
+  onKindChange: (kind: Kind) => void;
+}) {
   const [opened, setOpened] = useState(false);
-  const switchKind = useKindSwitch();
   const { profile, profiles, work } = useComposerProfile();
   /** Everything a preset can hold, a draft following the default on that model, to compare drafts. */
   const contents = (each: Draft) =>

@@ -21,7 +21,6 @@ func file(t *testing.T, yaml string) config.File {
 	if err := os.WriteFile(path, []byte(`
 server: { host: 127.0.0.1, port: 8787, public-url: "http://localhost:8787" }
 data-dir: /data
-auth: { mode: single-user }
 radiance: { url: "http://radiance", api-key-env: RADIANCE_API_KEY }
 `+yaml), 0o600); err != nil {
 		t.Fatal(err)
@@ -132,6 +131,20 @@ func TestFileValuesStayWhenTakenOut(t *testing.T) {
 	}
 }
 
+func TestSignInModes(t *testing.T) {
+	for _, mode := range []string{"single-user", "local"} {
+		if c, err := file(t, "auth: { mode: "+mode+" }\n").Resolve(config.Settings(nil), nil); err != nil || c.Auth.Mode != mode {
+			t.Errorf("%s: %q, %v", mode, c.Auth.Mode, err)
+		}
+	}
+	if _, err := file(t, "auth: { mode: oidc }\n").Resolve(config.Settings(nil), nil); err == nil || err.Error() != "auth.issuer is required" {
+		t.Errorf("oidc without its issuer: %v", err)
+	}
+	if _, err := file(t, "auth: { mode: password }\n").Resolve(config.Settings(nil), nil); err == nil {
+		t.Error("an unknown mode loaded")
+	}
+}
+
 func TestResolveStaysStrict(t *testing.T) {
 	f := file(t, "background: { window: 01:00-07:00, timezone: Australia/Sydney, max-per-minte: 3 }\n")
 	if _, err := f.Resolve(config.Settings(nil), nil); err == nil || err.Error() != "background.max-per-minte: not a setting here, or the wrong type" {
@@ -149,5 +162,15 @@ func TestResolveStaysStrict(t *testing.T) {
 	stored = map[string]json.RawMessage{"background.window": json.RawMessage(`"later"`)}
 	if _, err := f.Resolve(config.Settings(nil), stored); err == nil {
 		t.Error("an invalid stored window loaded")
+	}
+}
+
+// Production's studio.yaml names the agent downloader until kubelab moves to agent.
+func TestDownloaderReadsAsAgent(t *testing.T) {
+	t.Setenv("STUDIO_DOWNLOADER_KEY", "fixture")
+	f := file(t, "downloader: { url: http://agent:8790, api-key-env: STUDIO_DOWNLOADER_KEY }\n")
+	c, err := f.Resolve(config.Settings(nil), nil)
+	if err != nil || c.Agent == nil || c.Agent.URL != "http://agent:8790" || c.Agent.APIKey != "fixture" {
+		t.Fatalf("downloader: %+v %v", c.Agent, err)
 	}
 }

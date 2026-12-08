@@ -88,9 +88,15 @@ func (q *Queue) Resume() error {
 			job.Error = fmt.Sprintf("Studio no longer runs %s work: the plugin that ran it isn't enabled", job.Kind)
 			err = q.update(&run{job: job}, job, "job.failed")
 		case job.Status == "running" && job.RadianceID == "":
-			job.Status = "failed"
-			job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart before a resumable job ID was available", job.Kind)
-			err = q.update(&run{job: job}, job, "job.failed")
+			// A run a restart interrupted before Radiance gave it an ID starts again, once.
+			var again bool
+			if again, err = q.db.ClaimResubmit(q.ctx, job.ID); again {
+				q.launch(job, false)
+			} else if err == nil {
+				job.Status = "failed"
+				job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart again after starting over once", job.Kind)
+				err = q.update(&run{job: job}, job, "job.failed")
+			}
 		default:
 			q.launch(job, false)
 		}
@@ -215,11 +221,15 @@ func (q *Queue) launch(job store.Job, announce bool) *run {
 	return active
 }
 
+// startsOnEvent marks a provider whose request waits in Radiance's own queue until its stream's
+// first event, so its job stays queued until then (Reporter.started).
+type startsOnEvent interface{ startsOnEvent() }
+
 func (q *Queue) start(active *run) (store.Job, error) {
 	active.mu.Lock()
 	defer active.mu.Unlock()
 	job := active.job
-	if job.Status == "queued" {
+	if _, waits := q.providers[job.Kind].(startsOnEvent); job.Status == "queued" && !waits {
 		job.Status = "running"
 		if err := q.update(active, job, "job.progress"); err != nil {
 			return job, err
@@ -256,7 +266,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	provider := q.providers[job.Kind]
 	var batch *media.Batch
 	var reporter *Reporter
-	if job.Status == "running" {
+	if _, waits := provider.(startsOnEvent); job.Status == "running" || waits && job.Status == "queued" {
 		batch, err = q.files.NewBatch()
 		if err == nil {
 			defer batch.Close()

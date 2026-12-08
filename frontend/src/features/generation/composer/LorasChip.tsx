@@ -27,7 +27,7 @@ export const LorasChip = memo(function LorasChip() {
   const { profile } = useComposerProfile();
   const loras = useDraft((draft) => draft.loras);
   const emptyPrompt = useDraft((draft) => !draft.prompt.trim());
-  const model = profile && !profile.cloud ? profile.id : undefined;
+  const model = profile?.loras && !profile.cloud ? profile.id : undefined;
   const list = useModelLoras(model);
   const offered = list.ids.map((each) => each.id);
   const catalogue = useLoraCatalogue(access.loras && (loras.length > 0 || offered.length > 0));

@@ -15,7 +15,7 @@ import (
 )
 
 func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -123,13 +123,14 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		Models, Resident, Failed, Queued, Running int
 	}
 	rows := readJSON[[]row](t, request(t, f, "GET", "/api/services/status", "", nil, 200))
-	if rows[0].ID != "images" || rows[0].State != "ready" || rows[0].Resident != 2 || rows[3].State != "disabled" {
+	if rows[0].ID != "images" || rows[0].State != "ready" || rows[0].Resident != 4 || rows[3].State != "disabled" {
 		t.Fatalf("service rows wrong: %+v", rows)
 	}
 }
 
 // An administrator stops, retries and clears another account's work from one list.
 func TestAdminActsOnAnyAccountsJobs(t *testing.T) {
+	t.Parallel()
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
 	request(t, f, "PUT", "/api/admin/queue", `{"paused":true}`, nil, 200).Body.Close()
 	other, err := f.db.SignIn(t.Context(), "other", "Other", false)

@@ -10,8 +10,6 @@ import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 
-import textClasses from "../../ui/TextBox.module.css";
-
 /** Custom…'s request, sent with `action` or Enter. */
 export function CustomDialog({
   opened,
@@ -51,9 +49,10 @@ export function CustomDialog({
     onSend(trimmed);
   };
   const content = (
-    <form
-      className={phone ? textClasses.body : undefined}
-      data-text-box={phone ? "request" : undefined}
+    <Stack
+      component="form"
+      flex={phone ? 1 : undefined}
+      mih={phone ? 0 : undefined}
       onSubmit={(event) => {
         event.preventDefault();
         // A submit from the portal would also reach the composer's form.
@@ -61,42 +60,32 @@ export function CustomDialog({
         submit();
       }}
     >
-      <Stack flex={phone ? 1 : undefined} mih={phone ? 0 : undefined}>
-        <TextBox
-          aria-label={label || "Change"}
-          placeholder={placeholder}
-          autosize={!phone}
-          minRows={3}
-          inline
-          submit={
-            phone
-              ? [
-                  { label: "Cancel", disabled: false, onSubmit: onClose, cancel: true },
-                  { label: action, disabled: !trimmed, onSubmit: submit },
-                ]
-              : undefined
-          }
-          data-autofocus={!phone || undefined}
-          value={request}
-          onChange={draft?.onChange ?? setText}
-          tools={tools}
-          // Enter sends; Shift+Enter adds a line.
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            event.stopPropagation();
-            submit();
-          }}
-        />
-        {!phone && (
-          <DialogFooter onCancel={onClose}>
-            <Button type="submit" disabled={!trimmed}>
-              {action}
-            </Button>
-          </DialogFooter>
-        )}
-      </Stack>
-    </form>
+      <TextBox
+        aria-label={label || "Change"}
+        placeholder={placeholder}
+        autosize
+        fill
+        minRows={3}
+        inline
+        primary={{ label: action, disabled: !trimmed, onClick: submit }}
+        data-autofocus={!phone || undefined}
+        value={request}
+        onChange={draft?.onChange ?? setText}
+        tools={tools}
+        // Enter sends; Shift+Enter adds a line.
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          submit();
+        }}
+      />
+      <DialogFooter onCancel={onClose}>
+        <Button type="submit" disabled={!trimmed}>
+          {action}
+        </Button>
+      </DialogFooter>
+    </Stack>
   );
   return phone ? (
     <TextEntrySheet
@@ -104,11 +93,10 @@ export function CustomDialog({
       id={id}
       onClose={onClose}
       title={title}
-      fieldTitles={{ request: title }}
       zIndex={zIndex}
       returnFocus={false}
     >
-      {() => content}
+      {content}
     </TextEntrySheet>
   ) : (
     <Modal

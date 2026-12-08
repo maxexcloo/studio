@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { api, keys, queries } from "studio-web";
 import type { StoreAdminState, StoreGroup } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
@@ -110,7 +111,7 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
             cell: (group) => {
               const granted = permissions(group);
               return granted.length ? (
-                <Group gap={4}>
+                <Group gap="2xs">
                   {granted.map(([feature, label]) => (
                     <Badge key={feature} miw="max-content" color="gray">
                       {label}
@@ -127,14 +128,17 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
         ]}
         rowActions={(group) => (
           <>
-            <Menu.Item leftSection={<icons.edit size={16} />} onClick={() => setEditing(group)}>
+            <Menu.Item
+              leftSection={<icons.edit size={iconSizes.md} />}
+              onClick={() => setEditing(group)}
+            >
               Edit
             </Menu.Item>
             <Menu.Divider />
             {/* Studio refuses too: a group in use or the default stays. */}
             <Menu.Item
               color="red"
-              leftSection={<icons.delete size={16} />}
+              leftSection={<icons.delete size={iconSizes.md} />}
               disabled={members(group) > 0 || group.id === data.defaultGroup}
               onClick={() => setDeleting(group)}
             >

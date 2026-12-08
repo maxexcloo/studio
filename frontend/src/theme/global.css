@@ -12,6 +12,7 @@
 
 :root[data-phone] {
   --studio-floating-gap: 0.5rem;
+  --studio-header-height: calc(3.5rem * var(--mantine-scale) + var(--studio-safe-top));
   --studio-overlay-rise: 8px;
   --studio-overlay-scale: 1;
 }
@@ -56,6 +57,35 @@ select {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+/* Every control answers a press at once and eases back. Zero specificity lets a component's own
+   transform or transition win. */
+:where(
+  button,
+  a[href],
+  [role="button"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="radio"],
+  [role="switch"],
+  [role="tab"]
+) {
+  transition: transform var(--studio-motion-exit) var(--studio-ease-exit);
+}
+:where(
+  button,
+  a[href],
+  [role="button"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="radio"],
+  [role="switch"],
+  [role="tab"]
+):where(:active:not(:disabled, [data-disabled], [aria-disabled="true"])) {
+  transform: scale(0.97);
+  transition-duration: 0s;
 }
 /* iOS zooms into a focused field whose text is under 16px and leaves the page zoomed. */
 @media (pointer: coarse) {

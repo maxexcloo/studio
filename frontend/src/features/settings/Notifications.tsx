@@ -1,9 +1,10 @@
-import { Menu, Switch, Text } from "@mantine/core";
+import { Menu, Stack, Switch, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { api, keys, queries, useDisablePush, useEnablePush, usePushStatus } from "studio-web";
 import type { StorePushDevice, StorePushPreferences } from "studio-web/types";
 
+import { iconSizes } from "../../theme";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { formatDate } from "../../ui/dates";
@@ -41,7 +42,10 @@ function deviceLabel() {
 
 type DeviceList = { devices: StorePushDevice[] | null };
 
-/** Settings › Account › Notifications: this browser's Web Push and what to notify. */
+/**
+ * Settings › Notifications: this browser's Web Push and the other devices Studio notifies, then
+ * which events they hear about.
+ */
 export function Notifications() {
   const dream = usePlugin("dream");
   const status = usePushStatus().data;
@@ -59,53 +63,60 @@ export function Notifications() {
   const deviceless = devices !== undefined && !devices.devices?.length;
   const reason = useId();
   return (
-    <SettingGroup title="Notifications">
-      <SettingRow
-        label="This Browser"
-        description={
-          pushing
-            ? "Studio notifies this browser while Studio isn't open."
-            : status && pushNotes[status]
-        }
-      >
-        {pushing && (
-          <Switch
-            aria-label="Notify This Browser"
-            checked={status === "on"}
-            disabled={enable.isPending || disable.isPending}
-            onChange={(event) =>
-              event.currentTarget.checked ? enable.mutate(deviceLabel()) : disable.mutate()
-            }
-          />
-        )}
-      </SettingRow>
-      {preferences && deviceless && (
-        <Text id={reason} size="xs" c="dimmed">
-          These apply once a device gets notifications.
-        </Text>
+    <Stack gap="lg">
+      {/* Groups run A–Z. */}
+      <SettingGroup title="Devices">
+        <SettingRow
+          label="This Browser"
+          description={
+            pushing
+              ? "Studio notifies this browser while Studio isn't open."
+              : status && pushNotes[status]
+          }
+        >
+          {pushing && (
+            <Switch
+              aria-label="Notify This Browser"
+              checked={status === "on"}
+              disabled={enable.isPending || disable.isPending}
+              onChange={(event) =>
+                event.currentTarget.checked ? enable.mutate(deviceLabel()) : disable.mutate()
+              }
+            />
+          )}
+        </SettingRow>
+        <Devices />
+      </SettingGroup>
+      {preferences && (
+        <SettingGroup title="Events">
+          {deviceless && (
+            <Text id={reason} size="xs" c="dimmed">
+              These apply once a device gets notifications.
+            </Text>
+          )}
+          {kinds
+            .filter((kind) => dream || !kind.dream)
+            .map(({ key, label }) => (
+              <SettingRow key={key} label={label}>
+                <Switch
+                  aria-label={label}
+                  aria-describedby={deviceless ? reason : undefined}
+                  disabled={deviceless}
+                  checked={preferences[key]}
+                  onChange={(event) =>
+                    save.mutate({ ...preferences, [key]: event.currentTarget.checked })
+                  }
+                />
+              </SettingRow>
+            ))}
+        </SettingGroup>
       )}
-      {preferences &&
-        kinds
-          .filter((kind) => dream || !kind.dream)
-          .map(({ key, label }) => (
-            <SettingRow key={key} label={label}>
-              <Switch
-                aria-label={label}
-                aria-describedby={deviceless ? reason : undefined}
-                disabled={deviceless}
-                checked={preferences[key]}
-                onChange={(event) =>
-                  save.mutate({ ...preferences, [key]: event.currentTarget.checked })
-                }
-              />
-            </SettingRow>
-          ))}
-    </SettingGroup>
+    </Stack>
   );
 }
 
-/** Settings › Account › Devices: every browser Studio notifies, each removable. */
-export function Devices() {
+/** Every browser Studio notifies, each removable. */
+function Devices() {
   const devices = useQuery(queries.pushDevices());
   const [removing, setRemoving] = useState<StorePushDevice | null>(null);
   const remove = useSave<DeviceList, StorePushDevice>({
@@ -117,7 +128,7 @@ export function Devices() {
     }),
   });
   return (
-    <SettingGroup title="Devices">
+    <>
       <DataTable
         label="Notification Devices"
         preview
@@ -145,7 +156,7 @@ export function Devices() {
         rowActions={(device) => (
           <Menu.Item
             color="red"
-            leftSection={<icons.delete size={16} />}
+            leftSection={<icons.delete size={iconSizes.md} />}
             onClick={() => setRemoving(device)}
           >
             Remove
@@ -164,6 +175,6 @@ export function Devices() {
       >
         {removing?.label} stops getting notifications.
       </ConfirmDialog>
-    </SettingGroup>
+    </>
   );
 }

@@ -7,5 +7,4 @@ export default {
     "cloud.quota": (usage, client) => client.setQueryData(["plugin", "cloud", "usage"], usage),
   },
   id: "cloud",
-  title: "Cloud",
 } satisfies StudioPlugin;

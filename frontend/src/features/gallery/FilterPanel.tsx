@@ -1,5 +1,5 @@
 import { Button, Divider, Stack } from "@mantine/core";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, startTransition, useOptimistic } from "react";
 import type { StoreFacetValue, StoreGalleryFacets } from "studio-web/types";
 
 import { compareNames } from "../../ui/compareNames";
@@ -60,6 +60,7 @@ const comparisonChoices = [
   { value: "compared", label: "Comparisons" },
   { value: "standalone", label: "Standalone" },
 ];
+const workChoices = [{ value: "finished", label: "Finished Only" }];
 const marksChoices = [
   { value: "favourite", label: "Favourites" },
   { value: "originals", label: "Originals Only" },
@@ -117,7 +118,7 @@ export function useFilterChips(
 ): FilterChip[] {
   const names = useFacetNames(value.loras.length > 0);
   const single = (
-    key: "comparison" | "date" | "rating" | "viewed",
+    key: "comparison" | "date" | "rating" | "viewed" | "work",
     choices: { value: string; label: string; chip?: string }[],
   ) => {
     const chosen = choices.find((choice) => choice.value === value[key]);
@@ -138,6 +139,7 @@ export function useFilterChips(
     ...single("rating", ratingChoices),
     ...single("viewed", viewedChoices),
     ...single("comparison", comparisonChoices),
+    ...single("work", workChoices),
     ...flag("favourite", "Favourites"),
     ...flag("originals", "Originals Only"),
     ...extra,
@@ -154,8 +156,8 @@ export function useFilterChips(
 
 /** The gallery's Filter popup: each filter's choices as chips, sections A–Z. */
 export function FilterPanel({
-  value,
-  onChange,
+  value: applied,
+  onChange: apply,
   facetCounts,
   compare,
   rating,
@@ -173,10 +175,17 @@ export function FilterPanel({
   /** Review offers no Rating. */
   rating: boolean;
 }) {
+  // A chip shows as chosen at once while the gallery behind it updates without blocking input.
+  const [value, show] = useOptimistic(applied);
+  const onChange = (next: GalleryFilters) =>
+    startTransition(() => {
+      show(next);
+      apply(next);
+    });
   const names = useFacetNames(Boolean(facetCounts.data?.loras?.length));
   const { profiles } = useProfiles();
   const single = (
-    key: "comparison" | "date" | "rating" | "viewed",
+    key: "comparison" | "date" | "rating" | "viewed" | "work",
     title: string,
     data: Option[],
   ) => (
@@ -211,6 +220,7 @@ export function FilterPanel({
         />
       ),
     },
+    { key: "Work Status", node: single("work", "Work Status", workChoices) },
     ...(compare
       ? [
           {

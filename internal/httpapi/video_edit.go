@@ -1,7 +1,7 @@
 package httpapi
 
 import (
-	"github.com/maxexcloo/studio/internal/plugin"
+	"errors"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Session) {
@@ -38,11 +39,16 @@ func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Sess
 		return
 	}
 	result, err := a.Media.EditVideo(r.Context(), item, form.Edit)
-	if err != nil {
+	switch {
+	case errors.As(err, new(media.EditRefusal)):
 		plugin.Problem(w, 422, err.Error())
-		return
+	case errors.Is(err, media.ErrEditBusy):
+		plugin.Problem(w, 409, err.Error())
+	case err != nil:
+		plugin.Internal(w, err)
+	default:
+		plugin.JSON(w, 201, result)
 	}
-	plugin.JSON(w, 201, result)
 }
 
 // gif downloads one of the account's videos as a looping GIF.
@@ -62,7 +68,7 @@ func (a API) gif(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	}
 	file, err := a.Media.GIF(r.Context(), item)
 	if err != nil {
-		plugin.Problem(w, 422, err.Error())
+		plugin.Internal(w, err)
 		return
 	}
 	defer file.Close()

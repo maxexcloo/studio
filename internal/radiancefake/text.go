@@ -167,6 +167,11 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if hold {
 		parts = []string{held}
 	}
+	// "fixture:cut <text>" streams the text, then closes the stream before it finishes.
+	cut, ended := strings.CutPrefix(content, "fixture:cut ")
+	if ended {
+		parts = []string{cut}
+	}
 	// "fixture:think <text>" streams the text as reasoning, as Radiance spells it both ways, then
 	// holds the reply open before any answer.
 	thought, think := strings.CutPrefix(content, "fixture:think ")
@@ -199,10 +204,17 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			parts = []string{"```json\n" + `{"title":"Synthetic Landscape","caption":"A small synthetic landscape with a bright foreground.","tags":["Landscape","synthetic","bright foreground"]}` + "\n```"}
 		}
 	}
-	// "fixture:tool" calls search; "fixture:tool <name> <arguments>" calls the named tool.
-	name, arguments := "search", `{"query":"fixture"}`
+	// "fixture:tool" calls search; "fixture:tool <name> <arguments>" calls the named tool, and
+	// "fixture:tools <count> <name> <arguments>" calls it count times at once.
+	name, arguments, count := "search", `{"query":"fixture"}`, 1
 	if rest, ok := strings.CutPrefix(content, "fixture:tool "); ok {
 		name, arguments, _ = strings.Cut(rest, " ")
+	}
+	if rest, ok := strings.CutPrefix(content, "fixture:tools "); ok {
+		var n string
+		n, rest, _ = strings.Cut(rest, " ")
+		name, arguments, _ = strings.Cut(rest, " ")
+		count, _ = strconv.Atoi(n)
 	}
 	tool := false
 	if last.Role == "user" && strings.HasPrefix(content, "fixture:tool") {
@@ -210,9 +222,12 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			tool = tool || definition.Function.Name == name
 		}
 	}
-	call := map[string]any{
-		"id": "call_fixture", "type": "function",
-		"function": map[string]string{"name": name, "arguments": arguments},
+	calls := make([]any, count)
+	for i := range calls {
+		calls[i] = map[string]any{
+			"id": "call_fixture_" + strconv.Itoa(i), "type": "function",
+			"function": map[string]string{"name": name, "arguments": arguments},
+		}
 	}
 	finish := "stop"
 	if tool {
@@ -221,7 +236,7 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if !input.Stream {
 		msg := map[string]any{"role": "assistant", "content": strings.Join(parts, "")}
 		if tool {
-			msg["content"], msg["tool_calls"] = nil, []any{call}
+			msg["content"], msg["tool_calls"] = nil, calls
 		}
 		respond(w, http.StatusOK, map[string]any{
 			"id": "chatcmpl_fixture", "object": "chat.completion", "model": ChatModel,
@@ -237,9 +252,19 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		})
 	}
 	if tool {
-		call["index"] = 0
-		if err := chunk(map[string]any{"tool_calls": []any{call}}, nil); err != nil {
-			return
+		// Each call streams its name, then its arguments in two pieces, interleaved with the others.
+		half := len(arguments) / 2
+		for step, piece := range []string{"", arguments[:half], arguments[half:]} {
+			for i := range calls {
+				delta := map[string]any{"index": i, "function": map[string]string{"arguments": piece}}
+				if step == 0 {
+					delta = map[string]any{"index": i, "id": "call_fixture_" + strconv.Itoa(i), "type": "function",
+						"function": map[string]string{"name": name, "arguments": ""}}
+				}
+				if err := chunk(map[string]any{"tool_calls": []any{delta}}, nil); err != nil {
+					return
+				}
+			}
 		}
 	} else {
 		if think {
@@ -254,6 +279,9 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		}
 		if hold {
 			<-r.Context().Done()
+			return
+		}
+		if ended {
 			return
 		}
 	}

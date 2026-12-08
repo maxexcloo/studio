@@ -31,9 +31,8 @@ func CheckMigrationNames(names []string) error {
 }
 
 // applyMigrations runs, in name order, the files of one migration set that the database
-// has not recorded. A database first seen by this runner counts its first counted files
-// as applied, from the version it kept before migrations were recorded by name.
-func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS, pattern string, counted int) error {
+// has not recorded.
+func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS, pattern string) error {
 	files, err := fs.Glob(source, pattern)
 	if err != nil {
 		return err
@@ -60,17 +59,6 @@ func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS
 	record := func(name string) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations VALUES (?,?,?)", scope, name, time.Now().UnixMilli())
 		return err
-	}
-	if len(applied) == 0 && counted > 0 {
-		if counted > len(files) {
-			return fmt.Errorf("%s schema version %d is newer than this Studio binary", label(scope), counted)
-		}
-		for _, name := range files[:counted] {
-			applied[path.Base(name)] = true
-			if err := record(path.Base(name)); err != nil {
-				return err
-			}
-		}
 	}
 	known, latest := 0, -1
 	for i, name := range files {

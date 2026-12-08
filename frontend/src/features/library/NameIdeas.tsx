@@ -3,6 +3,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { api } from "studio-web";
+import { libraryKeys } from "studio-web/library";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
@@ -17,8 +18,7 @@ export const personIdeasQuery = (images: number[]) => {
   const assetIds = images.slice(0, 4);
   return queryOptions({
     queryFn: () => ask(assetIds),
-    queryKey: ["plugin", "library", "person-ideas", ...assetIds],
-    staleTime: Infinity,
+    queryKey: libraryKeys.personIdeas(assetIds),
   });
 };
 

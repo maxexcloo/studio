@@ -52,7 +52,6 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "queue.cleared":
       for (const queryKey of [
         keys.failedJobs,
-        keys.jobs,
         keys.queue,
         keys.queueJobs,
         settingsKeys.failed,
@@ -98,7 +97,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
             pages: data.pages.map((page) => ({ ...page, items: page.items?.map(titled) ?? null })),
           },
       );
-      client.setQueriesData<StoreMedia>({ queryKey: ["item"] }, (item) => item && titled(item));
+      client.setQueriesData<StoreMedia>({ queryKey: keys.items }, (item) => item && titled(item));
       break;
     }
     case "media.share.created":

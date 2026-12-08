@@ -126,6 +126,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/media", Handler: s.browse},
 			{Method: "GET", Path: "/media/{id}", Handler: s.mediaDetail},
 			{Method: "POST", Path: "/media/{id}/import", Handler: s.importMedia},
+			{Method: "GET", Path: "/media/{id}/metadata", Handler: s.metadata},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
 			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},
@@ -341,10 +342,6 @@ func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account
 func (s *service) importReference(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if a.Role != store.Administrator {
 		plugin.Problem(w, 403, "Administrator access required")
-		return
-	}
-	if !s.Enabled("library") {
-		plugin.Problem(w, 409, "Enable the Library plugin to import references")
 		return
 	}
 	m, ok := s.load(w, r, a)

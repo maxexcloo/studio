@@ -13,7 +13,7 @@ import (
 // A Radiance still loading the model (503) gets the request again after its Retry-After, and a
 // video Radiance forgot when it restarted (404) is submitted again.
 func TestRadianceBusyAndRestartsAreRetried(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var images, polls, videos atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

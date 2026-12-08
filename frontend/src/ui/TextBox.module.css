@@ -4,12 +4,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding-bottom: 0;
-}
-
-.body:not(:has(.toolbar)) {
   padding-bottom: max(
-    calc(var(--keyboard-inset, 0px) + var(--mantine-spacing-md)),
+    var(--mantine-spacing-md),
     var(--text-editor-safe-bottom, var(--studio-safe-bottom))
   );
 }
@@ -21,68 +17,15 @@
   flex-direction: column;
 }
 
+/* The text is the editor's one scroller: at its ends iOS would otherwise pan the visual viewport. */
 .input {
   flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding: 0 var(--input-padding-inline-end) 0 0;
   font-size: 1.0625rem;
   line-height: 1.55;
   resize: none;
-}
-
-/* Span the sheet's padding and keep its actions clear of the keyboard and safe area. */
-.footerSurface {
-  --footer-gutter: var(--mb-padding, var(--mantine-spacing-md));
-
-  margin-inline: calc(-1 * var(--footer-gutter));
-  padding-inline: var(--footer-gutter);
-  padding-block: var(--mantine-spacing-sm)
-    max(
-      var(--mantine-spacing-md),
-      var(--text-editor-safe-bottom, var(--studio-safe-bottom)),
-      calc(var(--keyboard-inset, 0px) + var(--mantine-spacing-xs))
-    );
-  border-top: 1px solid var(--mantine-color-default-border);
-}
-
-.toolbar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--mantine-spacing-xs);
-}
-
-/* While the text has focus, its tools lead its form's action bar or its editor's row. */
-.barTools {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.editIcon {
-  display: none;
-}
-
-/* Copy and Reset/Undo keep accessible names as icons in the text's corner. */
-.corner .editAction {
-  width: 32px;
-  min-width: 0 !important;
-  padding-inline: 0;
-}
-
-.corner .editText {
-  display: none;
-}
-
-.corner .editIcon {
-  display: block;
-}
-
-.sends {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--mantine-spacing-xs);
 }
 
 .below {
@@ -213,66 +156,17 @@
   flex-wrap: nowrap;
 }
 
-/* Inline composer fields and the separate phone editor share the same editing surface. */
-.editor {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.editor > :first-child,
-.editor > :first-child > :has(textarea) {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* In place, the tools stand in a slim row over the text's end, so they never cover its lines. */
-.corner {
-  order: -1;
-  display: flex;
-  flex-shrink: 0;
-  align-self: flex-end;
-  gap: 4px;
-}
-
-.restingTools {
-  display: flex;
-  flex-direction: column;
-}
-
-/* Clear sits immediately before the bar's primary, as everywhere else. */
-.barTools > [data-edit="clear"] {
-  margin-inline-start: auto;
-}
-
-/* The text is its editor's one scroller: at its ends iOS would otherwise pan the visual viewport. */
-.editor textarea {
-  flex: 1;
-  min-height: 0;
-  overscroll-behavior: contain;
-  padding: 0 var(--input-padding-inline-end) 0 0;
-  font-size: 1.0625rem;
-  line-height: 1.55;
-  resize: none;
-}
-
-/* A filling box and every block around it grow to the full-screen dialog's footer; typing still
+/* A filling box, and in a full-screen dialog every block around it, grows to the footer; typing
    happens in the phone editor. */
 :global(.mantine-Modal-content[data-full-screen])
   :is(:global(.mantine-Modal-body), :global(.mantine-Modal-body) *):has([data-text-fill]),
-:global(.mantine-Modal-content[data-full-screen]) [data-text-fill],
-:global(.mantine-Modal-content[data-full-screen])
-  [data-text-fill]
-  > :global(.mantine-Input-wrapper) {
+:global([data-text-fill]),
+:global([data-text-fill]) > :global(.mantine-Input-wrapper) {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
 }
 
-:global(.mantine-Modal-content[data-full-screen]) [data-text-fill] textarea {
+:global([data-text-fill]) textarea {
   flex: 1;
 }

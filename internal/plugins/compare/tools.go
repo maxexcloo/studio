@@ -27,8 +27,8 @@ func (s *service) tools() map[string]plugin.Tool {
 `+id+`,
 "query":{"type":"string","description":"list: words from titles and prompts."}`, `"action"`),
 			Description: "List the user's comparisons or read one with its variants, lettered A, B, C."},
-		"variants": {Title: "Offer Variants", Generates: true, Mutates: true, Call: s.toolCall("run", "pick", "rate", "again"), InputSchema: plugin.Schema(`
-"action":{"enum":["run","pick","rate","again"],"description":"run a new comparison, pick its winner, rate it, or run it again."},
+		"variants": {Title: "Offer Variants", Generates: true, Mutates: true, Call: s.toolCall("run", "pick", "again"), InputSchema: plugin.Schema(`
+"action":{"enum":["run","pick","again"],"description":"run a new comparison, pick (and like) its winner, or run it again."},
 "title":{"type":"string","description":"run: a title."},
 "prompt":{"type":"string","description":"run: the shared finished prompt."},
 "source":{"type":"integer","description":"run: the gallery item this comparison starts from."},
@@ -40,9 +40,8 @@ func (s *service) tools() map[string]plugin.Tool {
 "variants":{"type":"array","minItems":2,"maxItems":26,"items":`+variant+`,"description":"run: each variant spelt out, instead of vary."},
 "media":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":26,"description":"run: compare these gallery images as they are, instead of making new ones."},
 `+id+`,
-"winner":{"type":["integer","null"],"description":"pick: the winning media ID, or null to clear."},
-"rating":{"enum":["like","dislike","neutral"],"description":"rate: the comparison's rating."}`, `"action"`),
-			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; then pick its winner, rate it or run it again."},
+"winner":{"type":["integer","null"],"description":"pick: the winning media ID, which is liked, or null to clear."}`, `"action"`),
+			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; then pick its winner, which likes it, or run it again. Like or dislike a variant with the gallery tools."},
 	}
 }
 
@@ -62,7 +61,6 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		Variants []variantInput `json:"variants"`
 		ID       int64          `json:"id"`
 		Winner   *int64         `json:"winner"`
-		Rating   string         `json:"rating"`
 		Query    string         `json:"query"`
 		Media    []int64        `json:"media"`
 	}
@@ -94,8 +92,6 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		return plugin.Invoke(ctx, s.detail, a, http.MethodGet, "/", values, nil)
 	case "pick":
 		return plugin.Invoke(ctx, s.winner, a, http.MethodPut, "/", values, map[string]*int64{"mediaId": args.Winner})
-	case "rate":
-		return plugin.Invoke(ctx, s.edit, a, http.MethodPatch, "/", values, map[string]string{"rating": args.Rating})
 	case "again":
 		return plugin.Invoke(ctx, s.again, a, http.MethodPost, "/", values, nil)
 	}

@@ -160,6 +160,17 @@ func (a API) versions(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 }
 
+func (a API) derived(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
+		return
+	}
+	derived, err := a.DB.Derived(r.Context(), session.Account.ID, n)
+	if lookup(w, err) {
+		plugin.JSON(w, http.StatusOK, derived)
+	}
+}
+
 func (a API) editMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {

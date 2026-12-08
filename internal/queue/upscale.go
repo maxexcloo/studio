@@ -83,6 +83,17 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 			engines = append(engines, UpscaleEngine{model.ID, targets, upscalesVideo(model)})
 		}
 	}
+	// The first engine is an image's default: one made for stills before one that also upscales
+	// videos, which is slower on a still.
+	slices.SortStableFunc(engines, func(a, b UpscaleEngine) int {
+		switch {
+		case a.Videos == b.Videos:
+			return 0
+		case b.Videos:
+			return -1
+		}
+		return 1
+	})
 	return UpscaleOptions{engines}, nil
 }
 
@@ -251,6 +262,9 @@ func upscaleFactor(source store.Media, request upscaleInput) float64 {
 }
 
 func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
+	if job.Origin == "dream" {
+		ctx = radiance.WithBackground(ctx)
+	}
 	request, err := upscaleRequest(requestParams(job.Request))
 	if err != nil {
 		return err

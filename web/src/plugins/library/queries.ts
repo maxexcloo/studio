@@ -2,27 +2,33 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../../api/client.ts";
 import type {
-  DownloaderDownload,
-  DownloaderListing,
+  AgentDownload,
+  AgentListing,
+  AgentFile,
   LibraryEntry,
   LibraryEntryVersion,
+  LibraryFleetFile,
+  LibraryFleetModel,
   LibraryProposal,
   StudioResponse,
 } from "../../api/types.gen.ts";
 
 export type {
-  DownloaderDownload,
-  DownloaderListing,
+  AgentDownload,
+  AgentFile,
+  AgentListing,
   LibraryEntry,
   LibraryEntryVersion,
+  LibraryFleetFile,
+  LibraryFleetModel,
   LibraryProposal,
 };
 
 /** The files listing with `download` in place of the one it updates, or added first. */
 export const withDownload = (
-  listing: DownloaderListing | undefined,
-  download: DownloaderDownload,
-): DownloaderListing | undefined =>
+  listing: AgentListing | undefined,
+  download: AgentDownload,
+): AgentListing | undefined =>
   listing && {
     ...listing,
     downloads: [download, ...(listing.downloads ?? []).filter((each) => each.id !== download.id)],
@@ -34,13 +40,17 @@ export const libraryKeys = {
   all: ["plugin", "library"],
   duplicates: (kind: string) => ["plugin", "library", "duplicates", kind],
   files: ["plugin", "library", "files"],
+  fleet: ["plugin", "library", "fleet"],
   item: (kind: string, id: string) => ["plugin", "library", "item", kind, id],
   items: (kind: string) => ["plugin", "library", "items", kind],
+  loraInfo: (name: string, model: string | null) => ["plugin", "library", "lora-info", name, model],
   loraRatings: ["plugin", "library", "lora-ratings"],
   loraUsage: ["plugin", "library", "lora-usage"],
   loras: (model: string) => ["plugin", "library", "loras", model],
   models: ["plugin", "library", "models"],
+  personIdeas: (assetIds: number[]) => ["plugin", "library", "person-ideas", ...assetIds],
   proposals: ["plugin", "library", "proposals"],
+  styles: (kind: string) => ["plugin", "library", "styles", kind],
   versions: (kind: string, id: string) => ["plugin", "library", "versions", kind, id],
 } as const;
 
@@ -57,6 +67,12 @@ export const libraryQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/library/files", { signal }),
       queryKey: libraryKeys.files,
+    }),
+  /** Radiance's fleet file entries with their states; administrators with studio-agent only. */
+  fleet: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/library/fleet", { signal }),
+      queryKey: libraryKeys.fleet,
     }),
   item: (kind: string, id: string) =>
     queryOptions({

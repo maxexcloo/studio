@@ -11,6 +11,7 @@ import (
 )
 
 func TestRedditFeeds(t *testing.T) {
+	t.Parallel()
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
 		map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{
 			"redlib-url": "http://redlib.internal:8080"}}})

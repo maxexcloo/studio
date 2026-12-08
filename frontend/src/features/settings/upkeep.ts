@@ -6,13 +6,21 @@ import { plural } from "../../ui/plural";
 export const upkeepLeft = (status: GalleryStatus) =>
   Math.max(status.captionsOn ? status.captions : 0, status.vectorsOn ? status.vectors : 0);
 
-/** "1,204 need describing · 3 items couldn't be described". */
+/** "1,204 to describe · next run 01:00 · 3 items couldn't be described". */
 export function upkeepSummary(status: GalleryStatus) {
   const left = upkeepLeft(status);
   return [
-    left ? `${left.toLocaleString()} need describing` : "Every item is described",
+    left ? `${left.toLocaleString()} to describe` : "Every item is described",
+    left > 0 &&
+      status.captionsOn &&
+      status.captions > 0 &&
+      status.nextRun &&
+      `next run ${clock(status.nextRun)}`,
     status.failed > 0 && `${plural(status.failed, "item")} couldn't be described`,
   ]
     .filter(Boolean)
     .join(" · ");
 }
+
+const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });

@@ -8,7 +8,7 @@ import type { JSONValue } from "studio-web/types";
 
 import { useAllEntries } from "../../library/entries";
 import { useAccess } from "./access";
-import { object } from "./models";
+import { type Profile, object } from "./models";
 
 export type LoraInfo = {
   name: string;
@@ -46,6 +46,17 @@ export function useModelLoras(model: string | undefined) {
     [list.data],
   );
   return { error: list.error, ids, isPending: list.isPending && loras && Boolean(model) };
+}
+
+/**
+ * The model whose LoRA list stands for Radiance's: Radiance lists adapters per model, cold ones
+ * included, so any local image model will do, a ready one first.
+ */
+export function loraListModel(profiles: Pick<Profile, "cloud" | "group" | "id" | "kind">[]) {
+  const local = profiles.filter(
+    (profile) => profile.kind === "image" && !profile.cloud && profile.group !== "Unavailable",
+  );
+  return (local.find((profile) => profile.group === "Ready") ?? local[0])?.id;
 }
 
 /** Every catalogue entry by adapter name, its pages loading one after another. */

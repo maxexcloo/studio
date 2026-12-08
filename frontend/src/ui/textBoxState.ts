@@ -1,12 +1,6 @@
 import type { TextareaProps } from "@mantine/core";
 import { Check } from "lucide-react";
-import {
-  type InputEvent,
-  type KeyboardEvent,
-  type RefObject,
-  useLayoutEffect,
-  useState,
-} from "react";
+import { type InputEvent, type KeyboardEvent, useState } from "react";
 
 import type { Action, ActionGroups } from "./actions";
 import { useCopy } from "./clipboard";
@@ -95,25 +89,4 @@ export function useMentionInput(
       }
     : {};
   return { mention, mentionProps };
-}
-
-/**
- * Whether an in-place phone box joins its form's tools bar: only a box in the bar's own surface,
- * not one in a dialog opened from it, does, showing its tools there while typing. Its surface is
- * known once it has mounted, before paint.
- */
-export function useBarred(
-  inline: boolean,
-  bar: HTMLElement | null,
-  fieldRef: RefObject<HTMLTextAreaElement | null>,
-) {
-  const [barred, setBarred] = useState(() => inline && bar !== null);
-  useLayoutEffect(() => {
-    setBarred(
-      inline &&
-        bar !== null &&
-        bar.closest('[role="dialog"]') === fieldRef.current?.closest('[role="dialog"]'),
-    );
-  }, [inline, bar, fieldRef]);
-  return barred;
 }

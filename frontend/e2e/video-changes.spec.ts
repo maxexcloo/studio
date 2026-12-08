@@ -1,6 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
 
-import { expect, test, unique, viewer } from "./fixtures";
+import { expect, test, tile, unique, viewer } from "./fixtures";
 
 /** Queues a clip on the fake Radiance's video model and returns its media once it finishes. */
 async function video(request: APIRequestContext, prompt: string) {
@@ -59,4 +59,23 @@ test("Share › Download GIF saves a video as a GIF @shared", async ({ page, req
   const downloaded = page.waitForEvent("download");
   await page.getByRole("menuitem", { name: "Download GIF", exact: true }).click();
   expect((await downloaded).suggestedFilename()).toMatch(/\.gif$/);
+});
+
+test("A tile's Save Frame as Image saves the video's last frame @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A clip of a pier");
+  const media = await video(request, prompt);
+  const { duration } = await (await request.get(`/api/media/${media}`)).json();
+  await page.goto("/videos");
+  await tile(page, prompt, "video").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const saved = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === `/api/media/${media}/frames`,
+  );
+  await page.getByRole("menuitem", { name: "Save Frame as Image", exact: true }).click();
+  const response = await saved;
+  expect(response.status()).toBe(201);
+  expect(response.request().postDataJSON().at).toBeCloseTo(duration - 0.1);
 });

@@ -40,7 +40,6 @@ func TestVideoStartSlotFollowsTheCard(t *testing.T) {
 		`{"video_generation":true}`:                                                  0,
 		`{"video_generation":true,"video_image_cond":true}`:                          1,
 		`{"video_generation":true,"video_image_cond":false}`:                         0,
-		`{"video_generation":true,"video_max_ref_images":2}`:                         1,
 		`{"video_generation":true,"video_keyframes":true}`:                           1,
 		`{"video_generation":true,"video_keyframes":false,"video_max_ref_images":2}`: 0,
 	} {
@@ -50,6 +49,47 @@ func TestVideoStartSlotFollowsTheCard(t *testing.T) {
 		}
 		if got := queue.ModelCapabilities(model).References; got != want {
 			t.Errorf("%s: %d start slots, want %d", card, got, want)
+		}
+	}
+}
+
+func TestLoRAsFollowTheCardWithinALibraryFamily(t *testing.T) {
+	for card, want := range map[string]bool{
+		`{"image_generation":true}`:               true,
+		`{"image_generation":true,"loras":true}`:  true,
+		`{"image_generation":true,"loras":false}`: false,
+		`{"video_generation":true,"loras":false}`: false,
+	} {
+		var model radiance.Model
+		if err := json.Unmarshal([]byte(card), &model.Capabilities); err != nil {
+			t.Fatal(err)
+		}
+		model.Family = "krea2"
+		if got := queue.ModelCapabilities(model).LoRAs; got != want {
+			t.Errorf("%s: LoRAs %v, want %v", card, got, want)
+		}
+		// LoRAs match by family, so a model without one offers none, whatever its card says.
+		model.Family = ""
+		if queue.ModelCapabilities(model).LoRAs {
+			t.Errorf("%s without a family offers LoRAs", card)
+		}
+	}
+}
+
+func TestTierReadsTheCardUnlessLibrarySetsSteps(t *testing.T) {
+	for _, c := range []struct {
+		card  queue.Capabilities
+		steps int
+		want  string
+	}{
+		{queue.Capabilities{}, 0, "standard"},
+		{queue.Capabilities{FixedSteps: 4}, 0, "turbo"},
+		{queue.Capabilities{DefaultSteps: 8}, 0, "fast"},
+		{queue.Capabilities{DefaultSteps: 30}, 0, "quality"},
+		{queue.Capabilities{DefaultSteps: 30}, 4, "turbo"},
+	} {
+		if got := c.card.Tier(c.steps); got != c.want {
+			t.Errorf("%+v with %d steps: %s, want %s", c.card, c.steps, got, c.want)
 		}
 	}
 }

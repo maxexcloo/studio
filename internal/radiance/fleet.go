@@ -2,6 +2,9 @@ package radiance
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -44,4 +47,47 @@ func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 	var fleet Fleet
 	err := c.json(ctx, "GET", "/admin/fleet", nil, &fleet)
 	return fleet, err
+}
+
+// ModelAction asks Radiance's fleet to load, park, unload, pin or unpin a model. A load answers
+// once Radiance has started it; /admin/fleet shows when it is resident.
+func (c *Client) ModelAction(ctx context.Context, name, action string) error {
+	path := "/admin/models/" + url.PathEscape(name) + "/" + url.PathEscape(action)
+	if action == "load" {
+		path += "?wait=0"
+	}
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), 5*time.Minute)
+	defer cancel()
+	body, err := c.request(ctx, http.MethodPost, path, []byte("{}"))
+	if err == nil {
+		body.Close()
+	}
+	return err
+}
+
+// CheckFleet asks Radiance whether it would accept text as its fleet file, changing nothing. An
+// older Radiance without the check answers 404, which passes: its reload still refuses a bad file.
+func (c *Client) CheckFleet(ctx context.Context, text string) error {
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), LoadWait)
+	defer cancel()
+	body, err := c.send(ctx, http.MethodPost, "/admin/reload/check", "application/yaml", []byte(text))
+	var refusal *HTTPError
+	if errors.As(err, &refusal) && refusal.Status == http.StatusNotFound {
+		return nil
+	}
+	if err == nil {
+		body.Close()
+	}
+	return err
+}
+
+// Reload has Radiance read its fleet file again; it refuses a bad file and keeps the fleet it has.
+func (c *Client) Reload(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), LoadWait)
+	defer cancel()
+	body, err := c.request(ctx, http.MethodPost, "/admin/reload", []byte("{}"))
+	if err == nil {
+		body.Close()
+	}
+	return err
 }

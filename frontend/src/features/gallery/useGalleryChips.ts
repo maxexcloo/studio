@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { queries } from "studio-web";
+import { useEffect, useEffectEvent, useState } from "react";
+import { type MediaFilter, queries } from "studio-web";
 
 import { formatDate } from "../../ui/dates";
-import { useAccount } from "../auth/AccountGate";
+import { usePlugin } from "../auth/AccountGate";
 import type { FilterChip } from "./FilterChips";
 import { useFilterChips } from "./FilterPanel";
 import { useFacets, useTimeline } from "./galleryData";
@@ -26,16 +27,31 @@ export function useGalleryChips(
 ) {
   const { choice, setFilters, setStrictness, setTransient } = gallery;
   const { transient } = choice;
-  const plugin = Boolean(useAccount().data?.enabledPlugins?.includes("compare"));
+  const plugin = usePlugin("compare");
   const facets = useFacets(listing.filter, facetsWanted);
   // Comparison Status shows only where it would narrow: some items, but not all, are compared.
+  // That is checked once as the panel opens, not again for each choice made in it.
   const chosen = Boolean(choice.filters.comparison);
+  const [opening, setOpening] = useState<{
+    filter: MediaFilter;
+    total: number | null | undefined;
+  }>();
+  const open = useEffectEvent(() =>
+    setOpening((kept) =>
+      kept?.total === undefined ? { filter: listing.filter, total: listing.timeline.total } : kept,
+    ),
+  );
+  const loaded = listing.timeline.total !== undefined;
+  useEffect(() => {
+    if (facetsWanted) open();
+    else setOpening(undefined);
+  }, [facetsWanted, loaded]);
   const compared = useTimeline(
-    { ...listing.filter, comparison: "compared" },
-    plugin && facetsWanted && !chosen,
+    { ...opening?.filter, comparison: "compared" },
+    plugin && !chosen && Boolean(opening),
     true,
   ).total;
-  const compare = plugin && (chosen || (!!compared && compared < (listing.timeline.total ?? 0)));
+  const compare = plugin && (chosen || (!!compared && compared < (opening?.total ?? 0)));
   const similarId = Number(transient.similar) || 0;
   const source = useQuery({ ...queries.item(similarId), enabled: Boolean(similarId) }).data;
   const collections = useQuery({

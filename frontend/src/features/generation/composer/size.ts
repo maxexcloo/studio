@@ -1,6 +1,6 @@
 // One size vocabulary: an aspect at a resolution ("3:4 · 1K", "16:9 · 720p") or a custom
 // "W × H". Radiance takes `size` as "WIDTHxHEIGHT"; sides round to the model's size multiple, else
-// 16, as Studio's generate tool does (internal/plugin/generation_tools.go sizeFor).
+// 16, as Studio's generate tool does (internal/tools/generation.go sizeFor).
 import type { Kind } from "./models";
 
 /** Each output's aspects in the picker's order: video's widest first, images' square first. */
