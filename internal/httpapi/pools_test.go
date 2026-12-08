@@ -1,0 +1,38 @@
+package httpapi_test
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/radiancefake"
+)
+
+func TestPoolsListOnceWithTheirMetadata(t *testing.T) {
+	fake := radiancefake.New()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"object":"list","data":[
+				{"id":"pool-x","state":"cold","virtual":true,"pool":["pool-x-fast","pool-x-1card"],"routes_to":"pool-x-fast",
+					"metadata":{"name":"Pool X","family":"krea2"},"capabilities":{"image_generation":true}},
+				{"id":"pool-x-fast","state":"cold","capabilities":{"image_generation":true}},
+				{"id":"pool-x-1card","state":"cold","capabilities":{"image_generation":true}}]}`)
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	models := readJSON[struct {
+		Data []struct{ ID, Name, Family string }
+	}](t, request(t, f, "GET", "/api/models", "", nil, 200))
+	if len(models.Data) != 1 || models.Data[0].ID != "pool-x" || models.Data[0].Name != "Pool X" || models.Data[0].Family != "krea2" {
+		t.Fatalf("a pool lists once, by its metadata, without its members: %+v", models.Data)
+	}
+	// Naming a member still forces it.
+	member := `{"kind":"image","model":"pool-x-fast","request":{"prompt":"a gum tree","size":"512x512"}}`
+	if job := readJSON[struct{ Model string }](t, request(t, f, "POST", "/api/jobs", member, nil, 202)); job.Model != "pool-x-fast" {
+		t.Fatalf("a member's job keeps the member: %+v", job)
+	}
+}

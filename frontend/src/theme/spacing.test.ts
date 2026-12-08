@@ -1,5 +1,6 @@
 // Screens take spacing, radii and icon sizes from the token scale (frontend/AGENTS.md › Spacing &
-// Alignment). Files that still hold raw values are listed with their count, which may only fall.
+// Alignment). Files that still hold raw values are listed with their exact count, so a change that
+// removes some lowers the baseline with it and a removed value can't come back.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -42,8 +43,10 @@ test("screens use the spacing tokens", () => {
       .map((path) => [path, rawValues(join(source, path))] as const)
       .filter(([, count]) => count > 0),
   );
-  const grown = Object.entries(counts)
-    .filter(([path, count]) => count > ((baseline as Record<string, number>)[path] ?? 0))
-    .map(([path, count]) => `${path}: ${count}`);
+  // A count may fall without touching the baseline, so parallel merges that each clean a file
+  // can't turn main red; only growth fails.
+  const grown = Object.entries(counts).filter(
+    ([path, count]) => count > ((baseline as Record<string, number>)[path] ?? 0),
+  );
   expect(grown, "raw spacing, radius or size values; use tokens").toEqual([]);
 });

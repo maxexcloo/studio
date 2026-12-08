@@ -36,26 +36,21 @@ type ChatModelList = Awaited<
   ReturnType<NonNullable<ReturnType<typeof chatQueries.models>["queryFn"]>>
 >;
 
-/**
- * Radiance's chat models, without a chat alias of a model already listed, then the Cloud
- * plugin's, which Studio names.
- */
+/** Radiance's chat models, then the Cloud plugin's, which Studio names. */
 export function useChatModels() {
   const modelName = useModelName();
   const select = useCallback(
     (models: ChatModelList) => {
       const cards = (models.data ?? []).flatMap((card) =>
         card && typeof card === "object" && !Array.isArray(card) && typeof card.id === "string"
-          ? [{ cloud: card.cloud === true, id: card.id, name: card.name, parent: card.parent }]
+          ? [{ cloud: card.cloud === true, id: card.id, name: card.name }]
           : [],
       );
-      return cards
-        .filter(({ parent }) => !cards.some(({ id }) => id === parent))
-        .map(({ cloud, id, name }): ChatModel => ({
-          cloud,
-          id,
-          name: typeof name === "string" ? name : modelName(id),
-        }));
+      return cards.map(({ cloud, id, name }): ChatModel => ({
+        cloud,
+        id,
+        name: typeof name === "string" ? name : modelName(id),
+      }));
     },
     [modelName],
   );

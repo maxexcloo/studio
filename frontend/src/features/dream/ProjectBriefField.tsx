@@ -30,10 +30,7 @@ export function ProjectBriefField({
   value,
   onChange,
   ...props
-}: Pick<
-  ComponentProps<typeof TextBox>,
-  "label" | "description" | "inline" | "autosize" | "maxLength"
-> & {
+}: Pick<ComponentProps<typeof TextBox>, "label" | "description" | "autosize" | "maxLength"> & {
   field: BriefText;
   name: string;
   /** The project's Brief, which the other fields follow. */

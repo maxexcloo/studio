@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, queries } from "studio-web";
 import { type McpToken, mcpKeys, mcpQueries } from "studio-web/mcp";
 
+import { iconSizes } from "../../theme";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { CopyButton } from "../../ui/CopyButton";
 import { DataTable } from "../../ui/DataTable";
@@ -40,7 +41,7 @@ function NewToken({ onClose }: { onClose: () => void }) {
           <Button
             size="compact-sm"
             variant="default"
-            leftSection={shown ? <icons.hide size={16} /> : <icons.show size={16} />}
+            leftSection={shown ? <icons.hide /> : <icons.show />}
             onClick={() => setShown(!shown)}
           >
             {shown ? "Hide" : "Show"}
@@ -139,7 +140,7 @@ export function McpTokens() {
         rowActions={(token) => (
           <Menu.Item
             color="red"
-            leftSection={<icons.delete size={16} />}
+            leftSection={<icons.delete size={iconSizes.md} />}
             onClick={() => setRevoking(token)}
           >
             Revoke

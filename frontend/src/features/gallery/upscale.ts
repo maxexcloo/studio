@@ -4,13 +4,14 @@
 // compare an image with its upscale.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { api, queries, useCancelJob, useSubmitJob } from "studio-web";
+import { api, keys, queries, useCancelJob, useSubmitJob } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
 import { icons } from "../../ui/icons";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
+import { useModelName } from "../generation/composer/models";
 import { itemAction } from "./itemActions";
 import { shownId } from "./mediaSource";
 
@@ -39,7 +40,7 @@ export const useUpscaleOptions = (enabled: boolean) =>
   useQuery({
     enabled,
     queryFn: ({ signal }) => api.request("GET /api/upscale", { signal }),
-    queryKey: ["upscale"],
+    queryKey: keys.upscale,
     retry: false,
   }).data;
 
@@ -69,6 +70,7 @@ export function useRunningUpscales() {
  */
 function useUpscaleChoices(enabled: boolean, video = false) {
   const options = useUpscaleOptions(enabled);
+  const modelName = useModelName();
   const [engineId, setEngine] = useRemembered("upscale-engine", "");
   const [size, setSize] = useRemembered("upscale-size", "2x");
   const engines = (options?.engines ?? []).filter((each) => !video || each.videos);
@@ -98,7 +100,7 @@ function useUpscaleChoices(enabled: boolean, video = false) {
             label: "Model",
             choice: {
               value: engine!.id,
-              options: engines.map((each) => ({ value: each.id, label: each.id })),
+              options: engines.map((each) => ({ value: each.id, label: modelName(each.id) })),
               onChange: setEngine,
             },
           },

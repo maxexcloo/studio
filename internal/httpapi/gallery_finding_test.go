@@ -76,8 +76,8 @@ func ids(t *testing.T, f fixture, path string) []int64 {
 	return out
 }
 
-func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
-	fakeFFmpeg(t)
+func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	day := int64(24 * time.Hour / time.Millisecond)
 	start := time.Date(2026, 1, 31, 23, 30, 0, 0, time.UTC).UnixMilli()
@@ -245,7 +245,7 @@ func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.
 }
 
 func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	// Vectors run beside the job, so they wait until each item has its look below.
 	looked, fake := make(chan struct{}), radiancefake.New()
 	d := describedStudio(t, radiance.Window{}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -331,11 +331,20 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	if left := readJSON[gallery.Status](t, request(t, f, "POST", "/api/admin/gallery/descriptions", "", nil, 200)); left.DescriptionStatus.Captions != 1 {
 		t.Fatalf("catch up: %+v", left)
 	}
+	// A caption from older instructions is out of date and written again.
+	exec(t, f, "UPDATE media SET described = 'old' WHERE id = ?", items[0])
+	if left := readJSON[gallery.Status](t, request(t, f, "POST", "/api/admin/gallery/descriptions", "", nil, 200)); left.DescriptionStatus.Captions != 2 {
+		t.Fatalf("out of date: %+v", left)
+	}
+	until(t, events, func(ev event) bool { return ev.kind == "media.updated" })
+	if status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions != 1 {
+		t.Fatalf("recaptioned: %+v", status)
+	}
 }
 
 // Vectors are a pass of their own, so they go ahead while captions wait for the window.
 func TestGalleryEmbedsWhileCaptionsWaitForTheWindow(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
 	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, radiancefake.New(), radiancefake.ChatModel, nil)
 	f := d.fixture
@@ -364,7 +373,7 @@ func TestGalleryEmbedsWhileCaptionsWaitForTheWindow(t *testing.T) {
 // A finished job's results are outlined from their prompt at once with the chat model already
 // open, never the parked vision model, which still describes them in its window.
 func TestFinishedResultsAreOutlinedWithAResidentChatModel(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var asked []string
@@ -415,7 +424,7 @@ func TestFinishedResultsAreOutlinedWithAResidentChatModel(t *testing.T) {
 }
 
 func TestSimilarIsOffWithoutAnEmbeddingModel(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "", "{}", 64, 64, 1000}})
 	request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d", items[0]), "", nil, 409).Body.Close()
@@ -423,7 +432,7 @@ func TestSimilarIsOffWithoutAnEmbeddingModel(t *testing.T) {
 }
 
 func TestGalleryExcludesDisliked(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}})
 	exec(t, f, "UPDATE media SET verdict = 'dislike' WHERE id = ?", items[0])
@@ -445,7 +454,7 @@ func TestGalleryExcludesDisliked(t *testing.T) {
 }
 
 func TestSetTitles(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}})
 	events := stream(t, f, "")
@@ -467,12 +476,11 @@ func TestSetTitles(t *testing.T) {
 }
 
 func TestGalleryFiltersComparedItems(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"compare": compare.Plugin{}}, map[string]config.Plugin{"compare": {Enabled: true}})
 	items := addItems(t, f, []fixtureItem{{"image", "Variant", "", "{}", 64, 64, 1000}, {"image", "Alone", "", "{}", 64, 64, 2000},
 		{"image", "Another", "", `{"seed":4}`, 64, 64, 3000}, {"video", "Clip", "", "{}", 64, 64, 4000}})
-	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,result_ids,created_at,updated_at) VALUES (1,'image','fixture','{}','done',?,0,0)`,
-		fmt.Sprintf("[%d]", items[0]))
+	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','done',0,0)`)
 	exec(t, f, "UPDATE media SET job_id = (SELECT max(id) FROM jobs) WHERE id = ?", items[0])
 	exec(t, f, "INSERT INTO comparisons(account_id,title,prompt,created_at) VALUES (1,'','Variant',0)")
 	exec(t, f, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id) VALUES (1,0,'A','image','fixture','{}',(SELECT max(id) FROM jobs))")
@@ -527,7 +535,7 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 }
 
 func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "", "{}", 64, 64, 1000}, {"image", "Creek", "", "{}", 64, 64, 2000},
 		{"video", "Surf", "", "{}", 64, 64, 3000}, {"image", "Upload", "", "{}", 64, 64, 4000}, {"image", "Binned upload", "", "{}", 64, 64, 5000},
@@ -550,7 +558,7 @@ func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {
 
 // A cloud assistant model outlines finished results without Radiance's chat models.
 func TestFinishedResultsAreOutlinedWithACloudAssistantModel(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/chat/completions" {
@@ -585,7 +593,7 @@ func TestFinishedResultsAreOutlinedWithACloudAssistantModel(t *testing.T) {
 // While the cloud assistant model is out, outlines wait for a resident Radiance chat model and
 // never load the fallback one.
 func TestOutlinesWaitForAResidentModelWhileTheCloudModelIsOut(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	fake := radiancefake.New()
 	var mu sync.Mutex
 	var clouds int

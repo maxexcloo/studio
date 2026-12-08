@@ -26,7 +26,8 @@
 
 # # How people sign in.
 # auth:
-#   # single-user, for one person on this computer, or oidc for single sign-on.
+#   # single-user, for one person on this computer with no sign-in; local, for accounts with a
+#   # username and password, the first set up in the browser; or oidc, for single sign-on.
 #   mode: single-user
 #   # The trusted single sign-on subject who becomes administrator on sign-in while there is none.
 #   admin-subject: subject-id
@@ -94,15 +95,23 @@
 #   embedding: embedding-model
 
 # # Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews),
-# # which yields to people and runs only while its model is already resident.
+# # which yields to people and runs only while its model is resident or a card has room for it.
 # background:
 #   # The daily span of local time when captions and Dream reviews run; embeddings run whenever
 #   # Radiance is idle. Unset, any time. (app)
 #   window: 01:00-07:00
 #   # The window's time zone. (app)
 #   timezone: Australia/Sydney
+#   # Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside
+#   # the window too. 0 keeps them to the window. (app)
+#   idle-minutes: 15
 #   # The most background requests a minute. (app)
 #   max-per-minute: 12
+
+# # Library, Studio's records of models, LoRAs, styles, guides and people.
+# library:
+#   # LoRA files by adapter ID, for adapters Radiance doesn't list; optional.
+#   adapter-paths: {example-adapter: /models/loras/example.safetensors}
 
 # # Signs share links so owners can copy an existing link again; without it each link shows only
 # # when it is made.
@@ -113,8 +122,8 @@
 # # The compiled-in plugins, each off until enabled.
 # plugins:
 #   chat:
-#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
-#     # settings first. (app)
+#     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
+#     # (app)
 #     enabled: true
 #     # Imports each account's LibreChat conversations that called Studio's MCP tools, matched by
 #     # single sign-on subject, as chats. Optional.
@@ -125,16 +134,16 @@
 #       # How often Studio imports.
 #       interval: 15m
 #   civitai:
-#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
-#     # settings first. (app)
+#     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
+#     # (app)
 #     enabled: false
 #     # The Civitai API Studio browses and imports from. (app)
 #     url: https://civitai.com/api/v1
 #     # The environment variable holding a Civitai API key.
 #     api-key-env: CIVITAI_API_KEY
 #   cloud:
-#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
-#     # settings first. (app)
+#     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
+#     # (app)
 #     enabled: false
 #     # The cloud gateway that makes cloud images and videos. (app)
 #     url: https://cloud-gateway.example.org
@@ -184,12 +193,12 @@
 #       # The environment variable holding its API key.
 #       api-key-env: STUDIO_CLOUD_CHAT_API_KEY
 #   compare:
-#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
-#     # settings first. (app)
+#     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
+#     # (app)
 #     enabled: true
 #   dream:
-#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
-#     # settings first. (app)
+#     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
+#     # (app)
 #     enabled: false
 #     # Cloud image models Dream may use; they need the Cloud plugin. (app)
 #     cloud-image-models: [grok-imagine-image]
@@ -205,26 +214,23 @@
 #     # Dream's daily video allocation for each account until Dream Policy sets one; required with
 #     # video models. (app)
 #     video-daily-limit: 4
-#   library:
-#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
-#     # settings first. (app)
-#     enabled: true
-#     # LoRA files by adapter ID, for adapters Radiance doesn't list; optional.
-#     adapter-paths: {example-adapter: /models/loras/example.safetensors}
 #   mcp:
-#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
-#     # settings first. (app)
+#     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
+#     # (app)
 #     enabled: false
 #     # The environment variable holding at least 32 random bytes that sign MCP tokens.
 #     signing-key-env: STUDIO_MCP_SIGNING_KEY
 #   reddit:
-#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
-#     # settings first. (app)
+#     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
+#     # (app)
 #     enabled: false
 #     # The Redlib Studio lists Reddit from and downloads imported post media through, a plain
 #     # Redlib with RSS on. (app)
 #     redlib-url: https://redlib.example.com
+#     # The same Redlib as browsers reach it, which Open in Redlib opens a post or page on in a new
+#     # tab; empty offers no such link. (app)
+#     redlib-link-url: https://redlib.example.com
 #   taste:
-#     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
-#     # settings first. (app)
+#     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
+#     # (app)
 #     enabled: false

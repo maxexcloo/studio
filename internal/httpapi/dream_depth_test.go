@@ -128,7 +128,7 @@ func waitState(t *testing.T, f fixture, status, text string) {
 }
 
 func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := depthFixture(t, dreamUpstream(t, ""), 10, "")
 	likedImage(t, f, 10)
 	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":10,"videoLimit":1,"unseenLimit":1,"hardCeiling":true}`, nil, 200).Body.Close()
@@ -178,7 +178,7 @@ func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
 }
 
 func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := depthFixture(t, dreamUpstream(t, ""), 2, "")
 	liked := likedImage(t, f, 2)
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
@@ -253,7 +253,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 }
 
 func TestDreamSettingsPolicyAndDelays(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := depthFixture(t, dreamUpstream(t, ""), 4, "")
 	state := readJSON[struct {
 		Settings struct {
@@ -306,7 +306,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 }
 
 func TestDreamMoreLikeThisAndVariations(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := depthFixture(t, dreamUpstream(t, ""), 6, "")
 	// The variations job would otherwise hold Dream's next model switch.
 	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":6,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
@@ -349,7 +349,7 @@ func TestDreamMoreLikeThisAndVariations(t *testing.T) {
 }
 
 func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := depthFixture(t, dreamUpstream(t, `{"score":3,"note":"the reef is missing"}`), 3, "fixture-chat")
 	created := readJSON[struct {
 		ID, Version int64
@@ -409,7 +409,7 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 }
 
 func TestDreamInboxDecisions(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := depthFixture(t, dreamUpstream(t, ""), 2, "")
 	type item struct {
 		ID        int64
@@ -436,7 +436,7 @@ func TestDreamInboxDecisions(t *testing.T) {
 }
 
 func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := depthFixture(t, dreamUpstream(t, ""), 2, "")
 	request(t, f, "POST", dreamAPI+"/projects", `{"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef"},
 		"constraints":{"models":["missing-model"]}}`, nil, 201).Body.Close()
@@ -454,23 +454,23 @@ func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
 }
 
 func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	f := depthFixture(t, dreamUpstream(t, ""), 4, "")
 	liked := likedImage(t, f, 4)
-	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"exclusions":{"add":["lantern"]}}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[{"kind":"words","id":"lantern","never":true}]}}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":0,"mixExisting":100}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitState(t, f, "quota_reached", "cannot fit")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("Dream revisited an excluded subject: %+v", cards)
 	}
-	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"exclusions":{"remove":["lantern"]},"areas":{"dream":{"taste":false}}}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[]},"areas":["suggestions"]}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"exploration":"familiar"}`, nil, 200).Body.Close()
 	waitState(t, f, "quota_reached", "cannot fit")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("with Dream's taste off, a gallery like should not start Dream work: %+v", cards)
 	}
-	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"dream":{"taste":true}}}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["dream","suggestions"]}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "PUT", dreamAPI+"/settings", `{"exploration":"adaptive"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
@@ -478,7 +478,7 @@ func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 	if len(cards) != 1 || cards[0].Source != "revisit" || cards[0].SourceID == nil || *cards[0].SourceID != liked {
 		t.Fatalf("Dream should revisit the liked image again: %+v", cards)
 	}
-	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":{"dream":{"taste":false}}}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["suggestions"]}`, nil, 200).Body.Close()
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"like"}`, nil, 204).Body.Close()
 	if mediaVerdict(t, f, cards[0].Jobs[0].MediaIDs[0]) != "neutral" {
 		t.Fatal("with Dream's taste off, a Super Like should stay out of the taste")
@@ -486,7 +486,7 @@ func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 }
 
 func TestDreamAnswersQuestionsAboutOwnCards(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	var sent atomic.Value
 	fake := radiancefake.New()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

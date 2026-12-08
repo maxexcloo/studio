@@ -24,6 +24,7 @@ build darwin amd64 Darwin-x86_64
 build darwin arm64 Darwin-arm64
 build linux amd64 Linux-x86_64
 build linux arm64 Linux-aarch64
+build windows amd64 Windows-x86_64.exe
 cp LICENSE NOTICE .studio-ci/release/
 cd .studio-ci/release
 sha256sum studio-* > SHA256SUMS

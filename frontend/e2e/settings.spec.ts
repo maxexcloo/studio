@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique, upload } from "./fixtures";
 
-// Settings › Administration on the spec Studio. It runs single-user, so Groups and Users show only
+// Settings › Studio on the spec Studio. It runs single-user, so Groups and Users show only
 // once its deployment reads multi-user; their records are the spec's own, made through the page.
 
 const section = (page: Page, name: string) =>
@@ -93,7 +93,7 @@ test("Users creates, renames, disables and deletes an account @shared", async ({
   await expect(row(renamed)).toHaveCount(0);
 });
 
-test("Studio switches follow at once and settle back after a failed save @shared", async ({
+test("Usage's Collect switch follows at once and settles back after a failed save @shared", async ({
   page,
 }) => {
   let release!: () => void;
@@ -105,9 +105,9 @@ test("Studio switches follow at once and settle back after a failed save @shared
     await held;
     return route.fulfill({ status: 500, json: { error: "The setting could not be saved" } });
   });
-  await page.goto("/settings#studio");
-  const studio = section(page, "Studio");
-  const collect = studio.getByRole("switch", { name: "Collect Usage Statistics", exact: true });
+  await page.goto("/settings#usage");
+  const usage = section(page, "Usage");
+  const collect = usage.getByRole("switch", { name: "Collect Usage Statistics", exact: true });
   await expect(collect).toBeEnabled();
   const before = await collect.isChecked();
   await flip(page, "Collect Usage Statistics");
@@ -116,9 +116,12 @@ test("Studio switches follow at once and settle back after a failed save @shared
   release();
   await expect(page.getByText("The setting could not be saved")).toBeVisible();
   await expect(collect).toBeChecked({ checked: before });
+});
 
+test("Workers offers Delete Failed Items in its Danger Zone @shared", async ({ page }) => {
+  await page.goto("/settings#workers");
   // The seeded failed job makes Delete Failed Items available; Cancel leaves it be.
-  const danger = studio.getByRole("region", { name: "Danger Zone", exact: true });
+  const danger = section(page, "Workers").getByRole("region", { name: "Danger Zone", exact: true });
   await danger.getByRole("button", { name: "Delete", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Delete Failed Items", exact: true });
   await expect(confirm).toContainText("Remove all failed and cancelled items from the gallery?");
@@ -126,37 +129,45 @@ test("Studio switches follow at once and settle back after a failed save @shared
   await expect(confirm).toBeHidden();
 });
 
-test("Configuration locks what studio.yaml sets and saves the rest for a restart @shared", async ({
+test("Configuration offers each setting's choices, disables what studio.yaml sets and saves the rest @shared", async ({
   page,
 }) => {
   await page.goto("/settings#configuration");
   const configuration = section(page, "Configuration");
-  // The spec Studio's file sets Dream's daily images, so the row shows the value without a control.
+  // The spec Studio's file sets Dream's daily images and models, so their controls show them, disabled.
   const dream = configuration.getByRole("region", { name: "Dream", exact: true });
   await expect(dream).toContainText("Set in studio.yaml.");
-  await expect(dream.getByRole("textbox", { name: "Image Daily Limit", exact: true })).toHaveCount(
-    0,
+  await expect(
+    dream.getByRole("textbox", { name: "Image Daily Limit", exact: true }),
+  ).toBeDisabled();
+  await expect(dream.getByRole("textbox", { name: "Image Daily Limit", exact: true })).toHaveValue(
+    "4",
   );
 
-  // The file leaves the vision model to the app.
+  // The file leaves the vision model to the app, which offers Radiance's vision models by name.
   const models = configuration.getByRole("region", { name: "Models", exact: true });
-  const model = unique("vision").replace(" ", "-");
-  await models.getByRole("button", { name: "Edit Vision", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "Vision", exact: true });
-  await editor.getByRole("textbox", { name: "Vision", exact: true }).fill(model);
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(editor).toBeHidden();
-  await expect(models).toContainText(model);
+  const vision = models.getByRole("combobox", { name: "Vision", exact: true });
+  await expect(models.getByRole("combobox", { name: "Embedding", exact: true })).toBeDisabled();
+  await vision.click();
+  await expect(page.getByRole("option", { name: "Fixture Image", exact: true })).toHaveCount(0);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/admin/settings/models.vision") &&
+      response.request().method() === "PUT",
+  );
+  await page.getByRole("option", { name: "Fixture Chat", exact: true }).click();
+  // The row shows the choice at once; the reload waits for Studio to keep it.
+  expect((await saved).status()).toBe(200);
+  await expect(vision).toHaveValue("Fixture Chat");
   await expect(models).toContainText("Applies once Studio restarts.");
   await expect(configuration.getByRole("button", { name: "Restart", exact: true })).toBeVisible();
   await page.reload();
-  await expect(models).toContainText(model);
+  await expect(vision).toHaveValue("Fixture Chat");
 
   // Other specs share this Studio, so the setting goes back to unset, which Studio runs with.
-  await models.getByRole("button", { name: "Edit Vision", exact: true }).click();
-  await editor.getByRole("button", { name: "Use Default", exact: true }).click();
-  await expect(editor).toBeHidden();
-  await expect(models).not.toContainText(model);
+  // Mantine hides its clear button from the accessibility tree, as the field itself clears.
+  await models.locator('button[aria-label="Clear Vision"]').click();
+  await expect(vision).toHaveValue("");
   await expect(configuration.getByRole("button", { name: "Restart", exact: true })).toHaveCount(0);
 });
 
@@ -190,7 +201,7 @@ test("Dream Policy saves a number on Enter and a switch at once @shared", async 
   await expect(ceiling).toBeChecked({ checked: !enforced });
 });
 
-test("Where Work Runs keeps the owner order and saves each choice for everyone @shared", async ({
+test("Defaults keeps the owner order and saves each choice for everyone @shared", async ({
   page,
 }) => {
   // Studio's work defaults are shared, so the save is answered here and changes nothing.
@@ -200,8 +211,8 @@ test("Where Work Runs keeps the owner order and saves each choice for everyone @
     saved.push(body);
     return route.fulfill({ json: body });
   });
-  await page.goto("/settings#where-work-runs");
-  const where = section(page, "Where Work Runs");
+  await page.goto("/settings#defaults");
+  const where = section(page, "Defaults");
   await expect(where.getByRole("region")).toHaveText([/^Images/, /^Videos/, /^Dream/, /^Text/]);
   const length = where.getByRole("combobox", { name: "Starting Clip Length", exact: true });
   await length.click();
@@ -253,9 +264,9 @@ test("Unfinished Items retries and clears failed work for any account @shared", 
   await expect(row).toHaveCount(0);
 });
 
-test("About's usage statistics count each model's results, named on phones", async ({ page }) => {
-  await page.goto("/settings#about");
-  const usage = section(page, "About");
+test("Usage counts each model's results, named on phones", async ({ page }) => {
+  await page.goto("/settings#usage");
+  const usage = section(page, "Usage");
   const row = usage
     .getByRole("table", { name: "Generation Usage", exact: true })
     .getByRole("row", { name: "Fixture Image", exact: true });
@@ -271,13 +282,13 @@ test("About's usage statistics count each model's results, named on phones", asy
   await expect(usage.getByRole("region", { name: "Danger Zone", exact: true })).toBeVisible();
 });
 
-test("About's usage statistics name upscales as their kind", async ({ page, request }) => {
+test("Usage names upscales as their kind", async ({ page, request }) => {
   const media = await upload(request, `${unique("Gum")}.png`, [90, 120, 60], [1024, 768]);
   await request.post("/api/jobs", {
     data: { kind: "upscale", model: "fixture-seedvr2", parentId: media, request: { target: 2048 } },
   });
-  await page.goto("/settings#about");
-  const table = section(page, "About").getByRole("table", {
+  await page.goto("/settings#usage");
+  const table = section(page, "Usage").getByRole("table", {
     name: "Generation Usage",
     exact: true,
   });

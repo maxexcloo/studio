@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -41,6 +42,10 @@ func studio(t *testing.T, dir, upstream string) fixture {
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		cancel()
+		t.Fatal(err)
+	}
+	// Library is part of every Studio; main migrates it as it loads.
+	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	hub := events.New()
@@ -185,14 +190,35 @@ func progress(t *testing.T, reader *bufio.Reader, wanted string) {
 	})
 }
 
-func fakeFFmpeg(t *testing.T) {
-	t.Helper()
-	root := t.TempDir()
-	// A prebuilt stand-in derivative keeps workflow tests independent of ffmpeg.
-	if err := os.WriteFile(filepath.Join(root, "ffmpeg"), []byte("#!/bin/sh\nfor path do :; done\nprintf 'fixture thumb' > \"$path\"\n"), 0o700); err != nil {
-		t.Fatal(err)
+// TestMain gives every test the same stand-in ffmpeg and fixture secrets, so tests can run in
+// parallel instead of each setting the process environment.
+func TestMain(m *testing.M) {
+	root, err := os.MkdirTemp("", "studio-ffmpeg")
+	if err != nil {
+		panic(err)
 	}
-	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// A prebuilt stand-in derivative keeps workflow tests independent of ffmpeg; a clip's last
+	// frame comes back on stdout.
+	script := "#!/bin/sh\nfor path do :; done\nif [ \"$path\" = pipe:1 ]; then printf 'fixture frame'; else printf 'fixture thumb' > \"$path\"; fi\n"
+	if err := os.WriteFile(filepath.Join(root, "ffmpeg"), []byte(script), 0o700); err != nil {
+		panic(err)
+	}
+	os.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for name, value := range map[string]string{
+		"RADIANCE_API_KEY":                "fixture",
+		"STUDIO_TEST_CIVITAI":             "fixture-civitai",
+		"STUDIO_TEST_CLIPROXY_MANAGEMENT": "management",
+		"STUDIO_TEST_CLOUD":               "fixture",
+		"STUDIO_TEST_CLOUD_KEY":           "fixture-gateway",
+		"STUDIO_TEST_CREDITS_KEY":         "fixture-credit",
+		"STUDIO_TEST_DREAM_CLOUD":         "fixture",
+		"STUDIO_TEST_SIGNING":             strings.Repeat("test", 8),
+	} {
+		os.Setenv(name, value)
+	}
+	code := m.Run()
+	os.RemoveAll(root)
+	os.Exit(code)
 }
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=="

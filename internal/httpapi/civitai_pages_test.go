@@ -9,7 +9,7 @@ import (
 )
 
 func TestCivitaiPages(t *testing.T) {
-	t.Setenv("STUDIO_TEST_CIVITAI", "fixture-civitai")
+	t.Parallel()
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}},
 		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": "http://127.0.0.1:1", "api-key-env": "STUDIO_TEST_CIVITAI"}}})
 	const c = "/api/plugins/civitai/pages"

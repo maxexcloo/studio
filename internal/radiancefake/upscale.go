@@ -69,6 +69,10 @@ func upscaleImage(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "this model takes no creativity or level")
 		return
 	}
+	if !validPriority(r.FormValue("priority")) {
+		problem(w, http.StatusBadRequest, "expected an integer priority")
+		return
+	}
 	scale, err := strconv.Atoi(r.FormValue("scale"))
 	if err != nil || !slices.Contains(capabilities["upscale_scales"].([]int), scale) {
 		problem(w, http.StatusBadRequest, "expected a scale the model restores at")
@@ -108,4 +112,13 @@ func upscaleVideo(capabilities map[string]any, fields map[string]any, parts map[
 		return "", "expected a scale the model restores at"
 	}
 	return fmt.Sprintf("%dx%d", 32*scale, 18*scale), ""
+}
+
+// validPriority says whether a request's optional priority is an integer.
+func validPriority(value any) bool {
+	if value == nil || value == "" {
+		return true
+	}
+	_, err := strconv.Atoi(fmt.Sprint(value))
+	return err == nil
 }

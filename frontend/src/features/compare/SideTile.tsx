@@ -10,6 +10,7 @@ import type { ItemDialogs } from "../gallery/MediaActionsDialogs";
 import type { TileSlot } from "../gallery/MediaGrid";
 import { MediaTileActions } from "../gallery/MediaTileActions";
 import type { Rating } from "../gallery/rate";
+import { useVersionPending } from "../gallery/versionPending";
 import { WorkTile } from "../gallery/WorkTile";
 import { useModelName } from "../generation/composer/models";
 import type { Side } from "./comparisons";
@@ -51,6 +52,7 @@ export function SideTile({
   onActivate: (event: MouseEvent) => void;
 }) {
   const modelName = useModelName();
+  const held = useVersionPending(item?.id);
   const slot: TileSlot = { style: {}, eager, large: true, onKeyDown: noKeys };
   if (item)
     return (
@@ -70,7 +72,7 @@ export function SideTile({
           return Boolean(actions);
         }}
         onToggle={noKeys}
-        actions={
+        actions={(hovered) =>
           actions && (
             <MediaTileActions
               item={item}
@@ -79,6 +81,8 @@ export function SideTile({
               dialogs={actions.dialogs}
               rate={actions.rate}
               hideMore={false}
+              held={held}
+              tips={hovered}
               name={side.label}
             />
           )

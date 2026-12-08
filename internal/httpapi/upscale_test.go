@@ -15,7 +15,7 @@ import (
 )
 
 func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	// refusal, when set, answers the next upscale before the fake sees it; hold keeps the next
 	// one open until Studio closes it, then closes closed.
 	var mu sync.Mutex
@@ -181,7 +181,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 }
 
 func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
-	fakeFFmpeg(t)
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
@@ -214,6 +214,7 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 	refused(32, 18, 2)
 	exec(t, f, "UPDATE media SET width = 32, height = 18, duration = 1 WHERE id = ?", clip)
 	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.VideoRestorationModel, clip), nil, 202).Body.Close()
+	progress(t, events, "25")
 	copy, err := f.db.Media(t.Context(), 1, doneResult(t, events))
 	if err != nil {
 		t.Fatal(err)
@@ -228,6 +229,7 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 }
 
 func TestUpscaleIsOffWhileNoModelUpscales(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/models" {
 			http.NotFound(w, r)
@@ -240,5 +242,38 @@ func TestUpscaleIsOffWhileNoModelUpscales(t *testing.T) {
 	f := studio(t, t.TempDir(), upstream.URL)
 	if options := readJSON[queue.UpscaleOptions](t, request(t, f, "GET", "/api/upscale", "", nil, 200)); len(options.Engines) != 0 {
 		t.Fatalf("upscale options: %v", options)
+	}
+}
+
+func TestDreamUpscalesRunInTheBackground(t *testing.T) {
+	var mu sync.Mutex
+	var priorities []string
+	fake := radiancefake.New()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/images/edits" {
+			if err := r.ParseMultipartForm(64 << 20); err == nil {
+				mu.Lock()
+				priorities = append(priorities, r.FormValue("priority"))
+				mu.Unlock()
+			}
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	events := stream(t, f, "")
+	source := madeImage(t, f, events)
+	body := fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.RestorationModel, source)
+	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	doneResult(t, events)
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	exec(t, f, "UPDATE jobs SET origin = 'dream' WHERE kind = 'upscale' AND status = 'queued'")
+	request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
+	doneResult(t, events)
+	mu.Lock()
+	defer mu.Unlock()
+	if fmt.Sprint(priorities) != "[ -1]" {
+		t.Fatalf("priorities sent: %q", priorities)
 	}
 }

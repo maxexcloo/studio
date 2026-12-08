@@ -12,11 +12,11 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -29,8 +29,7 @@ type toolReply struct {
 }
 
 func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
-	fakeFFmpeg(t)
-	t.Setenv("STUDIO_TEST_SIGNING", strings.Repeat("test", 8))
+	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL,
@@ -114,7 +113,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 
 	var acted []struct{ Media store.Media }
 	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d],"issue":"Text: garbled"}`, uploaded.Media.ID), &acted)
-	if len(acted) != 1 || acted[0].Media.Verdict != "dislike" || acted[0].Media.Review != "reported" {
+	if len(acted) != 1 || acted[0].Media.Verdict != "dislike" || acted[0].Media.Issue == "" {
 		t.Fatalf("gallery dislike with an issue: %+v", acted)
 	}
 	var found struct{ Items []struct{ Media store.Media } }
@@ -157,8 +156,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("edit_project dropped the project's limits: %+v", project)
 	}
 	var edited map[string]any
-	ok("edit_taste", `{"notes":"Soft coastal light","exclusions":{"add":["neon"]},"areas":{"chats":{"taste":true}}}`, &edited)
-	if instructions := initialize(); !strings.Contains(instructions, "Their notes: Soft coastal light") ||
+	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"neon","never":true}]},"areas":["chats","dream","suggestions"]}`, &edited)
+	if instructions := initialize(); !strings.Contains(instructions, "What they like: Soft coastal light") ||
 		!strings.Contains(instructions, "Never include these or anything equivalent: neon") {
 		t.Fatalf("the instructions lack the user's taste: %s", instructions)
 	}
@@ -211,12 +210,12 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	var explained struct {
 		Preferences struct {
-			Notes      string
-			Exclusions []string
+			Likes    struct{ Text string }
+			Dislikes struct{ Refs []struct{ Never bool } }
 		}
 	}
 	ok("taste", `{}`, &explained)
-	if explained.Preferences.Notes != "Soft coastal light" || len(explained.Preferences.Exclusions) != 1 {
+	if explained.Preferences.Likes.Text != "Soft coastal light" || len(explained.Preferences.Dislikes.Refs) != 1 || !explained.Preferences.Dislikes.Refs[0].Never {
 		t.Fatalf("edit_taste did not change the user's taste: %+v", explained)
 	}
 	var person map[string]any
@@ -250,7 +249,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("an administrator could not edit Library: %+v", reply)
 	}
 
-	// Where Work Runs' defaults pick the model when none is named.
+	// Settings › Defaults pick the model when none is named.
 	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance","imageModel":"%s-b","editModel":"%s-b"}`,
 		radiancefake.ImageModel, radiancefake.InpaintModel), nil, 200).Body.Close()
 	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ImageModel + "-b",

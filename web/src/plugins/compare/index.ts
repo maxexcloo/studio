@@ -42,5 +42,4 @@ export default {
     "media.restored": (_item, client) => void client.invalidateQueries({ queryKey: all }),
   },
   id: "compare",
-  title: "Compare",
 } satisfies StudioPlugin;

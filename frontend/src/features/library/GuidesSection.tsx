@@ -8,7 +8,7 @@ import { useModelName } from "../generation/composer/models";
 import { useAllEntries, useDrafts, textOf, dataOf } from "./entries";
 import { InstructionFields } from "./fields";
 import type { KindSpec } from "./RecordEditor";
-import { RecordSection, versionColumn } from "./RecordSection";
+import { RecordSection, updatedColumn, versionColumn } from "./RecordSection";
 import { useRecords, withDrafts } from "./useRecords";
 
 const spec: KindSpec = {
@@ -96,6 +96,7 @@ export function GuidesSection({ heading }: { heading: ReactNode }) {
             sortValue: (row) => usersOf(row.entry.id).length,
             cell: (row) => <UsedBy guide={row.entry.name} models={usersOf(row.entry.id)} />,
           },
+          updatedColumn,
           versionColumn,
         ]}
         onCreate={() => records.create()}

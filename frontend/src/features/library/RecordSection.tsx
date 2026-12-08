@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 
 import { compareNames } from "../../ui/compareNames";
 import { DataTable } from "../../ui/DataTable";
+import { formatDate, formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { AiFlag } from "../../ui/NameWithFlags";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
@@ -44,6 +45,18 @@ export const versionColumn: Column = {
       {saved ? `v${entry.version}` : draft ? "Draft" : ""}
     </Text>
   ),
+};
+
+export const updatedColumn: Column = {
+  key: "updated",
+  header: "Updated",
+  sortValue: ({ entry }) => entry.savedAt,
+  cell: ({ entry }) =>
+    entry.savedAt ? (
+      <Secondary>
+        <span title={formatDateTime(entry.savedAt)}>{formatDate(entry.savedAt)}</span>
+      </Secondary>
+    ) : null,
 };
 
 /**

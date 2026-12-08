@@ -4,19 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -193,17 +194,10 @@ func respond(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, sql.ErrNoRows):
-		plugin.Problem(w, 404, "Chat record not found")
-	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, plugin.ErrToolArguments),
-		errors.Is(err, library.ErrStyle), errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference), errors.Is(err, queue.ErrUnknownKind):
+	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, library.ErrStyle):
 		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errImages), errors.Is(err, errBlind):
 		plugin.JSON(w, 400, map[string]string{"error": err.Error(), "field": "images"})
-	case errors.Is(err, queue.ErrDailyLimit):
-		plugin.Problem(w, 429, err.Error())
-	case errors.As(err, new(plugin.ToolError)):
-		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errReply):
 		plugin.Problem(w, 502, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
@@ -212,14 +206,8 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errUnavailable):
 		plugin.Problem(w, 503, err.Error())
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
-		plugin.Problem(w, 403, err.Error())
 	default:
-		if errors.As(err, new(*radiance.HTTPError)) {
-			plugin.Upstream(w, err)
-		} else {
-			plugin.Internal(w, err)
-		}
+		return plugin.Respond(w, err, "Chat record not found")
 	}
 	return false
 }
@@ -231,9 +219,16 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	}
 	list := []any{}
 	for _, m := range models {
-		if m.Capabilities.Chat {
-			list = append(list, m.Card)
+		if !m.Capabilities.Chat {
+			continue
 		}
+		card := map[string]any{}
+		if err := json.Unmarshal(m.Card, &card); err != nil {
+			plugin.Internal(w, err)
+			return
+		}
+		card["name"] = radiance.ModelName(m.ID)
+		list = append(list, card)
 	}
 	clouds, err := s.cloudModels(r.Context(), a)
 	if err != nil {
@@ -255,10 +250,7 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 	}
 	status, message := "idle", ""
 	if failure != nil && !stopped {
-		status, message = "failed", "Studio could not finish this reply"
-		if errors.Is(failure, context.Canceled) {
-			message = "Studio stopped during this reply"
-		}
+		status, message = "failed", failed(failure)
 		slog.Warn("Chat reply interrupted", "conversation", c.ID, "error", failure)
 	}
 	var records []Message
@@ -289,6 +281,26 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 		s.title(ctx, a.ID, c, last.Content)
 	}
 }
+
+// failed names why a reply failed, briefly, for the chat to show beside Retry.
+func failed(err error) string {
+	var refused *radiance.HTTPError
+	errors.As(err, &refused)
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "Studio stopped during this reply"
+	case refused != nil && (refused.Status == http.StatusTooManyRequests || refused.Status == http.StatusServiceUnavailable):
+		return "The model is busy"
+	case refused != nil && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message):
+		return "Too long for this model"
+	case errors.Is(err, radiance.ErrEnded):
+		return "Radiance stopped this reply"
+	}
+	return "Studio could not finish this reply"
+}
+
+// tooLong matches a refusal of a prompt beyond the model's context, as Radiance and cloud gateways word it.
+var tooLong = regexp.MustCompile(`(?i)context|too long|shorter prompt`)
 
 func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration bool) bool {
 	// Chat offers no destructive tool: only an MCP client asks the user before deleting work.

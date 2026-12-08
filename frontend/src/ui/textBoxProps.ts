@@ -3,7 +3,6 @@ import type { ReactNode, Ref } from "react";
 
 import type { Action } from "./actions";
 import type { MentionOption } from "./MentionList";
-import type { TextSend } from "./TextBoxEditor";
 
 /** What a `TextBox` takes beyond a Textarea's own props. */
 export type TextBoxProps = Omit<TextareaProps, "value" | "onChange"> & {
@@ -18,17 +17,10 @@ export type TextBoxProps = Omit<TextareaProps, "value" | "onChange"> & {
   popups?: ReactNode;
   /** What a tool is doing (Improving Prompt…): the ⋯ spins, its menu still open to use. */
   busy?: string;
-  /** Leaves the tools out beside the text (a collapsed composer), keeping the text mounted. */
-  hideTools?: boolean;
   /** Content under the box, such as assistant suggestions, that the phone editor shows too. */
   below?: ReactNode;
-  /**
-   * Keeps an AI tool inside the box, and edits in place on phones within its form's tools bar or
-   * with its own sends (the Generate sheet).
-   */
+  /** Keeps an AI tool inside the box on desktop. */
   inline?: boolean;
-  /** Focuses the full-screen field when the user opens it. */
-  autoFocusEditor?: boolean;
   /** Rests on one line, ending in an ellipsis, and shows its whole text while focused. */
   oneLine?: boolean;
   /** A one-line box stays expanded while its surrounding controls or their menus are in use. */
@@ -39,6 +31,6 @@ export type TextBoxProps = Omit<TextareaProps, "value" | "onChange"> & {
   mentions?: MentionOption[];
   /** The dialog's main field: on phones it fills the full-screen dialog down to its footer. */
   fill?: boolean;
-  /** An in-place phone box's sends, above the keyboard beside its tools; the last is primary. */
-  submit?: TextSend[];
+  /** The phone editor's filled primary action (Send, Generate), which closes it and then runs. */
+  primary?: { label: string; disabled?: boolean; onClick: () => void };
 };

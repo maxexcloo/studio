@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -308,7 +308,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 		}
 	}
 	if len(chosen) > 0 {
-		kept, err := library.Combination(ctx, s.Store, s.Enabled("library"), chosen, out.Prompt, model)
+		kept, err := library.Combination(ctx, s.Store, chosen, out.Prompt, model)
 		if err != nil {
 			return recreation{}, err
 		}

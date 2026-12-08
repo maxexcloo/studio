@@ -83,7 +83,6 @@ export function studioTheme(
     autoContrast: true,
     respectReducedMotion: true,
     luminanceThreshold: 0.179,
-    focusRing: "auto",
     colors: { studio: [...palette.studio], dark: [...palette.dark] },
     ...typography,
     defaultRadius: "sm",

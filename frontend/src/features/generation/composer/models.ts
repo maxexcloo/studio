@@ -152,7 +152,7 @@ function useCloudModels(enabled: boolean): Profile[] {
 function videoInputs(card: Card) {
   const can = object(card.capabilities);
   const images = Number(can.video_max_ref_images) || 0;
-  const keyframes = typeof can.video_keyframes === "boolean" ? can.video_keyframes : images > 0;
+  const keyframes = can.video_keyframes === true;
   return {
     frames: { end: keyframes, start: keyframes || can.video_image_cond !== false },
     videoReferences: images,
@@ -176,7 +176,7 @@ export function useProfiles() {
         const raw = object(card);
         // Adapters (base:adapter cards) are LoRAs, not models.
         const kind = capabilities.kind;
-        if (raw.parent || (kind !== "image" && kind !== "video" && kind !== "unknown")) return [];
+        if (kind !== "image" && kind !== "video" && kind !== "unknown") return [];
         const record = rows.get(id)?.preset;
         const data = object(record?.data);
         const [status, group, color] = modelState(raw.state);
@@ -240,7 +240,7 @@ export const preferred = <Model extends { id: string }>(
   ...ids: (string | undefined)[]
 ) => ids.flatMap((id) => models.filter((model) => id && model.id === id))[0] ?? models[0];
 
-/** The model that writes text: Where Work Runs' Default Text Model, else the first chat model. */
+/** The model that writes text: Settings › Defaults' Default Text Model, else the first chat model. */
 export function useChatModel() {
   const models = useQuery(queries.models()).data?.data ?? [];
   const chosen = useQuery(composerQueries.work()).data?.textModel;
@@ -255,12 +255,6 @@ export function readsNegative(profile: Profile | undefined, settings: { guidance
   if (!profile || profile.cloud) return false;
   return settings.guidance_scale === undefined ? profile.negative : settings.guidance_scale > 1;
 }
-
-/** Whether the model takes reference pictures in any of its ways. */
-export const takesReferences = (profile: Profile | undefined) =>
-  Boolean(
-    profile && (profile.references > 0 || profile.frames.start || profile.videoReferences > 0),
-  );
 
 /** A family identifier spelt out ("qwen_image" reads "Qwen Image") where no model names it. */
 const spelt = (family: string) => modelName(family.replace(/_/g, " "));
