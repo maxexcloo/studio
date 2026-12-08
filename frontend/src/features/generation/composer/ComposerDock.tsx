@@ -264,7 +264,6 @@ export const ComposerDock = memo(function ComposerDock({
           opened={opened}
           onClose={leave}
           title="Generate"
-          fieldTitles={{ negative: "Negative Prompt", prompt: "Prompt" }}
           hidden={handingOver}
           onPaste={input.handlers.onPaste}
           onDragOver={input.handlers.onDragOver}
@@ -273,12 +272,8 @@ export const ComposerDock = memo(function ComposerDock({
           onEnterTransitionEnd={() => setExpanded(true)}
           onExitTransitionEnd={focusCompact}
         >
-          {({ done }) => (
-            <>
-              {shareRetry}
-              <ComposerForm fill onDone={done} {...form} />
-            </>
-          )}
+          {shareRetry}
+          <ComposerForm fill {...form} />
         </TextEntrySheet>
       )}
     </>

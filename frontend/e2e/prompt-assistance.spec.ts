@@ -1,4 +1,4 @@
-import { expandComposer, expect, finishTyping, generate, test, unique, viewer } from "./fixtures";
+import { expandComposer, expect, generate, test, unique, viewer } from "./fixtures";
 
 // The assistant writes through the fake Radiance's chat model, which always gives the same reply.
 
@@ -7,7 +7,6 @@ test("Write Negative fills the negative prompt and its Undo takes it back", asyn
   const composer = await expandComposer(page);
   const prompt = composer.getByRole("textbox", { name: "Prompt", exact: true });
   await prompt.fill("A lighthouse at dawn");
-  await finishTyping(page);
   // The model reads a negative prompt only with guidance above 1.
   const negative = composer.getByRole("textbox", { name: "Negative Prompt", exact: true });
   await expect(negative).toBeHidden();
@@ -52,7 +51,6 @@ test("With Review Prompt off, an improved prompt runs at once @shared", async ({
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A tidal pool"));
-  await finishTyping(page);
   await composer.getByRole("button", { name: "AI for Prompt", exact: true }).click();
   // The menu sits above the composer, so it moves under the pointer as its suggestions settle.
   const menu = page.getByRole("menu", { name: "AI for Prompt", exact: true });

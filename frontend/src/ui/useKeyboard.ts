@@ -42,29 +42,6 @@ export function useKeyboard(
 }
 
 /**
- * Calls `onDrop` once the keyboard, having risen while `active`, drops again while its text keeps
- * focus (Android's Back): the gap between the window and the visible viewport, which a keyboard
- * opens by several hundred pixels, closes. A browser's toolbar folding away above the keyboard or
- * iOS scrolling to the text changes the gap far less, so neither reads as the keyboard dropping.
- */
-export function useKeyboardDrop(active: boolean, onDrop: () => void) {
-  const drop = useEffectEvent(onDrop);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!active || !viewport) return;
-    let risen = false;
-    const resize = () => {
-      const gap = window.innerHeight - viewport.height;
-      if (gap > 200) risen = true;
-      // A keyboard dropping because its text lost focus, such as to a tool's menu, is not Back.
-      else if (risen && gap < 100 && document.activeElement?.matches("input, textarea")) drop();
-    };
-    viewport.addEventListener("resize", resize);
-    return () => viewport.removeEventListener("resize", resize);
-  }, [active]);
-}
-
-/**
  * While `active`, the visual viewport within the layout viewport: the room a popup has above the
  * keyboard and a browser's toolbars. A surface that takes the whole screen follows only `resize`
  * (`pans` false): following each pan of the visual viewport lags it by a frame and shakes.
