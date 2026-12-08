@@ -90,6 +90,13 @@ test("Dream › Dream Settings… saves as it changes and Taste opens Settings �
   await unseen.fill(next);
   await unseen.press("Enter");
   await expect.poll(() => saved).toEqual([{ pauseAfterUnseen: Number(next) }]);
+  await sheet
+    .getByRole("radiogroup", { name: "Upscale Kept Results" })
+    .getByText("4×", { exact: true })
+    .click();
+  await expect
+    .poll(() => saved)
+    .toEqual([{ pauseAfterUnseen: Number(next) }, { upscaleKept: "4x" }]);
   await sheet.getByRole("button", { name: "Done", exact: true }).click();
   await expect(sheet).toBeHidden();
   await dreamMenu(page, "Taste");
