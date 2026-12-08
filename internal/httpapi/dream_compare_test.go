@@ -116,6 +116,9 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	if rerun.ID == started.ID || len(rerun.JobIDs) != 3 {
 		t.Fatalf("rerun should preserve the original: %+v", rerun)
 	}
+	for range rerun.JobIDs {
+		eventOf(t, events, "job.done")
+	}
 	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
 	paused := readJSON[submitted](t, request(t, f, "POST", path+"/again", "", nil, 202))
 	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel-waiting", "", nil, 200))
