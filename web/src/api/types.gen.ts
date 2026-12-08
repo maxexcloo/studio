@@ -2056,7 +2056,7 @@ export interface StudioRoutes {
     params: { "key": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: void;
+    request: { "value": JSONValue; };
     response: Array<HttpapiAppSetting> | null;
     transport: "json";
   };

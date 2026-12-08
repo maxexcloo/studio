@@ -62,7 +62,7 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		var body struct {
 			Value json.RawMessage `json:"value"`
 		}
-		if !decode(w, r, &body) {
+		if !plugin.Decode(w, r, &body) {
 			return
 		}
 		value, ok := settingValue(app[i].Kind, body.Value)
