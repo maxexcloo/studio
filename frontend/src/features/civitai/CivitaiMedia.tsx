@@ -27,7 +27,8 @@ const shown = (item: CivitaiItem, phone: boolean): BrowserMedia => ({
 });
 
 /**
- * One Civitai image or video in the browsers' viewer. Import saves the original to Uploads;
+ * One Civitai image or video in the browsers' viewer. Import saves the original to Uploads with
+ * its prompt;
  * Animate, Recreate with AI and Reference in Composer import it first, and Recreate loads its
  * prompt into the composer.
  */
@@ -51,7 +52,10 @@ export function CivitaiMedia({
   const name = kind === "video" ? "Video" : "Image";
   const upload = useMutation({
     meta: { inlineError: true },
-    mutationFn: () => api.request("POST /api/media/import/url", { body: { url: item.url } }),
+    mutationFn: () =>
+      api.request("POST /api/plugins/civitai/media/{id}/import", {
+        params: { id: String(item.id) },
+      }),
   });
   const [imported, flash] = useFlash<number>();
   const media = async () => upload.data ?? (await upload.mutateAsync());

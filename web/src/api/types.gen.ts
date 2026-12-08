@@ -1540,6 +1540,14 @@ export interface StudioRoutes {
     response: JSONValue;
     transport: "json";
   };
+  "POST /api/plugins/civitai/media/{id}/import": {
+    params: { "id": string; };
+    query: { "type"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: StoreMedia;
+    transport: "json";
+  };
   "POST /api/plugins/civitai/model-versions/{id}/import": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2435,9 +2443,11 @@ export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number;
 
 export type CivitaiCreator = { "image"?: string; "username": string; };
 
-export type CivitaiItem = { "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
+export type CivitaiItem = { "baseModel"?: string; "createdAt"?: string; "height": number; "id": number; "kind": string; "meta": JSONValue; "nsfwLevel": string; "source": string; "stats"?: CivitaiMediaStats; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
 
 export type CivitaiMediaPage = { "hasNext": boolean; "items": Array<CivitaiItem> | null; "nextCursor": string; };
+
+export type CivitaiMediaStats = { "commentCount": number; "cryCount": number; "heartCount": number; "laughCount": number; "likeCount": number; };
 
 export type CivitaiMediaTag = { "id": number; "name": string; };
 
@@ -2533,7 +2543,7 @@ export type DreamMemberState = { "choice"?: string; "mediaId": number; "reviewNo
 
 export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; };
 
-export type DreamPastWeek = { "decided": number; "kept": number; "made": number; };
+export type DreamPastWeek = { "decided": number; "kept": number; "made": number; "reasons": Array<DreamReasonCount> | null; };
 
 export type DreamPersonal = { "clipContinuations": number; "comparisonSize": string; "enabled": boolean; "exploration": string; "imageSeries": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseen": number; "targetLength": number; "videoRemasters": string; "videos": boolean; };
 
@@ -2554,6 +2564,8 @@ export type DreamProjectStats = { "discarded": number; "kept": number; "liked": 
 export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "id": number; "kind": string; "projectId"?: number; "reason"?: string; "status": string; "title": string; "why"?: string; };
 
 export type DreamQuota = { "admitted": number; "ceiling": number; "hard": boolean; "limit": number; "used": number; };
+
+export type DreamReasonCount = { "count": number; "reason": string; };
 
 export type DreamSpan = { "max"?: number; "min"?: number; };
 

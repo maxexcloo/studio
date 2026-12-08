@@ -21,11 +21,18 @@ type pastResult struct {
 	Hidden bool `json:"hidden"`
 }
 
-// pastWeek counts the last seven days of one kind's cards.
+// pastWeek counts the last seven days of one kind's cards, and why its dislikes and discards
+// happened, most common first.
 type pastWeek struct {
-	Made    int `json:"made"`
-	Decided int `json:"decided"`
-	Kept    int `json:"kept"`
+	Made    int           `json:"made"`
+	Decided int           `json:"decided"`
+	Kept    int           `json:"kept"`
+	Reasons []reasonCount `json:"reasons"`
+}
+
+type reasonCount struct {
+	Reason string `json:"reason"`
+	Count  int    `json:"count"`
 }
 
 // past is Dream › Past: decided results of one kind, newest first, all, kept (kept or liked) or
@@ -44,7 +51,7 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 	const limit = 50
 	results := []pastResult{}
-	var week pastWeek
+	week := pastWeek{Reasons: []reasonCount{}}
 	ctx := r.Context()
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		from := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -6).UnixMilli()
@@ -52,6 +59,22 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 			coalesce(sum(c.status='decided' AND EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like'))),0)
 			FROM dream_cards c WHERE c.account_id=? AND c.kind=? AND c.created_at>=? AND c.status!='withdrawn'`,
 			a.ID, kind, from).Scan(&week.Made, &week.Decided, &week.Kept); err != nil {
+			return err
+		}
+		why, err := tx.QueryContext(ctx, `SELECT pass_reason,count(*) FROM dream_cards WHERE account_id=? AND kind=? AND decided_at>=? AND pass_reason!=''
+			GROUP BY pass_reason ORDER BY 2 DESC,1`, a.ID, kind, from)
+		if err != nil {
+			return err
+		}
+		defer why.Close()
+		for why.Next() {
+			var row reasonCount
+			if err := why.Scan(&row.Reason, &row.Count); err != nil {
+				return err
+			}
+			week.Reasons = append(week.Reasons, row)
+		}
+		if err := why.Err(); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `WITH past(key,media,choice,decided,prompt,card) AS (

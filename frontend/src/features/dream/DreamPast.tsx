@@ -11,7 +11,7 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
-import type { DreamKind } from "./cards";
+import { type DreamKind, dislikeReasonLabels } from "./cards";
 import { ResultGrid } from "./ResultGrid";
 import { pastResult } from "./results";
 
@@ -25,6 +25,9 @@ const empty: Record<DreamPastChoice, string> = {
   kept: "Nothing kept yet.",
   discarded: "No discards.",
 };
+
+/** Why the week's results were disliked or discarded; a plain Dislike gives no reason. */
+const reasonLabels: Record<string, string> = { ...dislikeReasonLabels, skip: "No Reason" };
 
 /**
  * Dream › Past: decided results of one kind, newest first, under the week's counts. A discarded
@@ -54,6 +57,10 @@ export function DreamPast({ kind }: { kind: DreamKind }) {
       {week && (
         <Text size="sm" c="dimmed" pb="xs">
           This week: {week.made} made · {week.decided} decided · {week.kept} kept
+          {(week.reasons ?? []).length > 0 &&
+            ` · Disliked for ${(week.reasons ?? [])
+              .map(({ reason, count }) => `${reasonLabels[reason] ?? reason} (${count})`)
+              .join(", ")}`}
         </Text>
       )}
       <Group gap="sm" pb="sm" wrap="nowrap">

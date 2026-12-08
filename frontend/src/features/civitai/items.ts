@@ -1,6 +1,6 @@
 // Civitai's answers as the browser shows them. Studio passes Civitai's own records through
 // (internal/plugins/civitai), so tiles, details and Recreate read them here once.
-import type { CivitaiItem, CivitaiModel } from "studio-web/civitai";
+import type { CivitaiItem, CivitaiMediaStats, CivitaiModel } from "studio-web/civitai";
 import type { JSONValue } from "studio-web/types";
 
 import type { BrowserPicture } from "../gallery/BrowserGrid";
@@ -141,3 +141,9 @@ export const plainText = (html = "") =>
   new DOMParser()
     .parseFromString(html.replace(/<(?:br|\/p|\/li|\/h\d)[^>]*>/gi, "$&\n"), "text/html")
     .body.textContent?.trim() ?? "";
+
+/** Everyone's reactions to an image or video: likes, hearts, laughs and cries. */
+export const reactionsOf = (stats: CivitaiMediaStats) =>
+  stats.likeCount + stats.heartCount + stats.laughCount + stats.cryCount;
+
+export const count = new Intl.NumberFormat(undefined, { notation: "compact" });

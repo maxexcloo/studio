@@ -4,13 +4,14 @@ import { api } from "../../api/client.ts";
 import type {
   CivitaiItem,
   CivitaiMediaPage,
+  CivitaiMediaStats,
   CivitaiModel,
   CivitaiModelVersion,
   CivitaiSavedPage,
   StudioRoutes,
 } from "../../api/types.gen.ts";
 
-export type { CivitaiItem, CivitaiModel, CivitaiModelVersion, CivitaiSavedPage };
+export type { CivitaiItem, CivitaiMediaStats, CivitaiModel, CivitaiModelVersion, CivitaiSavedPage };
 export type CivitaiModelQuery = Omit<
   StudioRoutes["GET /api/plugins/civitai/models"]["query"],
   "cursor" | "page"
