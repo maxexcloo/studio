@@ -17,6 +17,7 @@ export const redditKeys = {
   feeds: ["plugin", "reddit", "feeds"],
   listing: (path: string) => ["plugin", "reddit", "listing", path],
   post: (id: string) => ["plugin", "reddit", "post", id],
+  site: ["plugin", "reddit", "site"],
 } as const;
 
 export const redditQueries = {
@@ -43,6 +44,13 @@ export const redditQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/feeds", { signal }),
       queryKey: redditKeys.feeds,
+    }),
+  /** Where browsers reach Studio's Redlib, for Open in Redlib; empty when it isn't offered. */
+  site: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/site", { signal }),
+      queryKey: redditKeys.site,
+      staleTime: Infinity,
     }),
   /** One post, as a pasted link names it, with its comments, newest first. */
   post: (id: string, subreddit?: string) =>

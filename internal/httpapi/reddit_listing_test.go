@@ -49,7 +49,7 @@ func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
 	defer redlib.Close()
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
 		map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{
-			"redlib-url": redlib.URL}}})
+			"redlib-url": redlib.URL, "redlib-link-url": "https://redlib.example/"}}})
 	const r = "/api/plugins/reddit"
 
 	page := readJSON[struct {
@@ -66,6 +66,9 @@ func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
 		t.Fatalf("listing = %+v", page)
 	}
 	request(t, f, "GET", r+"/listing?path=%2Fsettings", "", nil, 400).Body.Close()
+	if site := readJSON[map[string]string](t, request(t, f, "GET", r+"/site", "", nil, 200)); site["redlibUrl"] != "https://redlib.example" {
+		t.Fatalf("site = %v", site)
+	}
 
 	shown := readJSON[struct {
 		Post     struct{ ID string }

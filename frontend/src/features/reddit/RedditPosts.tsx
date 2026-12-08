@@ -1,4 +1,4 @@
-import { Anchor, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Group, Text } from "@mantine/core";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import type { RedditPost } from "studio-web/reddit";
@@ -6,6 +6,7 @@ import type { RedditPost } from "studio-web/reddit";
 import { BrowserGrid } from "../gallery/BrowserGrid";
 import { type BrowserMedia, BrowserViewer } from "../gallery/BrowserViewer";
 import { RedditComments } from "./RedditComments";
+import { RedditLinks } from "./RedditLinks";
 import { useRedditPostBar } from "./RedditPostActions";
 
 /** One image or video of a post, as the viewer steps through them: a gallery's in order. */
@@ -186,16 +187,7 @@ function ShownViewer({
               {posted.format(post.created * 1000)}
             </Text>
           )}
-          <Stack gap="xs" align="flex-start">
-            <Anchor
-              href={`https://www.reddit.com/comments/${post.id}/`}
-              target="_blank"
-              rel="noopener noreferrer"
-              size="sm"
-            >
-              Open on Reddit
-            </Anchor>
-          </Stack>
+          <RedditLinks path={`/r/${post.subreddit}/comments/${post.id}/`} />
           {bar.errors}
           <RedditComments post={post} />
         </>

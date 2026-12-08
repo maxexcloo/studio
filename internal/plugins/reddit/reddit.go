@@ -31,6 +31,8 @@ type service struct {
 	client *remote.Client
 	// files streams media from Redlib for as long as the viewer plays it.
 	files *http.Client
+	// link is Studio's Redlib as browsers reach it, without a trailing slash, or empty.
+	link string
 }
 
 var community = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
@@ -42,7 +44,8 @@ var mediaPath = regexp.MustCompile(`^/(?:img|packaged|preview|vid)/[^?#]+(?:\?[^
 // settings name the plain Redlib, RSS on, that Studio lists Reddit from and downloads post media
 // through.
 type settings struct {
-	Redlib string `yaml:"redlib-url" doc:"The Redlib Studio lists Reddit from and downloads imported post media through, a plain Redlib with RSS on." example:"https://redlib.example.com" app:"true"`
+	Redlib     string `yaml:"redlib-url" doc:"The Redlib Studio lists Reddit from and downloads imported post media through, a plain Redlib with RSS on." example:"https://redlib.example.com" app:"true"`
+	RedlibLink string `yaml:"redlib-link-url" doc:"The same Redlib as browsers reach it, which Open in Redlib opens a post or page on in a new tab; empty offers no such link." example:"https://redlib.example.com" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -56,7 +59,13 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, fmt.Errorf("redlib-url: %w", err)
 	}
-	s := &service{Services: deps, client: client,
+	if cfg.RedlibLink != "" {
+		link, err := url.Parse(cfg.RedlibLink)
+		if err != nil || (link.Scheme != "http" && link.Scheme != "https") || link.Host == "" {
+			return plugin.Contribution{}, fmt.Errorf("redlib-link-url must be an http or https URL")
+		}
+	}
+	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"),
 		files: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"},
@@ -64,6 +73,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
 			{Method: "DELETE", Path: "/feeds/{id}", Handler: s.deleteFeed},
 			{Method: "GET", Path: "/listing", Handler: s.listing},
+			{Method: "GET", Path: "/site", Handler: s.site},
 			{Method: "GET", Path: "/file/{path...}", Handler: s.file},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/posts/{id}", Handler: s.post},
@@ -72,6 +82,13 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
 			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
 		}}, nil
+}
+
+// site names where browsers reach Studio's Redlib, for Open in Redlib, or nothing.
+func (s *service) site(w http.ResponseWriter, _ *http.Request, _ store.Account) {
+	plugin.JSON(w, 200, struct {
+		RedlibURL string `json:"redlibUrl"`
+	}{s.link})
 }
 
 // importMedia saves one image or video of a post Studio listed.

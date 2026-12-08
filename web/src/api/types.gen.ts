@@ -996,6 +996,14 @@ export interface StudioRoutes {
     response: { "comments": Array<RedditComment> | null; "post": RedditPost | null; };
     transport: "json";
   };
+  "GET /api/plugins/reddit/site": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "redlibUrl": string; };
+    transport: "json";
+  };
   "GET /api/plugins/reddit/thumb": {
     params: Record<string, never>;
     query: { "path"?: string; };

@@ -100,3 +100,17 @@ test("Recreate with AI imports the image shown and opens the composer with a wri
     "A small synthetic landscape with a bright foreground, soft daylight",
   );
 });
+
+test("A post opens on Studio's Redlib or Reddit in a new tab @shared", async ({ page }) => {
+  await page.goto(`/images?${new URLSearchParams({ reddit: "/r/birds" })}`);
+  await posts(page).getByRole("button", { name: "A heron at dawn" }).click();
+  const viewer = post(page, "A heron at dawn");
+  await expect(viewer.getByRole("link", { name: "Open in Redlib" })).toHaveAttribute(
+    "href",
+    /^http:\/\/127\.0\.0\.1:\d+\/r\/birds\/comments\/heron1\/$/,
+  );
+  await expect(viewer.getByRole("link", { name: "Open on Reddit" })).toHaveAttribute(
+    "href",
+    "https://www.reddit.com/r/birds/comments/heron1/",
+  );
+});

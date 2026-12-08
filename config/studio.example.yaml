@@ -205,6 +205,9 @@
 #     # The Redlib Studio lists Reddit from and downloads imported post media through, a plain
 #     # Redlib with RSS on. (app)
 #     redlib-url: https://redlib.example.com
+#     # The same Redlib as browsers reach it, which Open in Redlib opens a post or page on in a new
+#     # tab; empty offers no such link. (app)
+#     redlib-link-url: https://redlib.example.com
 #   taste:
 #     # Run this plugin. Chat, Compare and Library run unless turned off; the rest need their
 #     # settings first. (app)
