@@ -89,5 +89,5 @@ Use stock Mantine components with theme defaults; one component per job; no one-
 ### Feedback
 
 - Failed forms show their mutation error inline; other failures, background loads included (`useFailureBanner`), use the `MutationCache` default notification, never a second surface.
-- Routine success shows where it happened (a saved row, a copy check, a `useFlash` label), never status text. Notifications serve failures, Undo and outcomes with nowhere else to show, as compact timed banners below the header that swipe up to dismiss. Generation submission and completion appear in their gallery or strip as soon as the queue reports them.
+- Routine success shows where it happened (a saved row, a copy check, a `useFlash` label), never status text. Notifications serve failures, Undo and outcomes with nowhere else to show, as compact timed banners below the header that swipe sideways to dismiss. Generation submission and completion appear in their gallery or strip as soon as the queue reports them.
 - Account groups own grants. Runtime definition edits keep conflict handling. Read back saved changes.
