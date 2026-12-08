@@ -111,6 +111,7 @@ func TestGalleryFindsByEveryLegacyFilterAndSort(t *testing.T) {
 		"origin-ref=c2":                    {},
 		"originals=true&set=set-b":         {},
 		"sort=liked":                       {items[3], items[2], items[1], items[0], items[4]},
+		"sort=liked&limit=2&cursor=2":      {items[1], items[0]},
 		"sort=disliked&limit=1":            {items[0]},
 		"sort=oldest&verdict=like":         {items[2], items[3]},
 		"from=2026-02-01&until=2026-02-03": {items[2], items[1]},
@@ -282,7 +283,7 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	close(looked)
 	d.hub.Publish(1, "media.created", nil)
 	time.Sleep(100 * time.Millisecond)
-	if status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions.Missing != 4 {
+	if status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions != 4 {
 		t.Fatalf("worked beside a running job: %+v", status)
 	}
 	exec(t, f, "UPDATE jobs SET status = 'done'")
@@ -319,22 +320,17 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	until(t, events, func(ev event) bool {
 		var status gallery.Status
 		return ev.kind == "descriptions.progress" && json.Unmarshal(ev.data, &status) == nil &&
-			status.DescriptionStatus.Captions.Missing == 1 && status.DescriptionStatus.Vectors.Missing == 1
+			status.DescriptionStatus.Captions == 1 && status.DescriptionStatus.Vectors == 1
 	})
 	// The unreadable image waits alone; the rest were read beside it.
 	status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200))
-	if !status.Captions || !status.Vectors || status.DescriptionStatus.Captions.Missing != 1 || status.DescriptionStatus.Vectors.Missing != 1 || status.DescriptionStatus.Vectors.All != 4 {
+	if !status.Captions || !status.Vectors || status.DescriptionStatus.Captions != 1 || status.DescriptionStatus.Vectors != 1 {
 		t.Fatalf("description status: %+v", status)
 	}
-	redo := readJSON[gallery.Status](t, request(t, f, "POST", "/api/admin/gallery/descriptions", `{"scope":"all"}`, nil, 200))
-	if redo.DescriptionStatus.Captions.Missing+redo.DescriptionStatus.Vectors.Missing == 0 {
-		t.Fatalf("pass did not restart: %+v", redo)
+	// Catch Up retries what is left and answers with it.
+	if left := readJSON[gallery.Status](t, request(t, f, "POST", "/api/admin/gallery/descriptions", "", nil, 200)); left.DescriptionStatus.Captions != 1 {
+		t.Fatalf("catch up: %+v", left)
 	}
-	until(t, events, func(ev event) bool { return ev.kind == "media.updated" })
-	if d.service.Version == "" {
-		t.Fatal("instructions have no version")
-	}
-	request(t, f, "POST", "/api/admin/gallery/descriptions", `{"scope":"some"}`, nil, 400).Body.Close()
 }
 
 // Vectors are a pass of their own, so they go ahead while captions wait for the window.
@@ -356,11 +352,11 @@ func TestGalleryEmbedsWhileCaptionsWaitForTheWindow(t *testing.T) {
 	d.hub.Publish(1, "media.created", nil)
 	var status gallery.Status
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if status = readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Vectors.Missing == 0 {
+		if status = readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Vectors == 0 {
 			break
 		}
 	}
-	if status.DescriptionStatus.Vectors.Missing != 0 || status.DescriptionStatus.Captions.Missing != 2 {
+	if status.DescriptionStatus.Vectors != 0 || status.DescriptionStatus.Captions != 2 {
 		t.Fatalf("vectors waited for captions, or captions ran outside the window: %+v", status)
 	}
 }
@@ -413,7 +409,7 @@ func TestFinishedResultsAreOutlinedWithAResidentChatModel(t *testing.T) {
 		t.Fatalf("outlined %+v with %v, want the resident chat model once", item, asked)
 	}
 	status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200))
-	if status.DescriptionStatus.Captions.Missing == 0 {
+	if status.DescriptionStatus.Captions == 0 {
 		t.Fatalf("the outline counted as the vision pass's caption: %+v", status)
 	}
 }

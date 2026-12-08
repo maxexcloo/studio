@@ -78,7 +78,6 @@ function DreamSettingsForm() {
   const source = (key: Mix, label: string, description: string) => (
     <SettingRow label={label} description={`${description} Set 0 to turn it off.${note(key)}`}>
       <NumberSetting
-        key={settings[key]}
         label={label}
         value={settings[key]}
         min={0}
@@ -115,7 +114,6 @@ function DreamSettingsForm() {
         description={`The most ${kind}s Dream makes a day, up to ${ceiling}.`}
       >
         <NumberSetting
-          key={value}
           label={label}
           value={value}
           min={0}
@@ -147,7 +145,6 @@ function DreamSettingsForm() {
           }
         >
           <NumberSetting
-            key={settings.pauseAfterUnseen}
             label="Pause After Unseen"
             value={settings.pauseAfterUnseen}
             min={limits.unseenLimit ? 1 : 0}
@@ -166,7 +163,6 @@ function DreamSettingsForm() {
           description={`Chance (%) to extend an eligible clip without a Target Length. Set 0 to turn it off.${note("clipContinuations")}`}
         >
           <NumberSetting
-            key={settings.clipContinuations}
             label="Clip Continuations"
             value={settings.clipContinuations}
             min={0}

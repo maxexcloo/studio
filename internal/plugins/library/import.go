@@ -7,7 +7,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Import preserves one stable identity per legacy record.
+// Import saves records by owner, kind and ID, bumping a record's version only when it changed.
 func Import(ctx context.Context, db *store.Store, records []Entry) error {
 	if len(records) == 0 {
 		return nil

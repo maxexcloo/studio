@@ -1,5 +1,6 @@
 import { ActionIcon, type ActionIconProps, Tooltip } from "@mantine/core";
 
+import { iconSizes } from "../theme";
 import { icons } from "./icons";
 
 export function SelectAll({
@@ -20,7 +21,7 @@ export function SelectAll({
         aria-pressed={selected}
         {...props}
       >
-        <Icon size={18} />
+        <Icon size={iconSizes.lg} />
       </ActionIcon>
     </Tooltip>
   );

@@ -50,7 +50,7 @@ export function StatusAction() {
   const trigger = (
     <ActionIcon
       data-touch-target
-      aria-label="Open Status"
+      aria-label="Open Queue"
       aria-description={tooltip}
       aria-haspopup="dialog"
       aria-expanded={opened}

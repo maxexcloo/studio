@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -99,6 +100,7 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	input, err := media.Upload(http.MaxBytesReader(w, r.Body, media.MaxUpload), account, "", store.Origin{Kind: "upload"})
 	if err != nil {
 		plugin.Problem(w, 422, "Upload an image or video")
@@ -122,6 +124,14 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	item, err := s.Media.Ingest(ctx, "mcp:"+nonce, input)
 	if err != nil {
+		// A failed upload leaves the link for another try.
+		release := context.WithoutCancel(ctx)
+		if err := s.Store.Write(release, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(release, "DELETE FROM mcp_upload_claims WHERE nonce=?", nonce)
+			return err
+		}); err != nil {
+			slog.Error("Studio could not release an MCP upload link", "error", err)
+		}
 		plugin.Problem(w, 422, "Studio could not import this file")
 		return
 	}

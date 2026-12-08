@@ -2,9 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique, upload } from "./fixtures";
 
-// Once Studio's service worker takes the page, WebKit sends its requests past `page.route`.
-test.use({ serviceWorkers: "block" });
-
 /** Dream's planner names each side by what it varies. */
 const sides = ["With Detailer", "Without Detailer"];
 

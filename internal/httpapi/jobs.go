@@ -38,15 +38,15 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	families, names, guidance := map[string]bool{}, map[string]string{}, map[string]float64{}
 	if _, ok := a.Plugins["library"]; ok {
 		if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {
-			problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
+			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
 			return
 		}
 		if names, err = library.ModelNames(r.Context(), a.DB); err != nil {
-			problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
+			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 			return
 		}
 		if guidance, err = library.ModelGuidance(r.Context(), a.DB); err != nil {
-			problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
+			plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 			return
 		}
 	}
@@ -59,7 +59,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		name := cmp.Or(names[model.ID], radiance.ModelName(model.ID))
 		entries = append(entries, entry{model.ID, name, model.Card, capabilities, model.Family, radiance.FamilyName(model.Family)})
 	}
-	send(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
+	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }
 
 // jobInput reads a job submission: a kind, a model, a request object and an optional parent.
@@ -83,10 +83,10 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
+			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
 			return store.Job{}, false
 		}
-		problem(w, http.StatusBadRequest, "Provide a job kind, model and request object, and a parent for any action")
+		plugin.Problem(w, http.StatusBadRequest, "Provide a job kind, model and request object, and a parent for any action")
 		return store.Job{}, false
 	}
 	return store.Job{Kind: input.Kind, Model: input.Model, Request: input.Request, ParentID: input.ParentID, Action: input.Action}, true
@@ -99,7 +99,7 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	job, err := a.Queue.Admit(r.Context(), session.Account, job)
 	if jobResult(w, err) {
-		send(w, http.StatusAccepted, job)
+		plugin.JSON(w, http.StatusAccepted, job)
 	}
 }
 
@@ -113,7 +113,7 @@ func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		statuses = strings.Split(raw, ",")
 		for _, status := range statuses {
 			if !slices.Contains([]string{"queued", "running", "cancelling", "done", "failed", "cancelled"}, status) {
-				problem(w, http.StatusBadRequest, "Unknown job status")
+				plugin.Problem(w, http.StatusBadRequest, "Unknown job status")
 				return
 			}
 		}
@@ -122,7 +122,7 @@ func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if raw := r.URL.Query().Get("group"); raw != "" {
 		var err error
 		if group, err = positive(raw); err != nil {
-			problem(w, http.StatusBadRequest, "Invalid job group")
+			plugin.Problem(w, http.StatusBadRequest, "Invalid job group")
 			return
 		}
 	}
@@ -133,44 +133,44 @@ func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 }
 
 func (a API) job(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
 		return
 	}
 	job, err := a.DB.Job(r.Context(), session.Account.ID, n)
 	if lookup(w, err) {
-		send(w, http.StatusOK, job)
+		plugin.JSON(w, http.StatusOK, job)
 	}
 }
 
 func (a API) cancelJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
 		return
 	}
 	job, err := a.Queue.Cancel(r.Context(), session.Account.ID, n)
 	if errors.Is(err, queue.ErrFinishing) {
-		problem(w, http.StatusConflict, "Job results are being saved")
+		plugin.Problem(w, http.StatusConflict, "Job results are being saved")
 		return
 	}
 	if jobResult(w, err) {
-		send(w, http.StatusAccepted, job)
+		plugin.JSON(w, http.StatusAccepted, job)
 	}
 }
 
 func (a API) preview(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := id(w, r)
+	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {
 		return
 	}
 	index, err := strconv.Atoi(r.PathValue("index"))
 	if err != nil || index < 0 {
-		problem(w, http.StatusNotFound, "Preview not found")
+		plugin.Problem(w, http.StatusNotFound, "Preview not found")
 		return
 	}
 	preview, ok := a.Queue.Preview(session.Account.ID, n, index)
 	if !ok {
-		problem(w, http.StatusNotFound, "Preview not found")
+		plugin.Problem(w, http.StatusNotFound, "Preview not found")
 		return
 	}
 	w.Header().Set("Content-Type", preview.MIME)
@@ -183,6 +183,6 @@ func (a API) preview(w http.ResponseWriter, r *http.Request, session auth.Sessio
 func (a API) upscaleOptions(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	options, err := a.Queue.UpscaleOptions(r.Context(), session.Account)
 	if jobResult(w, err) {
-		send(w, http.StatusOK, options)
+		plugin.JSON(w, http.StatusOK, options)
 	}
 }

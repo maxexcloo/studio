@@ -43,7 +43,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "action":{"enum":["status","cards","inbox"],"description":"Read Dream's state, the deck's cards or the Inbox."},
 "kind":{"enum":["image","video"],"description":"cards: only this kind."}`, `"action"`),
 			Description: "Read the user's Dream state, the cards in their deck and their Inbox suggestions."},
-		"dream_action": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss"),
+		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss"),
 			InputSchema: plugin.Schema(`
 "action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict, write notes, pause or resume Dream, or decide an Inbox suggestion."},
 `+card+`,
@@ -75,7 +75,7 @@ func (s *service) tools() map[string]plugin.Tool {
 `+project+`,
 "archived":{"type":"boolean","description":"list: archived projects instead."}`, `"action"`),
 			Description: "List the user's Dream projects, read one with its brief and limits, or read its results."},
-		"project_edit": {Title: "Edit Dream Project", Mutates: true, Call: s.projectTool("create", "update", "undo"), InputSchema: plugin.Schema(`
+		"edit_project": {Title: "Edit Dream Project", Mutates: true, Call: s.projectTool("create", "update", "undo"), InputSchema: plugin.Schema(`
 "action":{"enum":["create","update","undo"],"description":"Create a project, update one at the version you read, or undo its last change."},
 `+project+`,
 `+fields, `"action"`),
@@ -177,7 +177,7 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		return call(s.projectResults, http.MethodGet, "/", id, nil)
 	case "create", "update":
 		if !a.Access.Features["dream"] {
-			return nil, store.ErrForbidden
+			return nil, store.FeatureError("dream")
 		}
 		if args.Action == "create" {
 			args.ID = 0

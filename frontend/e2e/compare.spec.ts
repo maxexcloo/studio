@@ -59,8 +59,10 @@ test("Number keys pick the winner, which likes it, and again clears it", async (
   const clear = page.getByRole("button", { name: "Clear Winner Fixture Image B", exact: true });
   await expect(clear).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await read(request, id)).winnerId).toBe(second);
-  const media = await (await request.get(`/api/media/${second}`)).json();
-  expect(media.verdict).toBe("like");
+  // The winner's Like lands after the comparison saves it.
+  await expect
+    .poll(async () => (await (await request.get(`/api/media/${second}`)).json()).verdict)
+    .toBe("like");
   await expect(page.getByText("2 Variants · Winner Picked")).toBeVisible();
   await page.keyboard.press("2");
   await expect(

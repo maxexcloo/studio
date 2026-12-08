@@ -50,7 +50,6 @@ export function ChatThread({ id }: { id?: string }) {
   const send = useSendMessage();
   const update = useUpdateConversation();
   const stop = useStopReply();
-  const attachments = useAttachments();
   const actions = useChatActions();
   const conversation = thread.data?.conversation;
   const messages = thread.data?.messages ?? [];
@@ -61,6 +60,13 @@ export function ChatThread({ id }: { id?: string }) {
     (key: string, text: string) =>
       setDrafts(({ [key]: _, ...rest }) => (text ? { ...rest, [key]: text } : rest)),
     [setDrafts],
+  );
+  // Text files land at the end of the draft they were attached to.
+  const attachments = useAttachments((text) =>
+    setDrafts(({ [draftKey]: before, ...rest }) => ({
+      ...rest,
+      [draftKey]: before ? `${before}\n\n${text}` : text,
+    })),
   );
   // Text handed over by navigation (Chat About This) becomes the draft once, here where it's kept.
   const location = useLocation();

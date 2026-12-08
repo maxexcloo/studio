@@ -27,7 +27,9 @@ type Plugin struct{}
 type service struct {
 	plugin.Services
 	client *remote.Client
-	embed  string
+	// files streams media from Redlib for as long as the viewer plays it.
+	files *http.Client
+	embed string
 }
 
 var community = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
@@ -38,11 +40,15 @@ var mediaPath = regexp.MustCompile(`^/(?:img|packaged|preview|vid)/[^?#]+(?:\?[^
 
 // Configure reads the Redlib site browsers frame (`redlib-embed-url`) and the Redlib Studio's
 // server downloads post media through (`redlib-url`), which may be the same site.
+type settings struct {
+	RedlibEmbed string `yaml:"redlib-embed-url" doc:"The Redlib site Import frames to browse Reddit, serving the Studio bridge." example:"https://redlib.example.com" app:"true"`
+	Redlib      string `yaml:"redlib-url" doc:"The Redlib Studio's server downloads imported post media through, which may be the same site." example:"https://redlib.example.com" app:"true"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		RedlibEmbed string `yaml:"redlib-embed-url"`
-		Redlib      string `yaml:"redlib-url"`
-	}
+	var cfg settings
 	if err := plugin.Settings(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
@@ -54,15 +60,16 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, fmt.Errorf("redlib-url: %w", err)
 	}
-	if deps.Media == nil {
-		return plugin.Contribution{}, fmt.Errorf("Reddit requires the media store")
-	}
-	s := &service{Services: deps, client: client, embed: embed.Scheme + "://" + embed.Host}
+	s := &service{Services: deps, client: client, embed: embed.Scheme + "://" + embed.Host,
+		files: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"}, Routes: []plugin.Route{
 		{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
 		{Method: "DELETE", Path: "/feeds/{id}", Handler: s.deleteFeed},
 		{Method: "GET", Path: "/redlib", Handler: s.redlib},
+		{Method: "GET", Path: "/listing", Handler: s.listing},
+		{Method: "GET", Path: "/file/{path...}", Handler: s.file},
+		{Method: "GET", Path: "/thumb", Handler: s.thumb},
 		{Method: "POST", Path: "/posts/{id}/import", Handler: s.importMedia},
 		{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
 		{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},

@@ -14,7 +14,10 @@ const model = (id: string, family: string, maxPixels?: number): Profile => ({
   frames: { end: false, start: false },
   group: "",
   id,
+  edit: false,
+
   inpaint: false,
+  unknown: false,
   kind: "image",
   loras: true,
   maxPixels,

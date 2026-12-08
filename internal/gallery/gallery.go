@@ -10,7 +10,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"math"
@@ -43,7 +42,7 @@ type Service struct {
 	embedding  string
 	// assistant chooses the chat model that outlines finished results.
 	assistant *radiance.Assistant
-	// Version names the caption instructions and model; a pass redoes captions from others.
+	// Version names the caption instructions and model each caption is written under.
 	Version string
 	// wakes holds the caption and vector passes' wake channels.
 	wakes [2]chan struct{}
@@ -225,7 +224,7 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 	}
 	prompt := instruction
 	if item.Prompt != "" {
-		prompt += "\nThe prompt it was made from, as context only: " + truncate(item.Prompt, 1000)
+		prompt += "\nThe prompt it was made from, as context only: " + radiance.Truncate(item.Prompt, 1000)
 	}
 	var reply string
 	err = s.background.Do(ctx, radiance.Vision, s.vision, func(ctx context.Context) (err error) {
@@ -289,7 +288,7 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 // model as Background paces it while that is out; ok is false when none was ready, Radiance was
 // busy or the reply was unusable.
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d store.Description, ok bool, err error) {
-	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: truncate(prompt, 1000)}}
+	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: radiance.Truncate(prompt, 1000)}}
 	reply, ok, err := s.assistant.AskCloud(ctx, messages)
 	if !ok && err == nil {
 		reply, ok, err = s.resident(ctx, account, messages)
@@ -334,11 +333,10 @@ func parse(reply string) (store.Description, bool) {
 		Caption string
 		Tags    []string
 	}
-	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
-	if start < 0 || end < start || json.Unmarshal([]byte(reply[start:end+1]), &raw) != nil {
+	if radiance.ReplyJSON(reply, &raw) != nil {
 		return store.Description{}, false
 	}
-	d := store.Description{Title: truncate(strings.TrimSpace(raw.Title), 80), Caption: truncate(strings.TrimSpace(raw.Caption), 600), Tags: []string{}}
+	d := store.Description{Title: radiance.Truncate(strings.TrimSpace(raw.Title), 80), Caption: radiance.Truncate(strings.TrimSpace(raw.Caption), 600), Tags: []string{}}
 	seen := map[string]bool{}
 	for _, tag := range raw.Tags {
 		tag = strings.Join(strings.Fields(strings.ToLower(tag)), " ")
@@ -416,14 +414,4 @@ func unit(vector []float64) []float32 {
 		}
 	}
 	return out
-}
-
-func truncate(text string, length int) string {
-	for i := range text {
-		if length == 0 {
-			return text[:i]
-		}
-		length--
-	}
-	return text
 }

@@ -31,7 +31,7 @@ type GalleryFilter struct {
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
 	Verdict    string `json:"verdict,omitempty"`
-	// ExcludeDisliked leaves disliked items out, as legacy's gallery did unless asked for them.
+	// ExcludeDisliked leaves disliked items out.
 	ExcludeDisliked bool   `json:"excludeDisliked,omitempty"`
 	From            *int64 `json:"from,omitempty"`
 	Until           *int64 `json:"until,omitempty"`
@@ -83,12 +83,10 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 			" ORDER BY rank.key LIMIT ? OFFSET ?", append(append([]any{string(ids)}, args...), limit, offset)...)
 	case filter.Sort == "liked" || filter.Sort == "disliked":
 		verdict := strings.TrimSuffix(filter.Sort, "d")
-		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+clause+
-			" ORDER BY verdict = ? DESC, created_at DESC, id DESC LIMIT ? OFFSET ?", append(args, verdict, limit, offset)...)
+		return s.galleryPage(ctx, clause, args, "verdict = ? DESC, created_at DESC, id DESC", []any{verdict}, limit, offset)
 	case filter.Sort == "random":
 		a, b := shuffle(filter.Seed)
-		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+clause+
-			" ORDER BY "+shuffled+", id LIMIT ? OFFSET ?", append(args, a, b, limit, offset)...)
+		return s.galleryPage(ctx, clause, args, shuffled+", id", []any{a, b}, limit, offset)
 	case filter.Sort == "variety":
 		order, err := s.varietyOrder(ctx, account, filter, clause, args)
 		if err != nil || offset >= len(order) {
@@ -107,6 +105,14 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 	}
 	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+clause+
 		" ORDER BY created_at"+direction+", id"+direction+" LIMIT ?", append(args, limit)...)
+}
+
+// galleryPage reads one page of a sort that can't page by time. It orders and pages the IDs
+// alone, then reads the page's columns, so the sort never carries every row's columns.
+func (s *Store) galleryPage(ctx context.Context, clause string, args []any, order string, orderArgs []any, limit, offset int) ([]Media, error) {
+	args = append(append(append(args, orderArgs...), limit, offset), orderArgs...)
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id IN (SELECT id FROM media WHERE "+clause+
+		" ORDER BY "+order+" LIMIT ? OFFSET ?) ORDER BY "+order, args...)
 }
 
 // shuffled permutes IDs by an affine map modulo a prime above 2^32, its multiplier and offset
@@ -184,7 +190,7 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	switch {
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
-	// As in legacy, uploads list only when asked for, or in a set, a collection or Trash.
+	// Uploads list only when asked for, or in a set, a collection or Trash.
 	case filter.Set == "" && filter.Collection == "" && !filter.Trash:
 		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
 	}

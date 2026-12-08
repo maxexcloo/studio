@@ -29,7 +29,7 @@ export function ClearButton({
         disabled={disabled}
         onClick={onUndo ?? onClear}
       >
-        <Icon size={18} />
+        <Icon />
       </ActionIcon>
     </Tooltip>
   );

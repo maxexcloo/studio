@@ -14,8 +14,8 @@ import (
 )
 
 type grokUsageSource struct {
-	URL    string `yaml:"url"`
-	KeyEnv string `yaml:"management-key-env"`
+	URL    string `yaml:"url" doc:"CLIProxyAPI's address." example:"https://cloud-gateway.example.org"`
+	KeyEnv string `yaml:"management-key-env" doc:"The environment variable holding CLIProxyAPI's management key." example:"STUDIO_CLIPROXY_MANAGEMENT_KEY"`
 }
 
 // holdPercent is the weekly credit use past which, on every Grok account, cloud work runs locally.

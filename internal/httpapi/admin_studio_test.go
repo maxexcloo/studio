@@ -195,3 +195,13 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		t.Fatalf("a removed account with nothing left is still listed: %+v", owners)
 	}
 }
+
+// Groups decide LoRA access; a person turns off only uncensored models for themselves.
+func TestPeopleTurnOffOnlyUncensoredModels(t *testing.T) {
+	f := studio(t, t.TempDir(), "")
+	request(t, f, "PUT", "/api/me/features", `{"loras":true}`, nil, 400).Body.Close()
+	account := readJSON[store.Account](t, request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200))
+	if !account.Access.Features["loras"] || account.Access.Features["uncensoredModels"] {
+		t.Fatalf("features after turning off uncensored models: %v", account.Access.Features)
+	}
+}
