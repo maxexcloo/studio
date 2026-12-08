@@ -3,7 +3,7 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../api/client.ts";
-import type { StudioRoutes } from "../api/types.gen.ts";
+import type { StoreJob, StudioRoutes } from "../api/types.gen.ts";
 
 export type MediaFilter = Omit<StudioRoutes["GET /api/media"]["query"], "cursor" | "limit">;
 export type FacetFilter = StudioRoutes["GET /api/gallery/filters"]["query"];
@@ -172,16 +172,22 @@ export const queries = {
       queryFn: ({ signal }) => api.request("GET /api/queue", { signal }),
       queryKey: keys.queue,
     }),
-  /** Up to the 100 newest; an account's queue rarely holds more. */
+  /** Every unfinished or failed job, newest first, a page at a time. */
   queueJobs: () =>
     queryOptions({
-      queryFn: async ({ signal }) =>
-        (
-          await api.request("GET /api/jobs", {
-            query: { limit: "100", status: queueStatuses.join(",") },
+      queryFn: async ({ signal }) => {
+        const jobs: StoreJob[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await api.request("GET /api/jobs", {
+            query: { cursor, limit: "100", status: queueStatuses.join(",") },
             signal,
-          })
-        ).items ?? [],
+          });
+          jobs.push(...(page.items ?? []));
+          cursor = page.nextCursor;
+        } while (cursor);
+        return jobs;
+      },
       queryKey: keys.queueJobs,
     }),
   /** How many items in the filter fall in each day or month. */

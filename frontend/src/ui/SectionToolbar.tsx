@@ -140,7 +140,7 @@ export function SectionToolbar({
       <SearchInput
         ref={input}
         aria-label={searchLabel}
-        placeholder={searchName ? searchLabel : undefined}
+        placeholder={searchName ? searchLabel : "Search"}
         value={query}
         onChange={(event) => onQueryChange(event.currentTarget.value)}
         onClear={() => onQueryChange("")}

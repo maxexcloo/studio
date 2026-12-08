@@ -104,7 +104,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
-		respond(w, store.ErrForbidden)
+		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
 	ctx := r.Context()
@@ -142,7 +142,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 	slices.SortStableFunc(order, func(i, j int) int { return cmp.Compare(scores[j], scores[i]) })
 	prompts := []string{}
 	for _, i := range order[:min(5, len(order))] {
-		prompts = append(prompts, truncate(examples[i].prompt, 360))
+		prompts = append(prompts, radiance.Truncate(examples[i].prompt, 360))
 	}
 	data, _ := json.Marshal(map[string]any{"startingPrompt": input.Prompt, "likedTraits": liked,
 		"dislikedTraits": disliked, "likedExamples": prompts, "taste": steering.Lines()})

@@ -36,6 +36,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
           keys.queue,
           keys.services,
           settingsKeys.failed,
+          settingsKeys.jobs,
           settingsKeys.maintenance,
           settingsKeys.usage,
         ])
@@ -55,6 +56,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         keys.queue,
         keys.queueJobs,
         settingsKeys.failed,
+        settingsKeys.jobs,
         settingsKeys.maintenance,
       ])
         void client.invalidateQueries({ queryKey });

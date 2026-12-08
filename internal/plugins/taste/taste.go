@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
-	"strings"
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -34,20 +33,14 @@ type service struct {
 	changes int
 }
 
-func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
-	var cfg struct {
-		EmbeddingModel string `yaml:"embedding-model"`
+func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	if len(values) != 0 {
+		return plugin.Contribution{}, errors.New("Taste has no plugin settings")
 	}
-	if err := plugin.Settings(settings, &cfg); err != nil {
-		return plugin.Contribution{}, err
+	if deps.Models.Embedding == "" {
+		return plugin.Contribution{}, errors.New("Taste needs models.embedding")
 	}
-	if deps.Radiance == nil {
-		return plugin.Contribution{}, errors.New("Taste requires Radiance")
-	}
-	if strings.TrimSpace(cfg.EmbeddingModel) == "" {
-		return plugin.Contribution{}, errors.New("embedding-model is required")
-	}
-	s := &service{Services: deps, embedder: deps.Radiance, model: cfg.EmbeddingModel, wake: make(chan struct{}, 1),
+	s := &service{Services: deps, embedder: deps.Radiance, model: deps.Models.Embedding, wake: make(chan struct{}, 1),
 		learnt: map[int64]learnt{}}
 	migrations, _ := fs.Sub(schema, "migrations")
 	wake := func(account int64, _ any) {

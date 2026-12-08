@@ -3,15 +3,13 @@ import { Button, Group, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { api, queries, useFavourite, useVerdict } from "studio-web";
+import { api, keys, queries, useFavourite, useVerdict } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
 import { copyText } from "../../ui/clipboard";
 import { icons } from "../../ui/icons";
 import { failure } from "../../ui/notify";
-import { usePlugin } from "../auth/AccountGate";
-import { useChatAbout } from "../chat/links";
 import { mediaFile } from "../generation/composer/referenceMedia";
 import { issues } from "./IssueDialog";
 import { itemAction } from "./itemActions";
@@ -151,11 +149,10 @@ export function useDislikeIssues(item: StoreMedia | undefined, context: ItemCont
   return { busy, working, groups };
 }
 
-/** Discover: variations written from the item or its set, Taste's Similar, and Save Person. */
+/** Discover: variations written from the item or its set, and Similar. */
 export function useDiscoverAction(item: StoreMedia, context: ItemContext): Action | null {
-  const { access, dialogs, queued, writer, writes, writing } = context;
+  const { access, queued, writer, writes, writing } = context;
   const navigate = useNavigate();
-  const taste = usePlugin("taste");
   const more = (scope: "image" | "set") =>
     writes.more.mutate({ count: 2, id: item.id, model: writer!, scope }, { onSuccess: queued });
   const image = item.kind === "image";
@@ -180,7 +177,7 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
           },
         ]
       : []),
-    ...(taste && image
+    ...(access.similar && image
       ? [
           {
             id: "similar",
@@ -191,14 +188,6 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
               navigate("/images", { state: { similar: String(item.id) } satisfies GalleryState });
             },
           },
-        ]
-      : []),
-    ...(access.characters && image
-      ? [
-          itemAction("savePerson", {
-            label: "Save Person…",
-            onClick: () => dialogs.open({ kind: "person" }),
-          }),
         ]
       : []),
   ].sort((a, b) => a.label.localeCompare(b.label));
@@ -213,7 +202,6 @@ export function useDiscoverAction(item: StoreMedia, context: ItemContext): Actio
  */
 export function useShareAction(item: StoreMedia, context: ItemContext): Action {
   const client = useQueryClient();
-  const chatAbout = useChatAbout();
   const shown = useShownId(item);
   const original = useQuery({ ...queries.detail(item.id), enabled: false }).data?.fileName;
   const stem = original?.replace(/\.[^.]+$/, "") ?? `studio-${item.id}`;
@@ -227,6 +215,7 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
     const share =
       existing?.find((each) => each.url) ??
       (await api.request("POST /api/media/{id}/shares", { params: { id: String(shown) } }));
+    void client.invalidateQueries({ queryKey: keys.shares(shown) });
     return share.url!;
   };
   return itemAction("share", {
@@ -237,16 +226,6 @@ export function useShareAction(item: StoreMedia, context: ItemContext): Action {
     menu: [
       [
         ...(native.action ? [native.action] : []),
-        ...(chatAbout
-          ? [
-              {
-                id: "chat-about",
-                label: "Chat About This",
-                icon: icons.chat,
-                onClick: () => chatAbout(item),
-              },
-            ]
-          : []),
         {
           id: "copy-details",
           label: "Copy Details",

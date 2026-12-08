@@ -110,7 +110,7 @@ func TestCloudBatchFallsBackPastTheLimit(t *testing.T) {
 		}
 		ids = append(ids, item.ID)
 	}
-	jobs := readJSON[[]store.Job](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d,%d]}`, ids[0], ids[1], ids[2]), nil, 202))
+	jobs := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d,%d]}`, ids[0], ids[1], ids[2]), nil, 202)).Jobs
 	if len(jobs) != 3 || jobs[0].Kind != "cloud.image" || jobs[1].Kind != "image" || jobs[2].Kind != "image" ||
 		!strings.Contains(string(requestBody(t, f, jobs[2].ID)), `"size":"1360x768"`) {
 		t.Fatalf("a batch past the limit should run its overflow locally in landscape: %+v", jobs)
@@ -150,7 +150,7 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 			"grok-usage": map[string]any{"url": cliproxy.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
 			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1}},
-		"taste": {Enabled: true, Settings: map[string]any{"embedding-model": radiancefake.EmbedModel}},
+		"taste": {Enabled: true},
 	})
 	credits := readJSON[struct {
 		Providers []struct {

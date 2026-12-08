@@ -6,6 +6,7 @@ import { api } from "studio-web";
 import { libraryKeys } from "studio-web/library";
 import type { StudioRequest } from "studio-web/types";
 
+import { recordOpened } from "../../settings/recordUsage";
 import { useAccess } from "./access";
 import type { Choice } from "./assistMenu";
 import { ideaLabel, splitIdeas } from "./assistStore";
@@ -72,10 +73,13 @@ export function useAssistChoices(model: string | undefined, prompt: string) {
     loading: query.isFetching,
     error: query.error,
     load: () => {
-      if (available)
-        void client
-          .fetchQuery({ queryFn, queryKey, staleTime: (state) => fresh(state.state.data ?? []) })
-          .catch(() => {});
+      if (!available) return;
+      const loaded = client.fetchQuery({
+        queryFn,
+        queryKey,
+        staleTime: (state) => fresh(state.state.data ?? []),
+      });
+      recordOpened("composer", loaded);
     },
     refresh: () => {
       if (available) void client.fetchQuery({ queryFn, queryKey, staleTime: 0 }).catch(() => {});

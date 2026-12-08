@@ -6,20 +6,26 @@ import { api } from "../api/client.ts";
 import type { StudioEvent } from "../api/types.gen.ts";
 import { keys } from "./queries.ts";
 
+/** The prompt or the negative prompt, which keep their own Recent. */
+export type PromptField = "negative" | "prompt";
+
 export const composerKeys = {
-  prompts: (search: string) => ["prompts", search],
+  prompts: (field: PromptField, search: string) => ["prompts", field, search],
   promptLists: ["prompts"],
   references: ["references"],
   work: ["work"],
 } as const;
 
 export const composerQueries = {
-  /** Recent prompts, pinned first; a search reads the matches. */
-  prompts: (search = "") =>
+  /** Recent prompts or negative prompts, pinned first; a search reads the matches. */
+  prompts: (field: PromptField, search = "") =>
     queryOptions({
       queryFn: ({ signal }) =>
-        api.request("GET /api/prompts", { query: search ? { q: search } : {}, signal }),
-      queryKey: composerKeys.prompts(search),
+        api.request("GET /api/prompts", {
+          query: search ? { field, q: search } : { field },
+          signal,
+        }),
+      queryKey: composerKeys.prompts(field, search),
     }),
   references: () =>
     infiniteQueryOptions({

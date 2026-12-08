@@ -30,7 +30,7 @@ const screens: Record<string, Open> = {
   },
   queue: async (page) => {
     await page.goto("/images");
-    await page.getByRole("button", { name: "Open Status" }).click();
+    await page.getByRole("button", { name: "Open Queue" }).click();
     return page.getByRole("dialog", { name: "Queue" });
   },
   result: async (page, seeded) => {

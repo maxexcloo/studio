@@ -1,7 +1,8 @@
 import { ActionIcon, Box, Group, Text, Tooltip } from "@mantine/core";
 import { ArrowUp } from "lucide-react";
-import { Suspense, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ClearButton } from "../../../ui/ClearButton";
 import { lazyLoaded } from "../../../ui/lazyLoaded";
 import { usePhone } from "../../../ui/usePhone";
@@ -74,7 +75,9 @@ export function ComposerForm({
   onSubmitted: (result: { comparison?: number; job?: number }) => void;
 }) {
   const phone = usePhone();
-  const assist = usePromptAssist();
+  // The assistant sends a change it wrote at once while Review Prompt is off, once it has finished.
+  const [sending, setSending] = useState(false);
+  const assist = usePromptAssist(() => setSending(true));
   const state = useSubmitState();
   const submit = useSubmit((result) => {
     assist.done();
@@ -83,6 +86,11 @@ export function ComposerForm({
   const clear = useClear();
   const { blockedReason, label } = state;
   const blocked = !!blockedReason || submit.isPending;
+  useEffect(() => {
+    if (!sending || state.assisting) return;
+    setSending(false);
+    if (!blocked) submit.submit();
+  }, [sending, state.assisting, blocked, submit]);
   if (compact)
     return (
       <form
@@ -101,12 +109,12 @@ export function ComposerForm({
             <ActionIcon
               type="submit"
               aria-label={label}
-              size={44}
+              size="xl"
               variant="filled"
               disabled={submit.isPending}
               {...blockedProps(blockedReason)}
             >
-              <ArrowUp size={20} />
+              <ArrowUp size={iconSizes.xl} />
             </ActionIcon>
           </Tooltip>
         </Group>

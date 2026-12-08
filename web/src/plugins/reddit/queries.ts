@@ -1,19 +1,38 @@
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../../api/client.ts";
-import type { RedditBookmark, RedditFeed } from "../../api/types.gen.ts";
+import type {
+  RedditBookmark,
+  RedditFeed,
+  RedditPost,
+  RedditPostMedia,
+} from "../../api/types.gen.ts";
 
-export type { RedditBookmark, RedditFeed };
+export type { RedditBookmark, RedditFeed, RedditPost, RedditPostMedia };
 
 /** Every Reddit query sits under one root, which the plugin's events refresh. */
 export const redditKeys = {
   all: ["plugin", "reddit"],
   bookmarks: ["plugin", "reddit", "bookmarks"],
   feeds: ["plugin", "reddit", "feeds"],
-  redlib: ["plugin", "reddit", "redlib"],
+  listing: (path: string) => ["plugin", "reddit", "listing", path],
+  post: (id: string) => ["plugin", "reddit", "post", id],
 } as const;
 
 export const redditQueries = {
+  /** A Redlib listing (`/r/pics/top?t=week`), page by page; posts without media are left out. */
+  listing: (path: string) =>
+    infiniteQueryOptions({
+      getNextPageParam: (last: { next: string }) => last.next || undefined,
+      initialPageParam: "",
+      queryFn: ({ pageParam, signal }) =>
+        api.request("GET /api/plugins/reddit/listing", {
+          query: { path, ...(pageParam && { after: pageParam }) },
+          signal,
+        }),
+      queryKey: redditKeys.listing(path),
+      staleTime: 5 * 60_000,
+    }),
   /** The account's saved subreddits and users. */
   bookmarks: () =>
     queryOptions({
@@ -25,11 +44,16 @@ export const redditQueries = {
       queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/feeds", { signal }),
       queryKey: redditKeys.feeds,
     }),
-  /** The Redlib site the browser frames. */
-  redlib: () =>
+  /** One post, as a pasted link names it, with its comments, newest first. */
+  post: (id: string, subreddit?: string) =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/redlib", { signal }),
-      queryKey: redditKeys.redlib,
-      staleTime: Infinity,
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/reddit/posts/{id}", {
+          params: { id },
+          query: subreddit ? { subreddit } : {},
+          signal,
+        }),
+      queryKey: redditKeys.post(id),
+      staleTime: 5 * 60_000,
     }),
 };

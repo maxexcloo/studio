@@ -48,7 +48,7 @@ function ChoiceChip({
   );
 }
 
-/** Radiance publishes no result limit, so images offer legacy's one to eight; cloud makes one. */
+/** Radiance publishes no result limit, so images offer one to eight; cloud makes one. */
 const maxCount = 8;
 const secondsLabel = (seconds: number) => `${Number(seconds.toFixed(1))}s`;
 

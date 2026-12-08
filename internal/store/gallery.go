@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -31,7 +32,7 @@ type GalleryFilter struct {
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
 	Verdict    string `json:"verdict,omitempty"`
-	// ExcludeDisliked leaves disliked items out, as legacy's gallery did unless asked for them.
+	// ExcludeDisliked leaves disliked items out.
 	ExcludeDisliked bool   `json:"excludeDisliked,omitempty"`
 	From            *int64 `json:"from,omitempty"`
 	Until           *int64 `json:"until,omitempty"`
@@ -69,6 +70,33 @@ type GalleryPosition struct {
 	Offset int
 }
 
+// ParseGalleryCursor reads a page's cursor: an offset, or time.id for chronological sorts.
+func ParseGalleryCursor(raw string, chronological bool) (*GalleryPosition, bool) {
+	if raw == "" {
+		return nil, true
+	}
+	if !chronological {
+		n, err := strconv.Atoi(raw)
+		return &GalleryPosition{Offset: n}, err == nil && n > 0
+	}
+	created, id, ok := strings.Cut(raw, ".")
+	date, e1 := strconv.ParseInt(created, 10, 64)
+	n, e2 := strconv.ParseInt(id, 10, 64)
+	return &GalleryPosition{Time: date, ID: n}, ok && e1 == nil && e2 == nil && n > 0
+}
+
+// NextGalleryCursor continues after a page of limit items read from cursor.
+func NextGalleryCursor(last Media, cursor *GalleryPosition, limit int, chronological bool) string {
+	if chronological {
+		return strconv.FormatInt(last.CreatedAt, 10) + "." + strconv.FormatInt(last.ID, 10)
+	}
+	offset := 0
+	if cursor != nil {
+		offset = cursor.Offset
+	}
+	return strconv.Itoa(offset + limit)
+}
+
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
 	where, args := galleryWhere(account, filter)
 	clause := strings.Join(where, " AND ")
@@ -83,12 +111,10 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 			" ORDER BY rank.key LIMIT ? OFFSET ?", append(append([]any{string(ids)}, args...), limit, offset)...)
 	case filter.Sort == "liked" || filter.Sort == "disliked":
 		verdict := strings.TrimSuffix(filter.Sort, "d")
-		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+clause+
-			" ORDER BY verdict = ? DESC, created_at DESC, id DESC LIMIT ? OFFSET ?", append(args, verdict, limit, offset)...)
+		return s.galleryPage(ctx, clause, args, "verdict = ? DESC, created_at DESC, id DESC", []any{verdict}, limit, offset)
 	case filter.Sort == "random":
 		a, b := shuffle(filter.Seed)
-		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+clause+
-			" ORDER BY "+shuffled+", id LIMIT ? OFFSET ?", append(args, a, b, limit, offset)...)
+		return s.galleryPage(ctx, clause, args, shuffled+", id", []any{a, b}, limit, offset)
 	case filter.Sort == "variety":
 		order, err := s.varietyOrder(ctx, account, filter, clause, args)
 		if err != nil || offset >= len(order) {
@@ -107,6 +133,38 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 	}
 	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+clause+
 		" ORDER BY created_at"+direction+", id"+direction+" LIMIT ?", append(args, limit)...)
+}
+
+// galleryPage reads one page of a sort that can't page by time. It orders and pages the IDs
+// alone, then reads the page's columns, so the sort never carries every row's columns.
+func (s *Store) galleryPage(ctx context.Context, clause string, args []any, order string, orderArgs []any, limit, offset int) ([]Media, error) {
+	args = append(append(append(args, orderArgs...), limit, offset), orderArgs...)
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id IN (SELECT id FROM media WHERE "+clause+
+		" ORDER BY "+order+" LIMIT ? OFFSET ?) ORDER BY "+order, args...)
+}
+
+// GalleryIDs lists every item the filter matches, in no order, such as for selecting them all.
+func (s *Store) GalleryIDs(ctx context.Context, account int64, filter GalleryFilter) ([]int64, error) {
+	where, args := galleryWhere(account, filter)
+	if len(filter.IDs) > 0 {
+		ids, _ := json.Marshal(filter.IDs)
+		where = append(where, "id IN (SELECT value FROM json_each(?))")
+		args = append(args, string(ids))
+	}
+	rows, err := s.read.QueryContext(ctx, "SELECT id FROM media WHERE "+strings.Join(where, " AND "), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // shuffled permutes IDs by an affine map modulo a prime above 2^32, its multiplier and offset
@@ -184,7 +242,7 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	switch {
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
-	// As in legacy, uploads list only when asked for, or in a set, a collection or Trash.
+	// Uploads list only when asked for, or in a set, a collection or Trash.
 	case filter.Set == "" && filter.Collection == "" && !filter.Trash:
 		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
 	}

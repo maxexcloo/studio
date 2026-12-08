@@ -38,6 +38,7 @@ export const libraryKeys = {
   items: (kind: string) => ["plugin", "library", "items", kind],
   loraInfo: (name: string, model: string | null) => ["plugin", "library", "lora-info", name, model],
   loraRatings: ["plugin", "library", "lora-ratings"],
+  loraUsage: ["plugin", "library", "lora-usage"],
   loras: (model: string) => ["plugin", "library", "loras", model],
   models: ["plugin", "library", "models"],
   personIdeas: (assetIds: number[]) => ["plugin", "library", "person-ideas", ...assetIds],
@@ -86,6 +87,12 @@ export const libraryQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/library/loras/ratings", { signal }),
       queryKey: libraryKeys.loraRatings,
+    }),
+  /** How many of the account's results ran with each LoRA, and the newest of them. */
+  loraUsage: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/plugins/library/loras/usage", { signal }),
+      queryKey: libraryKeys.loraUsage,
     }),
   /** The LoRAs Radiance offers for a model. */
   loras: (model: string) =>

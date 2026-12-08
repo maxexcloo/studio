@@ -11,6 +11,7 @@ import {
 import { ArrowUp } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ClearButton } from "../../../ui/ClearButton";
 import { icons } from "../../../ui/icons";
 import { keepFocus } from "../../../ui/keepFocus";
@@ -143,7 +144,7 @@ export function ComposerEditor({
             ].map(({ icon: Icon, label, value }) => ({
               label: phone ? (
                 <Center>
-                  <Icon size={18} aria-hidden />
+                  <Icon size={iconSizes.lg} aria-hidden />
                   <VisuallyHidden>{label}</VisuallyHidden>
                 </Center>
               ) : (
@@ -170,7 +171,7 @@ export function ComposerEditor({
                 className={fill ? classes.resting : undefined}
                 type="submit"
                 radius="xl"
-                rightSection={phone ? undefined : <ArrowUp size={18} />}
+                rightSection={phone ? undefined : <ArrowUp size={iconSizes.lg} />}
                 flex={phone ? 1 : undefined}
                 disabled={submit.pending}
                 {...blockedProps(blockedReason)}

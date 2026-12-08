@@ -2,6 +2,7 @@ import { Button, Group, Menu, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { memo, useState } from "react";
 
+import { iconSizes } from "../../../theme";
 import { ChipPopup } from "../../../ui/ChipPopup";
 import { EmptyState } from "../../../ui/EmptyState";
 import { icons } from "../../../ui/icons";
@@ -116,7 +117,7 @@ export const PresetsChip = memo(function PresetsChip({
           aria-expanded={opened}
           onClick={() => setOpened(!opened)}
         >
-          <icons.preset size={16} />
+          <icons.preset size={iconSizes.md} />
         </Button>
       }
       onClear={() => select()}

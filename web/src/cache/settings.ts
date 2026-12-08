@@ -5,9 +5,11 @@ import { queryOptions } from "@tanstack/react-query";
 import { api } from "../api/client.ts";
 
 export const settingsKeys = {
+  configuration: ["settings", "configuration"],
   descriptions: ["settings", "descriptions"],
   diagnostics: ["settings", "diagnostics"],
   failed: ["settings", "failed"],
+  jobs: ["settings", "jobs"],
   maintenance: ["settings", "maintenance"],
   owners: ["settings", "owners"],
   sessions: ["settings", "sessions"],
@@ -16,6 +18,12 @@ export const settingsKeys = {
 } as const;
 
 export const settingsQueries = {
+  /** Studio's settings, each from studio.yaml, the app or its default. */
+  configuration: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/admin/settings", { signal }),
+      queryKey: settingsKeys.configuration,
+    }),
   /** Gallery captions and similarity vectors: how many are missing or outdated. */
   descriptions: () =>
     queryOptions({
@@ -32,6 +40,12 @@ export const settingsQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/admin/failed", { signal }),
       queryKey: settingsKeys.failed,
+    }),
+  /** Every account's unfinished work, then its failed and cancelled work still in the queue. */
+  jobs: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/admin/jobs", { signal }),
+      queryKey: settingsKeys.jobs,
     }),
   /** Schema versions and the unfinished work across every account. */
   maintenance: () =>

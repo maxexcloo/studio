@@ -2,6 +2,7 @@ import { Loader, Text } from "@mantine/core";
 import { useLayoutEffect } from "react";
 
 import { iconSizes } from "../../theme/tokens";
+import { ChatMarkdown } from "./ChatMarkdown";
 import { ChatThinking } from "./ChatThinking";
 import { useStreaming } from "./data";
 
@@ -28,7 +29,9 @@ export function StreamingReply({
         <ChatThinking text={streaming.thinking} answering={Boolean(streaming.text)} />
       )}
       {streaming?.text ? (
-        <div className={`${classes.reply} ${classes.text}`}>{streaming.text}</div>
+        <div className={classes.reply}>
+          <ChatMarkdown text={streaming.text} />
+        </div>
       ) : (
         replying &&
         !streaming?.thinking && (

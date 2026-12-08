@@ -1,25 +1,15 @@
 package plugin
 
 import (
-	"bytes"
-	"errors"
 	"fmt"
 	"os"
 
-	"gopkg.in/yaml.v3"
+	"github.com/maxexcloo/studio/internal/config"
 )
 
+// Settings decodes a plugin's settings strictly, naming a bad key.
 func Settings(values map[string]any, target any) error {
-	raw, err := yaml.Marshal(values)
-	if err != nil {
-		return errors.New("invalid plugin settings")
-	}
-	decoder := yaml.NewDecoder(bytes.NewReader(raw))
-	decoder.KnownFields(true)
-	if err := decoder.Decode(target); err != nil {
-		return errors.New("invalid plugin settings")
-	}
-	return nil
+	return config.Decode(values, target)
 }
 
 func Env(field, name string) (string, error) {

@@ -12,7 +12,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { StackedPhoneModal } from "../../ui/StackedPhoneModal";
 import { type SheetTyping, TextEntrySheet } from "../../ui/TextEntrySheet";
 import { usePhone } from "../../ui/usePhone";
-import { modelName as readableModel, useProfiles } from "../generation/composer/models";
+import { useModelName } from "../generation/composer/models";
 import { ProjectCard } from "./ProjectCard";
 import {
   type DreamProject,
@@ -69,9 +69,7 @@ export function DreamProjects({
   const projects = useQuery(dreamViews.projects());
   const inbox = useQuery(dreamViews.inbox());
   const since = useQuery(dreamQueries.state()).data?.lastVisit ?? null;
-  const { profiles } = useProfiles();
-  const modelName = (id: string) =>
-    profiles.find((profile) => profile.id === id)?.name ?? readableModel(id);
+  const modelName = useModelName();
   const [editing, setEditing] = useState<DreamProject>();
   const [deleting, setDeleting] = useState<DreamProject | null>(null);
   const closeEditor = () => (editing ? setEditing(undefined) : onCloseCreate());

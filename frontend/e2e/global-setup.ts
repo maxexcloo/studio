@@ -63,14 +63,15 @@ server: { host: "127.0.0.1", port: ${port}, public-url: "${origin}" }
 data-dir: ${join(dir, "data")}
 auth: { mode: single-user }
 radiance: { url: "${radiance.url}", api-key-env: RADIANCE_API_KEY }
+models: { embedding: fixture-embed }
 plugins:
   chat: { enabled: true }
-  civitai: { enabled: true, url: "${upstream.origin}/civitai", api-token-env: PROVIDER_TOKEN }
+  civitai: { enabled: true, url: "${upstream.origin}/civitai", api-key-env: PROVIDER_TOKEN }
   compare: { enabled: true }
   dream: { enabled: true, image-daily-limit: 4, image-models: [fixture-image] }
   library: { enabled: true }
-  reddit: { enabled: true, redlib-embed-url: "${redlib.origin}", redlib-url: "${redlib.origin}" }
-  taste: { enabled: true, embedding-model: fixture-embed }
+  reddit: { enabled: true, redlib-url: "${redlib.origin}" }
+  taste: { enabled: true }
 `;
   await writeFile(join(dir, "studio.yaml"), config);
   const studio = spawn(process.env.STUDIO_BINARY!, ["--config", join(dir, "studio.yaml")], {

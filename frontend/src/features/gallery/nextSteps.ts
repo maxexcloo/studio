@@ -12,6 +12,7 @@ import type { ChatNextStep, StoreMedia } from "studio-web/types";
 import { askAssistant } from "../generation/composer/assistData";
 import { type Choice, choiceActions } from "../generation/composer/assistMenu";
 import { useChatModel } from "../generation/composer/models";
+import { recordOpened } from "../settings/recordUsage";
 
 type Mode = "edit" | "recreate" | "motion";
 const choices = (steps?: ChatNextStep[]): Choice[] =>
@@ -72,10 +73,12 @@ export function useNextSteps(
   const refresh = () =>
     askAssistant(chat!, { action: "next-steps", mediaId: item.id, mode: narrowed(item, mode) });
   const fetch = (fresh: boolean) => {
-    if (chat)
-      void client
-        .fetchQuery(fresh ? { ...options, queryFn: refresh, staleTime: 0 } : options)
-        .catch(() => {});
+    if (!chat) return;
+    const loaded = client.fetchQuery(
+      fresh ? { ...options, queryFn: refresh, staleTime: 0 } : options,
+    );
+    if (fresh) void loaded.catch(() => {});
+    else recordOpened(mode === "motion" ? "animate" : "viewer", loaded);
   };
   const data = query.data;
   const pending = !!data && "status" in data;
@@ -84,7 +87,7 @@ export function useNextSteps(
   // No chat model can write them yet.
   const waiting =
     (query.error instanceof StudioError && query.error.status === 503) ||
-    !!failed?.startsWith("not available yet");
+    !!failed?.startsWith("Not available yet");
   return {
     load: () => fetch(false),
     suggestions: choiceActions({

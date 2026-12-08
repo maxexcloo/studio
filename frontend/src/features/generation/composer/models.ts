@@ -2,8 +2,8 @@
 // cards joined with their Library records, then the cloud plugin's models. Account and model
 // events refresh the lists; nothing refetches on a timer.
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { queries } from "studio-web";
+import { useCallback, useMemo } from "react";
+import { composerQueries, queries } from "studio-web";
 import { cloudQueries } from "studio-web/cloud";
 import { libraryQueries } from "studio-web/library";
 import type { JSONValue, QueueVideoLength } from "studio-web/types";
@@ -15,7 +15,9 @@ type Card = { [key: string]: JSONValue };
 
 export type Profile = {
   id: string;
-  kind: Kind;
+  /** Unknown until the model's card states what it makes, which Radiance learns on first use. */
+  kind: Kind | "unknown";
+  unknown: boolean;
   /** The Library record's name, else one read from the ID. */
   name: string;
   /** The model family LoRAs are filtered by, from the model's Library record. */
@@ -26,8 +28,12 @@ export type Profile = {
   loras?: boolean;
   /** Applies a negative prompt at its default guidance. */
   negative: boolean;
+  /** An image model whose card says it makes a transparent background. */
+  transparent?: boolean;
   /** The only step count a distilled model takes, so neither Steps nor Quality applies. */
   fixedSteps?: number;
+  /** A cloud model's quality choices, where it offers any. */
+  qualities?: string[];
   /** The largest image it makes, as width × height, and the number each side divides by. */
   maxPixels?: number;
   sizeMultiple?: number;
@@ -37,6 +43,8 @@ export type Profile = {
   defaults: Record<string, JSONValue>;
   /** Pictures an image request may carry: as many as its card says, else four for an editing model. */
   references: number;
+  /** A model that edits pictures, as its card says. */
+  edit: boolean;
   /** An editing model whose edits repaint only where a mask is painted. */
   inpaint: boolean;
   /** A video model's start frame and, for a keyframe model, its end frame. */
@@ -72,7 +80,7 @@ export const modelState = (state: unknown) =>
 /** The picker's groups in order. */
 export const modelGroups = ["Ready", "Loading", "Loads on Use", "Cloud", "Unavailable"];
 
-/** "flux-3-image-klein-iq8r" reads "Flux 3 Image Klein IQ8R" until the Library names it. */
+/** "flux-3-image-klein-iq8r" reads "Flux 3 Image Klein IQ8R", for a model Radiance doesn't list. */
 export const modelName = (id: string) =>
   id
     .split(/[-_\s/:]+/)
@@ -83,6 +91,16 @@ export const modelName = (id: string) =>
         : word[0]!.toUpperCase() + word.slice(1),
     )
     .join(" ");
+
+/** A model's name everywhere Studio shows one: Studio's name for it, else one read from its ID. */
+export function useModelName() {
+  const models = useQuery(queries.models()).data?.data;
+  const names = useMemo(
+    () => new Map((models ?? []).map(({ id, name }) => [id, name] as const)),
+    [models],
+  );
+  return useCallback((id: string) => names.get(id) || modelName(id), [names]);
+}
 
 /** The cloud plugin's day of use against the account's limit, which `cloud.quota` keeps current. */
 export function useCloudUsage(enabled: boolean) {
@@ -110,13 +128,16 @@ function useCloudModels(enabled: boolean): Profile[] {
             frames: { end: false, start: false },
             group: "Cloud",
             id: model.id,
+            edit: false,
             inpaint: false,
             kind,
             name: modelName(model.id),
             negative: false,
+            ...(model.qualities?.length && { qualities: model.qualities }),
             references: 0,
             samplers: [],
             status: "Cloud",
+            unknown: false,
             videoReferences: 0,
           },
         ];
@@ -142,6 +163,7 @@ export function useProfiles() {
   const models = useQuery(queries.models());
   // The Library plugin's events refresh its records.
   const records = useQuery({ ...libraryQueries.models(), enabled: access.library });
+  const nameOf = useModelName();
   const clouds = useCloudModels(access.cloud);
   const profiles = useMemo(() => {
     const rows = new Map(
@@ -151,12 +173,12 @@ export function useProfiles() {
       ({ capabilities, card, family, familyName, id }) => {
         const raw = object(card);
         // Adapters (base:adapter cards) are LoRAs, not models.
-        if (raw.parent || (capabilities.kind !== "image" && capabilities.kind !== "video"))
-          return [];
+        const kind = capabilities.kind;
+        if (raw.parent || (kind !== "image" && kind !== "video" && kind !== "unknown")) return [];
         const record = rows.get(id)?.preset;
         const data = object(record?.data);
         const [status, group, color] = modelState(raw.state);
-        const video = capabilities.kind === "video" ? videoInputs(raw) : undefined;
+        const video = kind === "video" ? videoInputs(raw) : undefined;
         const recordFamily = typeof data.family === "string" ? data.family : undefined;
         return [
           {
@@ -176,17 +198,20 @@ export function useProfiles() {
             frames: video?.frames ?? { end: false, start: false },
             group,
             id,
+            edit: Boolean(capabilities.edit),
             inpaint: Boolean(capabilities.inpaint),
-            kind: capabilities.kind,
+            kind,
             length: capabilities.length,
-            name: record?.name || modelName(id),
+            name: nameOf(id),
             // Studio's queue sends an editing model up to four pictures.
             references:
-              capabilities.kind !== "image"
+              kind !== "image"
                 ? 0
                 : capabilities.references || (object(raw.capabilities).image_edit === true ? 4 : 0),
             samplers: capabilities.samplers ?? [],
             status,
+            transparent: Boolean(capabilities.transparent),
+            unknown: kind === "unknown",
             videoReferences: video?.videoReferences ?? 0,
           },
         ];
@@ -196,14 +221,30 @@ export function useProfiles() {
     return [...local, ...clouds].sort(
       (a, b) => order(a) - order(b) || a.name.localeCompare(b.name),
     );
-  }, [models.data, records.data, clouds]);
+  }, [models.data, records.data, nameOf, clouds]);
   return { error: models.error, isPending: models.isPending, profiles };
 }
 
-/** The first chat model, which writes for the prompt assistant. */
+/** The models that make `kind`, with those not yet known offered for it too. */
+export const ofKind = (profiles: Profile[], kind: Kind) =>
+  profiles.flatMap((profile) =>
+    profile.kind === kind ? [profile] : profile.unknown ? [{ ...profile, kind }] : [],
+  );
+
+/** The first of `models` whose ID is among `ids`, in that order, else the first model. */
+export const preferred = <Model extends { id: string }>(
+  models: Model[],
+  ...ids: (string | undefined)[]
+) => ids.flatMap((id) => models.filter((model) => id && model.id === id))[0] ?? models[0];
+
+/** The model that writes text: Where Work Runs' Default Text Model, else the first chat model. */
 export function useChatModel() {
   const models = useQuery(queries.models()).data?.data ?? [];
-  return models.find(({ card }) => object(object(card).capabilities).chat === true)?.id;
+  const chosen = useQuery(composerQueries.work()).data?.textModel;
+  return preferred(
+    models.filter(({ capabilities }) => capabilities.kind === "chat"),
+    chosen,
+  )?.id;
 }
 
 /** Whether a run reads a negative prompt: Radiance applies one only with guidance above 1. */

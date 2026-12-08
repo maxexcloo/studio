@@ -113,7 +113,7 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 	if err == nil {
 		for _, c := range changes {
 			s.Publish(account, "card", map[string]any{"id": c.ID, "status": c.Status})
-			if c.Status == "ready" && c.Project && s.VisionModel != "" {
+			if c.Status == "ready" && c.Project && s.Models.Vision != "" {
 				s.reviews.signal(account)
 			}
 		}
@@ -477,7 +477,8 @@ func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules policy)
 	var busy bool
 	var idleSince int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND status IN ('running','done')
+		// +status keeps SQLite on jobs_updated, newest first, rather than sorting every finished job.
+		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND +status IN ('running','done')
 			ORDER BY updated_at DESC,id DESC LIMIT 1),''),
 			EXISTS(SELECT 1 FROM jobs WHERE staged_set NOT LIKE 'dream:%' AND status IN ('queued','running','cancelling')),
 			coalesce((SELECT max(updated_at) FROM jobs WHERE staged_set NOT LIKE 'dream:%'),0)`).Scan(&loaded, &busy, &idleSince)

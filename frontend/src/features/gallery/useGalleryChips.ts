@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { queries } from "studio-web";
 
 import { formatDate } from "../../ui/dates";
@@ -8,6 +8,7 @@ import { useFilterChips } from "./FilterPanel";
 import { useFacets, useTimeline } from "./galleryData";
 import { type Strictness, emptyFilters } from "./galleryState";
 import { itemTitle } from "./itemLabels";
+import { runTitle } from "./RunCard";
 import { similarChipLabels, similarStrictnessOptions } from "./similarStrictness";
 import type { GalleryChoiceState } from "./useGalleryChoice";
 import type { GalleryListing } from "./useGalleryListing";
@@ -41,6 +42,10 @@ export function useGalleryChips(
     ...queries.collections(),
     enabled: Boolean(transient.collection),
   }).data;
+  const run = useInfiniteQuery({
+    ...queries.sets({ set: transient.set }),
+    enabled: Boolean(transient.set),
+  }).data?.pages[0]?.items?.[0];
   // "Chat · Fox Ideas" for one thread's results.
   const thread = useOriginThread({
     origin: transient.thread?.origin ?? "composer",
@@ -62,7 +67,7 @@ export function useGalleryChips(
   if (transient.set)
     extra.push({
       key: "set",
-      label: "This Run",
+      label: run ? runTitle(run) : "This Run",
       remove: () => setTransient({ set: undefined }, true),
     });
   if (transient.thread)
@@ -83,7 +88,11 @@ export function useGalleryChips(
       label: `Before ${formatDate(transient.until)}`,
       remove: () => setTransient({ until: undefined }),
     });
-  const chips = useFilterChips(choice.filters, setFilters, extra);
+  // Review lists unrated items alone, so it offers no Rating.
+  const rating = listing.filter.review !== "pending";
+  const chips = useFilterChips(choice.filters, setFilters, extra).filter(
+    (chip) => rating || chip.key !== "rating",
+  );
   return {
     chips,
     labels: chips.map((chip) => chip.label),
@@ -99,5 +108,6 @@ export function useGalleryChips(
     },
     facets,
     compare,
+    rating,
   };
 }

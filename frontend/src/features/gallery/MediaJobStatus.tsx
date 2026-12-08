@@ -2,6 +2,7 @@ import { Button, Group, Image, Loader, Paper, Stack, Text, ThemeIcon } from "@ma
 import { useCancelJob, type FeedEntry } from "studio-web";
 
 import { icons } from "../../ui/icons";
+import { useModelName } from "../generation/composer/models";
 import { jobReason, jobStatus } from "../shell/queueModel";
 import { JobProgressBar } from "../shell/QueueParts";
 import { useQueueControls } from "../shell/useQueueControls";
@@ -15,6 +16,7 @@ import classes from "./MediaJobStatus.module.css";
 export function MediaJobStatus({ entry }: { entry: FeedEntry }) {
   const { job, phase, previews } = entry;
   const cancel = useCancelJob();
+  const modelName = useModelName();
   const { retry } = useQueueControls();
   const stop = (
     <Button
@@ -83,10 +85,10 @@ export function MediaJobStatus({ entry }: { entry: FeedEntry }) {
       {preview ? (
         <Image src={preview.url} alt="Partial Result" radius="md" mah="50dvh" fit="contain" />
       ) : (
-        <Loader size="sm" color="gray" aria-label={jobStatus(job)} />
+        <Loader size="sm" color="gray" aria-label={jobStatus(job, modelName)} />
       )}
       <Text size="lg" fw={600} ta="center">
-        {phase === "cancelling" ? "Stopping" : jobStatus(job)}
+        {phase === "cancelling" ? "Stopping" : jobStatus(job, modelName)}
       </Text>
       {jobReason(job) && (
         <Text size="sm" c="dimmed" ta="center" style={{ overflowWrap: "anywhere" }}>

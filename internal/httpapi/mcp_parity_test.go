@@ -1,0 +1,126 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/compare"
+	"github.com/maxexcloo/studio/internal/plugins/mcp"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// The previous app's MCP tools: URL-only clients, the upload page, links and estimates, repeated
+// and large generate calls, the queue's order, paged search, comparisons of existing images and
+// group edits.
+func TestMCPToolsKeepThePreviousAppsReach(t *testing.T) {
+	fakeFFmpeg(t)
+	t.Setenv("STUDIO_TEST_SIGNING", strings.Repeat("test", 8))
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "compare": compare.Plugin{}},
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "compare": {Enabled: true}})
+	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Grok"}`, nil, 201)).Token
+	headers := map[string]string{"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+	call := func(name, arguments string, target any) {
+		t.Helper()
+		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, arguments)
+		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
+		if reply.IsError || len(reply.Content) == 0 {
+			t.Fatalf("%s failed: %+v", name, reply)
+		}
+		if err := json.Unmarshal([]byte(reply.Content[0].Text), target); err != nil {
+			t.Fatalf("%s returned %s: %v", name, reply.Content[0].Text, err)
+		}
+	}
+
+	var link struct{ URL string }
+	call("upload_link", `{}`, &link)
+	page := request(t, f, "GET", strings.TrimPrefix(link.URL, f.url), "", nil, 200)
+	html, _ := io.ReadAll(page.Body)
+	page.Body.Close()
+	if !strings.Contains(string(html), `<form method="post" enctype="multipart/form-data">`) || strings.Contains(string(html), "<script") {
+		t.Fatalf("the upload link opened %s", html)
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, _ := form.CreateFormFile("file", "gum.png")
+	if _, err := io.Copy(part, base64.NewDecoder(base64.StdEncoding, strings.NewReader(png))); err != nil {
+		t.Fatal(err)
+	}
+	form.Close()
+	request(t, f, "POST", strings.TrimPrefix(link.URL, f.url), body.String(), map[string]string{"Content-Type": form.FormDataContentType()}, 201).Body.Close()
+	uploaded := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?origin=upload", "", nil, 200))
+	if len(uploaded.Items) != 1 || uploaded.Items[0].Title != "gum.png" {
+		t.Fatalf("the upload page's file: %+v", uploaded.Items)
+	}
+
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	type queued struct {
+		Jobs []struct {
+			ID    int64
+			Model string
+		}
+		Gallery string
+	}
+	generate := fmt.Sprintf(`{"prompt":"a gum tree","models":[%q],"count":10,"title":"Gum Trees"}`, radiancefake.ImageModel)
+	var first, again queued
+	call("generate", generate, &first)
+	call("generate", generate, &again)
+	if len(first.Jobs) != 2 || first.Gallery != f.url+"/images" || fmt.Sprint(again) != fmt.Sprint(first) {
+		t.Fatalf("ten images should queue as two jobs once: %+v then %+v", first, again)
+	}
+	if n := string(requestOf(t, f, first.Jobs[0].ID)["n"]) + string(requestOf(t, f, first.Jobs[1].ID)["n"]); n != "82" {
+		t.Fatalf("the jobs make %s images", n)
+	}
+	var listed struct {
+		Waiting []struct {
+			Position int
+			ID       int64
+		}
+	}
+	call("queue", `{}`, &listed)
+	if len(listed.Waiting) != 2 || listed.Waiting[0].Position != 1 || listed.Waiting[0].ID != first.Jobs[0].ID {
+		t.Fatalf("queue order: %+v", listed.Waiting)
+	}
+
+	ids := addItems(t, f, []fixtureItem{{"image", "A pebble", "", "{}", 64, 64, 1000}, {"image", "A pebble", "", "{}", 64, 64, 2000}})
+	var found struct {
+		Items []struct {
+			Media store.Media
+			App   string
+		}
+		NextCursor string
+	}
+	call("search", `{"query":"pebble","limit":1}`, &found)
+	if len(found.Items) != 1 || found.Items[0].Media.ID != ids[1] || found.Items[0].App != fmt.Sprintf("%s/images/%d", f.url, ids[1]) || found.NextCursor == "" {
+		t.Fatalf("first page: %+v", found)
+	}
+	cursor := found.NextCursor
+	found.NextCursor = ""
+	call("search", fmt.Sprintf(`{"query":"pebble","limit":1,"cursor":%q}`, cursor), &found)
+	if len(found.Items) != 1 || found.Items[0].Media.ID != ids[0] || found.NextCursor != "" {
+		t.Fatalf("second page: %+v", found)
+	}
+	var compared struct{ ID int64 }
+	call("variants", fmt.Sprintf(`{"action":"run","media":[%d,%d]}`, ids[0], ids[1]), &compared)
+	if compared.ID == 0 {
+		t.Fatal("variants did not compare the gallery images")
+	}
+
+	var admin store.AdminState
+	call("accounts", `{"action":"save_group","group":{"name":"Friends","allModels":true,"features":{"dream":true}}}`, &admin)
+	if !slices.ContainsFunc(admin.Groups, func(g store.Group) bool { return g.Name == "Friends" && g.Features["dream"] }) {
+		t.Fatalf("save_group: %+v", admin.Groups)
+	}
+}

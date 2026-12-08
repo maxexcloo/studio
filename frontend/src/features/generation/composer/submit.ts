@@ -3,11 +3,13 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, submitMutation } from "studio-web";
 
+import { recordSubmit } from "../../settings/recordUsage";
 import { useAccess } from "./access";
 import { type ComparisonBody, comparisonRun } from "./compare";
 import { type Draft, getDraft, useDraft, valueOf } from "./draft";
 import { useLoraCatalogue, useModelLoras } from "./loraData";
 import type { Profile } from "./models";
+import { usePersonModel } from "./people";
 import { useComposerProfile } from "./profile";
 import { activeLoras, jobBody, type JobBody } from "./request";
 import { composerMutations, useSettled } from "./settled";
@@ -117,7 +119,19 @@ export function useSubmitState() {
       : assisting
         ? "Wait for the prompt assistant to finish."
         : problems || undefined);
-  return { blockedReason, estimate, label };
+  return { assisting, blockedReason, estimate, label };
+}
+
+/** The draft on the model a run naming people moves to, without settings tuned to its own. */
+function personBody(draft: Draft, keeper: Profile) {
+  const {
+    guidance_scale: _guidance,
+    num_inference_steps: _steps,
+    quality: _quality,
+    sampler: _sampler,
+    ...settings
+  } = draft.settings;
+  return jobBody({ ...draft, model: keeper.id, settings }, keeper);
 }
 
 /** Sends the draft as it is now: one job, or one comparison; the draft stays for the next run. */
@@ -125,6 +139,7 @@ export function useSubmit(onSubmitted: (result: { comparison?: number; job?: num
   const access = useAccess();
   const client = useQueryClient();
   const { profile, profiles } = useComposerProfile();
+  const person = usePersonModel();
   const catalogue = useLoraCatalogue();
   const single = useMutation({ ...submitMutation(client), meta: { inlineError: true } });
   const compare = useMutation({
@@ -143,11 +158,17 @@ export function useSubmit(onSubmitted: (result: { comparison?: number; job?: num
       if (!profile) return;
       if (draft.compare && access.compare) {
         const run = comparisonRun(draft, profile, profiles, catalogue);
-        if (run.body) compare.mutate(run.body);
-      } else
-        single.mutate(jobBody(draft, profile), {
-          onSuccess: (job) => onSubmitted({ job: job.id }),
-        });
+        if (run.body) recordSubmit(false, compare.mutateAsync(run.body));
+      } else {
+        const sent = single.mutateAsync(
+          person ? personBody(draft, person.profile) : jobBody(draft, profile),
+        );
+        recordSubmit(Boolean(draft.parentId), sent);
+        sent.then(
+          (job) => onSubmitted({ job: job.id }),
+          () => {},
+        );
+      }
     },
   };
 }

@@ -5,8 +5,6 @@ import type { StoreMedia } from "studio-web/types";
 
 import { failure } from "../../ui/notify";
 import { saveBlob } from "../../ui/saveBlob";
-import { mediaFile } from "../generation/composer/referenceMedia";
-import { shownId } from "./mediaSource";
 
 export type BulkAction = "dislike" | "like" | "neutral" | "purge" | "restore" | "trash";
 
@@ -31,51 +29,42 @@ export async function bulkMedia(action: BulkAction, ids: number[]) {
 }
 
 /** Packs the files, each an upscale while Show Upscale is on. */
-export async function exportZip(items: StoreMedia[], upscaled: boolean) {
-  const zip = await api.request("POST /api/gallery/export", {
-    body: { ids: items.map((item) => item.id), upscaled },
-  });
+export async function exportZip(ids: number[], upscaled: boolean) {
+  const zip = await api.request("POST /api/gallery/export", { body: { ids, upscaled } });
   saveBlob(zip, "Studio Export.zip");
-}
-
-/** Shares the files, each an upscale while Show Upscale is on. */
-export async function shareFiles(items: StoreMedia[], upscaleShown: boolean) {
-  const files = await Promise.all(
-    items.map(async (item) => {
-      const blob = await (await fetch(mediaFile(shownId(item, upscaleShown)))).blob();
-      return new File([blob], `Studio ${item.id}.${blob.type.split("/")[1] ?? "bin"}`, {
-        type: blob.type,
-      });
-    }),
-  );
-  await navigator.share({ files });
 }
 
 /** Studio recreates up to this many items at once (internal/queue/reuse.go). */
 export const recreateLimit = 16;
 
-/** Uploads have no prompt or model to run again. */
-export const canRecreate = (item: StoreMedia) => Boolean(item.model && item.prompt.trim());
+/** Uploads have no prompt or model to run again; an item not loaded yet may be either. */
+export const canRecreate = (item?: StoreMedia) =>
+  !item || Boolean(item.model && item.prompt.trim());
 
 /**
  * Recreate On with Compare: each image runs again on the model at its seed and size, paired with
- * it as a comparison. Resolves with the last comparison and the images left out: those already on
- * the model, past the limit or failed, reporting the first failure.
+ * it as a comparison. Resolves with the last comparison and the images left out: those `loaded`
+ * shows are already on the model or can't run again, past the limit or failed, reporting the first
+ * failure.
  */
-export async function recreateOnCompared(images: StoreMedia[], model: string) {
+export async function recreateOnCompared(
+  images: number[],
+  loaded: Map<number, StoreMedia>,
+  model: string,
+) {
   const batch = images
-    .filter((item) => canRecreate(item) && item.model !== model)
+    .filter((id) => canRecreate(loaded.get(id)) && loaded.get(id)?.model !== model)
     .slice(0, recreateLimit);
-  const left = images.filter((item) => !batch.includes(item));
+  const left = images.filter((id) => !batch.includes(id));
   let last: number | undefined;
   let error: unknown;
-  for (const item of batch)
+  for (const id of batch)
     try {
       ({ id: last } = await api.request("POST /api/plugins/compare/comparisons/recreate", {
-        body: { mediaId: item.id, model },
+        body: { mediaId: id, model },
       }));
     } catch (reason) {
-      left.push(item);
+      left.push(id);
       error ??= reason;
     }
   if (error) failure(error);

@@ -1,6 +1,6 @@
-import { Stack, Switch, Text } from "@mantine/core";
+import { Button, Group, Stack, Switch, Text } from "@mantine/core";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { api, keys, queries, settingsKeys, settingsQueries } from "studio-web";
 import { cloudKeys } from "studio-web/cloud";
 import type { StoreQueueState } from "studio-web/types";
@@ -12,6 +12,7 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { usePlugin } from "../auth/AccountGate";
 import { ServiceHealthSummary } from "../shell/ServiceHealth";
 import { CloudCredits } from "./CloudCredits";
+import { UnfinishedItems } from "./UnfinishedItems";
 import { useSave } from "./useSave";
 import { WorkerModels } from "./WorkerModels";
 
@@ -19,6 +20,7 @@ const workerKeys = [
   keys.models,
   keys.queue,
   keys.services,
+  settingsKeys.jobs,
   settingsKeys.maintenance,
   cloudKeys.credits,
 ];
@@ -32,6 +34,7 @@ export function WorkerSettings({ heading }: { heading: ReactNode }) {
   const cloud = usePlugin("cloud");
   const queue = useQuery(queries.queue()).data;
   const unfinished = useQuery(settingsQueries.maintenance()).data?.unfinished;
+  const [managing, setManaging] = useState(false);
   const refreshing =
     useIsFetching({
       predicate: (query) =>
@@ -77,9 +80,15 @@ export function WorkerSettings({ heading }: { heading: ReactNode }) {
         </SettingRow>
         <SettingRow
           label="Unfinished Items"
-          description="Work waiting or running for every account. Each account stops, retries or clears its own in the queue."
+          description="Work waiting or running for every account. Each account stops, retries or clears its own in the queue; Manage does it for any account."
         >
-          {unfinished !== undefined && <Text size="sm">{plural(unfinished, "item")}</Text>}
+          <Group gap="xs" wrap="nowrap">
+            {unfinished !== undefined && <Text size="sm">{plural(unfinished, "item")}</Text>}
+            <Button size="compact-sm" variant="default" onClick={() => setManaging(true)}>
+              Manage
+            </Button>
+          </Group>
+          <UnfinishedItems opened={managing} onClose={() => setManaging(false)} />
         </SettingRow>
       </SettingGroup>
       <SettingGroup title="Services">

@@ -2,7 +2,7 @@ import { type FloatingPosition, Menu, Text } from "@mantine/core";
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
 
-import { menuWidth } from "../theme";
+import { iconSizes, menuWidth } from "../theme";
 import { MenuRows, opened, useSideMenus } from "./ActionMenuParts";
 import type { Action, ActionGroups } from "./actions";
 import { useVisibleRect } from "./useKeyboard";
@@ -102,7 +102,7 @@ export function ActionMenuItems({
       <Menu.Item
         id={backId}
         aria-label="Back"
-        leftSection={<ChevronLeft size={16} />}
+        leftSection={<ChevronLeft size={iconSizes.md} />}
         rightSection={
           <Text size="xs" c="dimmed" truncate className={classes.menuTitle}>
             {level.label}
