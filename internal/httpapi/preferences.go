@@ -49,6 +49,23 @@ func (a API) sessions(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 }
 
+// signOutOthers ends every session of the account but this one, answering with what is left.
+func (a API) signOutOthers(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	ctx, account := r.Context(), session.Account.ID
+	ended, err := a.DB.RevokeOtherSessions(ctx, account, session.Key)
+	if !lookup(w, err) {
+		return
+	}
+	for id, hash := range ended {
+		a.Events.Disconnect(hash)
+		a.Events.Publish(account, "session.revoked", map[string]string{"id": id})
+	}
+	list, err := a.DB.SessionDevices(ctx, account, session.Key)
+	if lookup(w, err) {
+		send(w, 200, list)
+	}
+}
+
 func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	ctx, account := r.Context(), session.Account.ID
 	switch r.Method {
