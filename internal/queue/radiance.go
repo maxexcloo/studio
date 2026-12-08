@@ -82,55 +82,70 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
 	_ = json.Unmarshal(request["partial_images"], &previews)
-	body, err := json.Marshal(upstream(request))
-	if err != nil {
-		return err
-	}
-	var completed int
-	var seen map[int]bool
+	var seed *uint64
+	_ = json.Unmarshal(request["seed"], &seed)
+	// Radiance renders a request's images together, so each goes on its own, one after another,
+	// and shows its previews while it renders.
+	request["n"] = json.RawMessage("1")
 	reporter.Submitted()
+	for index := range n {
+		if seed != nil {
+			request["seed"], _ = json.Marshal(*seed + uint64(index))
+		}
+		body, err := json.Marshal(upstream(request))
+		if err != nil {
+			return err
+		}
+		if err := p.image(ctx, job, endpoint, body, request, reporter, index, n, previews); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// image streams one image of a job's n, at index, and saves it.
+func (p imageProvider) image(ctx context.Context, job store.Job, endpoint string, body []byte, request map[string]json.RawMessage,
+	reporter *Reporter, index, n, previews int) error {
 	for {
-		completed, seen = 0, map[int]bool{}
-		err = p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
+		saved := false
+		err := p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
 			mime := "image/" + image.Format
 			if strings.HasSuffix(image.Type, ".partial_image") {
 				data, err := base64.StdEncoding.DecodeString(image.Base64)
 				if err != nil {
 					return err
 				}
-				reporter.Partial(image.Index, image.Step, Preview{MIME: mime, Data: data})
+				reporter.Partial(index, image.Step, Preview{MIME: mime, Data: data})
 				// Radiance counts previews per image, starting at one.
-				return reporter.Progress(100 * (image.Index*(previews+1) + image.Step) / max(1, n*(previews+1)))
+				return reporter.Progress(100 * (index*(previews+1) + image.Step) / max(1, n*(previews+1)))
+			}
+			if saved {
+				return errors.New("Radiance repeated a completed image")
 			}
 			record, err := result(job, request, "image", mime, image.Size, 0, image.Seed, image.Served)
 			if err != nil {
 				return err
 			}
-			if seen[image.Index] {
-				return errors.New("Radiance repeated a completed image")
-			}
-			seen[image.Index] = true
-			completed++
+			saved = true
 			if err := reporter.Save(ctx, media.Input{
 				Record: record, Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(image.Base64))),
 			}); err != nil {
 				return err
 			}
-			return reporter.Progress(100 * completed / max(1, n))
+			return reporter.Progress(100 * (index + 1) / max(1, n))
 		})
-		// A request Radiance couldn't take yet goes again, unless some images were already saved.
+		// A request Radiance couldn't take yet goes again, unless its image was already saved.
 		delay, again := radiance.Again(err)
-		if !again || completed > 0 {
-			break
+		if !again || saved {
+			if err == nil && !saved {
+				return errors.New("Radiance image stream ended without the image")
+			}
+			return err
 		}
 		if err := wait(ctx, delay); err != nil {
 			return err
 		}
 	}
-	if err == nil && completed != n {
-		return fmt.Errorf("Radiance image stream ended after %d of %d images", completed, n)
-	}
-	return err
 }
 
 func (imageProvider) Cancel(context.Context, store.Job) error { return nil }
