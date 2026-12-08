@@ -5,7 +5,6 @@ import { Fragment, type Ref } from "react";
 import { iconSizes, menuWidth } from "../theme";
 import { ChosenMark } from "./NameWithFlags";
 import { PopupTooltip } from "./PopupTooltip";
-import { usePhone } from "./usePhone";
 
 import classes from "./ViewMenu.module.css";
 
@@ -38,7 +37,6 @@ export function ViewMenu<T extends string>({
   compact?: boolean;
   ref?: Ref<HTMLButtonElement>;
 }) {
-  const phone = usePhone();
   const current = groups.flat().find((choice) => choice.value === value);
   return (
     <Menu position="bottom-start" width={menuWidth} onOpen={onOpen}>
@@ -46,10 +44,10 @@ export function ViewMenu<T extends string>({
         <Menu.Target>
           <Button
             ref={ref}
-            size={phone ? "compact-sm" : "compact-md"}
+            size="sm"
+            radius="xl"
             px={compact ? 4 : undefined}
-            variant="subtle"
-            color="gray"
+            variant="default"
             aria-label={label}
             aria-describedby={describedBy}
             rightSection={<ChevronDown size={iconSizes.sm} />}
