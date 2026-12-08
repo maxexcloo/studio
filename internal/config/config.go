@@ -57,9 +57,9 @@ type Radiance struct {
 }
 
 type Assistant struct {
-	Model         string `yaml:"model" doc:"Writes next steps and outlines results: a Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
-	FallbackModel string `yaml:"fallback-model" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat" app:"true"`
-	VisionModel   string `yaml:"vision-model" doc:"Reads images for Recreate with AI: a cloud/ model that takes images or a Radiance chat model, which the ask may load. Unset, Studio writes from a resident vision model or the item's caption." example:"cloud/vision-model" app:"true"`
+	Model         string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results: a Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
+	FallbackModel string `yaml:"fallback-model" options:"models:chat" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat" app:"true"`
+	VisionModel   string `yaml:"vision-model" options:"models:vision+cloud" doc:"Reads images for Recreate with AI: a cloud/ model that takes images or a Radiance chat model, which the ask may load. Unset, Studio writes from a resident vision model or the item's caption." example:"cloud/vision-model" app:"true"`
 }
 
 type Downloader struct {
@@ -69,14 +69,14 @@ type Downloader struct {
 }
 
 type Models struct {
-	Vision    string `yaml:"vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and people, and reviews Dream project results." example:"vision-chat" app:"true"`
-	Embedding string `yaml:"embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
+	Vision    string `yaml:"vision" options:"models:vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and people, and reviews Dream project results." example:"vision-chat" app:"true"`
+	Embedding string `yaml:"embedding" options:"models:embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
 }
 
 type Background struct {
 	Window       string `yaml:"window" doc:"The daily span of local time when captions and Dream reviews run; embeddings run whenever Radiance is idle. Unset, any time." example:"01:00-07:00" app:"true"`
-	Timezone     string `yaml:"timezone" doc:"The window's time zone." example:"Australia/Sydney" app:"true"`
-	MaxPerMinute int    `yaml:"max-per-minute" doc:"The most background requests a minute." default:"12" app:"true"`
+	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"Australia/Sydney" app:"true"`
+	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
