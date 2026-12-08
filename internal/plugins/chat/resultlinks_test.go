@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -49,14 +47,14 @@ func TestDeadResultLinksGoFromSavedAndImportedReplies(t *testing.T) {
 			return err
 		}
 		_, err := appendMessages(ctx, tx, Conversation{ID: "old", Turn: "t"},
-			Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Show me " + link}},
-			Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: "Made " + link + "."}})
+			Message{Role: "user", Content: "Show me " + link},
+			Message{Role: "assistant", Content: "Made " + link + "."})
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }}}
+	s := &service{Store: db, Publish: func(int64, string, any) error { return nil }}
 	if err := s.initial(ctx); err != nil {
 		t.Fatal(err)
 	}

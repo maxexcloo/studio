@@ -10,11 +10,13 @@ import (
 	"errors"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // libreChat reads LibreChat's conversations; Studio never writes to it.
@@ -158,13 +160,13 @@ func libreChatThread(c libreChatConversation) ([]Message, bool) {
 	for _, m := range c.Messages {
 		byID[m.ID], parents[m.Parent] = m, true
 	}
-	for i := len(c.Messages) - 1; i >= 0; i-- {
-		if parents[c.Messages[i].ID] {
+	for _, v := range slices.Backward(c.Messages) {
+		if parents[v.ID] {
 			continue
 		}
 		var branch []libreChatMessage
 		seen := map[string]bool{}
-		for m, ok := c.Messages[i], true; ok && !seen[m.ID]; m, ok = byID[m.Parent] {
+		for m, ok := v, true; ok && !seen[m.ID]; m, ok = byID[m.Parent] {
 			branch = append([]libreChatMessage{m}, branch...)
 			seen[m.ID] = true
 		}
@@ -183,7 +185,7 @@ func libreChatBranch(branch []libreChatMessage) ([]Message, bool) {
 	for _, m := range branch {
 		if m.Mine {
 			turn = m.Parent
-			out = append(out, Message{Turn: turn, ChatMessage: radiance.ChatMessage{Role: "user", Content: m.Text}})
+			out = append(out, Message{Turn: turn, Role: "user", Content: m.Text})
 			continue
 		}
 		reply := radiance.ChatMessage{Role: "assistant"}
@@ -305,16 +307,12 @@ func (s *service) stripResultLinks(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	var found []reply
-	for rows.Next() {
+	found, err := store.Collect(rows, func(rows *sql.Rows) (reply, error) {
 		var r reply
-		if err := rows.Scan(&r.id, &r.content); err != nil {
-			rows.Close()
-			return err
-		}
-		found = append(found, r)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(found) == 0 {
+		err := rows.Scan(&r.id, &r.content)
+		return r, err
+	})
+	if err != nil || len(found) == 0 {
 		return err
 	}
 	left := 0

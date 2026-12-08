@@ -48,7 +48,7 @@ func (in SubscribeRequest) Record() (store.PushSubscription, error) {
 	if _, err = ecdh.P256().NewPublicKey(key); err != nil {
 		return store.PushSubscription{}, ErrInput
 	}
-	return store.PushSubscription{PushDevice: store.PushDevice{ID: in.DeviceID, Label: label}, Endpoint: s.Endpoint,
+	return store.PushSubscription{ID: in.DeviceID, Label: label, Endpoint: s.Endpoint,
 		Auth: base64.RawURLEncoding.EncodeToString(auth), P256DH: base64.RawURLEncoding.EncodeToString(key)}, nil
 }
 

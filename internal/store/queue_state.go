@@ -93,16 +93,11 @@ func (s *Store) WaitingAccounts(ctx context.Context) ([]int64, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	ids := []int64{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+		err := rows.Scan(&id)
+		return id, err
+	})
 }
 
 // Waiting lists the account's queued jobs in dispatch order.

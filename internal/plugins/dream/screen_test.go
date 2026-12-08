@@ -50,7 +50,7 @@ func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
 		t.Fatal(err)
 	}
 	proposals := newScheduler()
-	s := &service{Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }},
+	s := &service{Store: db, Publish: func(int64, string, any) error { return nil },
 		scheduler: newScheduler(), proposals: &proposals}
 	if err := s.screen(ctx, a.ID); err != nil {
 		t.Fatal(err)

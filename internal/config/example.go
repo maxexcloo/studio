@@ -88,7 +88,7 @@ func comment(b *bytes.Buffer, depth int, f reflect.StructField) {
 	}
 	prefix := "# " + strings.Repeat("  ", depth) + "# "
 	line := prefix
-	for _, word := range strings.Fields(doc) {
+	for word := range strings.FieldsSeq(doc) {
 		if len(line)+len(word) > 100 && line != prefix {
 			b.WriteString(strings.TrimRight(line, " ") + "\n")
 			line = prefix

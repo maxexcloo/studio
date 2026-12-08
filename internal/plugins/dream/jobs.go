@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -104,9 +105,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	used := []string{}
 	for i := range c.Members {
 		params := map[string]any{}
-		for key, value := range in.Params {
-			params[key] = value
-		}
+		maps.Copy(params, in.Params)
 		memberModel := model
 		if c.Members > 1 && len(in.Sides) == 0 && in.Model == "" {
 			memberModel = models[(slices.Index(models, model)+i)%len(models)]
@@ -124,9 +123,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 				}
 				memberModel = in.Sides[i].Model
 			}
-			for key, value := range in.Sides[i].Params {
-				params[key] = value
-			}
+			maps.Copy(params, in.Sides[i].Params)
 		}
 		if i < len(in.Prompts) {
 			prompt = in.Prompts[i]

@@ -133,8 +133,7 @@ func (a *Assistant) LocalVision(models []Model) (string, bool) {
 
 // cloudOut reports whether a cloud failure is an outage rather than a configuration error.
 func cloudOut(err error) bool {
-	var status *remote.Error
-	if errors.As(err, &status) {
+	if status, ok := errors.AsType[*remote.Error](err); ok {
 		return status.Status == 429 || status.Status >= 500
 	}
 	var network net.Error

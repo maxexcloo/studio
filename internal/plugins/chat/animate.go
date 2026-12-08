@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -326,9 +327,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			continue
 		}
 		params := map[string]json.RawMessage{}
-		for key, value := range input.Settings {
-			params[key] = value
-		}
+		maps.Copy(params, input.Settings)
 		params["prompt"], _ = json.Marshal(result.Prompts[i].Prompt)
 		if input.Seconds > 0 {
 			params["seconds"], _ = json.Marshal(strconv.FormatFloat(input.Seconds, 'f', -1, 64))

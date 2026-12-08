@@ -7,6 +7,8 @@ import (
 	"errors"
 	"log/slog"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func (s *service) signal() {
@@ -128,15 +130,12 @@ func (s *service) next(ctx context.Context) (int64, []embedding, error) {
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		batch, err = store.Collect(rows, func(rows *sql.Rows) (embedding, error) {
 			var item embedding
-			if err := rows.Scan(&account, &item.key, &item.text, &item.attempts); err != nil {
-				return err
-			}
-			batch = append(batch, item)
-		}
-		return rows.Err()
+			err := rows.Scan(&account, &item.key, &item.text, &item.attempts)
+			return item, err
+		})
+		return err
 	})
 	return account, batch, err
 }

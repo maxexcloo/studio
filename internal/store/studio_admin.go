@@ -51,15 +51,12 @@ func (s *Store) UsageTotals(ctx context.Context, actor int64, now time.Time) ([]
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		totals, err = Collect(rows, func(rows *sql.Rows) (UsageTotal, error) {
 			var t UsageTotal
-			if err := rows.Scan(&t.Action, &t.Surface, &t.Outcome, &t.Wait, &t.Count); err != nil {
-				return err
-			}
-			totals = append(totals, t)
-		}
-		return rows.Err()
+			err := rows.Scan(&t.Action, &t.Surface, &t.Outcome, &t.Wait, &t.Count)
+			return t, err
+		})
+		return err
 	})
 	return totals, err
 }
@@ -200,16 +197,15 @@ func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, erro
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		out, err = Collect(rows, func(rows *sql.Rows) (OwnerStats, error) {
 			var o OwnerStats
 			if err := rows.Scan(&o.AccountID, &o.Name, &o.Images, &o.Videos, &o.Bytes, &o.Removed); err != nil {
-				return err
+				return o, err
 			}
 			o.Items = o.Images + o.Videos
-			out = append(out, o)
-		}
-		return rows.Err()
+			return o, nil
+		})
+		return err
 	})
 	if err != nil {
 		return nil, err

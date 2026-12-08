@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -82,23 +83,20 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit i
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []base
-	for rows.Next() {
+	return store.Collect(rows, func(rows *sql.Rows) (base, error) {
 		var b base
 		var params []byte
 		var refs []byte
 		if err := rows.Scan(&b.id, &b.prompt, &b.model, &params, &b.projectID, &refs, &b.dreamKept); err != nil {
-			return nil, err
+			return b, err
 		}
 		_ = json.Unmarshal(refs, &b.references)
 		_ = json.Unmarshal(params, &b.params)
 		if b.params == nil {
 			b.params = map[string]any{}
 		}
-		out = append(out, b)
-	}
-	return out, rows.Err()
+		return b, nil
+	})
 }
 
 // carried is what new work keeps from its source: its LoRAs, size, steps and guidance.
@@ -139,12 +137,8 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	params := carried(b.params)
 	same := func(label string, model string, change map[string]any) side {
 		out := map[string]any{}
-		for k, v := range params {
-			out[k] = v
-		}
-		for k, v := range change {
-			out[k] = v
-		}
+		maps.Copy(out, params)
+		maps.Copy(out, change)
 		return side{Label: label, Model: model, Params: out}
 	}
 	var c constraints

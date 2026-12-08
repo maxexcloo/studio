@@ -365,8 +365,8 @@ func failing(tree map[string]any, path []string, t reflect.Type) string {
 	for _, key := range slices.Sorted(maps.Keys(tree)) {
 		at := append(slices.Clone(path), key)
 		single := any(tree[key])
-		for i := len(at) - 1; i >= 0; i-- {
-			single = map[string]any{at[i]: single}
+		for _, a := range slices.Backward(at) {
+			single = map[string]any{a: single}
 		}
 		if decode(single.(map[string]any), reflect.New(t).Interface()) == nil {
 			continue

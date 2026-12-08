@@ -128,7 +128,7 @@ func (s *service) userMessage(ctx context.Context, account int64, content string
 			return Message{}, err
 		}
 	}
-	return Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: content}, Images: images}, nil
+	return Message{Role: "user", Content: content, Images: images}, nil
 }
 
 // run starts a turn in the conversation, on model when it names one, which becomes the
@@ -296,7 +296,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		deltas.close()
 		// A stopped or broken reply keeps the text written so far.
 		if err != nil && written.Len() > 0 {
-			return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: written.String()}}, err
+			return &Message{Role: "assistant", Content: written.String()}, err
 		}
 		if err != nil {
 			return nil, err
@@ -342,7 +342,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if err != nil {
 				return nil, err
 			}
-			items = append(items, Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: call.ID, Content: string(raw)}})
+			items = append(items, Message{Role: "tool", ToolCallID: call.ID, Content: string(raw)})
 		}
 		var saved []Message
 		if err = s.Store.Write(ctx, func(tx *sql.Tx) error {

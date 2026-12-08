@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"math"
 	"strconv"
@@ -39,16 +40,11 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := []UsageRecord{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (UsageRecord, error) {
 		var row UsageRecord
-		if err := rows.Scan(&row.Day, &row.Model, &row.Kind, &row.Completed, &row.Failed, &row.Outputs, &row.Milliseconds, &row.Liked, &row.Rated); err != nil {
-			return nil, err
-		}
-		items = append(items, row)
-	}
-	return items, rows.Err()
+		err := rows.Scan(&row.Day, &row.Model, &row.Kind, &row.Completed, &row.Failed, &row.Outputs, &row.Milliseconds, &row.Liked, &row.Rated)
+		return row, err
+	})
 }
 
 // RecentTimings returns how long the account's last 20 finished jobs for a model ran, from the
@@ -60,17 +56,12 @@ func (s *Store) RecentTimings(ctx context.Context, account int64, kind, model st
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := []JobTiming{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (JobTiming, error) {
 		var ms int64
 		var request string
-		if err := rows.Scan(&ms, &request); err != nil {
-			return nil, err
-		}
-		items = append(items, JobTiming{ms, json.RawMessage(request)})
-	}
-	return items, rows.Err()
+		err := rows.Scan(&ms, &request)
+		return JobTiming{ms, json.RawMessage(request)}, err
+	})
 }
 
 // ExpectedSeconds averages recent run times, each scaled by how many more steps and seconds of

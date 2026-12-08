@@ -114,8 +114,7 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	}
 	item, err := s.ingest(r.Context(), a, post{ID: id, Title: input.Title, Author: input.Author, Subreddit: input.Subreddit},
 		input.Index, input.Kind, input.Path)
-	var refused importRefused
-	if errors.As(err, &refused) {
+	if refused, ok := errors.AsType[importRefused](err); ok {
 		plugin.Problem(w, 502, refused.Error())
 		return
 	}

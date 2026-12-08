@@ -23,16 +23,12 @@ func LoRARatings(ctx context.Context, db *store.Store, account int64) ([]loraRat
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var r loraRating
-			r.Rating = new(string)
-			if err := rows.Scan(&r.Name, r.Rating); err != nil {
-				return err
-			}
-			list = append(list, r)
-		}
-		return rows.Err()
+		list, err = store.Collect(rows, func(rows *sql.Rows) (loraRating, error) {
+			r := loraRating{Rating: new(string)}
+			err := rows.Scan(&r.Name, r.Rating)
+			return r, err
+		})
+		return err
 	})
 	return list, err
 }

@@ -33,15 +33,12 @@ func (s *Store) Admin(ctx context.Context, actor int64) (AdminState, error) {
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		state.Accounts, err = Collect(rows, func(rows *sql.Rows) (AdminAccount, error) {
 			var a AdminAccount
-			if err := rows.Scan(&a.ID, &a.Name, &a.Subject, &a.Role, &a.GroupID, &a.Disabled); err != nil {
-				return err
-			}
-			state.Accounts = append(state.Accounts, a)
-		}
-		if err := rows.Err(); err != nil {
+			err := rows.Scan(&a.ID, &a.Name, &a.Subject, &a.Role, &a.GroupID, &a.Disabled)
+			return a, err
+		})
+		if err != nil {
 			return err
 		}
 		groups, err := tx.QueryContext(ctx, "SELECT id,name,models,all_models,features FROM account_groups ORDER BY name,id")
@@ -259,16 +256,11 @@ func (s *Store) AccessRecipients(ctx context.Context, account int64, group strin
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+		err := rows.Scan(&id)
+		return id, err
+	})
 }
 
 func (s *Store) RestrictedModel(ctx context.Context, model string) (bool, error) {

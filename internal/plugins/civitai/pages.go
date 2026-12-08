@@ -79,15 +79,12 @@ func (s *service) listPages(w http.ResponseWriter, r *http.Request, a store.Acco
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		items, err = store.Collect(rows, func(rows *sql.Rows) (savedPage, error) {
 			var p savedPage
-			if err := rows.Scan(&p.ID, &p.Name, &p.Path); err != nil {
-				return err
-			}
-			items = append(items, p)
-		}
-		return rows.Err()
+			err := rows.Scan(&p.ID, &p.Name, &p.Path)
+			return p, err
+		})
+		return err
 	})
 	if err != nil {
 		plugin.Internal(w, err)

@@ -344,16 +344,11 @@ func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64,
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
+	return store.Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+		err := rows.Scan(&id)
+		return id, err
+	})
 }
 
 func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -468,15 +463,12 @@ func (s *service) discardWithdrawn(ctx context.Context, account int64) {
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		ids, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) {
 			var id int64
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			ids = append(ids, id)
-		}
-		return rows.Err()
+			err := rows.Scan(&id)
+			return id, err
+		})
+		return err
 	})
 	for _, id := range ids {
 		err = errors.Join(err, s.Media.Trash(ctx, account, id))

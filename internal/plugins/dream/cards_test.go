@@ -6,8 +6,6 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
-
-	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 func TestComparisonsStayOutOfTheFeed(t *testing.T) {
@@ -23,7 +21,7 @@ func TestComparisonsStayOutOfTheFeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Services: plugin.Services{Store: db}}
+	s := &service{Store: db}
 	read := func(handler func(*httptest.ResponseRecorder)) []string {
 		w := httptest.NewRecorder()
 		handler(w)
@@ -63,7 +61,7 @@ func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Services: plugin.Services{Store: db, Enabled: func(string) bool { return false }}}
+	s := &service{Store: db, Enabled: func(string) bool { return false }}
 	w := httptest.NewRecorder()
 	s.cards(w, httptest.NewRequestWithContext(ctx, "GET", "/cards", nil), a)
 	var page cardPage
@@ -99,7 +97,7 @@ func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
 func TestVisitsCloseTogetherAreOne(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
-	s := &service{Services: plugin.Services{Store: db}}
+	s := &service{Store: db}
 	visit := func() *int64 {
 		w := httptest.NewRecorder()
 		s.visit(w, httptest.NewRequestWithContext(ctx, "POST", "/visit", nil), a)

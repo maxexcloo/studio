@@ -172,16 +172,11 @@ func (s *Store) SessionDevices(ctx context.Context, account int64, current strin
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []SessionDevice{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (SessionDevice, error) {
 		var d SessionDevice
-		if err := rows.Scan(&d.ID, &d.CreatedAt, &d.ExpiresAt, &d.Current); err != nil {
-			return nil, err
-		}
-		out = append(out, d)
-	}
-	return out, rows.Err()
+		err := rows.Scan(&d.ID, &d.CreatedAt, &d.ExpiresAt, &d.Current)
+		return d, err
+	})
 }
 
 func (s *Store) RevokeSessionDevice(ctx context.Context, account int64, id string) (string, error) {
@@ -235,16 +230,7 @@ func (s *Store) Prompts(ctx context.Context, account int64, field, q string) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []PromptRecord{}
-	for rows.Next() {
-		row, err := scanPrompt(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, row)
-	}
-	return out, rows.Err()
+	return Collect(rows, func(rows *sql.Rows) (PromptRecord, error) { return scanPrompt(rows) })
 }
 
 // RecordedPrompt reads the history row a submitted job's prompt left, if the account keeps one.

@@ -62,8 +62,7 @@ func Respond(w http.ResponseWriter, err error, notFound string) bool {
 		return false
 	}
 	body := map[string]string{"error": err.Error()}
-	var field queue.FieldError
-	if errors.As(err, &field) {
+	if field, ok := errors.AsType[queue.FieldError](err); ok {
 		body["field"] = field.Field
 	}
 	JSON(w, status, body)

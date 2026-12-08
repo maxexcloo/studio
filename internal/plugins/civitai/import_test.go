@@ -13,7 +13,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -52,7 +51,7 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Services: plugin.Services{Store: db, Media: files, Context: context.Background()}, client: client,
+	s := &service{Store: db, Media: files, Context: context.Background(), client: client,
 		cache: &answers{entries: map[string]answer{}}, download: &http.Client{Transport: pictures{picture}}}
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("POST", "/media/5/import", nil)

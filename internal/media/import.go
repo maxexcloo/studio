@@ -37,7 +37,7 @@ type readCloser struct {
 func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin) (Input, error) {
 	body := bufio.NewReaderSize(input, 65536)
 	head, _ := body.Peek(512)
-	format := strings.Split(http.DetectContentType(head), ";")[0]
+	format, _, _ := strings.Cut(http.DetectContentType(head), ";")
 	switch {
 	case len(head) > 12 && string(head[4:8]) == "ftyp" && strings.Contains(string(head[8:min(32, len(head))]), "avif"):
 		format = "image/avif"

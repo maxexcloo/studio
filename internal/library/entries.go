@@ -94,15 +94,8 @@ func entries(ctx context.Context, db *store.Store, owner int64, kind, query, aft
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			e, err := scanSaved(rows)
-			if err != nil {
-				return err
-			}
-			items = append(items, e)
-		}
-		return rows.Err()
+		items, err = store.Collect(rows, func(rows *sql.Rows) (Entry, error) { return scanSaved(rows) })
+		return err
 	})
 	return items, err
 }

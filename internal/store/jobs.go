@@ -164,16 +164,7 @@ func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) (
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	list := []Job{}
-	for rows.Next() {
-		j, err := scanJob(rows)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, j)
-	}
-	return list, rows.Err()
+	return Collect(rows, func(rows *sql.Rows) (Job, error) { return scanJob(rows) })
 }
 
 // StartJob records when the provider took the job, the start of its run time.

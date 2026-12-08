@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -16,7 +15,7 @@ import (
 // none while the area's taste is off, and none naming a word or tag disliked as never. Likes and
 // Dislikes text is for text writers (SteeringFor), never added to these prompts.
 func Inspiration(ctx context.Context, db *store.Store, account int64, area string) ([]string, error) {
-	s := service{Services: plugin.Services{Store: db}}
+	s := service{Store: db}
 	steering, err := s.steering(ctx, account, area)
 	if err != nil || !steering.On {
 		return nil, err

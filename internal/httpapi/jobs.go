@@ -85,8 +85,7 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	}
 	if !errors.Is(err, io.EOF) || strings.TrimSpace(input.Model) == "" || len(input.Request) == 0 || input.Request[0] != '{' ||
 		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
 			return store.Job{}, false
 		}

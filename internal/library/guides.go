@@ -40,15 +40,8 @@ func BoundGuides(ctx context.Context, db *store.Store, a store.Account, model, t
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			entry, err := scan(rows)
-			if err != nil {
-				return err
-			}
-			result = append(result, entry)
-		}
-		return rows.Err()
+		result, err = store.Collect(rows, func(rows *sql.Rows) (Entry, error) { return scan(rows) })
+		return err
 	})
 	return result, err
 }

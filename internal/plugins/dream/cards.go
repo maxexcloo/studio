@@ -138,22 +138,21 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
+	result, err = store.Collect(rows, func(rows *sql.Rows) (card, error) {
 		var c card
 		var jobs, choices, inputs []byte
 		if err := rows.Scan(&c.ID, &c.Format, &c.Members, &c.Source, &c.Question, &c.Kind, &c.Status, &c.Prompt, &c.Reason, &c.Error, &c.Verdict, &c.CreatedAt, &c.SourceID, &c.ParentCard,
 			&c.Provider, &c.ProjectID, &c.Notes, &c.ReviewScore, &c.ReviewNote, &c.PassReason, &inputs, &jobs, &choices); err != nil {
-			return nil, err
+			return c, err
 		}
 		c.Inputs = inputs
 		if err := json.Unmarshal(jobs, &c.Jobs); err != nil {
-			return nil, err
+			return c, err
 		}
 		if err := json.Unmarshal(choices, &c.Choices); err != nil {
-			return nil, err
+			return c, err
 		}
-		result = append(result, c)
-	}
-	return result, rows.Err()
+		return c, nil
+	})
+	return result, err
 }

@@ -157,16 +157,11 @@ func (s *Store) GalleryIDs(ctx context.Context, account int64, filter GalleryFil
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	ids := []int64{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+		err := rows.Scan(&id)
+		return id, err
+	})
 }
 
 // shuffled permutes IDs by an affine map modulo a prime above 2^32, its multiplier and offset
@@ -203,16 +198,12 @@ func (s *Store) varietyOrder(ctx context.Context, account int64, filter GalleryF
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	order := []int64{}
-	for rows.Next() {
+	order, err := Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		order = append(order, id)
-	}
-	if err := rows.Err(); err != nil {
+		err := rows.Scan(&id)
+		return id, err
+	})
+	if err != nil {
 		return nil, err
 	}
 	s.variety.put(string(key), order)
@@ -363,16 +354,7 @@ func (s *Store) galleryRows(ctx context.Context, query string, args ...any) ([]M
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := []Media{}
-	for rows.Next() {
-		item, err := scanMedia(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, rows.Err()
+	return Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
 }
 
 func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *string) (Media, error) {
@@ -485,17 +467,11 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	result := []GallerySet{}
-	for rows.Next() {
+	return Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
 		var set GallerySet
-		if err := rows.Scan(&set.ID, &set.Title, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover,
-			&set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model); err != nil {
-			return nil, err
-		}
-		result = append(result, set)
-	}
-	return result, rows.Err()
+		err := rows.Scan(&set.ID, &set.Title, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model)
+		return set, err
+	})
 }
 
 // TitleSet names one of the account's sets; an empty title clears it.

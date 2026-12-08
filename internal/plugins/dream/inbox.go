@@ -69,15 +69,8 @@ func (s *service) inbox(w http.ResponseWriter, r *http.Request, a store.Account)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			p, err := scanProposal(rows)
-			if err != nil {
-				return err
-			}
-			list = append(list, p)
-		}
-		return rows.Err()
+		list, err = store.Collect(rows, func(rows *sql.Rows) (proposal, error) { return scanProposal(rows) })
+		return err
 	})
 	if replyError(w, err) {
 		plugin.JSON(w, http.StatusOK, map[string]any{"proposals": list})

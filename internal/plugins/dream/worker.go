@@ -100,15 +100,12 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		changes, err = store.Collect(rows, func(rows *sql.Rows) (change, error) {
 			var c change
-			if err := rows.Scan(&c.ID, &c.Status, &c.Project); err != nil {
-				return err
-			}
-			changes = append(changes, c)
-		}
-		return rows.Err()
+			err := rows.Scan(&c.ID, &c.Status, &c.Project)
+			return c, err
+		})
+		return err
 	})
 	if err == nil {
 		for _, c := range changes {

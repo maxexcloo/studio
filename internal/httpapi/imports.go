@@ -110,8 +110,7 @@ func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Sess
 		return
 	}
 	item, err := a.Media.ImportURL(r.Context(), session.Account.ID, form.URL)
-	var refused media.ImportError
-	if errors.As(err, &refused) {
+	if refused, ok := errors.AsType[media.ImportError](err); ok {
 		plugin.Problem(w, refused.Status, refused.Message)
 		return
 	}

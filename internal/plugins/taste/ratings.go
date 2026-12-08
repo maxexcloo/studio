@@ -121,21 +121,20 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		samples, err = store.Collect(rows, func(rows *sql.Rows) (sample, error) {
 			var item sample
 			var at int64
 			var width, height float64
 			var params, tags string
 			if err := rows.Scan(&item.id, &item.prompt, &item.title, &item.model, &at, &item.weight, &item.kind, &item.path,
 				&width, &height, &params, &item.caption, &tags); err != nil {
-				return err
+				return item, err
 			}
 			item.setTags(tags)
 			item.loras, item.shape = loraNames([]byte(params)), shapeOf(width, height)
-			samples = append(samples, item)
-		}
-		if err := rows.Err(); err != nil {
+			return item, nil
+		})
+		if err != nil {
 			return err
 		}
 		p, err = readPreferences(ctx, tx, account)

@@ -177,20 +177,19 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		items, err = store.Collect(rows, func(rows *sql.Rows) (comparison, error) {
 			var c comparison
 			var data []byte
 			if err := rows.Scan(&c.ID, &c.Title, &c.Prompt, &c.Status, &c.CreatedAt, &c.ArchivedAt,
 				&c.ParentID, &c.SourceID, &c.WinnerID, &c.Seed, &data); err != nil {
-				return err
+				return c, err
 			}
 			if err := json.Unmarshal(data, &c.Variants); err != nil {
-				return err
+				return c, err
 			}
-			items = append(items, c)
-		}
-		return rows.Err()
+			return c, nil
+		})
+		return err
 	})
 	return items, err
 }
@@ -219,15 +218,12 @@ func (s *service) dreamKept(w http.ResponseWriter, r *http.Request, a store.Acco
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		out, err = store.Collect(rows, func(rows *sql.Rows) (dreamResult, error) {
 			var result dreamResult
-			if err := rows.Scan(&result.CardID, &result.MediaID, &result.Prompt, &result.Model, &result.Kind, &result.Verdict); err != nil {
-				return err
-			}
-			out = append(out, result)
-		}
-		return rows.Err()
+			err := rows.Scan(&result.CardID, &result.MediaID, &result.Prompt, &result.Model, &result.Kind, &result.Verdict)
+			return result, err
+		})
+		return err
 	})
 	if respond(w, err) {
 		plugin.JSON(w, http.StatusOK, map[string]any{"results": out})

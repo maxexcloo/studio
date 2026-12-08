@@ -345,9 +345,9 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	d := &download{source: source, cancel: cancel, changed: make(chan struct{}), Download: Download{
+	d := &download{source: source, cancel: cancel, changed: make(chan struct{}),
 		ID: rand.Text(), URL: req.URL, Directory: req.Directory, Name: req.Name, Path: s.path(req.Directory, req.Name),
-		State: Queued, SHA256: req.SHA256, Started: time.Now().UnixMilli()}, metadata: req.Metadata}
+		State: Queued, SHA256: req.SHA256, Started: time.Now().UnixMilli(), metadata: req.Metadata}
 	s.downloads[d.ID] = d
 	s.prune()
 	s.workers.Add(1)
