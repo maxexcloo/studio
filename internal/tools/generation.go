@@ -392,20 +392,6 @@ func (s services) modelDefaults(ctx context.Context, kind string) (map[string]pl
 	return s.Library.Models(ctx, kind)
 }
 
-// tierOf reads a model's speed from its default steps: up to 4 is turbo, up to
-// 16 fast and more quality; a model without default steps is standard.
-func tierOf(steps int) string {
-	switch {
-	case steps <= 0:
-		return "standard"
-	case steps <= 4:
-		return "turbo"
-	case steps <= 16:
-		return "fast"
-	}
-	return "quality"
-}
-
 type modelEntry struct {
 	ID           string             `json:"id"`
 	Tier         string             `json:"tier,omitempty"`
@@ -429,7 +415,7 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	for _, m := range models {
 		entry := modelEntry{ID: m.ID, Capabilities: queue.ModelCapabilities(m), Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat}
 		if entry.Capabilities.Kind != "" {
-			entry.Tier = tierOf(defaults[m.ID].Steps)
+			entry.Tier = entry.Capabilities.Tier(defaults[m.ID].Steps)
 		}
 		if kind == "" || entry.Capabilities.Kind == kind || kind == "chat" && entry.Chat {
 			out = append(out, entry)

@@ -116,6 +116,24 @@ func takesLoRAs(m radiance.Model) bool {
 	return m.Family != "" && (m.Capabilities.LoRAs == nil || *m.Capabilities.LoRAs)
 }
 
+// Tiers are a generation model's speeds, fastest first.
+var Tiers = []string{"turbo", "fast", "standard", "quality"}
+
+// Tier is the model's speed from its step count: steps when a Library default sets them, else the
+// card's fixed or default steps. Up to 4 steps is turbo, up to 16 fast and more quality; a model
+// without a step count is standard.
+func (c Capabilities) Tier(steps int) string {
+	switch steps = cmp.Or(steps, c.FixedSteps, c.DefaultSteps); {
+	case steps <= 0:
+		return "standard"
+	case steps <= 4:
+		return "turbo"
+	case steps <= 16:
+		return "fast"
+	}
+	return "quality"
+}
+
 // Generates reports whether the model makes media from a job request.
 func (c Capabilities) Generates() bool { return c.Kind == "image" || c.Kind == "video" }
 

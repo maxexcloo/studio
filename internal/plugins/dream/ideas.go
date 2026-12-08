@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -777,20 +778,6 @@ type shape struct {
 // remasterScale is the least a remaster's frame grows its source's pixels on a model of the same tier.
 const remasterScale = 1.25
 
-// tierRank ranks a model by its default steps: up to 4 steps is Turbo, up to
-// 16 Fast, more Quality; without steps it is Standard.
-func tierRank(steps float64) int {
-	switch {
-	case steps <= 0:
-		return 2
-	case steps <= 4:
-		return 0
-	case steps <= 16:
-		return 1
-	}
-	return 3
-}
-
 // remasters reports whether this model remakes a clip from a model of shape source (known when
 // that model is still configured) at width×height: never a weaker tier or a smaller frame, and
 // either a stronger tier or at least remasterScale times the pixels.
@@ -810,7 +797,8 @@ func (target shape) remasters(source shape, known bool, width, height int) bool 
 // cardActions are what a card's results do to its source.
 var cardActions = map[string]string{"animate": "animate", "extend": "extend", "remaster": "recreate"}
 
-func (s *service) shapes(ctx context.Context, a store.Account, kind string, models []string) map[string]shape {
+// cards are the Radiance models' capabilities, none for a cloud provider.
+func (s *service) shapes(ctx context.Context, a store.Account, kind string, models []string, cards map[string]queue.Capabilities) map[string]shape {
 	out := map[string]shape{}
 	for _, model := range models {
 		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
@@ -822,7 +810,7 @@ func (s *service) shapes(ctx context.Context, a store.Account, kind string, mode
 		steps, _ := number(params["num_inference_steps"])
 		size, _ := params["size"].(string)
 		width, height := radiance.Size(size)
-		out[model] = shape{rank: tierRank(steps), width: width, height: height}
+		out[model] = shape{rank: slices.Index(queue.Tiers, cards[model].Tier(int(steps))), width: width, height: height}
 	}
 	return out
 }

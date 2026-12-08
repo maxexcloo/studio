@@ -75,3 +75,21 @@ func TestLoRAsFollowTheCardWithinALibraryFamily(t *testing.T) {
 		}
 	}
 }
+
+func TestTierReadsTheCardUnlessLibrarySetsSteps(t *testing.T) {
+	for _, c := range []struct {
+		card  queue.Capabilities
+		steps int
+		want  string
+	}{
+		{queue.Capabilities{}, 0, "standard"},
+		{queue.Capabilities{FixedSteps: 4}, 0, "turbo"},
+		{queue.Capabilities{DefaultSteps: 8}, 0, "fast"},
+		{queue.Capabilities{DefaultSteps: 30}, 0, "quality"},
+		{queue.Capabilities{DefaultSteps: 30}, 4, "turbo"},
+	} {
+		if got := c.card.Tier(c.steps); got != c.want {
+			t.Errorf("%+v with %d steps: %s, want %s", c.card, c.steps, got, c.want)
+		}
+	}
+}
