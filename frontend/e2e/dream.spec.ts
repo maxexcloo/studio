@@ -66,6 +66,10 @@ test("The Dream deck judges cards with its buttons and keys, and Undo takes one 
       name: prompt,
     });
   await expect(shown(prompts[0]!)).toBeVisible();
+  // Touch screens have no tooltips, so phones name each verdict under its button.
+  const names = page.getByRole("group", { name: "Dream Actions", exact: true }).getByText("Accept");
+  if (isPhone(page)) await expect(names).toBeVisible();
+  else await expect(names).toHaveCount(0);
   await page.getByRole("button", { name: "Like", exact: true }).click();
   await expect(shown(prompts[1]!)).toBeVisible();
   // Phones dislike with the button; desktop also answers D, as the viewer does.
@@ -256,7 +260,19 @@ test("Dream's views are Dream, Projects and Past, and Past filters and accepts a
       ({ choice: each }) => !choice || (choice === "kept") === (each !== "pass"),
     );
     return route.fulfill({
-      json: { results, nextCursor: "", week: { made: 5, decided: 4, kept: 2 } },
+      json: {
+        results,
+        nextCursor: "",
+        week: {
+          made: 5,
+          decided: 4,
+          kept: 2,
+          reasons: [
+            { reason: "taste", count: 2 },
+            { reason: "skip", count: 1 },
+          ],
+        },
+      },
     });
   });
   const kept = page.waitForRequest(
@@ -273,7 +289,11 @@ test("Dream's views are Dream, Projects and Past, and Past filters and accepts a
   await expect(views).toHaveText(["Dream", "Projects", "Past"]);
   await views.filter({ hasText: "Past" }).click();
   await expect(page).toHaveURL(/\/dream\/past$/);
-  await expect(page.getByText("This week: 5 made · 4 decided · 2 kept")).toBeVisible();
+  await expect(
+    page.getByText(
+      "This week: 5 made · 4 decided · 2 kept · Disliked for Not My Taste (2), No Reason (1)",
+    ),
+  ).toBeVisible();
   const past = page.getByLabel("Past", { exact: true });
   await expect(past.getByRole("img", { name: prompts[0] })).toBeVisible();
   await expect(past.getByRole("img", { name: prompts[1] })).toBeVisible();
