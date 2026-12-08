@@ -21,14 +21,12 @@ import (
 // Config is Studio's configuration. Every field documents itself in tags (settings.go): doc, an
 // optional default or example, and app:"true" where administrators may also set it in the app.
 type Config struct {
-	Server    Server    `yaml:"server" doc:"Where Studio listens and the address people reach it at."`
-	DataDir   string    `yaml:"data-dir" doc:"The folder holding Studio's database and media, relative to where Studio starts (/ in the image, so /data)." default:"data"`
-	Auth      Auth      `yaml:"auth" doc:"How people sign in."`
-	Radiance  Radiance  `yaml:"radiance" doc:"The Radiance server that runs local models."`
-	Assistant Assistant `yaml:"assistant" doc:"The chat models that write for Studio itself; each is optional."`
-	Agent     *Agent    `yaml:"agent" doc:"studio-agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
-	// Downloader is the agent's old key, read as agent until kubelab moves to agent:; remove it then.
-	Downloader *Downloader       `yaml:"downloader" doc:"Replaced by agent: read as agent.url and agent.api-key-env."`
+	Server     Server            `yaml:"server" doc:"Where Studio listens and the address people reach it at."`
+	DataDir    string            `yaml:"data-dir" doc:"The folder holding Studio's database and media, relative to where Studio starts (/ in the image, so /data)." default:"data"`
+	Auth       Auth              `yaml:"auth" doc:"How people sign in."`
+	Radiance   Radiance          `yaml:"radiance" doc:"The Radiance server that runs local models."`
+	Assistant  Assistant         `yaml:"assistant" doc:"The chat models that write for Studio itself; each is optional."`
+	Agent      *Agent            `yaml:"agent" doc:"studio-agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is resident or a card has room for it."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles, guides and people."`
@@ -63,11 +61,6 @@ type Assistant struct {
 	Model         string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results: a Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
 	FallbackModel string `yaml:"fallback-model" options:"models:chat" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat" app:"true"`
 	VisionModel   string `yaml:"vision-model" options:"models:vision+cloud" doc:"Reads images for Recreate with AI: a cloud/ model that takes images or a Radiance chat model, which the ask may load. Unset, Studio writes from a resident vision model or the item's caption." example:"cloud/vision-model" app:"true"`
-}
-
-type Downloader struct {
-	URL       string `yaml:"url" doc:"Read as agent.url." example:"http://localhost:8790"`
-	APIKeyEnv string `yaml:"api-key-env" doc:"Read as agent.api-key-env." example:"STUDIO_AGENT_KEY"`
 }
 
 type Agent struct {
@@ -256,12 +249,6 @@ func (c *Config) validate() error {
 	}
 	if err := c.Background.parse(); err != nil {
 		return err
-	}
-	if d := c.Downloader; d != nil {
-		if c.Agent != nil {
-			return fmt.Errorf("downloader: replaced by agent; set only agent")
-		}
-		c.Agent, c.Downloader = &Agent{URL: d.URL, APIKeyEnv: d.APIKeyEnv}, nil
 	}
 	if a := c.Agent; a != nil {
 		switch {
