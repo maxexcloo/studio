@@ -8,11 +8,13 @@ import { usePhone } from "./usePhone";
 
 import classes from "./SectionToolbar.module.css";
 
+const shownLimit = 60;
+
 /**
  * One filter's choices, inline in a toolbar's Filter popover: All, then each option. A single
  * filter chooses exactly one, and All (`null`) filters nothing; `multiple` ones combine options,
  * and All (empty) is chosen while none are. A long list (`searchable`) gets a search and scrolls
- * inside its own area. Options in order by `group` sit under its name.
+ * inside its own area, listing only its first matches until searched. Options in order by `group` sit under its name.
  */
 export function FilterChoices(
   props: {
@@ -35,9 +37,16 @@ export function FilterChoices(
   const options = data.map((option) =>
     typeof option === "string" ? { value: option, label: option } : option,
   );
-  const shown = searchable
+  const matches = searchable
     ? options.filter((option) => option.label.toLowerCase().includes(search.trim().toLowerCase()))
     : options;
+  // Thousands of chips take seconds to render on a phone, so a long list shows its first
+  // matches and anything chosen; the search finds the rest.
+  const chosen = new Set(props.multiple ? props.value : [props.value]);
+  const shown = searchable
+    ? matches.filter((option, index) => index < shownLimit || chosen.has(option.value))
+    : matches;
+  const hidden = matches.length - shown.length;
   const chip = (option: (typeof options)[number]) => (
     <Chip
       key={option.value}
@@ -80,6 +89,11 @@ export function FilterChoices(
       {searchable && !shown.length && (
         <Text size="xs" c="dimmed">
           No matches.
+        </Text>
+      )}
+      {hidden > 0 && (
+        <Text size="xs" c="dimmed" w="100%">
+          {hidden.toLocaleString()} more. Search to find them.
         </Text>
       )}
     </Group>
