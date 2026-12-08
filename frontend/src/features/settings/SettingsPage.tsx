@@ -14,6 +14,7 @@ const [About] = lazyLoaded(() => import("./AboutStudio").then((m) => m.AboutStud
 export const [Account, preloadAccount] = lazyLoaded(() =>
   import("./Account").then((m) => m.Account),
 );
+const [Configuration] = lazyLoaded(() => import("./Configuration").then((m) => m.Configuration));
 const [DreamPolicy] = lazyLoaded(() => import("./DreamPolicy").then((m) => m.DreamPolicy));
 const [Groups] = lazyLoaded<Heading>(() => import("./GroupsAdmin").then((m) => m.GroupsAdmin));
 const [Preferences] = lazyLoaded(() => import("./Preferences").then((m) => m.Preferences));
@@ -37,6 +38,7 @@ export function SettingsPage() {
         about: <About />,
         account: <Account />,
         appearance: <AppearanceSettings />,
+        configuration: <Configuration />,
         "dream-policy": <DreamPolicy />,
         groups: (heading) => <Groups heading={heading} />,
         preferences: <Preferences />,

@@ -56,6 +56,8 @@ export const icons = {
   compareSideBySide: Lucide.Columns2,
   /** Two versions one above the other (Compare Upscale on phones). */
   compareStacked: Lucide.Rows2,
+  /** Settings › Configuration: Studio's settings from studio.yaml or the app. */
+  configuration: Lucide.FileSliders,
   copy: Lucide.Copy,
   /** Copying an item's settings as text (Copy Details). */
   copyDetails: Lucide.ListChecks,

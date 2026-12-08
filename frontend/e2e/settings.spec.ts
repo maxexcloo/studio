@@ -126,6 +126,40 @@ test("Studio switches follow at once and settle back after a failed save @shared
   await expect(confirm).toBeHidden();
 });
 
+test("Configuration locks what studio.yaml sets and saves the rest for a restart @shared", async ({
+  page,
+}) => {
+  await page.goto("/settings#configuration");
+  const configuration = section(page, "Configuration");
+  // The spec Studio's file sets Dream's daily images, so the row shows the value without a control.
+  const dream = configuration.getByRole("region", { name: "Dream", exact: true });
+  await expect(dream).toContainText("Set in studio.yaml.");
+  await expect(dream.getByRole("textbox", { name: "Image Daily Limit", exact: true })).toHaveCount(
+    0,
+  );
+
+  // The file leaves the vision model to the app.
+  const models = configuration.getByRole("region", { name: "Models", exact: true });
+  const model = unique("vision").replace(" ", "-");
+  await models.getByRole("button", { name: "Edit Vision", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Vision", exact: true });
+  await editor.getByRole("textbox", { name: "Vision", exact: true }).fill(model);
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(models).toContainText(model);
+  await expect(models).toContainText("Applies once Studio restarts.");
+  await expect(configuration.getByRole("button", { name: "Restart", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(models).toContainText(model);
+
+  // Other specs share this Studio, so the setting goes back to unset, which Studio runs with.
+  await models.getByRole("button", { name: "Edit Vision", exact: true }).click();
+  await editor.getByRole("button", { name: "Use Default", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(models).not.toContainText(model);
+  await expect(configuration.getByRole("button", { name: "Restart", exact: true })).toHaveCount(0);
+});
+
 test("Dream Policy saves a number on Enter and a switch at once @shared", async ({ page }) => {
   await page.goto("/settings#dream-policy");
   const policy = section(page, "Dream Policy");
