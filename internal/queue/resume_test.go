@@ -1,0 +1,125 @@
+package queue_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"io"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+const onePixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=="
+
+// streamer streams an image as Radiance does, with no upstream ID, or holds the stream open.
+type streamer struct{ hold atomic.Bool }
+
+func (s *streamer) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+	reporter.Submitted()
+	if s.hold.Load() {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	data, _ := base64.StdEncoding.DecodeString(onePixel)
+	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
+		AccountID: job.AccountID, Kind: "image", MIME: "image/png", Width: 1, Height: 1, Params: []byte("{}")}})
+}
+
+func (*streamer) Cancel(context.Context, store.Job) error { return nil }
+
+// A run a Studio restart interrupts starts again once; interrupted again, it fails.
+func TestInterruptedRunStartsAgainOnce(t *testing.T) {
+	dir := t.TempDir()
+	// A stand-in ffmpeg writes the thumbnail.
+	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte("#!/bin/sh\nfor path do :; done\nprintf thumb > \"$path\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &streamer{}
+	provider.hold.Store(true)
+	account, err := db.Account(t.Context(), "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// start runs a queue until stop, as one run of Studio.
+	start := func() (*queue.Queue, func()) {
+		ctx, cancel := context.WithCancel(t.Context())
+		q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
+		if err := q.Resume(); err != nil {
+			t.Fatal(err)
+		}
+		return q, func() { cancel(); q.Wait() }
+	}
+	status := func(id int64) store.Job {
+		t.Helper()
+		for range 200 {
+			job, err := db.Job(t.Context(), account.ID, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if job.Status != "queued" && (job.Status != "running" || provider.hold.Load()) {
+				return job
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("job %d didn't settle", id)
+		return store.Job{}
+	}
+	interrupt := func(id int64) {
+		t.Helper()
+		_, stop := start()
+		if job := status(id); job.Status != "running" {
+			t.Fatalf("job is %s, want running", job.Status)
+		}
+		stop()
+	}
+
+	q, stop := start()
+	job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Model: "flux", Request: []byte(`{"prompt":"a gum tree"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status(job.ID).Status != "running" {
+		t.Fatal("job didn't start")
+	}
+	stop()
+	provider.hold.Store(false)
+	_, stop = start()
+	if got := status(job.ID); got.Status != "done" {
+		t.Fatalf("after one restart the job is %s (%q), want done", got.Status, got.Error)
+	}
+	stop()
+
+	provider.hold.Store(true)
+	q, stop = start()
+	again, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Model: "flux", Request: []byte(`{"prompt":"a gum tree"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status(again.ID)
+	stop()
+	interrupt(again.ID)
+	_, stop = start()
+	defer stop()
+	if got := status(again.ID); got.Status != "failed" || got.Error != "image generation was interrupted by a Studio restart again after starting over once" {
+		t.Fatalf("after a second restart the job is %s (%q), want failed", got.Status, got.Error)
+	}
+}

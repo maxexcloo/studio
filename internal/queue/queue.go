@@ -88,9 +88,15 @@ func (q *Queue) Resume() error {
 			job.Error = fmt.Sprintf("Studio no longer runs %s work: the plugin that ran it isn't enabled", job.Kind)
 			err = q.update(&run{job: job}, job, "job.failed")
 		case job.Status == "running" && job.RadianceID == "":
-			job.Status = "failed"
-			job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart before a resumable job ID was available", job.Kind)
-			err = q.update(&run{job: job}, job, "job.failed")
+			// A run a restart interrupted before Radiance gave it an ID starts again, once.
+			var again bool
+			if again, err = q.db.ClaimResubmit(q.ctx, job.ID); again {
+				q.launch(job, false)
+			} else if err == nil {
+				job.Status = "failed"
+				job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart again after starting over once", job.Kind)
+				err = q.update(&run{job: job}, job, "job.failed")
+			}
 		default:
 			q.launch(job, false)
 		}

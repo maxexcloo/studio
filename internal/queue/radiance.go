@@ -148,17 +148,22 @@ func submitVideo(ctx context.Context, reporter *Reporter, start func(context.Con
 }
 
 // followVideo polls Radiance's video job id, reporting its progress, until it saves the finished
-// clip as record describes it. Radiance forgets its video jobs when it restarts, so a lost one is
-// submitted again, a few times.
+// clip as record describes it.
 func followVideo(ctx context.Context, client *radiance.Client, interval time.Duration, id string, submit func() (string, error),
 	reporter *Reporter, record func(radiance.Video) (store.Media, error)) error {
-	resubmits := 0
 	for {
 		video, err := client.Video(ctx, id)
 		var response *radiance.HTTPError
 		switch {
-		case errors.As(err, &response) && response.Status == http.StatusNotFound && resubmits < 3:
-			resubmits++
+		// Radiance forgets its video jobs when it restarts, so a lost one is submitted again, once.
+		case errors.As(err, &response) && response.Status == http.StatusNotFound:
+			again, claimErr := reporter.Resubmit()
+			if claimErr != nil {
+				return claimErr
+			}
+			if !again {
+				return fmt.Errorf("Radiance lost this video again after Studio sent it once more: %w", err)
+			}
 			if id, err = submit(); err != nil {
 				return err
 			}
