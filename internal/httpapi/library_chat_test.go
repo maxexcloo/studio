@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/tools"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -64,7 +65,7 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	for _, option := range options {
 		option(&services)
 	}
-	enabled, err := plugin.Load(ctx, registered, flags, services, hub)
+	enabled, err := plugin.Load(ctx, registered, flags, services, hub, tools.Studio)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,9 +1,10 @@
-package plugin
+package tools
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/queue"
@@ -18,27 +19,27 @@ const workSchema = `"imageModel":{"type":"string","description":"Default image m
 "dreamVideoBackend":{"enum":["radiance","cloud"],"description":"Where Dream makes videos."},
 "videoSeconds":{"enum":[0,5,8,10,15],"description":"Starting video length; 0 keeps each model's own."}`
 
-func (s Services) adminTools() map[string]Tool {
-	return map[string]Tool{
-		"maintenance": {Title: "Maintenance", Admin: true, Call: s.maintenance, InputSchema: Schema("", ""),
+func (s services) adminTools() map[string]plugin.Tool {
+	return map[string]plugin.Tool{
+		"maintenance": {Title: "Maintenance", Admin: true, Call: s.maintenance, InputSchema: plugin.Schema("", ""),
 			Description: "Read Studio's schema versions, how much work is unfinished and each account's failed and cancelled work."},
 		"clear_failed_items": {Title: "Clear Failed Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.clearFailedItems,
-			InputSchema: Schema(`"account":{"type":"integer","description":"Only this account; omit for every account."}`, ""),
+			InputSchema: plugin.Schema(`"account":{"type":"integer","description":"Only this account; omit for every account."}`, ""),
 			Description: "Clear failed and cancelled work from the queue for one account or everyone. Only when asked."},
 		"unfinished_items": {Title: "Unfinished Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.unfinishedItems,
-			InputSchema: Schema(`"action":{"enum":["list","stop","retry","clear"],"description":"list every account's unfinished, failed and cancelled jobs; stop ends unfinished ones; retry runs failed or cancelled ones again; clear takes those out of the queue. Defaults to list."},
+			InputSchema: plugin.Schema(`"action":{"enum":["list","stop","retry","clear"],"description":"list every account's unfinished, failed and cancelled jobs; stop ends unfinished ones; retry runs failed or cancelled ones again; clear takes those out of the queue. Defaults to list."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":500,"description":"Job IDs from list to act on."}`, ""),
 			Description: "List, stop, retry or clear any account's unfinished, failed and cancelled work. Act only when asked."},
-		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: Schema("", ""),
+		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
 			Description: "Read Studio's deployment settings and Where Work Runs: each kind's default model, where Dream runs and the starting video length."},
-		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: Schema(workSchema+`,
+		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: plugin.Schema(workSchema+`,
 "version":{"type":"integer","minimum":0,"description":"The version settings returned."}`, `"version"`),
 			Description: "Change Where Work Runs for everyone. Read settings first; fields not given keep their value."},
 	}
 }
 
-func (s Services) maintenance(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	if err := Arguments(raw, &struct{}{}); err != nil {
+func (s services) maintenance(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	if err := plugin.Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
 	versions, err := s.Store.SchemaVersions(ctx)
@@ -53,11 +54,11 @@ func (s Services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 	return map[string]any{"schema": versions, "unfinished": unfinished, "failedByAccount": failed}, err
 }
 
-func (s Services) clearFailedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) clearFailedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Account *int64 `json:"account"`
 	}
-	if err := Arguments(raw, &args); err != nil {
+	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	cleared, err := s.Store.ClearFailed(ctx, a.ID, args.Account)
@@ -70,12 +71,12 @@ func (s Services) clearFailedItems(ctx context.Context, a store.Account, raw jso
 	return map[string]any{"clearedByAccount": cleared}, nil
 }
 
-func (s Services) unfinishedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action string  `json:"action"`
 		IDs    []int64 `json:"ids"`
 	}
-	if err := Arguments(raw, &args); err != nil {
+	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	if args.Action == "" || args.Action == "list" {
@@ -83,20 +84,20 @@ func (s Services) unfinishedItems(ctx context.Context, a store.Account, raw json
 	}
 	jobs, err := s.Queue.Maintain(ctx, a.ID, args.Action, args.IDs)
 	if errors.Is(err, queue.ErrMaintainAction) {
-		return nil, ToolError{err.Error()}
+		return nil, plugin.ToolError{Message: err.Error()}
 	}
 	return jobs, err
 }
 
-func (s Services) settings(ctx context.Context, _ store.Account, raw json.RawMessage) (any, error) {
-	if err := Arguments(raw, &struct{}{}); err != nil {
+func (s services) settings(ctx context.Context, _ store.Account, raw json.RawMessage) (any, error) {
+	if err := plugin.Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
 	work, version, err := s.Store.Work(ctx)
 	return map[string]any{"publicUrl": s.PublicURL, "work": work, "version": version}, err
 }
 
-func (s Services) setSettings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) setSettings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		store.WorkDefaults
 		Version *int64 `json:"version"`
@@ -105,19 +106,19 @@ func (s Services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 	if args.WorkDefaults, _, err = s.Store.Work(ctx); err != nil {
 		return nil, err
 	}
-	if err := Arguments(raw, &args); err != nil {
+	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	if args.Version == nil {
-		return nil, ToolError{"Pass the version settings returned"}
+		return nil, plugin.ToolError{Message: "Pass the version settings returned"}
 	}
 	work := args.WorkDefaults
 	if !work.Valid() {
-		return nil, ToolError{store.ErrWorkDefaults.Error()}
+		return nil, plugin.ToolError{Message: store.ErrWorkDefaults.Error()}
 	}
 	err = s.Store.SaveSetting(ctx, a.ID, "work", work, args.Version)
 	if errors.Is(err, store.ErrStale) {
-		return nil, ToolError{err.Error()}
+		return nil, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
 		return nil, err

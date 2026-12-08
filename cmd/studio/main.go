@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/tools"
 	"log/slog"
 	"net"
 	"net/http"
@@ -172,7 +173,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	described := gallery.New(db, files, client, background, hub, cfg.Models.Vision, cfg.Models.Embedding, services.Assistant)
 	services.Gallery = described
-	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, services, hub)
+	enabled, err := plugin.Load(ctx, plugins, cfg.Plugins, services, hub, tools.Studio)
 	if err != nil {
 		return err
 	}

@@ -1,24 +1,25 @@
-package plugin
+package tools
 
 import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (s Services) accountTools() map[string]Tool {
-	return map[string]Tool{
-		"preferences": {Title: "Preferences", Call: s.preferences, InputSchema: Schema("", ""),
+func (s services) accountTools() map[string]plugin.Tool {
+	return map[string]plugin.Tool{
+		"preferences": {Title: "Preferences", Call: s.preferences, InputSchema: plugin.Schema("", ""),
 			Description: "Read the user's Studio preferences, role and access."},
-		"set_preferences": {Title: "Change Preferences", Mutates: true, Call: s.setPreferences, InputSchema: Schema(
+		"set_preferences": {Title: "Change Preferences", Mutates: true, Call: s.setPreferences, InputSchema: plugin.Schema(
 			`"changes":{"type":"object","additionalProperties":false,"description":"Preferences to change.","properties":{"promptHistory":{"type":"boolean","description":"Keep submitted prompts in Recent."},"tileCaptions":{"type":"boolean","description":"Show captions on gallery tiles."}}}`, `"changes"`),
 			Description: "Change the user's Studio preferences when the user asks."},
-		"accounts": {Title: "Accounts", Admin: true, Mutates: true, Call: s.accounts, InputSchema: Schema(`
+		"accounts": {Title: "Accounts", Admin: true, Mutates: true, Call: s.accounts, InputSchema: plugin.Schema(`
 "action":{"enum":["list","save_group","set_default","set_user"],"description":"list reads users, groups and the default group; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group or changes its role."},
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{
 "id":{"type":"string"},"name":{"type":"string"},"models":{"type":"array","items":{"type":"string"},"description":"Model IDs the group may use."},
@@ -31,19 +32,19 @@ func (s Services) accountTools() map[string]Tool {
 	}
 }
 
-func (s Services) preferences(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	if err := Arguments(raw, &struct{}{}); err != nil {
+func (s services) preferences(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	if err := plugin.Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
 	prefs, err := s.Store.Preferences(ctx, a.ID)
 	return map[string]any{"preferences": prefs, "access": a.Access, "role": a.Role}, err
 }
 
-func (s Services) setPreferences(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) setPreferences(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Changes store.Preferences `json:"changes"`
 	}
-	if err := Arguments(raw, &args); err != nil {
+	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	if args.Changes == (store.Preferences{}) {
@@ -51,7 +52,7 @@ func (s Services) setPreferences(ctx context.Context, a store.Account, raw json.
 	}
 	prefs, err := s.Store.PatchPreferences(ctx, a.ID, args.Changes)
 	if errors.Is(err, store.ErrPreferences) {
-		return nil, ToolError{err.Error()}
+		return nil, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
 		return nil, err
@@ -60,7 +61,7 @@ func (s Services) setPreferences(ctx context.Context, a store.Account, raw json.
 	return map[string]any{"preferences": prefs}, nil
 }
 
-func (s Services) accounts(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action  string       `json:"action"`
 		Group   *store.Group `json:"group"`
@@ -68,7 +69,7 @@ func (s Services) accounts(ctx context.Context, a store.Account, raw json.RawMes
 		Account int64        `json:"account"`
 		Role    *string      `json:"role"`
 	}
-	if err := Arguments(raw, &args); err != nil {
+	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	var account int64
@@ -78,7 +79,7 @@ func (s Services) accounts(ctx context.Context, a store.Account, raw json.RawMes
 		return s.Store.Admin(ctx, a.ID)
 	case "save_group":
 		if args.Group == nil || !args.Group.Valid() {
-			return nil, ToolError{"Give the group a name, valid model grants and known features"}
+			return nil, plugin.ToolError{Message: "Give the group a name, valid model grants and known features"}
 		}
 		args.Group.Name = strings.TrimSpace(args.Group.Name)
 		if args.Group.ID == "" {
@@ -102,7 +103,7 @@ func (s Services) accounts(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		saved, err := s.Store.EditAdminAccount(ctx, a.ID, args.Account, store.AccountPatch{GroupID: args.GroupID, Role: args.Role})
 		if errors.Is(err, store.ErrAccountConflict) || errors.Is(err, store.ErrInvalidAccount) {
-			return nil, ToolError{err.Error()}
+			return nil, plugin.ToolError{Message: err.Error()}
 		}
 		if err != nil {
 			return nil, err
