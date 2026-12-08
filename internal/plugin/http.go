@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 
@@ -70,7 +71,9 @@ func Respond(w http.ResponseWriter, err error, notFound string) bool {
 }
 
 // Upstream answers a failed Radiance call with Radiance's own message: its refusals (4xx) as
-// they stand, 503 while a model cannot be served yet, and any other failure as 502.
+// they stand, 503 while a model cannot be served yet, 424 when Radiance cannot be reached at all
+// (unlike the gateway's 502, 503 and 504, which the web client retries as a Studio restart), and
+// any other failure as 502.
 func Upstream(w http.ResponseWriter, err error) {
 	var response *radiance.HTTPError
 	switch {
@@ -82,6 +85,8 @@ func Upstream(w http.ResponseWriter, err error) {
 		Problem(w, http.StatusBadGateway, response.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		Problem(w, http.StatusGatewayTimeout, "Radiance did not answer in time")
+	case errors.As(err, new(*net.OpError)):
+		Problem(w, http.StatusFailedDependency, "Radiance isn't answering")
 	default:
 		slog.Warn("Radiance request", "error", err)
 		Problem(w, http.StatusBadGateway, "Radiance could not complete the request")

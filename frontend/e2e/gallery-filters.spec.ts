@@ -41,3 +41,27 @@ test("The Models filter groups models by family, builds under Other @shared", as
   // Each family's name heads its models: the seeded Library model's SDXL, then Other.
   await expect(models).toContainText(/SDXL\s*Fixture Image.*Other\s*Fixture Inpaint/s);
 });
+
+test("An empty gallery names Radiance's gap and the page that fixes it @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/media?**", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/api/gallery/timeline?**", (route) => route.fulfill({ json: [] }));
+  // Other specs' unfinished work would also fill the gallery.
+  await page.route("**/api/jobs?**", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/api/models", (route) => route.fulfill({ json: { data: [] } }));
+  await page.goto("/images");
+  await expect(page.getByText(/Radiance serves no models/)).toBeVisible();
+  await page.getByRole("link", { name: "Open Files", exact: true }).click();
+  await expect(page).toHaveURL(/\/library#files$/);
+
+  await page.unroute("**/api/models");
+  // Studio answers 424 when it cannot reach Radiance; the client does not retry it.
+  await page.route("**/api/models", (route) =>
+    route.fulfill({ status: 424, json: { error: "Radiance isn't answering" } }),
+  );
+  await page.goto("/images");
+  await expect(page.getByText(/Radiance isn't answering/)).toBeVisible();
+  await page.getByRole("link", { name: "Open Configuration", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings#configuration$/);
+});
