@@ -304,29 +304,37 @@ func (s *service) post(w http.ResponseWriter, r *http.Request, _ store.Account) 
 		plugin.Problem(w, 400, "Choose a Reddit post")
 		return
 	}
-	feed := "/comments/" + id + ".rss"
-	if subreddit != "" {
-		feed = "/r/" + subreddit + feed
-	}
-	body, err := s.client.Download(r.Context(), s.client.Base.String()+feed, nil)
+	shown, comments, err := s.fetchPost(r.Context(), id, subreddit)
 	if err != nil {
-		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
+		plugin.Problem(w, 502, err.Error())
 		return
-	}
-	defer body.Close()
-	page, comments, err := readFeed(body)
-	if err != nil {
-		plugin.Problem(w, 502, "Redlib answered with a feed Studio can't read")
-		return
-	}
-	var shown *post
-	for i := range page.Items {
-		if page.Items[i].ID == id {
-			shown = &page.Items[i]
-		}
 	}
 	plugin.JSON(w, 200, struct {
 		Post     *post     `json:"post"`
 		Comments []comment `json:"comments"`
 	}{shown, comments})
+}
+
+// fetchPost reads a post and its comments from its own feed; the post is nil when it has no images
+// or videos.
+func (s *service) fetchPost(ctx context.Context, id, subreddit string) (*post, []comment, error) {
+	feed := "/comments/" + id + ".rss"
+	if subreddit != "" {
+		feed = "/r/" + subreddit + feed
+	}
+	body, err := s.client.Download(ctx, s.client.Base.String()+feed, nil)
+	if err != nil {
+		return nil, nil, importRefused("Redlib didn't answer; try again shortly")
+	}
+	defer body.Close()
+	page, comments, err := readFeed(body)
+	if err != nil {
+		return nil, nil, importRefused("Redlib answered with a feed Studio can't read")
+	}
+	for i := range page.Items {
+		if page.Items[i].ID == id {
+			return &page.Items[i], comments, nil
+		}
+	}
+	return nil, comments, nil
 }
