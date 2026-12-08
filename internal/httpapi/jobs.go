@@ -53,10 +53,6 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 	entries := make([]entry, 0, len(models))
 	for _, model := range models {
-		// An adapter or virtual name runs on its parent, which is the model to choose.
-		if model.Parent != "" {
-			continue
-		}
 		capabilities := queue.ModelCapabilities(model).WithLibraryGuidance(model, guidance[model.ID])
 		if capabilities.Kind == "video" && model.Capabilities.LoRAs == nil && !families[strings.ToLower(model.Family)] {
 			capabilities.LoRAs = false
