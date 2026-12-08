@@ -1,4 +1,4 @@
-import { expect, generate, test, tile, unique } from "./fixtures";
+import { chooseView, expect, generate, test, tile, unique } from "./fixtures";
 
 test("Comparison Status shows only once a comparison would narrow the gallery @shared", async ({
   page,
@@ -6,8 +6,14 @@ test("Comparison Status shows only once a comparison would narrow the gallery @s
 }) => {
   const prompt = unique("A compared teacup");
   const { results } = await generate(request, { prompt, n: 3 });
+  // Other specs' comparisons would otherwise count: a collection holds only these three.
+  const collection = await request.post("/api/gallery/collections", {
+    data: { name: prompt, mediaIds: results },
+  });
+  expect(collection.ok()).toBe(true);
   await page.goto("/images");
-  await page.getByRole("textbox", { name: "Search Gallery", exact: true }).fill(prompt);
+  await chooseView(page, prompt);
+  await expect(tile(page, prompt)).toHaveCount(3);
   const filters = page.getByRole("button", { name: "Gallery Filters", exact: true });
   const panel = page.getByRole("dialog", { name: "Filter", exact: true });
   const status = panel.getByText("Comparison Status", { exact: true });
