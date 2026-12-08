@@ -52,7 +52,7 @@ export function CivitaiBookmarkToggle({ target }: { target: CivitaiBookmarkTarge
         disabled={!bookmarks.data || toggle.isPending}
         onClick={() => toggle.mutate(target)}
       >
-        <Icon size={18} />
+        <Icon />
       </ActionIcon>
     </Tooltip>
   );
@@ -108,7 +108,7 @@ export function CivitaiPageToggle({ page }: { page: CivitaiSearch }) {
           saved ? remove.mutate(saved.id) : save.mutate({ name: target.name, path: target.path })
         }
       >
-        <Icon size={18} />
+        <Icon />
       </ActionIcon>
     </Tooltip>
   );
