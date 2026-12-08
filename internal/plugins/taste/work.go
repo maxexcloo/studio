@@ -101,15 +101,7 @@ func (s *service) stage(ctx context.Context) (bool, error) {
 		rows.Close()
 		for _, item := range items {
 			var entries []embedding
-			if item.id == 0 {
-				history, err := importedSamples(ctx, tx, item.account)
-				if err != nil {
-					return err
-				}
-				for _, h := range history {
-					entries = append(entries, s.entry(h))
-				}
-			} else if item.kind != "" {
+			if item.kind != "" {
 				entries = append(entries, s.entry(item.sample))
 			}
 			if err := s.enqueue(ctx, tx, item.account, entries); err != nil {

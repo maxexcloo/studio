@@ -9,7 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// pastResult is one decided result: Studio's own card members and the previous app's Dream items.
+// pastResult is one decided result: a member of one of Studio's decided cards.
 type pastResult struct {
 	Key       string `json:"key"`
 	MediaID   int64  `json:"mediaId"`
@@ -36,8 +36,7 @@ type reasonCount struct {
 }
 
 // past is Dream › Past: decided results of one kind, newest first, all, kept (kept or liked) or
-// discarded, with the week's counts. The previous app's items read state kept or discarded, a
-// super like, and ISO times.
+// discarded, with the week's counts.
 func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) {
 	query := r.URL.Query()
 	kind, choice := query.Get("kind"), query.Get("choice")
@@ -77,21 +76,14 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if err := why.Err(); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `WITH past(key,media,choice,decided,prompt,card) AS (
-			SELECT 'legacy:'||h.source_key,h.media_id,
-			  CASE json_extract(h.value,'$.state') WHEN 'discarded' THEN 'pass'
-			    WHEN 'kept' THEN iif(json_extract(h.value,'$.superLiked'),'like','keep') END,
-			  CAST(coalesce(unixepoch(json_extract(h.value,'$.decidedAt'),'subsec'),unixepoch(json_extract(h.value,'$.at'),'subsec'),0)*1000 AS INTEGER),
-			  coalesce(json_extract(h.value,'$.prompt'),''),0
-			FROM dream_legacy_history h WHERE h.account_id=?1 AND h.kind='dream-item'
-			UNION ALL
-			SELECT 'next:'||printf('%020d:%020d',c.id,m.media_id),m.media_id,m.choice,c.decided_at,c.prompt,1
+		rows, err := tx.QueryContext(ctx, `WITH past(key,media,choice,decided,prompt) AS (
+			SELECT 'next:'||printf('%020d:%020d',c.id,m.media_id),m.media_id,m.choice,c.decided_at,c.prompt
 			FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
 			WHERE c.account_id=?1 AND c.kind=?2 AND c.status='decided' AND m.choice!=''
 		)
-		SELECT p.key,p.media,p.choice,p.decided,p.prompt,p.card AND p.choice='pass' AND x.hidden
+		SELECT p.key,p.media,p.choice,p.decided,p.prompt,p.choice='pass' AND x.hidden
 		FROM past p JOIN media x ON x.id=p.media AND x.account_id=?1 AND x.kind=?2 AND x.deleted_at IS NULL
-		WHERE p.choice IS NOT NULL AND (?3='' OR (?3='kept')=(p.choice!='pass')) AND (?4='' OR p.key<?4)
+		WHERE (?3='' OR (?3='kept')=(p.choice!='pass')) AND (?4='' OR p.key<?4)
 		ORDER BY p.key DESC LIMIT ?5`, a.ID, kind, choice, query.Get("cursor"), limit+1)
 		if err != nil {
 			return err

@@ -99,7 +99,7 @@ func (s *service) training(ctx context.Context, account int64) ([]sample, error)
 	return samples, err
 }
 
-// samples reads the account's rated media and imported legacy signals as rated, with its preferences.
+// samples reads the account's rated media as rated, with its preferences.
 func (s *service) samples(ctx context.Context, account int64) ([]sample, Preferences, error) {
 	var samples []sample
 	var p Preferences
@@ -138,11 +138,6 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		imported, err := importedSamples(ctx, tx, account)
-		if err != nil {
-			return err
-		}
-		samples = append(samples, imported...)
 		p, err = readPreferences(ctx, tx, account)
 		return err
 	})

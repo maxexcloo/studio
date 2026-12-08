@@ -400,12 +400,7 @@ func (b builder) idea() (card, error) {
 			Prompt: trimPrompt(like) + "\nTry " + framing[b.count%len(framing)] + "."}
 		return withInputs(c, inputs{Idea: "taste", Likes: []string{like}}), err
 	}
-	var importedCount int
-	if err := b.tx.QueryRowContext(b.ctx, `SELECT min(count(*),100) FROM dream_legacy_history h,
-		json_each(h.value,'$.recent') WHERE h.account_id=? AND h.kind='dream'`, b.account.ID).Scan(&importedCount); err != nil {
-		return card{}, err
-	}
-	index := b.count + importedCount
+	index := b.count
 	subject := subjects[index%len(subjects)]
 	frame := framing[(index/len(subjects))%len(framing)]
 	light := lighting[(index/(len(subjects)*len(framing)))%len(lighting)]
