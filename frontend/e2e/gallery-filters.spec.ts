@@ -90,7 +90,7 @@ test("Work Status hides unfinished work, leaving finished media @shared", async 
   await page
     .getByRole("dialog", { name: "Filter", exact: true })
     .getByRole("radiogroup", { name: "Work Status", exact: true })
-    .getByRole("radio", { name: "Finished Only", exact: true })
+    .getByText("Finished Only", { exact: true })
     .click();
   await page.keyboard.press("Escape");
   await expect(work).toBeHidden();
