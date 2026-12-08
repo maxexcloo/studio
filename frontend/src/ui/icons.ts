@@ -77,7 +77,7 @@ export const icons = {
   duplicate: Lucide.Files,
   edit: Lucide.Pencil,
   enableAccount: Lucide.UserCheck,
-  /** Add to Exclusions in Settings › Taste: never used anywhere. */
+  /** A Taste dislike marked never, used nowhere. */
   exclude: Lucide.Ban,
   /** A link that opens another site in a new tab. */
   external: Lucide.ExternalLink,
@@ -110,8 +110,6 @@ export const icons = {
   invert: Lucide.Contrast,
   /** Keeping something: Dream's Accept. */
   keep: Lucide.CircleCheck,
-  /** Prefer Less in Settings › Taste: a soft down-weight. */
-  less: Lucide.CircleMinus,
   library: Lucide.Library,
   like: Lucide.ThumbsUp,
   /** A pasted web link, such as Import › From URL. */
@@ -136,8 +134,6 @@ export const icons = {
   paste: Lucide.ClipboardPaste,
   /** Holding and releasing work: the queue and Dream. */
   pause: filled(Lucide.Pause),
-  /** Add to Favourites in Settings › Taste. */
-  pin: Lucide.Pin,
   /** A saved preset: the Presets chip and Library › Presets. */
   preset: Lucide.Bookmark,
   /** Seeing a choice full screen before choosing it, or media alone without its controls. */
