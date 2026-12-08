@@ -185,7 +185,7 @@ export function UserMenu({
   return (
     <>
       {account.disabled && (
-        <Menu.Item leftSection={<icons.enableAccount size={16} />} onClick={onEnable}>
+        <Menu.Item leftSection={<icons.enableAccount size={iconSizes.md} />} onClick={onEnable}>
           Enable
         </Menu.Item>
       )}
@@ -193,9 +193,9 @@ export function UserMenu({
         <Menu.Item
           leftSection={
             account.role === "administrator" ? (
-              <icons.account size={16} />
+              <icons.account size={iconSizes.md} />
             ) : (
-              <icons.administrator size={16} />
+              <icons.administrator size={iconSizes.md} />
             )
           }
           onClick={() => onAct("role")}
@@ -203,7 +203,7 @@ export function UserMenu({
           {account.role === "administrator" ? "Make User" : "Make Administrator"}
         </Menu.Item>
       )}
-      <Menu.Item leftSection={<icons.rename size={16} />} onClick={() => onAct("rename")}>
+      <Menu.Item leftSection={<icons.rename size={iconSizes.md} />} onClick={() => onAct("rename")}>
         Rename…
       </Menu.Item>
       {local && (
@@ -215,7 +215,7 @@ export function UserMenu({
         </Menu.Item>
       )}
       {!own && taste && (
-        <Menu.Item leftSection={<icons.reset size={16} />} onClick={() => onAct("taste")}>
+        <Menu.Item leftSection={<icons.reset size={iconSizes.md} />} onClick={() => onAct("taste")}>
           Reset Learnt Taste
         </Menu.Item>
       )}
@@ -225,7 +225,7 @@ export function UserMenu({
           {items > 0 && (
             <Menu.Item
               color="red"
-              leftSection={<icons.deleteGallery size={16} />}
+              leftSection={<icons.deleteGallery size={iconSizes.md} />}
               rightSection={
                 <Text size="xs" c="dimmed">
                   {items}
@@ -239,7 +239,7 @@ export function UserMenu({
           {!account.disabled && (
             <Menu.Item
               color="red"
-              leftSection={<icons.disableAccount size={16} />}
+              leftSection={<icons.disableAccount size={iconSizes.md} />}
               onClick={() => onAct("disable")}
             >
               Disable
@@ -247,7 +247,7 @@ export function UserMenu({
           )}
           <Menu.Item
             color="red"
-            leftSection={<icons.delete size={16} />}
+            leftSection={<icons.delete size={iconSizes.md} />}
             onClick={() => onAct("delete")}
           >
             Delete
