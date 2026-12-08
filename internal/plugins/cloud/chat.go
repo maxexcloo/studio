@@ -17,8 +17,8 @@ import (
 // chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant-model,
 // assistant-vision-model and Chat conversations may name.
 type chatGateway struct {
-	URL string `yaml:"url"`
-	Key string `yaml:"api-key-env"`
+	URL string `yaml:"url" doc:"The gateway's address." example:"https://text-gateway.example.org"`
+	Key string `yaml:"api-key-env" doc:"The environment variable holding its API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
 }
 
 // cloud returns how Studio writes and chats through the gateway, sending model IDs as written.

@@ -2,7 +2,7 @@ import { AppShell, FocusTrap } from "@mantine/core";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
-import { AccountGate, usePlugin } from "./features/auth/AccountGate";
+import { AccountGate, useIsAdmin, usePlugin } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
@@ -18,6 +18,9 @@ import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
 import { usePhone } from "./ui/usePhone";
 import { workspaceModal } from "./ui/workspaceModal";
+const [ConnectRadiance] = lazyLoaded(() =>
+  import("./features/settings/ConnectRadiance").then((m) => m.ConnectRadiance),
+);
 const [ChatPage] = lazyLoaded(() =>
   import("./features/chat/ChatPage").then((module) => module.ChatPage),
 );
@@ -200,11 +203,21 @@ function Workspace() {
     </AppShell>
   );
 }
+/** A new Studio asks an administrator where Radiance runs. */
+function FirstRun() {
+  return useIsAdmin() ? (
+    <Suspense fallback={null}>
+      <ConnectRadiance />
+    </Suspense>
+  ) : null;
+}
+
 export function App() {
   return (
     <AccountGate>
       <DialogKeyboard />
       <Workspace />
+      <FirstRun />
     </AccountGate>
   );
 }

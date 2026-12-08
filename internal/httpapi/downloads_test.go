@@ -58,7 +58,7 @@ func TestModelFileDownloads(t *testing.T) {
 
 	plugins := map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}}
 	flags := map[string]config.Plugin{"library": {Enabled: true},
-		"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-token-env": "STUDIO_TEST_CIVITAI"}}}
+		"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-key-env": "STUDIO_TEST_CIVITAI"}}}
 
 	unavailable := pluginStudio(t, "http://127.0.0.1:1", plugins, flags)
 	request(t, unavailable, "GET", "/api/plugins/library/files", "", nil, 503).Body.Close()

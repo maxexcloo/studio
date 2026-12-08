@@ -13,7 +13,7 @@ describe("Settings sections", () => {
       sections.filter((section) => section.group === group).map(({ label }) => label);
     expect(sections.map((section) => section.group ?? "apart")).toEqual([
       ...Array(4).fill("Personal"),
-      ...Array(6).fill("Administration"),
+      ...Array(7).fill("Administration"),
       "apart",
       "apart",
     ]);

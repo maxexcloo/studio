@@ -75,28 +75,40 @@ export function ChatImageStrip({
 }
 
 /** The composer's picker for images to send. */
-export function AttachImages({
+// Text files by type, with the extensions browsers type as nothing or as binary.
+const textTypes =
+  "text/*,application/json,application/xml,application/x-yaml,.md,.json,.jsonl,.yaml,.yml,.toml,.csv,.tsv,.log,.go,.ts,.tsx,.py,.sh,.sql";
+
+/** Attaches text files, and images where `images` allows them. */
+export function AttachFiles({
+  images,
   disabled,
   onFiles,
 }: {
+  images: boolean;
   disabled: boolean;
   onFiles: (files: File[]) => void;
 }) {
   const touch = useTouch();
   return (
-    <FileButton accept="image/*" multiple disabled={disabled} onChange={onFiles}>
+    <FileButton
+      accept={images ? `image/*,${textTypes}` : textTypes}
+      multiple
+      disabled={disabled}
+      onChange={onFiles}
+    >
       {(props) => (
-        <Tooltip label="Attach Images" disabled={touch}>
+        <Tooltip label="Attach Files" disabled={touch}>
           <ActionIcon
             {...props}
-            aria-label="Attach Images"
+            aria-label="Attach Files"
             variant="subtle"
             color="gray"
             size={36}
             radius="xl"
             disabled={disabled}
           >
-            <icons.reference size={18} />
+            <icons.attach size={18} />
           </ActionIcon>
         </Tooltip>
       )}

@@ -74,8 +74,9 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		got[model.ID] = string(model.Capabilities)
 	}
 	want := map[string]string{
-		radiancefake.ImageModel:            `{"kind":"image","inpaint":true}`,
-		radiancefake.InpaintModel:          `{"kind":"image","references":2,"inpaint":true,"maxPixels":65536,"sizeMultiple":16}`,
+		// An edit model whose card doesn't say its edits take a mask gets no mask editor.
+		radiancefake.ImageModel:            `{"kind":"image","edit":true}`,
+		radiancefake.InpaintModel:          `{"kind":"image","references":2,"edit":true,"inpaint":true,"maxPixels":65536,"sizeMultiple":16,"negative":true}`,
 		radiancefake.VideoModel:            `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true,"length":{"minFrames":17,"maxFrames":161,"frameStep":4,"fps":16}}`,
 		radiancefake.FramesVideoModel:      `{"kind":"video","references":1,"promptTokens":512,"length":{"minFrames":9,"maxFrames":241,"frameStep":8,"fps":23.976023976023978}}`,
 		radiancefake.ChatModel:             `{"kind":"chat"}`,

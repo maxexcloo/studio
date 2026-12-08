@@ -183,7 +183,7 @@ func TestStudioListLatency(t *testing.T) {
 	run := func() func() {
 		ctx, stop := context.WithCancel(t.Context())
 		exited := make(chan error, 1)
-		go func() { exited <- serve(ctx, cfg, store.Open) }()
+		go func() { exited <- serve(ctx, cfg, store.Open, nil) }()
 		startup, done := context.WithTimeout(ctx, 10*time.Second)
 		defer done()
 		if err := ready(startup, cfg.Server.Address()); err != nil {

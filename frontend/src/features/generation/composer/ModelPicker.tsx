@@ -32,7 +32,7 @@ function abilities(profile: Profile, label: string) {
     profile.familyName,
     steps > 0 && !label.includes(`${steps} Steps`) && plural(steps, "Step"),
     profile.references > 0 && plural(profile.references, "Reference"),
-    profile.references > 0 && "Edit",
+    profile.edit && "Edit",
     profile.inpaint && "Inpaint",
     profile.loras && "LoRAs",
     profile.maxPixels && maxSize(profile.maxPixels),

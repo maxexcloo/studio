@@ -8,13 +8,14 @@ import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { ChipOption, ChipSelect } from "../generation/ChipSelect";
 import { type Attachments, maxImages } from "./attachments";
-import { AttachImages, ChatImageStrip } from "./ChatImages";
-import type { ChatModel } from "./data";
+import { AttachFiles, ChatImageStrip } from "./ChatImages";
+import { type ChatModel, maxMessage } from "./data";
 
 import classes from "./Chat.module.css";
 
 /**
- * The message box, its images (picked, pasted or dropped, for a model that reads them), its model
+ * The message box, its images (picked, pasted or dropped, for a model that reads them) and text
+ * files (written into the message), its model
  * and Send. Enter sends and Shift+Enter starts a line where there is a
  * keyboard with Enter to spare; touch keyboards keep Enter for new lines. While a phone types in
  * it, it alone rises above the keyboard.
@@ -80,7 +81,7 @@ export function ChatComposer({
       ref={surface}
       className={classes.composer}
       style={{ "--chat-keyboard-inset": `${typing ? keyboard.inset : 0}px` } as CSSProperties}
-      {...(readsImages && attachments.handlers)}
+      {...attachments.handlers(readsImages)}
     >
       <Paper radius="xl" shadow="xl" withBorder className={classes.composerSurface}>
         {images > 0 && (
@@ -100,7 +101,7 @@ export function ChatComposer({
             autosize
             minRows={1}
             maxRows={8}
-            maxLength={16384}
+            maxLength={maxMessage}
             value={draft}
             onChange={onDraft}
             onKeyDown={enter}
@@ -123,9 +124,10 @@ export function ChatComposer({
             )}
             onChange={(value) => value && onModel(value)}
           />
-          <AttachImages
-            disabled={!readsImages || attachments.uploading || images >= maxImages}
-            onFiles={attachments.add}
+          <AttachFiles
+            images={readsImages && images < maxImages}
+            disabled={attachments.uploading}
+            onFiles={(files) => attachments.add(files, readsImages)}
           />
           <Group gap={4} wrap="nowrap" ref={setToolsBar} className={classes.composerTools} />
           <Tooltip label={onStop ? "Stop" : "Send"} disabled={touch}>

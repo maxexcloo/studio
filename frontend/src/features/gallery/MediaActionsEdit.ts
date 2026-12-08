@@ -68,7 +68,7 @@ export function useEditAction(item: StoreMedia, context: ItemContext): Action {
   const [saved, flash] = useFlash<string>();
   const review = useReviewFirst(false);
   // The image's own model when it edits, else the first that does.
-  const editors = profiles.filter((profile) => profile.kind === "image" && profile.references);
+  const editors = profiles.filter((profile) => profile.kind === "image" && profile.edit);
   const editor = editors.find((profile) => profile.id === item.model) ?? editors[0];
   const edit = (change: { change?: string; template?: string }, label: string) =>
     context.propose && review.review

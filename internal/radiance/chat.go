@@ -62,14 +62,18 @@ func Wire(messages []ChatMessage) []any {
 }
 
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
+	limit := cmp.Or(MaxTokens(ctx), 4096)
+	if limit == Uncapped {
+		limit = 0
+	}
 	payload, err := json.Marshal(struct {
 		Model    string     `json:"model"`
 		Messages []any      `json:"messages"`
 		Tools    []ChatTool `json:"tools,omitempty"`
 		Stream   bool       `json:"stream"`
-		Max      int        `json:"max_completion_tokens"`
+		Max      int        `json:"max_completion_tokens,omitempty"`
 		Priority int        `json:"priority,omitempty"`
-	}{model, Wire(messages), tools, true, cmp.Or(MaxTokens(ctx), 4096), priority(ctx)})
+	}{model, Wire(messages), tools, true, limit, priority(ctx)})
 	if err != nil {
 		return ChatMessage{}, err
 	}
@@ -108,7 +112,11 @@ func WithThinking(ctx context.Context, thinking func(text string)) context.Conte
 
 type thinkingKey struct{}
 
-// WithMaxTokens caps the reply chat calls made with ctx write, on Radiance or the cloud gateway.
+// Uncapped, as WithMaxTokens' cap, leaves a streamed reply's length to the model and its server.
+const Uncapped = -1
+
+// WithMaxTokens caps the reply chat calls made with ctx write, on Radiance or the cloud gateway;
+// streamed replies stop at 4,096 tokens without it.
 func WithMaxTokens(ctx context.Context, tokens int) context.Context {
 	return context.WithValue(ctx, maxTokensKey{}, tokens)
 }

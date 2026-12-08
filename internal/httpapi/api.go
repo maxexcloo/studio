@@ -34,7 +34,9 @@ type API struct {
 	Plugins   map[string]plugin.Contribution
 	Push      *push.Service
 	// ShareKey signs share links so they can be listed again; without it each link is shown once.
-	ShareKey    []byte
+	ShareKey []byte
+	// Settings is nil where Studio runs without studio.yaml, as in tests.
+	Settings    *Settings
 	Version     string
 	pluginNames []string
 }
@@ -90,6 +92,11 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/admin/groups/{group}", a.authenticated(a.adminGroup))
 	mux.HandleFunc("PUT /api/admin/default-group", a.authenticated(a.adminDefault))
 	mux.HandleFunc("PUT /api/admin/model-policy", a.authenticated(a.adminModelPolicy))
+	if a.Settings != nil {
+		mux.HandleFunc("GET /api/admin/settings", a.authenticated(a.appSettings))
+		mux.HandleFunc("PUT /api/admin/settings/{key}", a.authenticated(a.appSettings))
+		mux.HandleFunc("POST /api/admin/restart", a.authenticated(a.restart))
+	}
 	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
 	mux.HandleFunc("GET /share/{token}", a.sharePage)
 	mux.HandleFunc("GET /api/shares/{token}", a.publicShare)

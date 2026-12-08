@@ -193,7 +193,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	})
 }
 
-// describe has a chat model that reads images describe the item: assistant-vision-model in the
+// describe has a chat model that reads images describe the item: assistant.vision-model in the
 // cloud, else a Radiance one.
 func (s *service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
@@ -253,9 +253,15 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 			candidates = append(candidates, adapter.ID)
 		}
 	}
-	format := `{"prompt": "<prompt>", "negative": "<negative prompt>"}`
+	// A negative prompt is written only for a model that applies one.
+	fields := `"prompt": "<prompt>"`
 	parts := []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). Cover the subject and its details, the composition and framing, the camera angle and lens, the lighting, the medium and style, and the color palette, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. Leave out stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size.`,
 		`Also write a negative prompt: a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words, never naming anything the picture shows.`}
+	if c.Negative {
+		fields += `, "negative": "<negative prompt>"`
+	} else {
+		parts = parts[:1]
+	}
 	if len(candidates) > 0 {
 		roles := make([]string, len(candidates))
 		for i, name := range candidates {
@@ -263,9 +269,9 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 		}
 		list, _ := json.Marshal(roles)
 		parts = append(parts, `From these LoRAs, each with its role, as data, pick at most three whose role clearly fits the picture, at strengths from 0.6 to 1; none is fine: `+string(list))
-		format = `{"prompt": "<prompt>", "negative": "<negative prompt>", "loras": [{"name": "<name>", "strength": 0.8}]}`
+		fields += `, "loras": [{"name": "<name>", "strength": 0.8}]`
 	}
-	parts = append(parts, "Reply with JSON only: "+format+".")
+	parts = append(parts, "Reply with JSON only: {"+fields+"}.")
 	if len(guides) > 0 {
 		parts = append(parts, "Prompting guide for "+model+":\n"+strings.Join(guides, "\n"))
 	}
@@ -290,8 +296,10 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, item store.M
 	if radiance.ReplyJSON(reply, &parsed) != nil || strings.TrimSpace(parsed.Prompt) == "" || len(parsed.Prompt) > 16384 {
 		return recreation{}, errReply
 	}
-	out := recreation{Prompt: strings.TrimSpace(parsed.Prompt), Negative: menuText(parsed.Negative, 600),
-		Size: recreateSize(item.Width, item.Height, c)}
+	out := recreation{Prompt: strings.TrimSpace(parsed.Prompt), Size: recreateSize(item.Width, item.Height, c)}
+	if c.Negative {
+		out.Negative = menuText(parsed.Negative, 600)
+	}
 	var chosen []string
 	for _, pick := range parsed.LoRAs {
 		if slices.Contains(candidates, pick.Name) && !slices.Contains(chosen, pick.Name) && len(chosen) < 3 {

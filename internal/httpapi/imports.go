@@ -31,7 +31,7 @@ type uploadProblem struct {
 // so a request over the limit stores nothing, and gives large uploads longer than the server's
 // usual read deadline.
 func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int64, origin string) ([]uploadResult, *uploadProblem) {
-	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTime))
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, 4*media.MaxUpload)
 	multi, err := r.MultipartReader()
 	if err != nil {
@@ -82,9 +82,6 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 	}
 	return results, nil
 }
-
-// uploadTime is how long an upload of up to four maximum-size files may take to arrive.
-const uploadTime = 15 * time.Minute
 
 func saveTo(path string, body io.Reader) error {
 	file, err := os.Create(path)

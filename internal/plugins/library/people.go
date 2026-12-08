@@ -25,7 +25,7 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 			return
 		}
 	}
-	if l.visionModel == "" || l.Media == nil {
+	if l.Models.Vision == "" || l.Media == nil {
 		plugin.Problem(w, 503, "Character suggestions are unavailable")
 		return
 	}
@@ -43,7 +43,7 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 		return
 	}
 	ctx := r.Context()
-	if !respond(w, l.Store.CheckModel(ctx, a, l.visionModel)) {
+	if !respond(w, l.Store.CheckModel(ctx, a, l.Models.Vision)) {
 		return
 	}
 	images := make([]string, 0, len(form.AssetIDs))
@@ -64,7 +64,7 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	optionsPrompt, _ := json.Marshal(map[string]any{"request": form.Request, "avoid": form.Avoid})
 	instruction := "Suggest up to five fictional character names inspired by the reference images. Return only a JSON array of short strings. Follow the request if provided and exclude names in avoid. Preferences: " + string(optionsPrompt)
-	answer, err := l.Radiance.Vision(ctx, l.visionModel, instruction, images)
+	answer, err := l.Radiance.Vision(ctx, l.Models.Vision, instruction, images)
 	if err != nil {
 		plugin.Upstream(w, err)
 		return
