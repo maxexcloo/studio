@@ -167,7 +167,12 @@ const POLICY: { key: keyof DreamVersionedPolicy; label: string; hint: string; ma
 export function DreamPolicy() {
   const policy = useDreamPolicy();
   const save = useSaveDreamPolicy();
-  const set = (patch: Partial<DreamVersionedPolicy>) => save.mutate({ ...policy.data!, ...patch });
+  // Number fields report their starting value as a change; only a different one saves.
+  const set = (patch: Partial<DreamVersionedPolicy>) => {
+    const now = policy.data!;
+    if (Object.entries(patch).some(([k, v]) => now[k as keyof typeof now] !== v))
+      save.mutate({ ...now, ...patch });
+  };
   return (
     <Show when={policy.data}>
       {(p) => (
