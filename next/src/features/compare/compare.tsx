@@ -1,13 +1,13 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Portal, type JSX } from "@solidjs/web";
 import { ArrowLeft, Ellipsis } from "lucide";
-import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Errored, Loading, Show } from "solid-js";
 
 import type { Media } from "../../api/media";
 import { count } from "../../lib/format";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
-import { useComparison, usePickWinner } from "../../queries/compare";
+import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
 import { useMediaList } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -16,11 +16,11 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { useComparisonMenu } from "./menu";
-import { Side as SideView, SplitView } from "./side";
 import { type Side as SideOf, sidesOf } from "./sides";
+import { Stage } from "./stage";
 
-type Layout = "sides" | "split" | "scroll";
-const LAYOUTS: { value: Layout; label: JSX.Element }[] = [
+export type Layout = "sides" | "split" | "scroll";
+export const LAYOUTS: { value: Layout; label: JSX.Element }[] = [
   { value: "sides", label: <span class="whitespace-nowrap">Side by Side</span> },
   { value: "split", label: "Split" },
   { value: "scroll", label: "Scroll" },
@@ -80,7 +80,8 @@ function Workspace(props: { id: number; back: () => void }) {
     () => new Map((media.data?.pages.flatMap((p) => p.items ?? []) ?? []).map((m) => [m.id, m])),
   );
   const itemOf = (s: SideOf) => byId().get(s.mediaId ?? -1);
-  const winner = usePickWinner();
+  const winner = usePickWinner(),
+    retry = useRetryVariant();
   const menu = useComparisonMenu();
   const [layout, setLayout] = createSignal<Layout>("sides");
   const pick = (s: SideOf) => {
@@ -165,41 +166,14 @@ function Workspace(props: { id: number; back: () => void }) {
           />
         </div>
       </Show>
-      <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-4">
-        <Show
-          when={layout() === "split"}
-          fallback={
-            <div
-              class={
-                layout() === "scroll"
-                  ? "mx-auto flex max-w-3xl flex-col gap-4"
-                  : [
-                      "grid h-full gap-2",
-                      sides().length > 2
-                        ? "grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]"
-                        : "grid-cols-1 md:grid-cols-2",
-                    ]
-              }
-            >
-              <For each={sides()}>
-                {(s, i) => (
-                  <SideView
-                    side={s}
-                    index={i()}
-                    item={itemOf(s)}
-                    id={props.id}
-                    winner={!!s.mediaId && c().winnerId === s.mediaId}
-                    tall={layout() === "scroll"}
-                    onPick={() => pick(s)}
-                  />
-                )}
-              </For>
-            </div>
-          }
-        >
-          <SplitView items={sides().map((s) => ({ label: s.label, m: itemOf(s) }))} />
-        </Show>
-      </div>
+      <Stage
+        sides={sides()}
+        itemOf={itemOf}
+        layout={layout()}
+        winnerId={c().winnerId}
+        onPick={pick}
+        onRetry={(s) => void retry.mutate({ id: props.id, position: s.variant.position })}
+      />
     </>
   );
 }

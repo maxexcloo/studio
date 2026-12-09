@@ -1,15 +1,18 @@
 import { useNavigate } from "@solidjs/router";
-import { EyeOff, RotateCcw, Star, Trophy } from "lucide";
+import { Ellipsis, EyeOff, RotateCcw, Star, Trophy } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { Media } from "../../api/media";
-import { useRetryVariant } from "../../queries/compare";
 import { useRating } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { Segmented } from "../../ui/segmented";
+import { Sheet } from "../../ui/sheet";
+import { recreate } from "../composer/draft";
+import { Details } from "../viewer/details";
 import { viewerPath } from "../viewer/link";
 import type { Side as SideOf } from "./sides";
 import { Fitted, Split } from "./split";
@@ -60,14 +63,18 @@ export function Side(props: {
   side: SideOf;
   index: number;
   item?: Media;
-  id: number;
+  /** Absent where a side can't be retried. */
+  onRetry?: () => void;
   winner: boolean;
   tall: boolean;
+  /** The side whose sound plays. */
+  heard: boolean;
+  onHear: () => void;
   onPick: () => void;
 }) {
+  const [details, setDetails] = createSignal(false);
   const navigate = useNavigate();
-  const rating = useRating(),
-    retry = useRetryVariant();
+  const rating = useRating();
   const v = () => props.side.variant;
   return (
     <section
@@ -76,7 +83,13 @@ export function Side(props: {
         { "ring-2 ring-foreground": props.winner, "min-h-64": !props.tall },
       ]}
     >
-      <div class="flex items-center gap-2 px-3 py-2 text-sm">
+      <button
+        type="button"
+        aria-pressed={props.heard ? "true" : "false"}
+        title="Play This Side's Sound"
+        onClick={() => props.onHear()}
+        class="flex items-center gap-2 px-3 py-2 text-left text-sm"
+      >
         <span class="grid size-6 shrink-0 place-items-center rounded-full bg-default text-xs tabular-nums">
           {props.index + 1}
         </span>
@@ -84,7 +97,7 @@ export function Side(props: {
         <Show when={props.winner}>
           <Icon of={Trophy} class="size-4 shrink-0" />
         </Show>
-      </div>
+      </button>
       <div class={["relative min-h-0 flex-1 bg-black", { "aspect-square": props.tall }]}>
         <Show
           when={props.item}
@@ -106,14 +119,12 @@ export function Side(props: {
                 }
               >
                 <span class="text-foreground">{v().error ?? "Failed"}</span>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => void retry.mutate({ id: props.id, position: v().position })}
-                >
-                  <Icon of={RotateCcw} />
-                  Retry
-                </Button>
+                <Show when={props.onRetry}>
+                  <Button size="sm" variant="secondary" onClick={() => props.onRetry!()}>
+                    <Icon of={RotateCcw} />
+                    Retry
+                  </Button>
+                </Show>
               </Show>
             </div>
           }
@@ -125,7 +136,7 @@ export function Side(props: {
               class="absolute inset-0"
               onClick={() => navigate(viewerPath(m()))}
             >
-              <Fitted item={m()} play />
+              <Fitted item={m()} play sound={props.heard} />
             </button>
           )}
         </Show>
@@ -153,6 +164,28 @@ export function Side(props: {
                 }}
               />
             </Button>
+            <Menu
+              label="Side"
+              items={[
+                { label: "Details", onSelect: () => setDetails(true) },
+                { label: "Open", onSelect: () => navigate(viewerPath(m())) },
+                {
+                  label: "Recreate in Composer",
+                  onSelect: () => {
+                    recreate(m());
+                    navigate("/create");
+                  },
+                },
+              ]}
+              trigger={(p) => (
+                <Button {...p} variant="ghost" label="More">
+                  <Icon of={Ellipsis} />
+                </Button>
+              )}
+            />
+            <Sheet open={details()} onOpenChange={setDetails} title="Details" snaps={[0, 0.6]}>
+              <Details item={m()} />
+            </Sheet>
             <Button
               size="sm"
               variant={props.winner ? "primary" : "secondary"}
