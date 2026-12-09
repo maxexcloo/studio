@@ -1,0 +1,97 @@
+import { Ellipsis } from "lucide";
+import { For, Show } from "solid-js";
+
+import { thumbUrl } from "../../api/media";
+import { Icon } from "../../ui/icon";
+import { Menu } from "../../ui/menu";
+import { draft, updateDraft } from "./draft";
+
+const move = (list: number[], from: number, to: number) => {
+  const next = [...list];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+};
+
+/** The model's numbered slots by role, each with its picture's actions. */
+export function Slots(props: {
+  roles: string[];
+  replacing: number | null;
+  onReplace: (at: number) => void;
+  onPreview: (id: number) => void;
+}) {
+  const refs = () => draft().references;
+  const replacing = () => props.replacing;
+  return (
+    <ol class="flex flex-wrap gap-2">
+      <For each={props.roles}>
+        {(role, i) => (
+          <li class="w-20 text-center">
+            <Show
+              when={refs()[i()]}
+              fallback={
+                <div
+                  class={[
+                    "grid aspect-square place-items-center rounded-md border border-dashed border-border text-xs text-muted",
+                    { "border-foreground text-foreground": replacing() === i() },
+                  ]}
+                >
+                  {i() + 1}
+                </div>
+              }
+            >
+              {(id) => (
+                <div
+                  class={[
+                    "relative aspect-square overflow-hidden rounded-md",
+                    { "ring-2 ring-foreground": replacing() === i() },
+                  ]}
+                >
+                  <img src={thumbUrl({ id: id() })} alt={role} class="size-full object-cover" />
+                  <span class="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-black/70 text-xs text-white tabular-nums">
+                    {i() + 1}
+                  </span>
+                  <Menu
+                    label={`${role} Actions`}
+                    placement="bottom-start"
+                    trigger={(p) => (
+                      <button
+                        {...p}
+                        type="button"
+                        aria-label={`${role} Actions`}
+                        class="absolute right-0.5 bottom-0.5 grid size-7 place-items-center rounded-full bg-black/60 text-white"
+                      >
+                        <Icon of={Ellipsis} class="size-4" />
+                      </button>
+                    )}
+                    items={[
+                      {
+                        label: "Move Earlier",
+                        disabled: i() === 0,
+                        onSelect: () => updateDraft({ references: move(refs(), i(), i() - 1) }),
+                      },
+                      {
+                        label: "Move Later",
+                        disabled: i() >= refs().length - 1,
+                        onSelect: () => updateDraft({ references: move(refs(), i(), i() + 1) }),
+                      },
+                      { label: "Preview", onSelect: () => props.onPreview(id()) },
+                      { label: "Replace", onSelect: () => props.onReplace(i()) },
+                      {
+                        label: "Remove",
+                        danger: true,
+                        divider: true,
+                        onSelect: () =>
+                          updateDraft({ references: refs().filter((_, k) => k !== i()) }),
+                      },
+                    ]}
+                  />
+                </div>
+              )}
+            </Show>
+            <p class="mt-1 truncate text-xs text-muted">{role}</p>
+          </li>
+        )}
+      </For>
+    </ol>
+  );
+}

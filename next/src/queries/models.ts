@@ -12,30 +12,28 @@ export const useModels = () =>
     queryKey: keys.models,
     queryFn: async () => (await api.request("GET /api/models")).data ?? [],
   }));
-export const useCloudModels = () => {
+/** Cloud queries stay enabled so a disabled one never parks its reader in a `<Loading>`; they answer empty when the plugin is off. */
+const cloudQuery = <T>(key: readonly string[], fetch: () => Promise<T>, off: T) => {
   const me = useMe();
   return useQuery(() => ({
-    enabled: hasPlugin(me, "cloud"),
-    queryKey: keys.cloudModels,
-    queryFn: async () => (await api.request("GET /api/plugins/cloud/models")).data ?? [],
+    queryKey: key,
+    queryFn: () => (hasPlugin(me, "cloud") ? fetch() : Promise.resolve(off)),
   }));
 };
-export const useCloudUsage = () => {
-  const me = useMe();
-  return useQuery(() => ({
-    enabled: hasPlugin(me, "cloud"),
-    queryKey: keys.cloudUsage,
-    queryFn: () => api.request("GET /api/plugins/cloud/usage"),
-  }));
-};
-export const useCloudFallbacks = () => {
-  const me = useMe();
-  return useQuery(() => ({
-    enabled: hasPlugin(me, "cloud"),
-    queryKey: ["cloud-fallbacks"],
-    queryFn: async () => (await api.request("GET /api/plugins/cloud/fallbacks")).data ?? [],
-  }));
-};
+export const useCloudModels = () =>
+  cloudQuery(
+    keys.cloudModels,
+    async () => (await api.request("GET /api/plugins/cloud/models")).data ?? [],
+    [],
+  );
+export const useCloudUsage = () =>
+  cloudQuery(keys.cloudUsage, () => api.request("GET /api/plugins/cloud/usage"), null);
+export const useCloudFallbacks = () =>
+  cloudQuery(
+    ["cloud-fallbacks"],
+    async () => (await api.request("GET /api/plugins/cloud/fallbacks")).data ?? [],
+    [],
+  );
 export const useServices = () =>
   useQuery(() => ({
     queryKey: keys.services,
@@ -49,10 +47,22 @@ export const CLOUD_NAMES: Record<string, string> = {
   "veo-3-fast": "Veo 3 Fast",
 };
 
+/** "flux-3-klein-iq8r" reads "Flux 3 Klein IQ8R", for a model Radiance doesn't list. */
+export const readable = (id: string) =>
+  id
+    .split(/[-_\s/:]+/)
+    .filter(Boolean)
+    .map((w) =>
+      /\d/.test(w) && /[a-z]/i.test(w) && w.length <= 5
+        ? w.toUpperCase()
+        : w[0]!.toUpperCase() + w.slice(1),
+    )
+    .join(" ");
+
 /** A model's readable name, with " · fp8" style suffixes telling same-named twins apart. */
 export function modelName(models: Model[] | undefined, id: string) {
   const m = models?.find((x) => x.id === id);
-  if (!m) return CLOUD_NAMES[id] ?? id;
+  if (!m) return CLOUD_NAMES[id] ?? readable(id);
   const twins = models!.filter((x) => x.name === m.name);
   return twins.length > 1 && twins[0] !== m ? `${m.name} · ${m.id.split("-").at(-1)}` : m.name;
 }

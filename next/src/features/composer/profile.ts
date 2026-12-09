@@ -1,7 +1,7 @@
 // What the chosen model allows, read from its Radiance card: sizes, video lengths, reference slots.
 import type { QueueCapabilities } from "studio-web/types";
 
-import { CLOUD_NAMES, type Model } from "../../queries/models";
+import { CLOUD_NAMES, readable, type Model } from "../../queries/models";
 
 export type Profile = {
   id: string;
@@ -27,15 +27,15 @@ export function profiles(
         name: m.name,
         state: m.state,
         cloud: false,
-        family: m.familyName ?? m.name,
+        family: m.familyName ?? "Other",
         caps: m.capabilities,
       })),
     ...cloud
       .filter((m) => m.kind === kind)
       .map((m) => ({
         id: m.id,
-        name: CLOUD_NAMES[m.id] ?? m.id,
-        state: "ready",
+        name: CLOUD_NAMES[m.id] ?? readable(m.id),
+        state: "resident",
         cloud: true,
         family: "Cloud",
         caps: { kind: m.kind },
@@ -63,12 +63,25 @@ export function abilities(p: Profile) {
     .join(" · ");
 }
 
-export const STATES: Record<string, { label: string; dot: string }> = {
-  ready: { label: "Ready", dot: "bg-success" },
-  parked: { label: "Parked", dot: "bg-muted" },
-  loading: { label: "Starting", dot: "bg-warning" },
-  stopped: { label: "Needs Setup", dot: "bg-danger" },
+/** Radiance's model states: resident runs at once, cold loads on first use; failed and parked can't run. */
+export const STATES: Record<string, { label: string; dot: string; blocked?: string }> = {
+  closing: { label: "Unloading", dot: "bg-muted" },
+  cold: { label: "Loads on Use", dot: "bg-muted" },
+  failed: {
+    label: "Failed",
+    dot: "bg-danger",
+    blocked: "failed to load. Check Settings › Models.",
+  },
+  loading: { label: "Loading", dot: "bg-warning" },
+  parked: {
+    label: "Stopped",
+    dot: "bg-muted",
+    blocked: "is stopped. Start it in Settings › Models.",
+  },
+  resident: { label: "Ready", dot: "bg-success" },
 };
+export const stateOf = (state: string) =>
+  STATES[state] ?? { label: "Offline", dot: "bg-danger", blocked: "is offline." };
 
 export const ASPECTS = {
   image: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "9:16", "16:9"],

@@ -1,27 +1,20 @@
-import type { JSX } from "@solidjs/web";
-import { Ellipsis, ImagePlus, Search, Upload } from "lucide";
-import { createMemo, createSignal, For, Loading, Show } from "solid-js";
+import { ImagePlus, Search, Upload } from "lucide";
+import { createSignal, For, Loading, Show } from "solid-js";
 
 import { fileUrl, thumbUrl } from "../../api/media";
 import { useUpload } from "../../queries/composer";
-import { useMediaList } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { Empty, Spinner } from "../../ui/empty";
+import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
 import { Modal } from "../../ui/modal";
 import { TabList } from "../../ui/tabs";
 import { TextField } from "../../ui/text-field";
 import { Chip } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
 import { slots } from "./profile";
+import { Grid } from "./reference-grid";
+import { Slots } from "./reference-slots";
 import { useCurrent } from "./submit";
-
-const move = (list: number[], from: number, to: number) => {
-  const next = [...list];
-  next.splice(to, 0, ...next.splice(from, 1));
-  return next;
-};
 
 /** The References chip: numbered slots by role, unused references, and a picker of the gallery and uploads. */
 export function ReferencesChip() {
@@ -98,77 +91,12 @@ function Picker(props: { roles: string[]; close: () => void }) {
       }
     >
       <div class="space-y-3">
-        <ol class="flex flex-wrap gap-2">
-          <For each={props.roles}>
-            {(role, i) => (
-              <li class="w-20 text-center">
-                <Show
-                  when={refs()[i()]}
-                  fallback={
-                    <div
-                      class={[
-                        "grid aspect-square place-items-center rounded-md border border-dashed border-border text-xs text-muted",
-                        { "border-foreground text-foreground": replacing() === i() },
-                      ]}
-                    >
-                      {i() + 1}
-                    </div>
-                  }
-                >
-                  {(id) => (
-                    <div
-                      class={[
-                        "relative aspect-square overflow-hidden rounded-md",
-                        { "ring-2 ring-foreground": replacing() === i() },
-                      ]}
-                    >
-                      <img src={thumbUrl({ id: id() })} alt={role} class="size-full object-cover" />
-                      <span class="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-black/70 text-xs text-white tabular-nums">
-                        {i() + 1}
-                      </span>
-                      <Menu
-                        label={`${role} Actions`}
-                        placement="bottom-start"
-                        trigger={(p) => (
-                          <button
-                            {...p}
-                            type="button"
-                            aria-label={`${role} Actions`}
-                            class="absolute right-0.5 bottom-0.5 grid size-7 place-items-center rounded-full bg-black/60 text-white"
-                          >
-                            <Icon of={Ellipsis} class="size-4" />
-                          </button>
-                        )}
-                        items={[
-                          {
-                            label: "Move Earlier",
-                            disabled: i() === 0,
-                            onSelect: () => updateDraft({ references: move(refs(), i(), i() - 1) }),
-                          },
-                          {
-                            label: "Move Later",
-                            disabled: i() >= refs().length - 1,
-                            onSelect: () => updateDraft({ references: move(refs(), i(), i() + 1) }),
-                          },
-                          { label: "Preview", onSelect: () => setPreview(id()) },
-                          { label: "Replace", onSelect: () => setReplacing(i()) },
-                          {
-                            label: "Remove",
-                            danger: true,
-                            divider: true,
-                            onSelect: () =>
-                              updateDraft({ references: refs().filter((_, k) => k !== i()) }),
-                          },
-                        ]}
-                      />
-                    </div>
-                  )}
-                </Show>
-                <p class="mt-1 truncate text-xs text-muted">{role}</p>
-              </li>
-            )}
-          </For>
-        </ol>
+        <Slots
+          roles={props.roles}
+          replacing={replacing()}
+          onReplace={setReplacing}
+          onPreview={setPreview}
+        />
         <Show when={refs().length > props.roles.length}>
           <div class="rounded-md bg-danger/10 p-3 text-xs">
             <p class="mb-2 text-danger">
@@ -275,43 +203,5 @@ function Picker(props: { roles: string[]; close: () => void }) {
         </div>
       </Modal>
     </Show>
-  );
-}
-
-function Grid(props: {
-  filter: { kind?: string; origin?: string; q?: string };
-  picked: number[];
-  onPick: (id: number) => void;
-  upload: JSX.Element;
-}) {
-  const list = useMediaList(() => props.filter);
-  const items = createMemo(() =>
-    (list.data?.pages ?? []).flatMap((p) => p.items ?? []).slice(0, 60),
-  );
-  return (
-    <div class="grid max-h-72 grid-cols-4 gap-1.5 overflow-y-auto sm:grid-cols-5">
-      {props.upload}
-      <For each={items()} fallback={<Empty class="col-span-3 py-6">Nothing matches.</Empty>}>
-        {(m) => {
-          const at = () => props.picked.indexOf(m.id);
-          return (
-            <button
-              type="button"
-              aria-label={m.title || `Picture ${m.id}`}
-              aria-pressed={at() >= 0 ? "true" : "false"}
-              onClick={() => props.onPick(m.id)}
-              class="relative aspect-square overflow-hidden rounded-md outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-foreground"
-            >
-              <img src={thumbUrl(m)} alt="" loading="lazy" class="size-full object-cover" />
-              <Show when={at() >= 0}>
-                <span class="tick absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-foreground text-xs text-background tabular-nums">
-                  {at() + 1}
-                </span>
-              </Show>
-            </button>
-          );
-        }}
-      </For>
-    </div>
   );
 }

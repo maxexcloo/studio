@@ -6,16 +6,27 @@ import type { JSONValue } from "studio-web/types";
 import { checkJob, recordPrompt, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useCloudModels, useCloudUsage, useModels } from "../../queries/models";
+import { useWorkDefaults } from "../../queries/settings";
 import { composer, draft, type Draft } from "./draft";
-import { profiles, slots, type Profile } from "./profile";
+import { profiles, slots, stateOf, type Profile } from "./profile";
 import { busy } from "./proposal";
 
 /** The models for the current output and the one the draft names. */
 export function useCurrent() {
   const models = useModels(),
     cloud = useCloudModels();
+  const work = useWorkDefaults();
   const list = createMemo(() => profiles(models.data ?? [], cloud.data ?? [], composer.kind));
-  const current = createMemo(() => list().find((p) => p.id === draft().model) ?? list()[0]);
+  // The model picked, else Studio's default for the output, else the first one that runs at once.
+  const current = createMemo(() => {
+    const chosen = composer.kind === "video" ? work.data?.videoModel : work.data?.imageModel;
+    return (
+      list().find((p) => p.id === draft().model) ??
+      list().find((p) => p.id === chosen) ??
+      list().find((p) => p.state === "resident") ??
+      list()[0]
+    );
+  });
   return { list, current };
 }
 
@@ -49,7 +60,7 @@ export function request(d: Draft, p: Profile) {
 export function blockers(
   d: Draft,
   p: Profile | undefined,
-  usage?: { used: number; limit: number },
+  usage?: { used: number; limit: number } | null,
 ) {
   if (!p) return ["Loading models…"];
   const unused = d.references.length - slots(p.caps).length;
@@ -59,7 +70,7 @@ export function blockers(
       (slots(p.caps).length
         ? `Remove ${unused} reference${unused > 1 ? "s" : ""} ${p.name} can't use.`
         : `${p.name} doesn't take references.`),
-    p.state === "stopped" && `${p.name} needs setup in Settings › Models.`,
+    stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
     p.cloud && usage && usage.used >= usage.limit && "Today's cloud limit is used up.",
     busy() && "Wait for the assistant to finish.",
     d.compare && d.compare.values.length < 2 && "Add at least two values to compare.",

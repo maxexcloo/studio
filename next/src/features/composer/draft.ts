@@ -37,7 +37,7 @@ export type Draft = {
 const fresh = (kind: Kind): Draft => ({
   prompt: "",
   negative: "",
-  model: kind === "video" ? "wan22" : "flux2-dev",
+  model: "",
   aspect: kind === "video" ? "9:16" : "2:3",
   size: "",
   count: kind === "video" ? 1 : 4,
