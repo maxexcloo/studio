@@ -38,3 +38,26 @@ export function SwitchRow(props: {
     </KSwitch>
   );
 }
+
+/** Just the switch, for a row that carries its own label; `label` is its accessible name. */
+export function Switch(props: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <KSwitch
+      checked={props.checked}
+      onChange={props.onChange}
+      disabled={props.disabled}
+      data-selected={dataTrue(props.checked)}
+      class="switch min-h-11 shrink-0 items-center"
+    >
+      <KSwitch.Input aria-label={props.label} />
+      <KSwitch.Control class="switch__control">
+        <KSwitch.Thumb class="switch__thumb" />
+      </KSwitch.Control>
+    </KSwitch>
+  );
+}

@@ -18,12 +18,13 @@ const ENOUGH = 4;
 export function People() {
   const [q, setQ] = createSignal("");
   const [filter, setFilter] = createSignal<"all" | "short">("all");
-  const people = useLibraryItems(() => "person", q);
+  const people = useLibraryItems(() => "people");
   const menu = useRecordMenu();
   const missing = (n: number) => Math.max(0, ENOUGH - n);
   const shown = () =>
     [...(people.data ?? [])]
-      .filter((p) => filter() === "all" || missing(dataOf(p).images?.length ?? 0))
+      .filter((p) => p.name.toLowerCase().includes(q().trim().toLowerCase()))
+      .filter((p) => filter() === "all" || missing(dataOf(p).referenceIds?.length ?? 0))
       .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
   return (
     <>
@@ -55,7 +56,7 @@ export function People() {
           }
         >
           {(p) => {
-            const images = () => dataOf(p).images ?? [];
+            const images = () => dataOf(p).referenceIds ?? [];
             return (
               <div class="relative overflow-hidden rounded-lg bg-surface">
                 <button class="block w-full text-left" onClick={() => openEditor({ entry: p })}>

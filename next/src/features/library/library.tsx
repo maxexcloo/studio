@@ -25,7 +25,8 @@ import { Editor } from "./editor";
 import { Files } from "./files";
 import { Loras } from "./loras";
 import { Models } from "./models";
-import { Guides, Prompts } from "./records";
+import { Guides } from "./guides";
+import { Prompts } from "./prompts";
 
 type Section = {
   id: string;
