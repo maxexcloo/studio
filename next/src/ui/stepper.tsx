@@ -14,7 +14,7 @@ export function Stepper(props: {
   return (
     <NumberField
       rawValue={props.value}
-      onRawValueChange={(v) => !Number.isNaN(v) && props.onChange(v)}
+      onRawValueChange={(v) => !Number.isNaN(v) && v !== props.value && props.onChange(v)}
       minValue={props.min}
       maxValue={props.max}
       disabled={props.disabled}
