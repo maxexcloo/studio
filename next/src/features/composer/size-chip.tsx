@@ -1,0 +1,126 @@
+import { createSignal, For, Show } from "solid-js";
+
+import { Button } from "../../ui/button";
+import { TextField } from "../../ui/text-field";
+import { Chip, Choice } from "./chip";
+import { composer, draft, updateDraft } from "./draft";
+import { ASPECTS, customSize, dimensions, TIERS } from "./profile";
+import { useCurrent } from "./submit";
+
+/** A small outline of an aspect ratio. */
+export function Shape(props: { aspect: string; size?: number }) {
+  const box = () => {
+    const [w, h] = props.aspect.split(":").map(Number),
+      s = props.size ?? 16;
+    return { width: `${(s * w) / Math.max(w, h)}px`, height: `${(s * h) / Math.max(w, h)}px` };
+  };
+  return (
+    <span class="inline-block shrink-0 rounded-xs border-[1.5px] border-current" style={box()} />
+  );
+}
+
+/** Size & Aspect: shape tiles, then resolution tiers as W × H rows, too-big ones disabled, or a custom size. */
+export function SizeChip() {
+  const { current } = useCurrent();
+  const caps = () => current()?.caps ?? { kind: composer.kind };
+  const size = (pixels: number) => dimensions(draft().aspect, pixels, caps().sizeMultiple);
+  const chosen = () => draft().size.replace("x", " × ");
+  const [w, setW] = createSignal(""),
+    [h, setH] = createSignal("");
+  const custom = () => customSize(Number(w()), Number(h()), caps());
+  return (
+    <Chip
+      label="Size & Aspect"
+      icon={<Shape aspect={draft().aspect} size={14} />}
+      text={`${draft().aspect} · ${chosen() || "Auto"}`}
+      class="w-80"
+    >
+      {(close) => (
+        <div class="space-y-3">
+          <div role="radiogroup" aria-label="Aspect" class="grid grid-cols-4 gap-1.5">
+            <For each={ASPECTS[composer.kind]}>
+              {(a) => (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={draft().aspect === a ? "true" : "false"}
+                  onClick={() => updateDraft({ aspect: a, size: "" })}
+                  class="flex h-16 flex-col items-center justify-center gap-1.5 rounded-md bg-default text-xs text-muted aria-checked:bg-accent aria-checked:text-accent-foreground"
+                >
+                  <Shape aspect={a} size={20} />
+                  {a}
+                </button>
+              )}
+            </For>
+          </div>
+          <Show when={!current()?.cloud}>
+            <div>
+              <For each={TIERS}>
+                {(t) => {
+                  const d = () => size(t.pixels);
+                  const tooBig = () =>
+                    !!caps().maxPixels && d().w * d().h > caps().maxPixels! * 1.02;
+                  return (
+                    <Choice
+                      on={draft().size === `${d().w}x${d().h}`}
+                      disabled={tooBig()}
+                      onClick={() => {
+                        updateDraft({ size: `${d().w}x${d().h}` });
+                        close();
+                      }}
+                      hint={tooBig() ? "Too Big" : d().label}
+                    >
+                      {t.name}
+                    </Choice>
+                  );
+                }}
+              </For>
+            </div>
+            <div class="flex items-end gap-2">
+              <TextField
+                label="Width"
+                value={w()}
+                onChange={setW}
+                inputmode="numeric"
+                placeholder={String(size(TIERS[1].pixels).w)}
+                class="text-base md:text-sm"
+              />
+              <TextField
+                label="Height"
+                value={h()}
+                onChange={setH}
+                inputmode="numeric"
+                placeholder={String(size(TIERS[1].pixels).h)}
+                class="text-base md:text-sm"
+              />
+              <Button
+                variant="secondary"
+                disabled={!custom()}
+                onClick={() => {
+                  updateDraft({ size: custom()! });
+                  close();
+                }}
+              >
+                Use
+              </Button>
+            </div>
+            <p class="text-xs text-muted">
+              Multiples of {caps().sizeMultiple ?? 16}, up to{" "}
+              {((caps().maxPixels ?? 0) / 1e6).toFixed(1)} MP.
+            </p>
+          </Show>
+          <Button
+            variant="tertiary"
+            class="w-full"
+            onClick={() => {
+              updateDraft({ size: "" });
+              close();
+            }}
+          >
+            Use Default
+          </Button>
+        </div>
+      )}
+    </Chip>
+  );
+}

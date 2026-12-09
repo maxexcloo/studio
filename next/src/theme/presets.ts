@@ -1,0 +1,35 @@
+import { createEffect, createRoot, createSignal } from "solid-js";
+
+import { persisted } from "../lib/persisted";
+
+/** Studio's monochrome look, then HeroUI's default and two HeroUI Theme Builder presets. */
+export const PRESETS = [
+  { value: "studio", label: "Studio", swatch: "linear-gradient(135deg, #000 50%, #fff 50%)" },
+  { value: "default", label: "HeroUI", swatch: "oklch(0.6204 0.195 253.83)" },
+  { value: "sky", label: "Sky", swatch: "#7dd3fc" },
+  { value: "lavender", label: "Lavender", swatch: "#c084fc" },
+];
+export type Theme = { mode: "system" | "light" | "dark"; preset: string };
+export const [theme, saveTheme] = persisted<Theme>("theme", { mode: "dark", preset: "studio" });
+
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+const [prefersDark, setPrefersDark] = createSignal(systemDark.matches);
+systemDark.addEventListener("change", () => setPrefersDark(systemDark.matches));
+export const dark = () => (theme.mode === "system" ? prefersDark() : theme.mode === "dark");
+
+/** Keeps the root's theme attributes in step; index.html sets them before first paint. */
+createRoot(() => {
+  createEffect(dark, (on) => {
+    document.documentElement.dataset.theme = on ? "dark" : "light";
+    document.documentElement.classList.toggle("dark", on);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", on ? "#000000" : "#ffffff");
+  });
+  createEffect(
+    () => theme.preset,
+    (preset) => {
+      document.documentElement.dataset.preset = preset;
+    },
+  );
+});

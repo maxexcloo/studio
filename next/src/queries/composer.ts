@@ -1,0 +1,80 @@
+// The composer's own data: recent prompts, the prompt assistant, the estimate and server pre-check,
+// reference uploads and comparison runs.
+import { useMutation, useQuery } from "@tanstack/solid-query";
+import type {
+  ChatAssistantInputInput,
+  CompareRunInputInput,
+  JSONValue,
+  StorePromptRecord,
+} from "studio-web/types";
+
+import { api } from "../api/client";
+import { queryClient } from "./client";
+
+type Job = { kind: string; model: string; request: JSONValue };
+const recentKey = (q: string) => ["prompts", q];
+
+export const useRecent = (q: () => string) =>
+  useQuery(() => ({
+    queryKey: recentKey(q()),
+    queryFn: async () =>
+      (await api.request("GET /api/prompts", { query: q() ? { q: q() } : {} })) ?? [],
+    staleTime: 0,
+  }));
+const refreshRecent = () => queryClient.invalidateQueries({ queryKey: ["prompts"] });
+export const useForget = () =>
+  useMutation(() => ({
+    mutationFn: (p: StorePromptRecord) =>
+      api.request("DELETE /api/prompts/{id}", { params: { id: String(p.id) } }),
+    onSuccess: refreshRecent,
+  }));
+export const usePin = () =>
+  useMutation(() => ({
+    mutationFn: (p: StorePromptRecord) =>
+      api.request("PATCH /api/prompts/{id}", {
+        params: { id: String(p.id) },
+        body: { pinned: !p.pinned },
+      }),
+    onSuccess: refreshRecent,
+  }));
+/** Records a prompt's use on submit, so Recent counts it. */
+export const recordPrompt = (prompt: string) =>
+  api.request("POST /api/prompts", { body: { prompt } }).then(refreshRecent);
+
+/** Suggested changes for the current prompt, loaded as the AI tools open. */
+export const useSuggestions = (input: () => ChatAssistantInputInput | false) =>
+  useQuery(() => ({
+    queryKey: ["assistant", input()],
+    queryFn: () =>
+      api.request("POST /api/plugins/chat/assistant", { body: input() as ChatAssistantInputInput }),
+    enabled: !!input(),
+  }));
+export const useAssist = () =>
+  useMutation(() => ({
+    mutationFn: (input: ChatAssistantInputInput) =>
+      api.request("POST /api/plugins/chat/assistant", { body: input }),
+  }));
+
+export const useEstimate = (job: () => Job) =>
+  useQuery(() => ({
+    queryKey: ["estimate", job()],
+    queryFn: () => api.request("POST /api/estimate", { body: job() }),
+    placeholderData: (previous) => previous,
+  }));
+export const checkJob = (job: Job) => api.request("POST /api/jobs/check", { body: job });
+
+export const useUpload = () =>
+  useMutation(() => ({
+    mutationFn: (files: File[]) => {
+      const form = new FormData();
+      files.forEach((f) => form.append("file", f));
+      return api.request("POST /api/reference-assets/upload", { body: form });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["media"] }),
+  }));
+
+export const useCompareRun = () =>
+  useMutation(() => ({
+    mutationFn: (run: CompareRunInputInput) =>
+      api.request("POST /api/plugins/compare/comparisons", { body: run }),
+  }));

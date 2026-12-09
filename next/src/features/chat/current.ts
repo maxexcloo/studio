@@ -1,0 +1,18 @@
+import { createSignal } from "solid-js";
+import type { ChatConversation } from "studio-web/types";
+
+import { persisted } from "../../lib/persisted";
+
+/** The open conversation; "new" is a chat not yet started, unset opens the latest. */
+export const [current, setCurrent] = createSignal<string>();
+/** The last model picked, and each conversation's unsent draft. */
+export const [chatPrefs, saveChatPrefs] = persisted("chat", {
+  model: "",
+  drafts: {} as Record<string, string>,
+});
+export const saveDraft = (id: string, text: string) =>
+  saveChatPrefs({ drafts: { ...chatPrefs.drafts, [id]: text } });
+
+/** Rename and Delete are asked once, by the dialogs Chat mounts, from both the list and the thread. */
+export const [renaming, setRenaming] = createSignal<ChatConversation>();
+export const [deleting, setDeleting] = createSignal<ChatConversation>();

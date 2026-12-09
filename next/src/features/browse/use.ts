@@ -1,0 +1,27 @@
+import { useNavigate } from "@solidjs/router";
+import { toast } from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
+
+import { addReference, animate, recreate } from "../composer/draft";
+import { setBrowsing } from "./open";
+
+export type Use = "import" | "animate" | "recreate" | "reference";
+export const USES: { use: Use; label: string }[] = [
+  { use: "import", label: "Import" },
+  { use: "animate", label: "Animate" },
+  { use: "recreate", label: "Recreate" },
+  { use: "reference", label: "Reference" },
+];
+
+/** What happens after an import: stay and say so, or carry the item into the composer. */
+export function useImported() {
+  const navigate = useNavigate();
+  return (item: StoreMedia, use: Use) => {
+    if (use === "import") return toast.success("Imported to Images");
+    if (use === "animate") animate(item);
+    else if (use === "recreate") recreate(item);
+    else addReference(item.id);
+    setBrowsing(undefined);
+    navigate("/create");
+  };
+}

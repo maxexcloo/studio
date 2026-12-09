@@ -1,0 +1,178 @@
+// The composer's one draft per output: the dock's prompt and the chips read and write it.
+// Switching between Image and Video keeps each output's own draft; both survive a reload.
+import { createSignal, createStore, snapshot } from "solid-js";
+
+import type { Media } from "../../api/media";
+import { paramsOf } from "../../api/media";
+
+export type Kind = "image" | "video";
+export type Lora = { name: string; strength: number; enabled: boolean; triggers?: string[] };
+export type Compare = {
+  axis: "model" | "seed" | "lora" | "prompt" | "size";
+  values: string[];
+  lora?: string;
+};
+export type Draft = {
+  prompt: string;
+  negative: string;
+  model: string;
+  aspect: string;
+  size: string;
+  count: number;
+  seconds: number;
+  steps?: number;
+  guidance?: number;
+  seed: string;
+  sampler?: string;
+  quality?: string;
+  transparent: boolean;
+  loras: Lora[];
+  references: number[];
+  mask: string;
+  compare: Compare | null;
+  upscale: boolean;
+  parentId?: number;
+};
+
+const fresh = (kind: Kind): Draft => ({
+  prompt: "",
+  negative: "",
+  model: kind === "video" ? "wan22" : "flux2-dev",
+  aspect: kind === "video" ? "9:16" : "2:3",
+  size: "",
+  count: kind === "video" ? 1 : 4,
+  seconds: 0,
+  seed: "",
+  transparent: false,
+  loras: [],
+  references: [],
+  mask: "",
+  compare: null,
+  upscale: false,
+});
+
+const KEY = "studio:draft";
+const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as {
+  kind: Kind;
+  image: Draft;
+  video: Draft;
+} | null;
+export const [composer, setComposer] = createStore<{ kind: Kind; image: Draft; video: Draft }>({
+  kind: saved?.kind ?? "image",
+  image: { ...fresh("image"), ...saved?.image },
+  video: { ...fresh("video"), ...saved?.video },
+});
+addEventListener("pagehide", () => localStorage.setItem(KEY, JSON.stringify(snapshot(composer))));
+
+/** Bumps on every draft change, so Clear's Undo can tell when the draft moved on. */
+const [revision, setRevision] = createSignal(0, { ownedWrite: true });
+export { revision };
+const touch = () => setRevision((r) => r + 1);
+
+/** The draft of the output being composed. */
+export const draft = () => composer[composer.kind];
+export const updateDraft = (patch: Partial<Draft>) => {
+  setComposer((c) => {
+    Object.assign(c[c.kind], patch);
+  });
+  touch();
+};
+export const switchKind = (kind: Kind) =>
+  setComposer((c) => {
+    c.kind = kind;
+  });
+
+/** Clears the draft and returns an Undo that puts it back. */
+export function clearDraft() {
+  const kind = composer.kind,
+    before = snapshot(composer[kind]);
+  setComposer((c) => {
+    c[kind] = fresh(kind);
+  });
+  touch();
+  return () => {
+    setComposer((c) => {
+      c[kind] = before;
+    });
+    touch();
+  };
+}
+
+/** Recreate in Composer: an item's prompt, settings, LoRAs and references, with it as the parent. */
+export function recreate(m: Media) {
+  const p = paramsOf(m),
+    kind = m.kind as Kind;
+  setComposer((c) => {
+    c.kind = kind;
+    c[kind] = {
+      ...fresh(kind),
+      prompt: m.prompt,
+      negative: p.negativePrompt ?? "",
+      model: m.model || fresh(kind).model,
+      aspect: p.aspectRatio ?? fresh(kind).aspect,
+      size: p.size ?? "",
+      steps: p.steps,
+      guidance: p.guidance,
+      seed: p.seed ? String(p.seed) : "",
+      sampler: p.sampler,
+      loras: (p.loras ?? []).map((l) => ({ ...l, enabled: true })),
+      parentId: m.id,
+    };
+  });
+  touch();
+}
+
+/** Adds an item as a reference to the image draft (Reference in Composer, drag or paste). */
+export function addReference(id: number) {
+  setComposer((c) => {
+    if (!c[c.kind].references.includes(id)) c[c.kind].references.push(id);
+  });
+  touch();
+}
+
+/** Animate in Composer: the video draft starts from the item as its first frame. */
+export function animate(m: Media) {
+  setComposer((c) => {
+    c.kind = "video";
+    c.video = {
+      ...fresh("video"),
+      prompt: m.prompt ? `${m.prompt}, slow push in` : "",
+      references: [m.id],
+      parentId: m.id,
+    };
+  });
+  touch();
+}
+
+/** Prefills the draft from a failed or past job (Edit in Composer). */
+export function fromJob(job: {
+  kind: string;
+  model: string;
+  prompt?: string;
+  requestSummary?: {
+    aspectRatio?: string;
+    count?: number;
+    negativePrompt?: string;
+    references?: number[];
+    seed?: string;
+    steps?: number;
+  };
+}) {
+  const kind = job.kind as Kind,
+    s = job.requestSummary ?? {};
+  setComposer((c) => {
+    c.kind = kind;
+    c[kind] = {
+      ...fresh(kind),
+      prompt: job.prompt ?? "",
+      model: job.model,
+      aspect: s.aspectRatio || fresh(kind).aspect,
+      count: s.count ?? fresh(kind).count,
+      negative: s.negativePrompt ?? "",
+      references: s.references ?? [],
+      seed: s.seed ?? "",
+      steps: s.steps,
+    };
+  });
+  touch();
+}

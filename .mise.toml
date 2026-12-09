@@ -8,13 +8,13 @@ node = "latest"
 run = "node web/scripts/browser-sign-in.ts"
 
 [tasks.build]
-run = "npm run build -w frontend && go build -trimpath -o studio ./cmd/studio"
+run = "npm run build -w frontend -w next && go build -trimpath -o studio ./cmd/studio"
 
 # The release binaries, named for `uname -s` and `uname -m`, with checksums.
 [tasks.dist]
 run = '''
 set -eu
-npm run build -w frontend
+npm run build -w frontend -w next
 rm -rf .studio-ci/release
 mkdir -p .studio-ci/release
 build() {
@@ -49,6 +49,7 @@ depends = [
   "check:frontend",
   "check:go",
   "check:mise",
+  "check:next",
   "check:oxfmt",
   "check:updates",
   "check:web",
@@ -76,6 +77,10 @@ fi
 go vet ./...
 go test -vet=off ./...
 '''
+
+[tasks."check:next"]
+dir = "next"
+run = "npm run check"
 
 [tasks."check:web"]
 dir = "web"

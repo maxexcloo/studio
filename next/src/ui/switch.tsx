@@ -1,0 +1,39 @@
+import { Switch as KSwitch } from "@kobalte/core/switch";
+import { Show } from "solid-js";
+
+import { dataTrue } from "./state";
+
+export function SwitchRow(props: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <KSwitch
+      checked={props.checked}
+      onChange={props.onChange}
+      disabled={props.disabled}
+      data-selected={dataTrue(props.checked)}
+      class="switch w-full py-2.5"
+    >
+      <KSwitch.Input />
+      <div class="switch__content w-full justify-between">
+        <div class="min-w-0">
+          <KSwitch.Label data-slot="label" class="block text-[15px] font-normal md:text-sm">
+            {props.label}
+          </KSwitch.Label>
+          <Show when={props.hint}>
+            <KSwitch.Description class="description text-xs text-muted">
+              {props.hint}
+            </KSwitch.Description>
+          </Show>
+        </div>
+        <KSwitch.Control class="switch__control">
+          <KSwitch.Thumb class="switch__thumb" />
+        </KSwitch.Control>
+      </div>
+    </KSwitch>
+  );
+}

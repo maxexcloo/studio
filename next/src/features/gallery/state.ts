@@ -1,0 +1,205 @@
+// Each gallery's choices, remembered per output: the view, search, sort, facets and tile size.
+// Review keeps its own choices apart. Transient narrowing (Similar, a run) is not remembered.
+import { createSignal } from "solid-js";
+import type { StoreGalleryFilterInput, StoreView } from "studio-web/types";
+
+import { persisted } from "../../lib/persisted";
+import type { MediaFilter } from "../../queries/keys";
+
+export type Kind = "image" | "video";
+export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";
+export const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
+export type Sort = "newest" | "oldest" | "liked" | "disliked" | "random";
+export type DateRange = "" | "today" | "week" | "month" | "year";
+export type Length = "any" | "short" | "medium" | "long";
+
+export type Choices = Record<Facet, string[]> & {
+  /** all, review, runs, comparisons, uploads, trash, or collection:<id>. */
+  view: string;
+  q: string;
+  sort: Sort;
+  date: DateRange;
+  starred: boolean;
+  hidden: boolean;
+  originals: boolean;
+  length: Length;
+  tile: "s" | "m" | "l";
+  /** The saved view these filters came from, until they change. */
+  saved?: string;
+};
+
+const fresh = (): Choices => ({
+  view: "all",
+  q: "",
+  sort: "newest",
+  date: "",
+  starred: false,
+  hidden: false,
+  originals: false,
+  length: "any",
+  tile: "m",
+  model: [],
+  lora: [],
+  aspect: [],
+  size: [],
+  origin: [],
+  tag: [],
+});
+const [imageChoices, saveImage] = persisted("gallery-image", fresh());
+const [videoChoices, saveVideo] = persisted("gallery-video", fresh());
+const stores = { image: [imageChoices, saveImage], video: [videoChoices, saveVideo] } as const;
+export const choices = (kind: Kind) => stores[kind][0];
+/** Changes a choice; changing a filter leaves the saved view it came from. */
+export const choose = (kind: Kind, patch: Partial<Choices>) =>
+  stores[kind][1]({
+    ...("saved" in patch || "view" in patch || "sort" in patch || "tile" in patch
+      ? {}
+      : { saved: undefined }),
+    ...patch,
+  });
+export const clearFilters = (kind: Kind) =>
+  choose(kind, {
+    q: "",
+    date: "",
+    starred: false,
+    hidden: false,
+    originals: false,
+    length: "any",
+    model: [],
+    lora: [],
+    aspect: [],
+    size: [],
+    origin: [],
+    tag: [],
+    saved: undefined,
+  });
+
+/** Similar and run narrowing: kept in memory only, so a reload or Back to All drops them. */
+export type Transient = {
+  similar?: { id: number; title: string };
+  set?: { id: string; title: string };
+};
+const [imageTransient, setImageTransient] = createSignal<Transient>({});
+const [videoTransient, setVideoTransient] = createSignal<Transient>({});
+const transients = {
+  image: [imageTransient, setImageTransient],
+  video: [videoTransient, setVideoTransient],
+} as const;
+export const transient = (kind: Kind) => transients[kind][0]();
+export const setTransient = (kind: Kind, t: Transient) => transients[kind][1](t);
+
+export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: number }> = {
+  today: { label: "Today", days: 1 },
+  week: { label: "Past Week", days: 7 },
+  month: { label: "Past Month", days: 30 },
+  year: { label: "Past Year", days: 365 },
+};
+export const LENGTHS: Record<
+  Exclude<Length, "any">,
+  { label: string; test: (s: number) => boolean }
+> = {
+  short: { label: "Up to 5 s", test: (s) => s <= 5 },
+  medium: { label: "6 to 10 s", test: (s) => s > 5 && s <= 10 },
+  long: { label: "Over 10 s", test: (s) => s > 10 },
+};
+
+/** A range's start, to the hour, so the list's query key stays put. */
+const since = (d: Exclude<DateRange, "">) =>
+  Math.floor((Date.now() - RANGES[d].days * 86_400_000) / 3_600_000) * 3_600_000;
+
+/** The choices as list query parameters, as studio-web builds them. */
+export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter {
+  const collection = c.view.startsWith("collection:") ? c.view.slice(11) : undefined;
+  const f: MediaFilter = {
+    kind,
+    sort: c.sort,
+    q: c.q.trim() || undefined,
+    collection,
+    trash: c.view === "trash" ? "1" : undefined,
+    review: c.view === "review" ? "1" : undefined,
+    origin: c.view === "uploads" ? ["upload"] : c.origin.length ? c.origin : undefined,
+    verdict: c.starred ? "like" : undefined,
+    "exclude-disliked": c.hidden || c.view === "trash" ? undefined : "1",
+    originals: c.originals ? "1" : undefined,
+    from: c.date ? String(since(c.date)) : undefined,
+    similar: t.similar ? String(t.similar.id) : undefined,
+    set: t.set?.id,
+    ...Object.fromEntries(
+      FACETS.filter((k) => k !== "origin" && c[k].length).map((k) => [k, c[k]]),
+    ),
+  };
+  return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)) as MediaFilter;
+}
+
+/** How many filters narrow the list, for the Filters button's badge. */
+export const activeCount = (c: Choices) =>
+  FACETS.reduce((n, k) => n + c[k].length, 0) +
+  (c.date ? 1 : 0) +
+  (c.starred ? 1 : 0) +
+  (c.hidden ? 1 : 0) +
+  (c.originals ? 1 : 0) +
+  (c.length !== "any" ? 1 : 0);
+
+/** The current filters in a saved view's stored form. */
+export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({
+  kind,
+  q: c.q || undefined,
+  verdict: c.starred ? "like" : undefined,
+  excludeDisliked: !c.hidden,
+  originals: c.originals || undefined,
+  models: c.model,
+  loras: c.lora,
+  aspects: c.aspect,
+  sizes: c.size,
+  origins: c.origin,
+  tags: c.tag,
+  from: c.date ? since(c.date) : undefined,
+});
+/** Applies a saved view's filters to the gallery. */
+export function openView(kind: Kind, view: StoreView) {
+  const f = view.filters as StoreGalleryFilterInput;
+  const days = f.from ? (Date.now() - f.from) / 86_400_000 : 0;
+  clearFilters(kind);
+  choose(kind, {
+    view: "all",
+    saved: view.id,
+    q: f.q ?? "",
+    starred: f.verdict === "like",
+    hidden: f.excludeDisliked === false,
+    originals: !!f.originals,
+    model: f.models ?? [],
+    lora: f.loras ?? [],
+    aspect: f.aspects ?? [],
+    size: f.sizes ?? [],
+    origin: f.origins ?? [],
+    tag: f.tags ?? [],
+    date: !days ? "" : days <= 1.5 ? "today" : days <= 8 ? "week" : days <= 31 ? "month" : "year",
+  });
+}
+
+/** The selection: one per output, so switching pages keeps each. */
+const [imageSelection, setImageSelection] = createSignal<ReadonlySet<number>>(new Set());
+const [videoSelection, setVideoSelection] = createSignal<ReadonlySet<number>>(new Set());
+const [imageSelecting, setImageSelecting] = createSignal(false);
+const [videoSelecting, setVideoSelecting] = createSignal(false);
+const selections = {
+  image: [imageSelection, setImageSelection],
+  video: [videoSelection, setVideoSelection],
+} as const;
+const modes = {
+  image: [imageSelecting, setImageSelecting],
+  video: [videoSelecting, setVideoSelecting],
+} as const;
+export const selection = (kind: Kind) => selections[kind][0]();
+export const setSelection = (kind: Kind, ids: Iterable<number>) =>
+  selections[kind][1](new Set(ids));
+export const selecting = (kind: Kind) => modes[kind][0]();
+export function setSelecting(kind: Kind, on: boolean) {
+  modes[kind][1](on);
+  if (!on) setSelection(kind, []);
+}
+export function toggleSelected(kind: Kind, id: number) {
+  const next = new Set(selection(kind));
+  if (!next.delete(id)) next.add(id);
+  setSelection(kind, next);
+}

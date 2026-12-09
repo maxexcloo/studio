@@ -11,6 +11,8 @@
 !internal/**
 !frontend/
 !frontend/**
+!next/
+!next/**
 !package.json
 !package-lock.json
 !web/
@@ -22,4 +24,5 @@
 **/*_test.go
 **/node_modules
 frontend/dist
+next/dist
 frontend/e2e

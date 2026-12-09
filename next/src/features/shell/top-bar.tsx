@@ -1,0 +1,92 @@
+import { Tabs } from "@kobalte/core/tabs";
+import { useNavigate } from "@solidjs/router";
+import { For, Loading, Show } from "solid-js";
+
+import { badge } from "../../lib/format";
+import { useDreamCount } from "../../queries/dream";
+import { Icon } from "../../ui/icon";
+import { dataTrue } from "../../ui/state";
+import { Queue } from "../queue/queue";
+import { AccountMenu } from "./account-menu";
+import { setIndicator } from "./pager";
+import { page, PAGES, scrollToTop, TABS, type Page } from "./pages";
+import { preload } from "./preload";
+
+/** The owner's top bar: logo, icon-only tabs with a sliding indicator, the queue and the avatar menu. */
+export function TopBar() {
+  const navigate = useNavigate();
+  const counts = useDreamCount();
+  const badges = (): Partial<Record<Page, number>> => ({
+    dream: (counts.data?.image.ready ?? 0) + (counts.data?.video.ready ?? 0),
+    images: (counts.data?.image.comparisons ?? 0) + (counts.data?.video.comparisons ?? 0),
+  });
+  // The logo goes to Images, or scrolls Images to the top when it is already there.
+  const home = () =>
+    page() === "images" && location.pathname === "/next/images"
+      ? scrollToTop("images")
+      : navigate("/images");
+  return (
+    <header
+      class="grid h-13 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-1.5 md:h-14 md:px-4"
+      // A tap on the header's empty space scrolls the page to the top, as on iOS.
+      onClick={(e) => {
+        if (e.target === e.currentTarget) scrollToTop(page());
+      }}
+    >
+      <button
+        onClick={home}
+        aria-label="Studio"
+        class="button button--ghost button--md button--icon-only justify-self-start text-foreground md:w-auto! md:px-2!"
+      >
+        <svg viewBox="0 0 24 24" class="size-6" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" fill="currentColor" />
+          <circle cx="12" cy="12" r="4.5" fill="var(--brand)" />
+        </svg>
+        <span class="hidden text-base font-semibold tracking-tight text-foreground md:inline">
+          Studio
+        </span>
+      </button>
+      <Tabs value={page()} onChange={(p) => navigate(`/${p}`)}>
+        <div class="tabs__list-container">
+          <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
+            <span
+              ref={setIndicator}
+              class="tabs__indicator inset-y-1 start-1 h-auto w-11 md:w-14"
+            />
+            <For each={PAGES}>
+              {(p) => (
+                <Tabs.Trigger
+                  value={p}
+                  aria-label={TABS[p].label}
+                  title={TABS[p].label}
+                  data-selected={dataTrue(page() === p)}
+                  onPointerEnter={() => preload(p)}
+                  onFocus={() => preload(p)}
+                  class="tabs__tab relative w-11 px-0 md:w-14"
+                >
+                  <Icon of={TABS[p].icon} class="size-5" />
+                  <Loading fallback={null}>
+                    <Show when={badges()[p]}>
+                      {(n) => (
+                        <span
+                          aria-hidden="true"
+                          class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-foreground px-1 text-xs leading-4 font-semibold text-background tabular-nums md:right-2"
+                        >
+                          {badge(n())}
+                        </span>
+                      )}
+                    </Show>
+                  </Loading>
+                </Tabs.Trigger>
+              )}
+            </For>
+          </Tabs.List>
+        </div>
+      </Tabs>
+      <div class="flex items-center justify-end">
+        <Queue />
+        <AccountMenu />
+      </div>
+    </header>
+  );
+}
