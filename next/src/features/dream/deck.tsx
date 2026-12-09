@@ -15,6 +15,7 @@ import {
 import { useProjects } from "../../queries/dream-projects";
 import { page } from "../shell/pages";
 import { openReport } from "../viewer/report";
+import { AskSheet } from "./ask";
 import { captionOf } from "./card";
 import { DeckBar } from "./deck-bar";
 import { DeckEmpty } from "./deck-empty";
@@ -232,6 +233,7 @@ export function Deck() {
           report={report}
         />
       </div>
+      <AskSheet />
       <Show when={page() === "dream"}>
         <DeckKeys
           accept={() => void judge("accept")}

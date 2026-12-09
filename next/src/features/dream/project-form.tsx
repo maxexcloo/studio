@@ -22,6 +22,7 @@ type Form = {
   person: string;
   favoured: boolean;
   constraints: DreamConstraints;
+  loras: string[];
 };
 const NONE = "No One";
 const blank: Form = {
@@ -33,6 +34,7 @@ const blank: Form = {
   person: NONE,
   favoured: false,
   constraints: {},
+  loras: [],
 };
 const formOf = (p?: DreamProject): Form =>
   p
@@ -45,6 +47,7 @@ const formOf = (p?: DreamProject): Form =>
         person: p.person || NONE,
         favoured: p.favoured,
         constraints: p.constraints,
+        loras: p.brief.loras ?? [],
       }
     : blank;
 
@@ -77,7 +80,7 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
         favoured: f.favoured,
         animationTheme: f.animationTheme || undefined,
         person: f.person === NONE ? undefined : f.person,
-        brief: { description: f.description, styles: f.styles, avoid: f.avoid },
+        brief: { description: f.description, styles: f.styles, avoid: f.avoid, loras: f.loras },
         constraints: f.constraints,
         localTaste: p?.localTaste,
         version: p?.version,
@@ -179,7 +182,9 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
         </div>
         <ProjectLimits
           value={form().constraints}
+          favourites={form().loras}
           onChange={(constraints) => set({ constraints })}
+          onFavourites={(loras) => set({ loras })}
         />
         <SwitchRow
           label="Higher Priority"

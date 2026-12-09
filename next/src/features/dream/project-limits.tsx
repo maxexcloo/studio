@@ -1,22 +1,89 @@
+import { Plus, X } from "lucide";
 import { For, Show } from "solid-js";
 import type { DreamConstraints, DreamSpan } from "studio-web/types";
 
+import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
+import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
+import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
+import { ASPECTS as SHAPES, dimensions, tiers } from "../composer/profile";
 import { ASPECTS, RANGES } from "./limits";
 
 const pick = (all: Record<string, string>, labels: string[]) =>
   Object.keys(all).filter((k) => labels.includes(all[k]));
 
+/** Chosen names as removable chips, with an Add menu for more. */
+function NameChips(props: {
+  label: string;
+  value: string[];
+  items: MenuItem[];
+  name?: (v: string) => string;
+  onChange: (v: string[]) => void;
+}) {
+  return (
+    <div class="space-y-1.5">
+      <span class="label">{props.label}</span>
+      <div class="flex flex-wrap items-center gap-2">
+        <For each={props.value}>
+          {(v) => (
+            <span class="chip chip--md chip--default gap-1">
+              {props.name?.(v) ?? v}
+              <button
+                type="button"
+                class="-mr-1 grid size-6 place-items-center rounded-full hover:bg-default"
+                aria-label={`Remove ${props.name?.(v) ?? v}`}
+                onClick={() => props.onChange(props.value.filter((x) => x !== v))}
+              >
+                <Icon of={X} class="size-3" />
+              </button>
+            </span>
+          )}
+        </For>
+        <Menu
+          label={`Add ${props.label}`}
+          placement="bottom-start"
+          trigger={(p) => (
+            <Button {...p} size="sm" variant="ghost">
+              <Icon of={Plus} class="size-4" />
+              {props.value.length ? "Add" : "Any"}
+            </Button>
+          )}
+          items={props.items}
+        />
+      </div>
+    </div>
+  );
+}
+
 /** The request settings a project's cards keep to; nothing chosen allows any value. */
 export function ProjectLimits(props: {
   value: DreamConstraints;
+  favourites: string[];
   onChange: (c: DreamConstraints) => void;
+  onFavourites: (loras: string[]) => void;
 }) {
   const models = useModels();
+  const loras = useLibraryItems(() => "loras");
+  const loraItems = (have: string[], add: (v: string[]) => void): MenuItem[] =>
+    (loras.data ?? [])
+      .filter((l) => !have.includes(l.id))
+      .map((l) => ({ label: l.name, onSelect: () => add([...have, l.id]) }));
+  const sizes = (): MenuItem[] =>
+    tiers("image").map((t) => ({
+      label: t.name,
+      items: SHAPES.image
+        .map((a) => dimensions(a, t.pixels))
+        .filter((d) => !(c().resolutions ?? []).includes(`${d.w}x${d.h}`))
+        .map((d) => ({
+          label: d.label,
+          onSelect: () => set({ resolutions: [...(c().resolutions ?? []), `${d.w}x${d.h}`] }),
+        })),
+    }));
   const c = () => props.value;
   const set = (patch: Partial<DreamConstraints>) => props.onChange({ ...c(), ...patch });
   const names = () =>
@@ -56,12 +123,33 @@ export function ProjectLimits(props: {
           />
         </div>
       </Show>
+      <NameChips
+        label="Resolutions"
+        value={c().resolutions ?? []}
+        name={(s) => s.replace("x", " × ")}
+        items={sizes()}
+        onChange={(resolutions) => set({ resolutions })}
+      />
+      <NameChips
+        label="Favourite LoRAs"
+        value={props.favourites}
+        items={loraItems(props.favourites, props.onFavourites)}
+        onChange={props.onFavourites}
+      />
       <SwitchRow
         label="Use LoRAs"
         hint="Off runs none."
         checked={!c().noLoras}
         onChange={(on) => set({ noLoras: !on, loras: [] })}
       />
+      <Show when={!c().noLoras}>
+        <NameChips
+          label="Allowed LoRAs"
+          value={c().loras ?? []}
+          items={loraItems(c().loras ?? [], (v) => set({ loras: v }))}
+          onChange={(v) => set({ loras: v })}
+        />
+      </Show>
       <div class="space-y-1.5">
         <span class="label">Transparency</span>
         <Segmented
