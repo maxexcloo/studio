@@ -5,6 +5,7 @@ import { Toaster } from "solid-sonner";
 
 import { startHud } from "../../lib/hud";
 import { useShortcuts } from "../../lib/shortcuts";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { dark } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -25,8 +26,6 @@ import { UpdateBanner } from "./update-banner";
 const search = new URLSearchParams(location.search);
 const hud = search.has("hud") || local.hud;
 /** `?reddit=` or `?civitai=` opens that browser over the page, as Studio's links do. */
-if (search.has("reddit")) openBrowser("reddit");
-else if (search.has("civitai")) openBrowser("civitai");
 /** Pages that stand alone, without the shell. */
 const BARE = ["/", "/sign-in"];
 
@@ -75,6 +74,17 @@ function Shell(props: { children: JSX.Element }) {
     },
   );
   const pages = usePages();
+  const me = useMe();
+  let linked = false;
+  createEffect(
+    () => me.isSuccess,
+    (ready) => {
+      if (!ready || linked) return;
+      linked = true;
+      const source = (["reddit", "civitai"] as const).find((s) => search.has(s));
+      if (source && hasPlugin(me, source)) openBrowser(source);
+    },
+  );
   // A page whose plugin is off goes to Images.
   createEffect(
     () => [page(), pages()] as const,
