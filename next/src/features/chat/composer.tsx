@@ -5,7 +5,7 @@ import type { ChatConversation } from "studio-web/types";
 import { api } from "../../api/client";
 import { thumbUrl } from "../../api/media";
 import { desktop } from "../../lib/viewport";
-import { createChat, sendMessage, useChatModels, useRenameChat, useStop } from "../../queries/chat";
+import { createChat, sendMessage, titleFrom, useRenameChat, useStop } from "../../queries/chat";
 import { queryClient } from "../../queries/client";
 import { keys } from "../../queries/keys";
 import { Button } from "../../ui/button";
@@ -16,6 +16,7 @@ import { TextArea } from "../../ui/text-field";
 import { chatPrefs, saveChatPrefs, saveDraft, setCurrent } from "./current";
 import { handover, setHandover } from "./links";
 import { Mentions } from "./mentions";
+import { useChatModel } from "./model";
 
 type Attachment = { key: number; name: string; url?: string; id?: number; text?: string };
 export type Failure = { message: string; retry: () => void };
@@ -28,7 +29,7 @@ export function Composer(props: {
   conversation?: ChatConversation;
   onFailure: (f?: Failure) => void;
 }) {
-  const models = useChatModels();
+  const { models, model } = useChatModel(() => props.conversation);
   const stop = useStop();
   const rename = useRenameChat();
   const fresh = () => props.id === "new";
@@ -50,10 +51,7 @@ export function Composer(props: {
   let box!: HTMLTextAreaElement,
     picker!: HTMLInputElement,
     timer = 0;
-  const replying = () => props.conversation?.status === "replying";
-  const model = () =>
-    (fresh() ? chatPrefs.model : props.conversation?.model) ||
-    (models.data.find((m) => m.ready && m.backend === "radiance")?.id ?? "");
+  const replying = () => props.conversation?.status === "running";
   const uploading = () => attachments().some((a) => a.url && !a.id && a.text === undefined);
 
   const type = (v: string) => {
@@ -103,22 +101,24 @@ export function Composer(props: {
   const send = async () => {
     const content = text().trim(),
       items = attachments();
-    if ((!content && !items.length) || uploading() || replying()) return;
+    if ((!content && !items.length) || !model() || uploading() || replying()) return;
     const body =
       content +
       items
         .filter((a) => a.text !== undefined)
         .map((a) => `\n\n\`\`\`${a.name}\n${a.text}\n\`\`\``)
         .join("");
+    clearTimeout(timer);
     setText("");
     setAttachments([]);
     saveDraft(props.id, "");
     setHandover(undefined);
+    saveChatPrefs({ model: model() });
     props.onFailure(undefined);
     let id = props.id;
     try {
       if (fresh()) {
-        const c = await createChat(model());
+        const c = await createChat(model(), titleFrom(content));
         queryClient.setQueryData(keys.chat(c.id), { conversation: c, messages: [], nextAfter: 0 });
         setCurrent((id = c.id));
       }
@@ -245,19 +245,13 @@ export function Composer(props: {
               items={models.data.map((m, i) => ({
                 label: m.name,
                 checked: m.id === model(),
-                hint: m.ready ? undefined : "Loading",
                 onSelect: () => pickModel(m.id),
                 section:
-                  i === models.data.findIndex((x) => x.backend === m.backend)
-                    ? m.backend === "cloud"
+                  i === models.data.findIndex((x) => x.cloud === m.cloud)
+                    ? m.cloud
                       ? "Cloud"
                       : "Local"
                     : undefined,
-                icon: (
-                  <span
-                    class={["size-2 rounded-full", m.ready ? "bg-success" : "border border-muted"]}
-                  />
-                ),
               }))}
             />
           </Loading>
@@ -269,7 +263,7 @@ export function Composer(props: {
                 type="submit"
                 label="Send"
                 class="rounded-full"
-                isDisabled={(!text().trim() && !attachments().length) || uploading()}
+                isDisabled={(!text().trim() && !attachments().length) || !model() || uploading()}
                 onPointerDown={(e: PointerEvent) => e.preventDefault()}
               >
                 <Icon of={ArrowUp} />
