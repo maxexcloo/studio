@@ -23,14 +23,18 @@ const SOURCES: Record<string, string> = {
 };
 export const sourceLabel = (card: DreamCard) => SOURCES[card.source] ?? "Dream";
 export const modelOf = (card: DreamCard) => card.jobs?.[0]?.model;
+/** The caption under a card's prompt: its model and why it is here. */
+export const captionOf = (card: DreamCard, project?: string) =>
+  [modelOf(card), whyLine(card, project)].filter(Boolean).join(" · ");
 /** The one-line Why: source, project and Dream's own score. */
 export const whyLine = (card: DreamCard, project?: string) =>
   [sourceLabel(card), project, card.reviewScore?.toFixed(2)].filter(Boolean).join(" · ");
 
 type FaceProps = {
-  card: DreamCard;
+  prompt: string;
+  /** The line under the prompt that opens Details. */
+  caption: string;
   media: Media[];
-  project?: string;
   /** The top card: it plays, takes are interactive and chrome can hide. */
   front?: boolean;
   focus?: number;
@@ -70,13 +74,13 @@ export function CardFace(props: FaceProps) {
           { "opacity-0": props.bare },
         ]}
       >
-        <p class="line-clamp-2 text-sm leading-snug">{props.card.prompt}</p>
+        <p class="line-clamp-2 text-sm leading-snug">{props.prompt}</p>
         <button
           type="button"
           onClick={() => props.onWhy?.()}
           class="pointer-events-auto -mx-1 mt-0.5 flex min-h-8 max-w-full items-center gap-1 truncate rounded-sm px-1 text-xs text-white/70 hover:text-white focus-visible:status-focused"
         >
-          {[modelOf(props.card), whyLine(props.card, props.project)].filter(Boolean).join(" · ")}
+          {props.caption}
         </button>
       </div>
       <Show when={props.media.length > 1}>

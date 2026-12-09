@@ -173,3 +173,19 @@ onEvent("dream.card", () => {
   void refreshCounts();
   void queryClient.invalidateQueries({ queryKey: [...keys.dream, "cards"] });
 });
+
+export type ReviewAction = "like" | "dislike" | "skip";
+/** Gallery Review: Like and Dislike rate an item as the gallery does; Skip leaves it unrated and marks it reviewed. Undo puts it back. */
+export const useReviewJudge = () =>
+  useMutation(() => ({
+    mutationFn: ({ id, action, undo }: { id: number; action: ReviewAction; undo?: boolean }) =>
+      action === "skip"
+        ? api.request("PATCH /api/media/{id}/marks", {
+            params: { id: String(id) },
+            body: { review: undo ? "pending" : "reviewed" },
+          })
+        : api.request("PUT /api/media/{id}/verdict", {
+            params: { id: String(id) },
+            body: { verdict: undo ? "neutral" : action },
+          }),
+  }));

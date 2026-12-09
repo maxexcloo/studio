@@ -12,7 +12,7 @@ export function swipe(
   card: HTMLElement,
   stamps: { accept: HTMLElement; dislike: HTMLElement },
   commit: (dir: 1 | -1) => void,
-  pull: (up: boolean) => void,
+  pull?: (up: boolean) => void,
 ) {
   let x0 = 0,
     y0 = 0,
@@ -53,7 +53,7 @@ export function swipe(
     const swallow = (e: Event) => e.stopPropagation();
     card.addEventListener("click", swallow, { capture: true, once: true });
     setTimeout(() => card.removeEventListener("click", swallow, { capture: true }));
-    if (pulled) return Math.abs(dy) > 60 ? pull(dy < 0) : undefined;
+    if (pulled) return Math.abs(dy) > 60 ? pull?.(dy < 0) : undefined;
     const quick = Math.abs(dx) > 40 && Math.abs(dx) / (performance.now() - t0) > 0.6;
     if (Math.abs(dx) > FAR || quick) return commit(dx > 0 ? 1 : -1);
     const from = dx;

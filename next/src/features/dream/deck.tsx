@@ -15,6 +15,7 @@ import {
 import { useProjects } from "../../queries/dream-projects";
 import { page } from "../shell/pages";
 import { openReport } from "../viewer/report";
+import { captionOf } from "./card";
 import { DeckBar } from "./deck-bar";
 import { DeckEmpty } from "./deck-empty";
 import { DeckHead } from "./deck-head";
@@ -164,12 +165,13 @@ export function Deck() {
               >
                 <Loading fallback={<div class="size-full animate-pulse rounded-lg bg-surface" />}>
                   <Front
-                    card={c()}
+                    kind={c().kind}
+                    prompt={c().prompt}
+                    caption={captionOf(c(), project(c().projectId))}
                     media={original() && parent.data ? [parent.data] : media.data}
                     focus={focus()}
                     marks={marks}
                     bare={bare()}
-                    project={project(c().projectId)}
                     onTake={tapTake}
                     onScrub={setFocus}
                     onImageTap={tapImage}
