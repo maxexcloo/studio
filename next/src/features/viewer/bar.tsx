@@ -38,6 +38,8 @@ export function ViewerBar(props: {
   actions: Actions;
   onStar: () => void;
   onDetails: () => void;
+  prompting: boolean;
+  onPrompt: () => void;
 }) {
   const named = () => (
     <>
@@ -63,6 +65,16 @@ export function ViewerBar(props: {
           />
         )}
       </For>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-pressed={props.prompting}
+        disabled={!props.item.prompt}
+        onClick={() => props.onPrompt()}
+        class="h-10 shrink-0 gap-1 rounded-full px-3 text-white hover:bg-white/10 disabled:opacity-40 aria-pressed:bg-white/15"
+      >
+        Prompt
+      </Button>
     </>
   );
   const more = (): MenuItem[] =>

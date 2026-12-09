@@ -14,6 +14,7 @@ import { Sheet } from "../../ui/sheet";
 import type { useItemActions } from "../gallery/actions";
 import { ViewerBar } from "./bar";
 import { Details } from "./details";
+import { PromptField } from "./prompt";
 import { Strip } from "./strip";
 import { VideoControls } from "./video";
 
@@ -55,6 +56,8 @@ export function ViewerChrome(props: {
   onSheet: (open: boolean) => void;
   onStar: () => void;
   onDetails: () => void;
+  prompting: boolean;
+  onPrompt: (on: boolean) => void;
 }) {
   const it = () => props.item;
   return (
@@ -110,7 +113,14 @@ export function ViewerChrome(props: {
           <Show when={props.strip || desktop()}>
             <Strip list={props.list} item={it()} onPick={props.onPick} />
           </Show>
+          <Show when={props.prompting ? it() : undefined} keyed>
+            {(m) => (
+              <PromptField item={m} actions={props.actions} onDone={() => props.onPrompt(false)} />
+            )}
+          </Show>
           <ViewerBar
+            prompting={props.prompting}
+            onPrompt={() => props.onPrompt(!props.prompting)}
             item={it()}
             actions={props.actions}
             onStar={() => props.onStar()}
