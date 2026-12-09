@@ -28,6 +28,8 @@ export type Choices = Record<Facet, string[]> & {
   originals: boolean;
   length: Length;
   tile: "s" | "m" | "l";
+  /** How the Runs view orders its cards. */
+  runSort: keyof typeof RUN_SORTS;
   /** The saved view these filters came from, until they change. */
   saved?: string;
 };
@@ -45,6 +47,7 @@ const fresh = (): Choices => ({
   originals: false,
   length: "any",
   tile: "m",
+  runSort: "newest",
   model: [],
   lora: [],
   aspect: [],
@@ -59,7 +62,11 @@ export const choices = (kind: Kind) => stores[kind][0];
 /** Changes a choice; changing a filter leaves the saved view it came from. */
 export const choose = (kind: Kind, patch: Partial<Choices>) =>
   stores[kind][1]({
-    ...("saved" in patch || "view" in patch || "sort" in patch || "tile" in patch
+    ...("saved" in patch ||
+    "view" in patch ||
+    "sort" in patch ||
+    "tile" in patch ||
+    "runSort" in patch
       ? {}
       : { saved: undefined }),
     ...patch,
@@ -135,6 +142,14 @@ export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: numbe
   year: { label: "Past Year", days: 365 },
 };
 /** Labels for the single-choice filters beside Date. */
+export const RUN_SORTS = {
+  newest: "Newest First",
+  oldest: "Oldest First",
+  most: "Most Items",
+  fewest: "Fewest Items",
+  name: "Name A–Z",
+  nameReverse: "Name Z–A",
+} as const;
 export const RATINGS = { like: "Starred", neutral: "Unrated", dislike: "Hidden" } as const;
 export const VIEWED = { unviewed: "Unviewed", viewed: "Viewed" } as const;
 export const WORK = { finished: "Finished Only" } as const;

@@ -33,51 +33,6 @@ function Cover(props: { items: Media[] }) {
   );
 }
 
-export function Runs(props: { kind: Kind }) {
-  const navigate = useNavigate();
-  const list = useMediaList(() => ({ kind: props.kind, sort: "newest", "exclude-disliked": "1" }));
-  const runs = createMemo(() => {
-    const by = new Map<string, Media[]>();
-    for (const m of list.data?.pages.flatMap((p) => p.items ?? []) ?? [])
-      if (m.setId) by.set(m.setId, [...(by.get(m.setId) ?? []), m]);
-    return [...by].map(([id, items]) => ({ id, items }));
-  });
-  const open = (id: string, title: string) => {
-    setTransient(props.kind, { set: { id, title } });
-    navigate(props.kind === "video" ? "/videos" : "/images");
-  };
-  return (
-    <Show
-      when={runs().length}
-      fallback={<Empty>No runs yet. Runs gather the results of one generation.</Empty>}
-    >
-      <div class={grid}>
-        <For each={runs()}>
-          {(r) => (
-            <button
-              type="button"
-              onClick={() => open(r.id, r.items[0].setTitle || r.items[0].title)}
-              class="group space-y-2 text-left"
-            >
-              <Cover items={r.items} />
-              <div class="px-0.5">
-                <p class="truncate text-sm font-medium group-hover:underline">
-                  {r.items[0].setTitle || r.items[0].title}
-                </p>
-                <p class="truncate text-xs text-muted">
-                  {count(r.items.length, "Result")} · {originName(r.items[0].origin)}
-                  {r.items[0].originDetail ? `: ${r.items[0].originDetail}` : ""} ·{" "}
-                  {ago(r.items[0].createdAt)}
-                </p>
-              </div>
-            </button>
-          )}
-        </For>
-      </div>
-    </Show>
-  );
-}
-
 export function Comparisons(props: { kind: Kind }) {
   const navigate = useNavigate();
   const comparisons = useComparisons();

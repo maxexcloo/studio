@@ -9,6 +9,7 @@ import {
   activeCount,
   choices,
   choose,
+  RUN_SORTS,
   selecting,
   setSelecting,
   type Kind,
@@ -43,11 +44,17 @@ export function Toolbar(props: {
     timer = window.setTimeout(() => choose(props.kind, { q: v }), 250);
   };
   const sortItems = (): MenuItem[] =>
-    SORTS.map(([v, l]) => ({
-      label: l,
-      checked: c().sort === v,
-      onSelect: () => choose(props.kind, { sort: v }),
-    }));
+    c().view === "runs"
+      ? (Object.entries(RUN_SORTS) as [keyof typeof RUN_SORTS, string][]).map(([v, l]) => ({
+          label: l,
+          checked: c().runSort === v,
+          onSelect: () => choose(props.kind, { runSort: v }),
+        }))
+      : SORTS.map(([v, l]) => ({
+          label: l,
+          checked: c().sort === v,
+          onSelect: () => choose(props.kind, { sort: v }),
+        }));
   const field = (autofocus: boolean) => (
     <label class="relative flex min-w-0 flex-1 items-center md:max-w-72">
       <Icon of={Search} class="pointer-events-none absolute left-3 size-4 text-muted" />

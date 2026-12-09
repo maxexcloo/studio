@@ -24,7 +24,7 @@ import { activeCount, choices, filterOf, selecting, transient, type Kind } from 
 import { Toolbar } from "./toolbar";
 
 const FilterSheet = lazy(() => import("./filters").then((m) => ({ default: m.FilterSheet })));
-const Runs = lazy(() => import("./cards").then((m) => ({ default: m.Runs })));
+const Runs = lazy(() => import("./runs").then((m) => ({ default: m.Runs })));
 const Comparisons = lazy(() => import("./cards").then((m) => ({ default: m.Comparisons })));
 
 /** Images or Videos: toolbar, active filters, and the grid, runs or comparisons the view asks for. */
