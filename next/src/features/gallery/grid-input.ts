@@ -127,7 +127,8 @@ export function useGridInput(
   };
   const onContextMenu = (e: MouseEvent) => {
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
-    if (!id || selecting(kind)) return e.preventDefault();
+    if (selecting(kind)) return;
+    if (!id) return e.preventDefault();
     setTarget(item(id));
   };
   const lift = (e: PointerEvent) => {

@@ -8,6 +8,7 @@ import { QueryClientProvider } from "@tanstack/solid-query";
 import { lazy } from "solid-js";
 
 import { App } from "./features/shell/app";
+import { registerWorker } from "./features/shell/worker";
 import { trackKeyboard } from "./lib/viewport";
 import { queryClient } from "./queries/client";
 
@@ -50,6 +51,4 @@ render(
 );
 // Fetch the viewer chunk once the app is idle, so the first tap opens it at once.
 setTimeout(viewer, 1500);
-// The React build's worker (scope /) serves push and the app badge; its routing leaves /next to the network.
-if (import.meta.env.PROD && "serviceWorker" in navigator)
-  void navigator.serviceWorker.register("/sw.js").catch(() => {});
+registerWorker();

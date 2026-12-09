@@ -16,6 +16,7 @@ import { useItemActions } from "./actions";
 import { ContextMenu } from "./context-menu";
 import { useGridInput } from "./grid-input";
 import { cellKey, layout, TARGET, type Cell, type Row } from "./layout";
+import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection, type Kind } from "./state";
 import { Lines, Tile, WorkTile } from "./tile";
 
@@ -142,17 +143,24 @@ export function Grid(props: GridProps) {
     props.cells.find(
       (c): c is Extract<Cell, { type: "media" }> => c.type === "media" && c.item.id === id,
     )?.item;
+  const selectionMenu = useSelectionMenu(props.kind);
   const input = useGridInput(props.kind, item, order);
   const { target } = input;
   return (
     <ContextMenu
       items={() =>
-        target()
-          ? [
-              { label: "Select", icon: icon(SquareCheck), onSelect: () => input.select(target()!) },
-              ...actions.all(target()!),
-            ]
-          : []
+        selecting(props.kind)
+          ? selectionMenu()
+          : target()
+            ? [
+                {
+                  label: "Select",
+                  icon: icon(SquareCheck),
+                  onSelect: () => input.select(target()!),
+                },
+                ...actions.all(target()!),
+              ]
+            : []
       }
     >
       <div

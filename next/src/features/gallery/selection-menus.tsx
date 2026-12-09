@@ -120,3 +120,37 @@ export function CollectionMenu(props: { ids: number[] }) {
     />
   );
 }
+
+/** Edit with the first item's changes, applied to each selected image. */
+export function EditMenu(props: {
+  picked: Media[];
+  actions: Actions;
+  keep: (ids: number[]) => void;
+}) {
+  const items = () =>
+    props.actions.menus
+      .edit(props.picked[0])
+      .filter(
+        (i) =>
+          !i.label.includes("Composer") &&
+          i.label !== "Ask for a Change…" &&
+          i.label !== "Save Person…",
+      )
+      .map((i) =>
+        i.checked === undefined && !i.section?.includes("Model")
+          ? {
+              ...i,
+              onSelect: () => {
+                props.picked.forEach((m) =>
+                  props.actions.menus
+                    .edit(m)
+                    .find((x) => x.label === i.label)
+                    ?.onSelect?.(),
+                );
+                props.keep([]);
+              },
+            }
+          : i,
+      );
+  return <Menu label="Edit" placement="top-start" items={items()} trigger={trigger("Edit")} />;
+}
