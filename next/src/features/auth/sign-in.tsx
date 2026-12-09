@@ -1,9 +1,7 @@
-import { useNavigate, useSearchParams } from "@solidjs/router";
+import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 
-import { queryClient } from "../../queries/client";
-import { keys } from "../../queries/keys";
 import { appPath, DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
@@ -83,7 +81,6 @@ function Offline(props: { retry: () => void }) {
 
 function Form() {
   const info = useSignInInfo();
-  const navigate = useNavigate();
   const [search] = useSearchParams<{ next?: string; "sign-in"?: string }>();
   const [name, setName] = createSignal("");
   const [password, setPassword] = createSignal("");
@@ -110,10 +107,8 @@ function Form() {
     setError("");
     signIn({ username: name(), password: password(), setUp: setUp() })
       .then(
-        async () => {
-          await queryClient.invalidateQueries({ queryKey: keys.me });
-          navigate(next() ?? "/images", { replace: true });
-        },
+        // A fresh load, so the account's own saved state loads with it.
+        () => location.assign(`${import.meta.env.BASE_URL}${(next() ?? "/images").slice(1)}`),
         (err: Error) => setError(err.message),
       )
       .finally(() => setBusy(false));
