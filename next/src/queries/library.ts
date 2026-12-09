@@ -39,8 +39,18 @@ const local = {
 };
 const refresh = () => void queryClient.invalidateQueries({ queryKey: local.all });
 
+/** The kinds Studio keeps: records of each are saved under these names. */
+export type LibraryKind =
+  | "guide-bindings"
+  | "guides"
+  | "loras"
+  | "models"
+  | "people"
+  | "presets"
+  | "styles";
+
 /** Every record of a kind, pages joined; records are A–Z by ID as Studio sends them. */
-export const useLibraryItems = (kind: () => string) =>
+export const useLibraryItems = (kind: () => LibraryKind) =>
   useQuery(() => ({
     queryKey: local.items(kind()),
     queryFn: async () => {

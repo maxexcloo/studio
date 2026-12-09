@@ -83,7 +83,7 @@ const overwrites = (data: Data) =>
 
 /** Presets: load, save chosen parts, update, rename and delete with Undo; plus Draft Then Upscale. */
 export function PresetsChip() {
-  const presets = useLibraryItems(() => "preset");
+  const presets = useLibraryItems(() => "presets");
   const save = useSaveItem(),
     remove = useDeleteItem();
   const [pending, setPending] = createSignal<LibraryEntry | null>(null);
@@ -99,7 +99,7 @@ export function PresetsChip() {
   };
   const store = (e: Pick<LibraryEntry, "id" | "name"> & { data: Data }) =>
     save.mutate({
-      kind: "preset",
+      kind: "presets",
       id: e.id,
       name: e.name,
       description: partsSummary(e.data.parts),

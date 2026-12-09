@@ -45,7 +45,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const saveItem = useSaveItem();
   const models = useModels(),
     upscalers = useUpscalers(),
-    templates = useLibraryItems(() => "template");
+    templates = useLibraryItems(() => "styles");
   const share = shareActions(),
     videoEdit = useVideoEdit(),
     saveFrame = useSaveFrame();
@@ -250,7 +250,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const savePerson = (m: Media, name: string) =>
     saveItem
       .mutate({
-        kind: "person",
+        kind: "people",
         id: slug(name),
         name,
         description: "",
@@ -262,7 +262,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const savePreset = (m: Media, name: string) =>
     saveItem
       .mutate({
-        kind: "preset",
+        kind: "presets",
         id: slug(name),
         name,
         description: `${modelName(ready(models), m.model)} · ${paramsOf(m).aspectRatio ?? ""}`,
