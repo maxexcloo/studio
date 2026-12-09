@@ -3,7 +3,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  Errored,
   lazy,
   Loading,
   Match,
@@ -13,8 +12,8 @@ import {
 } from "solid-js";
 
 import { lastCreated, useTimeline } from "../../queries/media";
-import { Button } from "../../ui/button";
-import { Empty, Loading as Busy } from "../../ui/empty";
+import { Loading as Busy } from "../../ui/empty";
+import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { scrollers } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
@@ -107,19 +106,7 @@ export function Gallery(props: { kind: Kind }) {
           </div>
           <Switch
             fallback={
-              <Errored
-                fallback={(_e, reset) => (
-                  <Empty
-                    action={
-                      <Button variant="secondary" onClick={reset}>
-                        Retry
-                      </Button>
-                    }
-                  >
-                    Couldn't load the gallery.
-                  </Empty>
-                )}
-              >
+              <Guard what="the gallery">
                 <Loading fallback={<Busy label="Loading Gallery" />}>
                   <Results
                     kind={props.kind}
@@ -128,7 +115,7 @@ export function Gallery(props: { kind: Kind }) {
                     days={timeline.isSuccess ? (timeline.data ?? []) : []}
                   />
                 </Loading>
-              </Errored>
+              </Guard>
             }
           >
             <Match when={c().view === "runs"}>

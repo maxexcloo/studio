@@ -14,6 +14,7 @@ import {
 
 import { desktop } from "../../lib/viewport";
 import { Loading as Busy } from "../../ui/empty";
+import { Guard } from "../../ui/guard";
 import { Gallery } from "../gallery/gallery";
 import { isPage, page, setPager, TABS, usePages, type Page } from "./pages";
 
@@ -118,7 +119,12 @@ export function Pager() {
                   <Busy label={`Loading ${s === "conversations" ? "Chats" : TABS[s].label}`} />
                 }
               >
-                <Dynamic component={VIEWS[s]} />
+                <Guard
+                  what={s === "conversations" ? "chats" : TABS[s].label}
+                  class="h-full justify-center"
+                >
+                  <Dynamic component={VIEWS[s]} />
+                </Guard>
               </Loading>
             </Show>
           </section>

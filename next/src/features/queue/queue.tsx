@@ -5,6 +5,7 @@ import { connection } from "../../queries/events";
 import { useQueueJobs, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
 import { Spinner } from "../../ui/empty";
+import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 import { summary, UNHEALTHY } from "./model";
@@ -107,7 +108,9 @@ export function Queue() {
             </p>
           }
         >
-          <QueuePanel close={close} />
+          <Guard what="the queue">
+            <QueuePanel close={close} />
+          </Guard>
         </Loading>
       )}
     </Popup>

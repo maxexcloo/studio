@@ -9,6 +9,7 @@ import { useUpload } from "../../queries/composer";
 import { cachedMedia } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
+import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { selecting } from "../gallery/state";
@@ -242,11 +243,13 @@ export function Dock() {
                 </p>
               }
             >
-              <Panel
-                onSent={() => {
-                  if (!desktop()) close();
-                }}
-              />
+              <Guard what="the composer">
+                <Panel
+                  onSent={() => {
+                    if (!desktop()) close();
+                  }}
+                />
+              </Guard>
             </Loading>
           </Show>
         </form>

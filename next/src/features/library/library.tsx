@@ -16,6 +16,7 @@ import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import { useDeployment, useMe } from "../../queries/settings";
 import { Loading as Waiting } from "../../ui/empty";
+import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { People } from "../people/people";
@@ -96,45 +97,52 @@ export default function Library() {
       title={desktop() ? "Library" : picker()}
       onClose={() => navigate(`/${page()}`)}
     >
-      <Loading
-        fallback={
-          <div class="flex-1">
-            <Waiting label="Loading Library" />
-          </div>
-        }
-      >
-        <Show when={desktop()}>
-          <nav aria-label="Library sections" class="w-56 shrink-0 space-y-0.5 overflow-y-auto px-3">
-            <For each={visible()}>
-              {(s) => (
-                <NavItem
-                  label={s.title}
-                  icon={<Icon of={s.icon} />}
-                  current={current().id === s.id}
-                  onClick={() => open(s.id)}
-                />
-              )}
-            </For>
-          </nav>
-        </Show>
-        <For each={visible()}>
-          {(s) => (
-            <Show when={seen(s.id)}>
-              <div
-                class={[
-                  "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-8",
-                  { hidden: current().id !== s.id },
-                ]}
-              >
-                <div class="mx-auto max-w-3xl">
-                  <Dynamic component={s.view} />
+      <Guard what="the library" class="flex-1 justify-center">
+        <Loading
+          fallback={
+            <div class="flex-1">
+              <Waiting label="Loading Library" />
+            </div>
+          }
+        >
+          <Show when={desktop()}>
+            <nav
+              aria-label="Library sections"
+              class="w-56 shrink-0 space-y-0.5 overflow-y-auto px-3"
+            >
+              <For each={visible()}>
+                {(s) => (
+                  <NavItem
+                    label={s.title}
+                    icon={<Icon of={s.icon} />}
+                    current={current().id === s.id}
+                    onClick={() => open(s.id)}
+                  />
+                )}
+              </For>
+            </nav>
+          </Show>
+          <For each={visible()}>
+            {(s) => (
+              <Show when={seen(s.id)}>
+                <div
+                  class={[
+                    "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-8",
+                    { hidden: current().id !== s.id },
+                  ]}
+                >
+                  <div class="mx-auto max-w-3xl">
+                    <Guard what={s.title}>
+                      <Dynamic component={s.view} />
+                    </Guard>
+                  </div>
                 </div>
-              </div>
-            </Show>
-          )}
-        </For>
-        <Editor />
-      </Loading>
+              </Show>
+            )}
+          </For>
+          <Editor />
+        </Loading>
+      </Guard>
     </Layer>
   );
 }
