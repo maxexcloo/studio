@@ -1,8 +1,8 @@
 import { MessageSquarePlus } from "lucide";
-import { createSignal, Loading, Show } from "solid-js";
+import { createSignal, Errored, Loading, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { useChats, useDeleteChat, useRenameChat } from "../../queries/chat";
+import { chatItems, useChats, useDeleteChat, useRenameChat } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Loading as Busy } from "../../ui/empty";
@@ -38,8 +38,27 @@ export default function Chat() {
 /** The open chat: a handed-over draft starts a new one; otherwise the one picked, or the latest. */
 function Open() {
   const chats = useChats(() => "");
-  const id = () => (handover() ? "new" : (current() ?? chats.data[0]?.id ?? "new"));
-  return <Thread id={id()} conversation={chats.data.find((c) => c.id === id())} />;
+  const id = () => (handover() ? "new" : (current() ?? chatItems(chats.data)[0]?.id ?? "new"));
+  return (
+    <Errored
+      fallback={(_e, reset) => (
+        <div class="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-muted">
+          This chat couldn't load.
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setCurrent(undefined);
+              reset();
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+    >
+      <Thread id={id()} />
+    </Errored>
+  );
 }
 
 function Dialogs() {
