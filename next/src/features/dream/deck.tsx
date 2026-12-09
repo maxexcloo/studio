@@ -53,7 +53,8 @@ export function Deck() {
   };
   const media = useCardMedia(ids);
   const [original, setOriginal] = createSignal(false);
-  const parent = useParent(() => (media.isSuccess ? media.data[0]?.parentId : undefined));
+  const parentQuery = useParent(() => (media.isSuccess ? media.data[0]?.parentId : undefined));
+  const parent = () => (parentQuery.isSuccess ? parentQuery.data : undefined);
   createEffect(() => cards.data.slice(1, 7), prefetchCards);
   const status = () =>
     !state.data.settings.enabled
@@ -168,7 +169,7 @@ export function Deck() {
                     kind={c().kind}
                     prompt={c().prompt}
                     caption={captionOf(c(), project(c().projectId))}
-                    media={original() && parent.data ? [parent.data] : media.data}
+                    media={original() && parent() ? [parent()!] : media.data}
                     focus={focus()}
                     marks={marks}
                     bare={bare()}
@@ -178,7 +179,7 @@ export function Deck() {
                     onWhy={() => setDetails(true)}
                   />
                 </Loading>
-                <Show when={parent.data && ids().length === 1}>
+                <Show when={parent() && ids().length === 1}>
                   <button
                     type="button"
                     aria-pressed={original() ? "true" : "false"}

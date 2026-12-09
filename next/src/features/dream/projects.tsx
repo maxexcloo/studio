@@ -10,12 +10,14 @@ import {
   useProjects,
   useSaveProject,
 } from "../../queries/dream-projects";
+import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { SwitchRow } from "../../ui/switch";
+import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
 import { ProjectSheet } from "./project-sheet";
 import { since } from "./state";
@@ -56,6 +58,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
   const [confirming, setConfirming] = createSignal(false);
   const p = () => props.project;
   const open = () => navigate(`/dream/projects/${p().id}`);
+  const models = useModels();
   const toggle = (enabled: boolean) =>
     save.mutate({ id: p().id, input: { ...p(), enabled, constraints: p().constraints } });
   return (
@@ -86,7 +89,12 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
             <Loading fallback={null}>
               <NewCount id={p().id} />
             </Loading>
-            <For each={[...(p().constraints.aspects ?? []), ...(p().constraints.models ?? [])]}>
+            <For
+              each={limitBadges(
+                p().constraints,
+                (id) => models.data?.find((m) => m.id === id)?.name ?? id,
+              )}
+            >
               {(c) => (
                 <span class="rounded-full border border-border px-2 py-0.5 text-muted">{c}</span>
               )}
