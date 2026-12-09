@@ -4,7 +4,7 @@ import { Check, Keyboard, Layers, LogOut, Settings, Smartphone, Users } from "lu
 import { For, Loading, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { useMe } from "../../queries/settings";
+import { signOut, useMe } from "../../queries/settings";
 import { PRESETS, saveTheme, theme, type Theme } from "../../theme/presets";
 import { Icon } from "../../ui/icon";
 import { openInstall } from "./install";
@@ -115,7 +115,7 @@ export function AccountMenu() {
                 Keyboard Shortcuts<span class="ml-auto text-xs text-muted">?</span>
               </DropdownMenu.Item>
             </Show>
-            <DropdownMenu.Item class={item} onSelect={() => navigate("/sign-in?signed-out=1")}>
+            <DropdownMenu.Item class={item} onSelect={() => void signOut()}>
               <Icon of={LogOut} />
               Sign Out
             </DropdownMenu.Item>

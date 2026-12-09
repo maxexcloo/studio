@@ -19,7 +19,6 @@ const STATE: Record<string, { label: string; dot: string }> = {
   unavailable: { label: "Stopped", dot: "bg-muted" },
 };
 /** Whether any of Radiance's services needs attention; the queue button shows it when idle. */
-export const UNHEALTHY = ["failed", "offline"];
 
 /** "Reconnecting…" or "Offline" while the event stream is down, so a frozen queue reads as such. */
 export function Connection() {

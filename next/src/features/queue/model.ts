@@ -71,3 +71,6 @@ export function summary(state: StoreQueueState | undefined, jobs: StoreJob[]) {
 export const jobTitle = (job: StoreJob) =>
   job.prompt?.split(/[,.]/)[0].trim() ||
   (job.kind === "video" ? "Untitled Video" : "Untitled Image");
+
+/** Service states that mean a service is not serving. */
+export const UNHEALTHY = ["failed", "offline"];

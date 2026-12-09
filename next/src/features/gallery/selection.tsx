@@ -14,6 +14,7 @@ import { Menu } from "../../ui/menu";
 import { useItemActions } from "./actions";
 import { confirmDelete } from "./dialogs";
 import { noop } from "./item-jobs";
+import { selectAll } from "./select-all";
 import { AnimateMenu, CollectionMenu, RecreateMenu, UpscaleMenu } from "./selection-menus";
 import { selection, setSelecting, setSelection, type Kind } from "./state";
 
@@ -98,10 +99,10 @@ export function SelectionBar(props: {
             {
               label: "All",
               onSelect: () =>
-                setSelection(props.kind, [
-                  ...props.items.map((m) => m.id),
-                  ...props.jobs.map((j) => -j.id),
-                ]),
+                void selectAll(
+                  props.kind,
+                  props.jobs.map((j) => -j.id),
+                ),
             },
             {
               label: "Failed",

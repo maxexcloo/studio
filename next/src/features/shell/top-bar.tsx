@@ -9,12 +9,13 @@ import { dataTrue } from "../../ui/state";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
 import { setIndicator } from "./pager";
-import { page, PAGES, scrollToTop, TABS, type Page } from "./pages";
+import { page, scrollToTop, TABS, usePages, type Page } from "./pages";
 import { preload } from "./preload";
 
 /** The owner's top bar: logo, icon-only tabs with a sliding indicator, the queue and the avatar menu. */
 export function TopBar() {
   const navigate = useNavigate();
+  const pages = usePages();
   const counts = useDreamCount();
   const badges = (): Partial<Record<Page, number>> => ({
     dream: (counts.data?.image.ready ?? 0) + (counts.data?.video.ready ?? 0),
@@ -53,7 +54,7 @@ export function TopBar() {
               ref={setIndicator}
               class="tabs__indicator inset-y-1 start-1 h-auto w-11 md:w-14"
             />
-            <For each={PAGES}>
+            <For each={pages()}>
               {(p) => (
                 <Tabs.Trigger
                   value={p}

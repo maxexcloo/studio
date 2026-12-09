@@ -9,7 +9,7 @@ import type { MediaFilter } from "../../queries/keys";
 export type Kind = "image" | "video";
 export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";
 export const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
-export type Sort = "newest" | "oldest" | "liked" | "disliked" | "random";
+export type Sort = "newest" | "oldest" | "liked" | "disliked" | "random" | "variety";
 export type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long";
 

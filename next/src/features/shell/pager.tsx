@@ -15,7 +15,7 @@ import {
 import { desktop } from "../../lib/viewport";
 import { Loading as Busy } from "../../ui/empty";
 import { Gallery } from "../gallery/gallery";
-import { isPage, page, PAGES, setPager, TABS, type Page } from "./pages";
+import { isPage, page, setPager, TABS, usePages, type Page } from "./pages";
 
 const VIEWS: Record<Page | "conversations", Component> = {
   chat: lazy(() => import("../chat/chat")),
@@ -27,7 +27,7 @@ const VIEWS: Record<Page | "conversations", Component> = {
 
 /** On phones the conversation list is a pager position left of Chat and counts as Chat. */
 type Slot = Page | "conversations";
-const slots = (): Slot[] => (desktop() ? [...PAGES] : ["conversations", ...PAGES]);
+
 const slotPage = (s: Slot | undefined): Page | undefined => (s === "conversations" ? "chat" : s);
 
 /** The tab indicator, moved by the pager's scroll position rather than by the selected tab. */
@@ -39,12 +39,20 @@ export const setIndicator = (el: HTMLSpanElement) => (indicator = el);
  * visit. Only a swipe animates the pager; a tab switches at once and the indicator springs there.
  */
 export function Pager() {
+  const pages = usePages();
+  const slots = (): Slot[] =>
+    desktop() || !pages().includes("chat") ? pages() : ["conversations", ...pages()];
   const navigate = useNavigate();
   const location = useLocation();
   const [visited, setVisited] = createSignal<Page[]>([]);
   let el!: HTMLDivElement;
   const jump = (p: Page) =>
     el.scrollTo({ left: untrack(slots).indexOf(p) * el.clientWidth, behavior: "instant" });
+  // Slots appearing or going (a plugin off, the phone's conversation list) move every page's offset.
+  createEffect(
+    () => slots().length,
+    () => void requestAnimationFrame(() => jump(page())),
+  );
   let first = true;
   createEffect(page, (p) => {
     setVisited((v) => (v.includes(p) ? v : [...v, p]));
@@ -63,8 +71,9 @@ export function Pager() {
       frame ||= requestAnimationFrame(() => {
         frame = 0;
         const at = el.scrollLeft / el.clientWidth,
-          extra = slots().length - PAGES.length;
-        if (indicator) indicator.style.transform = `translateX(${Math.max(0, at - extra) * 100}%)`;
+          extra = slots().length - pages().length;
+        if (indicator)
+          indicator.style.transform = `translateX(${Math.min(pages().length - 1, Math.max(0, at - extra)) * 100}%)`;
         // Swiping past halfway updates the route, without a history entry, so the switcher follows;
         // page sub-routes such as /dream/projects count, but an open viewer stays put.
         const p = slotPage(slots()[Math.round(at)]);
@@ -78,7 +87,11 @@ export function Pager() {
       });
     };
     el.addEventListener("scroll", onScroll, { passive: true });
+    // Only a width change re-seats the pager; the toolbar or keyboard changing its height mid-swipe must not.
+    let width = el.clientWidth;
     const resize = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
       jump(page());
       onScroll();
     });

@@ -3,6 +3,7 @@ import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
 import { useImportUrl, useUpload } from "../../queries/media";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Menu } from "../../ui/menu";
 import { openBrowser } from "../browse/open";
 import { noop } from "./actions";
@@ -53,6 +54,7 @@ export async function droppedFiles(data: DataTransfer) {
 /** Import & Export: outside sources, the clipboard, a URL, files and folders, and a ZIP of every match. */
 export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Element }) {
   const imports = useImport(() => props.kind);
+  const me = useMe();
   const pick = (folder: boolean) => {
     const input = Object.assign(document.createElement("input"), {
       type: "file",
@@ -102,8 +104,18 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
       label="Import & Export"
       trigger={props.trigger}
       items={[
-        { section: "Import", label: "Civitai…", onSelect: () => openBrowser("civitai") },
-        { label: "Reddit…", onSelect: () => openBrowser("reddit") },
+        ...(hasPlugin(me, "civitai")
+          ? [{ section: "Import", label: "Civitai…", onSelect: () => openBrowser("civitai") }]
+          : []),
+        ...(hasPlugin(me, "reddit")
+          ? [
+              {
+                section: hasPlugin(me, "civitai") ? undefined : "Import",
+                label: "Reddit…",
+                onSelect: () => openBrowser("reddit"),
+              },
+            ]
+          : []),
         { label: "From Clipboard", onSelect: () => void clipboard() },
         {
           label: "From URL…",

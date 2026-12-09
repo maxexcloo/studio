@@ -5,6 +5,7 @@ import { Toaster } from "solid-sonner";
 
 import { startHud } from "../../lib/hud";
 import { useShortcuts } from "../../lib/shortcuts";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { dark } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -16,7 +17,7 @@ import { local } from "../settings/local";
 import { ReportDialog } from "../viewer/report";
 import { InstallSheet } from "./install";
 import { Pager } from "./pager";
-import { isPage, PAGES, setPage } from "./pages";
+import { isPage, page, setPage, usePages } from "./pages";
 import { openShortcuts, ShortcutsSheet } from "./shortcuts-sheet";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
@@ -25,8 +26,6 @@ import { UpdateBanner } from "./update-banner";
 const search = new URLSearchParams(location.search);
 const hud = search.has("hud") || local.hud;
 /** `?reddit=` or `?civitai=` opens that browser over the page, as Studio's links do. */
-if (search.has("reddit")) openBrowser("reddit");
-else if (search.has("civitai")) openBrowser("civitai");
 /** Pages that stand alone, without the shell. */
 const BARE = ["/", "/sign-in"];
 
@@ -74,6 +73,25 @@ function Shell(props: { children: JSX.Element }) {
       else if (name === "compare") setPage("images");
     },
   );
+  const pages = usePages();
+  const me = useMe();
+  let linked = false;
+  createEffect(
+    () => me.isSuccess,
+    (ready) => {
+      if (!ready || linked) return;
+      linked = true;
+      const source = (["reddit", "civitai"] as const).find((s) => search.has(s));
+      if (source && hasPlugin(me, source)) openBrowser(source);
+    },
+  );
+  // A page whose plugin is off goes to Images.
+  createEffect(
+    () => [page(), pages()] as const,
+    ([p, list]) => {
+      if (!list.includes(p)) navigate("/images", { replace: true });
+    },
+  );
   // Chat's links narrow the gallery; the address then drops the query so a reload shows it whole.
   createEffect(
     () => [location.pathname, location.search] as const,
@@ -84,7 +102,7 @@ function Shell(props: { children: JSX.Element }) {
   );
   useShortcuts("Studio", [
     { keys: "?", label: "Keyboard Shortcuts", run: openShortcuts },
-    ...PAGES.map((p, i) => ({ keys: String(i + 1), label: p, run: () => navigate(`/${p}`) })),
+    ...pages().map((p, i) => ({ keys: String(i + 1), label: p, run: () => navigate(`/${p}`) })),
     { keys: "n", label: "Open the composer", run: () => navigate("/create") },
   ]);
   return (

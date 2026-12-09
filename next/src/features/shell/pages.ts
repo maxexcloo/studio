@@ -1,6 +1,8 @@
 import { Film, Image, MessageSquare, WandSparkles } from "lucide";
 import { createSignal } from "solid-js";
 
+import { hasPlugin, useMe } from "../../queries/settings";
+
 /** The owner's page order. */
 export const PAGES = ["chat", "images", "videos", "dream"] as const;
 export type Page = (typeof PAGES)[number];
@@ -11,6 +13,14 @@ export const TABS: Record<Page, { icon: typeof Image; label: string }> = {
   videos: { icon: Film, label: "Videos" },
   dream: { icon: WandSparkles, label: "Dream" },
 };
+
+/** Pages that belong to a plugin and go while it is off. */
+const PLUGIN: Partial<Record<Page, string>> = { chat: "chat", dream: "dream" };
+/** The pages to show: all until Studio says which plugins run. */
+export function usePages() {
+  const me = useMe();
+  return (): Page[] => PAGES.filter((p) => !PLUGIN[p] || !me.isSuccess || hasPlugin(me, PLUGIN[p]));
+}
 
 const linked = window.location.pathname.split("/")[2] ?? "";
 /** The page under any overlay: the pager shows it and overlays close back to it. Compare counts as Images. */
