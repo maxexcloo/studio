@@ -4,48 +4,28 @@ import {
   createMemo,
   createSignal,
   Errored,
+  lazy,
   Loading,
   Match,
   onSettled,
   Show,
   Switch,
-  untrack,
 } from "solid-js";
 
-import { useShortcuts } from "../../lib/shortcuts";
-import { useQueueJobs, usePreviews } from "../../queries/jobs";
-import { lastCreated, useBulk, useMediaList, useTimeline } from "../../queries/media";
-import { usePreferences } from "../../queries/settings";
+import { lastCreated, useTimeline } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { page, scrollers } from "../shell/pages";
-import { noop } from "./actions";
-import { Comparisons, Runs } from "./cards";
-import { confirmDelete } from "./dialogs";
-import { FilterChips, FilterSheet } from "./filters";
-import { Grid } from "./grid";
+import { scrollers } from "../shell/pages";
+import { FilterChips } from "./filter-chips";
 import { droppedFiles, useImport } from "./import";
-import type { Cell } from "./layout";
-import { Scrubber } from "./scrubber";
-import { SelectionBar } from "./selection";
-import {
-  activeCount,
-  choices,
-  clearFilters,
-  filterOf,
-  LENGTHS,
-  selecting,
-  selection,
-  setSelecting,
-  setSelection,
-  setTransient,
-  transient,
-  type Kind,
-} from "./state";
+import { Results } from "./results";
+import { activeCount, choices, filterOf, selecting, transient, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
 
-const ACTIVE = ["queued", "running", "cancelling", "failed"];
+const FilterSheet = lazy(() => import("./filters").then((m) => ({ default: m.FilterSheet })));
+const Runs = lazy(() => import("./cards").then((m) => ({ default: m.Runs })));
+const Comparisons = lazy(() => import("./cards").then((m) => ({ default: m.Comparisons })));
 
 /** Images or Videos: toolbar, active filters, and the grid, runs or comparisons the view asks for. */
 export function Gallery(props: { kind: Kind }) {
@@ -56,6 +36,8 @@ export function Gallery(props: { kind: Kind }) {
   const total = () =>
     timeline.isSuccess ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0) : undefined;
   const [filtersOpen, setFiltersOpen] = createSignal(false);
+  // The sheet's code loads on the first open and stays mounted after, so it can animate closed.
+  const [filtersOpened, setFiltersOpened] = createSignal(false);
   const [dragging, setDragging] = createSignal(false);
   const [fresh, setFresh] = createSignal(0, { ownedWrite: true });
   const imports = useImport(() => props.kind);
@@ -106,7 +88,10 @@ export function Gallery(props: { kind: Kind }) {
             <Toolbar
               kind={props.kind}
               count={total()}
-              onFilters={() => setFiltersOpen(true)}
+              onFilters={() => {
+                setFiltersOpened(true);
+                setFiltersOpen(true);
+              }}
               search={(el) => (search = el)}
             />
             <FilterChips kind={props.kind} />
@@ -169,187 +154,14 @@ export function Gallery(props: { kind: Kind }) {
           Drop to Import
         </div>
       </Show>
-      <FilterSheet
-        kind={props.kind}
-        open={filtersOpen()}
-        onOpenChange={setFiltersOpen}
-        count={total()}
-      />
-    </div>
-  );
-}
-
-/** The grid of results, with work tiles leading Today, the date scrubber and the selection bar. */
-function Results(props: {
-  kind: Kind;
-  scroller: HTMLElement;
-  search: () => HTMLInputElement | undefined;
-  days: { period: string; items: number }[];
-}) {
-  const c = () => choices(props.kind);
-  const list = useMediaList(() => filterOf(props.kind, c(), transient(props.kind)));
-  const jobs = useQueueJobs(),
-    previews = usePreviews(),
-    prefs = usePreferences();
-  const trash = () => c().view === "trash";
-  const items = createMemo(() =>
-    (list.data?.pages.flatMap((p) => p.items ?? []) ?? []).filter(
-      (m) =>
-        (trash() ? !!m.deletedAt : !m.deletedAt) &&
-        (props.kind !== "video" ||
-          c().length === "any" ||
-          LENGTHS[c().length as keyof typeof LENGTHS].test(m.duration)),
-    ),
-  );
-  const work = createMemo(() =>
-    (c().view === "all" && !transient(props.kind).set
-      ? jobs.isSuccess
-        ? (jobs.data ?? [])
-        : []
-      : []
-    ).filter((j) => j.kind === props.kind && ACTIVE.includes(j.status)),
-  );
-  const cells = createMemo((): Cell[] => [
-    ...work().flatMap((job) => {
-      const [w, h] = (job.requestSummary?.aspectRatio || "1:1").split(":").map(Number);
-      // A running job shows a tile per result; a waiting one, a single tile.
-      return Array.from(
-        {
-          length:
-            job.kind === "video" || job.status !== "running" ? 1 : (job.requestSummary?.count ?? 1),
-        },
-        (_, index) => ({ type: "work" as const, job, index, ratio: w / h || 1 }),
-      );
-    }),
-    ...items().map((item) => ({ type: "media" as const, item })),
-  ]);
-  let grid: { scrollToDay: (day: string) => boolean } | undefined;
-  const more = () => {
-    if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-  };
-  // A jump to a day not yet loaded pages on until it is.
-  const jump = async (day: string) => {
-    while (!grid?.scrollToDay(day) && list.hasNextPage) await list.fetchNextPage();
-  };
-  return (
-    <>
-      <Show
-        when={cells().length}
-        fallback={
-          <Switch
-            fallback={
-              <Empty
-                action={
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      clearFilters(props.kind);
-                      setTransient(props.kind, {});
-                    }}
-                  >
-                    Clear Filters
-                  </Button>
-                }
-              >
-                No matches for these filters.
-              </Empty>
-            }
-          >
-            <Match when={trash()}>
-              <Empty>Trash is empty.</Empty>
-            </Match>
-            <Match when={c().view === "uploads"}>
-              <Empty>No uploads yet. Drop files here or use Import.</Empty>
-            </Match>
-            <Match when={c().view === "review"}>
-              <Empty>All caught up: nothing left to review.</Empty>
-            </Match>
-            <Match when={!activeCount(c()) && !c().q && !transient(props.kind).similar}>
-              <Empty>
-                No {props.kind === "video" ? "videos" : "images"} yet. Write a prompt below to make
-                one.
-              </Empty>
-            </Match>
-          </Switch>
-        }
-      >
-        <Show when={trash()}>
-          <p class="px-2 pb-3 text-sm text-muted md:px-0">
-            Items in Trash can be restored until you delete them permanently.
-          </p>
-        </Show>
-        <div
-          class={{
-            "opacity-60 transition-opacity":
-              list.isFetching && !list.isFetchingNextPage && list.isPlaceholderData,
-          }}
-        >
-          <Grid
-            kind={props.kind}
-            cells={cells()}
-            days={c().sort === "newest" || c().sort === "oldest"}
-            tile={c().tile}
-            captions={prefs.isSuccess ? prefs.data?.tileCaptions !== false : true}
-            previews={previews.isSuccess ? (previews.data ?? {}) : {}}
-            scroller={props.scroller}
-            onEnd={more}
-            ref={(g) => (grid = g)}
-          />
-        </div>
-        <Show when={list.isFetchingNextPage}>
-          <Busy label="Loading More" />
-        </Show>
-      </Show>
-      <Show when={props.days.length > 3 && (c().sort === "newest" || c().sort === "oldest")}>
-        <Scrubber
-          days={c().sort === "oldest" ? [...props.days].reverse() : props.days}
-          scroller={props.scroller}
-          jump={(d) => void jump(d)}
+      <Show when={filtersOpened()}>
+        <FilterSheet
+          kind={props.kind}
+          open={filtersOpen()}
+          onOpenChange={setFiltersOpen}
+          count={total()}
         />
       </Show>
-      <Show when={selecting(props.kind)}>
-        <SelectionBar kind={props.kind} items={items()} jobs={work()} trash={trash()} />
-      </Show>
-      <Show when={page() === (props.kind === "video" ? "videos" : "images")}>
-        <Keys kind={props.kind} ids={() => untrack(items).map((m) => m.id)} search={props.search} />
-      </Show>
-    </>
+    </div>
   );
-}
-
-/** Gallery keys, answered only by the gallery on screen. */
-function Keys(props: {
-  kind: Kind;
-  ids: () => number[];
-  search: () => HTMLInputElement | undefined;
-}) {
-  const bulk = useBulk();
-  useShortcuts("Gallery", [
-    { keys: "/ or Mod+f", label: "Search", run: () => props.search()?.focus() },
-    {
-      keys: "Mod+a",
-      label: "Select All",
-      run: () => {
-        setSelecting(props.kind, true);
-        setSelection(props.kind, props.ids());
-      },
-    },
-    { keys: "Escape", label: "Exit Selection", run: () => setSelecting(props.kind, false) },
-    {
-      keys: "Delete or Backspace",
-      label: "Delete Selected",
-      run: () => {
-        const ids = [...selection(props.kind)].filter((id) => id > 0);
-        if (selecting(props.kind) && ids.length)
-          confirmDelete(
-            ids.length,
-            () =>
-              void bulk
-                .mutate({ action: "delete", ids })
-                .then(() => setSelecting(props.kind, false), noop),
-          );
-      },
-    },
-  ]);
-  return null;
 }
