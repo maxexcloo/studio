@@ -143,7 +143,7 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
       <Show
         when={s().kind === "switch"}
         fallback={
-          <Row label={label()} hint={hint()}>
+          <Row label={label()} hint={hint()} stack={!!props.choices || s().kind !== "number"}>
             <Show
               when={s().kind === "number"}
               fallback={
@@ -164,7 +164,7 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
                   }
                 >
                   <Select
-                    class="w-44"
+                    class="w-44 max-md:w-full"
                     label={label()}
                     disabled={locked()}
                     value={typeof s().value === "string" ? (s().value as string) : NONE}

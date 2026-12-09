@@ -33,8 +33,16 @@ export const Row = (props: {
   hint?: JSX.Element;
   children?: JSX.Element;
   class?: string;
+  /** On phones, the control goes under the label; for wide values and pickers. */
+  stack?: boolean;
 }) => (
-  <div class={["flex min-h-13 items-center justify-between gap-4 py-2 md:min-h-12", props.class]}>
+  <div
+    class={[
+      "flex min-h-13 items-center justify-between gap-4 py-2 md:min-h-12",
+      { "max-md:flex-col max-md:items-stretch max-md:gap-2": props.stack },
+      props.class,
+    ]}
+  >
     <div class="min-w-0">
       <div class="text-base md:text-sm">{props.label}</div>
       <Show when={props.hint}>
@@ -42,7 +50,12 @@ export const Row = (props: {
       </Show>
     </div>
     {/* Controls carry their own labels for screen readers; the row's label is the visible one. */}
-    <div class="flex shrink-0 items-center gap-2 [&_.number-field>.label]:sr-only">
+    <div
+      class={[
+        "flex shrink-0 items-center gap-2 [&_.number-field>.label]:sr-only",
+        { "max-md:w-full max-md:justify-between": props.stack },
+      ]}
+    >
       {props.children}
     </div>
   </div>
