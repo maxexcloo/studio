@@ -6,6 +6,7 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { askText } from "./dialogs";
 import {
+  RATINGS,
   activeCount,
   RANGES,
   choices,
@@ -59,7 +60,7 @@ export function ViewMenu(props: { kind: Kind }) {
   const autoName = () =>
     [
       ...c().model,
-      c().starred ? "Starred" : "",
+      c().rating ? RATINGS[c().rating as keyof typeof RATINGS] : "",
       c().date ? RANGES[c().date as keyof typeof RANGES].label : "",
       c().q,
     ]

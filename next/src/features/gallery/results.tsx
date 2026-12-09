@@ -56,7 +56,7 @@ export function Results(props: {
     ),
   );
   const work = createMemo(() =>
-    (c().view === "all" && !transient(props.kind).set
+    (c().view === "all" && !c().work && !transient(props.kind).set
       ? jobs.isSuccess
         ? (jobs.data ?? [])
         : []
