@@ -1,29 +1,25 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
-import { toast } from "solid-sonner";
+import {} from "solid-sonner";
 
-import { api } from "../../api/client";
+import {} from "../../api/client";
 import type { Media } from "../../api/media";
 import { paramsOf } from "../../api/media";
-import { persisted } from "../../lib/persisted";
-import { useChatModels } from "../../queries/chat";
-import { askAssistant } from "../../queries/composer";
-import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
+import {} from "../../lib/persisted";
+import {} from "../../queries/chat";
+import {} from "../../queries/composer";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
 import { chatAbout } from "../chat/links";
-import { summarise } from "../composer/proposal";
-import { noop, type useItemActions } from "../gallery/actions";
+import {} from "../composer/proposal";
+import { type useItemActions } from "../gallery/actions";
 import { askText } from "../gallery/dialogs";
-
-type Proposal = { before: string; summary: string };
-const [review, saveReview] = persisted("viewer-review", { first: true });
-// Each item keeps its edit and proposal while the viewer steps away and back.
-const drafts = new Map<number, { text: string; proposal?: Proposal }>();
+import { drafts, requestChange, review, saveReview, useChangeWriter } from "./change";
 
 /**
  * The item's prompt over the actions: edit it and Generate runs the item again with it. Ask for a
@@ -36,17 +32,14 @@ export function PromptField(props: {
   onDone: () => void;
 }) {
   const navigate = useNavigate();
-  const me = useMe(),
-    work = useWorkDefaults(),
-    models = useChatModels();
+  const me = useMe();
+  const writer = useChangeWriter();
   const m = untrack(() => props.item);
   const kept = drafts.get(m.id);
   const [text, setText] = createSignal(kept?.text ?? m.prompt);
   const [proposal, setProposal] = createSignal(kept?.proposal);
   const [asking, setAsking] = createSignal(false);
   const changed = () => !!text().trim() && (!!proposal() || text().trim() !== m.prompt.trim());
-  const writer = () =>
-    models.data?.find((x) => x.id === work.data?.textModel)?.id ?? models.data?.[0]?.id;
   const remember = (t: string, p = proposal()) => drafts.set(m.id, { text: t, proposal: p });
   const edit = (v: string) => {
     setText(v);
@@ -68,31 +61,13 @@ export function PromptField(props: {
   };
   const send = async (change: string) => {
     if (!writer()) return;
-    if (!review.first && m.kind === "image") {
-      await api
-        .request("POST /api/plugins/chat/edit", {
-          body: { change, id: m.id, mode: "recreate", model: writer() },
-        })
-        .then(() => toast("Change queued"), noop);
-      return;
-    }
     setAsking(true);
     try {
-      const out = await askAssistant({
-        action: "ask-change",
-        model: writer()!,
-        generationModel: m.model,
-        mode: "recreate",
-        prompt: m.prompt,
-        change,
-      });
-      const next = out.patch?.prompt;
-      if (typeof next !== "string" || !next.trim() || next.trim() === m.prompt.trim())
-        return void toast.error(`That change doesn't alter what the ${m.kind} shows.`);
-      const p = { before: text(), summary: summarise(m.prompt, next) };
-      setProposal(p);
-      setText(next);
-      remember(next, p);
+      const out = await requestChange(m, change, writer()!, text());
+      if (!out) return;
+      setProposal(out.proposal);
+      setText(out.text);
+      remember(out.text, out.proposal);
     } catch {
       // The shared failure toast reports it.
     } finally {

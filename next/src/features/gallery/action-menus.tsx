@@ -5,8 +5,10 @@ import { paramsOf, type Media } from "../../api/media";
 import { useSaveFrame, useUpscalers, useVideoEdit } from "../../queries/edits";
 import { useLibraryItems, useSaveItem } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
+import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
 import { addReference, animate, recreate, updateDraft } from "../composer/draft";
+import { drafts, requestChange, useChangeWriter } from "../viewer/change";
 import { viewerPath } from "../viewer/link";
 import { openUpscaleCompare } from "../viewer/upscale";
 import { askText } from "./dialogs";
@@ -43,6 +45,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const { again, base, edit, motion, upscale } = jobs;
   const navigate = useNavigate();
   const saveItem = useSaveItem();
+  const me = useMe(),
+    writer = useChangeWriter();
   const models = useModels(),
     upscalers = useUpscalers(),
     templates = useLibraryItems(() => "styles");
@@ -236,7 +240,17 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       action: "Make Change",
       placeholder: "Make it night, keep the framing",
       long: true,
-      run: (t) => (m.kind === "image" ? edit(m, t) : again(m, { prompt: `${m.prompt}, ${t}` })),
+      run: (t) => {
+        const model = writer();
+        if (!model || !hasPlugin(me, "chat"))
+          return m.kind === "image" ? edit(m, t) : again(m, { prompt: `${m.prompt}, ${t}` });
+        // The assistant writes the change; with Review Prompt on its proposal waits in the viewer's prompt.
+        void requestChange(m, t, model).then((out) => {
+          if (!out) return;
+          drafts.set(m.id, { text: out.text, proposal: out.proposal });
+          navigate(viewerPath(m));
+        }, noop);
+      },
     });
   const narrow = (m: Media, t: Parameters<typeof setTransient>[1]) => {
     setTransient(m.kind as "image" | "video", t);

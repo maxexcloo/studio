@@ -46,7 +46,7 @@ export function Toolbar(props: {
   const sortItems = (): MenuItem[] =>
     c().view === "runs"
       ? (Object.entries(RUN_SORTS) as [keyof typeof RUN_SORTS, string][]).map(([v, l]) => ({
-          label: l,
+          label: c().view === "comparisons" ? l.replace("Items", "Variants") : l,
           checked: c().runSort === v,
           onSelect: () => choose(props.kind, { runSort: v }),
         }))

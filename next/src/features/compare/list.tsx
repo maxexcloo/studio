@@ -35,6 +35,7 @@ export function Comparisons(props: { kind: Kind }) {
   const q = () => choices(props.kind).q.trim();
   const list = useComparisonList(() => ({
     q: q(),
+    sort: choices(props.kind).runSort === "newest" ? undefined : choices(props.kind).runSort,
     verdict: show() === "like" || show() === "dislike" ? show() : undefined,
     archived: show() === "archived",
   }));
