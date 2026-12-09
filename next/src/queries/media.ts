@@ -33,6 +33,23 @@ export const mediaList = (filter: MediaFilter) =>
   });
 export const useMediaList = (filter: () => MediaFilter) =>
   useInfiniteQuery(() => mediaList(filter()));
+/** The listed items, in order; Studio's list has no id filter, so each is read on its own. */
+export const useItems = (ids: () => number[]) =>
+  useQuery(() => ({
+    queryKey: ["items", ids()],
+    queryFn: async () =>
+      (
+        await Promise.all(
+          ids().map(
+            (id) =>
+              cachedMedia(id) ??
+              (api
+                .request("GET /api/media/{id}", { params: { id: String(id) } })
+                .catch(() => undefined) as Promise<Media | undefined>),
+          ),
+        )
+      ).filter((m): m is Media => !!m),
+  }));
 
 export const useItem = (id: () => number) =>
   useQuery(() => {

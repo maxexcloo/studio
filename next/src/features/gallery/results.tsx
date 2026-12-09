@@ -1,7 +1,7 @@
 import { createMemo, Match, Show, Switch, untrack, lazy } from "solid-js";
 
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
-import { useMediaList } from "../../queries/media";
+import { useItems, useMediaList } from "../../queries/media";
 import { usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
@@ -33,13 +33,18 @@ export function Results(props: {
   days: { period: string; items: number }[];
 }) {
   const c = () => choices(props.kind);
+  const ids = () => (transient(props.kind).ids ?? "").split(",").map(Number).filter(Boolean);
   const list = useMediaList(() => filterOf(props.kind, c(), transient(props.kind)));
+  const listed = useItems(ids);
   const jobs = useQueueJobs(),
     previews = usePreviews(),
     prefs = usePreferences();
   const trash = () => c().view === "trash";
   const items = createMemo(() =>
-    (list.data?.pages.flatMap((p) => p.items ?? []) ?? []).filter(
+    (ids().length
+      ? (listed.data ?? [])
+      : (list.data?.pages.flatMap((p) => p.items ?? []) ?? [])
+    ).filter(
       (m) =>
         (trash() ? !!m.deletedAt : !m.deletedAt) &&
         (props.kind !== "video" ||

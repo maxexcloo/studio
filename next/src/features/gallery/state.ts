@@ -146,7 +146,6 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     from: c.date ? String(since(c.date)) : undefined,
     similar: t.similar ? String(t.similar.id) : undefined,
     set: t.set?.id,
-    ids: t.ids,
     "origin-ref": t.thread?.ref,
     ...Object.fromEntries(
       FACETS.filter((k) => k !== "origin" && c[k].length).map((k) => [k, c[k]]),
