@@ -1,5 +1,15 @@
 import { useNavigate } from "@solidjs/router";
-import { Clapperboard, Flag, Layers, Maximize2, MessageSquare, RotateCcw, Sparkles } from "lucide";
+import {
+  CircleHelp,
+  Clapperboard,
+  Flag,
+  Layers,
+  Maximize2,
+  MessageSquare,
+  RotateCcw,
+  Sparkles,
+  Wand,
+} from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
 import type { DreamCard, DreamProject } from "studio-web/types";
@@ -15,6 +25,7 @@ import { TextArea } from "../../ui/text-field";
 import { setHandover } from "../chat/links";
 import { animate, recreate } from "../composer/draft";
 import { viewerPath } from "../viewer/link";
+import { openAsk } from "./ask";
 import { modelOf, sourceLabel } from "./card";
 
 const Row = (props: { label: string; children: string | undefined }) => (
@@ -128,6 +139,22 @@ export function Details(props: {
                         images: [m().id],
                       });
                       go("/chat");
+                    },
+                  },
+                  {
+                    label: "Why This Card?",
+                    icon: CircleHelp,
+                    run: () => {
+                      props.onOpenChange(false);
+                      openAsk(props.card, "Why This Card?");
+                    },
+                  },
+                  {
+                    label: "What Would Make It Better?",
+                    icon: Wand,
+                    run: () => {
+                      props.onOpenChange(false);
+                      openAsk(props.card, "What Would Make It Better?");
                     },
                   },
                   {
