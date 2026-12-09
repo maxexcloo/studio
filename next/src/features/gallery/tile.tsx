@@ -149,7 +149,7 @@ export function WorkTile(props: {
     failed()
       ? "Failed"
       : props.job.status === "running"
-        ? `${Math.round(props.job.progress * 100)}%`
+        ? `${Math.round(props.job.progress)}%`
         : props.job.queuePosition
           ? `Waiting · ${props.job.queuePosition} in Line`
           : "Waiting";
@@ -219,7 +219,7 @@ export function WorkTile(props: {
       <Show when={!failed()}>
         <span
           class="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-brand transition-transform duration-300"
-          style={{ transform: `scaleX(${props.job.progress})` }}
+          style={{ transform: `scaleX(${props.job.progress / 100})` }}
         />
       </Show>
     </div>
