@@ -44,6 +44,7 @@ const SORTS: [Sort, string][] = [
   ["liked", "Starred First"],
   ["disliked", "Hidden First"],
   ["random", "Random"],
+  ["variety", "Variety"],
 ];
 const TILES = [
   ["s", "Small"],

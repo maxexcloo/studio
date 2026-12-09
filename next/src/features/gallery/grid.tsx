@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import { SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { Media } from "../../api/media";
@@ -7,6 +8,7 @@ import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useCancel, useRetry } from "../../queries/jobs";
 import { useRating } from "../../queries/media";
+import { Icon } from "../../ui/icon";
 import { local } from "../settings/local";
 import { viewerPath } from "../viewer/link";
 import { useItemActions } from "./actions";
@@ -36,7 +38,8 @@ type GridProps = {
   ref?: (api: { rows: () => Row[]; scrollToDay: (day: string) => boolean }) => void;
 };
 
-const HOLD_MS = 450;
+const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
+const HOLD_MS = 700;
 
 /**
  * The virtualised justified grid. One delegated handler serves every tile: a tap opens the viewer
@@ -168,28 +171,28 @@ export function Grid(props: GridProps) {
       (e.target as HTMLElement).click();
     }
   };
-  // A phone hold selects; moving or a second finger cancels it. Kobalte's own long press is kept from opening the menu.
+  // A phone hold opens the item menu (Kobalte's long press); the tap that ends it must not open the viewer.
   let hold = 0,
     sx = 0,
     sy = 0;
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType === "mouse") return;
-    e.stopPropagation();
     clearTimeout(hold);
+    if (selecting(props.kind)) return e.stopPropagation();
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
     if (!id || !e.isPrimary) return;
     sx = e.clientX;
     sy = e.clientY;
-    hold = window.setTimeout(() => {
-      held = true;
-      setSelecting(props.kind, true);
-      toggleSelected(props.kind, id);
-      last = id;
-      navigator.vibrate?.(10);
-    }, HOLD_MS);
+    setTarget(item(id));
+    hold = window.setTimeout(() => (held = true), HOLD_MS);
   };
   const onPointerMove = (e: PointerEvent) => {
     if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(hold);
+  };
+  const select = (m: Media) => {
+    setSelecting(props.kind, true);
+    toggleSelected(props.kind, m.id);
+    last = m.id;
   };
   const onContextMenu = (e: MouseEvent) => {
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
@@ -198,7 +201,16 @@ export function Grid(props: GridProps) {
   };
 
   return (
-    <ContextMenu items={() => (target() ? actions.all(target()!) : [])}>
+    <ContextMenu
+      items={() =>
+        target()
+          ? [
+              { label: "Select", icon: icon(SquareCheck), onSelect: () => select(target()!) },
+              ...actions.all(target()!),
+            ]
+          : []
+      }
+    >
       <div
         ref={grid}
         onClick={onClick}

@@ -51,6 +51,10 @@ export function Tile(props: {
       role="button"
       aria-label={props.item.title}
       aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
+      draggable={matchMedia("(pointer: fine)").matches ? "true" : "false"}
+      onDragStart={(e) =>
+        e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
+      }
       class="group absolute top-0 cursor-pointer overflow-hidden rounded-sm bg-cover outline-none focus-visible:ring-2 focus-visible:ring-focus"
       style={{ ...place(props.box), "background-image": `url(${placeholder(props.item)})` }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.

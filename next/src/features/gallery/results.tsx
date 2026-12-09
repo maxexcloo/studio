@@ -1,4 +1,4 @@
-import { createMemo, Match, Show, Switch, untrack, lazy } from "solid-js";
+import { createMemo, Match, Show, Switch, lazy } from "solid-js";
 
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";
@@ -162,11 +162,7 @@ export function Results(props: {
         <SelectionBar kind={props.kind} items={items()} jobs={work()} trash={trash()} />
       </Show>
       <Show when={page() === (props.kind === "video" ? "videos" : "images")}>
-        <GalleryKeys
-          kind={props.kind}
-          ids={() => untrack(items).map((m) => m.id)}
-          search={props.search}
-        />
+        <GalleryKeys kind={props.kind} search={props.search} />
       </Show>
     </>
   );
