@@ -8,8 +8,8 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { blank, openEditor } from "../library/editor";
+import { useRecordMenu } from "../library/menu";
 import { dataOf, Toolbar } from "../library/parts";
-import { useRecordMenu } from "../library/records";
 
 /** People look most alike in results with at least this many reference images. */
 const ENOUGH = 4;

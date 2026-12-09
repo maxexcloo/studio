@@ -1,46 +1,45 @@
-import { Copy, Download } from "lucide";
+import { Copy } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import {
-  useDownload,
   useDuplicates,
-  useLibraryItems,
   useLibraryModels,
   useMerge,
   useRadianceAction,
-  type RadianceModel,
 } from "../../queries/library";
 import { Button } from "../../ui/button";
-import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
-import { blank, openEditor } from "./editor";
-import { Heading, Pending, RecordRow, Rows, Toolbar } from "./parts";
+import { Pending } from "./downloads";
+import { Heading, RecordRow, Rows, Toolbar } from "./parts";
 
-/** Statuses get colour only when they need attention; Ready and Installed stay plain. */
-const STATUS: Record<string, [string, string]> = {
-  loading: ["Loading", "chip--warning"],
-  missing: ["Not Downloaded", "chip--warning"],
-  parked: ["Parked", "chip--default"],
-  failed: ["Failed", "chip--danger"],
+type Card = {
+  id: string;
+  state?: string;
+  capabilities?: Record<string, unknown>;
+  pinned?: boolean;
 };
+/** Statuses get colour only when they need attention; loaded ones stay plain. */
+const STATE: Record<string, [string, string]> = {
+  loading: ["Loading", "chip--warning"],
+  failed: ["Failed", "chip--danger"],
+  parked: ["Parked", "chip--default"],
+};
+const KINDS = ["image", "video", "chat", "embedding"];
+const kindOf = (m: Card) =>
+  KINDS.find((k) => m.capabilities?.[k] || m.capabilities?.[`${k}_generation`]) ?? "";
 
-/** Models: Radiance's models with their status, use and guide; admins load, park and pin them. */
+/** Models: Radiance's models with their state; administrators load, park and pin them. */
 export function Models() {
   const [q, setQ] = createSignal("");
-  const [removing, setRemoving] = createSignal<RadianceModel>();
-  const [card, setCard] = createSignal<RadianceModel>();
+  const [card, setCard] = createSignal<Card>();
   const [dupes, setDupes] = createSignal(false);
   const models = useLibraryModels();
-  const guides = useLibraryItems(() => "guide");
   const act = useRadianceAction();
-  const download = useDownload();
-  const shown = () =>
-    (models.data ?? []).filter((m) =>
-      `${m.title} ${m.family} ${m.name}`.toLowerCase().includes(q().toLowerCase()),
-    );
-  const missing = () => (models.data ?? []).filter((m) => m.status === "missing");
-  const guideOf = (m: RadianceModel) => guides.data?.find((g) => g.id === m.guide);
+  const cards = () =>
+    (models.data ?? [])
+      .map((row) => row.model as unknown as Card)
+      .filter((m) => m.id.toLowerCase().includes(q().trim().toLowerCase()));
   return (
     <>
       <Toolbar q={q()} onQ={setQ} noun="models">
@@ -48,78 +47,46 @@ export function Models() {
           <Icon of={Copy} class="size-4" />
           Duplicates
         </Button>
-        <Show when={missing().length}>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              missing().forEach((m) =>
-                download.mutate({
-                  url: `https://huggingface.co/${m.name}`,
-                  directory: "diffusion_models",
-                  name: `${m.name}.safetensors`,
-                }),
-              )
-            }
-          >
-            <Icon of={Download} class="size-4" />
-            Download All
-          </Button>
-        </Show>
       </Toolbar>
       <Pending directories={["diffusion_models"]} />
-      <Heading>{shown().length} Models</Heading>
+      <Heading>{cards().length} Models</Heading>
       <Rows>
-        <For each={shown()}>
+        <For
+          each={cards()}
+          fallback={<p class="py-8 text-center text-sm text-muted">No models match.</p>}
+        >
           {(m) => (
             <RecordRow
-              name={m.title}
-              flags={[...(m.failing ? ["Failing"] : []), ...(m.pinned ? ["Pinned"] : [])]}
-              meta={`${m.type} · ${m.family}${guideOf(m) ? ` · ${guideOf(m)!.name}` : ""} · ${m.used} in 30 days`}
+              name={m.id}
+              flags={m.pinned ? ["Pinned"] : []}
+              meta={[kindOf(m), m.state].filter(Boolean).join(" · ")}
               onOpen={() => setCard(m)}
               trailing={
-                <Show when={STATUS[m.status]}>
+                <Show when={m.state && STATE[m.state]}>
                   {(s) => <span class={["chip chip--sm shrink-0", s()[1]]}>{s()[0]}</span>}
                 </Show>
               }
               menu={[
                 {
-                  label: "Guide…",
-                  onSelect: () =>
-                    openEditor(
-                      guideOf(m)
-                        ? { entry: guideOf(m)! }
-                        : {
-                            entry: {
-                              ...blank("guide"),
-                              name: `${m.title} Guide`,
-                              data: { text: "", models: [m.name] },
-                            },
-                            isNew: true,
-                          },
-                    ),
-                },
-                {
                   label: "Load",
-                  divider: true,
-                  disabled: m.status === "ready" || m.status === "missing",
-                  onSelect: () => act.mutate({ name: m.name, action: "load" }),
+                  disabled: m.state === "resident",
+                  onSelect: () => act.mutate({ name: m.id, action: "load" }),
                 },
                 {
                   label: "Park",
-                  disabled: m.status !== "ready",
-                  onSelect: () => act.mutate({ name: m.name, action: "park" }),
+                  disabled: m.state !== "resident",
+                  onSelect: () => act.mutate({ name: m.id, action: "park" }),
                 },
                 {
                   label: "Unload",
-                  disabled: m.status === "installed" || m.status === "missing",
-                  onSelect: () => act.mutate({ name: m.name, action: "unload" }),
+                  disabled: m.state !== "resident" && m.state !== "parked",
+                  onSelect: () => act.mutate({ name: m.id, action: "unload" }),
                 },
                 {
                   label: m.pinned ? "Unpin" : "Pin",
-                  onSelect: () => act.mutate({ name: m.name, action: "pin" }),
+                  onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
                 },
-                { label: "Edit Radiance…", divider: true, onSelect: () => setCard(m) },
-                { label: "Remove from Radiance…", danger: true, onSelect: () => setRemoving(m) },
+                { label: "Radiance Card…", divider: true, onSelect: () => setCard(m) },
               ]}
             />
           )}
@@ -130,13 +97,11 @@ export function Models() {
           <Modal
             open
             onOpenChange={() => setCard(undefined)}
-            title={m().title}
+            title={m().id}
             class="w-[min(30rem,calc(100vw-2rem))]"
           >
             <div class="space-y-3 px-6 pb-5 text-sm">
-              <p class="text-muted">
-                Radiance's card for this model. Radiance owns it; Studio shows it as it is.
-              </p>
+              <p class="text-muted">Radiance owns this card; Studio shows it as it is.</p>
               <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
                 {JSON.stringify(m(), null, 2)}
               </pre>
@@ -147,16 +112,6 @@ export function Models() {
           </Modal>
         )}
       </Show>
-      <Confirm
-        open={!!removing()}
-        onOpenChange={() => setRemoving(undefined)}
-        title="Remove from Radiance"
-        action="Remove"
-        danger
-        onConfirm={() => act.mutate({ name: removing()!.name, action: "remove" })}
-      >
-        <p>Radiance stops offering {removing()?.title}. Its file stays in Files.</p>
-      </Confirm>
       <Show when={dupes()}>
         <Duplicates onClose={() => setDupes(false)} />
       </Show>
@@ -165,7 +120,7 @@ export function Models() {
 }
 
 function Duplicates(props: { onClose: () => void }) {
-  const dupes = useDuplicates(() => "model");
+  const dupes = useDuplicates(() => "models");
   const merge = useMerge();
   const groups = () => Object.entries(dupes.data ?? {});
   return (
@@ -189,7 +144,7 @@ function Duplicates(props: { onClose: () => void }) {
                   variant="secondary"
                   onClick={() =>
                     merge.mutate({
-                      kind: "model",
+                      kind: "models",
                       target: { id: list![0].id, version: list![0].version },
                       sources: list!.slice(1).map((e) => ({ id: e.id, version: e.version })),
                     })

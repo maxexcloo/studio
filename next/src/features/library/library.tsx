@@ -23,9 +23,9 @@ import { Layer, NavItem } from "../settings/layer";
 import { page } from "../shell/pages";
 import { Editor } from "./editor";
 import { Files } from "./files";
+import { Guides } from "./guides";
 import { Loras } from "./loras";
 import { Models } from "./models";
-import { Guides } from "./guides";
 import { Prompts } from "./prompts";
 
 type Section = {

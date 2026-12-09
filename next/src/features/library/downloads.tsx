@@ -32,7 +32,6 @@ export function DownloadRow(props: { download: AgentDownload }) {
   const again = () => retry.mutate({ url: d().url, directory: d().directory, name: d().name });
   return (
     <div class="flex min-h-16 items-center gap-3 py-2">
-      
       <div class="min-w-0 flex-1 space-y-1.5">
         <div class="flex justify-between gap-2 text-base md:text-sm">
           <span class="truncate">{d().name}</span>

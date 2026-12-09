@@ -7,9 +7,9 @@ import {
   useDreamPolicy,
   useSaveDreamPolicy,
   useSaveWorkDefaults,
-  useWorkDefaults,
 } from "../../../queries/admin";
 import { modelName, useModels, type Model } from "../../../queries/models";
+import { useWorkDefaults } from "../../../queries/settings";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";

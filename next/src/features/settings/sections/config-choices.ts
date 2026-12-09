@@ -26,10 +26,11 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
   const models = useModels();
   const cloudModels = useCloudModels();
   const chatModels = useQuery(() => ({
-    enabled: hasPlugin(me, "chat"),
     queryKey: ["chat-models", "configuration"],
     queryFn: async () =>
-      ((await api.request("GET /api/plugins/chat/models")).data ?? []) as unknown as {
+      (hasPlugin(me, "chat")
+        ? ((await api.request("GET /api/plugins/chat/models")).data ?? [])
+        : []) as unknown as {
         id: string;
         name?: string;
         cloud?: boolean;

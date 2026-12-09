@@ -108,4 +108,3 @@ export function RecordRow(props: {
 export const Rows = (props: { children: JSX.Element }) => (
   <div class="divide-y divide-separator rounded-lg bg-surface px-4">{props.children}</div>
 );
-

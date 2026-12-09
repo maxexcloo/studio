@@ -84,7 +84,10 @@ export function Prompts() {
       .join(" · ");
   };
   const toggle = (e: LibraryEntry, on: boolean) =>
-    save.mutate({ ...e, data: { ...(e.data as object), enabled: on ? undefined : false } as JSONValue });
+    save.mutate({
+      ...e,
+      data: { ...(e.data as object), enabled: on ? undefined : false } as JSONValue,
+    });
   return (
     <>
       <Toolbar q={q()} onQ={setQ} noun={type() === "presets" ? "presets" : "templates"}>

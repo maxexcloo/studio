@@ -13,9 +13,9 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
-import { LoraTest } from "./lora-test";
 import { Pending } from "./downloads";
 import { openEditor } from "./editor";
+import { LoraTest } from "./lora-test";
 import { useRecordMenu } from "./menu";
 import { dataOf, Heading, RecordRow, Rows, Toolbar } from "./parts";
 

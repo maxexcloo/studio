@@ -19,13 +19,10 @@ const local = {
   jobs: ["admin", "jobs"],
   upkeep: ["admin", "upkeep"],
   usage: (days: number) => ["admin", "usage", days],
-  work: ["work-defaults"],
 };
 
 export const useAdmin = () =>
   useQuery(() => ({ queryKey: keys.admin, queryFn: () => api.request("GET /api/admin") }));
-export const useWorkDefaults = () =>
-  useQuery(() => ({ queryKey: local.work, queryFn: () => api.request("GET /api/settings/work") }));
 export const useDreamPolicy = () =>
   useQuery(() => ({
     queryKey: local.dreamPolicy,
@@ -56,10 +53,11 @@ export const useUpkeep = () =>
   }));
 export const useTextCredits = () => {
   const me = useMe();
+  // Stays enabled, answering empty without the plugin, so a reader inside <Loading> never waits on it.
   return useQuery(() => ({
-    enabled: hasPlugin(me, "cloud"),
     queryKey: local.credits,
-    queryFn: () => api.request("GET /api/plugins/cloud/text-credits"),
+    queryFn: () =>
+      hasPlugin(me, "cloud") ? api.request("GET /api/plugins/cloud/text-credits") : null,
   }));
 };
 
@@ -126,7 +124,7 @@ export const useAdminChange = () =>
 export const useSaveWorkDefaults = () =>
   useMutation(() => ({
     mutationFn: (body: StoreWorkDefaultsInput) => api.request("PUT /api/admin/work", { body }),
-    onSuccess: (w) => queryClient.setQueryData(local.work, w),
+    onSuccess: (w) => queryClient.setQueryData(["work-defaults"], w),
   }));
 export const useSaveDreamPolicy = () =>
   useMutation(() => ({

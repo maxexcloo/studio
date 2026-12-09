@@ -66,8 +66,9 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
     queryFn: async (): Promise<Lora[]> => {
       // Radiance lists LoRAs per model; without one, the installed catalogue stands in.
       const names = model()
-        ? ((await api.request("GET /api/plugins/library/loras", { query: { model: model() } }))
-            .data ?? []
+        ? (
+            (await api.request("GET /api/plugins/library/loras", { query: { model: model() } }))
+              .data ?? []
           ).map((r) => String(r?.id))
         : (entries.data ?? []).filter((e) => e.installed).map((e) => e.id);
       return names.map((name) => {
@@ -100,14 +101,16 @@ export const useVersions = (kind: () => string, id: () => string) =>
         })
       ).versions ?? [],
   }));
-/** Model and LoRA files beside Radiance, with downloads in flight; their events patch it. Administrators with studio-agent only. */
+/** Model and LoRA files beside Radiance, with downloads in flight; their events patch it. Administrators with studio-agent only; it answers empty otherwise. */
 export const useFiles = () => {
   const me = useMe();
   const deployment = useDeployment();
   return useQuery(() => ({
-    enabled: isAdmin(me) && !!deployment.data?.agent,
     queryKey: local.files,
-    queryFn: () => api.request("GET /api/plugins/library/files"),
+    queryFn: () =>
+      isAdmin(me) && deployment.data?.agent
+        ? api.request("GET /api/plugins/library/files")
+        : Promise.resolve(null),
   }));
 };
 export const useLibraryModels = () =>
@@ -148,10 +151,7 @@ onEvent("library.download", (download: AgentDownload) => {
     listing
       ? {
           ...listing,
-          downloads: [
-            download,
-            ...(listing.downloads ?? []).filter((d) => d.id !== download.id),
-          ],
+          downloads: [download, ...(listing.downloads ?? []).filter((d) => d.id !== download.id)],
         }
       : listing,
   );
@@ -209,7 +209,7 @@ export const useDeleteFile = () =>
   }));
 export const useRadianceAction = () =>
   useMutation(() => ({
-    mutationFn: (p: { name: string; action: "load" | "park" | "unload" | "pin" | "remove" }) =>
+    mutationFn: (p: { name: string; action: "load" | "park" | "unload" | "pin" | "unpin" }) =>
       api.request("POST /api/plugins/library/radiance/models/{name}/{action}", { params: p }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: local.models }),
   }));

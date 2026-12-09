@@ -12,7 +12,7 @@ import { onEvent } from "./events";
 import { keys } from "./keys";
 
 type Me = StudioResponse<"GET /api/me">;
-const local = { signIn: ["sign-in"] };
+const local = { signIn: ["sign-in"], work: ["work-defaults"] };
 
 export const useMe = () =>
   useQuery(() => ({ queryKey: keys.me, queryFn: () => api.request("GET /api/me") }));
@@ -36,6 +36,8 @@ export const useDeployment = () =>
     queryKey: keys.deployment,
     queryFn: () => api.request("GET /api/settings/deployment"),
   }));
+export const useWorkDefaults = () =>
+  useQuery(() => ({ queryKey: local.work, queryFn: () => api.request("GET /api/settings/work") }));
 export const useSessions = () =>
   useQuery(() => ({
     queryKey: keys.sessions,
