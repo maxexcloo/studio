@@ -38,6 +38,8 @@ export function ViewerBar(props: {
   actions: Actions;
   onStar: () => void;
   onDetails: () => void;
+  prompting: boolean;
+  onPrompt: () => void;
 }) {
   const named = () => (
     <>
@@ -63,6 +65,18 @@ export function ViewerBar(props: {
           />
         )}
       </For>
+      <Show when={desktop()}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={props.prompting}
+          disabled={!props.item.prompt}
+          onClick={() => props.onPrompt()}
+          class="h-10 shrink-0 gap-1 rounded-full px-3 text-white hover:bg-white/10 disabled:opacity-40 aria-pressed:bg-white/15"
+        >
+          Prompt
+        </Button>
+      </Show>
     </>
   );
   const more = (): MenuItem[] =>
@@ -73,8 +87,20 @@ export function ViewerBar(props: {
           i.label,
         ),
       )
-      .map((i, n) => ({ ...i, divider: n === 0 ? false : i.divider }))
-      .concat(desktop() ? [] : [{ divider: true, label: "Details", onSelect: props.onDetails }]);
+      .map((i, n): MenuItem => ({ ...i, divider: n === 0 ? false : i.divider }))
+      .concat(
+        desktop()
+          ? []
+          : [
+              {
+                divider: true as boolean | undefined,
+                label: "Prompt",
+                disabled: !props.item.prompt,
+                onSelect: props.onPrompt,
+              },
+              { label: "Details", onSelect: props.onDetails },
+            ],
+      );
   const starred = () => props.item.verdict === "like",
     hidden = () => props.item.verdict === "dislike";
   const icons = () => (

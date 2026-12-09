@@ -38,6 +38,7 @@ export default function Viewer() {
   const [ui, setUi] = createSignal(true);
   const [strip, setStrip] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
+  const [prompting, setPrompting] = createSignal(false);
   const [video, setVideo] = createSignal<HTMLVideoElement>();
   const [following, setFollowing] = createSignal<StoreJob>();
   const id = () => Number(params.id);
@@ -243,6 +244,7 @@ export default function Viewer() {
         }
       },
     },
+    { keys: "/", label: "Edit Prompt", run: () => item()?.prompt && setPrompting(true) },
     { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
     { keys: "ArrowUp", label: "Details", run: showDetails },
     { keys: "Delete", label: "Delete", run: () => item() && actions.remove(item()!) },
@@ -251,13 +253,15 @@ export default function Viewer() {
       keys: "Escape",
       label: "Close Details, Then the Viewer",
       run: () =>
-        sheet()
-          ? setSheet(false)
-          : strip()
-            ? setStrip(false)
-            : wide()
-              ? saveLayout({ panel: false })
-              : pswp?.close(),
+        prompting()
+          ? setPrompting(false)
+          : sheet()
+            ? setSheet(false)
+            : strip()
+              ? setStrip(false)
+              : wide()
+                ? saveLayout({ panel: false })
+                : pswp?.close(),
     },
   ]);
 
@@ -281,6 +285,8 @@ export default function Viewer() {
           onSheet={setSheet}
           onStar={() => star(it())}
           onDetails={showDetails}
+          prompting={prompting()}
+          onPrompt={setPrompting}
         />
       )}
     </Show>
