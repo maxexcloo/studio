@@ -1,0 +1,156 @@
+import { ArrowDownUp, Search, SlidersHorizontal, SquareCheck, Upload, X } from "lucide";
+import { createSignal, Show } from "solid-js";
+
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
+import { ImportMenu } from "./import";
+import {
+  activeCount,
+  choices,
+  choose,
+  RUN_SORTS,
+  selecting,
+  setSelecting,
+  type Kind,
+  type Sort,
+} from "./state";
+import { ViewMenu } from "./view-menu";
+
+const SORTS: [Sort, string][] = [
+  ["newest", "Newest"],
+  ["oldest", "Oldest"],
+  ["liked", "Starred First"],
+  ["disliked", "Hidden First"],
+  ["random", "Random"],
+  ["variety", "Variety"],
+];
+/** Search, the View menu, Sort, Filters, Select and Import; search expands over the row on phones. */
+export function Toolbar(props: {
+  kind: Kind;
+  count?: number;
+  onFilters: () => void;
+  search: (el: HTMLInputElement) => void;
+}) {
+  const c = () => choices(props.kind);
+  const noun = () => (props.kind === "video" ? "Videos" : "Images");
+  const [searching, setSearching] = createSignal(false);
+  const [text, setText] = createSignal(() => c().q);
+  let timer = 0;
+  // Typing stays local; the list follows a moment later.
+  const type = (v: string) => {
+    setText(v);
+    clearTimeout(timer);
+    timer = window.setTimeout(() => choose(props.kind, { q: v }), 250);
+  };
+  const sortItems = (): MenuItem[] =>
+    c().view === "runs"
+      ? (Object.entries(RUN_SORTS) as [keyof typeof RUN_SORTS, string][]).map(([v, l]) => ({
+          label: c().view === "comparisons" ? l.replace("Items", "Variants") : l,
+          checked: c().runSort === v,
+          onSelect: () => choose(props.kind, { runSort: v }),
+        }))
+      : SORTS.map(([v, l]) => ({
+          label: l,
+          checked: c().sort === v,
+          onSelect: () => choose(props.kind, { sort: v }),
+        }));
+  const field = (autofocus: boolean) => (
+    <label class="relative flex min-w-0 flex-1 items-center md:max-w-72">
+      <Icon of={Search} class="pointer-events-none absolute left-3 size-4 text-muted" />
+      <input
+        ref={props.search}
+        type="search"
+        enterkeyhint="search"
+        autofocus={autofocus}
+        placeholder={`Search ${noun()}`}
+        aria-label={`Search ${noun()}`}
+        value={text()}
+        onInput={(e) => type(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            type("");
+            setSearching(false);
+            e.currentTarget.blur();
+          }
+        }}
+        class="input w-full pl-9 text-base md:text-sm"
+      />
+    </label>
+  );
+
+  return (
+    <div class="flex h-14 items-center gap-1 px-2 md:gap-2 md:px-0">
+      <Show
+        when={!searching()}
+        fallback={
+          <>
+            {field(true)}
+            <Button
+              variant="ghost"
+              onClick={() => {
+                type("");
+                setSearching(false);
+              }}
+            >
+              Cancel
+            </Button>
+          </>
+        }
+      >
+        <ViewMenu kind={props.kind} />
+        <Show when={props.count !== undefined}>
+          <span class="hidden text-sm text-muted tabular-nums sm:inline">{props.count}</span>
+        </Show>
+        <div class="ml-auto flex items-center gap-0.5 md:gap-1">
+          <div class="hidden md:flex">{field(false)}</div>
+          <Button
+            class="md:hidden"
+            variant={c().q ? "secondary" : "ghost"}
+            label="Search"
+            onClick={() => setSearching(true)}
+          >
+            <Icon of={Search} />
+          </Button>
+          <Menu
+            label="Sort"
+            items={sortItems()}
+            trigger={(p) => (
+              <Button {...p} variant="ghost" label="Sort">
+                <Icon of={ArrowDownUp} />
+              </Button>
+            )}
+          />
+          <Button
+            variant={activeCount(c()) ? "secondary" : "ghost"}
+            label="Filters"
+            class="relative"
+            onClick={() => props.onFilters()}
+          >
+            <Icon of={SlidersHorizontal} />
+            <Show when={activeCount(c())}>
+              <span class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-foreground px-1 text-xs leading-4 font-medium text-background tabular-nums">
+                {activeCount(c())}
+              </span>
+            </Show>
+          </Button>
+          <Button
+            variant={selecting(props.kind) ? "secondary" : "ghost"}
+            label={selecting(props.kind) ? "Done Selecting" : "Select"}
+            onClick={() => setSelecting(props.kind, !selecting(props.kind))}
+          >
+            <Icon of={selecting(props.kind) ? X : SquareCheck} />
+          </Button>
+          <ImportMenu
+            kind={props.kind}
+            trigger={(p) => (
+              <Button {...p} variant="ghost" label="Import & Export">
+                <Icon of={Upload} />
+              </Button>
+            )}
+          />
+        </div>
+      </Show>
+    </div>
+  );
+}

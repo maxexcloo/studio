@@ -1,0 +1,114 @@
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+
+import { count } from "../../lib/format";
+
+type Day = { period: string; items: number };
+const label = (period: string) =>
+  new Date(`${period}T12:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
+
+/**
+ * The date scrubber: a density track of results per day down the right edge. Dragging shows the
+ * day and its count and jumps there; arrows, Page keys, Home and End step through days.
+ */
+export function Scrubber(props: {
+  days: Day[];
+  scroller: HTMLElement;
+  jump: (period: string) => void;
+}) {
+  const total = createMemo(() => props.days.reduce((n, d) => n + d.items, 0));
+  const max = createMemo(() => Math.max(1, ...props.days.map((d) => d.items)));
+  const starts = createMemo(() => {
+    let n = 0;
+    return props.days.map((d) => {
+      const at = n / total();
+      n += d.items;
+      return at;
+    });
+  });
+  const [active, setActive] = createSignal<number>();
+  let track!: HTMLDivElement, thumb!: HTMLDivElement;
+
+  // The thumb follows the scroll position directly, so scrolling never re-renders.
+  onSettled(() => {
+    const sync = () => {
+      const s = props.scroller,
+        at = s.scrollTop / Math.max(1, s.scrollHeight - s.clientHeight);
+      thumb.style.transform = `translateY(${at * (track.clientHeight - thumb.offsetHeight)}px)`;
+    };
+    props.scroller.addEventListener("scroll", sync, { passive: true });
+    return () => props.scroller.removeEventListener("scroll", sync);
+  });
+  const dayAt = (y: number) => {
+    const r = track.getBoundingClientRect(),
+      f = Math.min(0.999, Math.max(0, (y - r.top) / r.height));
+    let i = 0;
+    while (i + 1 < starts().length && starts()[i + 1] <= f) i++;
+    return i;
+  };
+  const go = (i: number) => {
+    const d = props.days[Math.max(0, Math.min(props.days.length - 1, i))];
+    if (!d) return;
+    setActive(props.days.indexOf(d));
+    props.jump(d.period);
+  };
+  const move = (e: PointerEvent) => {
+    if (track.hasPointerCapture(e.pointerId)) {
+      const i = dayAt(e.clientY);
+      if (i !== active()) go(i);
+    }
+  };
+  const keys = (e: KeyboardEvent) => {
+    const i = active() ?? 0,
+      step = { ArrowDown: 1, ArrowUp: -1, PageDown: 7, PageUp: -7, Home: -Infinity, End: Infinity }[
+        e.key
+      ];
+    if (step === undefined) return;
+    e.preventDefault();
+    go(Number.isFinite(step) ? i + step : step > 0 ? props.days.length - 1 : 0);
+  };
+
+  return (
+    <div
+      ref={track}
+      role="slider"
+      tabindex="0"
+      aria-label="Date"
+      aria-valuetext={active() !== undefined ? label(props.days[active()!].period) : undefined}
+      aria-valuemin={0}
+      aria-valuemax={props.days.length - 1}
+      aria-valuenow={active() ?? 0}
+      onKeyDown={keys}
+      onPointerDown={(e) => {
+        track.setPointerCapture(e.pointerId);
+        go(dayAt(e.clientY));
+      }}
+      onPointerMove={move}
+      onPointerUp={() => setActive()}
+      onBlur={() => setActive()}
+      class="group absolute top-16 right-0 bottom-28 z-10 w-6 touch-none outline-none md:w-8"
+    >
+      <For each={props.days}>
+        {(d, i) => (
+          <span
+            class="absolute right-1 h-px rounded-full bg-muted/40 group-hover:bg-muted"
+            style={{ top: `${starts()[i()] * 100}%`, width: `${4 + (d.items / max()) * 12}px` }}
+          />
+        )}
+      </For>
+      <div
+        ref={thumb}
+        class="absolute top-0 right-0.5 h-10 w-1 rounded-full bg-foreground/50 group-hover:bg-foreground"
+      />
+      <Show when={active() !== undefined && props.days[active()!]}>
+        {(d) => (
+          <span
+            class="pointer-events-none absolute right-8 rounded-full bg-overlay px-3 py-1.5 text-sm font-medium whitespace-nowrap shadow-(--overlay-shadow) tabular-nums md:right-10"
+            style={{ top: `calc(${starts()[active()!] * 100}% - 1rem)` }}
+          >
+            {label(d().period)} · {count(d().items, "Result")}
+          </span>
+        )}
+      </Show>
+    </div>
+  );
+}

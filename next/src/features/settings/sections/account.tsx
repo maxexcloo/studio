@@ -1,0 +1,119 @@
+import { createSignal, Show } from "solid-js";
+
+import {
+  changePassword,
+  isAdmin,
+  useMe,
+  usePreferences,
+  useSavePreferences,
+  useSetUncensored,
+  useSignInInfo,
+} from "../../../queries/settings";
+import { Button } from "../../../ui/button";
+import { Modal } from "../../../ui/modal";
+import { SwitchRow } from "../../../ui/switch";
+import { Field } from "../../auth/field";
+import { Group, Row } from "../form";
+
+/** Account: what Studio offers this person, and who is signed in. */
+export default function Account() {
+  const me = useMe();
+  const preferences = usePreferences();
+  const signIn = useSignInInfo();
+  const save = useSavePreferences();
+  const uncensored = useSetUncensored();
+  const [changing, setChanging] = createSignal(false);
+  const admin = () => isAdmin(me);
+  return (
+    <>
+      <Group title="Content">
+        <SwitchRow
+          label="Keep Recent Prompts"
+          hint="Offer your recent prompts in the composer."
+          checked={preferences.data?.promptHistory ?? true}
+          onChange={(promptHistory) => save.mutate({ promptHistory })}
+        />
+        <SwitchRow
+          label="Uncensored"
+          hint="Offer uncensored models and allow explicit prompt ideas and Dream themes."
+          checked={!!me.data?.access.features?.uncensoredModels}
+          onChange={(on) => uncensored.mutate(on)}
+        />
+      </Group>
+      <Group title="Sign-In">
+        <Row label="Name">
+          <span class="text-sm text-muted">{me.data?.name}</span>
+        </Row>
+        <Row
+          label="Access"
+          hint={
+            admin()
+              ? "Administrators use everything and manage Studio's settings and accounts."
+              : "Your group, set by an administrator, decides the models and features you can use."
+          }
+        >
+          <span class="chip chip--sm chip--default">
+            {admin() ? "Administrator" : me.data?.groupName}
+          </span>
+        </Row>
+        <Show when={signIn.data?.mode === "local"}>
+          <Row label="Password">
+            <Button size="sm" variant="secondary" onClick={() => setChanging(true)}>
+              Change…
+            </Button>
+          </Row>
+        </Show>
+      </Group>
+      <Modal
+        open={changing()}
+        onOpenChange={setChanging}
+        title="Change Password"
+        class="w-[min(26rem,calc(100vw-2rem))]"
+      >
+        <ChangePassword onDone={() => setChanging(false)} />
+      </Modal>
+    </>
+  );
+}
+
+function ChangePassword(props: { onDone: () => void }) {
+  const [busy, setBusy] = createSignal(false);
+  const [current, setCurrent] = createSignal("");
+  const [password, setPassword] = createSignal("");
+  const [error, setError] = createSignal("");
+  const submit = (e: SubmitEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    changePassword({ current: current(), password: password() })
+      .then(props.onDone, (err: Error) => setError(err.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form onSubmit={submit} class="space-y-4 px-6 pb-5">
+      <Field
+        label="Current Password"
+        type="password"
+        autocomplete="current-password"
+        value={current()}
+        onChange={setCurrent}
+      />
+      <Field
+        label="New Password"
+        type="password"
+        autocomplete="new-password"
+        value={password()}
+        onChange={setPassword}
+        error={error()}
+      />
+      <p class="text-xs text-muted">At least 8 characters. Other devices stay signed in.</p>
+      <div class="flex justify-end gap-2">
+        <Button variant="tertiary" onClick={() => props.onDone()}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={!current() || !password() || busy()}>
+          Change Password
+        </Button>
+      </div>
+    </form>
+  );
+}

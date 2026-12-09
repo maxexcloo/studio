@@ -1,6 +1,6 @@
 // Keeps every cached gallery list in step with one media item, mirroring the server's filter
 // and order (internal/store/gallery.go). Filters the client cannot evaluate refetch instead.
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/query-core";
 
 import type { StoreMedia } from "../api/types.gen.ts";
 import { contains, find, insert, patch, remove, replace, type Pages } from "./lists.ts";
@@ -52,6 +52,9 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
     video === null || (item.kind === "video" ? video : item.setId !== "" || !video),
   ];
   if (checks.includes(false)) return false;
+  // A list of chosen items keeps their order, which only the server applies.
+  if (filter.id !== undefined)
+    return [filter.id].flat().includes(String(item.id)) ? undefined : false;
   const unknown =
     filter.q?.trim() ||
     from === undefined ||

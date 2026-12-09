@@ -1,0 +1,72 @@
+import { Popover } from "@kobalte/core/popover";
+import type { JSX } from "@solidjs/web";
+import { createSignal, merge, Show } from "solid-js";
+
+import { desktop } from "../lib/viewport";
+import { Sheet } from "./sheet";
+
+type PopupProps = {
+  /** Renders the trigger; spread the props onto a button. */
+  trigger: (props: { onClick?: () => void } & Record<string, unknown>) => JSX.Element;
+  title: string;
+  children: (close: () => void) => JSX.Element;
+  placement?: "top-start" | "top-end" | "bottom-start" | "bottom-end";
+  class?: string;
+  /** Phones keep the anchored popover for small choices rather than a sheet. */
+  floating?: boolean;
+  footer?: JSX.Element;
+};
+
+/** A chip popup: anchored on desktop, a bottom sheet on phones (studio's ChipPopup). */
+export function Popup(props: PopupProps) {
+  const [open, setOpen] = createSignal(false);
+  let trigger: HTMLElement | undefined;
+  const close = () => setOpen(false);
+  return (
+    <Show
+      when={desktop() || props.floating}
+      fallback={
+        <>
+          {props.trigger({
+            onClick: () => setOpen(true),
+            "aria-haspopup": "dialog",
+            "aria-expanded": open() ? "true" : "false",
+          })}
+          <Sheet open={open()} onOpenChange={setOpen} title={props.title} footer={props.footer}>
+            {props.children(close)}
+          </Sheet>
+        </>
+      }
+    >
+      <Popover
+        open={open()}
+        onOpenChange={setOpen}
+        placement={props.placement ?? "top-start"}
+        gutter={8}
+      >
+        <Popover.Trigger
+          as={(p: { ref?: unknown }) =>
+            props.trigger(merge(p, { ref: [p.ref, (el: HTMLElement) => (trigger = el)] }))
+          }
+        />
+        <Popover.Portal>
+          {/* Escape returns focus to the trigger, so a second Escape reaches the layer beneath. */}
+          <Popover.Content
+            onEscapeKeyDown={() => trigger?.focus()}
+            class={["popover z-(--layer-popover) max-w-[calc(100vw-1rem)]", props.class ?? "w-80"]}
+          >
+            <div class="popover__dialog max-h-[min(60vh,36rem)] overflow-y-auto">
+              <Popover.Title class="mb-2 text-xs text-muted">{props.title}</Popover.Title>
+              {props.children(close)}
+              <Show when={props.footer}>
+                <div class="mt-3 flex justify-end gap-2 border-t border-separator pt-3">
+                  {props.footer}
+                </div>
+              </Show>
+            </div>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover>
+    </Show>
+  );
+}

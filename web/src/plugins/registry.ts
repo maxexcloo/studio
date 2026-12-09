@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/query-core";
 
 import type { StudioEvent } from "../api/types.gen.ts";
 import type { StudioPlugin } from "./define.ts";

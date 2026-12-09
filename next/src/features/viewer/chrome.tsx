@@ -1,0 +1,175 @@
+import { Portal } from "@solidjs/web";
+import { PanelRightClose, X } from "lucide";
+import { Show } from "solid-js";
+import type { StoreJob } from "studio-web/types";
+
+import { paramsOf, type Media } from "../../api/media";
+import { dayLabel, duration, timeLabel } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
+import { modelName } from "../../queries/models";
+import { ActionButton } from "../../ui/action-bar";
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
+import { Progress } from "../../ui/progress";
+import { Sheet } from "../../ui/sheet";
+import type { useItemActions } from "../gallery/actions";
+import { ViewerBar } from "./bar";
+import { Details } from "./details";
+import { PromptField } from "./prompt";
+import { Strip } from "./strip";
+import { VideoControls } from "./video";
+
+export const PANEL = 384;
+const ORIGINS: Record<string, string> = {
+  composer: "",
+  dream: "Dream",
+  chat: "Chat",
+  mcp: "MCP",
+  upload: "Upload",
+};
+
+const meta = (m: Media, models: Parameters<typeof modelName>[0]) =>
+  [
+    ORIGINS[m.origin],
+    m.model && modelName(models, m.model),
+    paramsOf(m).steps && `${paramsOf(m).steps} steps`,
+    `${m.width}×${m.height}`,
+    m.duration ? duration(m.duration) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/** The viewer's controls over the media: header, run progress, strip, actions and details. */
+export function ViewerChrome(props: {
+  item: Media;
+  list: Media[];
+  models: Parameters<typeof modelName>[0];
+  actions: ReturnType<typeof useItemActions>;
+  job?: StoreJob;
+  video?: HTMLVideoElement;
+  ui: boolean;
+  wide: boolean;
+  strip: boolean;
+  sheet: boolean;
+  onClose: () => void;
+  onHidePanel: () => void;
+  onPick: (m: Media) => void;
+  onRun: (j: StoreJob) => void;
+  onSheet: (open: boolean) => void;
+  onStar: () => void;
+  onDetails: () => void;
+  prompting: boolean;
+  /** Set at the last item when paging more in failed. */
+  retry?: () => void;
+  onPrompt: (on: boolean) => void;
+}) {
+  const it = () => props.item;
+  return (
+    <Portal>
+      <div
+        class={[
+          "pointer-events-none fixed inset-0 z-[45] text-white transition-opacity duration-150",
+          { "opacity-0 [&_*]:pointer-events-none!": !props.ui },
+        ]}
+      >
+        <div
+          class="absolute inset-x-0 top-0 flex items-start gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-4 md:pt-3"
+          style={{ right: props.wide ? `${PANEL}px` : 0 }}
+        >
+          <ActionButton label="Close" class="bg-[#121212]" onClick={() => props.onClose()}>
+            <Icon of={X} />
+          </ActionButton>
+          <div class="pointer-events-auto min-w-0 rounded-3xl bg-[#121212]/90 px-4 py-1.5">
+            <p class="truncate text-sm font-medium">
+              {it().title}
+              <span class="font-normal text-white/60">
+                {" "}
+                · {timeLabel(it().createdAt)}, {dayLabel(it().createdAt)}
+              </span>
+            </p>
+            <p class="truncate text-xs text-white/60 tabular-nums">{meta(it(), props.models)}</p>
+          </div>
+        </div>
+        <Show when={props.retry}>
+          {(retry) => (
+            <Button
+              variant="secondary"
+              class="pointer-events-auto absolute top-1/2 -translate-y-1/2 max-md:bottom-40 max-md:top-auto max-md:translate-y-0"
+              style={{ right: `${props.wide ? PANEL + 16 : 16}px` }}
+              onClick={() => retry()()}
+            >
+              Retry Loading
+            </Button>
+          )}
+        </Show>
+        <Show when={props.job}>
+          {(j) => (
+            <div
+              class="pointer-events-auto absolute top-1/2 left-1/2 w-64 -translate-1/2 space-y-2 rounded-xl bg-[#121212]/90 p-4 text-sm"
+              style={{ "margin-left": props.wide ? `-${PANEL / 2}px` : 0 }}
+            >
+              <p class="font-medium">
+                {j().status === "failed"
+                  ? "Run Failed"
+                  : j().status === "queued"
+                    ? `Run Again · Waiting, ${j().queuePosition || 1} in Line`
+                    : `Running Again · ${Math.round(j().progress)}%`}
+              </p>
+              <Progress value={Math.round(j().progress)} label="Run Again" />
+            </div>
+          )}
+        </Show>
+        <div
+          class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:gap-3 md:pb-5"
+          style={{ right: props.wide ? `${PANEL}px` : 0 }}
+        >
+          <Show when={props.video} keyed>
+            {(v) => <VideoControls video={v} />}
+          </Show>
+          <Show when={props.strip || desktop()}>
+            <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
+          </Show>
+          <Show when={props.prompting ? it() : undefined} keyed>
+            {(m) => (
+              <PromptField item={m} actions={props.actions} onDone={() => props.onPrompt(false)} />
+            )}
+          </Show>
+          <ViewerBar
+            prompting={props.prompting}
+            onPrompt={() => props.onPrompt(!props.prompting)}
+            item={it()}
+            actions={props.actions}
+            onStar={() => props.onStar()}
+            onDetails={() => props.onDetails()}
+          />
+        </div>
+        <Show when={props.wide}>
+          <aside
+            aria-label="Details"
+            class="pointer-events-auto absolute inset-y-0 right-0 flex flex-col border-l border-border bg-surface text-foreground"
+            style={{ width: `${PANEL}px` }}
+          >
+            <div class="flex h-14 shrink-0 items-center justify-between px-4 text-sm font-medium">
+              Details
+              <ActionButton
+                label="Hide Details"
+                class="text-foreground! hover:bg-default!"
+                onClick={() => props.onHidePanel()}
+              >
+                <Icon of={PanelRightClose} />
+              </ActionButton>
+            </div>
+            <div class="min-h-0 overflow-y-auto px-4 pb-6">
+              <Details item={it()} />
+            </div>
+          </aside>
+        </Show>
+      </div>
+      <Show when={!desktop()}>
+        <Sheet open={props.sheet} onOpenChange={props.onSheet} title="Details" snaps={[0, 0.45]}>
+          <Details item={it()} />
+        </Sheet>
+      </Show>
+    </Portal>
+  );
+}

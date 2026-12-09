@@ -7,13 +7,16 @@
     ".": "./src/index.ts",
     "./chat": "./src/plugins/chat/queries.ts",
     "./civitai": "./src/plugins/civitai/queries.ts",
+    "./client": "./src/api/client.ts",
     "./cloud": "./src/plugins/cloud/queries.ts",
     "./compare": "./src/plugins/compare/queries.ts",
+    "./core": "./src/core.ts",
     "./dream": "./src/plugins/dream/views.ts",
     "./library": "./src/plugins/library/queries.ts",
     "./mcp": "./src/plugins/mcp/queries.ts",
     "./pwa": "./src/pwa/register.ts",
     "./reddit": "./src/plugins/reddit/queries.ts",
+    "./stream": "./src/events/stream.ts",
     "./taste": "./src/plugins/taste/queries.ts",
     "./types": "./src/api/types.gen.ts"
   },
@@ -21,6 +24,9 @@
     "check": "oxlint --deny-warnings && tsc --noEmit",
     "test": "vitest run --dir src",
     "test:server": "vitest run --dir test"
+  },
+  "dependencies": {
+    "@tanstack/query-core": "^5.108.6"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

@@ -4,11 +4,13 @@ FROM docker.io/library/node:alpine AS web
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY frontend/package.json frontend/
+COPY next/package.json next/
 COPY web/package.json web/
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY frontend/ frontend/
+COPY next/ next/
 COPY web/ web/
-RUN npm run build -w frontend
+RUN npm run build -w frontend && npm run build -w next
 
 # go.mod's go line selects the toolchain.
 FROM docker.io/library/golang:alpine AS build
@@ -20,6 +22,8 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 COPY frontend/embed.go frontend/
 COPY --from=web /src/frontend/dist/ frontend/dist/
+COPY next/embed.go next/
+COPY --from=web /src/next/dist/ next/dist/
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /studio ./cmd/studio && mkdir -p /data
 

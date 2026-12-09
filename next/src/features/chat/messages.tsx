@@ -1,0 +1,106 @@
+import { createMemo, For, Match, Show, Switch } from "solid-js";
+import type { ChatMessage } from "studio-web/types";
+
+import { live, useChat, useRegenerate } from "../../queries/chat";
+import { Button } from "../../ui/button";
+import { Mine, Reply, Thinking } from "./bubbles";
+import { Markdown } from "./markdown";
+import { useChatModel } from "./model";
+
+/** A conversation's messages, the reply being written, any failure, and the line where the model's memory starts. */
+export function Messages(props: { id: string }) {
+  const chat = useChat(() => props.id);
+  const { model } = useChatModel(() => chat.data.conversation);
+  const regenerate = useRegenerate();
+  const messages = () => chat.data.messages ?? [];
+  const running = () => chat.data.conversation.status === "running";
+  const lastTurn = () => messages().at(-1)?.turn;
+  // Tool messages show inside the call that asked for them.
+  const results = createMemo(
+    () =>
+      new Map(
+        messages().flatMap((m) =>
+          m.role === "tool" && m.tool_call_id ? [[m.tool_call_id, m.content ?? ""] as const] : [],
+        ),
+      ),
+  );
+  const replyText = (turn: string) =>
+    messages()
+      .filter((m) => m.turn === turn && m.role === "assistant" && m.content)
+      .map((m) => m.content)
+      .join("\n\n");
+  // The first message the model still sees, when earlier ones fell outside its context.
+  const contextStart = () => {
+    const from = chat.data.conversation.contextFrom ?? 0;
+    return messages().some((m) => m.id < from)
+      ? messages().find((m) => m.id >= from)?.id
+      : undefined;
+  };
+  const lastOfTurn = (m: ChatMessage) => messages().findLast((x) => x.turn === m.turn)?.id === m.id;
+  return (
+    <div
+      role="log"
+      aria-label="Messages"
+      aria-busy={running() ? "true" : undefined}
+      class="space-y-5"
+    >
+      <For each={messages()}>
+        {(m) => (
+          <>
+            <Show when={m.id === contextStart()}>
+              <div
+                role="separator"
+                class="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-separator after:h-px after:flex-1 after:bg-separator"
+              >
+                Earlier messages are outside this model's context
+              </div>
+            </Show>
+            <Switch>
+              <Match when={m.role === "user"}>
+                <Mine id={props.id} message={m} model={model()} busy={running()} />
+              </Match>
+              <Match when={m.role === "assistant"}>
+                <Reply
+                  id={props.id}
+                  message={m}
+                  results={results()}
+                  text={replyText(m.turn)}
+                  model={model()}
+                  ends={lastOfTurn(m) && !(running() && m.turn === lastTurn())}
+                  last={m.turn === lastTurn()}
+                />
+              </Match>
+            </Switch>
+          </>
+        )}
+      </For>
+      <Show when={live[props.id]}>
+        {(r) => (
+          <div class="space-y-2">
+            <Show when={r().thinking}>
+              <Thinking text={r().thinking} secs={r().thought} />
+            </Show>
+            <Show when={r().text}>
+              <Markdown text={r().text} />
+            </Show>
+          </div>
+        )}
+      </Show>
+      <Show when={running() && !live[props.id]}>
+        <p class="animate-pulse text-sm text-muted">Replying…</p>
+      </Show>
+      <Show when={chat.data.conversation.status === "failed" && chat.data.conversation.error}>
+        <div role="alert" class="flex items-center gap-2 text-sm">
+          <span class="min-w-0 flex-1 text-danger">{chat.data.conversation.error}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => regenerate.mutate({ id: props.id, model: model() })}
+          >
+            Retry
+          </Button>
+        </div>
+      </Show>
+    </div>
+  );
+}

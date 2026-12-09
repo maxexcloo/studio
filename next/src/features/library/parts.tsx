@@ -1,0 +1,110 @@
+import type { JSX } from "@solidjs/web";
+import { Ellipsis, Search } from "lucide";
+import { For } from "solid-js";
+import type { LibraryEntry } from "studio-web/types";
+
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
+import { TextField } from "../../ui/text-field";
+
+/** The fields Library's record kinds keep in `data`; each kind uses its own. */
+export type RecordData = {
+  actions?: string[];
+  base?: string;
+  enabled?: boolean;
+  family?: string;
+  guidance?: string;
+  hidden?: boolean;
+  instruction?: string;
+  kind?: string;
+  loras?: { name: string; strength: number }[];
+  model?: string;
+  modifier?: boolean;
+  negative?: string;
+  note?: string;
+  parts?: string[];
+  referenceIds?: number[];
+  role?: string;
+  source?: string;
+  strength?: number;
+  strengthRange?: number[];
+  tags?: string[];
+  triggers?: string[];
+};
+export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
+
+/** A section's sticky top: search, then the section's own filters and New. */
+export const Toolbar = (props: {
+  q: string;
+  onQ: (q: string) => void;
+  noun: string;
+  children?: JSX.Element;
+}) => (
+  <div class="sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-2 bg-background px-4 py-3 md:-mx-8 md:bg-overlay md:px-8">
+    <TextField
+      class="min-w-48 flex-1"
+      label={`Search ${props.noun}`}
+      hideLabel
+      placeholder={`Search ${props.noun}`}
+      icon={<Icon of={Search} />}
+      inputmode="search"
+      value={props.q}
+      onChange={props.onQ}
+    />
+    {props.children}
+  </div>
+);
+
+export const Heading = (props: { children: JSX.Element; action?: JSX.Element }) => (
+  <div class="flex min-h-8 items-end justify-between gap-3 px-1 pt-3 pb-2">
+    <h3 class="text-xs text-muted">{props.children}</h3>
+    {props.action}
+  </div>
+);
+
+/** A list row: thumbnail, name with its flags, a detail line, then trailing controls and the row menu. */
+export function RecordRow(props: {
+  name: string;
+  flags?: string[];
+  meta: JSX.Element;
+  onOpen?: () => void;
+  trailing?: JSX.Element;
+  menu: MenuItem[];
+  dim?: boolean;
+}) {
+  return (
+    <div class={["flex min-h-16 items-center gap-3 py-2", { "opacity-60": props.dim }]}>
+      <button
+        class="flex min-w-0 flex-1 items-center gap-3 text-left"
+        onClick={() => props.onOpen?.()}
+        disabled={!props.onOpen}
+      >
+        <span class="min-w-0 flex-1">
+          <span class="flex items-center gap-2">
+            <span class="truncate text-base md:text-sm">{props.name}</span>
+            <For each={props.flags}>
+              {(f) => <span class="chip chip--sm chip--default shrink-0">{f}</span>}
+            </For>
+          </span>
+          <span class="block truncate text-xs text-muted">{props.meta}</span>
+        </span>
+      </button>
+      {props.trailing}
+      <Menu
+        label={`${props.name} actions`}
+        trigger={(p) => (
+          <Button {...p} variant="ghost" label={`More for ${props.name}`}>
+            <Icon of={Ellipsis} />
+          </Button>
+        )}
+        items={props.menu}
+      />
+    </div>
+  );
+}
+
+/** A card of rows with dividers. */
+export const Rows = (props: { children: JSX.Element }) => (
+  <div class="divide-y divide-separator rounded-lg bg-surface px-4">{props.children}</div>
+);

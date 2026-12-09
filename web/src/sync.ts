@@ -1,5 +1,5 @@
 // Connects the account event stream to the query cache and any loaded plugins.
-import { MutationCache, QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient } from "@tanstack/query-core";
 
 import { restarting, StudioError, studioFetch } from "./api/client.ts";
 import { applyComposerEvent } from "./cache/composer.ts";

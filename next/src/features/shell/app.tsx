@@ -1,0 +1,133 @@
+import { useLocation, useNavigate } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
+import { createEffect, Errored, Loading, Show } from "solid-js";
+import { Toaster } from "solid-sonner";
+
+import { startHud } from "../../lib/hud";
+import { useShortcuts } from "../../lib/shortcuts";
+import { hasPlugin, useMe } from "../../queries/settings";
+import { dark } from "../../theme/presets";
+import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
+import { Browser } from "../browse/browser";
+import { openBrowser } from "../browse/open";
+import { Dock } from "../composer/dock";
+import { narrowFromLink } from "../gallery/state";
+import { local } from "../settings/local";
+import { ReportDialog } from "../viewer/report";
+import { InstallSheet } from "./install";
+import { Pager } from "./pager";
+import { isPage, page, setPage, usePages } from "./pages";
+import { openShortcuts, ShortcutsSheet } from "./shortcuts-sheet";
+import { TopBar } from "./top-bar";
+import { UpdateBanner } from "./update-banner";
+
+/** `?hud=1` before the hash (`/next/images?hud=1`) or the Performance HUD setting turns the HUD on. */
+const search = new URLSearchParams(location.search);
+const hud = search.has("hud") || local.hud;
+/** `?reddit=` or `?civitai=` opens that browser over the page, as Studio's links do. */
+/** Pages that stand alone, without the shell. */
+const BARE = ["/", "/sign-in"];
+
+export function App(props: { children: JSX.Element }) {
+  if (hud) startHud();
+  return (
+    <Errored
+      fallback={(error, reset) => (
+        <Empty
+          class="h-dvh justify-center"
+          action={
+            <Button variant="secondary" onClick={reset}>
+              Try Again
+            </Button>
+          }
+        >
+          {error instanceof Error && error.message ? error.message : "Something went wrong."}
+        </Empty>
+      )}
+    >
+      <Content>{props.children}</Content>
+    </Errored>
+  );
+}
+
+function Content(props: { children: JSX.Element }) {
+  const location = useLocation();
+  return (
+    <Show
+      when={!BARE.includes(location.pathname) && !location.pathname.startsWith("/share/")}
+      fallback={<Loading>{props.children}</Loading>}
+    >
+      <Shell>{props.children}</Shell>
+    </Show>
+  );
+}
+
+function Shell(props: { children: JSX.Element }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  createEffect(
+    () => location.pathname.split("/")[1],
+    (name) => {
+      if (isPage(name)) setPage(name);
+      else if (name === "compare") setPage("images");
+    },
+  );
+  const pages = usePages();
+  const me = useMe();
+  let linked = false;
+  createEffect(
+    () => me.isSuccess,
+    (ready) => {
+      if (!ready || linked) return;
+      linked = true;
+      const source = (["reddit", "civitai"] as const).find((s) => search.has(s));
+      if (source && hasPlugin(me, source)) openBrowser(source);
+    },
+  );
+  // A page whose plugin is off goes to Images.
+  createEffect(
+    () => [page(), pages()] as const,
+    ([p, list]) => {
+      if (!list.includes(p)) navigate("/images", { replace: true });
+    },
+  );
+  // Chat's links narrow the gallery; the address then drops the query so a reload shows it whole.
+  createEffect(
+    () => [location.pathname, location.search] as const,
+    ([path, search]) => {
+      const kind = path === "/images" ? "image" : path === "/videos" ? "video" : undefined;
+      if (kind && narrowFromLink(kind, search)) navigate(path, { replace: true, scroll: false });
+    },
+  );
+  useShortcuts("Studio", [
+    { keys: "?", label: "Keyboard Shortcuts", run: openShortcuts },
+    ...pages().map((p, i) => ({ keys: String(i + 1), label: p, run: () => navigate(`/${p}`) })),
+    { keys: "n", label: "Open the composer", run: () => navigate("/create") },
+  ]);
+  return (
+    <>
+      <div class="fixed inset-x-0 top-0 flex h-(--visual-viewport-height) translate-y-(--vvtop) flex-col pt-[env(safe-area-inset-top)]">
+        <TopBar />
+        <UpdateBanner />
+        <div class="relative flex min-h-0 flex-1 flex-col">
+          <Pager />
+          <Dock />
+        </div>
+        <Loading>{props.children}</Loading>
+      </div>
+      {/* Outside the shell's stacking context, so banners show over the viewer too; they sit below the header and swipe away. */}
+      <Toaster
+        theme={dark() ? "dark" : "light"}
+        position="top-center"
+        offset={{ top: "calc(env(safe-area-inset-top) + 3.75rem)" }}
+        mobileOffset={{ top: "calc(env(safe-area-inset-top) + 3.5rem)" }}
+        toastOptions={{ class: "studio-toast" }}
+      />
+      <ShortcutsSheet />
+      <InstallSheet />
+      <ReportDialog />
+      <Browser />
+    </>
+  );
+}

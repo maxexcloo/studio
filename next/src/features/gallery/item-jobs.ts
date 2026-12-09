@@ -1,0 +1,110 @@
+import { createSignal } from "solid-js";
+import type { JSONValue, StoreJob, StudioRequest } from "studio-web/types";
+
+import { paramsOf, type Media } from "../../api/media";
+import { useUpscalers } from "../../queries/edits";
+import { useSubmit } from "../../queries/jobs";
+import { useModels, type Model } from "../../queries/models";
+import { useWorkDefaults } from "../../queries/settings";
+
+/** Failures already show through the mutation cache's toast. */
+export const noop = () => {};
+/** Drops undefined fields, as the JSON request body would. */
+export const json = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
+
+// The menus' own picks, kept for the session; until one is made the choice follows Settings › Work Defaults.
+const [pickedLength, setLength] = createSignal<number>();
+const [pickedVideo, setVideoModel] = createSignal<string>();
+const [pickedEdit, setEditModel] = createSignal<string>();
+const [pickedEngine, setEngine] = createSignal<string>();
+export { setEditModel, setEngine, setLength, setVideoModel };
+
+/** The length, video model, edit model and upscaler an item's menus act with: the pick, else Studio's default. */
+export function useItemChoices() {
+  const work = useWorkDefaults(),
+    models = useModels(),
+    upscalers = useUpscalers();
+  const first = (list: Model[]) => list.find((m) => m.state === "resident") ?? list[0];
+  const of = (pick: (m: Model) => boolean) =>
+    (models.isSuccess ? (models.data ?? []) : []).filter(pick);
+  const dflt = (id: string | undefined, list: Model[]) =>
+    (list.find((m) => m.id === id) ?? first(list))?.id;
+  return {
+    editModel: () =>
+      pickedEdit() ??
+      dflt(
+        work.isSuccess ? work.data.editModel : undefined,
+        of((m) => !!m.capabilities?.edit),
+      ),
+    engine: (video: boolean) => {
+      const list = (upscalers.isSuccess ? upscalers.data : []).filter((e) => !video || e.videos);
+      return list.find((e) => e.id === pickedEngine())?.id ?? list[0]?.id;
+    },
+    length: () => pickedLength() ?? (work.isSuccess ? work.data.videoSeconds : 0),
+    videoModel: () =>
+      pickedVideo() ??
+      dflt(
+        work.isSuccess ? work.data.videoModel : undefined,
+        of((m) => m.capabilities?.kind === "video"),
+      ),
+  };
+}
+
+export type Options = { onJob?: (job: StoreJob) => void; frameAt?: () => number };
+
+/** The generation requests an item's actions make. */
+export function useItemJobs(options: Options) {
+  const submit = useSubmit();
+  const choices = useItemChoices();
+  const run = (job: StudioRequest<"POST /api/jobs">) =>
+    submit.mutate(job).then((j) => options.onJob?.(j), noop);
+  const base = (m: Media) => {
+    const p = paramsOf(m);
+    return {
+      prompt: m.prompt,
+      aspectRatio: p.aspectRatio,
+      steps: p.steps,
+      guidance: p.guidance,
+      negativePrompt: p.negativePrompt,
+      loras: p.loras,
+    };
+  };
+  const again = (m: Media, extra: Record<string, unknown> = {}) =>
+    run({
+      kind: m.kind,
+      model: m.model,
+      parentId: m.id,
+      action: "recreate",
+      request: json({ ...base(m), count: 1, ...extra }),
+    });
+  const edit = (m: Media, prompt: string) =>
+    run({
+      kind: "image",
+      model: choices.editModel(),
+      parentId: m.id,
+      action: "edit",
+      request: { prompt, references: [m.id], count: 1 },
+    });
+  const motion = (m: Media, prompt: string) =>
+    run({
+      kind: "video",
+      model: choices.videoModel(),
+      parentId: m.id,
+      action: "animate",
+      request: json({
+        prompt: `${prompt.toLowerCase()}, ${m.prompt}`,
+        references: [m.id],
+        seconds: choices.length() || undefined,
+        aspectRatio: paramsOf(m).aspectRatio ?? "",
+      }),
+    });
+  const upscale = (m: Media, scale: number) =>
+    run({
+      kind: m.kind,
+      model: choices.engine(m.kind === "video"),
+      parentId: m.id,
+      action: "upscale",
+      request: { scale, references: [m.id] },
+    });
+  return { again, base, edit, motion, upscale };
+}

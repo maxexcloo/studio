@@ -1,0 +1,49 @@
+// The account event stream: studio-web's sync patches the core cache and its plugins' caches, and
+// the plugin modules still owned here register their own handlers with `onEvent`.
+import { createSignal } from "solid-js";
+import { catalogue, loadRegistry, startSync } from "studio-web/core";
+import type { StudioEvent, StudioEventMap } from "studio-web/types";
+
+import { queryClient } from "./client";
+import { meQuery } from "./settings";
+
+type On<K extends keyof StudioEventMap> = (payload: StudioEventMap[K]) => void;
+const handlers = new Map<string, On<never>[]>();
+
+export function onEvent<K extends keyof StudioEventMap>(type: K, handle: On<K>) {
+  handlers.set(type, [...(handlers.get(type) ?? []), handle as On<never>]);
+}
+
+const own = (event: StudioEvent) =>
+  handlers.get(event.type)?.forEach((handle) => handle(event.payload as never));
+const sync = startSync(queryClient);
+sync.setRegistry({ handle: (_client, event) => own(event) });
+// Studio's enabled plugins decide which of studio-web's plugin handlers load.
+void queryClient
+  .fetchQuery(meQuery)
+  .then((me) => loadRegistry(catalogue, me.enabledPlugins ?? []))
+  .then(
+    (plugins) =>
+      sync.setRegistry({
+        handle: (client, event) => {
+          plugins.handle(client, event);
+          own(event);
+        },
+      }),
+    () => {},
+  );
+
+/** Whether the event stream is up; the queue shows Reconnecting… while it isn't. */
+export const [connection, setConnection] = createSignal<"live" | "reconnecting" | "offline">(
+  "live",
+);
+sync.stream.subscribe(() => {
+  const { status } = sync.stream.state();
+  setConnection(
+    status === "open" || status === "paused"
+      ? "live"
+      : status === "offline"
+        ? "offline"
+        : "reconnecting",
+  );
+});

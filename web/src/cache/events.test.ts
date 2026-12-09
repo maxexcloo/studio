@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/query-core";
 import { expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia, StudioEvent } from "../api/types.gen.ts";
@@ -84,11 +84,15 @@ test("trash and restore move an item between the gallery and Trash", () => {
 
 test("filters only the server can evaluate are refetched, not guessed", () => {
   const search: MediaFilter = { q: "gum tree" };
-  const client = seed([search, { kind: "video" }], pages([[media(9)]]));
+  const chosen = keys.media({ id: ["9"] });
+  const client = seed([search, { kind: "video" }, { id: ["9"] }], pages([[media(9)]]));
   send(client, { payload: media(7), type: "media.created" });
   expect(client.getQueryState(keys.media(search))?.isInvalidated).toBe(true);
   expect(client.getQueryState(keys.media({ kind: "video" }))?.isInvalidated).toBe(false);
+  expect(client.getQueryState(chosen)?.isInvalidated).toBe(false);
   expect(ids(client, keys.media(search))).toEqual([[9]]);
+  send(client, { payload: { ...media(9), verdict: "like" }, type: "media.verdict" });
+  expect(client.getQueryState(chosen)?.isInvalidated).toBe(true);
 });
 
 test("facet filters and unordered sorts refetch rather than insert", () => {

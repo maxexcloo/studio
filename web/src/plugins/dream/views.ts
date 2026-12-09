@@ -1,8 +1,8 @@
 // Dream's views beyond the deck: Past, projects and the Inbox.
 // A separate entry point (studio-web/dream), so they load with the screens that show them.
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../../api/client.ts";
+import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
 import { dreamKeys, type DreamKind } from "./queries.ts";
 
 /** Which of Past's results: every one, the kept and liked, or the discarded. */

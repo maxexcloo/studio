@@ -1,0 +1,217 @@
+import { useNavigate } from "@solidjs/router";
+import { PenLine } from "lucide";
+import { createSignal, For, Show } from "solid-js";
+
+import { paramsOf, thumbUrl, type Media } from "../../api/media";
+import { useComparisons } from "../../queries/compare";
+import { useVersions } from "../../queries/media";
+import { modelName, useCloudModels, useModels } from "../../queries/models";
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
+import { setCurrent } from "../chat/current";
+import { openRename } from "../gallery/dialogs";
+import { choose, setTransient } from "../gallery/state";
+import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
+import { Lineage } from "./lineage";
+import { viewerPath } from "./link";
+import { CopyButton, ready, Row, Section } from "./rows";
+
+const ORIGINS: Record<string, string> = {
+  chat: "Chat",
+  civitai: "Civitai",
+  compare: "Compare",
+  composer: "Composer",
+  dream: "Dream",
+  import: "Import",
+  mcp: "MCP",
+  reddit: "Reddit",
+  upload: "Upload",
+};
+const link = "underline underline-offset-2";
+
+/** The item's details: title and notes, origin, lineage, prompt, model, settings, file and timing. */
+export function Details(props: { item: Media }) {
+  const navigate = useNavigate();
+  const models = useModels(),
+    cloud = useCloudModels(),
+    comparisons = useComparisons();
+  const p = () => paramsOf(props.item);
+  const [more, setMore] = createSignal(false);
+  const versions = useVersions(() => props.item.id);
+  const comparison = () =>
+    ready(comparisons)?.find((c) => c.variants?.some((v) => v.mediaIds?.includes(props.item.id)));
+  const searchTag = (tag: string) => {
+    const kind = props.item.kind as "image" | "video";
+    setTransient(kind, {});
+    choose(kind, { view: "all", q: tag });
+    navigate(kind === "video" ? "/videos" : "/images");
+  };
+  const ref = () => props.item.originRef ?? "";
+  const web = () => (/^https?:\/\//.test(ref()) ? ref() : undefined);
+  const thread = () => {
+    const o = props.item.origin;
+    if (o === "chat" && ref())
+      return {
+        label: "Continue in Chat",
+        open: () => {
+          setCurrent(ref());
+          navigate("/chat");
+        },
+      };
+    if (o === "compare" && ref())
+      return { label: "Open Comparison", open: () => navigate(`/compare/${ref()}`) };
+    if (o === "reddit" && web()) return { label: "Open Post", href: web() };
+    if ((o === "import" || o === "civitai") && web()) return { label: "Open Page", href: web() };
+  };
+  const rows = (list: [string, string | undefined][]) => (
+    <For each={list.filter(([, v]) => v)}>{([label, v]) => <Row label={label}>{v}</Row>}</For>
+  );
+  return (
+    <div class="divide-y divide-separator">
+      <section class="pb-3">
+        <div class="flex items-start gap-2">
+          <div class="min-w-0 flex-1">
+            <p class="text-base font-medium">{props.item.title}</p>
+            <Show when={props.item.notes}>
+              <p class="mt-1 text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
+            </Show>
+          </div>
+          <Button size="sm" variant="ghost" class="-mr-2" onClick={() => openRename(props.item)}>
+            <Icon of={PenLine} />
+            Edit
+          </Button>
+        </div>
+        <Show when={props.item.caption}>
+          <p class={["mt-2 text-sm text-muted", { "line-clamp-5": !more() }]}>
+            {props.item.caption}
+          </p>
+          <Show when={props.item.caption.length > 240 && !more()}>
+            <button type="button" class="text-sm underline" onClick={() => setMore(true)}>
+              More
+            </button>
+          </Show>
+        </Show>
+        <Show when={props.item.tags?.length}>
+          <div class="mt-3 flex flex-wrap gap-1.5">
+            <For each={props.item.tags}>
+              {(t) => (
+                <button
+                  type="button"
+                  onClick={() => searchTag(t)}
+                  class="rounded-full bg-default px-2.5 py-1 text-xs hover:bg-default-hover"
+                >
+                  {t}
+                </button>
+              )}
+            </For>
+          </div>
+        </Show>
+      </section>
+      <Section title="Origin">
+        <Row label={ORIGINS[props.item.origin] ?? props.item.origin}>
+          <Show when={thread()} fallback={props.item.originDetail ?? ""}>
+            {(t) => (
+              <Show
+                when={t().href}
+                fallback={
+                  <button type="button" class={link} onClick={() => t().open?.()}>
+                    {t().label}
+                  </button>
+                }
+              >
+                <a href={t().href} target="_blank" rel="noreferrer" class={link}>
+                  {t().label}
+                </a>
+              </Show>
+            )}
+          </Show>
+        </Row>
+        <Show when={comparison()}>
+          {(c) => (
+            <Row label="Comparison">
+              <button type="button" class={link} onClick={() => navigate(`/compare/${c().id}`)}>
+                Open Comparison
+              </button>
+            </Row>
+          )}
+        </Show>
+      </Section>
+      <Lineage item={props.item} />
+      <Show when={props.item.prompt}>
+        <Section title="Prompt">
+          <p class="text-sm leading-relaxed">{props.item.prompt}</p>
+          <div class="-ml-3">
+            <CopyButton text={props.item.prompt} label="Copy Prompt">
+              Copy Prompt
+            </CopyButton>
+          </div>
+          <Show when={p().negativePrompt}>
+            <p class="mt-2 text-sm text-muted">
+              <span class="text-foreground">Negative: </span>
+              {p().negativePrompt}
+            </p>
+          </Show>
+        </Section>
+      </Show>
+      <Show when={props.item.model}>
+        <Section title="Model">
+          <Row label="Model">
+            {modelName(ready(models), props.item.model)}
+            {cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""}
+          </Row>
+          <Show when={p().served && p().served !== props.item.model}>
+            <Row label="Ran On">{modelName(ready(models), p().served!)}</Row>
+          </Show>
+          <Show when={props.item.fallback}>
+            <Row label="Fallback">{props.item.fallback}</Row>
+          </Show>
+          <For each={p().loras}>
+            {(l) => (
+              <Row label="LoRA">
+                {l.name} · {l.strength}
+              </Row>
+            )}
+          </For>
+        </Section>
+      </Show>
+      <Show when={referencesOf(props.item).length}>
+        <Section title="References">
+          <div class="flex flex-wrap gap-2">
+            <For each={referencesOf(props.item)}>
+              {(r) => (
+                <button
+                  type="button"
+                  aria-label={`Open ${r.role}`}
+                  title={r.role}
+                  onClick={() => navigate(viewerPath({ id: r.id, kind: "image" }))}
+                >
+                  <img
+                    src={thumbUrl(r)}
+                    alt=""
+                    class="size-12 rounded-sm bg-default object-cover"
+                  />
+                </button>
+              )}
+            </For>
+          </div>
+        </Section>
+      </Show>
+      <Show when={props.item.model}>
+        <Section title="Settings">{rows(settingRows(props.item))}</Section>
+      </Show>
+      <Section title="Output">
+        {rows(
+          outputRows(
+            props.item,
+            props.item.action === "upscale"
+              ? ready(versions)?.find((v) => v.id === props.item.parentId)
+              : undefined,
+          ),
+        )}
+      </Section>
+      <Show when={props.item.timing}>
+        <Section title="Timing">{rows(timingRows(props.item))}</Section>
+      </Show>
+    </div>
+  );
+}

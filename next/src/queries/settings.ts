@@ -1,0 +1,142 @@
+import { useMutation, useQuery } from "@tanstack/solid-query";
+import {
+  composerQueries,
+  keys,
+  queries,
+  queryOptions,
+  settingsKeys,
+  settingsQueries,
+} from "studio-web/core";
+import type {
+  HttpapiAppSetting,
+  StorePreferences,
+  StorePreferencesInput,
+  StudioResponse,
+} from "studio-web/types";
+
+import { api, StudioError } from "../api/client";
+import { adopt, forget } from "../lib/account";
+import { disablePush } from "../lib/push";
+import { queryClient } from "./client";
+
+type Me = StudioResponse<"GET /api/me">;
+
+const SIGN_IN = "sign-in";
+/** Where this tab was before single sign-on, which returns to the app's root. */
+export const DESTINATION = "studio-next-sign-in-destination";
+/** A path in this app, so a link cannot send anyone elsewhere. */
+export const appPath = (p: string | undefined) =>
+  p !== undefined && p.startsWith("/") && !p.startsWith("//") && !p.includes("\\") ? p : undefined;
+const returnToDestination = () => {
+  const to = appPath(sessionStorage.getItem(DESTINATION) ?? undefined);
+  sessionStorage.removeItem(DESTINATION);
+  if (to) location.replace(`${import.meta.env.BASE_URL}${to.slice(1)}`);
+};
+/** An account without a session goes to sign-in, which brings it back to the page it left. */
+const toSignIn = () => {
+  const here = location.pathname.slice(import.meta.env.BASE_URL.length - 1) + location.search;
+  if (here.startsWith(`/${SIGN_IN}`)) return;
+  forget();
+  // Single sign-on ending at the root says how it went, which Sign In shows rather than starting over.
+  const outcome = new URLSearchParams(location.search).get(SIGN_IN);
+  location.replace(
+    `${import.meta.env.BASE_URL}${SIGN_IN}?${outcome ? `${SIGN_IN}=${outcome}` : `next=${encodeURIComponent(here)}`}`,
+  );
+};
+/** The signed-in account; reading it adopts the account's saved state or sends a signed-out tab to sign-in. */
+export const meQuery = queryOptions({
+  queryKey: keys.me,
+  queryFn: () =>
+    api.request("GET /api/me").then(
+      (me) => {
+        adopt(me.id);
+        returnToDestination();
+        return me;
+      },
+      (e: unknown) => {
+        if (e instanceof StudioError && e.status === 401) toSignIn();
+        throw e;
+      },
+    ),
+});
+export const useMe = () => useQuery(() => meQuery);
+type MeQuery = ReturnType<typeof useMe>;
+/** Whether the signed-in account administers Studio. */
+export const isAdmin = (me: MeQuery) => me.data?.role === "administrator";
+/** Whether Studio runs a plugin; an optional part hides while it doesn't. */
+export const hasPlugin = (me: MeQuery, id: string) => !!me.data?.enabledPlugins?.includes(id);
+export const usePreferences = () => useQuery(() => queries.preferences());
+export const useAppSettings = () =>
+  useQuery(() => ({ ...settingsQueries.configuration(), select: (list) => list ?? [] }));
+export const useDeployment = () => useQuery(() => queries.deployment());
+export const useWorkDefaults = () => useQuery(() => composerQueries.work());
+export const useSessions = () =>
+  useQuery(() => ({ ...settingsQueries.sessions(), select: (list) => list ?? [] }));
+export const useSignInInfo = () => useQuery(() => ({ ...queries.signIn(), retry: false }));
+
+/** Applies a patch to a cached value at once and puts it back if Studio refuses. */
+export function optimistic<T>(key: readonly unknown[], apply: (value: T) => T) {
+  const previous = queryClient.getQueryData<T>(key);
+  if (previous !== undefined) queryClient.setQueryData(key, apply(previous));
+  return { rollBack: () => queryClient.setQueryData(key, previous) };
+}
+
+/** A switch that applies at once and rolls back if Studio refuses it. */
+export const useSavePreferences = () =>
+  useMutation(() => ({
+    mutationFn: (patch: StorePreferencesInput) =>
+      api.request("PATCH /api/preferences", { body: patch }),
+    onMutate: (patch) =>
+      optimistic<StorePreferences>(
+        keys.preferences,
+        (p) => ({ ...p, ...patch }) as StorePreferences,
+      ),
+    onError: (_e, _p, context) => context?.rollBack(),
+  }));
+export const useSaveSetting = () =>
+  useMutation(() => ({
+    mutationFn: ({ key, value }: { key: string; value: HttpapiAppSetting["value"] }) =>
+      api.request("PUT /api/admin/settings/{key}", { params: { key }, body: { value } }),
+    onMutate: ({ key, value }) =>
+      optimistic<HttpapiAppSetting[] | null>(
+        settingsKeys.configuration,
+        (list) =>
+          list?.map((s) => (s.key === key ? { ...s, value, source: "app", restart: true } : s)) ??
+          null,
+      ),
+    onError: (_e, _v, context) => context?.rollBack(),
+    onSuccess: (list) => queryClient.setQueryData(settingsKeys.configuration, list ?? []),
+  }));
+export const useSetUncensored = () =>
+  useMutation(() => ({
+    mutationFn: (on: boolean) =>
+      api.request("PUT /api/me/features", { body: { uncensoredModels: on } }),
+    onMutate: (on) =>
+      optimistic<Me>(keys.me, (me) => ({
+        ...me,
+        access: { ...me.access, features: { ...me.access.features, uncensoredModels: on } },
+      })),
+    onError: (_e, _on, context) => context?.rollBack(),
+  }));
+// Forms that show their own error in place call these directly, outside the mutation cache's toast.
+export const changePassword = (body: { current: string; password: string }) =>
+  api.request("PUT /api/me/password", { body });
+/** Ends this session, then shows sign-in; the shell's Sign Out calls it. */
+export const signOut = async () => {
+  await disablePush().catch(() => {});
+  await api.request("POST /api/auth/logout");
+  forget();
+  location.assign(`${import.meta.env.BASE_URL}${SIGN_IN}?sign-in=signed-out`);
+};
+export const signIn = (p: { username: string; password: string; setUp: boolean }) =>
+  api.request(p.setUp ? "POST /api/sign-in/set-up" : "POST /api/sign-in", {
+    body: { username: p.username, password: p.password },
+  });
+export const useSignOutSession = () =>
+  useMutation(() => ({
+    mutationFn: (id?: string): Promise<unknown> =>
+      id
+        ? api.request("DELETE /api/sessions/{id}", { params: { id } })
+        : api.request("DELETE /api/sessions"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: settingsKeys.sessions }),
+  }));

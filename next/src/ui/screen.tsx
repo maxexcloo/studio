@@ -1,0 +1,32 @@
+import { Dialog } from "@kobalte/core/dialog";
+import type { JSX } from "@solidjs/web";
+
+/** A full-screen dialog: focus stays inside, Escape closes it and focus returns to what opened it. */
+export function Screen(props: {
+  label: string;
+  onClose: () => void;
+  class?: string;
+  children: JSX.Element;
+}) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+      <Dialog.Portal>
+        <Dialog.Content
+          aria-label={props.label}
+          // Focus the screen itself, so opening shows no focus ring and the phone keyboard stays closed.
+          onOpenAutoFocus={(e: Event) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).focus();
+          }}
+          tabindex="-1"
+          class={[
+            "fixed inset-0 z-45 flex flex-col bg-background pt-[env(safe-area-inset-top)] text-foreground outline-none",
+            props.class,
+          ]}
+        >
+          {props.children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog>
+  );
+}

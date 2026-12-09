@@ -1,0 +1,105 @@
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import type { JSX } from "@solidjs/web";
+import { Check, ChevronRight } from "lucide";
+import { For, Show } from "solid-js";
+
+import { Icon } from "./icon";
+
+/** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
+export type MenuItem = {
+  label: string;
+  icon?: JSX.Element;
+  onSelect?: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+  checked?: boolean;
+  hint?: string;
+  items?: MenuItem[];
+  section?: string;
+  /** A divider before this row. */
+  divider?: boolean;
+};
+
+const row = "menu-item [&_svg]:size-4";
+
+/** The rows of a menu; Kobalte shares them between dropdown and context menus. */
+export function Items(props: { items: MenuItem[] }) {
+  return (
+    <For each={props.items}>
+      {(item) => (
+        <>
+          <Show when={item.divider || item.section}>
+            <DropdownMenu.Separator class="my-1 border-separator" />
+          </Show>
+          <Show when={item.section}>
+            <p class="px-2 pt-1 pb-0.5 text-xs text-muted">{item.section}</p>
+          </Show>
+          <Show
+            when={item.items}
+            fallback={
+              <DropdownMenu.Item
+                disabled={item.disabled}
+                closeOnSelect={item.checked === undefined}
+                onSelect={() => item.onSelect?.()}
+                class={[row, item.danger ? "menu-item--danger" : "menu-item--default"]}
+              >
+                {item.icon}
+                <span class="min-w-0 flex-1 truncate">{item.label}</span>
+                <Show when={item.hint}>
+                  <span class="text-xs text-muted">{item.hint}</span>
+                </Show>
+                <Show when={item.checked}>
+                  <Icon of={Check} class="ml-auto" />
+                </Show>
+              </DropdownMenu.Item>
+            }
+          >
+            {(sub) => (
+              <DropdownMenu.Sub gutter={4}>
+                <DropdownMenu.SubTrigger
+                  disabled={item.disabled}
+                  class={[row, "menu-item--default"]}
+                >
+                  {item.icon}
+                  <span class="min-w-0 flex-1 truncate">{item.label}</span>
+                  <Icon of={ChevronRight} class="ml-auto text-muted" />
+                </DropdownMenu.SubTrigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.SubContent class="dropdown__popover popover z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52 overflow-y-auto">
+                    <div class="menu p-1">
+                      <Items items={sub()} />
+                    </div>
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Sub>
+            )}
+          </Show>
+        </>
+      )}
+    </For>
+  );
+}
+
+/** A dropdown menu; `trigger` renders the button Kobalte wires up. */
+export function Menu(props: {
+  trigger: (triggerProps: object) => JSX.Element;
+  items: MenuItem[];
+  placement?: "top-end" | "bottom-end" | "top-start" | "bottom-start";
+  label?: string;
+}) {
+  return (
+    <DropdownMenu placement={props.placement ?? "bottom-end"} gutter={6}>
+      <DropdownMenu.Trigger as={props.trigger} />
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          aria-label={props.label}
+          class="dropdown__popover popover z-(--layer-popover) max-h-[min(32rem,70vh)] min-w-52 overflow-y-auto"
+        >
+          <div class="menu p-1">
+            <Items items={props.items} />
+          </div>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu>
+  );
+}

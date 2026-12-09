@@ -1,5 +1,3 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-
 import { api } from "../../api/client.ts";
 import type {
   CivitaiItem,
@@ -10,6 +8,7 @@ import type {
   CivitaiSavedPage,
   StudioRoutes,
 } from "../../api/types.gen.ts";
+import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
 
 export type { CivitaiItem, CivitaiMediaStats, CivitaiModel, CivitaiModelVersion, CivitaiSavedPage };
 export type CivitaiModelQuery = Omit<

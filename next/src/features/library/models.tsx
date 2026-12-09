@@ -1,0 +1,197 @@
+import { Copy } from "lucide";
+import { createSignal, For, Show } from "solid-js";
+
+import { useFleet } from "../../queries/fleet";
+import {
+  useDuplicates,
+  useLibraryItems,
+  useLibraryModels,
+  useMerge,
+  useRadianceAction,
+} from "../../queries/library";
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
+import { Modal } from "../../ui/modal";
+import { Pending } from "./downloads";
+import { FleetDialog, type FleetEdit } from "./fleet";
+import { GuideDialog } from "./guide-dialog";
+import { Heading, RecordRow, Rows, Toolbar } from "./parts";
+
+type Card = {
+  id: string;
+  state?: string;
+  capabilities?: Record<string, unknown>;
+  pinned?: boolean;
+};
+/** Statuses get colour only when they need attention; loaded ones stay plain. */
+const STATE: Record<string, [string, string]> = {
+  loading: ["Loading", "chip--warning"],
+  failed: ["Failed", "chip--danger"],
+  parked: ["Parked", "chip--default"],
+};
+const KINDS = ["chat", "embedding", "video", "image"];
+const kindOf = (m: Card) =>
+  KINDS.find((k) => m.capabilities?.[k] || m.capabilities?.[`${k}_generation`]) ?? "";
+
+/** Models: Radiance's models with their state; administrators load, park and pin them. */
+export function Models() {
+  const [q, setQ] = createSignal("");
+  const [card, setCard] = createSignal<Card>();
+  const [dupes, setDupes] = createSignal(false);
+  const models = useLibraryModels();
+  const act = useRadianceAction();
+  const fleet = useFleet();
+  const bindings = useLibraryItems(() => "guide-bindings");
+  const guides = useLibraryItems(() => "guides");
+  const [guiding, setGuiding] = createSignal<string>();
+  const bindingOf = (id: string) => bindings.data?.find((b) => b.id === id);
+  const guideOf = (id: string) => {
+    const g = (bindingOf(id)?.data as { guide?: string } | undefined)?.guide;
+    return guides.data?.find((e) => e.id === g)?.name;
+  };
+  const [edit, setEdit] = createSignal<FleetEdit>();
+  const entryOf = (id: string) => fleet.data?.models?.find((e) => e.name === id);
+  const cards = () =>
+    (models.data ?? [])
+      .map((row) => row.model as unknown as Card)
+      .filter((m) => m.id.toLowerCase().includes(q().trim().toLowerCase()));
+  return (
+    <>
+      <Toolbar q={q()} onQ={setQ} noun="models">
+        <Button variant="secondary" onClick={() => setDupes(true)}>
+          <Icon of={Copy} class="size-4" />
+          Duplicates
+        </Button>
+      </Toolbar>
+      <Pending directories={["models"]} />
+      <Heading>{cards().length} Models</Heading>
+      <Rows>
+        <For
+          each={cards()}
+          fallback={<p class="py-8 text-center text-sm text-muted">No models match.</p>}
+        >
+          {(m) => (
+            <RecordRow
+              name={m.id}
+              flags={m.pinned ? ["Pinned"] : []}
+              meta={[kindOf(m), m.state, guideOf(m.id)].filter(Boolean).join(" · ")}
+              onOpen={() => setCard(m)}
+              trailing={
+                <Show when={m.state && STATE[m.state]}>
+                  {(s) => <span class={["chip chip--sm shrink-0", s()[1]]}>{s()[0]}</span>}
+                </Show>
+              }
+              menu={[
+                { label: "Guide…", onSelect: () => setGuiding(m.id) },
+                {
+                  label: "Load",
+                  divider: true,
+                  disabled: m.state === "resident",
+                  onSelect: () => act.mutate({ name: m.id, action: "load" }),
+                },
+                {
+                  label: "Park",
+                  disabled: m.state !== "resident",
+                  onSelect: () => act.mutate({ name: m.id, action: "park" }),
+                },
+                {
+                  label: "Unload",
+                  disabled: m.state !== "resident" && m.state !== "parked",
+                  onSelect: () => act.mutate({ name: m.id, action: "unload" }),
+                },
+                {
+                  label: m.pinned ? "Unpin" : "Pin",
+                  onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
+                },
+                ...(entryOf(m.id)
+                  ? [
+                      {
+                        label: "Edit Radiance…",
+                        divider: true,
+                        onSelect: () =>
+                          setEdit({ version: fleet.data!.version, entry: entryOf(m.id)! }),
+                      },
+                    ]
+                  : []),
+                { label: "Radiance Card…", divider: !entryOf(m.id), onSelect: () => setCard(m) },
+              ]}
+            />
+          )}
+        </For>
+      </Rows>
+      <Show when={card()}>
+        {(m) => (
+          <Modal
+            open
+            onOpenChange={() => setCard(undefined)}
+            title={m().id}
+            class="w-[min(30rem,calc(100vw-2rem))]"
+          >
+            <div class="space-y-3 px-6 pb-5 text-sm">
+              <p class="text-muted">Radiance owns this card; Studio shows it as it is.</p>
+              <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
+                {JSON.stringify(m(), null, 2)}
+              </pre>
+              <div class="flex justify-end">
+                <Button onClick={() => setCard(undefined)}>Done</Button>
+              </div>
+            </div>
+          </Modal>
+        )}
+      </Show>
+      <Show when={guiding()} keyed>
+        {(id) => (
+          <GuideDialog model={id} binding={bindingOf(id)} onClose={() => setGuiding(undefined)} />
+        )}
+      </Show>
+      <Show when={edit()} keyed>
+        {(e) => <FleetDialog edit={e} onClose={() => setEdit(undefined)} />}
+      </Show>
+      <Show when={dupes()}>
+        <Duplicates onClose={() => setDupes(false)} />
+      </Show>
+    </>
+  );
+}
+
+function Duplicates(props: { onClose: () => void }) {
+  const dupes = useDuplicates(() => "models");
+  const merge = useMerge();
+  const groups = () => Object.entries(dupes.data ?? {});
+  return (
+    <Modal
+      open
+      onOpenChange={() => props.onClose()}
+      title="Duplicates"
+      class="w-[min(30rem,calc(100vw-2rem))]"
+    >
+      <div class="space-y-3 px-6 pb-5">
+        <For each={groups()} fallback={<p class="text-sm text-muted">No duplicates.</p>}>
+          {([name, list]) => (
+            <Rows>
+              <div class="flex min-h-13 items-center gap-3 py-2">
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm">{name}</p>
+                  <p class="truncate text-xs text-muted">{list?.map((e) => e.id).join(", ")}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    merge.mutate({
+                      kind: "models",
+                      target: { id: list![0].id, version: list![0].version },
+                      sources: list!.slice(1).map((e) => ({ id: e.id, version: e.version })),
+                    })
+                  }
+                >
+                  Merge
+                </Button>
+              </div>
+            </Rows>
+          )}
+        </For>
+      </div>
+    </Modal>
+  );
+}

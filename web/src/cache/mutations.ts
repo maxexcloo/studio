@@ -1,7 +1,7 @@
 // Optimistic mutations. Each applies its expected result at once and, on failure, puts back the
 // item it changed, leaving every other cached item as events have since left it. Media has no
 // version to order answers by, so its confirmed state arrives only through its event.
-import { mutationOptions, type QueryClient } from "@tanstack/react-query";
+import { type QueryClient } from "@tanstack/query-core";
 
 import { api } from "../api/client.ts";
 import type {
@@ -12,6 +12,7 @@ import type {
 } from "../api/types.gen.ts";
 import { cachedJob, upsertJob } from "./jobs.ts";
 import { cachedMedia, upsertMedia } from "./media.ts";
+import { mutationOptions } from "./options.ts";
 
 export type Verdict = "dislike" | "like" | "neutral";
 type MediaFields = Pick<StoreMedia, "deletedAt" | "favourite" | "verdict" | "viewedAt">;
@@ -36,14 +37,25 @@ function rollBackMedia(client: QueryClient) {
   };
 }
 
-/** Sets a verdict; `null` undoes the latest verdict change, which only the server can resolve. */
+/**
+ * Sets a verdict, with an issue only for a dislike; `null` undoes the latest verdict change, which
+ * only the server can resolve.
+ */
 export const verdictMutation = (client: QueryClient) =>
   mutationOptions({
-    mutationFn: ({ id, verdict }: { id: number; verdict: Verdict | null }) => {
+    mutationFn: ({
+      id,
+      issue,
+      verdict,
+    }: {
+      id: number;
+      issue?: string;
+      verdict: Verdict | null;
+    }) => {
       const params = { id: String(id) };
       return verdict === null
         ? api.request("DELETE /api/media/{id}/verdict", { params })
-        : api.request("PUT /api/media/{id}/verdict", { body: { verdict }, params });
+        : api.request("PUT /api/media/{id}/verdict", { body: { issue, verdict }, params });
     },
     onError: rollBackMedia(client),
     onMutate: ({ id, verdict }) =>

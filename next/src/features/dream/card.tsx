@@ -1,0 +1,211 @@
+import { Check, Play, ThumbsUp, Volume2, VolumeX } from "lucide";
+import { createEffect, createSignal, For, Show } from "solid-js";
+import type { DreamCard } from "studio-web/types";
+
+import { fileUrl, posterUrl, thumbUrl, type Media } from "../../api/media";
+import { duration } from "../../lib/format";
+import { Icon } from "../../ui/icon";
+import { prefs, savePrefs } from "./state";
+import type { Mark } from "./verdict";
+
+const SOURCES: Record<string, string> = {
+  animate: "Animates an image",
+  comparison: "Comparison",
+  explore: "New ground",
+  extend: "Continues a kept clip",
+  love: "From a Like",
+  project: "Project",
+  remaster: "Remasters a kept clip",
+  revisit: "Revisits a liked image",
+  series: "Series from a liked image",
+  steer: "More like this",
+  taste: "Familiar ground",
+};
+export const sourceLabel = (card: DreamCard) => SOURCES[card.source] ?? "Dream";
+export const modelOf = (card: DreamCard) => card.jobs?.[0]?.model;
+/** The caption under a card's prompt: its model and why it is here. */
+export const captionOf = (card: DreamCard, project?: string) =>
+  [modelOf(card), whyLine(card, project)].filter(Boolean).join(" · ");
+/** The one-line Why: source, project and Dream's own score. */
+export const whyLine = (card: DreamCard, project?: string) =>
+  [sourceLabel(card), project, card.reviewScore?.toFixed(2)].filter(Boolean).join(" · ");
+
+type FaceProps = {
+  prompt: string;
+  /** The line under the prompt that opens Details. */
+  caption: string;
+  media: Media[];
+  /** The top card: it plays, takes are interactive and chrome can hide. */
+  front?: boolean;
+  focus?: number;
+  marks?: Record<number, Mark>;
+  bare?: boolean;
+  onTake?: (i: number) => void;
+  onScrub?: (i: number) => void;
+  onImageTap?: (e: MouseEvent) => void;
+  onWhy?: () => void;
+};
+
+/** A card: the shown take fills it, with the prompt and Why above and the takes over the bottom edge. */
+export function CardFace(props: FaceProps) {
+  const shown = () => props.media[Math.min(props.focus ?? 0, props.media.length - 1)];
+  const mark = (m: Media): Mark => props.marks?.[m.id] ?? {};
+  const scrub = (e: PointerEvent) => {
+    if (!e.buttons) return;
+    const take = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>("[data-take]");
+    if (take) props.onScrub?.(Number(take.dataset.take));
+  };
+  return (
+    <div class="relative size-full overflow-hidden rounded-lg bg-surface shadow-[0_12px_40px_rgb(0_0_0/0.35)]">
+      <Show when={shown()}>
+        {(m) => (
+          <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
+            <Show when={m().kind === "video" && props.front} fallback={<Still media={m()} />}>
+              <Clip media={m()} />
+            </Show>
+          </div>
+        )}
+      </Show>
+      <div
+        class={[
+          "pointer-events-none absolute inset-x-0 top-0 bg-linear-to-b from-black/75 to-transparent px-4 pt-3 pb-10 text-white transition-opacity duration-(--duration-base)",
+          { "opacity-0": props.bare },
+        ]}
+      >
+        <p class="line-clamp-2 text-sm leading-snug">{props.prompt}</p>
+        <button
+          type="button"
+          onClick={() => props.onWhy?.()}
+          class="pointer-events-auto -mx-1 mt-0.5 flex min-h-8 max-w-full items-center gap-1 truncate rounded-sm px-1 text-xs text-white/70 hover:text-white focus-visible:status-focused"
+        >
+          {props.caption}
+        </button>
+      </div>
+      <Show when={props.media.length > 1}>
+        <div
+          onPointerMove={scrub}
+          class={[
+            "absolute inset-x-0 bottom-0 flex touch-none items-end justify-center gap-1.5 bg-linear-to-t from-black/60 to-transparent px-2 pt-10 pb-3 transition-opacity duration-(--duration-base)",
+            { "pointer-events-none opacity-0": props.bare },
+          ]}
+        >
+          <For each={props.media}>
+            {(m, i) => (
+              <button
+                type="button"
+                data-take={i()}
+                aria-label={`Take ${i() + 1}`}
+                aria-pressed={mark(m).selected ? "true" : "false"}
+                onClick={() => props.onTake?.(i())}
+                class={[
+                  "relative h-14 overflow-hidden rounded-sm bg-black/40 outline-none focus-visible:status-focused md:h-16",
+                  {
+                    "ring-2 ring-white": !!mark(m).selected,
+                    "outline-2 outline-offset-2 outline-white/60":
+                      props.front && i() === props.focus,
+                  },
+                ]}
+                style={{ "aspect-ratio": `${m.width} / ${m.height}` }}
+              >
+                <img src={thumbUrl(m)} alt="" draggable={false} class="size-full object-cover" />
+                <Show when={mark(m).selected}>
+                  <Icon
+                    of={Check}
+                    class="tick absolute top-0.5 right-0.5 size-4 rounded-full bg-white p-0.5 text-black"
+                  />
+                </Show>
+                <Show when={mark(m).liked}>
+                  <Icon
+                    of={ThumbsUp}
+                    class="pop absolute bottom-0.5 left-0.5 size-3.5 fill-white text-white"
+                  />
+                </Show>
+                <Show when={m.kind === "video"}>
+                  <span class="absolute right-0.5 bottom-0.5 rounded-xs bg-black/60 px-1 text-xs text-white tabular-nums">
+                    {duration(m.duration)}
+                  </span>
+                </Show>
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+const Still = (props: { media: Media }) => (
+  <img
+    src={props.media.kind === "video" ? posterUrl(props.media) : fileUrl(props.media)}
+    alt={props.media.title}
+    draggable={false}
+    decoding="async"
+    class="size-full object-cover select-none"
+  />
+);
+
+/** The shown take's video. Switching takes keeps the playhead, so takes play in step; sound follows the remembered mute. */
+function Clip(props: { media: Media }) {
+  let video!: HTMLVideoElement;
+  const [blocked, setBlocked] = createSignal(false);
+  const play = () =>
+    video
+      .play()
+      .then(() => setBlocked(false))
+      .catch(() => {
+        video.muted = true;
+        return video.play().then(() => setBlocked(false));
+      })
+      .catch(() => setBlocked(true));
+  createEffect(
+    () => fileUrl(props.media),
+    (src) => {
+      const at = video.currentTime;
+      video.src = src;
+      video.currentTime = at;
+      void play();
+    },
+  );
+  return (
+    <>
+      <video
+        ref={video}
+        poster={posterUrl(props.media)}
+        muted={prefs.muted}
+        loop
+        playsinline
+        class="size-full bg-black object-cover"
+      />
+      <div class="absolute right-3 bottom-24 flex gap-2">
+        <Show when={blocked()}>
+          <button
+            type="button"
+            aria-label="Play"
+            onClick={(e) => {
+              e.stopPropagation();
+              void play();
+            }}
+            class="grid size-11 place-items-center rounded-full bg-black/60 text-white"
+          >
+            <Icon of={Play} class="size-5 fill-current" />
+          </button>
+        </Show>
+        <button
+          type="button"
+          aria-label={prefs.muted ? "Unmute" : "Mute"}
+          onClick={(e) => {
+            e.stopPropagation();
+            const muted = !prefs.muted;
+            savePrefs({ muted });
+            video.muted = muted;
+          }}
+          class="grid size-11 place-items-center rounded-full bg-black/60 text-white"
+        >
+          <Icon of={prefs.muted ? VolumeX : Volume2} class="size-5" />
+        </button>
+      </div>
+    </>
+  );
+}

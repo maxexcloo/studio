@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/next"
 )
 
 type API struct {
@@ -210,6 +211,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		plugin.Problem(w, http.StatusNotFound, "API route not found")
 	})
+	mux.Handle("/next/", http.StripPrefix("/next", webHandler(next.Files)))
 	mux.HandleFunc("/", webHandler(frontend.Files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")

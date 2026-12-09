@@ -1,0 +1,128 @@
+/* HeroUI defaults turned off: press scale, and height, width and inset animations (replaced by transforms or opacity). */
+.button,
+.toggle-button,
+.number-field__increment-button,
+.number-field__decrement-button {
+  transform: none !important;
+}
+.switch__thumb {
+  transition:
+    translate var(--duration-base) var(--ease-spring),
+    background-color var(--duration-fast) var(--ease-out);
+}
+.switch[data-selected="true"] .switch__thumb {
+  inset-inline-start: 0;
+  translate: 0.875rem;
+}
+.disclosure__content {
+  height: auto;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+.tabs__indicator {
+  transition: none;
+}
+.progress-bar .progress-bar__fill {
+  width: 100%;
+  transform-origin: left;
+  transition: none;
+  background: var(--brand);
+}
+/* Primary is the monochrome accent; Generate alone is orange. */
+.button--brand {
+  background: var(--brand);
+  color: var(--brand-foreground);
+}
+.button--brand:hover {
+  background: color-mix(in oklab, var(--brand) 90%, white);
+}
+
+/* 44px touch targets on phones; HeroUI's own sizes stay on desktop. */
+@media (max-width: 767px) {
+  .button,
+  .toggle-button,
+  .tabs__tab,
+  .select__trigger,
+  .input,
+  .number-field__group,
+  .menu-item,
+  .list-box-item {
+    min-height: 2.75rem;
+  }
+  .button--icon-only,
+  .toggle-button--icon-only {
+    min-width: 2.75rem;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-feature-settings: "cv11", "ss01";
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+.pswp {
+  --pswp-root-z-index: 40;
+  --pswp-bg: #000;
+}
+.pswp .pswp__hide-on-close {
+  transition: none;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes burst {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+@keyframes tick {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+/* Star pop and selection tick: small touch feedback on transform only. */
+.pop {
+  animation: pop 320ms var(--ease-spring);
+}
+.tick {
+  animation: tick 220ms var(--ease-spring);
+}

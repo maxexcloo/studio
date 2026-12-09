@@ -1,9 +1,8 @@
 // Query keys and options for the core routes. Events keep these fresh, so none goes stale on a
 // timer; each root key is owned by one event handler in cache/events.ts.
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-
 import { api } from "../api/client.ts";
 import type { StoreJob, StudioRoutes } from "../api/types.gen.ts";
+import { infiniteQueryOptions, queryOptions } from "./options.ts";
 
 export type MediaFilter = Omit<StudioRoutes["GET /api/media"]["query"], "cursor" | "limit">;
 export type FacetFilter = StudioRoutes["GET /api/gallery/filters"]["query"];
