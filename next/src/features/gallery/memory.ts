@@ -1,0 +1,48 @@
+import { createEffect, onSettled } from "solid-js";
+
+import { setTransient, transient, type Kind } from "./state";
+
+const narrowed = (kind: Kind) => {
+  const t = transient(kind);
+  return !!(t.similar || t.set || t.ids || t.thread || t.jump);
+};
+
+/**
+ * Narrowing (Similar, a run, a date jump, a thread) takes a history entry, so Back leaves it
+ * instead of the page; removing its chip takes the entry back.
+ */
+export function useNarrowHistory(kind: Kind) {
+  createEffect(
+    () => narrowed(kind),
+    (on, was) => {
+      if (on && !was) history.pushState({ ...history.state, narrow: true }, "");
+      else if (!on && was && history.state?.narrow) history.back();
+    },
+  );
+  onSettled(() => {
+    const popped = () => {
+      if (!history.state?.narrow && narrowed(kind)) setTransient(kind, {});
+    };
+    window.addEventListener("popstate", popped);
+    return () => window.removeEventListener("popstate", popped);
+  });
+}
+
+/** Where each list was left, so coming back to a view (or a run's chip removed) returns to the same place. */
+export function useScrollMemory(scroller: () => HTMLElement, key: () => string) {
+  const places = new Map<string, number>();
+  let top = 0;
+  onSettled(() => {
+    const el = scroller();
+    const onScroll = () => (top = el.scrollTop);
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  });
+  createEffect(key, (next, prev) => {
+    if (prev !== undefined) places.set(prev, top);
+    // Two frames: the new list's rows have to lay out before the place can hold.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => scroller().scrollTo({ top: places.get(next) ?? 0 })),
+    );
+  });
+}

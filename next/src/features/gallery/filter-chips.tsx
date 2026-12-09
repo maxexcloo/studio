@@ -14,8 +14,16 @@ import {
   choices,
   choose,
   clearFilters,
+  COMPARISONS,
   LENGTHS,
   RANGES,
+  RATINGS,
+  setStrictness,
+  SIMILAR_LABELS,
+  STRICTNESS,
+  strictness,
+  VIEWED,
+  type Strictness,
   setTransient,
   transient,
   type Facet,
@@ -75,13 +83,17 @@ export function FilterChips(props: { kind: Kind }) {
   const any = () =>
     facetChips().length ||
     c().date ||
-    c().starred ||
+    c().rating ||
+    c().viewed ||
+    c().work ||
+    c().comparison ||
     c().hidden ||
     c().originals ||
     c().length !== "any" ||
     t().similar ||
     t().set ||
     t().ids ||
+    t().jump ||
     t().thread;
   return (
     <Show when={any()}>
@@ -89,8 +101,31 @@ export function FilterChips(props: { kind: Kind }) {
         <Show when={t().similar}>
           {(s) => (
             <Chip
-              label={`Similar to ${s().title}`}
+              label={`${SIMILAR_LABELS[strictness()]} ${s().title}`}
+              title="Similarity"
               onRemove={() => setTransient(props.kind, { ...t(), similar: undefined })}
+              edit={(close) => (
+                <Segmented
+                  label="Similarity"
+                  value={strictness()}
+                  onChange={(v) => {
+                    setStrictness(v);
+                    close();
+                  }}
+                  options={Object.entries(STRICTNESS).map(([value, label]) => ({
+                    value: value as Strictness,
+                    label,
+                  }))}
+                />
+              )}
+            />
+          )}
+        </Show>
+        <Show when={t().jump}>
+          {(j) => (
+            <Chip
+              label={`From ${j().label}`}
+              onRemove={() => setTransient(props.kind, { ...t(), jump: undefined })}
             />
           )}
         </Show>
@@ -170,8 +205,26 @@ export function FilterChips(props: { kind: Kind }) {
             )}
           />
         </Show>
-        <Show when={c().starred}>
-          <Chip label="Starred" onRemove={() => choose(props.kind, { starred: false })} />
+        <Show when={c().rating}>
+          <Chip
+            label={RATINGS[c().rating as keyof typeof RATINGS]}
+            onRemove={() => choose(props.kind, { rating: "" })}
+          />
+        </Show>
+        <Show when={c().viewed}>
+          <Chip
+            label={VIEWED[c().viewed as keyof typeof VIEWED]}
+            onRemove={() => choose(props.kind, { viewed: "" })}
+          />
+        </Show>
+        <Show when={c().work}>
+          <Chip label="Finished Only" onRemove={() => choose(props.kind, { work: "" })} />
+        </Show>
+        <Show when={c().comparison}>
+          <Chip
+            label={COMPARISONS[c().comparison as keyof typeof COMPARISONS]}
+            onRemove={() => choose(props.kind, { comparison: "" })}
+          />
         </Show>
         <Show when={c().hidden}>
           <Chip label="Showing Hidden" onRemove={() => choose(props.kind, { hidden: false })} />

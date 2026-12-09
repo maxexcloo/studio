@@ -1,14 +1,18 @@
-import { createMemo, Match, Show, Switch, lazy } from "solid-js";
+import { createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
 
+import { dayLabel } from "../../lib/format";
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";
+import { useModels } from "../../queries/models";
 import { usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
 import { page } from "../shell/pages";
+import { differences } from "./differences";
 import { Grid } from "./grid";
 import { GalleryKeys } from "./keys";
 import type { Cell } from "./layout";
+import { NothingYet } from "./nothing-yet";
 import { Scrubber } from "./scrubber";
 import {
   activeCount,
@@ -23,6 +27,9 @@ import {
 } from "./state";
 
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
+const ReviewDeck = lazy(() =>
+  import("../dream/review-deck").then((m) => ({ default: m.ReviewDeck })),
+);
 const ACTIVE = ["queued", "running", "cancelling", "failed"];
 
 /** The grid of results, with work tiles leading Today, the date scrubber and the selection bar. */
@@ -36,14 +43,30 @@ export function Results(props: {
   const ids = () => (transient(props.kind).ids ?? "").split(",").map(Number).filter(Boolean);
   const list = useMediaList(() => filterOf(props.kind, c(), transient(props.kind)));
   const listed = useItems(ids);
+  const jumped = () => transient(props.kind).jump;
+  // Items newer than a date jump, oldest first from the jump; without a jump this is the main list's own (cached) query.
+  const newer = useMediaList(() => {
+    const t = transient(props.kind);
+    return t.jump
+      ? {
+          ...filterOf(props.kind, c(), { ...t, jump: undefined }),
+          from: String(t.jump.until + 1),
+          sort: "oldest",
+        }
+      : filterOf(props.kind, c(), t);
+  });
   const jobs = useQueueJobs(),
     previews = usePreviews(),
-    prefs = usePreferences();
+    prefs = usePreferences(),
+    models = useModels();
   const trash = () => c().view === "trash";
   const items = createMemo(() =>
     (ids().length
       ? (listed.data ?? [])
-      : (list.data?.pages.flatMap((p) => p.items ?? []) ?? [])
+      : [
+          ...(jumped() ? (newer.data?.pages.flatMap((p) => p.items ?? []) ?? []).reverse() : []),
+          ...(list.data?.pages.flatMap((p) => p.items ?? []) ?? []),
+        ]
     ).filter(
       (m) =>
         (trash() ? !!m.deletedAt : !m.deletedAt) &&
@@ -53,7 +76,7 @@ export function Results(props: {
     ),
   );
   const work = createMemo(() =>
-    (c().view === "all" && !transient(props.kind).set
+    (c().view === "all" && !c().work && !jumped() && !transient(props.kind).set
       ? jobs.isSuccess
         ? (jobs.data ?? [])
         : []
@@ -74,16 +97,44 @@ export function Results(props: {
     }),
     ...items().map((item) => ({ type: "media" as const, item })),
   ]);
+  const lines = createMemo(() => differences(cells(), models.isSuccess ? models.data : undefined));
   let grid: { scrollToDay: (day: string) => boolean } | undefined;
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
   };
-  // A jump to a day not yet loaded pages on until it is.
-  const jump = async (day: string) => {
-    while (!grid?.scrollToDay(day) && list.hasNextPage) await list.fetchNextPage();
+  const moreNewer = () => {
+    if (jumped() && newer.hasNextPage && !newer.isFetchingNextPage) void newer.fetchNextPage();
+  };
+  // A day not yet loaded restarts the list there, with newer items paging in above.
+  const jump = (day: string) => {
+    if (grid?.scrollToDay(day)) return;
+    if (c().sort !== "newest") return;
+    const [y, m, d] = day.split("-").map(Number);
+    setTransient(props.kind, {
+      ...transient(props.kind),
+      jump: {
+        day,
+        until: new Date(y, m - 1, d + 1).getTime() - 1,
+        label: dayLabel(new Date(y, m - 1, d).getTime()),
+      },
+    });
+    props.scroller.scrollTo({ top: 0 });
   };
   return (
-    <>
+    <Show
+      when={c().view !== "review"}
+      fallback={
+        <div class="flex h-[calc(100dvh-13rem)] min-h-96 flex-col">
+          <Loading fallback={<Busy label="Loading Review" />}>
+            <ReviewDeck
+              items={items()}
+              empty={<Empty>All caught up: nothing left to review.</Empty>}
+              onLow={more}
+            />
+          </Loading>
+        </div>
+      }
+    >
       <Show
         when={cells().length}
         fallback={
@@ -116,10 +167,7 @@ export function Results(props: {
               <Empty>All caught up: nothing left to review.</Empty>
             </Match>
             <Match when={!activeCount(c()) && !c().q && !transient(props.kind).similar}>
-              <Empty>
-                No {props.kind === "video" ? "videos" : "images"} yet. Write a prompt below to make
-                one.
-              </Empty>
+              <NothingYet noun={props.kind === "video" ? "videos" : "images"} />
             </Match>
           </Switch>
         }
@@ -141,21 +189,37 @@ export function Results(props: {
             days={c().sort === "newest" || c().sort === "oldest"}
             tile={c().tile}
             captions={prefs.isSuccess ? prefs.data?.tileCaptions !== false : true}
+            models={models.isSuccess ? models.data : undefined}
+            lines={lines()}
             previews={previews.isSuccess ? (previews.data ?? {}) : {}}
             scroller={props.scroller}
             onEnd={more}
+            onStart={moreNewer}
+            holdTop={!!jumped()}
             ref={(g) => (grid = g)}
           />
         </div>
         <Show when={list.isFetchingNextPage}>
           <Busy label="Loading More" />
         </Show>
+        <Show when={list.isFetchNextPageError}>
+          <Empty
+            class="py-6"
+            action={
+              <Button variant="secondary" onClick={() => void list.fetchNextPage()}>
+                Retry
+              </Button>
+            }
+          >
+            Couldn't load more.
+          </Empty>
+        </Show>
       </Show>
       <Show when={props.days.length > 3 && (c().sort === "newest" || c().sort === "oldest")}>
         <Scrubber
           days={c().sort === "oldest" ? [...props.days].reverse() : props.days}
           scroller={props.scroller}
-          jump={(d) => void jump(d)}
+          jump={jump}
         />
       </Show>
       <Show when={selecting(props.kind)}>
@@ -164,6 +228,6 @@ export function Results(props: {
       <Show when={page() === (props.kind === "video" ? "videos" : "images")}>
         <GalleryKeys kind={props.kind} search={props.search} />
       </Show>
-    </>
+    </Show>
   );
 }

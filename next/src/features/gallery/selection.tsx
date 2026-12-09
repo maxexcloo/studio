@@ -15,7 +15,13 @@ import { useItemActions } from "./actions";
 import { confirmDelete } from "./dialogs";
 import { noop } from "./item-jobs";
 import { selectAll } from "./select-all";
-import { AnimateMenu, CollectionMenu, RecreateMenu, UpscaleMenu } from "./selection-menus";
+import {
+  AnimateMenu,
+  EditMenu,
+  CollectionMenu,
+  RecreateMenu,
+  UpscaleMenu,
+} from "./selection-menus";
 import { selection, setSelecting, setSelection, type Kind } from "./state";
 
 /**
@@ -171,6 +177,7 @@ export function SelectionBar(props: {
                   Hide
                 </Button>
                 <Show when={props.kind === "image"}>
+                  <EditMenu picked={picked()} actions={actions} keep={keep} />
                   <AnimateMenu picked={picked()} actions={actions} keep={keep} />
                 </Show>
                 <UpscaleMenu each={each} actions={actions} />

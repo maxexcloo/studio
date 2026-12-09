@@ -96,7 +96,7 @@ export const useAddVariants = () =>
 export const comparisonTemplate = (id: number) =>
   api.request("GET /api/plugins/compare/comparisons/{id}/recreate", { params: param(id) });
 
-export type ComparisonFilter = { q?: string; verdict?: string; archived?: boolean };
+export type ComparisonFilter = { q?: string; sort?: string; verdict?: string; archived?: boolean };
 /** The saved comparisons, newest first, with the list's search, verdict filter and archive. */
 export const useComparisonList = (filter: () => ComparisonFilter) =>
   useInfiniteQuery(() => {
@@ -108,6 +108,7 @@ export const useComparisonList = (filter: () => ComparisonFilter) =>
           query: {
             cursor: pageParam,
             q: f.q || undefined,
+            sort: f.sort,
             verdict: f.verdict,
             archived: f.archived ? "true" : undefined,
           },

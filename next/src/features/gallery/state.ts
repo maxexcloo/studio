@@ -19,11 +19,17 @@ export type Choices = Record<Facet, string[]> & {
   q: string;
   sort: Sort;
   date: DateRange;
-  starred: boolean;
+  rating: "" | "like" | "neutral" | "dislike";
+  viewed: "" | "viewed" | "unviewed";
+  /** Finished leaves unfinished and failed work tiles out. */
+  work: "" | "finished";
+  comparison: "" | "compared" | "standalone";
   hidden: boolean;
   originals: boolean;
   length: Length;
   tile: "s" | "m" | "l";
+  /** How the Runs view orders its cards. */
+  runSort: keyof typeof RUN_SORTS;
   /** The saved view these filters came from, until they change. */
   saved?: string;
 };
@@ -33,11 +39,15 @@ const fresh = (): Choices => ({
   q: "",
   sort: "newest",
   date: "",
-  starred: false,
+  rating: "",
+  viewed: "",
+  work: "",
+  comparison: "",
   hidden: false,
   originals: false,
   length: "any",
   tile: "m",
+  runSort: "newest",
   model: [],
   lora: [],
   aspect: [],
@@ -52,7 +62,11 @@ export const choices = (kind: Kind) => stores[kind][0];
 /** Changes a choice; changing a filter leaves the saved view it came from. */
 export const choose = (kind: Kind, patch: Partial<Choices>) =>
   stores[kind][1]({
-    ...("saved" in patch || "view" in patch || "sort" in patch || "tile" in patch
+    ...("saved" in patch ||
+    "view" in patch ||
+    "sort" in patch ||
+    "tile" in patch ||
+    "runSort" in patch
       ? {}
       : { saved: undefined }),
     ...patch,
@@ -61,7 +75,10 @@ export const clearFilters = (kind: Kind) =>
   choose(kind, {
     q: "",
     date: "",
-    starred: false,
+    rating: "",
+    viewed: "",
+    work: "",
+    comparison: "",
     hidden: false,
     originals: false,
     length: "any",
@@ -74,6 +91,18 @@ export const clearFilters = (kind: Kind) =>
     saved: undefined,
   });
 
+/** How alike Similar's results must be, remembered for the next Similar. */
+export const STRICTNESS = { close: "Close", similar: "Similar", loose: "Loose" } as const;
+export const SIMILAR_LABELS = {
+  close: "Close to",
+  similar: "Similar to",
+  loose: "Loosely Like",
+} as const;
+export type Strictness = keyof typeof STRICTNESS;
+const [similarity, saveSimilarity] = persisted("similar", { strictness: "similar" as Strictness });
+export const strictness = () => similarity.strictness;
+export const setStrictness = (strictness: Strictness) => saveSimilarity({ strictness });
+
 /** Similar and run narrowing: kept in memory only, so a reload or Back to All drops them. */
 export type Transient = {
   /** Comma-separated ids, as a link from Chat lists them. */
@@ -82,6 +111,8 @@ export type Transient = {
   thread?: { origin: string[]; ref: string };
   similar?: { id: number; title: string };
   set?: { id: string; title: string };
+  /** A date jump: the list starts at that local day (by `until`) and pages newer items in above. */
+  jump?: { day: string; until: number; label: string };
 };
 const [imageTransient, setImageTransient] = createSignal<Transient>({});
 const [videoTransient, setVideoTransient] = createSignal<Transient>({});
@@ -110,6 +141,19 @@ export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: numbe
   month: { label: "Past Month", days: 30 },
   year: { label: "Past Year", days: 365 },
 };
+/** Labels for the single-choice filters beside Date. */
+export const RUN_SORTS = {
+  newest: "Newest First",
+  oldest: "Oldest First",
+  most: "Most Items",
+  fewest: "Fewest Items",
+  name: "Name A–Z",
+  nameReverse: "Name Z–A",
+} as const;
+export const RATINGS = { like: "Starred", neutral: "Unrated", dislike: "Hidden" } as const;
+export const VIEWED = { unviewed: "Unviewed", viewed: "Viewed" } as const;
+export const WORK = { finished: "Finished Only" } as const;
+export const COMPARISONS = { compared: "Comparisons", standalone: "Standalone" } as const;
 export const LENGTHS: Record<
   Exclude<Length, "any">,
   { label: string; test: (s: number) => boolean }
@@ -132,7 +176,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     q: c.q.trim() || undefined,
     collection,
     trash: c.view === "trash" ? "1" : undefined,
-    review: c.view === "review" ? "1" : undefined,
+    review: c.view === "review" ? "pending" : undefined,
     origin: t.thread
       ? t.thread.origin
       : c.view === "uploads"
@@ -140,12 +184,16 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
         : c.origin.length
           ? c.origin
           : undefined,
-    verdict: c.starred ? "like" : undefined,
-    "exclude-disliked": c.hidden || c.view === "trash" ? undefined : "1",
+    verdict: c.rating || undefined,
+    viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
+    comparison: c.comparison || undefined,
+    "exclude-disliked": c.hidden || c.rating || c.view === "trash" ? undefined : "1",
     originals: c.originals ? "1" : undefined,
     from: c.date ? String(since(c.date)) : undefined,
     similar: t.similar ? String(t.similar.id) : undefined,
+    strictness: t.similar ? similarity.strictness : undefined,
     set: t.set?.id,
+    until: t.jump ? String(t.jump.until) : undefined,
     "origin-ref": t.thread?.ref,
     ...Object.fromEntries(
       FACETS.filter((k) => k !== "origin" && c[k].length).map((k) => [k, c[k]]),
@@ -158,7 +206,10 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
 export const activeCount = (c: Choices) =>
   FACETS.reduce((n, k) => n + c[k].length, 0) +
   (c.date ? 1 : 0) +
-  (c.starred ? 1 : 0) +
+  (c.rating ? 1 : 0) +
+  (c.viewed ? 1 : 0) +
+  (c.work ? 1 : 0) +
+  (c.comparison ? 1 : 0) +
   (c.hidden ? 1 : 0) +
   (c.originals ? 1 : 0) +
   (c.length !== "any" ? 1 : 0);
@@ -167,8 +218,11 @@ export const activeCount = (c: Choices) =>
 export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({
   kind,
   q: c.q || undefined,
-  verdict: c.starred ? "like" : undefined,
-  excludeDisliked: !c.hidden,
+  verdict: c.rating || undefined,
+  viewed: c.viewed ? c.viewed === "viewed" : undefined,
+  finished: c.work === "finished" || undefined,
+  comparison: c.comparison || undefined,
+  excludeDisliked: !c.hidden && !c.rating,
   originals: c.originals || undefined,
   models: c.model,
   loras: c.lora,
@@ -187,8 +241,11 @@ export function openView(kind: Kind, view: StoreView) {
     view: "all",
     saved: view.id,
     q: f.q ?? "",
-    starred: f.verdict === "like",
-    hidden: f.excludeDisliked === false,
+    rating: (["like", "neutral", "dislike"] as const).find((r) => r === f.verdict) ?? "",
+    viewed: f.viewed == null ? "" : f.viewed ? "viewed" : "unviewed",
+    work: f.finished ? "finished" : "",
+    comparison: f.comparison === "compared" || f.comparison === "standalone" ? f.comparison : "",
+    hidden: f.excludeDisliked === false && !f.verdict,
     originals: !!f.originals,
     model: f.models ?? [],
     lora: f.loras ?? [],

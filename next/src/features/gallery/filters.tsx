@@ -1,12 +1,52 @@
 import { Loading, Show } from "solid-js";
 
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Loading as Busy } from "../../ui/empty";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { Facets } from "./facets";
-import { choices, choose, clearFilters, LENGTHS, RANGES, type Choices, type Kind } from "./state";
+import {
+  choices,
+  choose,
+  clearFilters,
+  COMPARISONS,
+  LENGTHS,
+  RANGES,
+  RATINGS,
+  VIEWED,
+  WORK,
+  type Choices,
+  type Kind,
+} from "./state";
+
+/** One single-choice filter: Any, then each option. */
+function Single<K extends string>(props: {
+  title: string;
+  value: "" | K;
+  options: Record<K, string>;
+  onChange: (value: "" | K) => void;
+}) {
+  return (
+    <section class="space-y-2">
+      <h3 class="text-sm font-medium">{props.title}</h3>
+      <Segmented
+        label={props.title}
+        class="w-full"
+        value={props.value || "any"}
+        onChange={(v) => props.onChange(v === "any" ? "" : (v as K))}
+        options={[
+          { value: "any", label: "Any" },
+          ...(Object.entries(props.options) as [K, string][]).map(([value, label]) => ({
+            value,
+            label,
+          })),
+        ]}
+      />
+    </section>
+  );
+}
 
 export function FilterSheet(props: {
   kind: Kind;
@@ -15,6 +55,7 @@ export function FilterSheet(props: {
   count?: number;
 }) {
   const c = () => choices(props.kind);
+  const me = useMe();
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
   return (
     <Sheet
@@ -36,11 +77,6 @@ export function FilterSheet(props: {
       <div class="space-y-6 pt-1 pb-2">
         <section>
           <SwitchRow
-            label="Starred Only"
-            checked={c().starred}
-            onChange={(starred) => set({ starred })}
-          />
-          <SwitchRow
             label="Show Hidden"
             hint="Hidden items show dimmed"
             checked={c().hidden}
@@ -53,6 +89,34 @@ export function FilterSheet(props: {
             onChange={(originals) => set({ originals })}
           />
         </section>
+        <Show when={c().view !== "review"}>
+          <Single
+            title="Rating"
+            value={c().rating}
+            options={RATINGS}
+            onChange={(rating) => set({ rating })}
+          />
+        </Show>
+        <Single
+          title="Viewed Status"
+          value={c().viewed}
+          options={VIEWED}
+          onChange={(viewed) => set({ viewed })}
+        />
+        <Single
+          title="Work Status"
+          value={c().work}
+          options={WORK}
+          onChange={(work) => set({ work })}
+        />
+        <Show when={hasPlugin(me, "compare")}>
+          <Single
+            title="Comparison Status"
+            value={c().comparison}
+            options={COMPARISONS}
+            onChange={(comparison) => set({ comparison })}
+          />
+        </Show>
         <section class="space-y-2">
           <h3 class="text-sm font-medium">Date</h3>
           <Segmented
