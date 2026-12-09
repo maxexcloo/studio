@@ -1,0 +1,116 @@
+import type PhotoSwipe from "photoswipe";
+import type { PhotoSwipeOptions, SlideData } from "photoswipe";
+
+import { fileUrl, placeholder, posterUrl, thumbUrl, type Media } from "../../api/media";
+import { desktop } from "../../lib/viewport";
+import { sound } from "./video";
+
+export const slide = (m: Media): SlideData =>
+  m.kind === "video"
+    ? {
+        type: "video",
+        src: fileUrl(m),
+        msrc: posterUrl(m),
+        width: m.width,
+        height: m.height,
+        alt: m.title,
+      }
+    : { src: fileUrl(m), msrc: thumbUrl(m), width: m.width, height: m.height, alt: m.title };
+
+/** Videos as plain elements that play on the active slide, and the open animation from the tile. */
+export function slideContent(
+  viewer: PhotoSwipe,
+  items: () => Media[],
+  onVideo: (v: HTMLVideoElement | undefined) => void,
+) {
+  viewer.on("contentLoad", (e) => {
+    if (e.content.type !== "video") return;
+    e.preventDefault();
+    const active = !!e.content.slide?.isActive;
+    const v = Object.assign(document.createElement("video"), {
+      src: e.content.data.src!,
+      poster: e.content.data.msrc!,
+      muted: sound.muted,
+      loop: true,
+      playsInline: true,
+      preload: active ? "auto" : "metadata",
+      autoplay: active,
+    });
+    v.className = "pointer-events-none size-full object-contain";
+    e.content.element = document.createElement("div");
+    e.content.element.dataset.media = "";
+    e.content.element.append(v);
+    e.content.onLoaded();
+  });
+  viewer.on("contentActivate", ({ content }) => {
+    const v = content.element?.querySelector("video") ?? undefined;
+    if (v) {
+      v.muted = sound.muted;
+      void v.play().catch(() => {
+        v.muted = true;
+        return v.play().catch(() => {});
+      });
+    }
+    onVideo(v);
+  });
+  viewer.on("contentDeactivate", ({ content }) => content.element?.querySelector("video")?.pause());
+  viewer.addFilter("placeholderSrc", (src, content) => src || placeholder(items()[content.index]));
+  viewer.addFilter("thumbEl", (el, _data, i) => {
+    const img = document.querySelector<HTMLElement>(`[data-id="${items()[i].id}"] img`),
+      r = img?.getBoundingClientRect();
+    return r && r.bottom > 0 && r.top < innerHeight ? img! : el!;
+  });
+}
+
+/** Our own gestures replace PhotoSwipe's tap actions; `inset` is the details panel's width. */
+export const viewerOptions = (
+  dataSource: SlideData[],
+  index: number,
+  inset: () => number,
+): PhotoSwipeOptions => ({
+  dataSource,
+  index,
+  bgOpacity: 1,
+  loop: false,
+  preload: [2, 2],
+  showHideAnimationType: "zoom",
+  showAnimationDuration: 250,
+  hideAnimationDuration: 250,
+  tapAction: false,
+  doubleTapAction: false,
+  imageClickAction: false,
+  bgClickAction: false,
+  clickToCloseNonZoomable: false,
+  arrowPrev: desktop(),
+  arrowNext: desktop(),
+  trapFocus: true,
+  returnFocus: true,
+  wheelToZoom: true,
+  zoom: false,
+  close: false,
+  counter: false,
+  arrowKeys: false,
+  escKey: false,
+  paddingFn: () =>
+    desktop()
+      ? { top: 72, bottom: 212, left: 24, right: inset() + 24 }
+      : { top: 0, bottom: 0, left: 0, right: 0 },
+});
+
+export const zoomShortcuts = (pswp: () => PhotoSwipe | undefined) => [
+  {
+    keys: "+ or =",
+    label: "Zoom In",
+    run: () => pswp()?.currSlide && pswp()!.zoomTo(pswp()!.currSlide!.currZoomLevel * 1.5),
+  },
+  {
+    keys: "-",
+    label: "Zoom Out",
+    run: () => pswp()?.currSlide && pswp()!.zoomTo(pswp()!.currSlide!.currZoomLevel / 1.5),
+  },
+  {
+    keys: "0",
+    label: "Fit",
+    run: () => pswp()?.currSlide && pswp()!.zoomTo(pswp()!.currSlide!.zoomLevels.fit),
+  },
+];
