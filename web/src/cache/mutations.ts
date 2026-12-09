@@ -37,14 +37,25 @@ function rollBackMedia(client: QueryClient) {
   };
 }
 
-/** Sets a verdict; `null` undoes the latest verdict change, which only the server can resolve. */
+/**
+ * Sets a verdict, with an issue only for a dislike; `null` undoes the latest verdict change, which
+ * only the server can resolve.
+ */
 export const verdictMutation = (client: QueryClient) =>
   mutationOptions({
-    mutationFn: ({ id, verdict }: { id: number; verdict: Verdict | null }) => {
+    mutationFn: ({
+      id,
+      issue,
+      verdict,
+    }: {
+      id: number;
+      issue?: string;
+      verdict: Verdict | null;
+    }) => {
       const params = { id: String(id) };
       return verdict === null
         ? api.request("DELETE /api/media/{id}/verdict", { params })
-        : api.request("PUT /api/media/{id}/verdict", { body: { verdict }, params });
+        : api.request("PUT /api/media/{id}/verdict", { body: { issue, verdict }, params });
     },
     onError: rollBackMedia(client),
     onMutate: ({ id, verdict }) =>
