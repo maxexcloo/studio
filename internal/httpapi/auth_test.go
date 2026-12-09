@@ -224,6 +224,22 @@ func TestOIDCCookieSession(t *testing.T) {
 	signInResult(start.Query().Get("state"), "refused")
 }
 
+func TestOIDCReturnsToItsApp(t *testing.T) {
+	t.Parallel()
+	f, redirect := oidcStudio(t)
+	for back, want := range map[string]string{"/next/": "/next/", "//elsewhere.example": "/", "https://elsewhere.example": "/", "": "/"} {
+		login := request(t, f, "GET", "/api/auth/login?return="+url.QueryEscape(back), "", nil, 303)
+		login.Body.Close()
+		start, _ := login.Location()
+		redirect.Store(start)
+		callback := request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(start.Query().Get("state")), "", nil, 303)
+		callback.Body.Close()
+		if got := callback.Header.Get("Location"); got != want {
+			t.Fatalf("return %q went to %q, want %q", back, got, want)
+		}
+	}
+}
+
 func TestAppShellFallback(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir(), "")

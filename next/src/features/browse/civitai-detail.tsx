@@ -19,16 +19,17 @@ import { useImported, USES, type Use } from "./use";
 /** A model's page: versions, trigger words, licence, samples and Add to Library. */
 export function CivitaiModel(props: { id?: number; saved: boolean; onClose: () => void }) {
   const model = useCivitaiModel(() => props.id),
+    data = () => (model.isSuccess ? model.data : undefined),
     install = useCivitaiInstall(),
     bookmark = useCivitaiBookmark();
   const [version, setVersion] = createSignal("");
   const current = () =>
-    model.data?.modelVersions?.find((v) => v.name === version()) ?? model.data?.modelVersions?.[0];
+    data()?.modelVersions?.find((v) => v.name === version()) ?? data()?.modelVersions?.[0];
   const licence = () =>
     [
-      model.data?.allowCommercialUse ? "Commercial use" : "No commercial use",
-      model.data?.allowDerivatives ? "derivatives allowed" : "no derivatives",
-      model.data?.allowNoCredit ? "no credit needed" : "credit the creator",
+      data()?.allowCommercialUse ? "Commercial use" : "No commercial use",
+      data()?.allowDerivatives ? "derivatives allowed" : "no derivatives",
+      data()?.allowNoCredit ? "no credit needed" : "credit the creator",
     ].join(" · ");
   return (
     <Sheet
@@ -39,12 +40,12 @@ export function CivitaiModel(props: { id?: number; saved: boolean; onClose: () =
           props.onClose();
         }
       }}
-      title={model.data?.name ?? "Model"}
+      title={data()?.name ?? "Model"}
       placement="right"
       tall
     >
       <Show
-        when={model.data}
+        when={data()}
         fallback={
           <div class="flex justify-center py-16">
             <Spinner />

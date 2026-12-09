@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from "@solidjs/router";
-import { Portal, type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { ArrowLeft, Ellipsis } from "lucide";
 import { createMemo, createSignal, Errored, Loading, Show } from "solid-js";
 
@@ -14,6 +14,7 @@ import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { useComparisonMenu } from "./menu";
 import { type Side as SideOf, sidesOf } from "./sides";
@@ -32,7 +33,6 @@ export default function Compare() {
   const navigate = useNavigate();
   const comparison = useComparison(() => Number(params.id));
   const back = () => navigate("/images");
-  useShortcuts("Compare", [{ keys: "Escape", label: "Back", run: back }]);
   const gone = (
     <Empty
       action={
@@ -45,21 +45,15 @@ export default function Compare() {
     </Empty>
   );
   return (
-    <Portal>
-      <div
-        role="dialog"
-        aria-label="Comparison"
-        class="fixed inset-0 z-[45] flex flex-col bg-background pt-[env(safe-area-inset-top)] text-foreground"
-      >
-        <Errored fallback={gone}>
-          <Loading fallback={<Busy label="Loading Comparison" />}>
-            <Show when={comparison.data} fallback={gone}>
-              {(c) => <Workspace id={c().id} back={back} />}
-            </Show>
-          </Loading>
-        </Errored>
-      </div>
-    </Portal>
+    <Screen label="Comparison" onClose={back}>
+      <Errored fallback={gone}>
+        <Loading fallback={<Busy label="Loading Comparison" />}>
+          <Show when={comparison.data} fallback={gone}>
+            {(c) => <Workspace id={c().id} back={back} />}
+          </Show>
+        </Loading>
+      </Errored>
+    </Screen>
   );
 }
 

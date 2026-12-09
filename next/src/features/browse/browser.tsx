@@ -7,6 +7,7 @@ import { Button } from "../../ui/button";
 import { Loading as LoadingLine } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
+import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { browsing, setBrowsing, type Source } from "./open";
 
@@ -54,10 +55,10 @@ export function Browser() {
       <Show
         when={desktop()}
         fallback={
-          <div
-            role="dialog"
-            aria-label="Browse"
-            class="fixed inset-0 z-30 flex flex-col bg-background pt-[env(safe-area-inset-top)] animate-[rise_var(--duration-sheet)_var(--ease-spring)]"
+          <Screen
+            label="Browse"
+            onClose={close}
+            class="z-30! animate-[rise_var(--duration-sheet)_var(--ease-spring)]"
           >
             <div class="flex items-center justify-between px-4 py-2">
               <h2 class="text-lg font-semibold">Browse</h2>
@@ -66,7 +67,7 @@ export function Browser() {
               </Button>
             </div>
             {body()}
-          </div>
+          </Screen>
         }
       >
         <Modal

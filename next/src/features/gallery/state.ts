@@ -18,6 +18,8 @@ export type Choices = Record<Facet, string[]> & {
   view: string;
   q: string;
   sort: Sort;
+  /** Fixes the order of the Random and Variety sorts until one is picked again. */
+  seed: string;
   date: DateRange;
   rating: "" | "like" | "neutral" | "dislike";
   viewed: "" | "viewed" | "unviewed";
@@ -38,6 +40,7 @@ const fresh = (): Choices => ({
   view: "all",
   q: "",
   sort: "newest",
+  seed: "0",
   date: "",
   rating: "",
   viewed: "",
@@ -69,6 +72,7 @@ export const choose = (kind: Kind, patch: Partial<Choices>) =>
     "runSort" in patch
       ? {}
       : { saved: undefined }),
+    ...("sort" in patch ? { seed: String(Math.floor(Math.random() * 2 ** 31)) } : {}),
     ...patch,
   });
 export const clearFilters = (kind: Kind) =>
@@ -173,6 +177,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
   const f: MediaFilter = {
     kind,
     sort: c.sort,
+    seed: c.sort === "random" || c.sort === "variety" ? c.seed : undefined,
     q: c.q.trim() || undefined,
     collection,
     trash: c.view === "trash" ? "1" : undefined,

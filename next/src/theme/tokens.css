@@ -78,6 +78,8 @@
 }
 
 :root {
+  /* Above HeroUI's modal backdrop (100000), so popovers opened from a dialog show over it; a submenu sits one higher. */
+  --layer-popover: 100001;
   --radius: 0.625rem;
   --field-radius: var(--radius-md);
   --kb: 0px;

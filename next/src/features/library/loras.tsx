@@ -82,7 +82,9 @@ export function Loras() {
       <Heading
         action={
           <Show when={checked()}>
-            <span class="text-xs text-muted">Checked Civitai {ago(checked())} ago</span>
+            <span class="text-xs text-muted">
+              Checked Civitai {ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}
+            </span>
           </Show>
         }
       >

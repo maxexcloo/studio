@@ -4,6 +4,7 @@ import { createSignal, createStore, snapshot } from "solid-js";
 
 import type { Media } from "../../api/media";
 import { paramsOf } from "../../api/media";
+import { accountKey } from "../../lib/account";
 import type { VideoMode } from "./profile";
 
 export type Kind = "image" | "video";
@@ -54,7 +55,7 @@ const fresh = (kind: Kind): Draft => ({
   videoMode: "frames",
 });
 
-const KEY = "studio:draft";
+const KEY = accountKey("draft");
 const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as {
   kind: Kind;
   image: Draft;

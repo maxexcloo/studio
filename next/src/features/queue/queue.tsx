@@ -1,10 +1,11 @@
 import { ListOrdered } from "lucide";
-import { lazy, Loading, Show } from "solid-js";
+import { Errored, lazy, Loading, Show } from "solid-js";
 
 import { connection } from "../../queries/events";
 import { useQueueJobs, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
 import { Spinner } from "../../ui/empty";
+import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 import { summary, UNHEALTHY } from "./model";
@@ -91,12 +92,18 @@ export function Queue() {
           title={summary(state.isSuccess ? state.data : undefined, list())}
           class="button button--ghost button--md button--icon-only relative"
         >
-          <Loading fallback={<Icon of={ListOrdered} class="size-5" />}>
-            <Glyph />
-          </Loading>
+          <Errored fallback={<Icon of={ListOrdered} class="size-5" />}>
+            <Loading fallback={<Icon of={ListOrdered} class="size-5" />}>
+              <Glyph />
+            </Loading>
+          </Errored>
         </button>
       )}
-      footer={<Health />}
+      footer={
+        <Guard compact what="the services">
+          <Health />
+        </Guard>
+      }
     >
       {(close) => (
         <Loading
@@ -107,7 +114,9 @@ export function Queue() {
             </p>
           }
         >
-          <QueuePanel close={close} />
+          <Guard what="the queue">
+            <QueuePanel close={close} />
+          </Guard>
         </Loading>
       )}
     </Popup>

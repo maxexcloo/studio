@@ -7,6 +7,7 @@ import type {
 } from "studio-web/types";
 
 import { api, StudioError } from "../api/client";
+import { adopt, forget } from "../lib/account";
 import { disablePush } from "../lib/push";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
@@ -16,20 +17,26 @@ type Me = StudioResponse<"GET /api/me">;
 const local = { signIn: ["sign-in"], work: ["work-defaults"] };
 
 const SIGN_IN = "sign-in";
-/** Where this tab was before single sign-on, which always returns to "/". */
-export const DESTINATION = "studio-sign-in-destination";
+/** Where this tab was before single sign-on, which returns to the app's root. */
+export const DESTINATION = "studio-next-sign-in-destination";
+/** A path in this app, so a link cannot send anyone elsewhere. */
+export const appPath = (p: string | undefined) =>
+  p !== undefined && p.startsWith("/") && !p.startsWith("//") && !p.includes("\\") ? p : undefined;
 const returnToDestination = () => {
-  const to = sessionStorage.getItem(DESTINATION);
-  if (to === null) return;
+  const to = appPath(sessionStorage.getItem(DESTINATION) ?? undefined);
   sessionStorage.removeItem(DESTINATION);
-  if (to.startsWith("/") && !to.startsWith("//"))
-    location.replace(`${import.meta.env.BASE_URL}${to.slice(1)}`);
+  if (to) location.replace(`${import.meta.env.BASE_URL}${to.slice(1)}`);
 };
 /** An account without a session goes to sign-in, which brings it back to the page it left. */
 const toSignIn = () => {
   const here = location.pathname.slice(import.meta.env.BASE_URL.length - 1) + location.search;
-  if (!here.startsWith(`/${SIGN_IN}`))
-    location.replace(`${import.meta.env.BASE_URL}${SIGN_IN}?next=${encodeURIComponent(here)}`);
+  if (here.startsWith(`/${SIGN_IN}`)) return;
+  forget();
+  // Single sign-on ending at the root says how it went, which Sign In shows rather than starting over.
+  const outcome = new URLSearchParams(location.search).get(SIGN_IN);
+  location.replace(
+    `${import.meta.env.BASE_URL}${SIGN_IN}?${outcome ? `${SIGN_IN}=${outcome}` : `next=${encodeURIComponent(here)}`}`,
+  );
 };
 export const useMe = () =>
   useQuery(() => ({
@@ -37,6 +44,7 @@ export const useMe = () =>
     queryFn: () =>
       api.request("GET /api/me").then(
         (me) => {
+          adopt(me.id);
           returnToDestination();
           return me;
         },
@@ -130,6 +138,7 @@ export const changePassword = (body: { current: string; password: string }) =>
 export const signOut = async () => {
   await disablePush().catch(() => {});
   await api.request("POST /api/auth/logout");
+  forget();
   location.assign(`${import.meta.env.BASE_URL}${SIGN_IN}?sign-in=signed-out`);
 };
 export const signIn = (p: { username: string; password: string; setUp: boolean }) =>

@@ -1,8 +1,7 @@
-import { useNavigate } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
 
 import { dayLabel } from "../../../lib/format";
-import { useSessions, useSignOutSession } from "../../../queries/settings";
+import { signOut as signOutHere, useSessions, useSignOutSession } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, Preview, Row } from "../form";
@@ -11,7 +10,6 @@ import { Group, Preview, Row } from "../form";
 export default function Sessions() {
   const sessions = useSessions();
   const signOut = useSignOutSession();
-  const navigate = useNavigate();
   const [confirming, setConfirming] = createSignal(false);
   const sorted = () =>
     [...(sessions.data ?? [])].sort(
@@ -39,9 +37,7 @@ export default function Sessions() {
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() =>
-                  s.current ? navigate("/sign-in?signed-out=1") : signOut.mutate(s.id)
-                }
+                onClick={() => (s.current ? void signOutHere() : signOut.mutate(s.id))}
               >
                 Sign Out
               </Button>

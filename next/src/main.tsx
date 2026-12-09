@@ -15,8 +15,8 @@ import { queryClient } from "./queries/client";
 const viewer = () => import("./features/viewer/viewer");
 const Viewer = lazy(viewer);
 const none = () => null;
-/** Router 2 never adds `base` to a "/"-led path, so the router sees paths without `/next` and the history adds it. */
-const BASE = "/next";
+/** Router 2 never adds `base` to a "/"-led path, so the router sees paths without the base and the history adds it. */
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const history = browserHistory();
 const Router = createRouter({
   history: {

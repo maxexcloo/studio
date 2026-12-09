@@ -48,7 +48,8 @@ export function Comparisons(props: { kind: Kind }) {
   const waiting = useWaitingComparisons(
     () => props.kind === "image" && unfiltered() && hasPlugin(me, "dream"),
   );
-  const shown = () => (unfiltered() ? (waiting.data ?? []).map(dreamComparison) : []);
+  const shown = () =>
+    unfiltered() ? (waiting.isSuccess ? (waiting.data ?? []) : []).map(dreamComparison) : [];
   const covers = useMediaList(() => ({
     ids: [...mine(), ...shown()].flatMap(ids).join(",") || "0",
   }));

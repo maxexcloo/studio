@@ -11,9 +11,9 @@ const narrowed = (kind: Kind) => {
  * Narrowing (Similar, a run, a date jump, a thread) takes a history entry, so Back leaves it
  * instead of the page; removing its chip takes the entry back.
  */
-export function useNarrowHistory(kind: Kind) {
+export function useNarrowHistory(kind: () => Kind) {
   createEffect(
-    () => narrowed(kind),
+    () => narrowed(kind()),
     (on, was) => {
       if (on && !was) history.pushState({ ...history.state, narrow: true }, "");
       else if (!on && was && history.state?.narrow) history.back();
@@ -21,7 +21,7 @@ export function useNarrowHistory(kind: Kind) {
   );
   onSettled(() => {
     const popped = () => {
-      if (!history.state?.narrow && narrowed(kind)) setTransient(kind, {});
+      if (!history.state?.narrow && narrowed(kind())) setTransient(kind(), {});
     };
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);

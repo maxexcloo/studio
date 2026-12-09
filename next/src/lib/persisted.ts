@@ -1,8 +1,10 @@
 import { createStore, snapshot } from "solid-js";
 
-/** A store saved to localStorage under `studio:<key>`. */
-export function persisted<T extends object>(key: string, init: T) {
-  const k = `studio:${key}`;
+import { accountKey } from "./account";
+
+/** A store saved to localStorage under the account's own key, or `studio:<key>` when `device` makes it device-wide. */
+export function persisted<T extends object>(key: string, init: T, device = false) {
+  const k = device ? `studio:${key}` : accountKey(key);
   const [state, setState] = createStore<T>({
     ...init,
     ...JSON.parse(localStorage.getItem(k) ?? "{}"),

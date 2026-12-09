@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { resets } from "../../../lib/format";
 import {
   useAdmin,
   useInterfaceUsage,
@@ -122,12 +123,10 @@ export default function Usage() {
 export function CloudCredits() {
   const quota = useCloudUsage();
   const credits = useTextCredits();
-  const hours = () =>
-    Math.max(0, Math.round((Date.parse(quota.data?.resetsAt ?? "") - Date.now()) / 3_600_000));
   return (
     <>
       <Group title="Cloud Generations">
-        <Row label="Today" hint={`Resets in ${hours()} h`}>
+        <Row label="Today" hint={resets(quota.data?.resetsAt ?? "")}>
           <span class="text-sm tabular-nums">
             {quota.data?.used} of {quota.data?.limit}
           </span>
