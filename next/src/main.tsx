@@ -2,7 +2,7 @@ import "./theme/index.css";
 import "./theme/presets";
 import "./queries/media";
 import "./queries/jobs";
-import { browserHistory, createRouter } from "@solidjs/router";
+import { browserHistory, createRouter, type LocationChange } from "@solidjs/router";
 import { render } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
 import { lazy } from "solid-js";
@@ -14,9 +14,18 @@ import { queryClient } from "./queries/client";
 const viewer = () => import("./features/viewer/viewer");
 const Viewer = lazy(viewer);
 const none = () => null;
+/** Router 2 never adds `base` to a "/"-led path, so the router sees paths without `/next` and the history adds it. */
+const BASE = "/next";
+const history = browserHistory();
 const Router = createRouter({
-  base: "/next",
-  history: browserHistory(),
+  history: {
+    ...history,
+    get: () => {
+      const at = history.get() as LocationChange;
+      return { ...at, value: at.value.slice(BASE.length) || "/" };
+    },
+    set: (to) => history.set({ ...to, value: BASE + to.value }),
+  },
   routes: [
     { path: "/sign-in", component: lazy(() => import("./features/auth/sign-in")) },
     { path: "/share/:token", component: lazy(() => import("./features/share/share")) },
