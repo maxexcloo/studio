@@ -27,7 +27,9 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
   const images = () => (models.data ?? []).filter((m) => m.capabilities.kind === "image");
   const [model, setModel] = createSignal<string>();
   const chosen = () => model() ?? images()[0]?.id ?? "";
-  const [prompt, setPrompt] = createSignal(d.triggers?.join(", ") || props.lora.name);
+  const [prompt, setPrompt] = createSignal(
+    d.triggers?.join(", ") || untrack(() => props.lora.name),
+  );
   const info = useLoraInfo(() => props.lora.id, chosen);
   const compare = () => {
     switchKind("image");
