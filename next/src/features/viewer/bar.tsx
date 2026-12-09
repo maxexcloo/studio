@@ -14,6 +14,7 @@ import { For, Show } from "solid-js";
 
 import type { Media } from "../../api/media";
 import { desktop } from "../../lib/viewport";
+import { QUEUE_STATUSES, useQueueJobs } from "../../queries/jobs";
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -101,6 +102,13 @@ export function ViewerBar(props: {
               { label: "Details", onSelect: props.onDetails },
             ],
       );
+  const jobs = useQueueJobs();
+  // Verdicts wait while a new version of this result is made.
+  const making = () =>
+    jobs.isSuccess &&
+    jobs.data.some(
+      (j) => j.parentId === props.item.id && QUEUE_STATUSES.slice(0, 3).includes(j.status),
+    );
   const starred = () => props.item.verdict === "like",
     hidden = () => props.item.verdict === "dislike";
   const icons = () => (
@@ -108,6 +116,8 @@ export function ViewerBar(props: {
       <ActionButton
         label={starred() ? "Unstar" : "Star"}
         on={starred()}
+        disabled={making()}
+        title={making() ? "Waiting for the new version" : undefined}
         onClick={() => props.onStar()}
       >
         <Show when={starred()} fallback={<Icon of={Star} />}>
@@ -117,6 +127,8 @@ export function ViewerBar(props: {
       <ActionButton
         label={hidden() ? "Unhide" : "Hide"}
         on={hidden()}
+        disabled={making()}
+        title={making() ? "Waiting for the new version" : undefined}
         onClick={() => props.actions.hide(props.item)}
       >
         <Icon of={hidden() ? Eye : EyeOff} />

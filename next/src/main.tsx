@@ -31,6 +31,7 @@ const Router = createRouter({
     { path: "/share/:token", component: lazy(() => import("./features/share/share")) },
     { path: "/library/:section?", component: lazy(() => import("./features/library/library")) },
     { path: "/settings/:section?", component: lazy(() => import("./features/settings/settings")) },
+    { path: "/compare/dream/:id", component: lazy(() => import("./features/compare/dream")) },
     { path: "/compare/:id", component: lazy(() => import("./features/compare/compare")) },
     { path: ["/images/:id", "/videos/:id"], component: Viewer },
     { path: ["/create", "/create/:id"], component: none },

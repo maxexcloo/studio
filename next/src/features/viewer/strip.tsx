@@ -1,33 +1,73 @@
-import { createEffect, createMemo, For } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
+import type { StoreJob } from "studio-web/types";
 
 import { placeholder, thumbUrl, type Media } from "../../api/media";
 import { persisted } from "../../lib/persisted";
+import { QUEUE_STATUSES, useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
+import { Spinner } from "../../ui/empty";
 import { Segmented } from "../../ui/segmented";
 
 type Source = "results" | "run" | "versions";
+const LABELS: Record<Source, string> = { results: "Results", run: "Run", versions: "Versions" };
 const [strip, saveStrip] = persisted("viewer-strip", { source: "results" as Source });
+
+/** Each version's generations from the original, marked only where the tree branches. */
+function depths(versions: Media[]) {
+  const byId = new Map(versions.map((v) => [v.id, v]));
+  const depth = (v: Media): number =>
+    v.parentId && byId.has(v.parentId) ? 1 + depth(byId.get(v.parentId)!) : 0;
+  const parents = versions.flatMap((v) => (v.parentId ? [v.parentId] : []));
+  const branched = new Set(parents).size < parents.length;
+  return (v: Media) => (branched ? depth(v) : 0);
+}
 
 /**
  * The thumbnail strip centred on the current item, over the viewer's results, the item's run or
- * its versions (the choice is remembered). Thumbnails load lazily.
+ * its versions (the choice is remembered). Versions list newest first, with runs still being made
+ * ahead of them and branches indented. Thumbnails load lazily.
  */
-export function Strip(props: { list: Media[]; item: Media; onPick: (m: Media) => void }) {
+export function Strip(props: {
+  list: Media[];
+  item: Media;
+  onPick: (m: Media) => void;
+  onRun: (j: StoreJob) => void;
+}) {
   let el!: HTMLDivElement;
   const versions = useVersions(() => props.item.id);
-  const items = createMemo(() => {
-    if (strip.source === "run")
-      return props.item.setId
-        ? props.list.filter((m) => m.setId === props.item.setId)
-        : [props.item];
-    if (strip.source === "versions")
-      return versions.isSuccess ? (versions.data ?? [props.item]) : [props.item];
-    return props.list;
+  const jobs = useQueueJobs();
+  const all = () => (versions.isSuccess ? (versions.data ?? [props.item]) : [props.item]);
+  const members = () => new Set(all().map((m) => m.id));
+  const runs = () =>
+    jobs.isSuccess
+      ? jobs.data.filter(
+          (j) =>
+            j.parentId !== undefined &&
+            members().has(j.parentId) &&
+            QUEUE_STATUSES.includes(j.status),
+        )
+      : [];
+  const run = () =>
+    props.item.setId ? props.list.filter((m) => m.setId === props.item.setId) : [props.item];
+  const lists = (): Record<Source, Media[]> => ({
+    results: props.list,
+    run: run(),
+    versions: [...all()].reverse(),
   });
+  const available = () =>
+    (Object.keys(LABELS) as Source[]).filter((k) =>
+      k === "results"
+        ? props.list.length > 1
+        : lists()[k].length + (k === "versions" ? runs().length : 0) > 1,
+    );
+  const source = () => (available().includes(strip.source) ? strip.source : available()[0]);
+  const items = createMemo(() => (source() ? lists()[source()!] : props.list));
+  const depth = createMemo(() => depths(all()));
   createEffect(
     () => items().findIndex((m) => m.id === props.item.id),
     (i) => {
-      (el.children[i] as HTMLElement | undefined)?.scrollIntoView({
+      const runsShown = source() === "versions" ? runs().length : 0;
+      (el.children[i + runsShown] as HTMLElement | undefined)?.scrollIntoView({
         inline: "center",
         block: "nearest",
         behavior: "smooth",
@@ -36,26 +76,40 @@ export function Strip(props: { list: Media[]; item: Media; onPick: (m: Media) =>
   );
   return (
     <div class="pointer-events-auto flex w-full max-w-3xl flex-col items-center gap-2">
-      <Segmented<Source>
-        label="Strip"
-        class="[&_.tabs__list]:bg-black/60 [&_.tabs__tab]:text-white"
-        value={strip.source}
-        onChange={(source) => saveStrip({ source })}
-        options={[
-          { value: "results", label: "Results" },
-          { value: "run", label: "Run" },
-          { value: "versions", label: "Versions" },
-        ]}
-      />
+      <Show when={available().length > 1}>
+        <Segmented<Source>
+          label="Show"
+          class="[&_.tabs__list]:bg-black/60 [&_.tabs__tab]:text-white"
+          value={source()!}
+          onChange={(s) => saveStrip({ source: s })}
+          options={available().map((value) => ({ value, label: LABELS[value] }))}
+        />
+      </Show>
       <div
         ref={el}
         class="flex w-full gap-1 overflow-x-auto px-3 py-0.5 overscroll-x-contain [scrollbar-width:none]"
       >
+        <Show when={source() === "versions"}>
+          <For each={runs()}>
+            {(j) => (
+              <button
+                type="button"
+                aria-label="Version in Progress"
+                onClick={() => props.onRun(j)}
+                class="grid h-13 w-13 shrink-0 place-items-center rounded-sm bg-white/10 text-white outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <Spinner />
+              </button>
+            )}
+          </For>
+        </Show>
         <For each={items()}>
-          {(m) => (
+          {(m, i) => (
             <button
               type="button"
-              aria-label={m.title}
+              aria-label={
+                source() === "versions" ? `Show Version ${items().length - i()}` : m.title
+              }
               aria-current={m.id === props.item.id ? "true" : undefined}
               onClick={() => props.onPick(m)}
               class={[
@@ -65,6 +119,12 @@ export function Strip(props: { list: Media[]; item: Media; onPick: (m: Media) =>
               style={{
                 "aspect-ratio": `${Math.min(1.8, Math.max(0.55, m.width / m.height))}`,
                 "background-image": `url(${placeholder(m)})`,
+                "margin-top":
+                  source() === "versions" ? `${Math.min(depth()(m), 3) * 4}px` : undefined,
+                height:
+                  source() === "versions" && depth()(m)
+                    ? `${52 - Math.min(depth()(m), 3) * 4}px`
+                    : undefined,
               }}
             >
               <img
