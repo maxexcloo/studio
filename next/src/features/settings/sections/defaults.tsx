@@ -31,7 +31,7 @@ function ModelSelect(props: {
 }) {
   return (
     <Select
-      class="w-56"
+      class="w-56 max-md:w-44"
       label={props.label}
       value={props.value || NONE}
       options={[
