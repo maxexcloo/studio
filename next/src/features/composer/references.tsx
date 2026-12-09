@@ -7,11 +7,12 @@ import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
+import { Segmented } from "../../ui/segmented";
 import { TabList } from "../../ui/tabs";
 import { TextField } from "../../ui/text-field";
 import { Chip } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
-import { slots } from "./profile";
+import { slots, takesBoth, type VideoMode } from "./profile";
 import { Grid } from "./reference-grid";
 import { Slots } from "./reference-slots";
 import { useCurrent } from "./submit";
@@ -19,7 +20,7 @@ import { useCurrent } from "./submit";
 /** The References chip: numbered slots by role, unused references, and a picker of the gallery and uploads. */
 export function ReferencesChip() {
   const { current } = useCurrent();
-  const roles = () => slots(current()?.caps ?? { kind: composer.kind });
+  const roles = () => slots(current()?.caps ?? { kind: composer.kind }, draft().videoMode);
   const refs = () => draft().references;
   return (
     <Chip
@@ -91,6 +92,17 @@ function Picker(props: { roles: string[]; close: () => void }) {
       }
     >
       <div class="space-y-3">
+        <Show when={takesBoth(current()?.caps ?? { kind: "video" })}>
+          <Segmented<VideoMode>
+            label="Video Inputs"
+            value={draft().videoMode}
+            onChange={(videoMode) => updateDraft({ videoMode })}
+            options={[
+              { value: "frames", label: "Frames" },
+              { value: "references", label: "References" },
+            ]}
+          />
+        </Show>
         <Slots
           roles={props.roles}
           replacing={replacing()}

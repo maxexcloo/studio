@@ -65,12 +65,23 @@ export const [composer, setComposer] = createStore<{ kind: Kind; image: Draft; v
   image: { ...fresh("image"), ...saved?.image },
   video: { ...fresh("video"), ...saved?.video },
 });
-addEventListener("pagehide", () => localStorage.setItem(KEY, JSON.stringify(snapshot(composer))));
+const save = () => localStorage.setItem(KEY, JSON.stringify(snapshot(composer)));
+addEventListener("pagehide", save);
+document.addEventListener("visibilitychange", () => document.hidden && save());
+let timer = 0;
+/** Saves shortly after the draft stops changing, off the typing path. */
+const saveSoon = () => {
+  clearTimeout(timer);
+  timer = window.setTimeout(save, 800);
+};
 
 /** Bumps on every draft change, so Clear's Undo can tell when the draft moved on. */
 const [revision, setRevision] = createSignal(0, { ownedWrite: true });
 export { revision };
-const touch = () => setRevision((r) => r + 1);
+const touch = () => {
+  setRevision((r) => r + 1);
+  saveSoon();
+};
 
 /** The draft of the output being composed. */
 export const draft = () => composer[composer.kind];

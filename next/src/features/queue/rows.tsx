@@ -125,15 +125,28 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
             <Button size="sm" variant="ghost" label="Edit in Composer" onClick={edit}>
               <Icon of={PencilLine} />
             </Button>
-            <Button size="sm" variant="ghost" label="Retry" onClick={() => retry.mutate(job().id)}>
-              <Icon of={RotateCw} />
-            </Button>
+            <Show when={job().retryable}>
+              <Button
+                size="sm"
+                variant="ghost"
+                label="Retry"
+                onClick={() => retry.mutate(job().id)}
+              >
+                <Icon of={RotateCw} />
+              </Button>
+            </Show>
             <Button size="sm" variant="ghost" label="Clear" onClick={() => cancel.mutate(job().id)}>
               <Icon of={X} />
             </Button>
           </Show>
-          <Show when={job().status === "running"}>
-            <Button size="sm" variant="ghost" label="Stop" onClick={() => cancel.mutate(job().id)}>
+          <Show when={job().status === "running" || job().status === "cancelling"}>
+            <Button
+              size="sm"
+              variant="ghost"
+              label={job().status === "cancelling" ? "Stopping" : "Stop"}
+              disabled={job().status === "cancelling"}
+              onClick={() => cancel.mutate(job().id)}
+            >
               <Icon of={X} />
             </Button>
           </Show>
@@ -177,11 +190,11 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
         </div>
       </div>
       <div class="mt-2 pl-13 empty:hidden">
-        <Show when={job().status === "running"}>
-          <Progress value={Math.round(job().progress * 100)} label="Progress" />
+        <Show when={job().status === "running" || job().status === "cancelling"}>
+          <Progress value={Math.round(job().progress)} label="Progress" />
           <p class="mt-1.5 flex justify-between gap-2 text-xs text-muted tabular-nums">
             <span>
-              Step {Math.max(1, Math.round(job().progress * steps()))} of {steps()}
+              Step {Math.max(1, Math.round((job().progress / 100) * steps()))} of {steps()}
             </span>
             <span>{timeLeft(job(), now()) ?? "Starting…"}</span>
           </p>

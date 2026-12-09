@@ -59,7 +59,7 @@ function Glyph() {
               stroke-width="2"
               stroke-linecap="round"
               stroke-dasharray={String(RING)}
-              stroke-dashoffset={String(RING * (1 - job().progress))}
+              stroke-dashoffset={String(RING * (1 - job().progress / 100))}
               class="transition-[stroke-dashoffset] duration-500 ease-linear"
             />
           </svg>

@@ -45,7 +45,7 @@ export function timeLeft(job: StoreJob, at: number) {
   const elapsed = (at - start.at) / 1000,
     done = job.progress - start.progress;
   if (elapsed < 2 || done <= 0) return;
-  const left = Math.max(1, Math.round(((1 - job.progress) * elapsed) / done));
+  const left = Math.max(1, Math.round(((100 - job.progress) * elapsed) / done));
   return left < 60
     ? `About ${Math.ceil(left / 5) * 5} s Left`
     : `About ${Math.round(left / 60)} min Left`;

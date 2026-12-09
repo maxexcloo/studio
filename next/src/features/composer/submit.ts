@@ -136,7 +136,7 @@ export function useGenerate() {
           base: {
             kind: body.kind,
             model: body.model,
-            settings: body.request as Record<string, JSONValue>,
+            settings: { ...(body.request as Record<string, JSONValue>), n: 1 },
           },
           values: axis === "seed" || axis === "lora" ? values.map(Number) : values,
         };
