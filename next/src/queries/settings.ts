@@ -71,11 +71,11 @@ export const useSavePreferences = () =>
   }));
 export const useSaveSetting = () =>
   useMutation(() => ({
-    mutationFn: ({ key, value }: { key: string; value: string | number | boolean }) =>
+    mutationFn: ({ key, value }: { key: string; value: HttpapiAppSetting["value"] }) =>
       api.request("PUT /api/admin/settings/{key}", { params: { key }, body: { value } }),
     onMutate: ({ key, value }) =>
       optimistic<HttpapiAppSetting[]>(keys.appSettings, (list) =>
-        list.map((s) => (s.key === key ? { ...s, value, source: "app" } : s)),
+        list.map((s) => (s.key === key ? { ...s, value, source: "app", restart: true } : s)),
       ),
     onError: (_e, _v, context) => context?.rollBack(),
     onSuccess: (list) => queryClient.setQueryData(keys.appSettings, list ?? []),

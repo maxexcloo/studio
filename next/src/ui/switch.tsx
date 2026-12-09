@@ -1,11 +1,12 @@
 import { Switch as KSwitch } from "@kobalte/core/switch";
+import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
 import { dataTrue } from "./state";
 
 export function SwitchRow(props: {
   label: string;
-  hint?: string;
+  hint?: JSX.Element;
   checked: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;

@@ -2,31 +2,42 @@ import { Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { HttpapiAppSetting } from "studio-web/types";
 
-import { useAppSettings, useRestart, useSaveSetting } from "../../../queries/settings";
+import { useRestart } from "../../../queries/admin";
+import { useAppSettings, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { Confirm } from "../../../ui/confirm";
 import { Icon } from "../../../ui/icon";
-import { Modal } from "../../../ui/modal";
-import { Select } from "../../../ui/select";
+import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { Group, Locked, Row } from "../form";
+import { useSettingChoices } from "./config-choices";
+import { EditSetting } from "./config-edit";
 
-const ACRONYMS: Record<string, string> = { Api: "API", Nsfw: "NSFW", Url: "URL" };
-/** "generation.retryFailed" → "Retry Failed". */
-const label = (key: string) =>
-  key
-    .split(".")
-    .at(-1)!
-    .replace(/([A-Z])/g, " $1")
-    .replace(/^./, (c) => c.toUpperCase())
-    .split(" ")
-    .map((w) => ACRONYMS[w] ?? w)
+const ACRONYMS = new Set(["mcp", "url"]);
+const title = (words: string[]) =>
+  words
+    .flatMap((w) => w.split("-"))
+    .map((w) => (ACRONYMS.has(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)))
     .join(" ");
-const heading = (key: string) => label(key.split(".")[0]);
-const [restartNeeded, setRestartNeeded] = createSignal(false);
+/** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
+const names = (key: string) => {
+  const parts = key.split(".");
+  if (parts[0] === "plugins") return { group: title([parts[1]]), label: title(parts.slice(2)) };
+  if (parts.length === 1) return { group: "Studio", label: title(parts) };
+  return { group: title([parts[0]]), label: title(parts.slice(1)) };
+};
+/** A value as text, for settings without a control of their own. */
+const shown = (s: HttpapiAppSetting) => {
+  const v = s.value ?? s.default;
+  if (v === undefined || v === null) return "Not set";
+  if (Array.isArray(v)) return v.length ? v.join(", ") : "None";
+  return String(v);
+};
+const NONE = "";
 
-/** Configuration: Studio's settings A–Z. A value in studio.yaml wins and shows locked here. */
+/** Configuration: Studio's settings, grouped by plugin or block. A value in studio.yaml wins and shows locked. */
 export default function Configuration() {
   const [q, setQ] = createSignal("");
   return (
@@ -41,118 +52,132 @@ export default function Configuration() {
         onChange={setQ}
       />
       <Settings
-        match={(s) => `${s.key} ${s.description}`.toLowerCase().includes(q().toLowerCase())}
+        match={(s) =>
+          `${names(s.key).group} ${names(s.key).label} ${s.description}`
+            .toLowerCase()
+            .includes(q().toLowerCase())
+        }
       />
     </>
   );
 }
-export const Reddit = () => <Settings match={(s) => s.key.startsWith("reddit.")} />;
-export const Civitai = () => <Settings match={(s) => s.key.startsWith("civitai.")} />;
+export const Reddit = () => <Settings match={(s) => s.key.startsWith("plugins.reddit.")} />;
+export const Civitai = () => <Settings match={(s) => s.key.startsWith("plugins.civitai.")} />;
 
 function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
   const settings = useAppSettings();
   const restart = useRestart();
+  const choices = useSettingChoices(() => settings.data ?? []);
+  const [restarting, setRestarting] = createSignal(false);
   const groups = createMemo(() => {
-    const shown = (settings.data ?? [])
-      .filter(props.match)
-      .sort((a, b) => a.key.localeCompare(b.key));
-    return [...new Set(shown.map((s) => heading(s.key)))].map((title) => ({
-      title,
-      list: shown.filter((s) => heading(s.key) === title),
-    }));
+    const shown = (settings.data ?? []).filter(props.match);
+    const order = (s: HttpapiAppSetting) => (s.key.endsWith(".enabled") ? "" : names(s.key).label);
+    return [...new Set(shown.map((s) => names(s.key).group))]
+      .sort((a, b) => a.localeCompare(b))
+      .map((group) => ({
+        group,
+        list: shown
+          .filter((s) => names(s.key).group === group)
+          .sort((a, b) => order(a).localeCompare(order(b))),
+      }));
   });
   return (
     <>
-      <Show when={restartNeeded()}>
-        <div class="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3 text-sm">
-          <span>Some changes apply after Studio restarts.</span>
-          <Button
-            size="sm"
-            onClick={() => {
-              restart.mutate();
-              setRestartNeeded(false);
-            }}
-            disabled={restart.isPending}
-          >
-            Restart Studio
-          </Button>
-        </div>
+      <Show when={settings.data?.some((s) => s.restart)}>
+        <Group>
+          <Row label="Restart Studio" hint="Changed settings apply once Studio restarts.">
+            <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
+              Restart
+            </Button>
+          </Row>
+        </Group>
       </Show>
       <For
         each={groups()}
         fallback={<p class="py-8 text-center text-sm text-muted">No settings match.</p>}
       >
         {(g) => (
-          <Group title={g.title}>
-            <For each={g.list}>{(s) => <Setting setting={s} />}</For>
+          <Group title={g.group}>
+            <For each={g.list}>{(s) => <Setting setting={s} choices={choices().get(s.key)} />}</For>
           </Group>
         )}
       </For>
+      <Confirm
+        open={restarting()}
+        onOpenChange={setRestarting}
+        title="Restart Studio"
+        action="Restart"
+        onConfirm={() => restart.mutate()}
+      >
+        Studio stops for a few seconds and starts again with the changed settings. Unfinished work
+        carries on once it is back.
+      </Confirm>
     </>
   );
 }
 
-function Setting(props: { setting: HttpapiAppSetting }) {
+function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
   const s = () => props.setting;
+  const label = () => names(s().key).label;
   const locked = () => s().source === "file";
-  const set = (value: string | number | boolean) => {
-    save.mutate({ key: s().key, value });
-    if (s().restart) setRestartNeeded(true);
-  };
-  const hint = () =>
-    `${s().description}${s().restart && !locked() ? " Applies after a restart." : ""}`;
+  const set = (value: HttpapiAppSetting["value"]) => save.mutate({ key: s().key, value });
+  const hint = () => (
+    <>
+      <span class="block">
+        {s().description}
+        {s().restart && !locked() ? " Applies once Studio restarts." : ""}
+      </span>
+      <Show when={locked()}>
+        <Locked />
+      </Show>
+    </>
+  );
+  const value = () => s().value ?? s().default;
   return (
-    <Show
-      when={!locked()}
-      fallback={
-        <Row
-          label={label(s().key)}
-          hint={
-            <>
-              <span class="block">{hint()}</span>
-              <Locked />
-            </>
-          }
-        >
-          <span class="max-w-40 truncate text-sm text-muted">{String(s().value)}</span>
-        </Row>
-      }
-    >
+    <>
       <Show
-        when={s().kind === "bool"}
+        when={s().kind === "switch"}
         fallback={
-          <Row label={label(s().key)} hint={hint()}>
+          <Row label={label()} hint={hint()}>
             <Show
-              when={s().kind === "enum"}
+              when={s().kind === "number"}
               fallback={
                 <Show
-                  when={s().kind === "int" && (s().max ?? 0) <= 1000}
+                  when={props.choices && s().kind === "text"}
                   fallback={
                     <>
-                      <span class="max-w-40 truncate text-sm text-muted">{String(s().value)}</span>
-                      <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+                      <span class="max-w-40 truncate text-sm text-muted">{shown(s())}</span>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={locked()}
+                        label={`Edit ${label()}`}
+                        onClick={() => setEditing(true)}
+                      >
                         Edit…
                       </Button>
                     </>
                   }
                 >
-                  <Stepper
-                    label={label(s().key)}
-                    value={s().value as number}
-                    min={s().min ?? 0}
-                    max={s().max ?? 1000}
-                    onChange={set}
+                  <Select
+                    class="w-44"
+                    label={label()}
+                    disabled={locked()}
+                    value={typeof s().value === "string" ? (s().value as string) : NONE}
+                    options={[{ value: NONE, label: "Not set" }, ...props.choices!]}
+                    onChange={(v) => set(v || null)}
                   />
                 </Show>
               }
             >
-              <Select
-                class="w-40"
-                label={label(s().key)}
-                value={String(s().value)}
-                options={s().options!.split(",")}
+              <Stepper
+                label={label()}
+                value={Number(value() ?? 0)}
+                min={s().min ?? 0}
+                max={s().max ?? Number.MAX_SAFE_INTEGER}
+                disabled={locked()}
                 onChange={set}
               />
             </Show>
@@ -160,69 +185,21 @@ function Setting(props: { setting: HttpapiAppSetting }) {
         }
       >
         <SwitchRow
-          label={label(s().key)}
+          label={label()}
           hint={hint()}
-          checked={s().value as boolean}
+          checked={value() === true}
+          disabled={locked()}
           onChange={set}
         />
       </Show>
-      <Modal
-        open={editing()}
-        onOpenChange={setEditing}
-        title={label(s().key)}
-        class="w-[min(28rem,calc(100vw-2rem))]"
-      >
-        <EditValue
+      <Show when={editing()}>
+        <EditSetting
           setting={s()}
-          onSave={(v) => {
-            set(v);
-            setEditing(false);
-          }}
-          onCancel={() => setEditing(false)}
+          label={label()}
+          choices={props.choices}
+          onClose={() => setEditing(false)}
         />
-      </Modal>
-    </Show>
-  );
-}
-
-function EditValue(props: {
-  setting: HttpapiAppSetting;
-  onSave: (v: string | number) => void;
-  onCancel: () => void;
-}) {
-  const [value, setValue] = createSignal(() => String(props.setting.value));
-  const int = () => props.setting.kind === "int";
-  const valid = () =>
-    !int() ||
-    (Number.isInteger(Number(value())) &&
-      Number(value()) >= (props.setting.min ?? -Infinity) &&
-      Number(value()) <= (props.setting.max ?? Infinity));
-  return (
-    <form
-      class="space-y-4 px-6 pb-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (valid()) props.onSave(int() ? Number(value()) : value());
-      }}
-    >
-      <TextField
-        label={props.setting.kind === "secret" ? "Environment Variable" : "Value"}
-        value={value()}
-        onChange={setValue}
-        inputmode={int() ? "numeric" : "text"}
-      />
-      <p class="text-xs text-muted">
-        {props.setting.description}
-        {int() ? ` Between ${props.setting.min} and ${props.setting.max}.` : ""}
-      </p>
-      <div class="flex justify-end gap-2">
-        <Button variant="tertiary" onClick={() => props.onCancel()}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!valid()}>
-          Save
-        </Button>
-      </div>
-    </form>
+      </Show>
+    </>
   );
 }
