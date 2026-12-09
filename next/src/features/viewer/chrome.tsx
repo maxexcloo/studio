@@ -97,9 +97,9 @@ export function ViewerChrome(props: {
                   ? "Run Failed"
                   : j().status === "queued"
                     ? `Run Again · Waiting, ${j().queuePosition || 1} in Line`
-                    : `Running Again · ${Math.round(j().progress * 100)}%`}
+                    : `Running Again · ${Math.round(j().progress)}%`}
               </p>
-              <Progress value={Math.round(j().progress * 100)} label="Run Again" />
+              <Progress value={Math.round(j().progress)} label="Run Again" />
             </div>
           )}
         </Show>
