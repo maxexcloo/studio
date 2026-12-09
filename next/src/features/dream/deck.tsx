@@ -8,6 +8,7 @@ import {
   useCardMedia,
   useCards,
   useDreamState,
+  useParent,
   useProjects,
   useUndoVerdict,
   useVerdict,
@@ -50,6 +51,8 @@ export function Deck() {
     return c ? takeIds(c) : [];
   };
   const media = useCardMedia(ids);
+  const [original, setOriginal] = createSignal(false);
+  const parent = useParent(() => (media.isSuccess ? media.data[0]?.parentId : undefined));
   createEffect(() => cards.data.slice(1, 7), prefetchCards);
   const status = () =>
     !state.data.settings.enabled
@@ -57,7 +60,8 @@ export function Deck() {
       : state.data.paused
         ? "Paused"
         : (STATUS[state.data.status] ?? STATUS.waiting);
-  const project = (id?: number) => projects.data.find((p) => p.id === id)?.name;
+  const projectOf = (id?: number) => projects.data.find((p) => p.id === id);
+  const project = (id?: number) => projectOf(id)?.name;
 
   const mark = (id: number, patch: Mark) =>
     setMarks((m) => {
@@ -96,6 +100,7 @@ export function Deck() {
     });
     setFocus(0);
     setBare(false);
+    setOriginal(false);
   };
   const judge = async (action: Verdict, reason?: Reason) => {
     const c = card();
@@ -148,14 +153,19 @@ export function Deck() {
               <div
                 ref={(el) => {
                   front = el;
-                  swipe(el, stamps, (dir) => void judge(dir > 0 ? "accept" : "dislike"));
+                  swipe(
+                    el,
+                    stamps,
+                    (dir) => void judge(dir > 0 ? "accept" : "dislike"),
+                    (up) => (up ? setDetails(true) : setBare((b) => !b)),
+                  );
                 }}
-                class="absolute inset-0 grid touch-pan-y place-items-center"
+                class="absolute inset-0 grid touch-none place-items-center"
               >
                 <Loading fallback={<div class="size-full animate-pulse rounded-lg bg-surface" />}>
                   <Front
                     card={c()}
-                    media={media.data}
+                    media={original() && parent.data ? [parent.data] : media.data}
                     focus={focus()}
                     marks={marks}
                     bare={bare()}
@@ -166,6 +176,19 @@ export function Deck() {
                     onWhy={() => setDetails(true)}
                   />
                 </Loading>
+                <Show when={parent.data && ids().length === 1}>
+                  <button
+                    type="button"
+                    aria-pressed={original() ? "true" : "false"}
+                    onClick={() => setOriginal((o) => !o)}
+                    class={[
+                      "absolute bottom-3 left-3 min-h-11 rounded-full bg-black/60 px-4 text-sm text-white transition-opacity duration-(--duration-base)",
+                      { "pointer-events-none opacity-0": bare() },
+                    ]}
+                  >
+                    {original() ? "Original" : "Current"}
+                  </button>
+                </Show>
                 <Stamp ref={(el) => (stamps.accept = el)} class="left-6 -rotate-12">
                   Accept
                 </Stamp>
@@ -179,7 +202,7 @@ export function Deck() {
                   onOpenChange={setDetails}
                   card={c()}
                   media={media.data[focus()]}
-                  project={project(c().projectId)}
+                  project={projectOf(c().projectId)}
                   onReport={report}
                 />
               </Loading>

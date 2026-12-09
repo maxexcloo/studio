@@ -1,11 +1,13 @@
 import { useNavigate } from "@solidjs/router";
-import { Clapperboard, Flag, Maximize2, MessageSquare, RotateCcw } from "lucide";
+import { Clapperboard, Flag, Layers, Maximize2, MessageSquare, RotateCcw, Sparkles } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { DreamCard } from "studio-web/types";
+import { toast } from "solid-sonner";
+import type { DreamCard, DreamProject } from "studio-web/types";
 
 import { paramsOf, type Media } from "../../api/media";
+import { thumbUrl } from "../../api/media";
 import { dateTime } from "../../lib/format";
-import { useCardNotes } from "../../queries/dream";
+import { useCardNotes, useMoreLikeThis, useVariations } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
@@ -30,11 +32,13 @@ export function Details(props: {
   onOpenChange: (open: boolean) => void;
   card: DreamCard;
   media?: Media;
-  project?: string;
+  project?: DreamProject;
   onReport: () => void;
 }) {
   const navigate = useNavigate();
   const notes = useCardNotes();
+  const more = useMoreLikeThis();
+  const variations = useVariations();
   const [text, setText] = createSignal(() => props.card.notes ?? "");
   let timer = 0;
   const type = (v: string) => {
@@ -53,10 +57,23 @@ export function Details(props: {
         <p class="text-sm">{props.card.reason}</p>
         <dl class="divide-y divide-separator">
           <Row label="Source">{sourceLabel(props.card)}</Row>
-          <Row label="Project">{props.project}</Row>
+          <Row label="Project">{props.project?.name}</Row>
+          <Row label="Person">{props.project?.person}</Row>
           <Row label="Model">{modelOf(props.card)}</Row>
           <Row label="Score">{props.card.reviewScore?.toFixed(2)}</Row>
         </dl>
+        <Show when={props.card.sourceId}>
+          {(id) => (
+            <button
+              type="button"
+              class="mt-2 flex items-center gap-2 rounded-md text-sm text-muted hover:text-foreground focus-visible:status-focused"
+              onClick={() => go(viewerPath({ id: id(), kind: props.card.kind }))}
+            >
+              <img src={thumbUrl({ id: id() })} alt="" class="size-12 rounded-sm object-cover" />
+              Drawn From
+            </button>
+          )}
+        </Show>
       </section>
       <section class="mt-4 space-y-2">
         <h3 class="text-xs text-muted">Card Notes</h3>
@@ -113,6 +130,26 @@ export function Details(props: {
                       go("/chat");
                     },
                   },
+                  {
+                    label: "More Like This",
+                    icon: Sparkles,
+                    run: () => {
+                      more.mutate({ card: props.card, mediaId: m().id });
+                      toast("Dream will make more like this.");
+                    },
+                  },
+                  ...(m().kind === "image"
+                    ? [
+                        {
+                          label: "4 Variations",
+                          icon: Layers,
+                          run: () => {
+                            variations.mutate({ card: props.card, mediaId: m().id });
+                            toast("Making 4 variations.");
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     label: "Report…",
                     icon: Flag,

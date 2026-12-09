@@ -108,6 +108,32 @@ export const useUndoVerdict = () =>
     onError: (_e, card) => dropCard(card),
     onSettled: refreshCounts,
   }));
+/** More Like This steers Dream's next ideas toward the shown take. */
+export const useMoreLikeThis = () =>
+  useMutation(() => ({
+    mutationFn: ({ card, mediaId }: { card: DreamCard; mediaId: number }) =>
+      api.request("POST /api/plugins/dream/cards/{id}/more", {
+        params: { id: String(card.id) },
+        body: { mediaId },
+      }),
+    onSettled: refreshCounts,
+  }));
+export const useVariations = () =>
+  useMutation(() => ({
+    mutationFn: ({ card, mediaId }: { card: DreamCard; mediaId: number }) =>
+      api.request("POST /api/plugins/dream/cards/{id}/variations", {
+        params: { id: String(card.id) },
+        body: { count: 4, mediaId },
+      }),
+  }));
+/** The item a result was made from, for Original and Current. */
+export const useParent = (id: () => number | undefined) =>
+  useQuery(() => ({
+    enabled: id() !== undefined,
+    queryKey: [...keys.dream, "parent", id()],
+    queryFn: () =>
+      api.request("GET /api/media/{id}", { params: { id: String(id()) } }) as Promise<Media>,
+  }));
 export const useCardNotes = () =>
   useMutation(() => ({
     mutationFn: ({ id, text }: { id: number; text: string }) =>
