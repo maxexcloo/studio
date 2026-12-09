@@ -11,10 +11,11 @@ import {
   Star,
 } from "lucide";
 import { For, Show } from "solid-js";
+import { queueStatuses } from "studio-web/core";
 
 import type { Media } from "../../api/media";
 import { desktop } from "../../lib/viewport";
-import { QUEUE_STATUSES, useQueueJobs } from "../../queries/jobs";
+import { useQueueJobs } from "../../queries/jobs";
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -107,7 +108,7 @@ export function ViewerBar(props: {
   const making = () =>
     jobs.isSuccess &&
     jobs.data.some(
-      (j) => j.parentId === props.item.id && QUEUE_STATUSES.slice(0, 3).includes(j.status),
+      (j) => j.parentId === props.item.id && queueStatuses.slice(0, 3).includes(j.status),
     );
   const starred = () => props.item.verdict === "like",
     hidden = () => props.item.verdict === "dislike";

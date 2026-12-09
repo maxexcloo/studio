@@ -26,7 +26,7 @@ type GridProps = {
   days: boolean;
   tile: "s" | "m" | "l";
   captions: boolean;
-  previews: Record<number, string>;
+  previews: (job: number) => Record<number, string>;
   /** Model names for captions; the line under a tile by item id. */
   models?: Model[];
   lines: ReadonlyMap<number, string>;
@@ -237,7 +237,7 @@ export function Grid(props: GridProps) {
 function Work(props: {
   cell: Extract<Cell, { type: "work" }>;
   box: { left: number; width: number; height: number };
-  previews: Record<number, string>;
+  previews: (job: number) => Record<number, string>;
   onStop: (id: number) => void;
   onRetry: (id: number) => void;
 }) {
@@ -246,7 +246,11 @@ function Work(props: {
       job={props.cell.job}
       index={props.cell.index}
       box={props.box}
-      preview={props.cell.job.status === "running" ? props.previews[props.cell.index] : undefined}
+      preview={
+        props.cell.job.status === "running"
+          ? props.previews(props.cell.job.id)[props.cell.index]
+          : undefined
+      }
       onStop={() => props.onStop(props.cell.job.id)}
       onRetry={() => props.onRetry(props.cell.job.id)}
       onClear={() => props.onStop(props.cell.job.id)}

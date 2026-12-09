@@ -5,9 +5,15 @@ import type { ChatConversation } from "studio-web/types";
 import { api } from "../../api/client";
 import { thumbUrl } from "../../api/media";
 import { desktop } from "../../lib/viewport";
-import { createChat, sendMessage, titleFrom, useRenameChat, useStop } from "../../queries/chat";
+import {
+  chatKey,
+  createChat,
+  sendMessage,
+  titleFrom,
+  useRenameChat,
+  useStop,
+} from "../../queries/chat";
 import { queryClient } from "../../queries/client";
-import { keys } from "../../queries/keys";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -119,7 +125,7 @@ export function Composer(props: {
     try {
       if (fresh()) {
         const c = await createChat(model(), titleFrom(content));
-        queryClient.setQueryData(keys.chat(c.id), { conversation: c, messages: [], nextAfter: 0 });
+        queryClient.setQueryData(chatKey(c.id), { conversation: c, messages: [], nextAfter: 0 });
         setCurrent((id = c.id));
       }
       await sendMessage(id, {

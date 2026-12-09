@@ -11,7 +11,11 @@ import type {
 import { api } from "../api/client";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
-import { keys } from "./keys";
+
+const keys = {
+  comparison: (id: number) => ["comparison", id],
+  comparisons: ["comparisons"],
+};
 
 export const useComparisons = () =>
   useQuery(() => ({

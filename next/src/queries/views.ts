@@ -1,18 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 // Saved views and collections: the gallery's named ways of narrowing the list.
+import { keys, queries } from "studio-web/core";
 import type { StoreGalleryFilterInput } from "studio-web/types";
 
 import { api } from "../api/client";
 import { queryClient } from "./client";
-import { keys } from "./keys";
 
-export const useViews = () =>
-  useQuery(() => ({ queryKey: keys.views, queryFn: () => api.request("GET /api/gallery/views") }));
-export const useCollections = () =>
-  useQuery(() => ({
-    queryKey: keys.collections,
-    queryFn: () => api.request("GET /api/gallery/collections"),
-  }));
+export const useViews = () => useQuery(() => queries.views());
+export const useCollections = () => useQuery(() => queries.collections());
 
 const refreshViews = () => queryClient.invalidateQueries({ queryKey: keys.views });
 const refreshCollections = () => queryClient.invalidateQueries({ queryKey: keys.collections });

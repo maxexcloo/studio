@@ -8,7 +8,7 @@ import type { Media } from "../../api/media";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { dreamComparison, useJudge, useWaitingComparisons } from "../../queries/compare";
-import { useMediaList } from "../../queries/media";
+import { useItems } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
@@ -89,15 +89,8 @@ function Judging(props: {
       modelName(models.isSuccess ? models.data : undefined, id),
     ),
   );
-  const media = useMediaList(() => ({
-    ids:
-      sides()
-        .flatMap((s) => (s.mediaId ? [s.mediaId] : []))
-        .join(",") || "0",
-  }));
-  const byId = createMemo(
-    () => new Map((media.data?.pages.flatMap((p) => p.items ?? []) ?? []).map((m) => [m.id, m])),
-  );
+  const media = useItems(() => sides().flatMap((s) => (s.mediaId ? [s.mediaId] : [])));
+  const byId = createMemo(() => new Map((media.data ?? []).map((m) => [m.id, m])));
   const itemOf = (s: Side): Media | undefined => byId().get(s.mediaId ?? -1);
   const [layout, setLayout] = createSignal<Layout>("sides");
   const [active, setActive] = createSignal(0);

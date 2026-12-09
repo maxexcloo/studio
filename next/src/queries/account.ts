@@ -1,30 +1,20 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { keys, queries } from "studio-web/core";
+import { mcpKeys, mcpQueries } from "studio-web/mcp";
 import type { StorePushPreferences } from "studio-web/types";
 
 import { api } from "../api/client";
 import { disablePush, enablePush, pushStatus } from "../lib/push";
 import { queryClient } from "./client";
-import { onEvent } from "./events";
-import { keys } from "./keys";
 import { optimistic } from "./settings";
 
-const local = { devices: ["push-devices"], status: ["push-status"], tokens: ["mcp-tokens"] };
+const pushStatusKey = ["push-status"];
 
-export const useNotifications = () =>
-  useQuery(() => ({
-    queryKey: keys.notifications,
-    queryFn: () => api.request("GET /api/settings/notifications"),
-  }));
+export const useNotifications = () => useQuery(() => queries.notifications());
 export const useDevices = () =>
-  useQuery(() => ({
-    queryKey: local.devices,
-    queryFn: async () => (await api.request("GET /api/push/subscriptions")).devices ?? [],
-  }));
+  useQuery(() => ({ ...queries.pushDevices(), select: (push) => push.devices ?? [] }));
 export const useMcpTokens = () =>
-  useQuery(() => ({
-    queryKey: local.tokens,
-    queryFn: async () => (await api.request("GET /api/plugins/mcp/tokens")) ?? [],
-  }));
+  useQuery(() => ({ ...mcpQueries.tokens(), select: (tokens) => tokens ?? [] }));
 
 export const useSaveNotifications = () =>
   useMutation(() => ({
@@ -35,11 +25,11 @@ export const useSaveNotifications = () =>
     onError: (_e, _p, context) => context?.rollBack(),
   }));
 export const usePushStatus = () =>
-  useQuery(() => ({ queryKey: local.status, queryFn: pushStatus }));
+  useQuery(() => ({ queryKey: pushStatusKey, queryFn: pushStatus }));
 const settle = () =>
   Promise.all([
-    queryClient.invalidateQueries({ queryKey: local.status }),
-    queryClient.invalidateQueries({ queryKey: local.devices }),
+    queryClient.invalidateQueries({ queryKey: pushStatusKey }),
+    queryClient.invalidateQueries({ queryKey: keys.pushDevices }),
   ]);
 /** Subscribes this browser to Web Push; run from a tap. */
 export const useEnablePush = () =>
@@ -56,13 +46,11 @@ export const useRemoveDevice = () =>
 export const useNewToken = () =>
   useMutation(() => ({
     mutationFn: (label: string) => api.request("POST /api/plugins/mcp/tokens", { body: { label } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: local.tokens }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.tokens }),
   }));
 export const useRevokeToken = () =>
   useMutation(() => ({
     mutationFn: (id: string) =>
       api.request("DELETE /api/plugins/mcp/tokens/{id}", { params: { id } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: local.tokens }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.tokens }),
   }));
-
-onEvent("mcp.token.changed", () => void queryClient.invalidateQueries({ queryKey: local.tokens }));

@@ -7,12 +7,14 @@ import type { ChatConversation, ChatMessage, StoreJob, StudioRoutes } from "stud
 import { api } from "../api/client";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
-import { keys } from "./keys";
 
 export type ChatModel = { id: string; name: string; cloud: boolean };
 export type Thread = StudioRoutes["GET /api/plugins/chat/conversations/{id}"]["response"];
 type Page = StudioRoutes["GET /api/plugins/chat/conversations"]["response"];
 type Pages = InfiniteData<Page, string | undefined>;
+const keys = { chats: (q = "") => ["chats", q] };
+/** An open conversation's query key. */
+export const chatKey = (id: string) => ["chat", id];
 
 export const useChats = (q: () => string) =>
   useInfiniteQuery(() => ({
@@ -31,7 +33,7 @@ export const chatItems = (pages: InfiniteData<Page, unknown>) =>
 export const useChat = (id: () => string) =>
   useQuery(() => ({
     enabled: id() !== "new",
-    queryKey: keys.chat(id()),
+    queryKey: chatKey(id()),
     queryFn: async ({ signal }) => {
       const read = (after?: number) =>
         api.request("GET /api/plugins/chat/conversations/{id}", {
@@ -85,7 +87,7 @@ export const [thoughts, setThoughts] = createStore<Record<number, { secs: number
 );
 
 const patchThread = (id: string, patch: (t: Thread) => Thread) =>
-  queryClient.setQueryData<Thread>(keys.chat(id), (t) => t && patch(t));
+  queryClient.setQueryData<Thread>(chatKey(id), (t) => t && patch(t));
 const patchLists = (change: (items: ChatConversation[]) => ChatConversation[]) =>
   queryClient.setQueriesData<Pages>(
     { queryKey: ["chats"] },
@@ -165,7 +167,7 @@ onEvent("chat.conversation.changed", (c) => {
 });
 onEvent("chat.conversation.deleted", ({ id }) => {
   patchLists((items) => items.filter((c) => c.id !== id));
-  queryClient.removeQueries({ queryKey: keys.chat(id) });
+  queryClient.removeQueries({ queryKey: chatKey(id) });
 });
 for (const type of [
   "job.queued",

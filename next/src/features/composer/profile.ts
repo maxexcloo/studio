@@ -1,7 +1,8 @@
+import { modelName, modelState } from "studio-web/core";
 // What the chosen model allows, read from its Radiance card: sizes, video lengths, reference slots.
 import type { QueueCapabilities } from "studio-web/types";
 
-import { CLOUD_NAMES, readable, type Model } from "../../queries/models";
+import type { Model } from "../../queries/models";
 
 export type Profile = {
   id: string;
@@ -34,7 +35,7 @@ export function profiles(
       .filter((m) => m.kind === kind)
       .map((m) => ({
         id: m.id,
-        name: CLOUD_NAMES[m.id] ?? readable(m.id),
+        name: modelName(m.id),
         state: "resident",
         cloud: true,
         family: "Cloud",
@@ -63,25 +64,23 @@ export function abilities(p: Profile) {
     .join(" · ");
 }
 
-/** Radiance's model states: resident runs at once, cold loads on first use; failed and parked can't run. */
-export const STATES: Record<string, { label: string; dot: string; blocked?: string }> = {
-  closing: { label: "Unloading", dot: "bg-muted" },
-  cold: { label: "Loads on Use", dot: "bg-muted" },
-  failed: {
-    label: "Failed",
-    dot: "bg-danger",
-    blocked: "failed to load. Check Settings › Models.",
-  },
-  loading: { label: "Loading", dot: "bg-warning" },
-  parked: {
-    label: "Stopped",
-    dot: "bg-muted",
-    blocked: "is stopped. Start it in Settings › Models.",
-  },
-  resident: { label: "Ready", dot: "bg-success" },
+const DOTS: Record<string, string> = {
+  gray: "bg-muted",
+  green: "bg-success",
+  red: "bg-danger",
+  yellow: "bg-warning",
 };
-export const stateOf = (state: string) =>
-  STATES[state] ?? { label: "Offline", dot: "bg-danger", blocked: "is offline." };
+/** Why a model that failed, stopped or went offline can't run. */
+const BLOCKED: Record<string, string> = {
+  Failed: "failed to load. Check Settings › Models.",
+  Offline: "is offline.",
+  Stopped: "is stopped. Start it in Settings › Models.",
+};
+/** A Radiance state's name and dot as studio-web names it, and why it blocks a run if it does. */
+export const stateOf = (state: string) => {
+  const [label, , color] = modelState(state);
+  return { label, dot: DOTS[color] ?? "bg-muted", blocked: BLOCKED[label] };
+};
 
 export const ASPECTS = {
   image: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "9:16", "16:9"],

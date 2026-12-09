@@ -2,7 +2,7 @@ import { createMemo, For, Show } from "solid-js";
 import type { StoreFacetValue } from "studio-web/types";
 
 import { useFacets } from "../../queries/media";
-import { CLOUD_NAMES, modelName, useModels } from "../../queries/models";
+import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { dataTrue } from "../../ui/state";
 import { originName } from "./origins";
 import { choices, choose, filterOf, transient, type Facet, type Kind } from "./state";
@@ -60,7 +60,8 @@ function Values(props: {
 
 /** A facet's values, grouped by model family for Models. */
 export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFacetValue[] }) {
-  const models = useModels();
+  const models = useModels(),
+    cloud = useCloudModels();
   const c = () => choices(props.kind);
   const name = (v: string) =>
     props.facet === "model"
@@ -72,7 +73,7 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
     if (props.facet !== "model") return [{ family: "", values: props.values }];
     const by = new Map<string, StoreFacetValue[]>();
     for (const v of props.values) {
-      const family = CLOUD_NAMES[v.value]
+      const family = ready(cloud)?.some((m) => m.id === v.value)
         ? "Cloud"
         : (ready(models)?.find((m) => m.id === v.value)?.familyName ?? "Other");
       by.set(family, [...(by.get(family) ?? []), v]);

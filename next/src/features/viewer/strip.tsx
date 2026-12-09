@@ -1,9 +1,10 @@
 import { createEffect, createMemo, For, Show } from "solid-js";
+import { queueStatuses } from "studio-web/core";
 import type { StoreJob } from "studio-web/types";
 
-import { placeholder, thumbUrl, type Media } from "../../api/media";
+import { thumbUrl, type Media } from "../../api/media";
 import { persisted } from "../../lib/persisted";
-import { QUEUE_STATUSES, useQueueJobs } from "../../queries/jobs";
+import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
 import { Spinner } from "../../ui/empty";
 import { Segmented } from "../../ui/segmented";
@@ -44,7 +45,7 @@ export function Strip(props: {
           (j) =>
             j.parentId !== undefined &&
             members().has(j.parentId) &&
-            QUEUE_STATUSES.includes(j.status),
+            queueStatuses.includes(j.status),
         )
       : [];
   const run = () =>
@@ -113,12 +114,11 @@ export function Strip(props: {
               aria-current={m.id === props.item.id ? "true" : undefined}
               onClick={() => props.onPick(m)}
               class={[
-                "h-13 shrink-0 overflow-hidden rounded-sm bg-cover outline-none focus-visible:ring-2 focus-visible:ring-white",
+                "h-13 shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-white",
                 { "ring-2 ring-white": m.id === props.item.id },
               ]}
               style={{
                 "aspect-ratio": `${Math.min(1.8, Math.max(0.55, m.width / m.height))}`,
-                "background-image": `url(${placeholder(m)})`,
                 "margin-top":
                   source() === "versions" ? `${Math.min(depth()(m), 3) * 4}px` : undefined,
                 height:

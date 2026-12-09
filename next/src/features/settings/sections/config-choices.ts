@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/solid-query";
+import { modelName } from "studio-web/core";
 import type { HttpapiAppSetting } from "studio-web/types";
 
 import { api } from "../../../api/client";
-import { CLOUD_NAMES, useCloudModels, useModels } from "../../../queries/models";
+import { useCloudModels, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { type Choice } from "../../../ui/select";
 
@@ -51,7 +52,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
         ? (cloudModels.data ?? []).flatMap((m) => {
             const model = m as { id?: string; kind?: string };
             return model.id && model.kind === `cloud.${kind}`
-              ? [{ value: model.id, label: CLOUD_NAMES[model.id] ?? model.id }]
+              ? [{ value: model.id, label: modelName(model.id) }]
               : [];
           })
         : (chatModels.data ?? []).flatMap((m) =>

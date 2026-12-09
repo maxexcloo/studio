@@ -5,7 +5,7 @@ import { createSignal, For, Show } from "solid-js";
 import { paramsOf, thumbUrl, type Media } from "../../api/media";
 import { useComparisons } from "../../queries/compare";
 import { useVersions } from "../../queries/media";
-import { CLOUD_NAMES, modelName, useModels } from "../../queries/models";
+import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { setCurrent } from "../chat/current";
@@ -33,6 +33,7 @@ const link = "underline underline-offset-2";
 export function Details(props: { item: Media }) {
   const navigate = useNavigate();
   const models = useModels(),
+    cloud = useCloudModels(),
     comparisons = useComparisons();
   const p = () => paramsOf(props.item);
   const [more, setMore] = createSignal(false);
@@ -156,7 +157,7 @@ export function Details(props: { item: Media }) {
         <Section title="Model">
           <Row label="Model">
             {modelName(ready(models), props.item.model)}
-            {CLOUD_NAMES[props.item.model] ? " · Cloud" : ""}
+            {cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""}
           </Row>
           <Show when={p().served && p().served !== props.item.model}>
             <Row label="Ran On">{modelName(ready(models), p().served!)}</Row>

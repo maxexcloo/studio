@@ -1,224 +1,61 @@
+// Gallery data on studio-web's options and optimistic mutations: its sync patches every cached
+// list, item and family in place as media events arrive.
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import { createEffect, createSignal } from "solid-js";
 import {
-  infiniteQueryOptions,
-  queryOptions,
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  type InfiniteData,
-} from "@tanstack/solid-query";
-// Gallery data: paged lists per filter, single items, facets and timelines, plus the optimistic
-// verdict, marks and trash changes. Events patch every cached list in place, as in studio-web.
-import { createSignal } from "solid-js";
-import type { StoreMedia, StoreMediaMarksInput } from "studio-web/types";
+  cachedMedia as cached,
+  marksMutation,
+  queries,
+  restoreMutation,
+  trashMutation,
+  verdictMutation,
+  type MediaFilter,
+} from "studio-web/core";
 
 import { api } from "../api/client";
 import type { Media } from "../api/media";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
-import { keys, type MediaFilter } from "./keys";
+import { useVisionModel } from "./models";
 
-type Page = { items: Media[] | null; nextCursor?: string };
-export type Verdict = "like" | "dislike" | "neutral";
-
-export const mediaList = (filter: MediaFilter) =>
-  infiniteQueryOptions({
-    queryKey: keys.media(filter),
-    queryFn: ({ pageParam, signal }) =>
-      api.request("GET /api/media", {
-        query: { ...filter, cursor: pageParam, limit: "100" },
-        signal,
-      }) as Promise<Page>,
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page) => page.nextCursor,
-  });
 export const useMediaList = (filter: () => MediaFilter) =>
-  useInfiniteQuery(() => mediaList(filter()));
-/** The listed items, in order; Studio's list has no id filter, so each is read on its own. */
-export const useItems = (ids: () => number[]) =>
-  useQuery(() => ({
-    queryKey: ["items", ids()],
-    queryFn: async () =>
-      (
-        await Promise.all(
-          ids().map(
-            (id) =>
-              cachedMedia(id) ??
-              (api
-                .request("GET /api/media/{id}", { params: { id: String(id) } })
-                .catch(() => undefined) as Promise<Media | undefined>),
-          ),
-        )
-      ).filter((m): m is Media => !!m),
-  }));
-
+  useInfiniteQuery(() => queries.media(filter()));
+/**
+ * The chosen items, in the order given, read in full. No IDs answers none at once rather than
+ * disabling the query, which would hold its reader in `<Loading>`.
+ */
+export function useItems(ids: () => number[]) {
+  const list = useInfiniteQuery(() => {
+    const options = queries.media({ id: ids().map(String) });
+    return {
+      ...options,
+      queryFn: ids().length ? options.queryFn : () => ({ items: [] }),
+      select: (data) => data.pages.flatMap((page) => page.items ?? []),
+    };
+  });
+  createEffect(
+    () => list.hasNextPage && !list.isFetchingNextPage,
+    (more) => void (more && list.fetchNextPage()),
+  );
+  return list;
+}
 export const useItem = (id: () => number) =>
-  useQuery(() => {
-    const v = id();
-    return queryOptions({
-      queryKey: keys.item(v),
-      queryFn: () =>
-        api.request("GET /api/media/{id}", { params: { id: String(v) } }) as Promise<Media>,
-      initialData: () => cachedMedia(v),
-    });
-  });
-export const useVersions = (id: () => number) =>
-  useQuery(() => {
-    const v = id();
-    return {
-      queryKey: keys.versions(v),
-      queryFn: () =>
-        api.request("GET /api/media/{id}/versions", { params: { id: String(v) } }) as Promise<
-          Media[] | null
-        >,
-    };
-  });
-export const useFacets = (filter: () => MediaFilter) =>
-  useQuery(() => {
-    const v = filter();
-    return {
-      queryKey: keys.facets(v),
-      queryFn: () => api.request("GET /api/gallery/filters", { query: v }),
-      staleTime: 0,
-    };
-  });
+  useQuery(() => ({ ...queries.item(id()), initialData: () => cachedMedia(id()) }));
+export const useVersions = (id: () => number) => useQuery(() => queries.versions(id()));
+export const useDerived = (id: () => number) =>
+  useQuery(() => ({ ...queries.derived(id()), select: (items) => items ?? [] }));
+export const useFacets = (filter: () => MediaFilter) => useQuery(() => queries.facets(filter()));
 export const useTimeline = (filter: () => MediaFilter) =>
-  useQuery(() => {
-    const v = filter();
-    return {
-      queryKey: keys.timeline(v),
-      queryFn: () =>
-        api.request("GET /api/gallery/timeline", {
-          query: { ...v, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-        }),
-    };
-  });
-/** The cached copy of an item, from whichever list holds it. */
-export function cachedMedia(id: number): Media | undefined {
-  const single = queryClient.getQueryData<Media>(keys.item(id));
-  if (single) return single;
-  for (const [, data] of queryClient.getQueriesData<InfiniteData<Page>>({
-    queryKey: keys.mediaLists,
-  })) {
-    for (const page of data?.pages ?? []) {
-      const found = page.items?.find((m) => m.id === id);
-      if (found) return found;
-    }
-  }
-}
-
-/** Writes an item into every cached list and its own entry; `drop` removes it from lists instead. */
-export function upsertMedia(item: Media, drop = false) {
-  queryClient.setQueryData(keys.item(item.id), item);
-  queryClient.setQueriesData<InfiniteData<Page>>(
-    { queryKey: keys.mediaLists },
-    (data) =>
-      data && {
-        ...data,
-        pages: data.pages.map((page) => ({
-          ...page,
-          items: drop
-            ? (page.items ?? []).filter((m) => m.id !== item.id)
-            : (page.items ?? []).map((m) => (m.id === item.id ? { ...m, ...item } : m)),
-        })),
-      },
+  useQuery(() =>
+    queries.timeline({ ...filter(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   );
-}
+/** The cached copy of an item, from its own query or whichever list holds it. */
+export const cachedMedia = (id: number): Media | undefined => cached(queryClient, id);
 
-/** New results go to the top of lists whose filter they plainly match; other lists refetch. */
-function insertMedia(item: Media) {
-  for (const [key, data] of queryClient.getQueriesData<InfiniteData<Page>>({
-    queryKey: keys.mediaLists,
-  })) {
-    const filter = key[1] as MediaFilter;
-    const plain = Object.keys(filter).every(
-      (k) => k === "kind" || k === "exclude-disliked" || (k === "sort" && filter.sort === "newest"),
-    );
-    if (!data || (filter.kind && filter.kind !== item.kind)) continue;
-    if (!plain) {
-      void queryClient.invalidateQueries({ queryKey: key });
-      continue;
-    }
-    queryClient.setQueryData<InfiniteData<Page>>(key, {
-      ...data,
-      pages: data.pages.map((p, i) => (i ? p : { ...p, items: [item, ...(p.items ?? [])] })),
-    });
-  }
-  void queryClient.invalidateQueries({ queryKey: ["gallery-timeline"] });
-}
-
-onEvent("media.created", insertMedia);
-for (const type of ["media.verdict", "media.marked", "media.updated", "media.restored"] as const)
-  onEvent(type, (m) => upsertMedia(m));
-// Trash lists hold what other lists drop, so they refetch on either change.
-const refreshTrash = () =>
-  queryClient.invalidateQueries({
-    queryKey: keys.mediaLists,
-    predicate: (q) => (q.queryKey[1] as MediaFilter | undefined)?.trash === "1",
-  });
-onEvent("media.deleted", (m) => {
-  upsertMedia(m, true);
-  void refreshTrash();
-});
-onEvent("media.restored", () => void queryClient.invalidateQueries({ queryKey: keys.mediaLists }));
-onEvent("media.purged", ({ id }) => {
-  const m = cachedMedia(id);
-  if (m) upsertMedia(m, true);
-});
-
-/** Applies a change at once and, if Studio refuses it, puts back only the fields it changed. */
-function optimistic(id: number, fields: Partial<StoreMedia>) {
-  const item = cachedMedia(id);
-  if (!item) return {};
-  const previous = Object.fromEntries(
-    Object.keys(fields).map((k) => [k, item[k as keyof StoreMedia]]),
-  );
-  upsertMedia({ ...item, ...fields });
-  return { id, previous };
-}
-const rollBack = (
-  _e: unknown,
-  _v: unknown,
-  change?: { id?: number; previous?: Partial<StoreMedia> },
-) => {
-  const item = change?.id && cachedMedia(change.id);
-  if (item) upsertMedia({ ...item, ...change.previous });
-};
-
-export const useVerdict = () =>
-  useMutation(() => ({
-    mutationFn: ({ id, verdict, issue }: { id: number; verdict: Verdict; issue?: string }) =>
-      api.request("PUT /api/media/{id}/verdict", {
-        params: { id: String(id) },
-        body: { verdict, ...(issue ? { issue } : {}) },
-      }),
-    onMutate: ({ id, verdict }) => optimistic(id, { verdict }),
-    onError: rollBack,
-  }));
-export const useMarks = () =>
-  useMutation(() => ({
-    mutationFn: ({ id, marks }: { id: number; marks: StoreMediaMarksInput }) =>
-      api.request("PATCH /api/media/{id}/marks", { params: { id: String(id) }, body: marks }),
-    onMutate: ({ id, marks }) =>
-      optimistic(
-        id,
-        typeof marks.viewed === "boolean"
-          ? { viewedAt: marks.viewed ? Date.now() : undefined }
-          : {},
-      ),
-    onError: rollBack,
-  }));
-export const useTrash = () =>
-  useMutation(() => ({
-    mutationFn: (id: number) =>
-      api.request("DELETE /api/media/{id}", { params: { id: String(id) } }),
-    onMutate: (id) => optimistic(id, { deletedAt: Date.now() }),
-    onError: rollBack,
-  }));
-export const useRestore = () =>
-  useMutation(() => ({
-    mutationFn: (id: number) =>
-      api.request("POST /api/media/{id}/restore", { params: { id: String(id) } }),
-  }));
+export const useVerdict = () => useMutation(() => verdictMutation(queryClient));
+export const useMarks = () => useMutation(() => marksMutation(queryClient));
+export const useTrash = () => useMutation(() => trashMutation(queryClient));
+export const useRestore = () => useMutation(() => restoreMutation(queryClient));
 export const useBulk = () =>
   useMutation(() => ({
     mutationFn: ({ action, ids }: { action: string; ids: number[] }) =>
@@ -241,21 +78,11 @@ export function useRating() {
       verdict.mutate({ id: m.id, verdict: m.verdict === "like" ? "neutral" : "like" }),
     hide: (m: Media, on = m.verdict !== "dislike") =>
       verdict.mutate({ id: m.id, verdict: on ? "dislike" : "neutral" }),
-    report: (m: Media, issue: string) =>
-      verdict.mutate({ id: m.id, verdict: m.verdict as Verdict, issue }),
+    /** Studio takes an issue only with a dislike, which also drops any star. */
+    report: (m: Media, issue: string) => verdict.mutate({ id: m.id, verdict: "dislike", issue }),
   };
 }
 
-export const useDerived = (id: () => number) =>
-  useQuery(() => {
-    const v = id();
-    return {
-      queryKey: keys.derived(v),
-      queryFn: async () =>
-        ((await api.request("GET /api/media/{id}/derived", { params: { id: String(v) } })) ??
-          []) as Media[],
-    };
-  });
 export const usePurge = () =>
   useMutation(() => ({
     mutationFn: (id: number) =>
@@ -276,14 +103,16 @@ export const useImportUrl = () =>
   useMutation(() => ({
     mutationFn: (url: string) => api.request("POST /api/media/import/url", { body: { url } }),
   }));
-export const useInspect = () =>
-  useMutation(() => ({
+/** Inspect Image, with the configured vision model; offer it only while `useVisionModel` names one. */
+export const useInspect = () => {
+  const vision = useVisionModel();
+  return useMutation(() => ({
     mutationFn: (id: number) =>
       api.request("POST /api/plugins/chat/assistant/inspect", {
-        body: { mediaId: id, model: "qwen-vl" },
+        body: { mediaId: id, model: vision()! },
       }),
   }));
-
+};
 export const useUpload = () =>
   useMutation(() => ({
     mutationFn: (files: File[]) => {
@@ -294,4 +123,4 @@ export const useUpload = () =>
   }));
 /** The last new result, so a gallery scrolled down can offer New Results. */
 export const [lastCreated, setLastCreated] = createSignal<Media>();
-onEvent("media.created", (m) => setLastCreated(m));
+onEvent("media.created", setLastCreated);

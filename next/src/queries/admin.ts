@@ -1,4 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { cloudQueries } from "studio-web/cloud";
+import { composerKeys, keys, queries, settingsKeys, settingsQueries } from "studio-web/core";
 import type {
   DreamVersionedPolicyInput,
   StoreGroupInput,
@@ -8,61 +10,32 @@ import type {
 
 import { api } from "../api/client";
 import { queryClient } from "./client";
-import { keys } from "./keys";
-import { hasPlugin, optimistic, useMe } from "./settings";
+import { dreamRoot } from "./dream";
+import { useCloud } from "./models";
+import { optimistic } from "./settings";
 
-const local = {
-  credits: ["text-credits"],
-  dreamPolicy: ["dream-policy"],
-  failed: ["admin", "failed"],
-  interface: ["admin", "interface-usage"],
-  jobs: ["admin", "jobs"],
-  upkeep: ["admin", "upkeep"],
-  usage: (days: number, owner: string) => ["admin", "usage", days, owner],
-};
-
-export const useAdmin = () =>
-  useQuery(() => ({ queryKey: keys.admin, queryFn: () => api.request("GET /api/admin") }));
+export const useAdmin = () => useQuery(() => queries.admin());
 export const useDreamPolicy = () =>
   useQuery(() => ({
-    queryKey: local.dreamPolicy,
+    queryKey: dreamPolicy,
     queryFn: () => api.request("GET /api/plugins/dream/policy"),
   }));
+const dreamPolicy = [...dreamRoot, "policy"];
 export const useAdminJobs = () =>
-  useQuery(() => ({
-    queryKey: local.jobs,
-    queryFn: async () => (await api.request("GET /api/admin/jobs")) ?? [],
-  }));
-export const useFailed = () =>
-  useQuery(() => ({ queryKey: local.failed, queryFn: () => api.request("GET /api/admin/failed") }));
+  useQuery(() => ({ ...settingsQueries.jobs(), select: (jobs) => jobs ?? [] }));
+export const useFailed = () => useQuery(() => settingsQueries.failed());
 /** Results by model and day over `days`, for one account's ID or everyone's (empty owner). */
 export const useUsage = (days: () => number, owner: () => string = () => "") =>
   useQuery(() => ({
-    queryKey: local.usage(days(), owner()),
+    queryKey: [...settingsKeys.usage, owner(), days()],
     queryFn: async () =>
       (await api.request("GET /api/usage-statistics", {
         query: { days: String(days()), owner: owner() || undefined },
       })) ?? [],
   }));
-export const useInterfaceUsage = () =>
-  useQuery(() => ({
-    queryKey: local.interface,
-    queryFn: () => api.request("GET /api/admin/usage-events"),
-  }));
-export const useUpkeep = () =>
-  useQuery(() => ({
-    queryKey: local.upkeep,
-    queryFn: () => api.request("GET /api/admin/gallery/descriptions"),
-  }));
-export const useTextCredits = () => {
-  const me = useMe();
-  // Stays enabled, answering empty without the plugin, so a reader inside <Loading> never waits on it.
-  return useQuery(() => ({
-    queryKey: local.credits,
-    queryFn: () =>
-      hasPlugin(me, "cloud") ? api.request("GET /api/plugins/cloud/text-credits") : null,
-  }));
-};
+export const useInterfaceUsage = () => useQuery(() => settingsQueries.usageEvents());
+export const useUpkeep = () => useQuery(() => settingsQueries.descriptions());
+export const useTextCredits = () => useCloud(cloudQueries.credits, null);
 
 type AccountPatch = {
   name?: string;
@@ -127,26 +100,26 @@ export const useAdminChange = () =>
 export const useSaveWorkDefaults = () =>
   useMutation(() => ({
     mutationFn: (body: StoreWorkDefaultsInput) => api.request("PUT /api/admin/work", { body }),
-    onSuccess: (w) => queryClient.setQueryData(["work-defaults"], w),
+    onSuccess: (w) => queryClient.setQueryData(composerKeys.work, w),
   }));
 export const useSaveDreamPolicy = () =>
   useMutation(() => ({
     mutationFn: (body: DreamVersionedPolicyInput) =>
       api.request("PUT /api/plugins/dream/policy", { body }),
-    onSuccess: (p) => queryClient.setQueryData(local.dreamPolicy, p),
+    onSuccess: (p) => queryClient.setQueryData(dreamPolicy, p),
   }));
 export const useAdminJobAction = () =>
   useMutation(() => ({
     mutationFn: (p: { action: "stop" | "retry" | "clear"; ids: number[] }) =>
       api.request("POST /api/admin/jobs", { body: p }),
-    onSuccess: (jobs) => queryClient.setQueryData(local.jobs, jobs ?? []),
+    onSuccess: (jobs) => queryClient.setQueryData(settingsKeys.jobs, jobs),
   }));
 export const useDeleteFailed = () =>
   useMutation(() => ({
     mutationFn: () => api.request("DELETE /api/admin/failed", { query: {} }),
     onSuccess: (f) => {
-      queryClient.setQueryData(local.failed, f);
-      void queryClient.invalidateQueries({ queryKey: local.jobs });
+      queryClient.setQueryData(settingsKeys.failed, f);
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.jobs });
     },
   }));
 /** Holds every account's queue; the queue cache keeps its counts and takes the new hold. */
@@ -162,7 +135,7 @@ export const useInterfaceUsageChange = () =>
       enabled === undefined
         ? api.request("DELETE /api/admin/usage-events")
         : api.request("PUT /api/admin/usage-events", { body: { enabled } }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: local.interface }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: settingsKeys.usageEvents }),
   }));
 export const useRestart = () =>
   useMutation(() => ({ mutationFn: () => api.request("POST /api/admin/restart") }));

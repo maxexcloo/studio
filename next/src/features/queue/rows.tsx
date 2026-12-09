@@ -94,7 +94,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
             when={job().status === "failed"}
             fallback={
               <span class="mt-0.5 size-10 shrink-0 overflow-hidden rounded-sm bg-default">
-                <Show when={job().status === "running" && previews.data?.[0]}>
+                <Show when={job().status === "running" && previews(job().id)[0]}>
                   {(url) => (
                     <img src={url()} alt="Output 1 So Far" class="size-full object-cover" />
                   )}
@@ -198,9 +198,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
             </span>
             <span>{timeLeft(job(), now()) ?? "Starting…"}</span>
           </p>
-          <Show when={Object.keys(previews.data ?? {}).length > 1}>
+          <Show when={Object.keys(previews(job().id)).length > 1}>
             <div class="mt-2 flex gap-1.5">
-              <For each={Object.entries(previews.data ?? {})}>
+              <For each={Object.entries(previews(job().id))}>
                 {([i, url]) => (
                   <img
                     src={url}

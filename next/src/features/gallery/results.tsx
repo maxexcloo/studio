@@ -191,7 +191,7 @@ export function Results(props: {
             captions={prefs.isSuccess ? prefs.data?.tileCaptions !== false : true}
             models={models.isSuccess ? models.data : undefined}
             lines={lines()}
-            previews={previews.isSuccess ? (previews.data ?? {}) : {}}
+            previews={previews}
             scroller={props.scroller}
             onEnd={more}
             onStart={moreNewer}

@@ -3,10 +3,10 @@ import { Ellipsis, Trophy } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { CompareComparison } from "studio-web/types";
 
-import { placeholder, thumbUrl, type Media } from "../../api/media";
+import { thumbUrl, type Media } from "../../api/media";
 import { ago, count } from "../../lib/format";
 import { dreamComparison, useComparisonList, useWaitingComparisons } from "../../queries/compare";
-import { useMediaList } from "../../queries/media";
+import { useItems } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -50,12 +50,8 @@ export function Comparisons(props: { kind: Kind }) {
   );
   const shown = () =>
     unfiltered() ? (waiting.isSuccess ? (waiting.data ?? []) : []).map(dreamComparison) : [];
-  const covers = useMediaList(() => ({
-    ids: [...mine(), ...shown()].flatMap(ids).join(",") || "0",
-  }));
-  const byId = createMemo(
-    () => new Map((covers.data?.pages.flatMap((p) => p.items ?? []) ?? []).map((m) => [m.id, m])),
-  );
+  const covers = useItems(() => [...mine(), ...shown()].flatMap(ids));
+  const byId = createMemo(() => new Map((covers.data ?? []).map((m) => [m.id, m])));
   const media = (c: CompareComparison) =>
     [...(c.variants ?? [])]
       .sort(
@@ -75,15 +71,7 @@ export function Comparisons(props: { kind: Kind }) {
       >
         <div class="grid aspect-4/3 grid-flow-col gap-0.5 overflow-hidden rounded-md bg-default">
           <For each={media(p.c).slice(0, 3)}>
-            {(m) => (
-              <img
-                src={thumbUrl(m)}
-                alt=""
-                loading="lazy"
-                class="size-full bg-cover object-cover"
-                style={{ "background-image": `url(${placeholder(m)})` }}
-              />
-            )}
+            {(m) => <img src={thumbUrl(m)} alt="" loading="lazy" class="size-full object-cover" />}
           </For>
         </div>
         <div class="px-0.5 pr-8">

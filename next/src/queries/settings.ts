@@ -1,4 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import {
+  composerQueries,
+  keys,
+  queries,
+  queryOptions,
+  settingsKeys,
+  settingsQueries,
+} from "studio-web/core";
 import type {
   HttpapiAppSetting,
   StorePreferences,
@@ -10,11 +18,8 @@ import { api, StudioError } from "../api/client";
 import { adopt, forget } from "../lib/account";
 import { disablePush } from "../lib/push";
 import { queryClient } from "./client";
-import { onEvent } from "./events";
-import { keys } from "./keys";
 
 type Me = StudioResponse<"GET /api/me">;
-const local = { signIn: ["sign-in"], work: ["work-defaults"] };
 
 const SIGN_IN = "sign-in";
 /** Where this tab was before single sign-on, which returns to the app's root. */
@@ -38,57 +43,36 @@ const toSignIn = () => {
     `${import.meta.env.BASE_URL}${SIGN_IN}?${outcome ? `${SIGN_IN}=${outcome}` : `next=${encodeURIComponent(here)}`}`,
   );
 };
-export const useMe = () =>
-  useQuery(() => ({
-    queryKey: keys.me,
-    queryFn: () =>
-      api.request("GET /api/me").then(
-        (me) => {
-          adopt(me.id);
-          returnToDestination();
-          return me;
-        },
-        (e: unknown) => {
-          if (e instanceof StudioError && e.status === 401) toSignIn();
-          throw e;
-        },
-      ),
-  }));
+/** The signed-in account; reading it adopts the account's saved state or sends a signed-out tab to sign-in. */
+export const meQuery = queryOptions({
+  queryKey: keys.me,
+  queryFn: () =>
+    api.request("GET /api/me").then(
+      (me) => {
+        adopt(me.id);
+        returnToDestination();
+        return me;
+      },
+      (e: unknown) => {
+        if (e instanceof StudioError && e.status === 401) toSignIn();
+        throw e;
+      },
+    ),
+});
+export const useMe = () => useQuery(() => meQuery);
 type MeQuery = ReturnType<typeof useMe>;
 /** Whether the signed-in account administers Studio. */
 export const isAdmin = (me: MeQuery) => me.data?.role === "administrator";
 /** Whether Studio runs a plugin; an optional part hides while it doesn't. */
 export const hasPlugin = (me: MeQuery, id: string) => !!me.data?.enabledPlugins?.includes(id);
-export const usePreferences = () =>
-  useQuery(() => ({
-    queryKey: keys.preferences,
-    queryFn: () => api.request("GET /api/preferences"),
-  }));
+export const usePreferences = () => useQuery(() => queries.preferences());
 export const useAppSettings = () =>
-  useQuery(() => ({
-    queryKey: keys.appSettings,
-    queryFn: async () => (await api.request("GET /api/admin/settings")) ?? [],
-  }));
-export const useDeployment = () =>
-  useQuery(() => ({
-    queryKey: keys.deployment,
-    queryFn: () => api.request("GET /api/settings/deployment"),
-  }));
-export const useWorkDefaults = () =>
-  useQuery(() => ({ queryKey: local.work, queryFn: () => api.request("GET /api/settings/work") }));
+  useQuery(() => ({ ...settingsQueries.configuration(), select: (list) => list ?? [] }));
+export const useDeployment = () => useQuery(() => queries.deployment());
+export const useWorkDefaults = () => useQuery(() => composerQueries.work());
 export const useSessions = () =>
-  useQuery(() => ({
-    queryKey: keys.sessions,
-    queryFn: async () => (await api.request("GET /api/sessions")) ?? [],
-  }));
-export const useSignInInfo = () =>
-  useQuery(() => ({
-    queryKey: local.signIn,
-    queryFn: () => api.request("GET /api/sign-in"),
-    retry: false,
-  }));
-
-onEvent("preferences.changed", (p) => queryClient.setQueryData(keys.preferences, p));
+  useQuery(() => ({ ...settingsQueries.sessions(), select: (list) => list ?? [] }));
+export const useSignInInfo = () => useQuery(() => ({ ...queries.signIn(), retry: false }));
 
 /** Applies a patch to a cached value at once and puts it back if Studio refuses. */
 export function optimistic<T>(key: readonly unknown[], apply: (value: T) => T) {
@@ -114,11 +98,14 @@ export const useSaveSetting = () =>
     mutationFn: ({ key, value }: { key: string; value: HttpapiAppSetting["value"] }) =>
       api.request("PUT /api/admin/settings/{key}", { params: { key }, body: { value } }),
     onMutate: ({ key, value }) =>
-      optimistic<HttpapiAppSetting[]>(keys.appSettings, (list) =>
-        list.map((s) => (s.key === key ? { ...s, value, source: "app", restart: true } : s)),
+      optimistic<HttpapiAppSetting[] | null>(
+        settingsKeys.configuration,
+        (list) =>
+          list?.map((s) => (s.key === key ? { ...s, value, source: "app", restart: true } : s)) ??
+          null,
       ),
     onError: (_e, _v, context) => context?.rollBack(),
-    onSuccess: (list) => queryClient.setQueryData(keys.appSettings, list ?? []),
+    onSuccess: (list) => queryClient.setQueryData(settingsKeys.configuration, list ?? []),
   }));
 export const useSetUncensored = () =>
   useMutation(() => ({
@@ -151,5 +138,5 @@ export const useSignOutSession = () =>
       id
         ? api.request("DELETE /api/sessions/{id}", { params: { id } })
         : api.request("DELETE /api/sessions"),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.sessions }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: settingsKeys.sessions }),
   }));

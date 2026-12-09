@@ -4,15 +4,14 @@ import type { DreamProjectInputInput } from "studio-web/types";
 
 import { api } from "../api/client";
 import { queryClient } from "./client";
-import { type DreamKind } from "./dream";
+import { dreamRoot, type DreamKind } from "./dream";
 import { onEvent } from "./events";
-import { keys } from "./keys";
 
 const k = {
-  projects: [...keys.dream, "projects"],
-  results: (id: number) => [...keys.dream, "results", id],
-  inbox: [...keys.dream, "inbox"],
-  past: (kind: DreamKind, choice: string) => [...keys.dream, "past", kind, choice],
+  projects: [...dreamRoot, "projects"],
+  results: (id: number) => [...dreamRoot, "results", id],
+  inbox: [...dreamRoot, "inbox"],
+  past: (kind: DreamKind, choice: string) => [...dreamRoot, "past", kind, choice],
 };
 
 export const useProjects = () =>
@@ -130,7 +129,7 @@ export const usePast = (kind: () => DreamKind, choice: () => string) =>
       }),
     getNextPageParam: (last) => last.nextCursor || undefined,
   }));
-const refreshPast = () => queryClient.invalidateQueries({ queryKey: [...keys.dream, "past"] });
+const refreshPast = () => queryClient.invalidateQueries({ queryKey: [...dreamRoot, "past"] });
 export const useAcceptDiscard = () =>
   useMutation(() => ({
     mutationFn: (mediaId: number) =>

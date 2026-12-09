@@ -8,7 +8,7 @@ import { count } from "../../lib/format";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
-import { useMediaList } from "../../queries/media";
+import { useItems } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
@@ -64,15 +64,8 @@ function Workspace(props: { id: number; back: () => void }) {
   const sides = createMemo(() =>
     sidesOf(c(), (id) => modelName(models.isSuccess ? models.data : undefined, id)),
   );
-  const media = useMediaList(() => ({
-    ids:
-      sides()
-        .flatMap((s) => (s.mediaId ? [s.mediaId] : []))
-        .join(",") || "0",
-  }));
-  const byId = createMemo(
-    () => new Map((media.data?.pages.flatMap((p) => p.items ?? []) ?? []).map((m) => [m.id, m])),
-  );
+  const media = useItems(() => sides().flatMap((s) => (s.mediaId ? [s.mediaId] : [])));
+  const byId = createMemo(() => new Map((media.data ?? []).map((m) => [m.id, m])));
   const itemOf = (s: SideOf) => byId().get(s.mediaId ?? -1);
   const winner = usePickWinner(),
     retry = useRetryVariant();

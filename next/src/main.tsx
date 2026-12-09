@@ -1,7 +1,6 @@
 import "./theme/index.css";
 import "./theme/presets";
-import "./queries/media";
-import "./queries/jobs";
+import "./queries/events";
 import { browserHistory, createRouter, type LocationChange } from "@solidjs/router";
 import { render } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";

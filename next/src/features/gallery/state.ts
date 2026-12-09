@@ -1,10 +1,10 @@
 // Each gallery's choices, remembered per output: the view, search, sort, facets and tile size.
 // Review keeps its own choices apart. Transient narrowing (Similar, a run) is not remembered.
 import { createSignal } from "solid-js";
+import type { MediaFilter } from "studio-web/core";
 import type { StoreGalleryFilterInput, StoreView } from "studio-web/types";
 
 import { persisted } from "../../lib/persisted";
-import type { MediaFilter } from "../../queries/keys";
 
 export type Kind = "image" | "video";
 export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";

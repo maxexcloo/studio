@@ -7,14 +7,15 @@ import { api } from "../api/client";
 import type { Media } from "../api/media";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
-import { keys } from "./keys";
 
 export type DreamKind = "image" | "video";
+/** Every Dream query sits under this key. */
+export const dreamRoot = ["dream"];
 const k = {
-  count: [...keys.dream, "count"],
-  state: [...keys.dream, "state"],
-  cards: (kind: DreamKind) => [...keys.dream, "cards", kind],
-  cardMedia: (ids: number[]) => [...keys.dream, "media", ids.join(",")],
+  count: [...dreamRoot, "count"],
+  state: [...dreamRoot, "state"],
+  cards: (kind: DreamKind) => [...dreamRoot, "cards", kind],
+  cardMedia: (ids: number[]) => [...dreamRoot, "media", ids.join(",")],
 };
 const refreshCounts = () =>
   Promise.all([
@@ -121,7 +122,7 @@ export const useVariations = () =>
 export const useParent = (id: () => number | undefined) =>
   useQuery(() => ({
     enabled: id() !== undefined,
-    queryKey: [...keys.dream, "parent", id()],
+    queryKey: [...dreamRoot, "parent", id()],
     queryFn: () =>
       api.request("GET /api/media/{id}", { params: { id: String(id()) } }) as Promise<Media>,
   }));
@@ -173,14 +174,14 @@ export const recordVisit = () => api.request("POST /api/plugins/dream/visit");
 export const useKeepRates = (enabled: () => boolean) =>
   useQuery(() => ({
     enabled: enabled(),
-    queryKey: [...keys.dream, "keep-rates"],
+    queryKey: [...dreamRoot, "keep-rates"],
     queryFn: () => api.request("GET /api/plugins/dream/keep-rates"),
   }));
 
 onEvent("dream.state", () => void refreshCounts());
 onEvent("dream.card", () => {
   void refreshCounts();
-  void queryClient.invalidateQueries({ queryKey: [...keys.dream, "cards"] });
+  void queryClient.invalidateQueries({ queryKey: [...dreamRoot, "cards"] });
 });
 
 export type ReviewAction = "like" | "dislike" | "skip";

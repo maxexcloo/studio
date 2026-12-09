@@ -1,67 +1,26 @@
-// The queue: jobs that are waiting, running, stopping or failed, and the queue's state. Job events
-// keep both current; finished jobs leave the list once their results are in the gallery.
+// The queue: jobs that are waiting, running, stopping or failed, and the queue's state, from
+// studio-web, whose sync keeps both current; finished jobs leave the list.
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import type { StoreJob, StudioRequest } from "studio-web/types";
+import { cancelMutation, keys, queries, submitMutation, type Previews } from "studio-web/core";
 
 import { api } from "../api/client";
 import { queryClient } from "./client";
-import { onEvent } from "./events";
-import { keys } from "./keys";
 
-export const QUEUE_STATUSES = ["queued", "running", "cancelling", "failed"];
-
-export const useQueueJobs = () =>
-  useQuery(() => ({
-    queryKey: keys.queueJobs,
-    queryFn: async () =>
-      (await api.request("GET /api/jobs", { query: { status: QUEUE_STATUSES.join(",") } })).items ??
-      [],
-  }));
-export const useQueueState = () =>
-  useQuery(() => ({ queryKey: keys.queue, queryFn: () => api.request("GET /api/queue") }));
-/** Partial previews of the running job, by result index. */
-export const usePreviews = () =>
-  useQuery(() => ({ queryKey: keys.previews, queryFn: () => ({}) as Record<number, string> }));
-
-function upsertJob(job: StoreJob) {
-  queryClient.setQueryData<StoreJob[]>(keys.queueJobs, (list = []) => {
-    const rest = list.filter((j) => j.id !== job.id);
-    return QUEUE_STATUSES.includes(job.status) ? [...rest, job].sort((a, b) => a.id - b.id) : rest;
-  });
-  if (job.status !== "running") queryClient.setQueryData(keys.previews, {});
-}
-for (const type of [
-  "job.queued",
-  "job.progress",
-  "job.done",
-  "job.failed",
-  "job.cancelled",
-  "job.cancelling",
-  "job.moved",
-  "job.fallback",
-] as const)
-  onEvent(type, upsertJob);
-onEvent("job.partial", ({ index, url }) =>
-  queryClient.setQueryData<Record<number, string>>(keys.previews, (p = {}) => ({
-    ...p,
-    [index]: url,
-  })),
-);
-onEvent("queue.state", (state) => queryClient.setQueryData(keys.queue, state));
+export const useQueueJobs = () => useQuery(() => queries.queueJobs());
+export const useQueueState = () => useQuery(() => queries.queue());
+/** A running job's latest partial image of each output, by output index; job events fill them in. */
+export const usePreviews = () => {
+  const previews = useQuery(() => ({ queryKey: keys.previews, queryFn: (): Previews => ({}) }));
+  return (job: number): Record<number, string> =>
+    Object.fromEntries((previews.data?.[job] ?? []).map((p) => [p.index, p.url]));
+};
 
 const write =
   <T>(fn: (v: T) => Promise<unknown>) =>
   () =>
     useMutation(() => ({ mutationFn: fn }));
-export const useSubmit = () =>
-  useMutation(() => ({
-    mutationFn: (job: StudioRequest<"POST /api/jobs">) =>
-      api.request("POST /api/jobs", { body: job }),
-    onSuccess: upsertJob,
-  }));
-export const useCancel = write((id: number) =>
-  api.request("DELETE /api/jobs/{id}", { params: { id: String(id) } }),
-);
+export const useSubmit = () => useMutation(() => submitMutation(queryClient));
+export const useCancel = () => useMutation(() => cancelMutation(queryClient));
 export const useRetry = write((id: number) =>
   api.request("POST /api/jobs/{id}/retry", { params: { id: String(id) } }),
 );

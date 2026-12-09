@@ -5,6 +5,7 @@ import { toast } from "solid-sonner";
 import { paramsOf, type Media } from "../../api/media";
 import { useSubmit } from "../../queries/jobs";
 import { useInspect, useRating } from "../../queries/media";
+import { useVisionModel } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -43,7 +44,8 @@ export function ReportDialog() {
 function Report(props: { item: Media; onClose: () => void }) {
   const rating = useRating(),
     submit = useSubmit(),
-    inspect = useInspect();
+    inspect = useInspect(),
+    vision = useVisionModel();
   const [reason, setReason] = createSignal("", { ownedWrite: true });
   const [other, setOther] = createSignal("", { ownedWrite: true });
   const issue = () => (reason() === "Other" ? other().trim() : reason());
@@ -130,7 +132,12 @@ function Report(props: { item: Media; onClose: () => void }) {
               </span>
             )}
           </Show>
-          <Button size="sm" variant="ghost" onClick={look} disabled={inspect.isPending}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={look}
+            disabled={!vision() || inspect.isPending}
+          >
             <Show when={inspect.isPending} fallback={<Icon of={ScanSearch} />}>
               <Spinner />
             </Show>
