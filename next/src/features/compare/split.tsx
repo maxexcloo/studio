@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js";
 
-import { fileUrl, placeholder, posterUrl, type Media } from "../../api/media";
+import { fileUrl, posterUrl, type Media } from "../../api/media";
 
 /** Media fitted inside its box, on its ThumbHash until it loads. */
 export function Fitted(props: { item: Media; class?: string; play?: boolean; sound?: boolean }) {
@@ -13,12 +13,6 @@ export function Fitted(props: { item: Media; class?: string; play?: boolean; sou
           alt={props.item.title}
           draggable={false}
           class={["size-full object-contain select-none", props.class]}
-          style={{
-            "background-image": `url(${placeholder(props.item)})`,
-            "background-size": "contain",
-            "background-repeat": "no-repeat",
-            "background-position": "center",
-          }}
         />
       }
     >

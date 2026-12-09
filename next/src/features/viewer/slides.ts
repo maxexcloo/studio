@@ -1,7 +1,7 @@
 import type PhotoSwipe from "photoswipe";
 import type { PhotoSwipeOptions, SlideData } from "photoswipe";
 
-import { fileUrl, placeholder, posterUrl, thumbUrl, type Media } from "../../api/media";
+import { fileUrl, posterUrl, thumbUrl, type Media } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import { sound } from "./video";
 
@@ -54,7 +54,6 @@ export function slideContent(
     onVideo(v);
   });
   viewer.on("contentDeactivate", ({ content }) => content.element?.querySelector("video")?.pause());
-  viewer.addFilter("placeholderSrc", (src, content) => src || placeholder(items()[content.index]));
   viewer.addFilter("thumbEl", (el, _data, i) => {
     const img = document.querySelector<HTMLElement>(`[data-id="${items()[i].id}"] img`),
       r = img?.getBoundingClientRect();

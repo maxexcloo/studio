@@ -1,10 +1,9 @@
 import type { StoreMedia } from "studio-web/types";
-import { thumbHashToDataURL } from "thumbhash";
 
 import { api } from "./client";
 
-/** A gallery item; `thumbhash` is a placeholder Studio's API would need to add. */
-export type Media = StoreMedia & { thumbhash?: string };
+/** A gallery item. */
+export type Media = StoreMedia;
 export type MediaParams = {
   /** Radiance's settings by their friendly names, read from its own keys. */
   steps?: number;
@@ -56,17 +55,4 @@ export function paramsOf(m: StoreMedia): MediaParams {
       : undefined,
     loras,
   };
-}
-
-const placeholders = new Map<string, string>();
-/** The ThumbHash placeholder shown while a thumbnail loads. */
-export function placeholder(m: Media) {
-  if (!m.thumbhash) return "";
-  let url = placeholders.get(m.thumbhash);
-  if (!url)
-    placeholders.set(
-      m.thumbhash,
-      (url = thumbHashToDataURL(Uint8Array.from(atob(m.thumbhash), (c) => c.charCodeAt(0)))),
-    );
-  return url;
 }

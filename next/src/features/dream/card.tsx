@@ -2,7 +2,7 @@ import { Check, Play, ThumbsUp, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { DreamCard } from "studio-web/types";
 
-import { fileUrl, placeholder, posterUrl, thumbUrl, type Media } from "../../api/media";
+import { fileUrl, posterUrl, thumbUrl, type Media } from "../../api/media";
 import { duration } from "../../lib/format";
 import { Icon } from "../../ui/icon";
 import { prefs, savePrefs } from "./state";
@@ -142,8 +142,7 @@ const Still = (props: { media: Media }) => (
     alt={props.media.title}
     draggable={false}
     decoding="async"
-    class="size-full bg-cover bg-center object-cover select-none"
-    style={{ "background-image": `url(${placeholder(props.media)})` }}
+    class="size-full object-cover select-none"
   />
 );
 
@@ -178,10 +177,6 @@ function Clip(props: { media: Media }) {
         loop
         playsinline
         class="size-full bg-black object-cover"
-        style={{
-          "background-image": `url(${placeholder(props.media)})`,
-          "background-size": "cover",
-        }}
       />
       <div class="absolute right-3 bottom-24 flex gap-2">
         <Show when={blocked()}>

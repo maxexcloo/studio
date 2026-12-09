@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
 
-import { paramsOf, placeholder, thumbUrl, type Media } from "../../api/media";
+import { paramsOf, thumbUrl, type Media } from "../../api/media";
 import { useDerived, useVersions } from "../../queries/media";
 import { viewerPath } from "./link";
 import { Section, ready } from "./rows";
@@ -66,12 +66,7 @@ export function Lineage(props: { item: Media }) {
                     { "bg-default": m.id === props.item.id },
                   ]}
                 >
-                  <img
-                    src={thumbUrl(m)}
-                    alt=""
-                    class="size-10 shrink-0 rounded-sm bg-cover object-cover"
-                    style={{ "background-image": `url(${placeholder(m)})` }}
-                  />
+                  <img src={thumbUrl(m)} alt="" class="size-10 shrink-0 rounded-sm object-cover" />
                   <span class="min-w-0 text-sm">
                     <span class="block truncate font-medium">{role(m)}</span>
                     <span class="block truncate text-xs text-muted">

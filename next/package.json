@@ -22,8 +22,7 @@
     "photoswipe": "^5.4.4",
     "solid-js": "^2.0.5",
     "solid-sonner": "^1.0.0",
-    "studio-web": "*",
-    "thumbhash": "^0.1.1"
+    "studio-web": "*"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.1",
