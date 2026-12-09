@@ -14,15 +14,12 @@ import { viewerPath } from "../viewer/link";
 import { openUpscaleCompare } from "../viewer/upscale";
 import { askText } from "./dialogs";
 import {
-  editModel,
-  engine,
-  length,
   noop,
   setEditModel,
   setEngine,
   setLength,
   setVideoModel,
-  videoModel,
+  useItemChoices,
   type Options,
   type useItemJobs,
 } from "./item-jobs";
@@ -47,6 +44,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const navigate = useNavigate();
   const me = useMe(),
     writer = useChangeWriter();
+  const choices = useItemChoices();
   const models = useModels(),
     upscalers = useUpscalers(),
     templates = useLibraryItems(() => "styles");
@@ -69,7 +67,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   };
   const videoModels = () => (ready(models) ?? []).filter((x) => x.capabilities?.kind === "video");
   const lengths = () => {
-    const l = videoModels().find((x) => x.id === videoModel())?.capabilities?.length;
+    const l = videoModels().find((x) => x.id === choices.videoModel())?.capabilities?.length;
     return [3, 5, 8, 10].filter(
       (s) => !l || (s * l.fps >= l.minFrames && s * l.fps <= l.maxFrames),
     );
@@ -84,16 +82,16 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
 
   const menus = {
     animate: (m: Media): MenuItem[] => [
-      ...lengths().map((s, i) => ({
+      ...[0, ...lengths()].map((s, i) => ({
         section: i ? undefined : "Length",
-        label: `${s} s`,
-        checked: length() === s,
+        label: s ? `${s} s` : "Auto",
+        checked: choices.length() === s,
         onSelect: () => setLength(s),
       })),
       ...videoModels().map((x, i) => ({
         section: i ? undefined : "Model",
         label: x.name,
-        checked: videoModel() === x.id,
+        checked: choices.videoModel() === x.id,
         disabled: x.state === "stopped",
         onSelect: () => setVideoModel(x.id),
       })),
@@ -148,14 +146,14 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
               .map((x, i) => ({
                 section: i ? undefined : "Model",
                 label: modelName(ready(models), x.id),
-                checked: editModel() === x.id,
+                checked: choices.editModel() === x.id,
                 onSelect: () => setEditModel(x.id),
               })),
             {
               divider: true,
               label: "Edit in Composer",
               onSelect: () => {
-                const model = editModel();
+                const model = choices.editModel();
                 compose(() => {
                   addReference(m.id);
                   updateDraft({ model, prompt: "" });
@@ -215,7 +213,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       ...(ready(upscalers) ?? []).map((e, i) => ({
         section: i ? undefined : "Model",
         label: e.id === "seedvr2" ? "SeedVR2" : "Real-ESRGAN",
-        checked: engine() === e.id,
+        checked: choices.engine(m.kind === "video") === e.id,
         disabled: m.kind === "video" && !e.videos,
         onSelect: () => setEngine(e.id),
       })),
