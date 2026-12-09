@@ -2,17 +2,20 @@ import { For, Show } from "solid-js";
 import type { StorePushPreferences } from "studio-web/types";
 
 import { dayLabel } from "../../../lib/format";
+import { deviceId, type PushStatus } from "../../../lib/push";
 import {
   useDevices,
+  useDisablePush,
+  useEnablePush,
   useNotifications,
-  usePushDevice,
+  usePushStatus,
+  useRemoveDevice,
   useSaveNotifications,
-} from "../../../queries/settings";
+} from "../../../queries/account";
 import { Button } from "../../../ui/button";
 import { SwitchRow } from "../../../ui/switch";
 import { Group, Row } from "../form";
 
-const THIS = "this-browser";
 const EVENTS: { key: keyof StorePushPreferences; label: string; hint: string }[] = [
   {
     key: "jobDone",
@@ -49,37 +52,37 @@ function deviceName() {
             : "Linux";
   return `${browser} on ${os}`;
 }
-const iPhoneBrowser =
-  /iPhone|iPad/.test(navigator.userAgent) && !matchMedia("(display-mode: standalone)").matches;
+const HINTS: Partial<Record<PushStatus, string>> = {
+  denied: "Notifications are blocked for Studio in this browser's settings.",
+  install:
+    "On iPhone and iPad, notifications need Studio installed: Share, then Add to Home Screen.",
+  unsupported: "This browser can't show notifications from Studio.",
+};
 
 /** Notifications: which devices get Web Push, and for which events. */
 export default function Notifications() {
   const prefs = useNotifications();
   const save = useSaveNotifications();
   const devices = useDevices();
-  const device = usePushDevice();
-  const subscribed = () => !!devices.data?.some((d) => d.id === THIS);
+  const status = usePushStatus();
+  const enable = useEnablePush();
+  const disable = useDisablePush();
+  const remove = useRemoveDevice();
+  const available = () => status.data === "on" || status.data === "off";
   return (
     <>
-      <Group
-        title="Devices"
-        hint={
-          iPhoneBrowser
-            ? "On iPhone and iPad, notifications need Studio installed: Share, then Add to Home Screen."
-            : undefined
-        }
-      >
+      <Group title="Devices" hint={HINTS[status.data!]}>
         <SwitchRow
           label={deviceName()}
           hint="This browser"
-          checked={subscribed()}
-          disabled={iPhoneBrowser}
-          onChange={(on) => device.mutate(on ? { id: THIS, label: deviceName() } : { id: THIS })}
+          checked={status.data === "on"}
+          disabled={!available() || enable.isPending || disable.isPending}
+          onChange={(on) => (on ? enable.mutate(deviceName()) : disable.mutate())}
         />
-        <For each={devices.data?.filter((d) => d.id !== THIS)}>
+        <For each={devices.data?.filter((d) => d.id !== deviceId())}>
           {(d) => (
             <Row label={d.label} hint={`Since ${dayLabel(d.subscribedAt)}`}>
-              <Button size="sm" variant="secondary" onClick={() => device.mutate({ id: d.id })}>
+              <Button size="sm" variant="secondary" onClick={() => remove.mutate(d.id)}>
                 Remove
               </Button>
             </Row>

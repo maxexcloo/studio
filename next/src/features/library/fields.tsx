@@ -1,7 +1,5 @@
-import { Match, Switch } from "solid-js";
+import { Match, Show, Switch } from "solid-js";
 
-import { modelName, useModels } from "../../queries/models";
-import { Chips } from "../../ui/chips";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
@@ -10,163 +8,163 @@ import { TextArea, TextField } from "../../ui/text-field";
 import { PersonFields } from "../people/person-fields";
 import type { RecordData } from "./parts";
 
-const TYPES: [string, string][] = [
-  ["improve", "Improve Prompt"],
-  ["animate", "Animate"],
-  ["edit", "Edit & Recreate"],
+const TYPES = [
+  { value: "improve", label: "Improve Prompt" },
+  { value: "animate", label: "Animate" },
+  { value: "change", label: "Edit & Recreate" },
 ];
-const PARTS: [string, string][] = [
-  ["model", "Model"],
-  ["aspect", "Aspect"],
-  ["settings", "Settings"],
-  ["loras", "LoRAs"],
-  ["length", "Length"],
-  ["references", "References"],
+const SHOWN = [
+  { value: "both", label: "Edit & Recreate" },
+  { value: "edit", label: "Edit" },
+  { value: "recreate", label: "Recreate" },
 ];
-const label = (pairs: [string, string][], v?: string) =>
-  pairs.find(([k]) => k === v)?.[1] ?? pairs[0][1];
-const keysOf = (pairs: [string, string][], labels: string[]) =>
-  pairs.filter(([, l]) => labels.includes(l)).map(([k]) => k);
-const Text = (props: { label: string; value?: string; onChange: (v: string) => void }) => (
+const ROLES = ["Character", "Concept", "Enhancer", "Pose", "Speed", "Style"].map((label) => ({
+  value: label.toLowerCase(),
+  label,
+}));
+const NONE = "";
+
+const Labelled = (props: { label: string; children: import("@solidjs/web").JSX.Element }) => (
   <div class="space-y-1.5">
     <p class="label">{props.label}</p>
+    {props.children}
+  </div>
+);
+const Text = (props: { label: string; value?: string; onChange: (v: string) => void }) => (
+  <Labelled label={props.label}>
     <TextArea
       label={props.label}
       value={props.value ?? ""}
       onChange={props.onChange}
-      rows={3}
+      rows={4}
       class="text-base md:text-sm"
     />
-  </div>
+  </Labelled>
 );
+const words = (v: string) =>
+  v
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
-/** Each record kind's own form, between Description and Advanced JSON. */
+/** Each record kind's own form, between Description and Advanced JSON; a field left empty is removed. */
 export function Fields(props: {
   kind: string;
   data: RecordData;
   set: (patch: Partial<RecordData>) => void;
   onName: (name: string) => void;
 }) {
-  const models = useModels();
-  const names = () => (models.data ?? []).map((m) => modelName(models.data, m.id));
-  const idOf = (name: string) =>
-    models.data?.find((m) => modelName(models.data, m.id) === name)?.id ?? name;
+  const d = () => props.data;
+  const kind = () => d().kind ?? "improve";
   return (
     <Switch>
-      <Match when={props.kind === "prompt"}>
-        <Text label="Prompt" value={props.data.text} onChange={(text) => props.set({ text })} />
-      </Match>
-      <Match when={props.kind === "template"}>
-        <div class="space-y-1.5">
-          <p class="label">Type</p>
-          <Select
-            label="Type"
-            value={label(TYPES, props.data.type)}
-            options={TYPES.map(([, l]) => l)}
-            onChange={(l) => props.set({ type: keysOf(TYPES, [l])[0] })}
+      <Match when={props.kind === "styles"}>
+        <Labelled label="Template Type">
+          <Segmented
+            label="Template Type"
+            value={kind()}
+            options={TYPES}
+            onChange={(v) => props.set({ kind: v, actions: undefined })}
           />
-        </div>
-        <TextField
-          label="Modifier"
-          placeholder="Light"
-          value={props.data.group ?? ""}
-          onChange={(group) => props.set({ group })}
-        />
-        <div class="space-y-1.5">
-          <p class="label">Show In</p>
-          <Chips
-            label="Show in"
-            options={["Images", "Videos"]}
-            value={props.data.showIn ?? []}
-            onChange={(showIn) => props.set({ showIn })}
+        </Labelled>
+        <Show when={kind() === "change"}>
+          <Labelled label="Show In">
+            <Segmented
+              label="Show In"
+              value={d().actions?.length === 1 ? d().actions![0] : "both"}
+              options={SHOWN}
+              onChange={(v) => props.set({ actions: v === "both" ? undefined : [v] })}
+            />
+          </Labelled>
+        </Show>
+        <Show when={kind() === "animate"}>
+          <SwitchRow
+            label="Modifier"
+            hint="Applies alongside the chosen theme."
+            checked={d().modifier === true}
+            onChange={(on) => props.set({ modifier: on || undefined })}
           />
-        </div>
+        </Show>
         <Text
           label="Instruction"
-          value={props.data.instruction}
+          value={d().instruction}
           onChange={(instruction) => props.set({ instruction })}
         />
-        <SwitchRow
-          label="Enabled"
-          hint={`Used by ${props.data.usedBy ?? 0} results`}
-          checked={props.data.enabled ?? true}
-          onChange={(enabled) => props.set({ enabled })}
+      </Match>
+      <Match when={props.kind === "guides"}>
+        <Text
+          label="Instruction"
+          value={d().instruction}
+          onChange={(instruction) => props.set({ instruction })}
         />
       </Match>
-      <Match when={props.kind === "preset"}>
-        <Segmented
-          label="Output"
-          value={props.data.output ?? "image"}
-          onChange={(output) => props.set({ output })}
-          options={[
-            { value: "image", label: "Image" },
-            { value: "video", label: "Video" },
-          ]}
-        />
-        <div class="space-y-1.5">
-          <p class="label">Model</p>
-          <Select
-            label="Model"
-            value={props.data.model ? modelName(models.data, props.data.model) : (names()[0] ?? "")}
-            options={names()}
-            onChange={(n) => props.set({ model: idOf(n) })}
-          />
-        </div>
-        <div class="space-y-1.5">
-          <p class="label">Holds</p>
-          <Chips
-            label="Holds"
-            options={PARTS.map(([, l]) => l)}
-            value={PARTS.filter(([k]) => props.data.parts?.includes(k)).map(([, l]) => l)}
-            onChange={(ls) => props.set({ parts: keysOf(PARTS, ls) })}
-          />
-        </div>
-      </Match>
-      <Match when={props.kind === "guide"}>
-        <Text label="Guide" value={props.data.text} onChange={(text) => props.set({ text })} />
-        <div class="space-y-1.5">
-          <p class="label">Used By</p>
-          <Chips
-            label="Used by models"
-            options={names()}
-            value={(props.data.models ?? []).map((id) => modelName(models.data, id))}
-            onChange={(ns) => props.set({ models: ns.map(idOf) })}
-          />
-        </div>
-      </Match>
-      <Match when={props.kind === "lora"}>
+      <Match when={props.kind === "loras"}>
         <TextField
           label="Family"
-          value={props.data.family ?? ""}
-          onChange={(family) => props.set({ family })}
+          value={d().family ?? ""}
+          onChange={(family) => props.set({ family: family || undefined })}
         />
         <TextField
-          label="Triggers"
+          label="Base Model"
+          value={d().base ?? ""}
+          onChange={(base) => props.set({ base: base || undefined })}
+        />
+        <Labelled label="Role">
+          <Select
+            label="Role"
+            value={d().role ?? NONE}
+            options={[{ value: NONE, label: "From Its Name" }, ...ROLES]}
+            onChange={(role) => props.set({ role: role || undefined })}
+          />
+        </Labelled>
+        <SwitchRow
+          label="Hidden"
+          hint="Left out of LoRA pickers, chats and Dream; stacks that have it still run it."
+          checked={d().hidden === true}
+          onChange={(on) => props.set({ hidden: on || undefined })}
+        />
+        <TextField
+          label="Trigger Words"
           placeholder="Comma-separated"
-          value={(props.data.triggers ?? []).join(", ")}
-          onChange={(t) =>
-            props.set({
-              triggers: t
-                .split(",")
-                .map((s) => s.trim())
-                .filter(Boolean),
-            })
-          }
+          value={(d().triggers ?? []).join(", ")}
+          onChange={(v) => props.set({ triggers: words(v) })}
         />
         <Slider
-          label="Strength"
-          value={props.data.strength ?? 0.8}
+          label="Default Strength"
+          value={d().strength ?? 0.8}
           min={0}
           max={1.5}
           step={0.05}
           format={(v) => v.toFixed(2)}
           onChange={(strength) => props.set({ strength })}
         />
+        <TextField
+          label="Tags"
+          placeholder="Comma-separated"
+          value={(d().tags ?? []).join(", ")}
+          onChange={(v) => props.set({ tags: words(v) })}
+        />
+        <Text
+          label="Guidance"
+          value={d().guidance}
+          onChange={(guidance) => props.set({ guidance: guidance || undefined })}
+        />
+        <Text
+          label="Note"
+          value={d().note}
+          onChange={(note) => props.set({ note: note || undefined })}
+        />
+        <TextField
+          label="Source"
+          placeholder="https://"
+          value={d().source ?? ""}
+          onChange={(source) => props.set({ source: source || undefined })}
+        />
       </Match>
-      <Match when={props.kind === "person"}>
+      <Match when={props.kind === "people"}>
         <PersonFields
-          images={props.data.images ?? []}
-          onChange={(images) => props.set({ images })}
+          images={d().referenceIds ?? []}
+          onChange={(referenceIds) => props.set({ referenceIds })}
           onName={props.onName}
         />
       </Match>

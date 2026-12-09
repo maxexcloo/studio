@@ -50,7 +50,7 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
   const [form, setForm] = createSignal<Form>(() => formOf(existing()));
   const [before, setBefore] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
-  const people = useLibraryItems(() => "person");
+  const people = useLibraryItems(() => "people");
   const save = useSaveProject();
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const suggest = async () => {

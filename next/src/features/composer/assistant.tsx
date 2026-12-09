@@ -20,7 +20,7 @@ const TEXT_MODEL = "studio-text";
 export function AssistantChip() {
   const { current } = useCurrent();
   const assist = useAssist();
-  const templates = useLibraryItems(() => "template");
+  const templates = useLibraryItems(() => "styles");
   const [custom, setCustom] = createSignal(false);
   const [change, setChange] = createSignal("");
   const input = (

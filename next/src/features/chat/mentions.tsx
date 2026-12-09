@@ -8,7 +8,7 @@ export function Mentions(props: {
   onPick: (name: string) => void;
   onClose: () => void;
 }) {
-  const people = useLibraryItems(() => "person");
+  const people = useLibraryItems(() => "people");
   const [active, setActive] = createSignal(0);
   const matches = () =>
     (people.data ?? [])

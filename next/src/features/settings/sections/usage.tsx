@@ -1,12 +1,12 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { modelName, useCloudUsage, useModels } from "../../../queries/models";
 import {
   useInterfaceUsage,
   useInterfaceUsageChange,
   useTextCredits,
   useUsage,
-} from "../../../queries/settings";
+} from "../../../queries/admin";
+import { modelName, useCloudUsage, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";

@@ -1,12 +1,8 @@
 import { createSignal, Show } from "solid-js";
 
 import { dayLabel } from "../../../lib/format";
-import {
-  useDeployment,
-  useMcpTokens,
-  useNewToken,
-  useRevokeToken,
-} from "../../../queries/settings";
+import { useMcpTokens, useNewToken, useRevokeToken } from "../../../queries/account";
+import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Modal } from "../../../ui/modal";
 import { TextField } from "../../../ui/text-field";

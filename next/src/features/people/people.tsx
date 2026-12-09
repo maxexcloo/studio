@@ -8,8 +8,8 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { blank, openEditor } from "../library/editor";
+import { useRecordMenu } from "../library/menu";
 import { dataOf, Toolbar } from "../library/parts";
-import { useRecordMenu } from "../library/records";
 
 /** People look most alike in results with at least this many reference images. */
 const ENOUGH = 4;
@@ -18,12 +18,13 @@ const ENOUGH = 4;
 export function People() {
   const [q, setQ] = createSignal("");
   const [filter, setFilter] = createSignal<"all" | "short">("all");
-  const people = useLibraryItems(() => "person", q);
+  const people = useLibraryItems(() => "people");
   const menu = useRecordMenu();
   const missing = (n: number) => Math.max(0, ENOUGH - n);
   const shown = () =>
     [...(people.data ?? [])]
-      .filter((p) => filter() === "all" || missing(dataOf(p).images?.length ?? 0))
+      .filter((p) => p.name.toLowerCase().includes(q().trim().toLowerCase()))
+      .filter((p) => filter() === "all" || missing(dataOf(p).referenceIds?.length ?? 0))
       .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
   return (
     <>
@@ -39,7 +40,7 @@ export function People() {
         />
         <Button
           variant="secondary"
-          onClick={() => openEditor({ entry: blank("person"), isNew: true })}
+          onClick={() => openEditor({ entry: blank("people"), isNew: true })}
         >
           <Icon of={Plus} class="size-4" />
           New Person
@@ -55,7 +56,7 @@ export function People() {
           }
         >
           {(p) => {
-            const images = () => dataOf(p).images ?? [];
+            const images = () => dataOf(p).referenceIds ?? [];
             return (
               <div class="relative overflow-hidden rounded-lg bg-surface">
                 <button class="block w-full text-left" onClick={() => openEditor({ entry: p })}>

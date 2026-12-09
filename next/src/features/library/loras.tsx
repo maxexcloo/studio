@@ -1,21 +1,23 @@
-import { Download, EyeOff, RefreshCw, Star } from "lucide";
+import { EyeOff, RefreshCw, Star } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { LibraryEntry } from "studio-web/types";
 
-import { ago, bytes } from "../../lib/format";
+import { ago } from "../../lib/format";
 import {
   useCheckUpdates,
-  useDownload,
   useLibraryItems,
   useLoraRatings,
   useRateLora,
 } from "../../queries/library";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
+import { Pending } from "./downloads";
+import { openEditor } from "./editor";
 import { LoraTest } from "./lora-test";
-import { dataOf, Heading, Pending, RecordRow, Rows, Toolbar } from "./parts";
-import { useRecordMenu } from "./records";
+import { useRecordMenu } from "./menu";
+import { dataOf, Heading, RecordRow, Rows, Toolbar } from "./parts";
 
 type View = "installed" | "available" | "outdated";
 
@@ -24,13 +26,15 @@ export function Loras() {
   const [q, setQ] = createSignal("");
   const [view, setView] = createSignal<View>("installed");
   const [testing, setTesting] = createSignal<LibraryEntry>();
-  const loras = useLibraryItems(() => "lora", q);
+  const loras = useLibraryItems(() => "loras");
+  const me = useMe();
   const check = useCheckUpdates();
-  const download = useDownload();
   const menu = useRecordMenu();
   const of = (v: View) =>
-    (loras.data ?? []).filter((l) =>
-      v === "available" ? !l.installed : l.installed && (v === "installed" || l.outdated),
+    (loras.data ?? []).filter(
+      (l) =>
+        `${l.name} ${l.id}`.toLowerCase().includes(q().trim().toLowerCase()) &&
+        (v === "available" ? !l.installed : l.installed && (v === "installed" || l.outdated)),
     );
   const shown = createMemo(() => of(view()));
   const checked = () => Math.max(0, ...(loras.data ?? []).map((l) => l.latest?.checkedAt ?? 0));
@@ -38,9 +42,8 @@ export function Loras() {
     const d = dataOf(l);
     return [
       d.family,
-      d.kept !== undefined && `Kept ${Math.round(d.kept * 100)}%`,
+      d.hidden && "Hidden",
       l.outdated && l.latest && `${l.latest.name} available`,
-      d.size && bytes(d.size),
       d.triggers?.[0] && `“${d.triggers[0]}”`,
     ]
       .filter(Boolean)
@@ -68,10 +71,12 @@ export function Loras() {
             },
           ]}
         />
-        <Button variant="secondary" disabled={check.isPending} onClick={() => check.mutate()}>
-          <Icon of={RefreshCw} class="size-4" />
-          Check for Updates
-        </Button>
+        <Show when={hasPlugin(me, "civitai")}>
+          <Button variant="secondary" disabled={check.isPending} onClick={() => check.mutate()}>
+            <Icon of={RefreshCw} class="size-4" />
+            Check for Updates
+          </Button>
+        </Show>
       </Toolbar>
       <Pending directories={["loras"]} />
       <Heading
@@ -94,54 +99,21 @@ export function Loras() {
         >
           {(l) => (
             <RecordRow
-              thumb={dataOf(l).cover}
               name={l.name}
               flags={l.uncensored ? ["Uncensored"] : []}
               meta={meta(l)}
-              trailing={
-                l.installed ? (
-                  <Rating name={l.name} />
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      download.mutate({
-                        url: `https://civitai.com/api/download/${l.id}`,
-                        directory: "loras",
-                        name: `${l.id}.safetensors`,
-                      })
-                    }
-                  >
-                    <Icon of={Download} class="size-4" />
-                    Download
-                  </Button>
-                )
-              }
+              onOpen={() => openEditor({ entry: l })}
+              trailing={l.installed ? <Rating name={l.id} /> : undefined}
               menu={menu(l, [
                 { label: "Test…", disabled: !l.installed, onSelect: () => setTesting(l) },
-                ...(l.outdated
+                ...(dataOf(l).source
                   ? [
                       {
-                        label: "Update",
-                        onSelect: () =>
-                          download.mutate({
-                            url: `https://civitai.com/api/download/${l.latest!.versionId}`,
-                            directory: "loras",
-                            name: `${l.id}.safetensors`,
-                          }),
+                        label: "Open Source Page",
+                        onSelect: () => open(dataOf(l).source, "_blank", "noreferrer"),
                       },
                     ]
                   : []),
-                {
-                  label: "Open Source Page",
-                  onSelect: () =>
-                    open(
-                      `https://civitai.com/search/models?query=${encodeURIComponent(l.name)}`,
-                      "_blank",
-                      "noreferrer",
-                    ),
-                },
               ])}
             />
           )}
@@ -154,7 +126,7 @@ export function Loras() {
   );
 }
 
-/** Star or Hide a LoRA; tapping the same one again clears it. */
+/** Like or dislike a LoRA; tapping the same one again clears it. */
 function Rating(props: { name: string }) {
   const ratings = useLoraRatings();
   const rate = useRateLora();
@@ -164,7 +136,7 @@ function Rating(props: { name: string }) {
     <div class="flex shrink-0">
       <Button
         variant="ghost"
-        label={r() === "like" ? "Unstar" : "Star"}
+        label={r() === "like" ? "Unlike" : "Like"}
         onClick={() => set("like")}
       >
         <Show when={r() === "like"} fallback={<Icon of={Star} />}>
@@ -173,7 +145,7 @@ function Rating(props: { name: string }) {
       </Button>
       <Button
         variant="ghost"
-        label={r() === "dislike" ? "Unhide" : "Hide"}
+        label={r() === "dislike" ? "Clear Dislike" : "Dislike"}
         onClick={() => set("dislike")}
       >
         <Icon of={EyeOff} class={r() === "dislike" ? "text-foreground" : "text-muted"} />

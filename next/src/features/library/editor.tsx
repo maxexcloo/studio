@@ -22,12 +22,12 @@ const [request, setRequest] = createSignal<Request>();
 export const openEditor = (r: Request) => setRequest(r);
 
 const NOUN: Record<string, string> = {
-  guide: "Guide",
-  lora: "LoRA",
-  person: "Person",
-  preset: "Preset",
-  prompt: "Prompt",
-  template: "Template",
+  guides: "Guide",
+  loras: "LoRA",
+  models: "Model",
+  people: "Person",
+  presets: "Preset",
+  styles: "Template",
 };
 const slug = (s: string) =>
   s
@@ -68,10 +68,10 @@ function Form(props: { request: Request; onClose: () => void }) {
       e.data = { ...(e.data as object), ...patch } as JSONValue;
     });
   const isNew = () => !!props.request.isNew || !!props.request.proposal;
-  const submit = () => {
-    save.mutate({ ...snapshot(entry), id: entry.id || slug(entry.name) });
-    props.onClose();
-  };
+  const submit = () =>
+    void save
+      .mutate({ ...snapshot(entry), id: entry.id || slug(entry.name) })
+      .then(props.onClose, () => {});
   const title = () =>
     `${props.request.proposal ? "AI Draft" : isNew() ? "New" : "Edit"} ${NOUN[entry.kind] ?? "Record"}`;
   return (
@@ -108,16 +108,18 @@ function Form(props: { request: Request; onClose: () => void }) {
                 <Button
                   variant="tertiary"
                   onClick={() => {
-                    decide.mutate({ id: p().id, decision: "decline", version: p().version });
-                    props.onClose();
+                    void decide
+                      .mutate({ id: p().id, decision: "decline", version: p().version })
+                      .then(props.onClose, () => {});
                   }}
                 >
                   Decline
                 </Button>
                 <Button
                   onClick={() => {
-                    decide.mutate({ id: p().id, decision: "approve", version: p().version });
-                    props.onClose();
+                    void decide
+                      .mutate({ id: p().id, decision: "accept", version: p().version })
+                      .then(props.onClose, () => {});
                   }}
                 >
                   Approve

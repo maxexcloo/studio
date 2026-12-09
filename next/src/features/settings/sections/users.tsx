@@ -2,7 +2,7 @@ import { Ellipsis } from "lucide";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { StoreAdminAccount } from "studio-web/types";
 
-import { useAdmin, useAdminChange } from "../../../queries/settings";
+import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Icon } from "../../../ui/icon";
@@ -54,7 +54,8 @@ export default function Users() {
                   </Show>
                 </p>
                 <p class="truncate text-xs text-muted">
-                  {a.identity} · {a.role === "admin" ? "Administrator" : groupName(a.groupId)}
+                  {a.identity} ·{" "}
+                  {a.role === "administrator" ? "Administrator" : groupName(a.groupId)}
                 </p>
               </div>
               <Menu
@@ -80,12 +81,12 @@ export default function Users() {
                     })),
                   },
                   {
-                    label: a.role === "admin" ? "Make Member" : "Make Administrator",
+                    label: a.role === "administrator" ? "Make User" : "Make Administrator",
                     onSelect: () =>
                       change.mutate({
                         op: "update",
                         id: a.id,
-                        account: { role: a.role === "admin" ? "member" : "admin" },
+                        account: { role: a.role === "administrator" ? "user" : "administrator" },
                       }),
                   },
                   {
@@ -196,7 +197,7 @@ function AccountForm(props: {
         account: {
           name: name(),
           groupId: props.groupId(group()),
-          role: "member",
+          role: "user",
           password: generated,
         },
       });

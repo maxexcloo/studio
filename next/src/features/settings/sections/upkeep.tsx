@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 
 import { timeLabel } from "../../../lib/format";
-import { useAdmin, useDeleteFailed, useFailed, useUpkeep } from "../../../queries/settings";
+import { useAdmin, useDeleteFailed, useFailed, useUpkeep } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, Row } from "../form";

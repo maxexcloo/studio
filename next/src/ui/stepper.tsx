@@ -9,6 +9,7 @@ export function Stepper(props: {
   onChange: (v: number) => void;
   min: number;
   max: number;
+  disabled?: boolean;
 }) {
   return (
     <NumberField
@@ -16,6 +17,7 @@ export function Stepper(props: {
       onRawValueChange={(v) => !Number.isNaN(v) && props.onChange(v)}
       minValue={props.min}
       maxValue={props.max}
+      disabled={props.disabled}
       class="number-field flex-row! items-center gap-3"
     >
       <NumberField.Label class="label text-[15px] font-normal md:text-sm">
