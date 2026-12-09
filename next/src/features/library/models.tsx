@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import { useFleet } from "../../queries/fleet";
 import {
   useDuplicates,
+  useLibraryItems,
   useLibraryModels,
   useMerge,
   useRadianceAction,
@@ -13,6 +14,7 @@ import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
 import { Pending } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
+import { GuideDialog } from "./guide-dialog";
 import { Heading, RecordRow, Rows, Toolbar } from "./parts";
 
 type Card = {
@@ -39,6 +41,14 @@ export function Models() {
   const models = useLibraryModels();
   const act = useRadianceAction();
   const fleet = useFleet();
+  const bindings = useLibraryItems(() => "guide-bindings");
+  const guides = useLibraryItems(() => "guides");
+  const [guiding, setGuiding] = createSignal<string>();
+  const bindingOf = (id: string) => bindings.data?.find((b) => b.id === id);
+  const guideOf = (id: string) => {
+    const g = (bindingOf(id)?.data as { guide?: string } | undefined)?.guide;
+    return guides.data?.find((e) => e.id === g)?.name;
+  };
   const [edit, setEdit] = createSignal<FleetEdit>();
   const entryOf = (id: string) => fleet.data?.models?.find((e) => e.name === id);
   const cards = () =>
@@ -64,7 +74,7 @@ export function Models() {
             <RecordRow
               name={m.id}
               flags={m.pinned ? ["Pinned"] : []}
-              meta={[kindOf(m), m.state].filter(Boolean).join(" · ")}
+              meta={[kindOf(m), m.state, guideOf(m.id)].filter(Boolean).join(" · ")}
               onOpen={() => setCard(m)}
               trailing={
                 <Show when={m.state && STATE[m.state]}>
@@ -72,8 +82,10 @@ export function Models() {
                 </Show>
               }
               menu={[
+                { label: "Guide…", onSelect: () => setGuiding(m.id) },
                 {
                   label: "Load",
+                  divider: true,
                   disabled: m.state === "resident",
                   onSelect: () => act.mutate({ name: m.id, action: "load" }),
                 },
@@ -125,6 +137,11 @@ export function Models() {
               </div>
             </div>
           </Modal>
+        )}
+      </Show>
+      <Show when={guiding()} keyed>
+        {(id) => (
+          <GuideDialog model={id} binding={bindingOf(id)} onClose={() => setGuiding(undefined)} />
         )}
       </Show>
       <Show when={edit()} keyed>
