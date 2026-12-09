@@ -1,6 +1,7 @@
 import { WifiOff } from "lucide";
 import { For, Show } from "solid-js";
 
+import { resets } from "../../lib/format";
 import { connection } from "../../queries/events";
 import { useServices } from "../../queries/models";
 import { Spinner } from "../../ui/empty";
@@ -48,10 +49,6 @@ export function Connection() {
 /** Per-kind health, and the cloud's daily usage with its reset time. */
 export function Health() {
   const services = useServices();
-  const resets = (iso: string) => {
-    const h = Math.max(1, Math.round((Date.parse(iso) - Date.now()) / 3_600_000));
-    return `Resets in ${h} h`;
-  };
   return (
     <div class="w-full space-y-1.5 text-xs text-muted">
       <div class="flex flex-wrap gap-x-4 gap-y-1">
