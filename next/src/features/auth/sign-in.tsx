@@ -4,7 +4,7 @@ import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 
 import { queryClient } from "../../queries/client";
 import { keys } from "../../queries/keys";
-import { DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
+import { appPath, DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Field } from "./field";
@@ -16,7 +16,8 @@ const BANNERS: Record<string, string> = {
   "signed-out": "Signed out.",
   unavailable: "Single sign-on is unavailable right now.",
 };
-const LOGIN = "/api/auth/login";
+// Studio returns to the app named here, rather than its root.
+const LOGIN = `/api/auth/login?return=${encodeURIComponent(import.meta.env.BASE_URL)}`;
 
 /** Sign-in, standalone: loading and offline states, the local card or first-run set-up, single sign-on, and outcome banners. */
 export default function SignIn() {
@@ -90,9 +91,11 @@ function Form() {
   const [busy, setBusy] = createSignal(false);
   const local = () => info.data?.mode === "local";
   const setUp = () => !!info.data?.setUp;
-  // Studio's callback always returns to "/", so this tab remembers the page it signed in from.
+  const next = () => appPath(search.next);
+  // The callback returns to the app's root, so this tab remembers the page it signed in from.
   const remember = () => {
-    if (search.next) sessionStorage.setItem(DESTINATION, search.next);
+    const to = next();
+    if (to) sessionStorage.setItem(DESTINATION, to);
   };
   // Single sign-on goes straight to it, unless a sign-in just ended or failed.
   onSettled(() => {
@@ -109,7 +112,7 @@ function Form() {
       .then(
         async () => {
           await queryClient.invalidateQueries({ queryKey: keys.me });
-          navigate(search.next ?? "/images", { replace: true });
+          navigate(next() ?? "/images", { replace: true });
         },
         (err: Error) => setError(err.message),
       )
