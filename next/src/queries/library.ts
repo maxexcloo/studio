@@ -258,31 +258,19 @@ export const usePeopleIdeas = () =>
     mutationFn: (p: { assetIds: number[]; avoid: string[] }) =>
       api.request("POST /api/plugins/library/people/ideas", { body: { ...p, request: "" } }),
   }));
-/** LoRA Test: one comparison sweeping strengths, plus a run without the LoRA. */
-export const useLoraTest = () =>
+/** Whether Radiance offers a LoRA for a model, and whether Studio manages its loading. */
+export const useLoraInfo = (id: () => string, model: () => string) =>
+  useQuery(() => ({
+    queryKey: [...local.all, "lora-info", id(), model()],
+    queryFn: () =>
+      api.request("GET /api/plugins/library/loras/info", { query: { id: id(), model: model() } }),
+  }));
+/** Loads a Studio-managed LoRA into Radiance, or unloads it. */
+export const useLoraActivation = () =>
   useMutation(() => ({
-    mutationFn: (p: {
-      lora: string;
-      model: string;
-      prompt: string;
-      strengths: number[];
-      without: boolean;
-    }) =>
-      api.request("POST /api/plugins/compare/comparisons", {
-        body: {
-          prompt: p.prompt,
-          title: `${p.lora} strengths`,
-          variants: [
-            ...(p.without
-              ? [{ kind: "image", label: "Without", model: p.model, settings: { loras: [] } }]
-              : []),
-            ...p.strengths.map((s) => ({
-              kind: "image",
-              label: s.toFixed(1),
-              model: p.model,
-              settings: { loras: [{ name: p.lora, strength: s }] },
-            })),
-          ],
-        },
-      }),
+    mutationFn: (p: { id: string; load: boolean }) =>
+      p.load
+        ? api.request("POST /api/plugins/library/loras/activation", { body: { id: p.id } })
+        : api.request("DELETE /api/plugins/library/loras/activation", { body: { id: p.id } }),
+    onSuccess: refresh,
   }));

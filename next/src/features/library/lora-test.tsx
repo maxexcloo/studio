@@ -1,51 +1,45 @@
 import { useNavigate } from "@solidjs/router";
-import { createEffect, createSignal, untrack } from "solid-js";
+import { createSignal, Show, untrack } from "solid-js";
 import type { LibraryEntry } from "studio-web/types";
 
-import { useLoraTest } from "../../queries/library";
-import { modelName, useModels } from "../../queries/models";
+import { useLoraActivation, useLoraInfo } from "../../queries/library";
+import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Chips } from "../../ui/chips";
 import { Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
-import { SwitchRow } from "../../ui/switch";
 import { TextArea } from "../../ui/text-field";
+import { switchKind, updateDraft } from "../composer/draft";
 import { dataOf } from "./parts";
 
-const STRENGTHS = ["0.4", "0.6", "0.8", "1.0", "1.2"];
+/** Five strengths across the LoRA's suggested range, else around full strength. */
+function sweep(range?: number[]) {
+  const [low, high] = range ?? [];
+  if (low === undefined || high === undefined || high <= low) return [0.25, 0.5, 0.75, 1, 1.25];
+  return [0, 1, 2, 3, 4].map((n) => Math.round((low + ((high - low) * n) / 4) * 100) / 100);
+}
 
-/** LoRA Test: a comparison that sweeps strengths, with a run without it, on one prompt. */
+/** Test a LoRA: stages a comparison of its strengths on a local image model in the composer. */
 export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
-  const test = useLoraTest();
   const models = useModels();
   const navigate = useNavigate();
+  const activation = useLoraActivation();
   const d = untrack(() => dataOf(props.lora));
-  const fits = () =>
-    (models.data ?? []).filter((m) => m.capabilities.loras && m.family === d.family);
-  const [prompt, setPrompt] = createSignal(
-    `${d.triggers?.[0] ? `${d.triggers[0]}, ` : ""}portrait of a woman by a window, soft natural light`,
-  );
+  const images = () => (models.data ?? []).filter((m) => m.capabilities.kind === "image");
   const [model, setModel] = createSignal<string>();
-  const [strengths, setStrengths] = createSignal(["0.6", "0.8", "1.0"]);
-  const [without, setWithout] = createSignal(true);
-  const chosen = () => model() ?? fits()[0]?.id ?? "";
-  const run = () =>
-    test.mutate({
-      lora: props.lora.name,
+  const chosen = () => model() ?? images()[0]?.id ?? "";
+  const [prompt, setPrompt] = createSignal(d.triggers?.join(", ") || props.lora.name);
+  const info = useLoraInfo(() => props.lora.id, chosen);
+  const compare = () => {
+    switchKind("image");
+    updateDraft({
       model: chosen(),
       prompt: prompt(),
-      strengths: strengths().map(Number).sort(),
-      without: without(),
+      loras: [{ name: props.lora.id, strength: 1, enabled: true }],
+      compare: { axis: "lora", lora: props.lora.id, values: sweep(d.strengthRange).map(String) },
     });
-  // Studio answers with the comparison it made; open it there.
-  createEffect(
-    () => test.data?.id,
-    (id) => {
-      if (!id) return;
-      props.onClose();
-      navigate(`/compare/${id}`);
-    },
-  );
+    props.onClose();
+    navigate("/create");
+  };
   return (
     <Modal
       open
@@ -54,6 +48,24 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
       class="w-[min(30rem,calc(100vw-2rem))]"
     >
       <div class="space-y-4 px-6 pb-5">
+        <div class="space-y-1.5">
+          <p class="label">Model</p>
+          <Select
+            label="Model"
+            value={chosen()}
+            options={images().map((m) => ({ value: m.id, label: m.name }))}
+            onChange={setModel}
+          />
+          <Show when={info.data}>
+            {(i) => (
+              <p class="text-xs text-muted">
+                {i().available
+                  ? "Radiance offers it for this model."
+                  : "Radiance doesn't offer it for this model."}
+              </p>
+            )}
+          </Show>
+        </div>
         <TextArea
           label="Prompt"
           value={prompt()}
@@ -61,43 +73,22 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
           rows={3}
           class="text-base md:text-sm"
         />
-        <div class="space-y-1.5">
-          <p class="label">Model</p>
-          <Select
-            label="Model"
-            value={modelName(models.data, chosen())}
-            options={fits().map((m) => modelName(models.data, m.id))}
-            onChange={(n) => setModel(fits().find((m) => modelName(models.data, m.id) === n)?.id)}
-          />
-        </div>
-        <div class="space-y-1.5">
-          <p class="label">Strengths</p>
-          <Chips
-            label="Strengths"
-            options={STRENGTHS}
-            value={strengths()}
-            onChange={setStrengths}
-          />
-        </div>
-        <SwitchRow
-          label="Include Without"
-          hint="One run without the LoRA, as the baseline."
-          checked={without()}
-          onChange={setWithout}
-        />
-        <p class="text-xs text-muted">
-          {strengths().length + (without() ? 1 : 0)} runs, same seed, side by side in Compare.
-        </p>
         <div class="flex justify-end gap-2">
+          <Show when={info.data?.managed}>
+            <Button
+              variant="secondary"
+              class="mr-auto"
+              disabled={activation.isPending}
+              onClick={() => activation.mutate({ id: props.lora.id, load: !info.data?.available })}
+            >
+              {info.data?.available ? "Unload" : "Load"}
+            </Button>
+          </Show>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
-          <Button
-            variant="brand"
-            disabled={!strengths().length || !chosen() || test.isPending}
-            onClick={run}
-          >
-            Run Test
+          <Button variant="brand" disabled={!chosen() || !prompt().trim()} onClick={compare}>
+            Compare
           </Button>
         </div>
       </div>
