@@ -7,7 +7,7 @@ import {
   useNotifications,
   usePushDevice,
   useSaveNotifications,
-} from "../../../queries/settings";
+} from "../../../queries/account";
 import { Button } from "../../../ui/button";
 import { SwitchRow } from "../../../ui/switch";
 import { Group, Row } from "../form";

@@ -3,9 +3,9 @@ import { RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { ago } from "../../../lib/format";
+import { useAdminJobAction, useAdminJobs, useHoldQueue } from "../../../queries/admin";
 import { useQueueState } from "../../../queries/jobs";
 import { modelName, useModels, useServices } from "../../../queries/models";
-import { useAdminJobAction, useAdminJobs, useHoldQueue } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Icon } from "../../../ui/icon";
 import { Segmented } from "../../../ui/segmented";

@@ -2,7 +2,7 @@ import { Ellipsis } from "lucide";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { StoreAdminAccount } from "studio-web/types";
 
-import { useAdmin, useAdminChange } from "../../../queries/settings";
+import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Icon } from "../../../ui/icon";
