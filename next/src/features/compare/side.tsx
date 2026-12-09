@@ -1,7 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { EyeOff, RotateCcw, Star, Trophy } from "lucide";
 import { createSignal, Show } from "solid-js";
-import type { CompareVariant } from "studio-web/types";
 
 import type { Media } from "../../api/media";
 import { useRetryVariant } from "../../queries/compare";
@@ -12,13 +11,14 @@ import { Icon } from "../../ui/icon";
 import { Progress } from "../../ui/progress";
 import { Segmented } from "../../ui/segmented";
 import { viewerPath } from "../viewer/link";
+import type { Side as SideOf } from "./sides";
 import { Fitted, Split } from "./split";
 
-export function SplitView(props: { items: { v: CompareVariant; m?: Media }[] }) {
-  const ready = () => props.items.filter((x): x is { v: CompareVariant; m: Media } => !!x.m);
+export function SplitView(props: { items: { label: string; m?: Media }[] }) {
+  const ready = () => props.items.filter((x): x is { label: string; m: Media } => !!x.m);
   const [a, setA] = createSignal(0),
     [b, setB] = createSignal(1);
-  const names = () => ready().map((x) => x.v.label);
+  const names = () => ready().map((x) => x.label);
   return (
     <Show when={ready().length > 1} fallback={<Empty>Split needs two finished sides.</Empty>}>
       <div class="flex h-full flex-col gap-2">
@@ -46,8 +46,8 @@ export function SplitView(props: { items: { v: CompareVariant; m?: Media }[] }) 
           <Split
             left={ready()[a()].m}
             right={ready()[b()]?.m ?? ready()[0].m}
-            leftLabel={ready()[a()].v.label}
-            rightLabel={ready()[b()]?.v.label ?? ""}
+            leftLabel={ready()[a()].label}
+            rightLabel={ready()[b()]?.label ?? ""}
           />
         </div>
       </div>
@@ -57,7 +57,7 @@ export function SplitView(props: { items: { v: CompareVariant; m?: Media }[] }) 
 
 /** One side: its label, the result or its progress or failure, ratings and Pick Winner. */
 export function Side(props: {
-  variant: CompareVariant;
+  side: SideOf;
   index: number;
   item?: Media;
   id: number;
@@ -68,7 +68,7 @@ export function Side(props: {
   const navigate = useNavigate();
   const rating = useRating(),
     retry = useRetryVariant();
-  const v = () => props.variant;
+  const v = () => props.side.variant;
   return (
     <section
       class={[
@@ -80,7 +80,7 @@ export function Side(props: {
         <span class="grid size-6 shrink-0 place-items-center rounded-full bg-default text-xs tabular-nums">
           {props.index + 1}
         </span>
-        <span class="min-w-0 flex-1 truncate font-medium">{v().label}</span>
+        <span class="min-w-0 flex-1 truncate font-medium">{props.side.label}</span>
         <Show when={props.winner}>
           <Icon of={Trophy} class="size-4 shrink-0" />
         </Show>

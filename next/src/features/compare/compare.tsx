@@ -2,29 +2,22 @@ import { useNavigate, useParams } from "@solidjs/router";
 import { Portal, type JSX } from "@solidjs/web";
 import { ArrowLeft, Ellipsis } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
-import type { CompareVariant } from "studio-web/types";
 
 import type { Media } from "../../api/media";
 import { count } from "../../lib/format";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
-import {
-  useCompareAgain,
-  useComparison,
-  useDeleteComparison,
-  usePickWinner,
-  useRenameComparison,
-} from "../../queries/compare";
+import { useComparison, usePickWinner } from "../../queries/compare";
 import { useMediaList } from "../../queries/media";
+import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
-import { recreate } from "../composer/draft";
-import { noop } from "../gallery/actions";
-import { askText, confirmAction } from "../gallery/dialogs";
-import { Side, SplitView } from "./side";
+import { useComparisonMenu } from "./menu";
+import { Side as SideView, SplitView } from "./side";
+import { type Side as SideOf, sidesOf } from "./sides";
 
 type Layout = "sides" | "split" | "scroll";
 const LAYOUTS: { value: Layout; label: JSX.Element }[] = [
@@ -71,39 +64,48 @@ export default function Compare() {
 }
 
 function Workspace(props: { id: number; back: () => void }) {
-  const navigate = useNavigate();
   const comparison = useComparison(() => props.id);
   const c = () => comparison.data!;
-  const variants = () => c().variants ?? [];
+  const models = useModels();
+  const sides = createMemo(() =>
+    sidesOf(c(), (id) => modelName(models.isSuccess ? models.data : undefined, id)),
+  );
   const media = useMediaList(() => ({
     ids:
-      variants()
-        .flatMap((v) => v.mediaIds ?? [])
+      sides()
+        .flatMap((s) => (s.mediaId ? [s.mediaId] : []))
         .join(",") || "0",
   }));
   const byId = createMemo(
     () => new Map((media.data?.pages.flatMap((p) => p.items ?? []) ?? []).map((m) => [m.id, m])),
   );
-  const itemOf = (v: CompareVariant) => byId().get(v.mediaIds?.[0] ?? -1);
-  const winner = usePickWinner(),
-    again = useCompareAgain(),
-    rename = useRenameComparison(),
-    remove = useDeleteComparison();
+  const itemOf = (s: SideOf) => byId().get(s.mediaId ?? -1);
+  const winner = usePickWinner();
+  const menu = useComparisonMenu();
   const [layout, setLayout] = createSignal<Layout>("sides");
-  const pick = (v: CompareVariant) => {
-    const m = itemOf(v);
-    if (m) void winner.mutate({ id: props.id, mediaId: c().winnerId === m.id ? undefined : m.id });
+  const pick = (s: SideOf) => {
+    if (s.mediaId)
+      void winner.mutate({
+        id: props.id,
+        mediaId: c().winnerId === s.mediaId ? undefined : s.mediaId,
+      });
   };
   const summary = () =>
     [
-      count(variants().length, "Variant"),
-      c().winnerId ? "Winner Picked" : c().status === "running" ? "Running" : "No Winner Yet",
+      count(c().variants?.length ?? 0, "Variant"),
+      c().archivedAt !== undefined
+        ? "Archived"
+        : c().winnerId
+          ? "Winner Picked"
+          : c().status === "running"
+            ? "Running"
+            : "No Winner Yet",
       c().seed ? `Seed ${c().seed}` : "",
     ]
       .filter(Boolean)
       .join(" · ");
   const first = () =>
-    variants()
+    sides()
       .map(itemOf)
       .find((m): m is Media => !!m);
 
@@ -112,8 +114,8 @@ function Workspace(props: { id: number; back: () => void }) {
       keys: String(i + 1),
       label: i ? `Pick Side ${i + 1}` : "Pick Side 1 (1–9)",
       run: () => {
-        const v = variants()[i];
-        if (v) pick(v);
+        const s = sides()[i];
+        if (s) pick(s);
       },
     })),
     {
@@ -131,7 +133,7 @@ function Workspace(props: { id: number; back: () => void }) {
           <Icon of={ArrowLeft} />
         </Button>
         <div class="min-w-0 flex-1">
-          <h1 class="truncate text-base font-medium">{c().title}</h1>
+          <h1 class="truncate text-base font-medium">{c().title || c().prompt || "Comparison"}</h1>
           <p class="truncate text-xs text-muted tabular-nums">{summary()}</p>
         </div>
         <div class="max-md:hidden">
@@ -144,45 +146,7 @@ function Workspace(props: { id: number; back: () => void }) {
         </div>
         <Menu
           label="Comparison"
-          items={[
-            {
-              label: "Compare Again",
-              onSelect: () =>
-                void again.mutate(props.id).then((r) => navigate(`/compare/${r.id}`), noop),
-            },
-            {
-              label: "Recreate in Composer",
-              disabled: !first(),
-              onSelect: () => {
-                recreate(first()!);
-                navigate("/create");
-              },
-            },
-            {
-              label: "Rename…",
-              onSelect: () =>
-                askText({
-                  title: "Rename Comparison",
-                  label: "Title",
-                  action: "Rename",
-                  initial: c().title,
-                  run: (title) => void rename.mutate({ id: props.id, title }),
-                }),
-            },
-            {
-              divider: true,
-              label: "Delete…",
-              danger: true,
-              onSelect: () =>
-                confirmAction({
-                  title: "Delete Comparison",
-                  action: "Delete",
-                  danger: true,
-                  body: "Its results stay in the gallery.",
-                  run: () => void remove.mutate(props.id).then(props.back, noop),
-                }),
-            },
-          ]}
+          items={menu(c(), first(), props.back)}
           trigger={(p) => (
             <Button {...p} variant="ghost" label="More">
               <Icon of={Ellipsis} />
@@ -211,29 +175,29 @@ function Workspace(props: { id: number; back: () => void }) {
                   ? "mx-auto flex max-w-3xl flex-col gap-4"
                   : [
                       "grid h-full gap-2",
-                      variants().length > 2
+                      sides().length > 2
                         ? "grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]"
                         : "grid-cols-1 md:grid-cols-2",
                     ]
               }
             >
-              <For each={variants()}>
-                {(v, i) => (
-                  <Side
-                    variant={v}
+              <For each={sides()}>
+                {(s, i) => (
+                  <SideView
+                    side={s}
                     index={i()}
-                    item={itemOf(v)}
+                    item={itemOf(s)}
                     id={props.id}
-                    winner={!!c().winnerId && v.mediaIds?.includes(c().winnerId!) === true}
+                    winner={!!s.mediaId && c().winnerId === s.mediaId}
                     tall={layout() === "scroll"}
-                    onPick={() => pick(v)}
+                    onPick={() => pick(s)}
                   />
                 )}
               </For>
             </div>
           }
         >
-          <SplitView items={variants().map((v) => ({ v, m: itemOf(v) }))} />
+          <SplitView items={sides().map((s) => ({ label: s.label, m: itemOf(s) }))} />
         </Show>
       </div>
     </>

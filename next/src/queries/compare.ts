@@ -1,6 +1,10 @@
 // Comparisons from the Compare plugin; `compare.changed` refreshes the list and the open one.
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import type { StudioRequest } from "studio-web/types";
+import type {
+  CompareComparison as Comparison,
+  CompareVariantInputInput,
+  StudioRequest,
+} from "studio-web/types";
 
 import { api } from "../api/client";
 import { queryClient } from "./client";
@@ -51,8 +55,17 @@ export const usePickWinner = () =>
     mutationFn: ({ id, mediaId }: { id: number; mediaId?: number }) =>
       api.request("PUT /api/plugins/compare/comparisons/{id}/winner", {
         params: param(id),
-        body: { mediaId },
+        body: { mediaId: mediaId ?? null },
       }),
+    // The winner shows at once; the compare.changed event then refetches it.
+    onMutate: ({ id, mediaId }) => {
+      const key = keys.comparison(id),
+        before = queryClient.getQueryData<Comparison>(key);
+      if (before) queryClient.setQueryData(key, { ...before, winnerId: mediaId });
+      return before;
+    },
+    onError: (_e, { id }, before) =>
+      before && queryClient.setQueryData(keys.comparison(id), before),
   }));
 export const useRenameComparison = () =>
   useMutation(() => ({
@@ -62,8 +75,21 @@ export const useRenameComparison = () =>
         body: { title },
       }),
   }));
-export const useDeleteComparison = () =>
+/** Archiving keeps a comparison's results in the gallery; Restore brings it back. */
+export const useArchiveComparison = () =>
   useMutation(() => ({
-    mutationFn: (id: number) =>
-      api.request("DELETE /api/plugins/compare/comparisons/{id}", { params: param(id) }),
+    mutationFn: ({ id, restore }: { id: number; restore: boolean }) =>
+      restore
+        ? api.request("POST /api/plugins/compare/comparisons/{id}/restore", { params: param(id) })
+        : api.request("DELETE /api/plugins/compare/comparisons/{id}", { params: param(id) }),
   }));
+export const useAddVariants = () =>
+  useMutation(() => ({
+    mutationFn: ({ id, variants }: { id: number; variants: CompareVariantInputInput[] }) =>
+      api.request("POST /api/plugins/compare/comparisons/{id}/variants", {
+        params: param(id),
+        body: { variants },
+      }),
+  }));
+export const comparisonTemplate = (id: number) =>
+  api.request("GET /api/plugins/compare/comparisons/{id}/recreate", { params: param(id) });
