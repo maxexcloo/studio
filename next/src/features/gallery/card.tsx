@@ -15,7 +15,7 @@ export function Card(props: {
       <button
         type="button"
         aria-label={props.label}
-        onClick={props.onOpen}
+        onClick={() => props.onOpen()}
         class="block w-full text-left"
       >
         {props.cover}

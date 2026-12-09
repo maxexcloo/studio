@@ -143,8 +143,8 @@ export function Grid(props: GridProps) {
     props.cells.find(
       (c): c is Extract<Cell, { type: "media" }> => c.type === "media" && c.item.id === id,
     )?.item;
-  const selectionMenu = useSelectionMenu(props.kind);
-  const input = useGridInput(props.kind, item, order);
+  const selectionMenu = useSelectionMenu(() => props.kind);
+  const input = useGridInput(() => props.kind, item, order);
   const { target } = input;
   return (
     <ContextMenu

@@ -24,7 +24,7 @@ const HOLD_MS = 700;
  * selecting), a phone hold opens the item menu, and the context menu acts on the tile it opened on.
  */
 export function useGridInput(
-  kind: Kind,
+  kind: () => Kind,
   item: (id: number) => Media | undefined,
   order: () => number[],
 ) {
@@ -38,17 +38,17 @@ export function useGridInput(
   const onClick = (e: MouseEvent) => {
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
     if (!id || held) return void (held = false);
-    if (selecting(kind) || e.metaKey || e.ctrlKey) {
-      setSelecting(kind, true);
+    if (selecting(kind()) || e.metaKey || e.ctrlKey) {
+      setSelecting(kind(), true);
       if (e.shiftKey && last) {
         const ids = order(),
           a = ids.indexOf(last),
           b = ids.indexOf(id);
         setSelection(
-          kind,
-          new Set([...selection(kind), ...ids.slice(Math.min(a, b), Math.max(a, b) + 1)]),
+          kind(),
+          new Set([...selection(kind()), ...ids.slice(Math.min(a, b), Math.max(a, b) + 1)]),
         );
-      } else toggleSelected(kind, id);
+      } else toggleSelected(kind(), id);
       last = id;
       return;
     }
@@ -79,8 +79,8 @@ export function useGridInput(
   };
   const step = (bigger: boolean) => {
     const sizes = ["s", "m", "l"] as const;
-    const at = sizes.indexOf(choices(kind).tile);
-    choose(kind, { tile: sizes[Math.min(2, Math.max(0, at + (bigger ? 1 : -1)))] });
+    const at = sizes.indexOf(choices(kind()).tile);
+    choose(kind(), { tile: sizes[Math.min(2, Math.max(0, at + (bigger ? 1 : -1)))] });
   };
   let wheeled = 0;
   const onWheel = (e: WheelEvent) => {
@@ -100,7 +100,7 @@ export function useGridInput(
     }
     held = false;
     clearTimeout(hold);
-    if (selecting(kind)) return e.stopPropagation();
+    if (selecting(kind())) return e.stopPropagation();
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
     if (!id || !e.isPrimary) return;
     sx = e.clientX;
@@ -121,13 +121,13 @@ export function useGridInput(
     if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(hold);
   };
   const select = (m: Media) => {
-    setSelecting(kind, true);
-    toggleSelected(kind, m.id);
+    setSelecting(kind(), true);
+    toggleSelected(kind(), m.id);
     last = m.id;
   };
   const onContextMenu = (e: MouseEvent) => {
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
-    if (selecting(kind)) return;
+    if (selecting(kind())) return;
     if (!id) return e.preventDefault();
     setTarget(item(id));
   };

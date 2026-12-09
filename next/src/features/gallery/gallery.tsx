@@ -37,7 +37,7 @@ export function Gallery(props: { kind: Kind }) {
     filterOf(props.kind, c(), { ...transient(props.kind), jump: undefined }),
   );
   const timeline = useTimeline(filter);
-  useNarrowHistory(props.kind);
+  useNarrowHistory(() => props.kind);
   useScrollMemory(
     () => scroller,
     () => JSON.stringify([c().view, c().runSort, filterOf(props.kind, c(), transient(props.kind))]),
