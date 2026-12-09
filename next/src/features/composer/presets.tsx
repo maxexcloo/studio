@@ -1,7 +1,7 @@
 import { Bookmark, Ellipsis } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { JSONValue, LibraryEntry } from "studio-web/types";
+import type { LibraryEntry } from "studio-web/types";
 
 import { useDeleteItem, useLibraryItems, useSaveItem } from "../../queries/library";
 import { Button } from "../../ui/button";
@@ -12,78 +12,24 @@ import { Menu } from "../../ui/menu";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
-import { composer, draft, switchKind, updateDraft, type Draft, type Kind } from "./draft";
-
-const PARTS = ["Prompt", "Model", "Size", "Count", "Settings", "LoRAs", "References"] as const;
-type Part = (typeof PARTS)[number];
-type Data = {
-  output: Kind;
-  parts: string[];
-  prompt?: string;
-  model?: string;
-  aspectRatio?: string;
-  size?: string;
-  count?: number;
-  seconds?: number;
-  steps?: number;
-  guidance?: number;
-  sampler?: string;
-  loras?: { name: string; strength: number }[];
-  references?: number[];
-};
-
-/** "Everything", "All but References", or the parts it keeps. */
-export function partsSummary(parts: string[]) {
-  const missing = PARTS.filter((p) => !parts.includes(p.toLowerCase()));
-  if (!missing.length) return "Everything";
-  if (missing.length <= 2) return `All but ${missing.join(" & ")}`;
-  return PARTS.filter((p) => parts.includes(p.toLowerCase())).join(", ");
-}
-
-function capture(d: Draft, parts: Part[]): Data {
-  const has = (p: Part) => parts.includes(p);
-  return {
-    output: composer.kind,
-    parts: parts.map((p) => p.toLowerCase()),
-    ...(has("Prompt") && { prompt: d.prompt }),
-    ...(has("Model") && { model: d.model }),
-    ...(has("Size") && { aspectRatio: d.aspect, size: d.size }),
-    ...(has("Count") && { count: d.count, seconds: d.seconds }),
-    ...(has("Settings") && { steps: d.steps, guidance: d.guidance, sampler: d.sampler }),
-    ...(has("LoRAs") && { loras: d.loras.map((l) => ({ name: l.name, strength: l.strength })) }),
-    ...(has("References") && { references: d.references }),
-  };
-}
-
-function apply(data: Data) {
-  if (data.output !== composer.kind) switchKind(data.output);
-  const p = new Set(data.parts);
-  updateDraft({
-    ...(p.has("prompt") && { prompt: data.prompt ?? "" }),
-    ...(p.has("model") && data.model && { model: data.model }),
-    ...((p.has("size") || p.has("aspect")) && {
-      aspect: data.aspectRatio ?? draft().aspect,
-      size: data.size ?? "",
-    }),
-    ...((p.has("count") || p.has("length")) && {
-      count: data.count ?? draft().count,
-      seconds: data.seconds ?? 0,
-    }),
-    ...(p.has("settings") && { steps: data.steps, guidance: data.guidance, sampler: data.sampler }),
-    ...(p.has("loras") && { loras: (data.loras ?? []).map((l) => ({ ...l, enabled: true })) }),
-    ...(p.has("references") && { references: data.references ?? [] }),
-  });
-}
-
-/** Unsaved work a preset would overwrite. */
-const overwrites = (data: Data) =>
-  (data.parts.includes("prompt") && !!draft().prompt.trim()) ||
-  (data.parts.includes("loras") && !!draft().loras.length) ||
-  (data.parts.includes("references") && !!draft().references.length);
+import { composer, draft, updateDraft } from "./draft";
+import {
+  apply,
+  asJson,
+  capture,
+  dataOf,
+  overwrites,
+  PARTS,
+  partsOf,
+  partsSummary,
+  type Data,
+  type Part,
+} from "./preset-data";
+import { useCurrent } from "./submit";
 
 /** Presets: load, save chosen parts, update, rename and delete with Undo; plus Draft Then Upscale. */
 export function PresetsChip() {
-  const presets = useLibraryItems(() => "preset");
+  const presets = useLibraryItems(() => "presets");
   const save = useSaveItem(),
     remove = useDeleteItem();
   const [pending, setPending] = createSignal<LibraryEntry | null>(null);
@@ -91,20 +37,22 @@ export function PresetsChip() {
   const [name, setName] = createSignal("");
   const [parts, setParts] = createSignal<string[]>(PARTS.filter((p) => p !== "References"));
   const [renaming, setRenaming] = createSignal<string | null>(null);
-  const data = (e: LibraryEntry) => e.data as unknown as Data;
+  const { current } = useCurrent();
+  const caps = () => current()?.caps ?? { kind: composer.kind };
+  const data = dataOf;
   const load = (e: LibraryEntry, close: () => void) => {
     if (overwrites(data(e))) setPending(e);
     else apply(data(e));
     close();
   };
-  const store = (e: Pick<LibraryEntry, "id" | "name"> & { data: Data }) =>
+  const store = (e: Pick<LibraryEntry, "id" | "name"> & { data: Data; version?: number }) =>
     save.mutate({
-      kind: "preset",
+      kind: "presets",
       id: e.id,
       name: e.name,
-      description: partsSummary(e.data.parts),
-      data: e.data as unknown as JSONValue,
-      version: 1,
+      description: partsSummary(partsOf(e.data)),
+      data: asJson(e.data),
+      version: e.version ?? 0,
       uncensored: false,
     });
   const create = () => {
@@ -112,14 +60,16 @@ export function PresetsChip() {
     store({
       id: n.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
       name: n,
-      data: capture(draft(), parts() as Part[]),
+      data: capture(draft(), parts() as Part[], caps()),
     });
     setSaving(false);
     setName("");
   };
   const del = (e: LibraryEntry) => {
     remove.mutate(e);
-    toast(`Deleted ${e.name}`, { action: { label: "Undo", onClick: () => save.mutate(e) } });
+    toast(`Deleted ${e.name}`, {
+      action: { label: "Undo", onClick: () => save.mutate({ ...e, version: 0 }) },
+    });
   };
 
   return (
@@ -128,7 +78,7 @@ export function PresetsChip() {
         {(close) => (
           <div class="space-y-2">
             <For
-              each={(presets.data ?? []).filter((e) => data(e).output === composer.kind)}
+              each={(presets.data ?? []).filter((e) => data(e).kind === composer.kind)}
               fallback={
                 <p class="py-2 text-sm text-muted">
                   No presets for {composer.kind === "video" ? "videos" : "images"} yet.
@@ -152,7 +102,12 @@ export function PresetsChip() {
                       class="flex flex-1 items-end gap-2"
                       onSubmit={(ev) => {
                         ev.preventDefault();
-                        store({ id: e.id, name: name().trim() || e.name, data: data(e) });
+                        store({
+                          id: e.id,
+                          name: name().trim() || e.name,
+                          data: data(e),
+                          version: e.version,
+                        });
                         setRenaming(null);
                       }}
                     >
@@ -187,10 +142,8 @@ export function PresetsChip() {
                           store({
                             id: e.id,
                             name: e.name,
-                            data: capture(
-                              draft(),
-                              PARTS.filter((p) => data(e).parts.includes(p.toLowerCase())),
-                            ),
+                            data: capture(draft(), partsOf(data(e)), caps()),
+                            version: e.version,
                           }),
                       },
                       {
@@ -229,9 +182,7 @@ export function PresetsChip() {
                   class="text-base md:text-sm"
                 />
                 <Chips label="Keeps" value={parts()} onChange={setParts} options={[...PARTS]} />
-                <p class="text-xs text-muted">
-                  {partsSummary(parts().map((p) => p.toLowerCase()))}
-                </p>
+                <p class="text-xs text-muted">{partsSummary(parts())}</p>
                 <div class="flex justify-end gap-2">
                   <Button variant="tertiary" onClick={() => setSaving(false)}>
                     Cancel

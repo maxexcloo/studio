@@ -58,7 +58,7 @@ export function request(d: Draft, p: Profile) {
     seconds: video && d.seconds ? String(d.seconds) : undefined,
     loras: loras.length ? loras.map((l) => `${l.name}:${l.strength}`) : undefined,
     loraTriggers: loras.length
-      ? Object.fromEntries(loras.map((l) => [l.name, l.triggers ?? []]))
+      ? Object.fromEntries(loras.filter((l) => l.triggers).map((l) => [l.name, l.triggers]))
       : undefined,
     referenceIds: refs.length
       ? video
