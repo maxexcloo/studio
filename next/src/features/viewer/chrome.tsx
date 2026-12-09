@@ -54,6 +54,7 @@ export function ViewerChrome(props: {
   onClose: () => void;
   onHidePanel: () => void;
   onPick: (m: Media) => void;
+  onRun: (j: StoreJob) => void;
   onSheet: (open: boolean) => void;
   onStar: () => void;
   onDetails: () => void;
@@ -126,7 +127,7 @@ export function ViewerChrome(props: {
             {(v) => <VideoControls video={v} />}
           </Show>
           <Show when={props.strip || desktop()}>
-            <Strip list={props.list} item={it()} onPick={props.onPick} />
+            <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
           </Show>
           <Show when={props.prompting ? it() : undefined} keyed>
             {(m) => (

@@ -284,6 +284,7 @@ export default function Viewer() {
           onClose={() => pswp?.close()}
           onHidePanel={() => saveLayout({ panel: false })}
           onPick={goTo}
+          onRun={setFollowing}
           onSheet={setSheet}
           onStar={() => star(it())}
           onDetails={showDetails}
