@@ -3,7 +3,7 @@
 // comparisons that hold it. The key is compareKeys.all, written out so these handlers load without
 // the queries.
 const all = ["plugin", "compare"];
-import type { InfiniteData, QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
 import type { StoreJob } from "../../api/types.gen.ts";
 import type { StudioPlugin } from "../define.ts";

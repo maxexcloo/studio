@@ -1,5 +1,5 @@
 // The web plugin contract: cache handlers for a plugin's own account events.
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/query-core";
 
 import type { StudioEventMap, StudioEventName } from "../api/types.gen.ts";
 

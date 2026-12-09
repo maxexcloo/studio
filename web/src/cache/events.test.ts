@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/query-core";
 import { expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia, StudioEvent } from "../api/types.gen.ts";

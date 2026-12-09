@@ -1,6 +1,6 @@
 // Chat's events keep the conversation list, open threads, streaming replies, next steps and
 // recreations current.
-import type { InfiniteData, QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
 import type { StudioPlugin } from "../define.ts";
 import {

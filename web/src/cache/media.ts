@@ -1,6 +1,6 @@
 // Keeps every cached gallery list in step with one media item, mirroring the server's filter
 // and order (internal/store/gallery.go). Filters the client cannot evaluate refetch instead.
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/query-core";
 
 import type { StoreMedia } from "../api/types.gen.ts";
 import { contains, find, insert, patch, remove, replace, type Pages } from "./lists.ts";

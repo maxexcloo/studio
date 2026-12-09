@@ -1,8 +1,8 @@
 // Settings' own queries: the account's sessions, and what administrators read about Studio. Events
 // keep them current (cache/events.ts); none goes stale on a timer.
-import { queryOptions } from "@tanstack/react-query";
 
 import { api } from "../api/client.ts";
+import { queryOptions } from "./options.ts";
 
 export const settingsKeys = {
   configuration: ["settings", "configuration"],

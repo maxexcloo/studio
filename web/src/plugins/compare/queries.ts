@@ -1,7 +1,6 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-
 import { api } from "../../api/client.ts";
 import type { CompareComparison, StudioResponse, StudioRoutes } from "../../api/types.gen.ts";
+import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
 
 export type Comparison = CompareComparison;
 export type ComparisonPage = StudioResponse<"GET /api/plugins/compare/comparisons">;

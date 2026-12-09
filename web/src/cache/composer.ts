@@ -1,9 +1,10 @@
 // The composer's core routes: recent prompts, reference pictures and Studio's work defaults. Their
 // events keep them current; each root key is owned by `applyComposerEvent`.
-import { infiniteQueryOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
+import { type QueryClient } from "@tanstack/query-core";
 
 import { api } from "../api/client.ts";
 import type { StudioEvent } from "../api/types.gen.ts";
+import { infiniteQueryOptions, queryOptions } from "./options.ts";
 import { keys } from "./queries.ts";
 
 /** The prompt or the negative prompt, which keep their own Recent. */

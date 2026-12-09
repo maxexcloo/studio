@@ -1,7 +1,7 @@
 // Optimistic mutations. Each applies its expected result at once and, on failure, puts back the
 // item it changed, leaving every other cached item as events have since left it. Media has no
 // version to order answers by, so its confirmed state arrives only through its event.
-import { mutationOptions, type QueryClient } from "@tanstack/react-query";
+import { type QueryClient } from "@tanstack/query-core";
 
 import { api } from "../api/client.ts";
 import type {
@@ -12,6 +12,7 @@ import type {
 } from "../api/types.gen.ts";
 import { cachedJob, upsertJob } from "./jobs.ts";
 import { cachedMedia, upsertMedia } from "./media.ts";
+import { mutationOptions } from "./options.ts";
 
 export type Verdict = "dislike" | "like" | "neutral";
 type MediaFields = Pick<StoreMedia, "deletedAt" | "favourite" | "verdict" | "viewedAt">;

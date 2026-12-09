@@ -1,6 +1,6 @@
 // Edits to cursor-paged lists held as infinite query data. Cursors are positions, not offsets,
 // so inserting or removing loaded items never shifts a later page.
-import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
 
 import type { Page } from "./queries.ts";
 

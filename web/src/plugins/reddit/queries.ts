@@ -1,5 +1,3 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-
 import { api } from "../../api/client.ts";
 import type {
   RedditBookmark,
@@ -7,6 +5,7 @@ import type {
   RedditPost,
   RedditPostMedia,
 } from "../../api/types.gen.ts";
+import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
 
 export type { RedditBookmark, RedditFeed, RedditPost, RedditPostMedia };
 

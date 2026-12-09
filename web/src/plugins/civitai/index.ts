@@ -1,7 +1,7 @@
 // Civitai's own changes: bookmarks and pages refresh the saved lists; an import or a link changes what its
 // models show as imported or installed, and adds a Library entry. The keys are written out so
 // these handlers load without the queries.
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/query-core";
 
 import type { StudioPlugin } from "../define.ts";
 

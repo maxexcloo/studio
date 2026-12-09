@@ -1,5 +1,5 @@
 // Library records change on any device; a change refetches the Library queries in use.
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/query-core";
 
 import type { StudioPlugin } from "../define.ts";
 import { type AgentListing, libraryKeys, withDownload } from "./queries.ts";

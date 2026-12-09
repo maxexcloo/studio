@@ -1,4 +1,4 @@
-import { MutationObserver, QueryClient } from "@tanstack/react-query";
+import { MutationObserver, QueryClient } from "@tanstack/query-core";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { StudioError } from "../api/client.ts";

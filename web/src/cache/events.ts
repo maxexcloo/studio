@@ -1,7 +1,7 @@
 // Applies core account events to the query cache. Each event patches or invalidates only the
 // queries it affects; `reset` (the server could not replay a gap) refetches everything active.
 // Plugin events (prefixed with the plugin ID) go to the plugin's own handlers.
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/query-core";
 
 import type { StoreMedia, StoreView, StudioEvent, StudioResponse } from "../api/types.gen.ts";
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";

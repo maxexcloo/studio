@@ -10,6 +10,7 @@
     "./client": "./src/api/client.ts",
     "./cloud": "./src/plugins/cloud/queries.ts",
     "./compare": "./src/plugins/compare/queries.ts",
+    "./core": "./src/core.ts",
     "./dream": "./src/plugins/dream/views.ts",
     "./library": "./src/plugins/library/queries.ts",
     "./mcp": "./src/plugins/mcp/queries.ts",
@@ -23,6 +24,9 @@
     "check": "oxlint --deny-warnings && tsc --noEmit",
     "test": "vitest run --dir src",
     "test:server": "vitest run --dir test"
+  },
+  "dependencies": {
+    "@tanstack/query-core": "^5.108.6"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

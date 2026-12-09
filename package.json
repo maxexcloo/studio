@@ -6,5 +6,8 @@
     "frontend",
     "next",
     "web"
-  ]
+  ],
+  "overrides": {
+    "@tanstack/query-core": "^5.108.6"
+  }
 }
