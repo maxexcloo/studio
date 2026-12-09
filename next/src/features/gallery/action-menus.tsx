@@ -3,7 +3,8 @@ import { toast } from "solid-sonner";
 
 import { paramsOf, type Media } from "../../api/media";
 import { useSaveFrame, useUpscalers, useVideoEdit } from "../../queries/edits";
-import { useLibraryItems, useSaveItem } from "../../queries/library";
+import { useCancel, useQueueJobs } from "../../queries/jobs";
+import { useLibraryItems } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
@@ -15,7 +16,6 @@ import { askText } from "./dialogs";
 import {
   editModel,
   engine,
-  json,
   length,
   noop,
   setEditModel,
@@ -26,6 +26,7 @@ import {
   type Options,
   type useItemJobs,
 } from "./item-jobs";
+import { useItemSaves } from "./item-saves";
 import { shareActions } from "./share";
 import { setTransient } from "./state";
 
@@ -44,12 +45,21 @@ const VIDEO_EDITS = [
 export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
   const { again, base, edit, motion, upscale } = jobs;
   const navigate = useNavigate();
-  const saveItem = useSaveItem();
   const me = useMe(),
     writer = useChangeWriter();
   const models = useModels(),
     upscalers = useUpscalers(),
     templates = useLibraryItems(() => "styles");
+  const queue = useQueueJobs(),
+    cancel = useCancel();
+  // An upscale of this item that is waiting or running.
+  const running = (m: Media) =>
+    (queue.isSuccess ? (queue.data ?? []) : []).find(
+      (j) =>
+        j.action === "upscale" &&
+        j.parentId === m.id &&
+        (j.status === "queued" || j.status === "running"),
+    );
   const share = shareActions(),
     videoEdit = useVideoEdit(),
     saveFrame = useSaveFrame();
@@ -216,6 +226,11 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         onSelect: () => navigate(viewerPath({ id: m.upscaleId!, kind: m.kind })),
       },
       { label: "Compare Upscale", disabled: !m.upscaleId, onSelect: () => openUpscaleCompare(m) },
+      {
+        label: "Stop Upscale",
+        disabled: !running(m),
+        onSelect: () => void cancel.mutate(running(m)!.id),
+      },
     ],
     discover: (m: Media): MenuItem[] => [
       {
@@ -256,34 +271,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     setTransient(m.kind as "image" | "video", t);
     navigate(m.kind === "video" ? "/videos" : "/images");
   };
-  const slug = (s: string) =>
-    s
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-  const savePerson = (m: Media, name: string) =>
-    saveItem
-      .mutate({
-        kind: "people",
-        id: slug(name),
-        name,
-        description: "",
-        data: { images: [m.id] },
-        uncensored: false,
-        version: 1,
-      })
-      .then(() => toast(`Saved ${name}`), noop);
-  const savePreset = (m: Media, name: string) =>
-    saveItem
-      .mutate({
-        kind: "presets",
-        id: slug(name),
-        name,
-        description: `${modelName(ready(models), m.model)} · ${paramsOf(m).aspectRatio ?? ""}`,
-        data: json({ output: m.kind, model: m.model, ...base(m), cover: m.id }),
-        uncensored: false,
-        version: 1,
-      })
-      .then(() => toast(`Saved ${name}`), noop);
+  const { savePerson, savePreset } = useItemSaves(base);
   return { menus, download: share.download };
 }

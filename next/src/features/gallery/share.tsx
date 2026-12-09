@@ -13,8 +13,10 @@ export function save(url: string, name: string) {
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   a.click();
 }
+/** An item's download is its upscale when it has one. */
+const fileOf = (m: Media) => fileUrl({ id: m.upscaleId || m.id });
 export const download = (m: Media) =>
-  save(fileUrl(m), m.fileName || `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`);
+  save(fileOf(m), m.fileName || `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`);
 
 /** The details line Copy Details puts on the clipboard. */
 export function details(m: Media) {
@@ -42,7 +44,7 @@ export function details(m: Media) {
 /** The phone share sheet with the file itself, or a download where sharing files isn't possible. */
 async function shareFile(m: Media) {
   try {
-    const blob = await (await fetch(fileUrl(m))).blob();
+    const blob = await (await fetch(fileOf(m))).blob();
     const file = new File([blob], m.fileName || m.title, { type: m.mime });
     if (navigator.canShare?.({ files: [file] }))
       return await navigator.share({ files: [file], title: m.title });
