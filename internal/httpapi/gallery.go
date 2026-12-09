@@ -85,6 +85,15 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if set := r.PathValue("set"); set != "" {
 		f.Set = set
 	}
+	// Each id keeps that item, in the order given, such as the media a comparison shows.
+	for _, raw := range query["id"] {
+		id, err := positive(raw)
+		if err != nil {
+			plugin.Problem(w, http.StatusBadRequest, "Invalid item ID")
+			return
+		}
+		f.IDs = append(f.IDs, id)
+	}
 	limit, ok := pageLimit(w, r)
 	if !ok {
 		return

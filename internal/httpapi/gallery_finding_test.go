@@ -453,6 +453,20 @@ func TestGalleryExcludesDisliked(t *testing.T) {
 	}
 }
 
+func TestGalleryListsChosenItemsInOrder(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "")
+	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}, {"video", "Ridge", "", "{}", 64, 64, 3000}})
+	path := fmt.Sprintf("/api/media?id=%d&id=%d&id=%d", items[2], items[0], 999)
+	if got := ids(t, f, path); !slices.Equal(got, []int64{items[2], items[0]}) {
+		t.Fatalf("chosen items: %v", got)
+	}
+	if got := ids(t, f, path+"&kind=image"); !slices.Equal(got, []int64{items[0]}) {
+		t.Fatalf("chosen images: %v", got)
+	}
+	request(t, f, "GET", "/api/media?id=x", "", nil, 400).Body.Close()
+}
+
 func TestSetTitles(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir(), "")
