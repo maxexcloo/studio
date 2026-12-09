@@ -1,5 +1,4 @@
 import { useNavigate, useParams } from "@solidjs/router";
-import { Portal } from "@solidjs/web";
 import { ArrowLeft, ChevronDown, Star } from "lucide";
 import { createEffect, createMemo, createSignal, Errored, Loading, Show } from "solid-js";
 import { toast } from "solid-sonner";
@@ -15,6 +14,7 @@ import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { noop } from "../gallery/actions";
 import { choose } from "../gallery/state";
@@ -48,7 +48,6 @@ export default function DreamComparison() {
       else toList();
     },
   );
-  useShortcuts("Compare", [{ keys: "Escape", label: "Back", run: toList }]);
   const send = (c: DreamCard, body: DreamFeedbackInput, done: string) => {
     const next = waiting.data?.find((o) => o.id !== c.id);
     void judge.verdict(c.id, body).then(
@@ -66,21 +65,15 @@ export default function DreamComparison() {
     else toList();
   };
   return (
-    <Portal>
-      <div
-        role="dialog"
-        aria-label="Comparison"
-        class="fixed inset-0 z-[45] flex flex-col bg-background pt-[env(safe-area-inset-top)] text-foreground"
-      >
-        <Errored fallback={<Empty>Couldn't load the comparison.</Empty>}>
-          <Loading fallback={<Busy label="Loading Comparison" />}>
-            <Show when={card()} keyed>
-              {(c) => <Judging card={c} back={toList} send={(b, d) => send(c, b, d)} />}
-            </Show>
-          </Loading>
-        </Errored>
-      </div>
-    </Portal>
+    <Screen label="Comparison" onClose={toList}>
+      <Errored fallback={<Empty>Couldn't load the comparison.</Empty>}>
+        <Loading fallback={<Busy label="Loading Comparison" />}>
+          <Show when={card()} keyed>
+            {(c) => <Judging card={c} back={toList} send={(b, d) => send(c, b, d)} />}
+          </Show>
+        </Loading>
+      </Errored>
+    </Screen>
   );
 }
 
