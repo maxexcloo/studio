@@ -39,6 +39,7 @@ export default function Viewer() {
   const [strip, setStrip] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
   const [prompting, setPrompting] = createSignal(false);
+  const [last, setLast] = createSignal(false);
   const [video, setVideo] = createSignal<HTMLVideoElement>();
   const [following, setFollowing] = createSignal<StoreJob>();
   const id = () => Number(params.id);
@@ -108,6 +109,7 @@ export default function Viewer() {
     slideContent(viewer, () => items, setVideo);
     viewer.on("change", () => {
       navigate(viewerPath(items[viewer.currIndex]), { replace: true, scroll: false });
+      setLast(viewer.currIndex === items.length - 1);
       // Stepping near the end pages more of the gallery in.
       if (viewer.currIndex > items.length - 4 && source.hasNextPage && !source.isFetchingNextPage)
         void source.fetchNextPage();
@@ -282,10 +284,14 @@ export default function Viewer() {
           onClose={() => pswp?.close()}
           onHidePanel={() => saveLayout({ panel: false })}
           onPick={goTo}
+          onRun={setFollowing}
           onSheet={setSheet}
           onStar={() => star(it())}
           onDetails={showDetails}
           prompting={prompting()}
+          retry={
+            last() && source.isFetchNextPageError ? () => void source.fetchNextPage() : undefined
+          }
           onPrompt={setPrompting}
         />
       )}

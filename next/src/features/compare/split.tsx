@@ -3,7 +3,7 @@ import { createSignal, Show } from "solid-js";
 import { fileUrl, placeholder, posterUrl, type Media } from "../../api/media";
 
 /** Media fitted inside its box, on its ThumbHash until it loads. */
-export function Fitted(props: { item: Media; class?: string; play?: boolean }) {
+export function Fitted(props: { item: Media; class?: string; play?: boolean; sound?: boolean }) {
   return (
     <Show
       when={props.item.kind === "video"}
@@ -25,7 +25,7 @@ export function Fitted(props: { item: Media; class?: string; play?: boolean }) {
       <video
         src={fileUrl(props.item)}
         poster={posterUrl(props.item)}
-        muted
+        muted={!props.sound}
         loop
         playsinline
         autoplay={props.play}

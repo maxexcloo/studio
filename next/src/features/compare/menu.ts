@@ -14,6 +14,7 @@ import type { MenuItem } from "../../ui/menu";
 import { recreate } from "../composer/draft";
 import { noop } from "../gallery/actions";
 import { askText } from "../gallery/dialogs";
+import { comparisonDraft } from "./draft";
 
 /** A comparison's own actions: Compare Again, Recreate in Composer, Add Variant, Rename, Archive or Restore. */
 export function useComparisonMenu() {
@@ -61,6 +62,14 @@ export function useComparisonMenu() {
       {
         label: "Compare Again",
         onSelect: () => void again.mutate(c.id).then((r) => navigate(`/compare/${r.id}`), noop),
+      },
+      {
+        label: "Compare in Composer",
+        onSelect: () =>
+          void comparisonTemplate(c.id).then((t) => {
+            comparisonDraft(t);
+            navigate("/create");
+          }, noop),
       },
       {
         label: "Recreate in Composer",
