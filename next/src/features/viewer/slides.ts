@@ -33,7 +33,7 @@ export function slideContent(
       muted: sound.muted,
       loop: true,
       playsInline: true,
-      preload: active ? "auto" : "metadata",
+      preload: Math.abs(e.content.index - viewer.currIndex) <= 1 ? "auto" : "metadata",
       autoplay: active,
     });
     v.className = "pointer-events-none size-full object-contain";

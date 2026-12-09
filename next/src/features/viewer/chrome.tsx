@@ -8,6 +8,7 @@ import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
+import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
@@ -57,6 +58,8 @@ export function ViewerChrome(props: {
   onStar: () => void;
   onDetails: () => void;
   prompting: boolean;
+  /** Set at the last item when paging more in failed. */
+  retry?: () => void;
   onPrompt: (on: boolean) => void;
 }) {
   const it = () => props.item;
@@ -86,6 +89,18 @@ export function ViewerChrome(props: {
             <p class="truncate text-xs text-white/60 tabular-nums">{meta(it(), props.models)}</p>
           </div>
         </div>
+        <Show when={props.retry}>
+          {(retry) => (
+            <Button
+              variant="secondary"
+              class="pointer-events-auto absolute top-1/2 -translate-y-1/2 max-md:bottom-40 max-md:top-auto max-md:translate-y-0"
+              style={{ right: `${props.wide ? PANEL + 16 : 16}px` }}
+              onClick={() => retry()()}
+            >
+              Retry Loading
+            </Button>
+          )}
+        </Show>
         <Show when={props.job}>
           {(j) => (
             <div
