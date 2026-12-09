@@ -53,7 +53,8 @@ export default function Library() {
   const deployment = useDeployment();
   const visible = () =>
     SECTIONS.filter(
-      (s) => (!s.admin || me.data?.role === "admin") && (!s.agent || deployment.data?.agent),
+      (s) =>
+        (!s.admin || me.data?.role === "administrator") && (!s.agent || deployment.data?.agent),
     );
   const current = createMemo(
     () => visible().find((s) => s.id === (params.section ?? last.section)) ?? visible()[0],

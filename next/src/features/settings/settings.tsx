@@ -19,7 +19,7 @@ export default function Settings() {
   const visible = () =>
     SECTIONS.filter(
       (s) =>
-        (!s.admin || me.data?.role === "admin") &&
+        (!s.admin || me.data?.role === "administrator") &&
         (!s.plugin || me.data?.enabledPlugins?.includes(s.plugin)),
     );
   const current = () =>

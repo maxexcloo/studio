@@ -3,6 +3,7 @@ import type { StudioResponse } from "studio-web/types";
 
 import { api } from "../api/client";
 import { keys } from "./keys";
+import { hasPlugin, useMe } from "./settings";
 
 export type Model = NonNullable<StudioResponse<"GET /api/models">["data"]>[number];
 
@@ -11,21 +12,30 @@ export const useModels = () =>
     queryKey: keys.models,
     queryFn: async () => (await api.request("GET /api/models")).data ?? [],
   }));
-export const useCloudModels = () =>
-  useQuery(() => ({
+export const useCloudModels = () => {
+  const me = useMe();
+  return useQuery(() => ({
+    enabled: hasPlugin(me, "cloud"),
     queryKey: keys.cloudModels,
     queryFn: async () => (await api.request("GET /api/plugins/cloud/models")).data ?? [],
   }));
-export const useCloudUsage = () =>
-  useQuery(() => ({
+};
+export const useCloudUsage = () => {
+  const me = useMe();
+  return useQuery(() => ({
+    enabled: hasPlugin(me, "cloud"),
     queryKey: keys.cloudUsage,
     queryFn: () => api.request("GET /api/plugins/cloud/usage"),
   }));
-export const useCloudFallbacks = () =>
-  useQuery(() => ({
+};
+export const useCloudFallbacks = () => {
+  const me = useMe();
+  return useQuery(() => ({
+    enabled: hasPlugin(me, "cloud"),
     queryKey: ["cloud-fallbacks"],
     queryFn: async () => (await api.request("GET /api/plugins/cloud/fallbacks")).data ?? [],
   }));
+};
 export const useServices = () =>
   useQuery(() => ({
     queryKey: keys.services,

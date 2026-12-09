@@ -48,7 +48,7 @@ export function AccountMenu() {
               <div class="px-2 pt-2 pb-1.5">
                 <p class="truncate text-sm font-semibold">{me.data?.name}</p>
                 <p class="text-xs text-muted">
-                  {me.data?.groupName} · {me.data?.role === "admin" ? "Admin" : "Member"}
+                  {me.data?.groupName} · {me.data?.role === "administrator" ? "Admin" : "Member"}
                 </p>
               </div>
             </Loading>

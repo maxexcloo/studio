@@ -128,7 +128,7 @@ function Actions() {
   const failed = () => (jobs.data ?? []).some((j) => j.status === "failed");
   return (
     <div class="flex items-center gap-1">
-      <Show when={me.data?.role === "admin"}>
+      <Show when={me.data?.role === "administrator"}>
         <Button size="sm" variant="ghost" onClick={() => pause.mutate(!state.data?.paused)}>
           <Icon of={state.data?.paused ? Play : Pause} />
           {state.data?.paused ? "Resume" : "Pause"}

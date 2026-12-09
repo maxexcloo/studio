@@ -33,6 +33,11 @@ const local = {
 
 export const useMe = () =>
   useQuery(() => ({ queryKey: keys.me, queryFn: () => api.request("GET /api/me") }));
+type MeQuery = ReturnType<typeof useMe>;
+/** Whether the signed-in account administers Studio. */
+export const isAdmin = (me: MeQuery) => me.data?.role === "administrator";
+/** Whether Studio runs a plugin; an optional part hides while it doesn't. */
+export const hasPlugin = (me: MeQuery, id: string) => !!me.data?.enabledPlugins?.includes(id);
 export const usePreferences = () =>
   useQuery(() => ({
     queryKey: keys.preferences,
@@ -100,11 +105,14 @@ export const useUpkeep = () =>
     queryKey: local.upkeep,
     queryFn: () => api.request("GET /api/admin/gallery/descriptions"),
   }));
-export const useTextCredits = () =>
-  useQuery(() => ({
+export const useTextCredits = () => {
+  const me = useMe();
+  return useQuery(() => ({
+    enabled: hasPlugin(me, "cloud"),
     queryKey: local.credits,
     queryFn: () => api.request("GET /api/plugins/cloud/text-credits"),
   }));
+};
 export const useSignInInfo = () =>
   useQuery(() => ({
     queryKey: local.signIn,
