@@ -1,9 +1,9 @@
 import { Sparkles, Undo2 } from "lucide";
 import { createSignal, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { DreamProject } from "studio-web/types";
+import type { DreamConstraints, DreamProject } from "studio-web/types";
 
-import { suggestAvoid, useSaveProject } from "../../queries/dream";
+import { suggestAvoid, useSaveProject } from "../../queries/dream-projects";
 import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -11,6 +11,7 @@ import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
+import { ProjectLimits } from "./project-limits";
 
 type Form = {
   name: string;
@@ -20,6 +21,7 @@ type Form = {
   animationTheme: string;
   person: string;
   favoured: boolean;
+  constraints: DreamConstraints;
 };
 const NONE = "No One";
 const blank: Form = {
@@ -30,6 +32,7 @@ const blank: Form = {
   animationTheme: "",
   person: NONE,
   favoured: false,
+  constraints: {},
 };
 const formOf = (p?: DreamProject): Form =>
   p
@@ -41,6 +44,7 @@ const formOf = (p?: DreamProject): Form =>
         animationTheme: p.animationTheme ?? "",
         person: p.person || NONE,
         favoured: p.favoured,
+        constraints: p.constraints,
       }
     : blank;
 
@@ -74,7 +78,8 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
         animationTheme: f.animationTheme || undefined,
         person: f.person === NONE ? undefined : f.person,
         brief: { description: f.description, styles: f.styles, avoid: f.avoid },
-        constraints: p?.constraints ?? {},
+        constraints: f.constraints,
+        localTaste: p?.localTaste,
         version: p?.version,
       },
     });
@@ -172,6 +177,10 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
             options={[NONE, ...(people.data ?? []).map((p) => p.name)]}
           />
         </div>
+        <ProjectLimits
+          value={form().constraints}
+          onChange={(constraints) => set({ constraints })}
+        />
         <SwitchRow
           label="Higher Priority"
           hint="Dream gives this project more turns."

@@ -1,8 +1,10 @@
 import { Plus } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, untrack } from "solid-js";
+import { toast } from "solid-sonner";
 import type { AgentFile } from "studio-web/types";
 
 import { bytes, dayLabel } from "../../lib/format";
+import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useDownload, useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -11,13 +13,10 @@ import { Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { DownloadRow } from "./downloads";
+import { FleetDialog, type FleetEdit } from "./fleet";
 import { Heading, RecordRow, Rows, Toolbar } from "./parts";
 
-const FOLDERS: Record<string, string> = {
-  diffusion_models: "Models",
-  library: "Library Imports",
-  loras: "LoRAs",
-};
+const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
 /** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
 export function Files() {
@@ -26,6 +25,12 @@ export function Files() {
   const [deleting, setDeleting] = createSignal<AgentFile>();
   const files = useFiles();
   const remove = useDeleteFile();
+  const fleet = useFleet();
+  const verify = useVerifyFile();
+  const [renaming, setRenaming] = createSignal<AgentFile>();
+  const [fleetEdit, setFleetEdit] = createSignal<FleetEdit>();
+  const check = (f: AgentFile) =>
+    void verify.mutate(f).then(({ sha256 }) => toast(`${f.name}: SHA-256 ${sha256}`));
   const shown = (dir: string) =>
     (files.data?.files ?? []).filter(
       (f) => f.directory === dir && f.name.includes(q().toLowerCase()),
@@ -65,7 +70,7 @@ export function Files() {
           <For each={files.data?.downloads}>{(d) => <DownloadRow download={d} />}</For>
         </Rows>
       </Show>
-      <For each={["diffusion_models", "loras"]}>
+      <For each={["models", "loras"]}>
         {(dir) => (
           <Show when={shown(dir).length}>
             <Heading>
@@ -77,7 +82,28 @@ export function Files() {
                   <RecordRow
                     name={f.name}
                     meta={`${bytes(f.size)} · ${f.family ?? "Unknown family"} · ${dayLabel(f.modified)}`}
-                    menu={[{ label: "Delete…", danger: true, onSelect: () => setDeleting(f) }]}
+                    menu={[
+                      ...(f.directory === "models" && fleet.data
+                        ? [
+                            {
+                              label: "Add to Radiance…",
+                              onSelect: () =>
+                                setFleetEdit({
+                                  version: fleet.data!.version,
+                                  file: { name: f.name, path: f.path },
+                                }),
+                            },
+                          ]
+                        : []),
+                      { label: "Rename…", onSelect: () => setRenaming(f) },
+                      { label: "Verify", onSelect: () => check(f) },
+                      {
+                        label: "Delete…",
+                        danger: true,
+                        divider: true,
+                        onSelect: () => setDeleting(f),
+                      },
+                    ]}
                   />
                 )}
               </For>
@@ -99,6 +125,12 @@ export function Files() {
           {deleting()?.name} goes from the disk. Radiance can't use it until it's downloaded again.
         </p>
       </Confirm>
+      <Show when={renaming()} keyed>
+        {(f) => <Rename file={f} onClose={() => setRenaming(undefined)} />}
+      </Show>
+      <Show when={fleetEdit()} keyed>
+        {(edit) => <FleetDialog edit={edit} onClose={() => setFleetEdit(undefined)} />}
+      </Show>
       <Show when={adding()}>
         <AddFile onClose={() => setAdding(false)} />
       </Show>
@@ -150,6 +182,47 @@ function AddFile(props: { onClose: () => void }) {
           </Button>
           <Button type="submit" disabled={!valid()}>
             Download
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function Rename(props: { file: AgentFile; onClose: () => void }) {
+  const rename = useRenameFile();
+  const [name, setName] = createSignal(untrack(() => props.file.name));
+  const [error, setError] = createSignal("");
+  const changed = () => name().trim() && name().trim() !== props.file.name;
+  return (
+    <Modal
+      open
+      onOpenChange={() => props.onClose()}
+      title="File Name"
+      class="w-[min(26rem,calc(100vw-2rem))]"
+    >
+      <form
+        class="space-y-4 px-6 pb-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void rename
+            .mutate({ directory: props.file.directory, name: props.file.name, to: name().trim() })
+            .then(props.onClose, (err: Error) => setError(err.message));
+        }}
+      >
+        <TextField label="File Name" value={name()} onChange={setName} />
+        <p class={["text-xs", error() ? "text-danger" : "text-muted"]}>
+          {error() ||
+            (props.file.directory === "loras"
+              ? "A LoRA may sit in one folder, as folder/name."
+              : "")}
+        </p>
+        <div class="flex justify-end gap-2">
+          <Button variant="tertiary" onClick={() => props.onClose()}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!changed() || rename.isPending}>
+            Rename
           </Button>
         </div>
       </form>

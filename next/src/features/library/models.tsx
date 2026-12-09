@@ -1,6 +1,7 @@
 import { Copy } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
+import { useFleet } from "../../queries/fleet";
 import {
   useDuplicates,
   useLibraryModels,
@@ -11,6 +12,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
 import { Pending } from "./downloads";
+import { FleetDialog, type FleetEdit } from "./fleet";
 import { Heading, RecordRow, Rows, Toolbar } from "./parts";
 
 type Card = {
@@ -36,6 +38,9 @@ export function Models() {
   const [dupes, setDupes] = createSignal(false);
   const models = useLibraryModels();
   const act = useRadianceAction();
+  const fleet = useFleet();
+  const [edit, setEdit] = createSignal<FleetEdit>();
+  const entryOf = (id: string) => fleet.data?.models?.find((e) => e.name === id);
   const cards = () =>
     (models.data ?? [])
       .map((row) => row.model as unknown as Card)
@@ -48,7 +53,7 @@ export function Models() {
           Duplicates
         </Button>
       </Toolbar>
-      <Pending directories={["diffusion_models"]} />
+      <Pending directories={["models"]} />
       <Heading>{cards().length} Models</Heading>
       <Rows>
         <For
@@ -86,7 +91,17 @@ export function Models() {
                   label: m.pinned ? "Unpin" : "Pin",
                   onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
                 },
-                { label: "Radiance Card…", divider: true, onSelect: () => setCard(m) },
+                ...(entryOf(m.id)
+                  ? [
+                      {
+                        label: "Edit Radiance…",
+                        divider: true,
+                        onSelect: () =>
+                          setEdit({ version: fleet.data!.version, entry: entryOf(m.id)! }),
+                      },
+                    ]
+                  : []),
+                { label: "Radiance Card…", divider: !entryOf(m.id), onSelect: () => setCard(m) },
               ]}
             />
           )}
@@ -111,6 +126,9 @@ export function Models() {
             </div>
           </Modal>
         )}
+      </Show>
+      <Show when={edit()} keyed>
+        {(e) => <FleetDialog edit={e} onClose={() => setEdit(undefined)} />}
       </Show>
       <Show when={dupes()}>
         <Duplicates onClose={() => setDupes(false)} />

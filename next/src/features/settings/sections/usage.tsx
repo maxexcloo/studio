@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import {
+  useAdmin,
   useInterfaceUsage,
   useInterfaceUsageChange,
   useTextCredits,
@@ -9,13 +10,16 @@ import {
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Segmented } from "../../../ui/segmented";
+import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
 import { Group, Row } from "../form";
 
 /** Usage: results by model over a period, and which interface actions people use. */
 export default function Usage() {
   const [days, setDays] = createSignal("30");
-  const usage = useUsage(() => Number(days()));
+  const [owner, setOwner] = createSignal("");
+  const admin = useAdmin();
+  const usage = useUsage(() => Number(days()), owner);
   const models = useModels();
   const ui = useInterfaceUsage();
   const change = useInterfaceUsageChange();
@@ -49,14 +53,30 @@ export default function Usage() {
           />
         }
       >
-        <For each={rows()}>
+        <Row label="Account">
+          <Select
+            class="w-44"
+            label="Account"
+            value={owner()}
+            options={[
+              { value: "", label: "Everyone" },
+              ...(admin.data?.accounts ?? []).map((a) => ({ value: String(a.id), label: a.name })),
+            ]}
+            onChange={setOwner}
+          />
+        </Row>
+        <For
+          each={rows()}
+          fallback={<p class="py-4 text-sm text-muted">No results in this period.</p>}
+        >
           {(r) => (
             <div class="space-y-1.5 py-3">
               <div class="flex justify-between gap-3 text-sm">
                 <span class="truncate">{modelName(models.data, r.model)}</span>
                 <span class="text-muted tabular-nums">
-                  {r.outputs} results · {Math.round((r.liked / Math.max(1, r.rated)) * 100)}%
-                  starred{r.failed ? ` · ${r.failed} failed` : ""}
+                  {r.outputs} results
+                  {r.rated ? ` · ${Math.round((r.liked / r.rated) * 100)}% liked` : ""}
+                  {r.failed ? ` · ${r.failed} failed` : ""}
                 </span>
               </div>
               <div class="h-1.5 overflow-hidden rounded-full bg-default">

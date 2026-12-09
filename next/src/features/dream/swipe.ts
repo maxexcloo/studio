@@ -12,12 +12,14 @@ export function swipe(
   card: HTMLElement,
   stamps: { accept: HTMLElement; dislike: HTMLElement },
   commit: (dir: 1 | -1) => void,
+  pull?: (up: boolean) => void,
 ) {
   let x0 = 0,
     y0 = 0,
     t0 = 0,
     dx = 0,
-    state: "idle" | "pending" | "dragging" = "idle";
+    dy = 0,
+    state: "idle" | "pending" | "dragging" | "pulling" = "idle";
   const show = (x: number) => {
     card.style.transform = `translateX(${x}px) rotate(${x / 24}deg)`;
     stamps.accept.style.opacity = String(Math.min(1, Math.max(0, x / FAR)));
@@ -28,7 +30,7 @@ export function swipe(
     x0 = e.clientX;
     y0 = e.clientY;
     t0 = performance.now();
-    dx = 0;
+    dx = dy = 0;
     state = "pending";
   });
   card.addEventListener("pointermove", (e) => {
@@ -37,19 +39,21 @@ export function swipe(
       my = e.clientY - y0;
     if (state === "pending") {
       if (Math.hypot(mx, my) < 8) return;
-      if (Math.abs(my) > Math.abs(mx)) return void (state = "idle");
-      state = "dragging";
+      state = Math.abs(my) > Math.abs(mx) ? "pulling" : "dragging";
       card.setPointerCapture(e.pointerId);
     }
+    if (state === "pulling") return void (dy = my);
     show((dx = mx));
   });
   const end = () => {
-    if (state !== "dragging") return void (state = "idle");
+    if (state === "idle" || state === "pending") return void (state = "idle");
+    const pulled = state === "pulling";
     state = "idle";
     // The click that ends a drag shouldn't also tap the image.
     const swallow = (e: Event) => e.stopPropagation();
     card.addEventListener("click", swallow, { capture: true, once: true });
     setTimeout(() => card.removeEventListener("click", swallow, { capture: true }));
+    if (pulled) return Math.abs(dy) > 60 ? pull?.(dy < 0) : undefined;
     const quick = Math.abs(dx) > 40 && Math.abs(dx) / (performance.now() - t0) > 0.6;
     if (Math.abs(dx) > FAR || quick) return commit(dx > 0 ? 1 : -1);
     const from = dx;

@@ -9,32 +9,36 @@ import {
   useSaveWorkDefaults,
 } from "../../../queries/admin";
 import { modelName, useModels, type Model } from "../../../queries/models";
-import { useWorkDefaults } from "../../../queries/settings";
+import { hasPlugin, useMe, useWorkDefaults } from "../../../queries/settings";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { Group, Row } from "../form";
 
-/** Text models aren't Radiance's; Studio's chat setting names them. */
-const TEXT_MODELS = ["qwen3-32b", "gemma-3-27b", "gpt-oss-20b"];
+const NONE = "unset";
+const LENGTHS = [0, 5, 8, 10, 15].map((n) => ({
+  value: String(n),
+  label: n ? `${n} seconds` : "Auto",
+}));
 
-/** A model picker over ids, showing their names. */
+/** A model picker over ids, showing their names; unset means the first ready one. */
 function ModelSelect(props: {
   label: string;
   value: string;
   models: Model[];
-  all: Model[];
   onChange: (id: string) => void;
 }) {
-  const name = (id: string) => modelName(props.all, id);
   return (
     <Select
-      class="w-48"
+      class="w-56 max-md:w-44"
       label={props.label}
-      value={name(props.value)}
-      options={props.models.map((m) => name(m.id))}
-      onChange={(n) => props.onChange(props.models.find((m) => name(m.id) === n)!.id)}
+      value={props.value || NONE}
+      options={[
+        { value: NONE, label: "Default (First Ready)" },
+        ...props.models.map((m) => ({ value: m.id, label: m.name })),
+      ]}
+      onChange={(id) => props.onChange(id === NONE ? "" : id)}
     />
   );
 }
@@ -45,6 +49,7 @@ export default function Defaults() {
   const models = useModels();
   const save = useSaveWorkDefaults();
   const set = (patch: Partial<StoreWorkDefaults>) => save.mutate({ ...work.data!, ...patch });
+  const me = useMe();
   const of = (kind: string, edit = false) =>
     (models.data ?? []).filter(
       (m) => m.capabilities.kind === kind && (!edit || m.capabilities.edit),
@@ -72,7 +77,6 @@ export default function Defaults() {
                 label="Default image model"
                 value={w().imageModel}
                 models={of("image")}
-                all={models.data ?? []}
                 onChange={(imageModel) => set({ imageModel })}
               />
             </Row>
@@ -81,7 +85,6 @@ export default function Defaults() {
                 label="Edit model"
                 value={w().editModel}
                 models={of("image", true)}
-                all={models.data ?? []}
                 onChange={(editModel) => set({ editModel })}
               />
             </Row>
@@ -92,35 +95,35 @@ export default function Defaults() {
                 label="Video model"
                 value={w().videoModel}
                 models={of("video")}
-                all={models.data ?? []}
                 onChange={(videoModel) => set({ videoModel })}
               />
             </Row>
-            <Row label="Clip Length" hint="Seconds">
-              <Stepper
-                label="Clip length in seconds"
-                value={w().videoSeconds}
-                min={2}
-                max={10}
-                onChange={(videoSeconds) => set({ videoSeconds })}
+            <Row label="Clip Length">
+              <Select
+                class="w-40"
+                label="Clip length"
+                value={String(w().videoSeconds)}
+                options={LENGTHS}
+                onChange={(v) => set({ videoSeconds: Number(v) })}
               />
             </Row>
           </Group>
-          <Group title="Dream">
-            {backend("Images", w().dreamImageBackend, (dreamImageBackend) =>
-              set({ dreamImageBackend }),
-            )}
-            {backend("Videos", w().dreamVideoBackend, (dreamVideoBackend) =>
-              set({ dreamVideoBackend }),
-            )}
-          </Group>
+          <Show when={hasPlugin(me, "dream") && hasPlugin(me, "cloud")}>
+            <Group title="Dream">
+              {backend("Images", w().dreamImageBackend, (dreamImageBackend) =>
+                set({ dreamImageBackend }),
+              )}
+              {backend("Videos", w().dreamVideoBackend, (dreamVideoBackend) =>
+                set({ dreamVideoBackend }),
+              )}
+            </Group>
+          </Show>
           <Group title="Text">
             <Row label="Model" hint="Chats, prompt writing and captions.">
-              <Select
-                class="w-48"
+              <ModelSelect
                 label="Text model"
                 value={w().textModel}
-                options={TEXT_MODELS}
+                models={of("chat")}
                 onChange={(textModel) => set({ textModel })}
               />
             </Row>
@@ -164,7 +167,12 @@ const POLICY: { key: keyof DreamVersionedPolicy; label: string; hint: string; ma
 export function DreamPolicy() {
   const policy = useDreamPolicy();
   const save = useSaveDreamPolicy();
-  const set = (patch: Partial<DreamVersionedPolicy>) => save.mutate({ ...policy.data!, ...patch });
+  // Number fields report their starting value as a change; only a different one saves.
+  const set = (patch: Partial<DreamVersionedPolicy>) => {
+    const now = policy.data!;
+    if (Object.entries(patch).some(([k, v]) => now[k as keyof typeof now] !== v))
+      save.mutate({ ...now, ...patch });
+  };
   return (
     <Show when={policy.data}>
       {(p) => (

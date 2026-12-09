@@ -18,7 +18,7 @@ const local = {
   interface: ["admin", "interface-usage"],
   jobs: ["admin", "jobs"],
   upkeep: ["admin", "upkeep"],
-  usage: (days: number) => ["admin", "usage", days],
+  usage: (days: number, owner: string) => ["admin", "usage", days, owner],
 };
 
 export const useAdmin = () =>
@@ -35,11 +35,14 @@ export const useAdminJobs = () =>
   }));
 export const useFailed = () =>
   useQuery(() => ({ queryKey: local.failed, queryFn: () => api.request("GET /api/admin/failed") }));
-export const useUsage = (days: () => number) =>
+/** Results by model and day over `days`, for one account's ID or everyone's (empty owner). */
+export const useUsage = (days: () => number, owner: () => string = () => "") =>
   useQuery(() => ({
-    queryKey: local.usage(days()),
+    queryKey: local.usage(days(), owner()),
     queryFn: async () =>
-      (await api.request("GET /api/usage-statistics", { query: { days: String(days()) } })) ?? [],
+      (await api.request("GET /api/usage-statistics", {
+        query: { days: String(days()), owner: owner() || undefined },
+      })) ?? [],
   }));
 export const useInterfaceUsage = () =>
   useQuery(() => ({
