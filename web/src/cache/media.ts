@@ -52,6 +52,9 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
     video === null || (item.kind === "video" ? video : item.setId !== "" || !video),
   ];
   if (checks.includes(false)) return false;
+  // A list of chosen items keeps their order, which only the server applies.
+  if (filter.id !== undefined)
+    return [filter.id].flat().includes(String(item.id)) ? undefined : false;
   const unknown =
     filter.q?.trim() ||
     from === undefined ||
