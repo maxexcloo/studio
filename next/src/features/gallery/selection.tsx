@@ -7,22 +7,15 @@ import type { StoreJob } from "studio-web/types";
 import type { Media } from "../../api/media";
 import { count } from "../../lib/format";
 import { useCancel, useRetry } from "../../queries/jobs";
-import {
-  useAddToCollection,
-  useBulk,
-  useCollections,
-  usePurge,
-  useRestore,
-} from "../../queries/media";
+import { useBulk, usePurge, useRestore } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
-import { noop, useItemActions } from "./actions";
-import { askText, confirmDelete } from "./dialogs";
+import { Menu } from "../../ui/menu";
+import { useItemActions } from "./actions";
+import { confirmDelete } from "./dialogs";
+import { noop } from "./item-jobs";
+import { AnimateMenu, CollectionMenu, RecreateMenu, UpscaleMenu } from "./selection-menus";
 import { selection, setSelecting, setSelection, type Kind } from "./state";
-
-const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
-  q.isSuccess ? q.data : undefined;
 
 /**
  * The selection bar: the count, quick selects and only the bulk actions that apply. A finished
@@ -39,8 +32,6 @@ export function SelectionBar(props: {
     purge = usePurge(),
     cancel = useCancel(),
     retry = useRetry();
-  const addTo = useAddToCollection(),
-    collections = useCollections();
   const actions = useItemActions();
   const ids = () => [...selection(props.kind)];
   const picked = () => props.items.filter((m) => selection(props.kind).has(m.id));
@@ -79,29 +70,6 @@ export function SelectionBar(props: {
     void Promise.allSettled(all).then((r) =>
       keep(list.filter((_, i) => r[i].status === "rejected")),
     );
-  const collectionItems = (): MenuItem[] => [
-    ...(ready(collections) ?? []).map((c) => ({
-      label: c.name,
-      hint: String(c.count),
-      onSelect: () =>
-        void addTo
-          .mutate({ collection: c.id, ids: ids() })
-          .then(() => toast(`Added to ${c.name}`), noop),
-    })),
-    {
-      divider: true,
-      label: "New Collection…",
-      onSelect: () =>
-        askText({
-          title: "New Collection",
-          label: "Name",
-          action: "Create",
-          run: (name) =>
-            void addTo.mutate({ name, ids: ids() }).then(() => toast(`Added to ${name}`), noop),
-        }),
-    },
-  ];
-  const first = () => picked()[0];
   const btn = "shrink-0";
 
   return (
@@ -202,87 +170,15 @@ export function SelectionBar(props: {
                   Hide
                 </Button>
                 <Show when={props.kind === "image"}>
-                  <Menu
-                    label="Animate"
-                    placement="top-start"
-                    items={actions.menus
-                      .animate(first())
-                      .filter((i) => !i.label.includes("Composer") && i.label !== "Custom…")
-                      .map((i) =>
-                        i.checked === undefined
-                          ? {
-                              ...i,
-                              onSelect: () => {
-                                const one = i.label;
-                                picked().forEach((m) =>
-                                  actions.menus
-                                    .animate(m)
-                                    .find((x) => x.label === one)
-                                    ?.onSelect?.(),
-                                );
-                                keep([]);
-                              },
-                            }
-                          : i,
-                      )}
-                    trigger={(p) => (
-                      <Button {...p} variant="ghost" size="sm" class={btn}>
-                        Animate
-                        <Icon of={ChevronDown} class="size-4" />
-                      </Button>
-                    )}
-                  />
+                  <AnimateMenu picked={picked()} actions={actions} keep={keep} />
                 </Show>
-                <Menu
-                  label="Upscale"
-                  placement="top-start"
-                  items={[
-                    { label: "2×", onSelect: each((m) => actions.upscale(m, 2)) },
-                    { label: "4×", onSelect: each((m) => actions.upscale(m, 4)) },
-                  ]}
-                  trigger={(p) => (
-                    <Button {...p} variant="ghost" size="sm" class={btn}>
-                      Upscale
-                      <Icon of={ChevronDown} class="size-4" />
-                    </Button>
-                  )}
-                />
-                <Menu
-                  label="Recreate"
-                  placement="top-start"
-                  items={[
-                    { label: "Run Again", onSelect: each((m) => m.prompt && actions.again(m)) },
-                    {
-                      label: "Same Seed",
-                      onSelect: each(
-                        (m) =>
-                          m.prompt &&
-                          actions.again(m, { seed: (m.params as { seed?: number }).seed }),
-                      ),
-                    },
-                  ]}
-                  trigger={(p) => (
-                    <Button {...p} variant="ghost" size="sm" class={btn}>
-                      Recreate
-                      <Icon of={ChevronDown} class="size-4" />
-                    </Button>
-                  )}
-                />
+                <UpscaleMenu each={each} actions={actions} />
+                <RecreateMenu each={each} actions={actions} />
                 <Button variant="ghost" size="sm" class={btn} onClick={each(actions.download)}>
                   <Icon of={Download} />
                   Download
                 </Button>
-                <Menu
-                  label="Add to Collection"
-                  placement="top-end"
-                  items={collectionItems()}
-                  trigger={(p) => (
-                    <Button {...p} variant="ghost" size="sm" class={btn}>
-                      Add to Collection
-                      <Icon of={ChevronDown} class="size-4" />
-                    </Button>
-                  )}
-                />
+                <CollectionMenu ids={ids()} />
                 <Button
                   variant="ghost"
                   size="sm"

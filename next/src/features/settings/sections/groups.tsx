@@ -2,8 +2,8 @@ import { Ellipsis } from "lucide";
 import { createSignal, createStore, For, Show, snapshot } from "solid-js";
 import type { StoreGroup } from "studio-web/types";
 
+import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { modelName, useModels } from "../../../queries/models";
-import { useAdmin, useAdminChange } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
 import { Icon } from "../../../ui/icon";

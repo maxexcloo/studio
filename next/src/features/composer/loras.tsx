@@ -14,15 +14,14 @@ import { draft, updateDraft, type Lora } from "./draft";
 import { useCurrent } from "./submit";
 
 const MAX = 8;
-const SORTS = ["Liked First", "Most Kept", "Name"];
+const SORTS = ["Liked First", "Name"];
 const sorters: Record<string, (a: LibraryLora, b: LibraryLora) => number> = {
   "Liked First": (a, b) =>
-    Number(b.rating === "like") - Number(a.rating === "like") || b.kept - a.kept,
-  "Most Kept": (a, b) => b.kept - a.kept,
+    Number(b.rating === "like") - Number(a.rating === "like") || a.name.localeCompare(b.name),
   Name: (a, b) => a.name.localeCompare(b.name),
 };
 
-/** The LoRAs chip, shown when the model takes LoRAs: a stack of chosen ones and a picker with Dream's "Kept" evidence. */
+/** The LoRAs chip, shown when the model takes LoRAs: a stack of chosen ones and a picker . */
 export function LorasChip() {
   const { current } = useCurrent();
   const all = useLoras(),
@@ -193,9 +192,6 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
                 <Show when={l.rating === "dislike"}>
                   <Icon of={EyeOff} class="size-3.5 text-muted" />
                 </Show>
-                <span class="text-xs text-muted tabular-nums">
-                  Kept {Math.round(l.kept * 100)}%
-                </span>
               </button>
             </li>
           )}

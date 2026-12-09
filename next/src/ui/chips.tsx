@@ -23,7 +23,7 @@ export function Chips(props: {
           <ToggleGroup.Item
             value={o}
             data-selected={dataTrue(props.value.includes(o))}
-            class="toggle-button toggle-button--default rounded-full!"
+            class="toggle-button toggle-button--default rounded-full! data-[selected=true]:bg-foreground! data-[selected=true]:text-background!"
           >
             {o}
           </ToggleGroup.Item>

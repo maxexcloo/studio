@@ -13,7 +13,7 @@ import { TextArea } from "../../ui/text-field";
 import { setHandover } from "../chat/links";
 import { animate, recreate } from "../composer/draft";
 import { viewerPath } from "../viewer/link";
-import { sourceLabel } from "./card";
+import { modelOf, sourceLabel } from "./card";
 
 const Row = (props: { label: string; children: string | undefined }) => (
   <Show when={props.children}>
@@ -46,7 +46,6 @@ export function Details(props: {
     props.onOpenChange(false);
     navigate(path);
   };
-  const inputs = () => props.card.inputs as { model?: string; styles?: string };
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Details" placement="right">
       <section class="space-y-1">
@@ -55,8 +54,7 @@ export function Details(props: {
         <dl class="divide-y divide-separator">
           <Row label="Source">{sourceLabel(props.card)}</Row>
           <Row label="Project">{props.project}</Row>
-          <Row label="Styles">{inputs().styles}</Row>
-          <Row label="Model">{inputs().model}</Row>
+          <Row label="Model">{modelOf(props.card)}</Row>
           <Row label="Score">{props.card.reviewScore?.toFixed(2)}</Row>
         </dl>
       </section>

@@ -1,15 +1,15 @@
 import { For, Show } from "solid-js";
 import type { DreamVersionedPolicy, StoreBackend, StoreWorkDefaults } from "studio-web/types";
 
-import { modelName, useModels, type Model } from "../../../queries/models";
 import {
   useAdmin,
   useAdminChange,
   useDreamPolicy,
   useSaveDreamPolicy,
   useSaveWorkDefaults,
-  useWorkDefaults,
-} from "../../../queries/settings";
+} from "../../../queries/admin";
+import { modelName, useModels, type Model } from "../../../queries/models";
+import { useWorkDefaults } from "../../../queries/settings";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";

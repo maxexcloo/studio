@@ -1,4 +1,4 @@
-import { Check, EyeOff, Play, Star, Volume2, VolumeX } from "lucide";
+import { Check, Play, ThumbsUp, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { DreamCard } from "studio-web/types";
 
@@ -6,14 +6,23 @@ import { fileUrl, placeholder, posterUrl, thumbUrl, type Media } from "../../api
 import { duration } from "../../lib/format";
 import { Icon } from "../../ui/icon";
 import { prefs, savePrefs } from "./state";
+import type { Mark } from "./verdict";
 
-export type Mark = { selected?: boolean; star?: boolean; hide?: boolean };
 const SOURCES: Record<string, string> = {
-  project: "Dream",
-  taste: "Your Taste",
-  remaster: "Remaster",
+  animate: "Animates an image",
+  comparison: "Comparison",
+  explore: "New ground",
+  extend: "Continues a kept clip",
+  love: "From a Like",
+  project: "Project",
+  remaster: "Remasters a kept clip",
+  revisit: "Revisits a liked image",
+  series: "Series from a liked image",
+  steer: "More like this",
+  taste: "Familiar ground",
 };
 export const sourceLabel = (card: DreamCard) => SOURCES[card.source] ?? "Dream";
+export const modelOf = (card: DreamCard) => card.jobs?.[0]?.model;
 /** The one-line Why: source, project and Dream's own score. */
 export const whyLine = (card: DreamCard, project?: string) =>
   [sourceLabel(card), project, card.reviewScore?.toFixed(2)].filter(Boolean).join(" · ");
@@ -67,8 +76,7 @@ export function CardFace(props: FaceProps) {
           onClick={() => props.onWhy?.()}
           class="pointer-events-auto -mx-1 mt-0.5 flex min-h-8 max-w-full items-center gap-1 truncate rounded-sm px-1 text-xs text-white/70 hover:text-white focus-visible:status-focused"
         >
-          {String((props.card.inputs as { model?: string }).model ?? "")} ·{" "}
-          {whyLine(props.card, props.project)}
+          {[modelOf(props.card), whyLine(props.card, props.project)].filter(Boolean).join(" · ")}
         </button>
       </div>
       <Show when={props.media.length > 1}>
@@ -97,26 +105,18 @@ export function CardFace(props: FaceProps) {
                 ]}
                 style={{ "aspect-ratio": `${m.width} / ${m.height}` }}
               >
-                <img
-                  src={thumbUrl(m)}
-                  alt=""
-                  draggable={false}
-                  class={["size-full object-cover", { "opacity-40": !!mark(m).hide }]}
-                />
+                <img src={thumbUrl(m)} alt="" draggable={false} class="size-full object-cover" />
                 <Show when={mark(m).selected}>
                   <Icon
                     of={Check}
                     class="tick absolute top-0.5 right-0.5 size-4 rounded-full bg-white p-0.5 text-black"
                   />
                 </Show>
-                <Show when={mark(m).star}>
+                <Show when={mark(m).liked}>
                   <Icon
-                    of={Star}
-                    class="pop absolute bottom-0.5 left-0.5 size-3.5 fill-star text-star"
+                    of={ThumbsUp}
+                    class="pop absolute bottom-0.5 left-0.5 size-3.5 fill-white text-white"
                   />
-                </Show>
-                <Show when={mark(m).hide}>
-                  <Icon of={EyeOff} class="absolute bottom-0.5 left-0.5 size-3.5 text-white" />
                 </Show>
                 <Show when={m.kind === "video"}>
                   <span class="absolute right-0.5 bottom-0.5 rounded-xs bg-black/60 px-1 text-xs text-white tabular-nums">

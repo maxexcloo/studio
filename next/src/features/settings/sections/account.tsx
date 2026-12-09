@@ -2,6 +2,7 @@ import { createSignal, Show } from "solid-js";
 
 import {
   changePassword,
+  isAdmin,
   useMe,
   usePreferences,
   useSavePreferences,
@@ -22,7 +23,7 @@ export default function Account() {
   const save = useSavePreferences();
   const uncensored = useSetUncensored();
   const [changing, setChanging] = createSignal(false);
-  const admin = () => me.data?.role === "admin";
+  const admin = () => isAdmin(me);
   return (
     <>
       <Group title="Content">
@@ -104,10 +105,7 @@ function ChangePassword(props: { onDone: () => void }) {
         onChange={setPassword}
         error={error()}
       />
-      <p class="text-xs text-muted">
-        At least 8 characters. Other devices stay signed in. The sample's current password is
-        "studio".
-      </p>
+      <p class="text-xs text-muted">At least 8 characters. Other devices stay signed in.</p>
       <div class="flex justify-end gap-2">
         <Button variant="tertiary" onClick={() => props.onDone()}>
           Cancel

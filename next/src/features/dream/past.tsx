@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Check, EyeOff, Star, Trash2 } from "lucide";
+import { Check, EyeOff, ThumbsUp, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -10,38 +10,46 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { viewerPath } from "../viewer/link";
+import { KindSwitch } from "./deck-head";
+import { prefs } from "./state";
+import { REASONS } from "./verdict";
 
-type Filter = "all" | "starred" | "hidden" | "read";
+type Filter = "all" | "kept" | "discarded";
+const reason = (r: string) => REASONS[r as keyof typeof REASONS] ?? "Disliked";
 
 /** Past: this week's results and what you decided, with discards you can still keep. */
 export function Past() {
   const navigate = useNavigate();
   const [filter, setFilter] = createSignal<Filter>("all");
-  const past = usePast(() => (filter() === "all" ? "" : filter()));
+  const past = usePast(
+    () => prefs.kind,
+    () => (filter() === "all" ? "" : filter()),
+  );
+  const results = () => past.data.pages.flatMap((p) => p.results ?? []);
   const accept = useAcceptDiscard();
   const purge = useDeleteDiscards();
   const [confirming, setConfirming] = createSignal(false);
-  const week = () => past.data.week;
+  const week = () => past.data.pages[0].week;
   return (
     <div class="mx-auto max-w-5xl space-y-3 px-3 pb-8 md:px-6">
       <div class="space-y-0.5 py-1">
         <p class="text-sm tabular-nums">
-          This week: Made {week().made} · Kept {week().kept} · Discarded {week().made - week().kept}
+          This week: Made {week().made} · Decided {week().decided} · Kept {week().kept}
         </p>
         <p class="text-xs text-muted">
-          {(week().reasons ?? []).map((r) => `${r.reason} ${r.count}`).join(" · ")}
+          {(week().reasons ?? []).map((r) => `${reason(r.reason)} ${r.count}`).join(" · ")}
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
+        <KindSwitch />
         <Segmented
           label="Show"
           value={filter()}
           onChange={setFilter}
           options={[
             { value: "all", label: "All" },
-            { value: "starred", label: "Starred" },
-            { value: "hidden", label: "Hidden" },
-            { value: "read", label: "Read" },
+            { value: "kept", label: "Kept" },
+            { value: "discarded", label: "Discarded" },
           ]}
         />
         <span class="flex-1" />
@@ -52,7 +60,7 @@ export function Past() {
       </div>
       <div class="grid grid-cols-3 gap-1 md:grid-cols-6">
         <For
-          each={past.data.results ?? []}
+          each={results()}
           fallback={<Empty class="col-span-full">Nothing here this week.</Empty>}
         >
           {(r) => (
@@ -67,22 +75,22 @@ export function Past() {
                   src={thumbUrl({ id: r.mediaId })}
                   alt=""
                   loading="lazy"
-                  class={["size-full object-cover", { "opacity-50": r.choice !== "starred" }]}
+                  class={["size-full object-cover", { "opacity-50": r.choice === "pass" }]}
                 />
               </button>
-              <Show when={r.choice === "starred"}>
+              <Show when={r.choice === "like"}>
                 <Icon
-                  of={Star}
-                  class="pointer-events-none absolute bottom-1 left-1 size-4 fill-star text-star"
+                  of={ThumbsUp}
+                  class="pointer-events-none absolute bottom-1 left-1 size-4 fill-white text-white"
                 />
               </Show>
-              <Show when={r.choice === "hidden"}>
+              <Show when={r.hidden}>
                 <Icon
                   of={EyeOff}
                   class="pointer-events-none absolute bottom-1 left-1 size-4 text-white"
                 />
               </Show>
-              <Show when={r.choice !== "starred"}>
+              <Show when={r.choice === "pass"}>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -97,6 +105,17 @@ export function Past() {
           )}
         </For>
       </div>
+      <Show when={past.hasNextPage}>
+        <div class="flex justify-center">
+          <Button
+            variant="secondary"
+            isDisabled={past.isFetchingNextPage}
+            onClick={() => past.fetchNextPage()}
+          >
+            Load More
+          </Button>
+        </div>
+      </Show>
       <Confirm
         open={confirming()}
         onOpenChange={setConfirming}
@@ -105,7 +124,7 @@ export function Past() {
         danger
         onConfirm={() => purge.mutate()}
       >
-        Hidden and read results from Dream are deleted for good. Starred ones stay.
+        Results you discarded are deleted for good. Kept ones stay.
       </Confirm>
     </div>
   );

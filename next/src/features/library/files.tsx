@@ -10,7 +10,8 @@ import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
-import { DownloadRow, Heading, RecordRow, Rows, Toolbar } from "./parts";
+import { DownloadRow } from "./downloads";
+import { Heading, RecordRow, Rows, Toolbar } from "./parts";
 
 const FOLDERS: Record<string, string> = {
   diffusion_models: "Models",
