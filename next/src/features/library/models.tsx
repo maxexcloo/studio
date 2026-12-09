@@ -25,7 +25,7 @@ const STATE: Record<string, [string, string]> = {
   failed: ["Failed", "chip--danger"],
   parked: ["Parked", "chip--default"],
 };
-const KINDS = ["image", "video", "chat", "embedding"];
+const KINDS = ["chat", "embedding", "video", "image"];
 const kindOf = (m: Card) =>
   KINDS.find((k) => m.capabilities?.[k] || m.capabilities?.[`${k}_generation`]) ?? "";
 

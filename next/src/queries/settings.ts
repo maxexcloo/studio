@@ -6,7 +6,8 @@ import type {
   StudioResponse,
 } from "studio-web/types";
 
-import { api } from "../api/client";
+import { api, StudioError } from "../api/client";
+import { disablePush } from "../lib/push";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
 import { keys } from "./keys";
@@ -14,8 +15,37 @@ import { keys } from "./keys";
 type Me = StudioResponse<"GET /api/me">;
 const local = { signIn: ["sign-in"], work: ["work-defaults"] };
 
+const SIGN_IN = "sign-in";
+/** Where this tab was before single sign-on, which always returns to "/". */
+export const DESTINATION = "studio-sign-in-destination";
+const returnToDestination = () => {
+  const to = sessionStorage.getItem(DESTINATION);
+  if (to === null) return;
+  sessionStorage.removeItem(DESTINATION);
+  if (to.startsWith("/") && !to.startsWith("//"))
+    location.replace(`${import.meta.env.BASE_URL}${to.slice(1)}`);
+};
+/** An account without a session goes to sign-in, which brings it back to the page it left. */
+const toSignIn = () => {
+  const here = location.pathname.slice(import.meta.env.BASE_URL.length - 1) + location.search;
+  if (!here.startsWith(`/${SIGN_IN}`))
+    location.replace(`${import.meta.env.BASE_URL}${SIGN_IN}?next=${encodeURIComponent(here)}`);
+};
 export const useMe = () =>
-  useQuery(() => ({ queryKey: keys.me, queryFn: () => api.request("GET /api/me") }));
+  useQuery(() => ({
+    queryKey: keys.me,
+    queryFn: () =>
+      api.request("GET /api/me").then(
+        (me) => {
+          returnToDestination();
+          return me;
+        },
+        (e: unknown) => {
+          if (e instanceof StudioError && e.status === 401) toSignIn();
+          throw e;
+        },
+      ),
+  }));
 type MeQuery = ReturnType<typeof useMe>;
 /** Whether the signed-in account administers Studio. */
 export const isAdmin = (me: MeQuery) => me.data?.role === "administrator";
@@ -96,6 +126,12 @@ export const useSetUncensored = () =>
 // Forms that show their own error in place call these directly, outside the mutation cache's toast.
 export const changePassword = (body: { current: string; password: string }) =>
   api.request("PUT /api/me/password", { body });
+/** Ends this session, then shows sign-in; the shell's Sign Out calls it. */
+export const signOut = async () => {
+  await disablePush().catch(() => {});
+  await api.request("POST /api/auth/logout");
+  location.assign(`${import.meta.env.BASE_URL}${SIGN_IN}?sign-in=signed-out`);
+};
 export const signIn = (p: { username: string; password: string; setUp: boolean }) =>
   api.request(p.setUp ? "POST /api/sign-in/set-up" : "POST /api/sign-in", {
     body: { username: p.username, password: p.password },

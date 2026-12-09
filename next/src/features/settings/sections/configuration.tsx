@@ -35,7 +35,7 @@ const shown = (s: HttpapiAppSetting) => {
   if (Array.isArray(v)) return v.length ? v.join(", ") : "None";
   return String(v);
 };
-const NONE = "";
+const NONE = "unset";
 
 /** Configuration: Studio's settings, grouped by plugin or block. A value in studio.yaml wins and shows locked. */
 export default function Configuration() {
@@ -122,7 +122,10 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
   const s = () => props.setting;
   const label = () => names(s().key).label;
   const locked = () => s().source === "file";
-  const set = (value: HttpapiAppSetting["value"]) => save.mutate({ key: s().key, value });
+  // Number fields report their starting value as a change; only a different one saves.
+  const set = (value: HttpapiAppSetting["value"]) => {
+    if (value !== (s().value ?? s().default)) save.mutate({ key: s().key, value });
+  };
   const hint = () => (
     <>
       <span class="block">
@@ -153,7 +156,6 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
                         size="sm"
                         variant="secondary"
                         disabled={locked()}
-                        label={`Edit ${label()}`}
                         onClick={() => setEditing(true)}
                       >
                         Edit…
@@ -167,7 +169,7 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
                     disabled={locked()}
                     value={typeof s().value === "string" ? (s().value as string) : NONE}
                     options={[{ value: NONE, label: "Not set" }, ...props.choices!]}
-                    onChange={(v) => set(v || null)}
+                    onChange={(v) => set(v === NONE ? null : v)}
                   />
                 </Show>
               }
