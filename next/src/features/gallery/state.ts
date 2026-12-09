@@ -84,6 +84,18 @@ export const clearFilters = (kind: Kind) =>
     saved: undefined,
   });
 
+/** How alike Similar's results must be, remembered for the next Similar. */
+export const STRICTNESS = { close: "Close", similar: "Similar", loose: "Loose" } as const;
+export const SIMILAR_LABELS = {
+  close: "Close to",
+  similar: "Similar to",
+  loose: "Loosely Like",
+} as const;
+export type Strictness = keyof typeof STRICTNESS;
+const [similarity, saveSimilarity] = persisted("similar", { strictness: "similar" as Strictness });
+export const strictness = () => similarity.strictness;
+export const setStrictness = (strictness: Strictness) => saveSimilarity({ strictness });
+
 /** Similar and run narrowing: kept in memory only, so a reload or Back to All drops them. */
 export type Transient = {
   /** Comma-separated ids, as a link from Chat lists them. */
@@ -92,6 +104,8 @@ export type Transient = {
   thread?: { origin: string[]; ref: string };
   similar?: { id: number; title: string };
   set?: { id: string; title: string };
+  /** A date jump: the list starts at that local day (by `until`) and pages newer items in above. */
+  jump?: { day: string; until: number; label: string };
 };
 const [imageTransient, setImageTransient] = createSignal<Transient>({});
 const [videoTransient, setVideoTransient] = createSignal<Transient>({});
@@ -162,7 +176,9 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     originals: c.originals ? "1" : undefined,
     from: c.date ? String(since(c.date)) : undefined,
     similar: t.similar ? String(t.similar.id) : undefined,
+    strictness: t.similar ? similarity.strictness : undefined,
     set: t.set?.id,
+    until: t.jump ? String(t.jump.until) : undefined,
     "origin-ref": t.thread?.ref,
     ...Object.fromEntries(
       FACETS.filter((k) => k !== "origin" && c[k].length).map((k) => [k, c[k]]),

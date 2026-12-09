@@ -31,7 +31,10 @@ const Comparisons = lazy(() => import("./cards").then((m) => ({ default: m.Compa
 export function Gallery(props: { kind: Kind }) {
   const pageName = () => (props.kind === "video" ? "videos" : "images");
   const c = () => choices(props.kind);
-  const filter = createMemo(() => filterOf(props.kind, c(), transient(props.kind)));
+  // A date jump narrows the list but not the timeline the scrubber reads.
+  const filter = createMemo(() =>
+    filterOf(props.kind, c(), { ...transient(props.kind), jump: undefined }),
+  );
   const timeline = useTimeline(filter);
   const total = () =>
     timeline.isSuccess ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0) : undefined;

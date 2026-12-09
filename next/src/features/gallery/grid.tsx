@@ -32,6 +32,10 @@ type GridProps = {
   scroller: HTMLElement;
   /** Asks for the next page as the end comes near. */
   onEnd: () => void;
+  /** Asks for newer items as the start comes near; a date jump pages them in above. */
+  onStart?: () => void;
+  /** Holds the first tile in place even at the top, while items load above it. */
+  holdTop?: boolean;
   /** Exposes the rows, for the date scrubber's jumps. */
   ref?: (api: { rows: () => Row[]; scrollToDay: (day: string) => boolean }) => void;
 };
@@ -88,6 +92,12 @@ export function Grid(props: GridProps) {
   });
 
   createEffect(
+    () => virtual.items()[0]?.index ?? 0,
+    (first) => {
+      if (first < 4 && props.scroller.scrollTop > 0) props.onStart?.();
+    },
+  );
+  createEffect(
     () => virtual.items().at(-1)?.index ?? 0,
     (last) => {
       if (last > untrack(rows).length - 8) props.onEnd();
@@ -99,7 +109,9 @@ export function Grid(props: GridProps) {
   const remember = () => {
     const top = props.scroller.scrollTop - margin();
     const row =
-      top > 0 ? rows().find((r) => r.type === "tiles" && r.top + r.height > top) : undefined;
+      top > 0 || props.holdTop
+        ? rows().find((r) => r.type === "tiles" && r.top + r.height > top)
+        : undefined;
     const first =
       row?.type === "tiles" ? row.tiles.find((t) => t.cell.type === "media") : undefined;
     anchor =

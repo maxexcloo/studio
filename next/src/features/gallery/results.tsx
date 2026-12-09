@@ -1,5 +1,6 @@
 import { createMemo, Match, Show, Switch, lazy } from "solid-js";
 
+import { dayLabel } from "../../lib/format";
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
@@ -38,6 +39,18 @@ export function Results(props: {
   const ids = () => (transient(props.kind).ids ?? "").split(",").map(Number).filter(Boolean);
   const list = useMediaList(() => filterOf(props.kind, c(), transient(props.kind)));
   const listed = useItems(ids);
+  const jumped = () => transient(props.kind).jump;
+  // Items newer than a date jump, oldest first from the jump; without a jump this is the main list's own (cached) query.
+  const newer = useMediaList(() => {
+    const t = transient(props.kind);
+    return t.jump
+      ? {
+          ...filterOf(props.kind, c(), { ...t, jump: undefined }),
+          from: String(t.jump.until + 1),
+          sort: "oldest",
+        }
+      : filterOf(props.kind, c(), t);
+  });
   const jobs = useQueueJobs(),
     previews = usePreviews(),
     prefs = usePreferences(),
@@ -46,7 +59,10 @@ export function Results(props: {
   const items = createMemo(() =>
     (ids().length
       ? (listed.data ?? [])
-      : (list.data?.pages.flatMap((p) => p.items ?? []) ?? [])
+      : [
+          ...(jumped() ? (newer.data?.pages.flatMap((p) => p.items ?? []) ?? []).reverse() : []),
+          ...(list.data?.pages.flatMap((p) => p.items ?? []) ?? []),
+        ]
     ).filter(
       (m) =>
         (trash() ? !!m.deletedAt : !m.deletedAt) &&
@@ -56,7 +72,7 @@ export function Results(props: {
     ),
   );
   const work = createMemo(() =>
-    (c().view === "all" && !c().work && !transient(props.kind).set
+    (c().view === "all" && !c().work && !jumped() && !transient(props.kind).set
       ? jobs.isSuccess
         ? (jobs.data ?? [])
         : []
@@ -82,9 +98,23 @@ export function Results(props: {
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
   };
-  // A jump to a day not yet loaded pages on until it is.
-  const jump = async (day: string) => {
-    while (!grid?.scrollToDay(day) && list.hasNextPage) await list.fetchNextPage();
+  const moreNewer = () => {
+    if (jumped() && newer.hasNextPage && !newer.isFetchingNextPage) void newer.fetchNextPage();
+  };
+  // A day not yet loaded restarts the list there, with newer items paging in above.
+  const jump = (day: string) => {
+    if (grid?.scrollToDay(day)) return;
+    if (c().sort !== "newest") return;
+    const [y, m, d] = day.split("-").map(Number);
+    setTransient(props.kind, {
+      ...transient(props.kind),
+      jump: {
+        day,
+        until: new Date(y, m - 1, d + 1).getTime() - 1,
+        label: dayLabel(new Date(y, m - 1, d).getTime()),
+      },
+    });
+    props.scroller.scrollTo({ top: 0 });
   };
   return (
     <>
@@ -150,6 +180,8 @@ export function Results(props: {
             previews={previews.isSuccess ? (previews.data ?? {}) : {}}
             scroller={props.scroller}
             onEnd={more}
+            onStart={moreNewer}
+            holdTop={!!jumped()}
             ref={(g) => (grid = g)}
           />
         </div>
@@ -161,7 +193,7 @@ export function Results(props: {
         <Scrubber
           days={c().sort === "oldest" ? [...props.days].reverse() : props.days}
           scroller={props.scroller}
-          jump={(d) => void jump(d)}
+          jump={jump}
         />
       </Show>
       <Show when={selecting(props.kind)}>
