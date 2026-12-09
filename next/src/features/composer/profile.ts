@@ -85,20 +85,28 @@ export const stateOf = (state: string) =>
 
 export const ASPECTS = {
   image: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "9:16", "16:9"],
-  video: ["9:16", "1:1", "4:5", "16:9"],
+  video: ["16:9", "9:16", "1:1", "4:3", "3:4"],
 } as const;
 const ratio = (aspect: string) => {
   const [w, h] = aspect.split(":").map(Number);
   return w / h;
 };
 
-/** Resolution tiers by pixel count; tiers over the model's maximum are offered but disabled. */
-export const TIERS = [
-  { name: "Draft", pixels: 0.5e6 },
-  { name: "Standard", pixels: 1.05e6 },
-  { name: "Large", pixels: 2.1e6 },
-  { name: "Extra Large", pixels: 4.2e6 },
-];
+/** Resolution tiers by pixel count, the second being the usual one; tiers over the model's maximum are offered but disabled. */
+const TIERS = {
+  image: [
+    { name: "Draft", pixels: 0.5e6 },
+    { name: "Standard", pixels: 1.05e6 },
+    { name: "Large", pixels: 2.1e6 },
+    { name: "Extra Large", pixels: 4.2e6 },
+  ],
+  video: [
+    { name: "480p", pixels: 0.41e6 },
+    { name: "720p", pixels: 0.92e6 },
+    { name: "1080p", pixels: 2.07e6 },
+  ],
+};
+export const tiers = (kind: "image" | "video") => TIERS[kind];
 
 /** Width and height for an aspect at about `pixels`, on the model's size multiple. */
 export function dimensions(aspect: string, pixels: number, multiple = 16) {
@@ -128,15 +136,28 @@ export function lengths(caps: QueueCapabilities) {
   return { choices, fallback: Math.round((l.minFrames + (l.maxFrames - l.minFrames) / 3) / l.fps) };
 }
 
-/** Reference slots by role: an edit's source image, numbered references, or video frames. */
-export function slots(caps: QueueCapabilities): string[] {
-  if (caps.kind === "video")
-    return [
-      caps.startFrame && "Start Frame",
-      caps.endFrame && "End Frame",
-      caps.videoReferences && "Video Reference",
-    ].filter((s): s is string => !!s);
-  return Array.from({ length: caps.references ?? 0 }, (_, i) =>
-    i === 0 && caps.edit ? "Image to Edit" : `Reference ${i + 1}`,
+export type VideoMode = "frames" | "references";
+
+/** A video model that takes start frames and reference pictures offers one or the other. */
+export const takesBoth = (caps: QueueCapabilities) =>
+  caps.kind === "video" && !!caps.startFrame && !!caps.videoReferences;
+
+/** Reference slots by role: an edit's source image, numbered references, or a video's frames or reference pictures. */
+export function slots(caps: QueueCapabilities, mode: VideoMode = "frames"): string[] {
+  if (caps.kind !== "video")
+    return Array.from({ length: caps.references ?? 0 }, (_, i) =>
+      i === 0 && caps.edit ? "Image to Edit" : `Reference ${i + 1}`,
+    );
+  const frames = [caps.startFrame && "Start Frame", caps.endFrame && "End Frame"].filter(
+    (s): s is string => !!s,
   );
+  const n = caps.videoReferences ?? 0;
+  const pictures = Array.from({ length: n }, (_, i) =>
+    n > 1 ? `Video Reference ${i + 1}` : "Video Reference",
+  );
+  return !frames.length || (takesBoth(caps) && mode === "references") ? pictures : frames;
 }
+
+/** The role Studio's request names for a slot. */
+export const roleOf = (slot: string) =>
+  slot.startsWith("Start") ? "start" : slot.startsWith("End") ? "end" : "reference";
