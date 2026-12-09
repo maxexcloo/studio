@@ -9,7 +9,7 @@ import {
 // Gallery data: paged lists per filter, single items, facets and timelines, plus the optimistic
 // verdict, marks and trash changes. Events patch every cached list in place, as in studio-web.
 import { createSignal } from "solid-js";
-import type { StoreGalleryFilterInput, StoreMedia, StoreMediaMarksInput } from "studio-web/types";
+import type { StoreMedia, StoreMediaMarksInput } from "studio-web/types";
 
 import { api } from "../api/client";
 import type { Media } from "../api/media";
@@ -33,6 +33,23 @@ export const mediaList = (filter: MediaFilter) =>
   });
 export const useMediaList = (filter: () => MediaFilter) =>
   useInfiniteQuery(() => mediaList(filter()));
+/** The listed items, in order; Studio's list has no id filter, so each is read on its own. */
+export const useItems = (ids: () => number[]) =>
+  useQuery(() => ({
+    queryKey: ["items", ids()],
+    queryFn: async () =>
+      (
+        await Promise.all(
+          ids().map(
+            (id) =>
+              cachedMedia(id) ??
+              (api
+                .request("GET /api/media/{id}", { params: { id: String(id) } })
+                .catch(() => undefined) as Promise<Media | undefined>),
+          ),
+        )
+      ).filter((m): m is Media => !!m),
+  }));
 
 export const useItem = (id: () => number) =>
   useQuery(() => {
@@ -75,14 +92,6 @@ export const useTimeline = (filter: () => MediaFilter) =>
         }),
     };
   });
-export const useViews = () =>
-  useQuery(() => ({ queryKey: keys.views, queryFn: () => api.request("GET /api/gallery/views") }));
-export const useCollections = () =>
-  useQuery(() => ({
-    queryKey: keys.collections,
-    queryFn: () => api.request("GET /api/gallery/collections"),
-  }));
-
 /** The cached copy of an item, from whichever list holds it. */
 export function cachedMedia(id: number): Media | undefined {
   const single = queryClient.getQueryData<Media>(keys.item(id));
@@ -263,19 +272,6 @@ export const useSharedItem = (token: () => string) =>
       queryFn: () => api.request("GET /api/shares/{token}", { params: { token: v } }),
     };
   });
-export const useVideoEdit = () =>
-  useMutation(() => ({
-    mutationFn: ({ id, edit }: { id: number; edit: string }) =>
-      api.request("POST /api/media/{id}/video-edit", {
-        params: { id: String(id) },
-        body: { edit },
-      }),
-  }));
-export const useSaveFrame = () =>
-  useMutation(() => ({
-    mutationFn: ({ id, at }: { id: number; at: number }) =>
-      api.request("POST /api/media/{id}/frames", { params: { id: String(id) }, body: { at } }),
-  }));
 export const useImportUrl = () =>
   useMutation(() => ({
     mutationFn: (url: string) => api.request("POST /api/media/import/url", { body: { url } }),
@@ -288,57 +284,6 @@ export const useInspect = () =>
       }),
   }));
 
-const refreshViews = () => queryClient.invalidateQueries({ queryKey: keys.views });
-const refreshCollections = () => queryClient.invalidateQueries({ queryKey: keys.collections });
-export const useSaveView = () =>
-  useMutation(() => ({
-    mutationFn: ({
-      id,
-      name,
-      filters,
-    }: {
-      id?: string;
-      name: string;
-      filters: StoreGalleryFilterInput;
-    }) =>
-      id
-        ? api.request("PUT /api/gallery/views/{view}", {
-            params: { view: id },
-            body: { name, filters },
-          })
-        : api.request("POST /api/gallery/views", { body: { name, filters } }),
-    onSuccess: refreshViews,
-  }));
-export const useDeleteView = () =>
-  useMutation(() => ({
-    mutationFn: (id: string) =>
-      api.request("DELETE /api/gallery/views/{view}", { params: { view: id } }),
-    onSuccess: refreshViews,
-  }));
-export const useAddToCollection = () =>
-  useMutation(() => ({
-    mutationFn: ({
-      collection,
-      name,
-      ids,
-    }: {
-      collection?: string;
-      name?: string;
-      ids: number[];
-    }) =>
-      collection
-        ? api.request("POST /api/gallery/collections/{collection}/media", {
-            params: { collection },
-            body: { ids },
-          })
-        : api.request("POST /api/gallery/collections", { body: { name: name!, mediaIds: ids } }),
-    onSuccess: refreshCollections,
-  }));
-export const useUpscalers = () =>
-  useQuery(() => ({
-    queryKey: ["upscalers"],
-    queryFn: async () => (await api.request("GET /api/upscale")).engines ?? [],
-  }));
 export const useUpload = () =>
   useMutation(() => ({
     mutationFn: (files: File[]) => {
