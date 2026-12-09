@@ -13,7 +13,7 @@ export function ContextMenu(props: {
   class?: string;
 }) {
   return (
-    <KContextMenu>
+    <KContextMenu slide overflowPadding={8}>
       <KContextMenu.Trigger as="div" class={props.class}>
         {props.children}
       </KContextMenu.Trigger>
