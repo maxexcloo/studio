@@ -46,18 +46,22 @@ export const useCards = (kind: () => DreamKind) =>
   useQuery(() => ({
     queryKey: k.cards(kind()),
     queryFn: async () =>
-      (await api.request("GET /api/plugins/dream/cards", { query: { kind: kind() } })).cards ?? [],
+      (
+        (await api.request("GET /api/plugins/dream/cards", { query: { kind: kind() } })).cards ?? []
+      ).filter((c) => c.status === "ready"),
   }));
 
 const cardMedia = (ids: number[]) => ({
   queryKey: k.cardMedia(ids),
-  queryFn: async () => {
-    const items = ((await api.request("GET /api/media", { query: { ids: ids.join(",") } })).items ??
-      []) as Media[];
-    return ids.map((id) => items.find((m) => m.id === id)).filter((m) => !!m);
-  },
+  queryFn: () =>
+    Promise.all(
+      ids.map(
+        (id) =>
+          api.request("GET /api/media/{id}", { params: { id: String(id) } }) as Promise<Media>,
+      ),
+    ),
 });
-export const takeIds = (card: DreamCard) => (card.choices ?? []).map((c) => c.mediaId);
+export const takeIds = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.mediaIds ?? []);
 /** The gallery items behind a card's takes, in take order. */
 export const useCardMedia = (ids: () => number[]) => useQuery(() => cardMedia(ids()));
 /** Loads the cards behind this one, and their first frames, so the next card is instant. */
@@ -230,6 +234,12 @@ export const useDeleteDiscards = () =>
   }));
 
 onEvent("dream.state", () => void refreshCounts());
+onEvent("dream.card", () => {
+  void refreshCounts();
+  void queryClient.invalidateQueries({ queryKey: [...keys.dream, "cards"] });
+});
+onEvent("dream.project", () => void refreshProjects());
+onEvent("dream.proposal", () => void refreshInbox());
 
 /** AI Suggest for a project's Avoid field, from its brief. */
 export const suggestAvoid = async (brief: string) =>
