@@ -6,11 +6,9 @@ import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { lastJudged, prefs, savePrefs } from "./state";
 
-/** Images or Videos with their ready counts, Undo and Pause. */
-export function DeckHead(props: { onUndo: () => void; onKind: () => void }) {
-  const state = useDreamState();
+/** Images or Videos with their ready counts, remembered. */
+export function KindSwitch(props: { onKind?: () => void }) {
   const count = useDreamCount();
-  const pause = usePause();
   const option = (value: "image" | "video", label: string) => ({
     value,
     label: (
@@ -20,16 +18,25 @@ export function DeckHead(props: { onUndo: () => void; onKind: () => void }) {
     ),
   });
   return (
+    <Segmented
+      label="Kind"
+      value={prefs.kind}
+      onChange={(kind) => {
+        props.onKind?.();
+        savePrefs({ kind });
+      }}
+      options={[option("image", "Images"), option("video", "Videos")]}
+    />
+  );
+}
+
+/** The kind switch, Undo and Pause. */
+export function DeckHead(props: { onUndo: () => void; onKind: () => void }) {
+  const state = useDreamState();
+  const pause = usePause();
+  return (
     <div class="flex h-12 shrink-0 items-center gap-1">
-      <Segmented
-        label="Kind"
-        value={prefs.kind}
-        onChange={(kind) => {
-          props.onKind();
-          savePrefs({ kind });
-        }}
-        options={[option("image", "Images"), option("video", "Videos")]}
-      />
+      <KindSwitch onKind={props.onKind} />
       <span class="flex-1" />
       <Button
         variant="ghost"

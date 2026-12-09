@@ -1,6 +1,6 @@
 // Dream: deck counts and state, the card deck per kind, projects, suggestions and past results.
 // Verdicts leave the deck at once and come back on failure or Undo.
-import { useMutation, useQuery } from "@tanstack/solid-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import type {
   DreamCard,
   DreamFeedbackInput,
@@ -23,7 +23,7 @@ const k = {
   projects: [...keys.dream, "projects"],
   results: (id: number) => [...keys.dream, "results", id],
   inbox: [...keys.dream, "inbox"],
-  past: (choice: string) => [...keys.dream, "past", choice],
+  past: (kind: DreamKind, choice: string) => [...keys.dream, "past", kind, choice],
 };
 const refreshCounts = () =>
   Promise.all([
@@ -138,6 +138,13 @@ export const useSaveDreamSettings = () =>
   }));
 export const recordVisit = () => api.request("POST /api/plugins/dream/visit");
 
+export const useKeepRates = (enabled: () => boolean) =>
+  useQuery(() => ({
+    enabled: enabled(),
+    queryKey: [...keys.dream, "keep-rates"],
+    queryFn: () => api.request("GET /api/plugins/dream/keep-rates"),
+  }));
+
 export const useProjects = () =>
   useQuery(() => ({
     queryKey: k.projects,
@@ -176,7 +183,7 @@ export const useProposals = () =>
   useQuery(() => ({
     queryKey: k.inbox,
     queryFn: async () =>
-      (await api.request("GET /api/plugins/dream/inbox", { query: { status: "open" } }))
+      (await api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" } }))
         .proposals ?? [],
   }));
 const refreshInbox = () =>
@@ -184,6 +191,11 @@ const refreshInbox = () =>
 export const useSuggest = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/dream/inbox/suggest"),
+    onSettled: refreshInbox,
+  }));
+export const useClearInbox = () =>
+  useMutation(() => ({
+    mutationFn: () => api.request("POST /api/plugins/dream/inbox/clear", { body: {} }),
     onSettled: refreshInbox,
   }));
 export const useDecide = () =>
@@ -195,7 +207,7 @@ export const useDecide = () =>
       draft,
     }: {
       id: number;
-      action: "accept" | "decline";
+      action: "accept" | "dismiss";
       reason?: string;
       draft?: DreamProjectInputInput;
     }) =>
@@ -212,11 +224,19 @@ export const useUndoDecision = () =>
     onSettled: refreshInbox,
   }));
 
-export const usePast = (choice: () => string) =>
-  useQuery(() => ({
-    queryKey: k.past(choice()),
-    queryFn: () =>
-      api.request("GET /api/plugins/dream/past", { query: choice() ? { choice: choice() } : {} }),
+export const usePast = (kind: () => DreamKind, choice: () => string) =>
+  useInfiniteQuery(() => ({
+    queryKey: k.past(kind(), choice()),
+    initialPageParam: "",
+    queryFn: ({ pageParam }) =>
+      api.request("GET /api/plugins/dream/past", {
+        query: {
+          kind: kind(),
+          ...(choice() && { choice: choice() }),
+          ...(pageParam && { cursor: pageParam }),
+        },
+      }),
+    getNextPageParam: (last) => last.nextCursor || undefined,
   }));
 const refreshPast = () => queryClient.invalidateQueries({ queryKey: [...keys.dream, "past"] });
 export const useAcceptDiscard = () =>
