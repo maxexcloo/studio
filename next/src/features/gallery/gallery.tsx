@@ -19,6 +19,7 @@ import { Icon } from "../../ui/icon";
 import { scrollers } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
 import { droppedFiles, useImport } from "./import";
+import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
 import { activeCount, choices, filterOf, selecting, transient, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
@@ -36,6 +37,11 @@ export function Gallery(props: { kind: Kind }) {
     filterOf(props.kind, c(), { ...transient(props.kind), jump: undefined }),
   );
   const timeline = useTimeline(filter);
+  useNarrowHistory(props.kind);
+  useScrollMemory(
+    () => scroller,
+    () => JSON.stringify([c().view, c().runSort, filterOf(props.kind, c(), transient(props.kind))]),
+  );
   const total = () =>
     timeline.isSuccess ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0) : undefined;
   const [filtersOpen, setFiltersOpen] = createSignal(false);
