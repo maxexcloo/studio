@@ -12,6 +12,7 @@ import { differences } from "./differences";
 import { Grid } from "./grid";
 import { GalleryKeys } from "./keys";
 import type { Cell } from "./layout";
+import { NothingYet } from "./nothing-yet";
 import { Scrubber } from "./scrubber";
 import {
   activeCount,
@@ -150,10 +151,7 @@ export function Results(props: {
               <Empty>All caught up: nothing left to review.</Empty>
             </Match>
             <Match when={!activeCount(c()) && !c().q && !transient(props.kind).similar}>
-              <Empty>
-                No {props.kind === "video" ? "videos" : "images"} yet. Write a prompt below to make
-                one.
-              </Empty>
+              <NothingYet noun={props.kind === "video" ? "videos" : "images"} />
             </Match>
           </Switch>
         }
@@ -187,6 +185,18 @@ export function Results(props: {
         </div>
         <Show when={list.isFetchingNextPage}>
           <Busy label="Loading More" />
+        </Show>
+        <Show when={list.isFetchNextPageError}>
+          <Empty
+            class="py-6"
+            action={
+              <Button variant="secondary" onClick={() => void list.fetchNextPage()}>
+                Retry
+              </Button>
+            }
+          >
+            Couldn't load more.
+          </Empty>
         </Show>
       </Show>
       <Show when={props.days.length > 3 && (c().sort === "newest" || c().sort === "oldest")}>
