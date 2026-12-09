@@ -1,14 +1,17 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, Loading, Show } from "solid-js";
+import { createEffect, Errored, Loading, Show } from "solid-js";
 import { Toaster } from "solid-sonner";
 
 import { startHud } from "../../lib/hud";
 import { useShortcuts } from "../../lib/shortcuts";
 import { dark } from "../../theme/presets";
+import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
 import { Browser } from "../browse/browser";
 import { openBrowser } from "../browse/open";
 import { Dock } from "../composer/dock";
+import { narrowFromLink } from "../gallery/state";
 import { local } from "../settings/local";
 import { ReportDialog } from "../viewer/report";
 import { InstallSheet } from "./install";
@@ -28,8 +31,29 @@ else if (search.has("civitai")) openBrowser("civitai");
 const BARE = ["/", "/sign-in"];
 
 export function App(props: { children: JSX.Element }) {
-  const location = useLocation();
   if (hud) startHud();
+  return (
+    <Errored
+      fallback={(error, reset) => (
+        <Empty
+          class="h-dvh justify-center"
+          action={
+            <Button variant="secondary" onClick={reset}>
+              Try Again
+            </Button>
+          }
+        >
+          {error instanceof Error && error.message ? error.message : "Something went wrong."}
+        </Empty>
+      )}
+    >
+      <Content>{props.children}</Content>
+    </Errored>
+  );
+}
+
+function Content(props: { children: JSX.Element }) {
+  const location = useLocation();
   return (
     <Show
       when={!BARE.includes(location.pathname) && !location.pathname.startsWith("/share/")}
@@ -48,6 +72,14 @@ function Shell(props: { children: JSX.Element }) {
     (name) => {
       if (isPage(name)) setPage(name);
       else if (name === "compare") setPage("images");
+    },
+  );
+  // Chat's links narrow the gallery; the address then drops the query so a reload shows it whole.
+  createEffect(
+    () => [location.pathname, location.search] as const,
+    ([path, search]) => {
+      const kind = path === "/images" ? "image" : path === "/videos" ? "video" : undefined;
+      if (kind && narrowFromLink(kind, search)) navigate(path, { replace: true, scroll: false });
     },
   );
   useShortcuts("Studio", [

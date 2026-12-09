@@ -9,7 +9,7 @@ import {
 } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { useCollections, useDeleteView, useSaveView, useViews } from "../../queries/media";
+import { useCollections, useDeleteView, useSaveView, useViews } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
