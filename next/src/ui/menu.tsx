@@ -65,7 +65,7 @@ export function Items(props: { items: MenuItem[] }) {
                   <Icon of={ChevronRight} class="ml-auto text-muted" />
                 </DropdownMenu.SubTrigger>
                 <DropdownMenu.Portal>
-                  <DropdownMenu.SubContent class="dropdown__popover popover z-[71] max-h-[60vh] min-w-52 overflow-y-auto">
+                  <DropdownMenu.SubContent class="dropdown__popover popover z-[100002] max-h-[60vh] min-w-52 overflow-y-auto">
                     <div class="menu p-1">
                       <Items items={sub()} />
                     </div>
@@ -93,7 +93,7 @@ export function Menu(props: {
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           aria-label={props.label}
-          class="dropdown__popover popover z-[70] max-h-[min(32rem,70vh)] min-w-52 overflow-y-auto"
+          class="dropdown__popover popover z-[100001] max-h-[min(32rem,70vh)] min-w-52 overflow-y-auto"
         >
           <div class="menu p-1">
             <Items items={props.items} />
