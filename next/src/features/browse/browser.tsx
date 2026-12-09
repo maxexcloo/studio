@@ -2,6 +2,7 @@ import { X } from "lucide";
 import { lazy, Loading, Match, Show, Switch } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Loading as LoadingLine } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -15,7 +16,17 @@ const TITLES = { reddit: "Reddit", civitai: "Civitai" };
 
 /** Reddit and Civitai over the current page: a large modal on desktop, a full-screen layer on phones. */
 export function Browser() {
+  const me = useMe();
   const close = () => setBrowsing(undefined);
+  const sources = () =>
+    (["reddit", "civitai"] as Source[])
+      .filter((id) => hasPlugin(me, id))
+      .map((id) => ({
+        value: id,
+        label: TITLES[id],
+      }));
+  // Each source hides with its plugin; one that is off never opens.
+  const open = () => sources().some((o) => o.value === browsing());
   const body = () => (
     <div class="flex min-h-0 flex-1 flex-col">
       <div class="flex items-center gap-3 px-4 pb-3 md:px-6">
@@ -23,10 +34,7 @@ export function Browser() {
           label="Source"
           value={browsing()!}
           onChange={(v: Source) => setBrowsing(v)}
-          options={[
-            { value: "reddit", label: "Reddit" },
-            { value: "civitai", label: "Civitai" },
-          ]}
+          options={sources()}
         />
       </div>
       <Loading fallback={<LoadingLine label={`Loading ${TITLES[browsing()!]}`} />}>
@@ -42,7 +50,7 @@ export function Browser() {
     </div>
   );
   return (
-    <Show when={browsing()}>
+    <Show when={open()}>
       <Show
         when={desktop()}
         fallback={

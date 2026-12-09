@@ -4,6 +4,7 @@ import type { StorePushPreferences } from "studio-web/types";
 import { api } from "../api/client";
 import { disablePush, enablePush, pushStatus } from "../lib/push";
 import { queryClient } from "./client";
+import { onEvent } from "./events";
 import { keys } from "./keys";
 import { optimistic } from "./settings";
 
@@ -63,3 +64,5 @@ export const useRevokeToken = () =>
       api.request("DELETE /api/plugins/mcp/tokens/{id}", { params: { id } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: local.tokens }),
   }));
+
+onEvent("mcp.token.changed", () => void queryClient.invalidateQueries({ queryKey: local.tokens }));
