@@ -40,7 +40,7 @@ export function People() {
         />
         <Button
           variant="secondary"
-          onClick={() => openEditor({ entry: blank("person"), isNew: true })}
+          onClick={() => openEditor({ entry: blank("people"), isNew: true })}
         >
           <Icon of={Plus} class="size-4" />
           New Person
