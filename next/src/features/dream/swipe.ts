@@ -6,11 +6,11 @@ const FAR = 120;
 
 /**
  * Horizontal drags on the top card. Stamps fade in with distance; a far or quick flick commits
- * (right Accept, left Hide All), anything less springs back. Vertical drags and the take strip are left alone.
+ * (right Accept, left Dislike), anything less springs back. Vertical drags and the take strip are left alone.
  */
 export function swipe(
   card: HTMLElement,
-  stamps: { accept: HTMLElement; hide: HTMLElement },
+  stamps: { accept: HTMLElement; dislike: HTMLElement },
   commit: (dir: 1 | -1) => void,
 ) {
   let x0 = 0,
@@ -21,7 +21,7 @@ export function swipe(
   const show = (x: number) => {
     card.style.transform = `translateX(${x}px) rotate(${x / 24}deg)`;
     stamps.accept.style.opacity = String(Math.min(1, Math.max(0, x / FAR)));
-    stamps.hide.style.opacity = String(Math.min(1, Math.max(0, -x / FAR)));
+    stamps.dislike.style.opacity = String(Math.min(1, Math.max(0, -x / FAR)));
   };
   card.addEventListener("pointerdown", (e) => {
     if (e.button || (e.target as Element).closest("[data-take], button, video")) return;

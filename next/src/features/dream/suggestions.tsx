@@ -5,6 +5,7 @@ import type { DreamProposal } from "studio-web/types";
 import { thumbUrl } from "../../api/media";
 import { ago } from "../../lib/format";
 import {
+  useClearInbox,
   useDecide,
   useProjects,
   useProposals,
@@ -26,10 +27,16 @@ export function Suggestions() {
   const proposals = useProposals();
   const suggest = useSuggest();
   const undo = useUndoDecision();
+  const clear = useClearInbox();
   return (
     <div class="mx-auto max-w-3xl space-y-3 px-3 pb-8 md:px-6">
       <div class="flex items-center gap-2 py-1">
         <p class="flex-1 text-sm text-muted">Nothing changes until you accept it.</p>
+        <Show when={proposals.data.length}>
+          <Button variant="ghost" size="sm" onClick={() => clear.mutate()}>
+            Clear
+          </Button>
+        </Show>
         <Button
           size="sm"
           variant="secondary"
@@ -79,15 +86,16 @@ function Proposal(props: { proposal: DreamProposal }) {
   const [text, setText] = createSignal(() => props.proposal.draft.brief.description);
   const [reason, setReason] = createSignal("");
   const project = () => projects.data.find((x) => x.id === props.proposal.projectId);
-  const done = (action: "accept" | "decline", extra: { reason?: string } = {}) => {
+  const done = (action: "accept" | "dismiss", extra: { reason?: string } = {}) => {
     const p = props.proposal;
     decide.mutate({
       id: p.id,
       action,
       ...extra,
-      draft: editing()
-        ? { ...p.draft, brief: { ...p.draft.brief, description: text() } }
-        : undefined,
+      draft:
+        action === "accept" && editing()
+          ? { ...p.draft, brief: { ...p.draft.brief, description: text() } }
+          : undefined,
     });
     setUndoable({
       id: p.id,
@@ -172,7 +180,7 @@ function Proposal(props: { proposal: DreamProposal }) {
                   size="sm"
                   onClick={() => {
                     close();
-                    done("decline", { reason: reason() || undefined });
+                    done("dismiss", { reason: reason() || undefined });
                   }}
                 >
                   Decline
