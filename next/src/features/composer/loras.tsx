@@ -11,6 +11,7 @@ import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Chip } from "./chip";
 import { draft, updateDraft, type Lora } from "./draft";
+import { useCurrent } from "./submit";
 
 const MAX = 8;
 const SORTS = ["Liked First", "Most Kept", "Name"];
@@ -23,8 +24,9 @@ const sorters: Record<string, (a: LibraryLora, b: LibraryLora) => number> = {
 
 /** The LoRAs chip, shown when the model takes LoRAs: a stack of chosen ones and a picker with Dream's "Kept" evidence. */
 export function LorasChip() {
+  const { current } = useCurrent();
   const all = useLoras(),
-    fits = useLoras(() => draft().model);
+    fits = useLoras(() => current()?.id);
   const usable = (name: string) => !!fits.data?.some((l) => l.name === name);
   const unavailable = () => draft().loras.filter((l) => fits.data && !usable(l.name)).length;
   const on = () => draft().loras.filter((l) => l.enabled).length;
@@ -68,7 +70,7 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
     updateDraft({
       loras: [
         ...stack(),
-        { name: l.name, strength: l.strength, enabled: enabled() < MAX, triggers: [] },
+        { name: l.name, strength: l.strength, enabled: enabled() < MAX, triggers: l.triggers },
       ],
     });
   const info = (name: string) => props.all.find((l) => l.name === name);

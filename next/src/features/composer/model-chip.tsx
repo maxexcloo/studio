@@ -6,11 +6,11 @@ import { Icon } from "../../ui/icon";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
-import { abilities, STATES, type Profile } from "./profile";
+import { abilities, stateOf, type Profile } from "./profile";
 import { useCurrent } from "./submit";
 
 const Dot = (props: { state: string }) => (
-  <span class={["size-2 shrink-0 rounded-full", STATES[props.state]?.dot ?? "bg-muted"]} />
+  <span class={["size-2 shrink-0 rounded-full", stateOf(props.state).dot]} />
 );
 
 /** The Model chip: search, families, a ready dot, abilities and the cloud's daily quota. */
@@ -25,7 +25,11 @@ export function ModelChip() {
     for (const p of list())
       if (`${p.name} ${p.family}`.toLowerCase().includes(q().toLowerCase()))
         out.set(p.family, [...(out.get(p.family) ?? []), p]);
-    return [...out];
+    // Families A to Z, then Other, then Cloud.
+    const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
+    return [...out]
+      .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+      .map(([f, items]) => [f, items.sort((a, b) => a.name.localeCompare(b.name))] as const);
   });
   const name = (p: Profile) => (p.cloud ? p.name : modelName(models.data, p.id));
   const status = (p: Profile) => {
@@ -37,7 +41,7 @@ export function ModelChip() {
         ? `Limit Reached${fallback}`
         : `${u?.used ?? 0} of ${u?.limit ?? 0} Today${fallback}`;
     }
-    return p.state === "ready" ? "" : (STATES[p.state]?.label ?? p.state);
+    return p.state === "resident" ? "" : stateOf(p.state).label;
   };
   // Picking a model keeps the prompt, references and LoRAs; its own defaults replace the settings.
   const pick = (p: Profile, close: () => void) => {

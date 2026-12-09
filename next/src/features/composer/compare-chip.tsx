@@ -8,8 +8,8 @@ import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
-import { draft, updateDraft, type Compare } from "./draft";
-import { dimensions, TIERS } from "./profile";
+import { composer, draft, updateDraft, type Compare } from "./draft";
+import { dimensions, tiers } from "./profile";
 import { useCurrent } from "./submit";
 
 const AXES: Record<string, Compare["axis"] | ""> = {
@@ -148,7 +148,7 @@ export function CompareChip() {
           </Show>
           <Show when={c()?.axis === "size"}>
             <div>
-              <For each={TIERS}>
+              <For each={tiers(composer.kind)}>
                 {(t) => {
                   const d = () =>
                     dimensions(draft().aspect, t.pixels, current()?.caps.sizeMultiple);

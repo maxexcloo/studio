@@ -4,7 +4,7 @@ import { Button } from "../../ui/button";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
-import { ASPECTS, customSize, dimensions, TIERS } from "./profile";
+import { ASPECTS, customSize, dimensions, tiers } from "./profile";
 import { useCurrent } from "./submit";
 
 /** A small outline of an aspect ratio. */
@@ -31,8 +31,8 @@ export function SizeChip() {
   return (
     <Chip
       label="Size & Aspect"
-      icon={<Shape aspect={draft().aspect} size={14} />}
-      text={`${draft().aspect} · ${chosen() || "Auto"}`}
+      icon={<Shape aspect={draft().size ? draft().aspect : "1:1"} size={14} />}
+      text={draft().size ? `${draft().aspect} · ${chosen()}` : "Auto"}
       class="w-80"
     >
       {(close) => (
@@ -44,7 +44,16 @@ export function SizeChip() {
                   type="button"
                   role="radio"
                   aria-checked={draft().aspect === a ? "true" : "false"}
-                  onClick={() => updateDraft({ aspect: a, size: "" })}
+                  onClick={() => {
+                    const [cw, ch] = draft().size.split("x").map(Number);
+                    const pixels = cw && ch ? cw * ch : tiers(composer.kind)[1].pixels;
+                    const d = dimensions(
+                      a,
+                      Math.min(pixels, caps().maxPixels ?? Infinity),
+                      caps().sizeMultiple,
+                    );
+                    updateDraft({ aspect: a, size: `${d.w}x${d.h}` });
+                  }}
                   class="flex h-16 flex-col items-center justify-center gap-1.5 rounded-md bg-default text-xs text-muted aria-checked:bg-accent aria-checked:text-accent-foreground"
                 >
                   <Shape aspect={a} size={20} />
@@ -55,7 +64,7 @@ export function SizeChip() {
           </div>
           <Show when={!current()?.cloud}>
             <div>
-              <For each={TIERS}>
+              <For each={tiers(composer.kind)}>
                 {(t) => {
                   const d = () => size(t.pixels);
                   const tooBig = () =>
@@ -82,7 +91,7 @@ export function SizeChip() {
                 value={w()}
                 onChange={setW}
                 inputmode="numeric"
-                placeholder={String(size(TIERS[1].pixels).w)}
+                placeholder={String(size(tiers(composer.kind)[1].pixels).w)}
                 class="text-base md:text-sm"
               />
               <TextField
@@ -90,7 +99,7 @@ export function SizeChip() {
                 value={h()}
                 onChange={setH}
                 inputmode="numeric"
-                placeholder={String(size(TIERS[1].pixels).h)}
+                placeholder={String(size(tiers(composer.kind)[1].pixels).h)}
                 class="text-base md:text-sm"
               />
               <Button

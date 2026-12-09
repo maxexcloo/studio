@@ -4,6 +4,7 @@ import { createSignal, createStore, snapshot } from "solid-js";
 
 import type { Media } from "../../api/media";
 import { paramsOf } from "../../api/media";
+import type { VideoMode } from "./profile";
 
 export type Kind = "image" | "video";
 export type Lora = { name: string; strength: number; enabled: boolean; triggers?: string[] };
@@ -31,14 +32,15 @@ export type Draft = {
   mask: string;
   compare: Compare | null;
   upscale: boolean;
+  videoMode: VideoMode;
   parentId?: number;
 };
 
 const fresh = (kind: Kind): Draft => ({
   prompt: "",
   negative: "",
-  model: kind === "video" ? "wan22" : "flux2-dev",
-  aspect: kind === "video" ? "9:16" : "2:3",
+  model: "",
+  aspect: kind === "video" ? "16:9" : "1:1",
   size: "",
   count: kind === "video" ? 1 : 4,
   seconds: 0,
@@ -49,6 +51,7 @@ const fresh = (kind: Kind): Draft => ({
   mask: "",
   compare: null,
   upscale: false,
+  videoMode: "frames",
 });
 
 const KEY = "studio:draft";

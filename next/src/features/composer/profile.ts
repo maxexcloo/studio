@@ -1,7 +1,7 @@
 // What the chosen model allows, read from its Radiance card: sizes, video lengths, reference slots.
 import type { QueueCapabilities } from "studio-web/types";
 
-import { CLOUD_NAMES, type Model } from "../../queries/models";
+import { CLOUD_NAMES, readable, type Model } from "../../queries/models";
 
 export type Profile = {
   id: string;
@@ -27,15 +27,15 @@ export function profiles(
         name: m.name,
         state: m.state,
         cloud: false,
-        family: m.familyName ?? m.name,
+        family: m.familyName ?? "Other",
         caps: m.capabilities,
       })),
     ...cloud
       .filter((m) => m.kind === kind)
       .map((m) => ({
         id: m.id,
-        name: CLOUD_NAMES[m.id] ?? m.id,
-        state: "ready",
+        name: CLOUD_NAMES[m.id] ?? readable(m.id),
+        state: "resident",
         cloud: true,
         family: "Cloud",
         caps: { kind: m.kind },
@@ -63,29 +63,50 @@ export function abilities(p: Profile) {
     .join(" · ");
 }
 
-export const STATES: Record<string, { label: string; dot: string }> = {
-  ready: { label: "Ready", dot: "bg-success" },
-  parked: { label: "Parked", dot: "bg-muted" },
-  loading: { label: "Starting", dot: "bg-warning" },
-  stopped: { label: "Needs Setup", dot: "bg-danger" },
+/** Radiance's model states: resident runs at once, cold loads on first use; failed and parked can't run. */
+export const STATES: Record<string, { label: string; dot: string; blocked?: string }> = {
+  closing: { label: "Unloading", dot: "bg-muted" },
+  cold: { label: "Loads on Use", dot: "bg-muted" },
+  failed: {
+    label: "Failed",
+    dot: "bg-danger",
+    blocked: "failed to load. Check Settings › Models.",
+  },
+  loading: { label: "Loading", dot: "bg-warning" },
+  parked: {
+    label: "Stopped",
+    dot: "bg-muted",
+    blocked: "is stopped. Start it in Settings › Models.",
+  },
+  resident: { label: "Ready", dot: "bg-success" },
 };
+export const stateOf = (state: string) =>
+  STATES[state] ?? { label: "Offline", dot: "bg-danger", blocked: "is offline." };
 
 export const ASPECTS = {
   image: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "9:16", "16:9"],
-  video: ["9:16", "1:1", "4:5", "16:9"],
+  video: ["16:9", "9:16", "1:1", "4:3", "3:4"],
 } as const;
 const ratio = (aspect: string) => {
   const [w, h] = aspect.split(":").map(Number);
   return w / h;
 };
 
-/** Resolution tiers by pixel count; tiers over the model's maximum are offered but disabled. */
-export const TIERS = [
-  { name: "Draft", pixels: 0.5e6 },
-  { name: "Standard", pixels: 1.05e6 },
-  { name: "Large", pixels: 2.1e6 },
-  { name: "Extra Large", pixels: 4.2e6 },
-];
+/** Resolution tiers by pixel count, the second being the usual one; tiers over the model's maximum are offered but disabled. */
+const TIERS = {
+  image: [
+    { name: "Draft", pixels: 0.5e6 },
+    { name: "Standard", pixels: 1.05e6 },
+    { name: "Large", pixels: 2.1e6 },
+    { name: "Extra Large", pixels: 4.2e6 },
+  ],
+  video: [
+    { name: "480p", pixels: 0.41e6 },
+    { name: "720p", pixels: 0.92e6 },
+    { name: "1080p", pixels: 2.07e6 },
+  ],
+};
+export const tiers = (kind: "image" | "video") => TIERS[kind];
 
 /** Width and height for an aspect at about `pixels`, on the model's size multiple. */
 export function dimensions(aspect: string, pixels: number, multiple = 16) {
@@ -115,15 +136,28 @@ export function lengths(caps: QueueCapabilities) {
   return { choices, fallback: Math.round((l.minFrames + (l.maxFrames - l.minFrames) / 3) / l.fps) };
 }
 
-/** Reference slots by role: an edit's source image, numbered references, or video frames. */
-export function slots(caps: QueueCapabilities): string[] {
-  if (caps.kind === "video")
-    return [
-      caps.startFrame && "Start Frame",
-      caps.endFrame && "End Frame",
-      caps.videoReferences && "Video Reference",
-    ].filter((s): s is string => !!s);
-  return Array.from({ length: caps.references ?? 0 }, (_, i) =>
-    i === 0 && caps.edit ? "Image to Edit" : `Reference ${i + 1}`,
+export type VideoMode = "frames" | "references";
+
+/** A video model that takes start frames and reference pictures offers one or the other. */
+export const takesBoth = (caps: QueueCapabilities) =>
+  caps.kind === "video" && !!caps.startFrame && !!caps.videoReferences;
+
+/** Reference slots by role: an edit's source image, numbered references, or a video's frames or reference pictures. */
+export function slots(caps: QueueCapabilities, mode: VideoMode = "frames"): string[] {
+  if (caps.kind !== "video")
+    return Array.from({ length: caps.references ?? 0 }, (_, i) =>
+      i === 0 && caps.edit ? "Image to Edit" : `Reference ${i + 1}`,
+    );
+  const frames = [caps.startFrame && "Start Frame", caps.endFrame && "End Frame"].filter(
+    (s): s is string => !!s,
   );
+  const n = caps.videoReferences ?? 0;
+  const pictures = Array.from({ length: n }, (_, i) =>
+    n > 1 ? `Video Reference ${i + 1}` : "Video Reference",
+  );
+  return !frames.length || (takesBoth(caps) && mode === "references") ? pictures : frames;
 }
+
+/** The role Studio's request names for a slot. */
+export const roleOf = (slot: string) =>
+  slot.startsWith("Start") ? "start" : slot.startsWith("End") ? "end" : "reference";

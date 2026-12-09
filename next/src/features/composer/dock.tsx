@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { ArrowUp } from "lucide";
+import { ArrowUp, ChevronDown } from "lucide";
 import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
 
 import { api } from "../../api/client";
@@ -7,6 +7,7 @@ import { thumbUrl, type Media } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import { useUpload } from "../../queries/composer";
 import { cachedMedia } from "../../queries/media";
+import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
@@ -127,122 +128,129 @@ export function Dock() {
           !selecting(page() === "images" ? "image" : "video"))
       }
     >
-      {/* The scrim takes the closing click, so it never opens the tile underneath. */}
-      <Show when={open()}>
-        <div
-          class="absolute inset-0 z-20 animate-[fade_160ms_ease-out] bg-black/40"
-          onClick={close}
-        />
-      </Show>
-      <form
-        aria-label="Composer"
-        onPointerEnter={load}
-        onSubmit={(e) => e.preventDefault()}
-        // A popup closes on Escape before the key reaches the form, so note whether one was open on the way down.
-        ref={(form: HTMLFormElement) =>
-          form.addEventListener(
-            "keydown",
-            () => (popupOpen = !!form.querySelector("[aria-expanded='true']")),
-            { capture: true },
-          )
-        }
-        onKeyDown={onKeyDown}
-        onFocusIn={(e) => {
-          if (!open() && e.target === prompt) navigate("/create");
-        }}
-        onFocusOut={(e) => {
-          const to = e.relatedTarget as Element | null;
-          if (open() && to && !e.currentTarget.contains(to) && !above(to)) close();
-        }}
-        onPaste={(e) => {
-          const files = [...(e.clipboardData?.files ?? [])];
-          if (files.length) {
-            e.preventDefault();
-            void addFiles(files);
+      <div class="flex max-h-[75%] shrink-0 flex-col px-2 pb-[max(0.5rem,calc(env(safe-area-inset-bottom)-var(--kb)))] md:pb-4">
+        <form
+          aria-label="Composer"
+          onPointerEnter={load}
+          onSubmit={(e) => e.preventDefault()}
+          // A popup closes on Escape before the key reaches the form, so note whether one was open on the way down.
+          ref={(form: HTMLFormElement) =>
+            form.addEventListener(
+              "keydown",
+              () => (popupOpen = !!form.querySelector("[aria-expanded='true']")),
+              { capture: true },
+            )
           }
-        }}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
-        }}
-        onDrop={onDrop}
-        class={[
-          "absolute inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-3xl rounded-xl border bg-overlay p-1.5 shadow-overlay transition-[border-color] md:bottom-4",
-          dragging() ? "border-foreground" : "border-border",
-        ]}
-      >
-        <Show when={open() && (proposal() || busy())}>
-          <p role="status" class="flex items-center gap-2 px-3 pt-1.5 text-xs text-muted">
-            <Show
-              when={busy()}
-              fallback={
-                <>
-                  <span class="min-w-0 flex-1 truncate">{proposal()!.summary}</span>
-                  <button type="button" onClick={undoProposal} class="font-medium text-foreground">
-                    Undo
-                  </button>
-                </>
-              }
+          onKeyDown={onKeyDown}
+          onFocusIn={(e) => {
+            if (!open() && e.target === prompt) navigate("/create");
+          }}
+          onFocusOut={(e) => {
+            const to = e.relatedTarget as Element | null;
+            if (open() && to && !e.currentTarget.contains(to) && !above(to)) close();
+          }}
+          onPaste={(e) => {
+            const files = [...(e.clipboardData?.files ?? [])];
+            if (files.length) {
+              e.preventDefault();
+              void addFiles(files);
+            }
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+          }}
+          onDrop={onDrop}
+          class={[
+            "mx-auto flex min-h-0 w-full max-w-[820px] flex-col rounded-xl border bg-overlay p-1.5 shadow-overlay transition-[border-color]",
+            dragging() ? "border-foreground" : "border-border",
+          ]}
+        >
+          <Show when={open() && (proposal() || busy())}>
+            <p
+              role="status"
+              class="flex shrink-0 items-center gap-2 px-3 pt-1.5 text-xs text-muted"
             >
-              <Spinner />
-              {busy()}
-            </Show>
-          </p>
-        </Show>
-        <div class="flex items-start gap-1">
-          <Show when={!open() && draft().references[0]}>
-            {(id) => (
-              <img
-                src={thumbUrl({ id: id() })}
-                alt="First reference"
-                class="mt-1 ml-1 size-9 shrink-0 rounded-sm object-cover"
-              />
-            )}
+              <Show
+                when={busy()}
+                fallback={
+                  <>
+                    <span class="min-w-0 flex-1 truncate">{proposal()!.summary}</span>
+                    <button
+                      type="button"
+                      onClick={undoProposal}
+                      class="font-medium text-foreground"
+                    >
+                      Undo
+                    </button>
+                  </>
+                }
+              >
+                <Spinner />
+                {busy()}
+              </Show>
+            </p>
           </Show>
-          <TextArea
-            label="Prompt"
-            ref={(el) => (prompt = el)}
-            value={draft().prompt}
-            onChange={(text) => {
-              if (proposal() && text !== proposal()!.after) settleProposal();
-              updateDraft({ prompt: text });
-            }}
-            rows={1}
-            placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
-            class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${open() ? "max-h-[min(40vh,15rem)] min-h-20" : "max-h-11 min-h-11 overflow-hidden"}`}
-          />
-          <Show when={!open()}>
+          <div class="flex shrink-0 items-start gap-1">
+            <Show when={!open() && draft().references[0]}>
+              {(id) => (
+                <img
+                  src={thumbUrl({ id: id() })}
+                  alt="First reference"
+                  class="mt-1 ml-1 size-9 shrink-0 rounded-sm object-cover"
+                />
+              )}
+            </Show>
+            <TextArea
+              label="Prompt"
+              ref={(el) => (prompt = el)}
+              value={draft().prompt}
+              onChange={(text) => {
+                if (proposal() && text !== proposal()!.after) settleProposal();
+                updateDraft({ prompt: text });
+              }}
+              rows={1}
+              placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
+              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${open() ? "max-h-[min(40vh,15rem)] min-h-20" : "max-h-11 min-h-11 overflow-hidden"}`}
+            />
+            <Show when={open()}>
+              <Button variant="ghost" label="Collapse" onClick={close} class="mr-0.5 shrink-0">
+                <Icon of={ChevronDown} />
+              </Button>
+            </Show>
+            <Show when={!open()}>
+              <Loading
+                fallback={
+                  <span class="mr-0.5 grid size-10 shrink-0 place-items-center self-end">
+                    <Spinner />
+                  </span>
+                }
+              >
+                <Send expand={() => navigate("/create")} />
+              </Loading>
+            </Show>
+          </div>
+          <Show when={open()}>
             <Loading
               fallback={
-                <span class="mr-0.5 grid size-10 shrink-0 place-items-center self-end">
+                <p class="flex items-center gap-2 px-3 py-3 text-xs text-muted">
                   <Spinner />
-                </span>
+                  Loading Models…
+                </p>
               }
             >
-              <Send expand={() => navigate("/create")} />
+              <Panel
+                onSent={() => {
+                  if (!desktop()) close();
+                }}
+              />
             </Loading>
           </Show>
-        </div>
-        <Show when={open()}>
-          <Loading
-            fallback={
-              <p class="flex items-center gap-2 px-3 py-3 text-xs text-muted">
-                <Spinner />
-                Loading Models…
-              </p>
-            }
-          >
-            <Panel
-              onSent={() => {
-                if (!desktop()) close();
-              }}
-            />
-          </Loading>
-        </Show>
-      </form>
+        </form>
+      </div>
     </Show>
   );
 }

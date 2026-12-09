@@ -55,10 +55,15 @@ export const useAssist = () =>
       api.request("POST /api/plugins/chat/assistant", { body: input }),
   }));
 
+/** The prompt leaves the key, so typing doesn't refetch; the estimate comes from the model's recent runs. */
 export const useEstimate = (job: () => Job) =>
   useQuery(() => ({
-    queryKey: ["estimate", job()],
-    queryFn: () => api.request("POST /api/estimate", { body: job() }),
+    queryKey: ["estimate", { ...job(), request: { ...(job().request as object), prompt: "" } }],
+    // An estimate is optional, so a rejected draft (no prompt yet) simply has none.
+    queryFn: () =>
+      api
+        .request("POST /api/estimate", { body: job() })
+        .catch((): { seconds?: number; credits?: number } => ({})),
     placeholderData: (previous) => previous,
   }));
 export const checkJob = (job: Job) => api.request("POST /api/jobs/check", { body: job });
