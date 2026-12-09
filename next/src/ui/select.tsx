@@ -46,7 +46,7 @@ export function Select(props: {
         </KSelect.Icon>
       </KSelect.Trigger>
       <KSelect.Portal>
-        <KSelect.Content class="select__popover popover z-[70] min-w-(--kb-popper-anchor-width)">
+        <KSelect.Content class="select__popover popover z-[100001] min-w-(--kb-popper-anchor-width)">
           <KSelect.Listbox class="list-box max-h-72 overflow-y-auto" />
         </KSelect.Content>
       </KSelect.Portal>
