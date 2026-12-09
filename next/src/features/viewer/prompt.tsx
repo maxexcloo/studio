@@ -31,7 +31,7 @@ export function PromptField(props: {
     props.onDone();
   };
   return (
-    <div class="pointer-events-auto flex w-full max-w-3xl items-end gap-1 rounded-3xl bg-[#121212] p-1 pl-4 text-white">
+    <div class="pointer-events-auto flex w-full max-w-3xl items-end gap-1 rounded-3xl bg-[#121212] p-1 pl-4 text-white [&>.textfield]:flex-1">
       <TextArea
         label="Prompt"
         value={text()}
@@ -39,8 +39,8 @@ export function PromptField(props: {
         placeholder="Prompt…"
         rows={1}
         enterkeyhint="send"
-        class="min-w-0 flex-1 bg-transparent py-2 text-sm"
-        ref={(el) => queueMicrotask(() => el.focus())}
+        class="max-h-32 border-0! bg-transparent! px-0! py-2 text-sm text-white shadow-none!"
+        ref={(el) => requestAnimationFrame(() => el.focus())}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
           e.preventDefault();

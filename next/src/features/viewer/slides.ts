@@ -83,7 +83,7 @@ export const viewerOptions = (
   clickToCloseNonZoomable: false,
   arrowPrev: desktop(),
   arrowNext: desktop(),
-  trapFocus: true,
+  trapFocus: false,
   returnFocus: true,
   wheelToZoom: true,
   zoom: false,

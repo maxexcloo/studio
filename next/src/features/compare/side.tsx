@@ -22,7 +22,7 @@ export function SplitView(props: { items: { label: string; m?: Media }[] }) {
   return (
     <Show when={ready().length > 1} fallback={<Empty>Split needs two finished sides.</Empty>}>
       <div class="flex h-full flex-col gap-2">
-        <div class="flex justify-between gap-2">
+        <div class="flex flex-wrap justify-between gap-2">
           <Segmented
             label="Left Side"
             value={String(a())}
@@ -96,15 +96,11 @@ export function Side(props: {
                   <>
                     <span>
                       {v().status === "running"
-                        ? `Running · ${Math.round(v().progress * 100)}%`
+                        ? `Running · ${Math.round(v().progress)}%`
                         : "Unavailable"}
                     </span>
                     <Show when={v().status === "running"}>
-                      <Progress
-                        value={Math.round(v().progress * 100)}
-                        label="Progress"
-                        class="w-40"
-                      />
+                      <Progress value={Math.round(v().progress)} label="Progress" class="w-40" />
                     </Show>
                   </>
                 }
