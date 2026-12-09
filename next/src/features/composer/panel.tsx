@@ -115,7 +115,7 @@ export default function Panel(props: { onSent: () => void }) {
         </Show>
         <PresetsChip />
       </div>
-      <div role="group" aria-label="Generation Actions" class="flex items-center gap-1">
+      <div role="group" aria-label="Generation Actions" class="flex flex-wrap items-center gap-1">
         <Segmented<Kind>
           label="Output"
           value={composer.kind}
@@ -185,7 +185,10 @@ export default function Panel(props: { onSent: () => void }) {
           aria-disabled={gen.reasons().length || gen.pending() ? "true" : undefined}
           title={desktop() ? gen.reasons()[0] : undefined}
           onClick={generate}
-          class={["pointer-events-auto! rounded-full", { "opacity-50": !!gen.reasons().length }]}
+          class={[
+            "pointer-events-auto! ml-auto shrink-0 rounded-full",
+            { "opacity-50": !!gen.reasons().length },
+          ]}
         >
           <Show
             when={sent()}
