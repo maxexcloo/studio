@@ -123,7 +123,7 @@ export function Post(props: { post?: RedditPost; onClose: () => void }) {
               </a>
             </div>
             <Show when={comments()}>
-              <Show when={detail.data} fallback={<Spinner />}>
+              <Show when={detail.isSuccess && detail.data} fallback={<Spinner />}>
                 <ul class="divide-y divide-separator text-sm">
                   <For each={detail.data!.comments ?? []}>
                     {(c) => (
