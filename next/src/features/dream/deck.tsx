@@ -9,10 +9,10 @@ import {
   useCards,
   useDreamState,
   useParent,
-  useProjects,
   useUndoVerdict,
   useVerdict,
 } from "../../queries/dream";
+import { useProjects } from "../../queries/dream-projects";
 import { page } from "../shell/pages";
 import { openReport } from "../viewer/report";
 import { DeckBar } from "./deck-bar";

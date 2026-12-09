@@ -1,4 +1,5 @@
-import { Ellipsis, Pencil, Plus, Trash2 } from "lucide";
+import { useLocation, useNavigate } from "@solidjs/router";
+import { Ellipsis, Info, Pencil, Plus, Trash2 } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 import type { DreamProject } from "studio-web/types";
 
@@ -8,7 +9,7 @@ import {
   useProjectResults,
   useProjects,
   useSaveProject,
-} from "../../queries/dream";
+} from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -16,12 +17,15 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { SwitchRow } from "../../ui/switch";
 import { ProjectForm } from "./project-form";
+import { ProjectSheet } from "./project-sheet";
 import { since } from "./state";
 
 /** Projects A–Z: what Dream works on, how each is going and its share of turns. */
 export function Projects() {
   const projects = useProjects();
   const [editing, setEditing] = createSignal<DreamProject | "new">();
+  const location = useLocation();
+  const open = () => Number(location.pathname.split("/")[3]) || undefined;
   return (
     <div class="mx-auto max-w-5xl space-y-3 px-3 pb-8 md:px-6">
       <div class="flex items-center gap-2 py-1">
@@ -39,6 +43,7 @@ export function Projects() {
           {(p) => <ProjectCard project={p} onEdit={() => setEditing(p)} />}
         </For>
       </div>
+      <ProjectSheet id={open()} onEdit={setEditing} />
       <ProjectForm project={editing()} onClose={() => setEditing(undefined)} />
     </div>
   );
@@ -47,8 +52,10 @@ export function Projects() {
 function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
   const save = useSaveProject();
   const remove = useDeleteProject();
+  const navigate = useNavigate();
   const [confirming, setConfirming] = createSignal(false);
   const p = () => props.project;
+  const open = () => navigate(`/dream/projects/${p().id}`);
   const toggle = (enabled: boolean) =>
     save.mutate({ id: p().id, input: { ...p(), enabled, constraints: p().constraints } });
   return (
@@ -60,7 +67,15 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
     >
       <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
-          <h3 class="truncate text-base font-medium">{p().name}</h3>
+          <h3 class="truncate text-base font-medium">
+            <button
+              type="button"
+              class="max-w-full truncate rounded-sm text-left focus-visible:status-focused"
+              onClick={open}
+            >
+              {p().name}
+            </button>
+          </h3>
           <div class="mt-1 flex flex-wrap gap-1.5 text-xs">
             <Show when={!p().enabled}>
               <span class="rounded-full bg-default px-2 py-0.5 text-muted">Disabled</span>
@@ -85,6 +100,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
             </Button>
           )}
           items={[
+            { label: "Open", icon: <Icon of={Info} />, onSelect: open },
             { label: "Edit…", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
             {
               label: "Delete…",
@@ -106,8 +122,9 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
         <Thumbs id={p().id} />
       </Loading>
       <p class="text-xs text-muted tabular-nums">
-        Kept {p().stats.kept} · Liked {p().stats.liked} · {Math.round(p().stats.share * 100)}% of
-        turns
+        Kept {p().stats.kept} · Liked {p().stats.liked}
+        {p().stats.review === null ? "" : ` · Brief Score ${p().stats.review!.toFixed(2)}`} ·{" "}
+        {Math.round(p().stats.share * 100)}% of turns
       </p>
       <SwitchRow label="Enabled" checked={p().enabled} onChange={toggle} />
       <Confirm

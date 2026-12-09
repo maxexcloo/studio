@@ -3,7 +3,7 @@ import { Check, EyeOff, ThumbsUp, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import { useAcceptDiscard, useDeleteDiscards, usePast } from "../../queries/dream";
+import { useAcceptDiscard, useDeleteDiscards, usePast } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
