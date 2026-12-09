@@ -11,7 +11,7 @@ import {
   useProposals,
   useSuggest,
   useUndoDecision,
-} from "../../queries/dream";
+} from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";

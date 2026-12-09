@@ -4,6 +4,7 @@ import { useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
+import { Allocation } from "./allocation";
 import { lastJudged, prefs, savePrefs } from "./state";
 
 /** Images or Videos with their ready counts, remembered. */
@@ -38,6 +39,7 @@ export function DeckHead(props: { onUndo: () => void; onKind: () => void }) {
     <div class="flex h-12 shrink-0 items-center gap-1">
       <KindSwitch onKind={props.onKind} />
       <span class="flex-1" />
+      <Allocation />
       <Button
         variant="ghost"
         label="Undo"

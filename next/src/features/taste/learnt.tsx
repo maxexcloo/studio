@@ -82,7 +82,7 @@ export function KeepRates() {
   const me = useMe();
   const rates = useKeepRates(() => hasPlugin(me, "dream"));
   return (
-    <Show when={rates.data}>
+    <Show when={rates.isSuccess && rates.data}>
       {(r) => (
         <>
           <Rates title="Dream LoRAs" kind="loras" rates={r().loras ?? []} />

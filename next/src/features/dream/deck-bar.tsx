@@ -1,4 +1,4 @@
-import { Check, Flag, ThumbsDown, ThumbsUp } from "lucide";
+import { Check, Flag, SkipForward, ThumbsDown, ThumbsUp } from "lucide";
 
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
@@ -13,16 +13,25 @@ export function DeckBar(props: {
   like: () => void;
   accept: () => void;
   report: () => void;
+  /** Gallery Review: Skip in place of Accept, and no reasons. */
+  review?: boolean;
 }) {
   return (
     <ActionBar>
       <ContextMenu
         items={() => [
-          ...(Object.keys(REASONS) as Reason[]).map((r) => ({
-            label: REASONS[r],
-            onSelect: () => props.dislike(r),
-          })),
-          { label: "Report…", icon: <Icon of={Flag} />, divider: true, onSelect: props.report },
+          ...(props.review
+            ? []
+            : (Object.keys(REASONS) as Reason[]).map((r) => ({
+                label: REASONS[r],
+                onSelect: () => props.dislike(r),
+              }))),
+          {
+            label: "Report…",
+            icon: <Icon of={Flag} />,
+            divider: !props.review,
+            onSelect: props.report,
+          },
         ]}
       >
         <ActionButton label="Dislike" isDisabled={props.disabled} onClick={() => props.dislike()}>
@@ -33,12 +42,12 @@ export function DeckBar(props: {
         <Icon of={ThumbsUp} class={{ "fill-current": props.liked }} />
       </ActionButton>
       <ActionButton
-        label="Accept"
+        label={props.review ? "Skip" : "Accept"}
         isDisabled={props.disabled}
         class="bg-white! text-black! hover:bg-white/90!"
         onClick={props.accept}
       >
-        <Icon of={Check} />
+        <Icon of={props.review ? SkipForward : Check} />
       </ActionButton>
     </ActionBar>
   );

@@ -2,19 +2,20 @@ import type { DreamCard } from "studio-web/types";
 
 import type { Media } from "../../api/media";
 import { takeIds, useCardMedia } from "../../queries/dream";
-import { CardFace } from "./card";
+import { CardFace, captionOf } from "./card";
 import type { Mark } from "./verdict";
 
 const fit = (m?: Media) => (m ? m.width / m.height : 3 / 4);
 
 /** The top card, sized to its shown take so nothing letterboxes; a video card follows each take's own shape. */
 export function Front(props: {
-  card: DreamCard;
+  kind: string;
+  prompt: string;
+  caption: string;
   media: Media[];
   focus: number;
   marks: Record<number, Mark>;
   bare: boolean;
-  project?: string;
   onTake: (i: number) => void;
   onScrub: (i: number) => void;
   onImageTap: (e: MouseEvent) => void;
@@ -22,7 +23,7 @@ export function Front(props: {
 }) {
   const ratio = () =>
     fit(
-      props.card.kind === "video"
+      props.kind === "video"
         ? props.media[Math.min(props.focus, props.media.length - 1)]
         : props.media[0],
     );
@@ -33,12 +34,12 @@ export function Front(props: {
     >
       <CardFace
         front
-        card={props.card}
+        prompt={props.prompt}
+        caption={props.caption}
         media={props.media}
         focus={props.focus}
         marks={props.marks}
         bare={props.bare}
-        project={props.project}
         onTake={props.onTake}
         onScrub={props.onScrub}
         onImageTap={props.onImageTap}
@@ -58,7 +59,12 @@ export function Behind(props: { card: DreamCard }) {
         "aspect-ratio": String(fit(media.data[0])),
       }}
     >
-      <CardFace card={props.card} media={media.data.slice(0, 1)} bare />
+      <CardFace
+        prompt={props.card.prompt}
+        caption={captionOf(props.card)}
+        media={media.data.slice(0, 1)}
+        bare
+      />
     </div>
   );
 }
