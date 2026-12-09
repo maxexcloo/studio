@@ -2,10 +2,12 @@ import { createMemo, Match, Show, Switch, lazy } from "solid-js";
 
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";
+import { useModels } from "../../queries/models";
 import { usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
 import { page } from "../shell/pages";
+import { differences } from "./differences";
 import { Grid } from "./grid";
 import { GalleryKeys } from "./keys";
 import type { Cell } from "./layout";
@@ -38,7 +40,8 @@ export function Results(props: {
   const listed = useItems(ids);
   const jobs = useQueueJobs(),
     previews = usePreviews(),
-    prefs = usePreferences();
+    prefs = usePreferences(),
+    models = useModels();
   const trash = () => c().view === "trash";
   const items = createMemo(() =>
     (ids().length
@@ -74,6 +77,7 @@ export function Results(props: {
     }),
     ...items().map((item) => ({ type: "media" as const, item })),
   ]);
+  const lines = createMemo(() => differences(cells(), models.isSuccess ? models.data : undefined));
   let grid: { scrollToDay: (day: string) => boolean } | undefined;
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
@@ -141,6 +145,8 @@ export function Results(props: {
             days={c().sort === "newest" || c().sort === "oldest"}
             tile={c().tile}
             captions={prefs.isSuccess ? prefs.data?.tileCaptions !== false : true}
+            models={models.isSuccess ? models.data : undefined}
+            lines={lines()}
             previews={previews.isSuccess ? (previews.data ?? {}) : {}}
             scroller={props.scroller}
             onEnd={more}

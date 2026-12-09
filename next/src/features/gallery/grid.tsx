@@ -8,6 +8,7 @@ import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useCancel, useRetry } from "../../queries/jobs";
 import {} from "../../queries/media";
+import { modelName, type Model } from "../../queries/models";
 import { Icon } from "../../ui/icon";
 import {} from "../settings/local";
 import {} from "../viewer/link";
@@ -16,7 +17,7 @@ import { ContextMenu } from "./context-menu";
 import { useGridInput } from "./grid-input";
 import { cellKey, layout, TARGET, type Cell, type Row } from "./layout";
 import { selecting, selection, type Kind } from "./state";
-import { Tile, WorkTile } from "./tile";
+import { Lines, Tile, WorkTile } from "./tile";
 
 type GridProps = {
   kind: Kind;
@@ -25,6 +26,9 @@ type GridProps = {
   tile: "s" | "m" | "l";
   captions: boolean;
   previews: Record<number, string>;
+  /** Model names for captions; the line under a tile by item id. */
+  models?: Model[];
+  lines: ReadonlyMap<number, string>;
   scroller: HTMLElement;
   /** Asks for the next page as the end comes near. */
   onEnd: () => void;
@@ -47,7 +51,7 @@ export function Grid(props: GridProps) {
   const [margin, setMargin] = createSignal(0);
   const built = createMemo(() =>
     width()
-      ? layout(props.cells, width(), TARGET[props.tile][desktop() ? 1 : 0], props.days)
+      ? layout(props.cells, width(), TARGET[props.tile][desktop() ? 1 : 0], props.days, props.lines)
       : { rows: [], height: 0 },
   );
   const rows = () => built().rows;
@@ -142,7 +146,7 @@ export function Grid(props: GridProps) {
       <div
         ref={grid}
         {...input.handlers}
-        class="relative w-full [-webkit-touch-callout:none]"
+        class="relative w-full touch-pan-y [-webkit-touch-callout:none]"
         style={{ height: `${virtual.total()}px` }}
       >
         <For each={virtual.items()} keyed={false}>
@@ -162,35 +166,42 @@ export function Grid(props: GridProps) {
                     }
                   >
                     {(r) => (
-                      <For each={r().tiles} keyed={(t) => cellKey(t.cell)}>
-                        {(t) => (
-                          <Show
-                            when={
-                              t().cell.type === "media" &&
-                              (t().cell as Extract<Cell, { type: "media" }>)
-                            }
-                            fallback={
-                              <Work
-                                cell={t().cell as Extract<Cell, { type: "work" }>}
-                                box={t().box}
-                                previews={props.previews}
-                                onStop={(id) => cancel.mutate(id)}
-                                onRetry={(id) => retry.mutate(id)}
-                              />
-                            }
-                          >
-                            {(c) => (
-                              <Tile
-                                item={c().item}
-                                box={t().box}
-                                captions={props.captions}
-                                selecting={selecting(props.kind)}
-                                selected={selection(props.kind).has(c().item.id)}
-                              />
-                            )}
-                          </Show>
-                        )}
-                      </For>
+                      <>
+                        <For each={r().tiles} keyed={(t) => cellKey(t.cell)}>
+                          {(t) => (
+                            <Show
+                              when={
+                                t().cell.type === "media" &&
+                                (t().cell as Extract<Cell, { type: "media" }>)
+                              }
+                              fallback={
+                                <Work
+                                  cell={t().cell as Extract<Cell, { type: "work" }>}
+                                  box={t().box}
+                                  previews={props.previews}
+                                  onStop={(id) => cancel.mutate(id)}
+                                  onRetry={(id) => retry.mutate(id)}
+                                />
+                              }
+                            >
+                              {(c) => (
+                                <Tile
+                                  item={c().item}
+                                  box={t().box}
+                                  captions={props.captions}
+                                  detail={
+                                    props.models ? modelName(props.models, c().item.model) : ""
+                                  }
+                                  byDay={props.days}
+                                  selecting={selecting(props.kind)}
+                                  selected={selection(props.kind).has(c().item.id)}
+                                />
+                              )}
+                            </Show>
+                          )}
+                        </For>
+                        <Lines tiles={r().tiles} lines={props.lines} />
+                      </>
                     )}
                   </Show>
                 </div>

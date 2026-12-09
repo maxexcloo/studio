@@ -7,6 +7,8 @@ import { useRating } from "../../queries/media";
 import { local } from "../settings/local";
 import { viewerPath } from "../viewer/link";
 import {
+  choices,
+  choose,
   selecting,
   selection,
   setSelecting,
@@ -68,8 +70,35 @@ export function useGridInput(
   let hold = 0,
     sx = 0,
     sy = 0;
+  // Two fingers or Ctrl with the wheel (a trackpad pinch) step the tile size.
+  const fingers = new Map<number, { x: number; y: number }>();
+  let span = 0;
+  const gap = () => {
+    const [a, b] = [...fingers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  const step = (bigger: boolean) => {
+    const sizes = ["s", "m", "l"] as const;
+    const at = sizes.indexOf(choices(kind).tile);
+    choose(kind, { tile: sizes[Math.min(2, Math.max(0, at + (bigger ? 1 : -1)))] });
+  };
+  let wheeled = 0;
+  const onWheel = (e: WheelEvent) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    if (Date.now() - wheeled < 250) return;
+    wheeled = Date.now();
+    step(e.deltaY < 0);
+  };
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType === "mouse") return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) {
+      span = gap();
+      held = true;
+      return void clearTimeout(hold);
+    }
+    held = false;
     clearTimeout(hold);
     if (selecting(kind)) return e.stopPropagation();
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
@@ -80,6 +109,15 @@ export function useGridInput(
     hold = window.setTimeout(() => (held = true), HOLD_MS);
   };
   const onPointerMove = (e: PointerEvent) => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) {
+      const ratio = gap() / span;
+      if (ratio > 1.3 || ratio < 0.77) {
+        step(ratio > 1);
+        span = gap();
+      }
+      return;
+    }
     if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(hold);
   };
   const select = (m: Media) => {
@@ -92,6 +130,10 @@ export function useGridInput(
     if (!id || selecting(kind)) return e.preventDefault();
     setTarget(item(id));
   };
+  const lift = (e: PointerEvent) => {
+    fingers.delete(e.pointerId);
+    clearTimeout(hold);
+  };
   return {
     target,
     select,
@@ -100,8 +142,9 @@ export function useGridInput(
       onKeyDown,
       onPointerDown,
       onPointerMove,
-      onPointerUp: () => clearTimeout(hold),
-      onPointerCancel: () => clearTimeout(hold),
+      onPointerUp: lift,
+      onPointerCancel: lift,
+      onWheel,
       onContextMenu,
     },
   };

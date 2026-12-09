@@ -10,14 +10,16 @@ import {
   WandSparkles,
   X,
 } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { StoreJob } from "studio-web/types";
 
 import { fileUrl, placeholder, thumbUrl, type Media } from "../../api/media";
-import { duration } from "../../lib/format";
+import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import type { Box } from "./layout";
+import { LINE, type Box, type Cell } from "./layout";
+
+type MediaCell = Extract<Cell, { type: "media" }>;
 
 const ORIGIN_MARKS: Record<string, typeof Star> = {
   chat: MessageSquare,
@@ -36,6 +38,10 @@ export function Tile(props: {
   item: Media;
   box: Box;
   captions: boolean;
+  /** The caption's second line, such as the model's name. */
+  detail: string;
+  /** Under a day's heading a tile shows only its time. */
+  byDay: boolean;
   selecting: boolean;
   selected: boolean;
 }) {
@@ -96,12 +102,24 @@ export function Tile(props: {
         }
       >
         <div class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-1 bg-linear-to-t from-black/70 to-transparent px-2 pt-6 pb-1.5 text-xs text-white">
-          <span class="min-w-0 flex-1 truncate font-medium">{props.item.title}</span>
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate font-medium">{props.item.title}</span>
+            <Show when={props.detail}>
+              <span class="truncate opacity-80">{props.detail}</span>
+            </Show>
+          </span>
           <Show when={starred()}>
             <Icon of={Star} class="pop size-3.5 shrink-0 fill-star text-star" />
           </Show>
         </div>
       </Show>
+      <time
+        datetime={new Date(props.item.createdAt).toISOString()}
+        class="pointer-events-none absolute right-1.5 bottom-1.5 hidden rounded-sm bg-black/60 px-1.5 text-xs leading-5 text-white opacity-0 transition-opacity group-focus-visible:opacity-100 group-hover:opacity-100 md:block"
+      >
+        {timeLabel(props.item.createdAt)}
+        {props.byDay ? "" : `, ${dayLabel(props.item.createdAt)}`}
+      </time>
       <Show when={props.item.kind === "video"}>
         <span class="absolute top-1.5 right-1.5 rounded-sm bg-black/60 px-1.5 text-xs leading-5 font-medium text-white tabular-nums">
           {duration(props.item.duration)}
@@ -223,5 +241,34 @@ export function WorkTile(props: {
         />
       </Show>
     </div>
+  );
+}
+
+/** The Differences line under each tile of a row that has one. */
+export function Lines(props: {
+  tiles: { cell: Cell; box: Box }[];
+  lines: ReadonlyMap<number, string>;
+}) {
+  return (
+    <For each={props.tiles}>
+      {(t) => (
+        <Show when={t.cell.type === "media" && props.lines.get((t.cell as MediaCell).item.id)}>
+          {(line) => (
+            <span
+              class="pointer-events-none absolute truncate px-0.5 text-xs text-muted"
+              style={{
+                left: `${t.box.left}px`,
+                width: `${t.box.width}px`,
+                top: `${t.box.height}px`,
+                "line-height": `${LINE}px`,
+              }}
+              title={line()}
+            >
+              {line()}
+            </span>
+          )}
+        </Show>
+      )}
+    </For>
   );
 }
