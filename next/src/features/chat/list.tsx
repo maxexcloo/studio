@@ -4,7 +4,7 @@ import { createSignal, For, Loading, Show } from "solid-js";
 import type { ChatConversation } from "studio-web/types";
 
 import { ago } from "../../lib/format";
-import { useChatModels, useChats } from "../../queries/chat";
+import { chatItems, useChatModels, useChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -73,40 +73,52 @@ function Rows(props: { q: string; open?: string }) {
   const models = useChatModels();
   const modelName = (id: string) => models.data.find((m) => m.id === id)?.name ?? id;
   return (
-    <For
-      each={chats.data}
-      fallback={<Empty class="py-10">{props.q ? "No matches." : "No chats."}</Empty>}
-    >
-      {(c) => (
-        <div class="group relative">
-          <button
-            type="button"
-            onClick={() => openChat(c.id)}
-            aria-current={c.id === (props.open ?? current()) ? "page" : undefined}
-            class="flex min-h-14 w-full flex-col justify-center rounded-md px-3 py-2 pr-12 text-left hover:bg-default aria-[current]:bg-default md:min-h-12"
-          >
-            <span class="flex w-full items-baseline gap-2">
-              <span class="min-w-0 flex-1 truncate text-base md:text-sm">{c.title}</span>
-              <span class="text-xs text-muted tabular-nums">{ago(c.updatedAt)}</span>
-            </span>
-            <span class="truncate text-xs text-muted">
-              <Show when={c.status === "replying"} fallback={modelName(c.model)}>
-                <span class="animate-pulse text-foreground">Replying…</span>
-              </Show>
-            </span>
-          </button>
-          <div class="absolute top-1/2 right-1 -translate-y-1/2 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-[[aria-expanded=true]]:opacity-100">
-            <Menu
-              trigger={(t) => (
-                <Button {...t} variant="ghost" size="sm" label={`${c.title} Menu`}>
-                  <Icon of={Ellipsis} />
-                </Button>
-              )}
-              items={chatMenu(c, navigate)}
-            />
+    <>
+      <For
+        each={chatItems(chats.data)}
+        fallback={<Empty class="py-10">{props.q ? "No matches." : "No chats."}</Empty>}
+      >
+        {(c) => (
+          <div class="group relative">
+            <button
+              type="button"
+              onClick={() => openChat(c.id)}
+              aria-current={c.id === (props.open ?? current()) ? "page" : undefined}
+              class="flex min-h-14 w-full flex-col justify-center rounded-md px-3 py-2 pr-12 text-left hover:bg-default aria-[current]:bg-default md:min-h-12"
+            >
+              <span class="flex w-full items-baseline gap-2">
+                <span class="min-w-0 flex-1 truncate text-base md:text-sm">{c.title}</span>
+                <span class="text-xs text-muted tabular-nums">{ago(c.updatedAt)}</span>
+              </span>
+              <span class="truncate text-xs text-muted">
+                <Show when={c.status === "running"} fallback={modelName(c.model)}>
+                  <span class="animate-pulse text-foreground">Replying…</span>
+                </Show>
+              </span>
+            </button>
+            <div class="absolute top-1/2 right-1 -translate-y-1/2 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-[[aria-expanded=true]]:opacity-100">
+              <Menu
+                trigger={(t) => (
+                  <Button {...t} variant="ghost" size="sm" label={`${c.title} Menu`}>
+                    <Icon of={Ellipsis} />
+                  </Button>
+                )}
+                items={chatMenu(c, navigate)}
+              />
+            </div>
           </div>
-        </div>
-      )}
-    </For>
+        )}
+      </For>
+      <Show when={chats.hasNextPage}>
+        <Button
+          variant="ghost"
+          class="w-full"
+          isDisabled={chats.isFetchingNextPage}
+          onClick={() => void chats.fetchNextPage()}
+        >
+          Load More
+        </Button>
+      </Show>
+    </>
   );
 }

@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { Ellipsis, MessageSquarePlus, PanelLeft } from "lucide";
-import { createSignal, Loading, onSettled, Show } from "solid-js";
-import type { ChatConversation } from "studio-web/types";
+import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
+import { useChat } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Loading as Busy } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -13,12 +13,21 @@ import { chatMenu, openChat } from "./list";
 import { Messages } from "./messages";
 
 /** One conversation: header, messages and the message box. Follows new text only while the end is in view. */
-export function Thread(props: { id: string; conversation?: ChatConversation }) {
+export function Thread(props: { id: string }) {
+  const chat = useChat(() => props.id);
+  const conversation = () => (chat.isSuccess ? chat.data.conversation : undefined);
   const navigate = useNavigate();
   const [failure, setFailure] = createSignal<Failure>();
   let scroller!: HTMLDivElement,
     content!: HTMLDivElement,
     atEnd = true;
+  createEffect(
+    () => props.id,
+    () => {
+      atEnd = true;
+      setFailure(undefined);
+    },
+  );
   onSettled(() => {
     scrollers.set("chat", scroller);
     const follow = new ResizeObserver(() => {
@@ -41,9 +50,9 @@ export function Thread(props: { id: string; conversation?: ChatConversation }) {
           <Icon of={PanelLeft} />
         </Button>
         <h2 class="min-w-0 flex-1 truncate text-center text-base font-medium md:text-left">
-          {props.conversation?.title ?? "New Chat"}
+          {props.id === "new" ? "New Chat" : (conversation()?.title ?? "")}
         </h2>
-        <Show when={props.conversation}>
+        <Show when={conversation()}>
           {(c) => (
             <Menu
               trigger={(t) => (
@@ -90,7 +99,7 @@ export function Thread(props: { id: string; conversation?: ChatConversation }) {
         </div>
       </div>
       <div class="mx-auto w-full max-w-3xl px-3 md:px-0">
-        <Composer id={props.id} conversation={props.conversation} onFailure={setFailure} />
+        <Composer id={props.id} conversation={conversation()} onFailure={setFailure} />
       </div>
     </div>
   );

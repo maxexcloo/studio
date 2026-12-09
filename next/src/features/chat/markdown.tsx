@@ -1,22 +1,10 @@
-import { Marked } from "marked";
+import { Check, Copy } from "lucide";
+import { type Token, type Tokens, lexer } from "marked";
+import { createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { copy } from "../../lib/clipboard";
-
-const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const COPY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
-const DONE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-4" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
-
-// Raw HTML in a reply is shown as text, never rendered.
-const marked = new Marked({
-  gfm: true,
-  renderer: {
-    html: ({ text }) => escape(text),
-    code: ({ text, lang }) =>
-      `<div data-code class="overflow-hidden rounded-md border border-border bg-surface"><div class="flex items-center justify-between pl-3 text-xs text-muted"><span>${escape(lang ?? "")}</span><button type="button" data-copy aria-label="Copy Code" class="grid size-9 place-items-center rounded-md hover:text-foreground">${COPY}</button></div><pre class="overflow-x-auto px-3 pb-3 text-sm"><code>${escape(text)}</code></pre></div>`,
-    link: ({ href, text }) =>
-      `<a href="${escape(href)}" target="_blank" rel="noreferrer">${text}</a>`,
-  },
-});
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
 
 const style = [
   "space-y-3 text-base leading-relaxed md:text-sm [overflow-wrap:anywhere]",
@@ -26,17 +14,178 @@ const style = [
   "[&_table]:block [&_table]:overflow-x-auto [&_table]:text-sm [&_th,&_td]:border-b [&_th,&_td]:border-separator [&_th,&_td]:px-3 [&_th,&_td]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th,&_td]:[overflow-wrap:normal]",
 ].join(" ");
 
-/** A reply's markdown: tables, lists and code blocks with Copy. */
+/** A reply's markdown as elements, never HTML: raw HTML shows as text and only web links are followed. */
 export function Markdown(props: { text: string }) {
-  const onClick = (e: MouseEvent) => {
-    const button = (e.target as Element).closest<HTMLButtonElement>("[data-copy]");
-    if (!button) return;
-    void copy(button.closest("[data-code]")!.querySelector("code")!.textContent ?? "");
-    button.innerHTML = DONE;
-    setTimeout(() => (button.innerHTML = COPY), 1500);
-  };
-  // eslint-disable-next-line solid/no-innerhtml -- marked's output, with raw HTML and code escaped above
   return (
-    <div class={style} onClick={onClick} innerHTML={marked.parse(props.text, { async: false })} />
+    <div class={style}>
+      <Blocks tokens={lexer(props.text)} />
+    </div>
+  );
+}
+
+const Blocks = (props: { tokens: Token[] }) => (
+  <For each={props.tokens}>{(t) => <Block token={t} />}</For>
+);
+
+function Block(props: { token: Token }) {
+  const t = () => props.token;
+  return (
+    <Switch fallback={<Inline tokens={[t()]} />}>
+      <Match when={t().type === "space"}>{null}</Match>
+      <Match when={t().type === "paragraph" || t().type === "text"}>
+        <p>
+          <Inline tokens={(t() as Tokens.Paragraph).tokens ?? []} />
+        </p>
+      </Match>
+      <Match when={t().type === "heading"}>
+        <p class="font-medium">
+          <Inline tokens={(t() as Tokens.Heading).tokens} />
+        </p>
+      </Match>
+      <Match when={t().type === "code"}>
+        <Code text={(t() as Tokens.Code).text} lang={(t() as Tokens.Code).lang} />
+      </Match>
+      <Match when={t().type === "blockquote"}>
+        <blockquote>
+          <Blocks tokens={(t() as Tokens.Blockquote).tokens} />
+        </blockquote>
+      </Match>
+      <Match when={t().type === "hr"}>
+        <hr class="border-separator" />
+      </Match>
+      <Match when={t().type === "list"}>
+        <List list={t() as Tokens.List} />
+      </Match>
+      <Match when={t().type === "table"}>
+        <Table table={t() as Tokens.Table} />
+      </Match>
+    </Switch>
+  );
+}
+
+function List(props: { list: Tokens.List }) {
+  const items = () => (
+    <For each={props.list.items}>
+      {(item) => (
+        <li>
+          <Show when={item.task}>
+            <input type="checkbox" checked={item.checked} disabled class="mr-2" />
+          </Show>
+          <Blocks tokens={item.tokens} />
+        </li>
+      )}
+    </For>
+  );
+  return (
+    <Show when={props.list.ordered} fallback={<ul>{items()}</ul>}>
+      <ol start={Number(props.list.start) || 1}>{items()}</ol>
+    </Show>
+  );
+}
+
+function Table(props: { table: Tokens.Table }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <For each={props.table.header}>
+            {(c) => (
+              <th style={{ "text-align": c.align ?? undefined }}>
+                <Inline tokens={c.tokens} />
+              </th>
+            )}
+          </For>
+        </tr>
+      </thead>
+      <tbody>
+        <For each={props.table.rows}>
+          {(row) => (
+            <tr>
+              <For each={row}>
+                {(c) => (
+                  <td style={{ "text-align": c.align ?? undefined }}>
+                    <Inline tokens={c.tokens} />
+                  </td>
+                )}
+              </For>
+            </tr>
+          )}
+        </For>
+      </tbody>
+    </table>
+  );
+}
+
+function Code(props: { text: string; lang?: string }) {
+  const [copied, setCopied] = createSignal(false);
+  return (
+    <div class="overflow-hidden rounded-md border border-border bg-surface">
+      <div class="flex items-center justify-between pl-3 text-xs text-muted">
+        <span>{props.lang}</span>
+        <Button
+          variant="ghost"
+          size="sm"
+          label="Copy Code"
+          onClick={() => {
+            void copy(props.text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }}
+        >
+          <Icon of={copied() ? Check : Copy} />
+        </Button>
+      </div>
+      <pre class="overflow-x-auto px-3 pb-3 text-sm">
+        <code>{props.text}</code>
+      </pre>
+    </div>
+  );
+}
+
+const web = (href: string) => /^https?:\/\//i.test(href);
+
+function Inline(props: { tokens: Token[] }) {
+  return (
+    <For each={props.tokens}>
+      {(t) => (
+        <Switch fallback={(t as Tokens.Generic).raw}>
+          <Match when={t.type === "text" || t.type === "escape" || t.type === "html"}>
+            {(t as Tokens.Text).text}
+          </Match>
+          <Match when={t.type === "strong"}>
+            <strong>
+              <Inline tokens={(t as Tokens.Strong).tokens} />
+            </strong>
+          </Match>
+          <Match when={t.type === "em"}>
+            <em>
+              <Inline tokens={(t as Tokens.Em).tokens} />
+            </em>
+          </Match>
+          <Match when={t.type === "del"}>
+            <del>
+              <Inline tokens={(t as Tokens.Del).tokens} />
+            </del>
+          </Match>
+          <Match when={t.type === "codespan"}>
+            <code>{(t as Tokens.Codespan).text}</code>
+          </Match>
+          <Match when={t.type === "br"}>
+            <br />
+          </Match>
+          <Match when={t.type === "link"}>
+            <Show
+              when={web((t as Tokens.Link).href)}
+              fallback={<Inline tokens={(t as Tokens.Link).tokens} />}
+            >
+              <a href={(t as Tokens.Link).href} target="_blank" rel="noreferrer">
+                <Inline tokens={(t as Tokens.Link).tokens} />
+              </a>
+            </Show>
+          </Match>
+          <Match when={t.type === "image"}>{(t as Tokens.Image).text}</Match>
+        </Switch>
+      )}
+    </For>
   );
 }
