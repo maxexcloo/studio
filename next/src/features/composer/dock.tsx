@@ -230,7 +230,9 @@ export function Dock() {
                   </span>
                 }
               >
-                <Send expand={() => navigate("/create")} />
+                <Guard compact what="models">
+                  <Send expand={() => navigate("/create")} />
+                </Guard>
               </Loading>
             </Show>
           </div>

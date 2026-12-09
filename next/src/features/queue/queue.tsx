@@ -1,5 +1,5 @@
 import { ListOrdered } from "lucide";
-import { lazy, Loading, Show } from "solid-js";
+import { Errored, lazy, Loading, Show } from "solid-js";
 
 import { connection } from "../../queries/events";
 import { useQueueJobs, useQueueState } from "../../queries/jobs";
@@ -92,12 +92,18 @@ export function Queue() {
           title={summary(state.isSuccess ? state.data : undefined, list())}
           class="button button--ghost button--md button--icon-only relative"
         >
-          <Loading fallback={<Icon of={ListOrdered} class="size-5" />}>
-            <Glyph />
-          </Loading>
+          <Errored fallback={<Icon of={ListOrdered} class="size-5" />}>
+            <Loading fallback={<Icon of={ListOrdered} class="size-5" />}>
+              <Glyph />
+            </Loading>
+          </Errored>
         </button>
       )}
-      footer={<Health />}
+      footer={
+        <Guard compact what="the services">
+          <Health />
+        </Guard>
+      }
     >
       {(close) => (
         <Loading
