@@ -62,7 +62,7 @@ export default function Defaults() {
         onChange={onChange}
         options={[
           { value: "radiance", label: "Radiance" },
-          ...(hasPlugin(me, "cloud") ? [{ value: "cloud" as const, label: "Cloud" }] : []),
+          { value: "cloud", label: "Cloud" },
         ]}
       />
     </Row>
@@ -108,7 +108,7 @@ export default function Defaults() {
               />
             </Row>
           </Group>
-          <Show when={hasPlugin(me, "dream")}>
+          <Show when={hasPlugin(me, "dream") && hasPlugin(me, "cloud")}>
             <Group title="Dream">
               {backend("Images", w().dreamImageBackend, (dreamImageBackend) =>
                 set({ dreamImageBackend }),
