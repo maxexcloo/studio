@@ -1,4 +1,4 @@
-import { createMemo, Match, Show, Switch, lazy } from "solid-js";
+import { createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
 
 import { dayLabel } from "../../lib/format";
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
@@ -27,6 +27,9 @@ import {
 } from "./state";
 
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
+const ReviewDeck = lazy(() =>
+  import("../dream/review-deck").then((m) => ({ default: m.ReviewDeck })),
+);
 const ACTIVE = ["queued", "running", "cancelling", "failed"];
 
 /** The grid of results, with work tiles leading Today, the date scrubber and the selection bar. */
@@ -118,7 +121,20 @@ export function Results(props: {
     props.scroller.scrollTo({ top: 0 });
   };
   return (
-    <>
+    <Show
+      when={c().view !== "review"}
+      fallback={
+        <div class="flex h-[calc(100dvh-13rem)] min-h-96 flex-col">
+          <Loading fallback={<Busy label="Loading Review" />}>
+            <ReviewDeck
+              items={items()}
+              empty={<Empty>All caught up: nothing left to review.</Empty>}
+              onLow={more}
+            />
+          </Loading>
+        </div>
+      }
+    >
       <Show
         when={cells().length}
         fallback={
@@ -212,6 +228,6 @@ export function Results(props: {
       <Show when={page() === (props.kind === "video" ? "videos" : "images")}>
         <GalleryKeys kind={props.kind} search={props.search} />
       </Show>
-    </>
+    </Show>
   );
 }

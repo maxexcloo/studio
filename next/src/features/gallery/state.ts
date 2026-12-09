@@ -161,7 +161,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     q: c.q.trim() || undefined,
     collection,
     trash: c.view === "trash" ? "1" : undefined,
-    review: c.view === "review" ? "1" : undefined,
+    review: c.view === "review" ? "pending" : undefined,
     origin: t.thread
       ? t.thread.origin
       : c.view === "uploads"
