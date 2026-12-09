@@ -76,6 +76,10 @@ export const clearFilters = (kind: Kind) =>
 
 /** Similar and run narrowing: kept in memory only, so a reload or Back to All drops them. */
 export type Transient = {
+  /** Comma-separated ids, as a link from Chat lists them. */
+  ids?: string;
+  /** Everything from one chat, or another thread of an origin. */
+  thread?: { origin: string[]; ref: string };
   similar?: { id: number; title: string };
   set?: { id: string; title: string };
 };
@@ -87,6 +91,18 @@ const transients = {
 } as const;
 export const transient = (kind: Kind) => transients[kind][0]();
 export const setTransient = (kind: Kind, t: Transient) => transients[kind][1](t);
+
+/** A link's `?ids=` or `?origin=&origin-ref=` narrows the gallery until the chip is removed; true when it did. */
+export function narrowFromLink(kind: Kind, search: string) {
+  const q = new URLSearchParams(search);
+  const ids = q.get("ids"),
+    ref = q.get("origin-ref");
+  if (!ids && !ref) return false;
+  setTransient(kind, ids ? { ids } : { thread: { origin: q.getAll("origin"), ref: ref! } });
+  choose(kind, { view: "all" });
+  clearFilters(kind);
+  return true;
+}
 
 export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: number }> = {
   today: { label: "Today", days: 1 },
@@ -117,13 +133,21 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     collection,
     trash: c.view === "trash" ? "1" : undefined,
     review: c.view === "review" ? "1" : undefined,
-    origin: c.view === "uploads" ? ["upload"] : c.origin.length ? c.origin : undefined,
+    origin: t.thread
+      ? t.thread.origin
+      : c.view === "uploads"
+        ? ["upload", "share"]
+        : c.origin.length
+          ? c.origin
+          : undefined,
     verdict: c.starred ? "like" : undefined,
     "exclude-disliked": c.hidden || c.view === "trash" ? undefined : "1",
     originals: c.originals ? "1" : undefined,
     from: c.date ? String(since(c.date)) : undefined,
     similar: t.similar ? String(t.similar.id) : undefined,
     set: t.set?.id,
+    ids: t.ids,
+    "origin-ref": t.thread?.ref,
     ...Object.fromEntries(
       FACETS.filter((k) => k !== "origin" && c[k].length).map((k) => [k, c[k]]),
     ),

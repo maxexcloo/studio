@@ -9,15 +9,9 @@ import { useComparisons } from "../../queries/compare";
 import { useMediaList } from "../../queries/media";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { originName } from "./origins";
 import { setTransient, type Kind } from "./state";
 
-const ORIGINS: Record<string, string> = {
-  composer: "Composer",
-  dream: "Dream",
-  chat: "Chat",
-  mcp: "MCP",
-  upload: "Uploads",
-};
 const grid =
   "grid grid-cols-2 gap-3 px-2 md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] md:px-0";
 
@@ -71,8 +65,7 @@ export function Runs(props: { kind: Kind }) {
                   {r.items[0].setTitle || r.items[0].title}
                 </p>
                 <p class="truncate text-xs text-muted">
-                  {count(r.items.length, "Result")} ·{" "}
-                  {ORIGINS[r.items[0].origin] ?? r.items[0].origin}
+                  {count(r.items.length, "Result")} · {originName(r.items[0].origin)}
                   {r.items[0].originDetail ? `: ${r.items[0].originDetail}` : ""} ·{" "}
                   {ago(r.items[0].createdAt)}
                 </p>
