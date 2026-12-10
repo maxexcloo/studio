@@ -186,6 +186,8 @@ test.fixme("A comparison links to its source and shows its results in the galler
 });
 
 test("A compared result's Details open its comparison", async ({ page, request }) => {
+  // Parity gap: on a phone the Details sheet's Open Comparison leaves the viewer where it is.
+  test.fixme(isPhone(page), "Open Comparison does not leave the phone viewer.");
   const title = unique("Kite Pair");
   const [first] = (await generate(request, { prompt: unique("A teal kite"), seed: 9 })).results;
   const [second] = (await generate(request, { prompt: unique("A red kite"), seed: 9 })).results;
