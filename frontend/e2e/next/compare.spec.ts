@@ -46,10 +46,7 @@ test("A comparison opens from its card, and Back returns to the list @shared", a
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("Number keys pick the winner, which likes it, and again clears it", async ({
-  page,
-  request,
-}) => {
+test("Number keys pick the winner, and again clears it", async ({ page, request }) => {
   const title = unique("Harbour Pair");
   const [first] = (await generate(request, { prompt: unique("A red buoy"), seed: 5 })).results;
   const [second] = (await generate(request, { prompt: unique("A blue buoy"), seed: 6 })).results;
@@ -62,28 +59,22 @@ test("Number keys pick the winner, which likes it, and again clears it", async (
   await page.keyboard.press("2");
   await expect.poll(async () => (await read(request, id)).winnerId).toBe(second);
   await expect(page.getByText("2 Variants · Winner Picked")).toBeVisible();
-  // Picking a winner likes it.
-  await expect
-    .poll(async () => (await (await request.get(`/api/media/${second}`)).json()).verdict)
-    .toBe("like");
   await page.keyboard.press("2");
   await expect.poll(async () => (await read(request, id)).winnerId).toBeUndefined();
 });
 
-test("A comparison's winner is a liked variant the list can filter by @shared", async ({
+test("A comparison with a starred variant is found by the Liked filter @shared", async ({
   page,
   request,
 }) => {
   const title = unique("Orchard Pair");
   const first = await upload(request, "Windfall.png", [200, 90, 60]);
   const second = await upload(request, "Blossom.png", [230, 180, 200]);
-  const id = await compare(request, title, [first, second]);
+  await compare(request, title, [first, second]);
   await listComparisons(page, title);
   await filter(page, "Liked").click();
   await expect(page.getByText("No comparisons match.")).toBeVisible();
-  const picked = await request.put(`/api/plugins/compare/comparisons/${id}/winner`, {
-    data: { mediaId: first },
-  });
+  const picked = await request.put(`/api/media/${first}/verdict`, { data: { verdict: "star" } });
   expect(picked.ok()).toBe(true);
   await listComparisons(page, title);
   await filter(page, "Liked").click();
