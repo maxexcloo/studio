@@ -57,8 +57,14 @@ export function Pager() {
     () => void requestAnimationFrame(() => jump(page())),
   );
   let first = true;
+  // Settings and Library cover the pager, so a link straight to one mounts no page beneath it.
+  createEffect(
+    () => (/^\/(settings|library)(\/|$)/.test(location.pathname) ? undefined : page()),
+    (p) => {
+      if (p) setVisited((v) => (v.includes(p) ? v : [...v, p]));
+    },
+  );
   createEffect(page, (p) => {
-    setVisited((v) => (v.includes(p) ? v : [...v, p]));
     const glide = !first;
     first = false;
     if (slotPage(untrack(slots)[Math.round(el.scrollLeft / el.clientWidth)]) === p) return;
