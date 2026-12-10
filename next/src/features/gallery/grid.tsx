@@ -108,11 +108,18 @@ export function Grid(props: GridProps) {
   // New results arrive above: keep the first tile in view where it was, so the grid holds its place.
   let anchor: { id: number; offset: number } | undefined;
   const remember = () => {
-    const top = props.scroller.scrollTop - margin();
-    const row =
-      top > 0 || props.holdTop
-        ? rows().find((r) => r.type === "tiles" && r.top + r.height > top)
-        : undefined;
+    const top = props.scroller.scrollTop - margin(),
+      list = rows();
+    // Rows run top-down, so a binary search finds the first in view; this runs on every scroll.
+    let lo = 0,
+      hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid].top + list[mid].height > top) hi = mid;
+      else lo = mid + 1;
+    }
+    while (lo < list.length && list[lo].type !== "tiles") lo++;
+    const row = top > 0 || props.holdTop ? list[lo] : undefined;
     const first =
       row?.type === "tiles" ? row.tiles.find((t) => t.cell.type === "media") : undefined;
     anchor =
