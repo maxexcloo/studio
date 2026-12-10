@@ -44,7 +44,7 @@ func addItems(t *testing.T, f fixture, items []fixtureItem) []int64 {
 	var ids []int64
 	for i, item := range items {
 		record := store.Media{AccountID: 1, Kind: item.kind, MIME: item.kind + "/png", Prompt: item.prompt, Model: "fixture",
-			SetID: item.set, Verdict: "neutral", Settings: store.SettingsOf([]byte(item.params), nil, nil), Width: item.width, Height: item.height, CreatedAt: item.created}
+			SetID: namedSet(t, f, 1, item.set), Verdict: "neutral", Settings: store.SettingsOf([]byte(item.params), nil, nil), Width: item.width, Height: item.height, CreatedAt: item.created}
 		key := fmt.Sprintf("finding-%d", i)
 		created, err := f.files.Ingest(t.Context(), key, media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media " + key))})
 		if err != nil {
@@ -54,6 +54,34 @@ func addItems(t *testing.T, f fixture, items []fixtureItem) []int64 {
 		ids = append(ids, created.ID)
 	}
 	return ids
+}
+
+// namedSet is an account's set of that name, or none for an empty name.
+func namedSet(t *testing.T, f fixture, account int64, name string) *int64 {
+	t.Helper()
+	if name == "" {
+		return nil
+	}
+	id, err := f.db.NamedSet(t.Context(), account, "composer", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &id
+}
+
+// setName reads the origin and name of an item's set.
+func setName(t *testing.T, f fixture, set *int64) string {
+	t.Helper()
+	if set == nil {
+		return ""
+	}
+	var origin, ref string
+	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT origin, origin_ref FROM sets WHERE id = ?", *set).Scan(&origin, &ref)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return origin + ":" + ref
 }
 
 func exec(t *testing.T, f fixture, query string, args ...any) {
@@ -95,21 +123,21 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	exec(t, f, "UPDATE media SET verdict = 'dislike' WHERE id = ?", items[0])
 
 	for path, want := range map[string][]int64{
-		"lora=film-grain":                  {items[2], items[0]},
-		"lora=watercolour&lora=off":        {items[1]},
-		"lora=muted":                       {},
-		"tag=coast":                        {items[1]},
-		"q=calm":                           {items[1]},
-		"size=up-to-1k":                    {items[0]},
-		"size=1k-1.5k&size=over-2k":        {items[3], items[2], items[1]},
-		"aspect=portrait":                  {items[2]},
-		"aspect=square":                    {items[0]},
-		"aspect=landscape&kind=image":      {items[3], items[1]},
-		"origin=dream&origin=chat":         {items[2], items[1]},
-		"origin=composer":                  {items[3], items[0], items[4]},
-		"origin=chat&origin-ref=c1":        {items[2]},
-		"origin-ref=c2":                    {},
-		"originals=true&set=set-b":         {},
+		"lora=film-grain":             {items[2], items[0]},
+		"lora=watercolour&lora=off":   {items[1]},
+		"lora=muted":                  {},
+		"tag=coast":                   {items[1]},
+		"q=calm":                      {items[1]},
+		"size=up-to-1k":               {items[0]},
+		"size=1k-1.5k&size=over-2k":   {items[3], items[2], items[1]},
+		"aspect=portrait":             {items[2]},
+		"aspect=square":               {items[0]},
+		"aspect=landscape&kind=image": {items[3], items[1]},
+		"origin=dream&origin=chat":    {items[2], items[1]},
+		"origin=composer":             {items[3], items[0], items[4]},
+		"origin=chat&origin-ref=c1":   {items[2]},
+		"origin-ref=c2":               {},
+		fmt.Sprintf("originals=true&set=%d", *namedSet(t, f, 1, "set-b")): {},
 		"sort=liked":                       {items[3], items[2], items[1], items[0], items[4]},
 		"sort=liked&limit=2&cursor=2":      {items[1], items[0]},
 		"sort=disliked&limit=1":            {items[0]},
@@ -148,12 +176,12 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	}
 
 	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=most", "", nil, 200))
-	if len(sets.Items) != 2 || sets.Items[0].ID != "set-a" || sets.Items[0].Members != 2 || sets.Items[0].Name != "Gum trees at dusk" ||
+	if len(sets.Items) != 2 || sets.Items[0].ID != *namedSet(t, f, 1, "set-a") || sets.Items[0].Members != 2 || sets.Items[0].Name != "Gum trees at dusk" ||
 		sets.Items[1].Origin != "chat" || sets.Items[1].OriginRef != "c1" {
 		t.Fatalf("sets by size: %+v", sets)
 	}
 	byName := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=nameReverse&kind=video", "", nil, 200))
-	if len(byName.Items) != 1 || byName.Items[0].ID != "set-b" {
+	if len(byName.Items) != 1 || byName.Items[0].ID != *namedSet(t, f, 1, "set-b") {
 		t.Fatalf("filtered sets: %+v", byName)
 	}
 
@@ -471,8 +499,9 @@ func TestSetTitles(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}})
+	walk := fmt.Sprint("/api/sets/", *namedSet(t, f, 1, "walk"))
 	events := stream(t, f, "")
-	set := readJSON[store.GallerySet](t, request(t, f, "PUT", "/api/sets/walk", `{"title":" Morning Walk "}`, nil, 200))
+	set := readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"title":" Morning Walk "}`, nil, 200))
 	if set.Title != "Morning Walk" || set.Name != "Morning Walk" || set.Members != 2 {
 		t.Fatalf("set title: %+v", set)
 	}
@@ -482,9 +511,9 @@ func TestSetTitles(t *testing.T) {
 	if len(sets.Items) != 1 || sets.Items[0].Title != "Morning Walk" || item.SetTitle != "Morning Walk" {
 		t.Fatalf("set title not returned: %+v %+v", sets, item)
 	}
-	request(t, f, "PUT", "/api/sets/nowhere", `{"title":"Lost"}`, nil, 404).Body.Close()
-	request(t, f, "PUT", "/api/sets/walk", `{"title":"`+strings.Repeat("a", store.MaxTitle+1)+`"}`, nil, 400).Body.Close()
-	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", "/api/sets/walk", `{"title":""}`, nil, 200)); set.Title != "" || set.Name != "Gum trees" {
+	request(t, f, "PUT", "/api/sets/999999", `{"title":"Lost"}`, nil, 404).Body.Close()
+	request(t, f, "PUT", walk, `{"title":"`+strings.Repeat("a", store.MaxTitle+1)+`"}`, nil, 400).Body.Close()
+	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"title":""}`, nil, 200)); set.Title != "" || set.Name != "Gum trees" {
 		t.Fatalf("cleared set title: %+v", set)
 	}
 }

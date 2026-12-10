@@ -31,7 +31,7 @@ type Media struct {
 	Settings       Settings        `json:"settings"`
 	SourceMetadata json.RawMessage `json:"sourceMetadata,omitempty"`
 	ParentID       *int64          `json:"parentId,omitempty"`
-	SetID          string          `json:"setId"`
+	SetID          *int64          `json:"setId,omitempty"`
 	DeletedAt      *int64          `json:"deletedAt,omitempty"`
 	Title          string          `json:"title"`
 	Notes          string          `json:"notes"`
@@ -95,7 +95,7 @@ const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.
 	media.prompt, media.model, media.settings, media.source_metadata, media.fallback, media.parent_id, media.set_id, media.created_at, media.deleted_at, media.title, media.notes,
 	media.verdict, media.hidden, media.favourite, media.viewed_at, media.review, media.issue, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id, media.thumbhash,
-	coalesce((SELECT title FROM set_titles WHERE account_id = media.account_id AND set_id = media.set_id), ''),
+	coalesce((SELECT title FROM sets WHERE id = media.set_id), ''),
 	` + comparisonID
 
 // compared says a comparison includes the item or the job that made it.
