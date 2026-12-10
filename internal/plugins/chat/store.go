@@ -71,11 +71,11 @@ func (s *service) list(ctx context.Context, account int64, query string, afterTi
 func (s *service) records(ctx context.Context, account int64, id string, after int64, history bool) ([]Message, error) {
 	out := []Message{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		query := `SELECT id,turn,value FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
+		query := `SELECT id,turn,json_set(value,'$.role',role) FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
 			WHERE account_id=? AND id=?) AND id > ? ORDER BY id LIMIT 101`
 		args := []any{account, id, after}
 		if history {
-			query = `SELECT id,turn,value FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
+			query = `SELECT id,turn,json_set(value,'$.role',role) FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
 				WHERE account_id=? AND id=?) AND id >= COALESCE((SELECT id FROM chat_messages
 				WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 1 OFFSET 11),0) ORDER BY id`
 			args = []any{account, id, id}
@@ -111,7 +111,7 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 			return nil, err
 		}
 		m.Turn = c.Turn
-		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,value) VALUES (?,?,?,?)
+		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,value) VALUES (?,?,?,json_remove(?,'$.role'))
 			RETURNING id`, c.ID, c.Turn, m.Role, string(data)).Scan(&m.ID)
 		if err != nil {
 			return nil, err

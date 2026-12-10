@@ -48,8 +48,8 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		pluginsBefore(t, db, p.name, p.dir, p.before)
 	}
 	for _, statement := range []string{
-		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at)
-			VALUES (1,1,'image','a.png',1,1,0,'image/png','','m','{}','',0)`,
+		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at)
+			VALUES (1,1,'image','a.png',1,1,0,'image/png','','m','',0)`,
 		"INSERT INTO taste_dirty VALUES (1,99)",
 		"INSERT INTO chat_conversations VALUES ('c',1,'t','m','idle','','',0,0,0)",
 		`INSERT INTO chat_messages(conversation_id,turn,role,value) VALUES ('c','t','user','{"role":"user"}'),('c','t','developer','{}')`,

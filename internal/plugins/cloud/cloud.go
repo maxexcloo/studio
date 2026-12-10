@@ -129,7 +129,7 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 	if json.Unmarshal(j.Request, &request) != nil || strings.TrimSpace(request.Prompt) == "" || (request.N != nil && *request.N != 1) {
 		return fmt.Errorf("%w: cloud jobs require a prompt and make one result", queue.ErrInvalidJob)
 	}
-	day := time.UnixMilli(j.CreatedAt).UTC().Format(time.DateOnly)
+	day := j.CreatedAt / 86400000
 	var n int
 	err := tx.QueryRowContext(ctx, `INSERT INTO cloud_usage VALUES(?1,?2,?4)
 		ON CONFLICT(account_id,day) DO UPDATE SET count=count+?4 WHERE count+?4 <= ?3
@@ -213,7 +213,7 @@ type quotaStatus struct {
 func (c *cloud) quota(ctx context.Context, id int64, now time.Time) (quotaStatus, error) {
 	q := quotaStatus{ResetsAt: now.Truncate(24 * time.Hour).Add(24 * time.Hour)}
 	err := c.db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT coalesce((SELECT count FROM cloud_usage WHERE account_id=?1 AND day=?2),0), ?3`, id, now.Format(time.DateOnly), c.limit).
+		return tx.QueryRowContext(ctx, `SELECT coalesce((SELECT count FROM cloud_usage WHERE account_id=?1 AND day=?2),0), ?3`, id, now.Unix()/86400, c.limit).
 			Scan(&q.Used, &q.Limit)
 	})
 	return q, err
