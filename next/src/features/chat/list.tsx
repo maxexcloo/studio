@@ -23,7 +23,7 @@ export function chatMenu(c: ChatConversation, navigate: (to: string) => void): M
       onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
     },
     { label: "Rename…", icon: <Icon of={Pencil} />, onSelect: () => setRenaming(c) },
-    { label: "Delete…", icon: <Icon of={Trash2} />, danger: true, onSelect: () => setDeleting(c) },
+    { label: "Delete", icon: <Icon of={Trash2} />, danger: true, onSelect: () => setDeleting(c) },
   ];
 }
 

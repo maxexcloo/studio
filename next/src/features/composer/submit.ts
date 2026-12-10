@@ -71,7 +71,7 @@ export function request(d: Draft, p: Profile) {
 }
 
 /** Why Generate can't run yet, most useful first. */
-export function blockers(
+function blockers(
   d: Draft,
   p: Profile | undefined,
   usage?: { used: number; limit: number } | null,

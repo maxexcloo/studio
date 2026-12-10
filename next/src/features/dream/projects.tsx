@@ -105,9 +105,9 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
           )}
           items={[
             { label: "Open", icon: <Icon of={Info} />, onSelect: open },
-            { label: "Edit…", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
+            { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
             {
-              label: "Delete…",
+              label: "Delete",
               icon: <Icon of={Trash2} />,
               danger: true,
               onSelect: () => setConfirming(true),

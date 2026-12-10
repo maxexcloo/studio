@@ -19,14 +19,11 @@ export type Lora = {
   rating: string | null;
 };
 type Ratings = StudioResponse<"GET /api/plugins/library/loras/ratings">;
-export type RadianceModel = NonNullable<
-  StudioResponse<"GET /api/plugins/library/models">["data"]
->[number];
 
 const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
 
 /** The kinds Studio keeps: records of each are saved under these names. */
-export type LibraryKind =
+type LibraryKind =
   | "guide-bindings"
   | "guides"
   | "loras"

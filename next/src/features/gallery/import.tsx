@@ -5,7 +5,7 @@ import { api } from "studio-web/client";
 import { useImportUrl, useUpload } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Menu } from "../../ui/menu";
-import { openBrowser } from "../browse/open";
+import { setBrowsing } from "../browse/open";
 import { noop } from "./actions";
 import { askText, confirmAction } from "./dialogs";
 import { save } from "./share";
@@ -105,14 +105,14 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
       trigger={props.trigger}
       items={[
         ...(hasPlugin(me, "civitai")
-          ? [{ section: "Import", label: "Civitai…", onSelect: () => openBrowser("civitai") }]
+          ? [{ section: "Import", label: "Civitai…", onSelect: () => setBrowsing("civitai") }]
           : []),
         ...(hasPlugin(me, "reddit")
           ? [
               {
                 section: hasPlugin(me, "civitai") ? undefined : "Import",
                 label: "Reddit…",
-                onSelect: () => openBrowser("reddit"),
+                onSelect: () => setBrowsing("reddit"),
               },
             ]
           : []),

@@ -1,7 +1,7 @@
 import type { StoreMedia } from "studio-web/types";
 
 /** What a tool's reply holds for the person: its error, the media it returned, the jobs it queued. */
-export type ToolOutcome = { error?: string; media: StoreMedia[]; jobs: number[] };
+type ToolOutcome = { error?: string; media: StoreMedia[]; jobs: number[] };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);

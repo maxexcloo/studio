@@ -18,7 +18,7 @@ export function useSelectionMenu(kind: () => Kind) {
     { divider: true, label: "Star", disabled: !ids().length, onSelect: () => run("like") },
     { label: "Hide", disabled: !ids().length, onSelect: () => run("dislike") },
     {
-      label: "Delete…",
+      label: "Delete",
       danger: true,
       disabled: !ids().length,
       onSelect: () =>
