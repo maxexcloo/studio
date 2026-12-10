@@ -1201,7 +1201,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "duration": number; "file": string; "height": number; "kind": string; "mime": string; "thumbnail": string; "title": string; "width": number; };
+    response: { "createdAt": number; "duration": number; "file": string; "fileName": string; "height": number; "kind": string; "mime": string; "thumbnail": string; "title": string; "width": number; };
     transport: "json";
   };
   "GET /api/shares/{token}/{part}": {

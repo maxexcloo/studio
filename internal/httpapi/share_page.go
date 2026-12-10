@@ -1,9 +1,12 @@
 package httpapi
 
 import (
+	"cmp"
 	"html/template"
 	"net/http"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 var sharedPage = template.Must(template.New("share").Parse(`<!doctype html>
@@ -21,16 +24,16 @@ var sharedPage = template.Must(template.New("share").Parse(`<!doctype html>
 {{else}}<img src="{{.File}}" alt="{{.Title}}" style="max-width:100%">{{end}}
 </main></body></html>`))
 
+// sharedTitle is what a shared item is called, which an untitled one lacks.
+func sharedTitle(item store.Media) string { return cmp.Or(item.Title, "Shared Media") }
+
 func (a API) sharePage(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	item, err := a.DB.SharedMedia(r.Context(), token)
 	if !lookup(w, err) {
 		return
 	}
-	title := item.Title
-	if title == "" {
-		title = "Shared Media"
-	}
+	title := sharedTitle(item)
 	base := "/api/shares/" + token
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
