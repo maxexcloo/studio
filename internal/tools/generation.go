@@ -57,9 +57,13 @@ type generateArgs struct {
 	Scheduler      string                     `json:"scheduler,omitempty"`
 	Settings       map[string]json.RawMessage `json:"settings,omitempty"`
 	Title          string                     `json:"title,omitempty"`
+	Enhance        string                     `json:"enhance,omitempty"`
 }
 
-const generateSchema = `"prompt":{"type":"string","description":"A finished prompt."},
+// enhanceSchema is the enhance argument of the tools that queue prompts.
+const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewrites each prompt with the model's prompting guide before it runs: off sends it as written, improve:tidy fixes wording and adds nothing, improve:enhance expands what it already says, improve:creative adds details freely, or another Improve Prompt style id from library. Omit for the user's default."}`
+
+const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run."},
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs from models; each runs every prompt. Omit for the default model, or to pick by tier."},
@@ -92,7 +96,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "model":{"type":"string","description":"Recreate on another model."},
 "kind":{"enum":["image","video"],"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"Results per item."},
-"settings":{"type":"object","description":"Radiance request fields to change."}`, `"ids"`),
+"settings":{"type":"object","description":"Radiance request fields to change."},`+enhanceSchema, `"ids"`),
 			Description: "Run gallery items again: with a new seed, the same seed, a revised prompt, on another model, or as a reference image."},
 		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
 			Description: "List the Radiance models this account may use, with what each accepts, its speed tier and the prompting guides to follow when writing its prompts."},
@@ -276,6 +280,9 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	settings := map[string]json.RawMessage{}
 	maps.Copy(settings, args.Settings)
 	set := func(key string, value any) { settings[key], _ = json.Marshal(value) }
+	if args.Enhance != "" {
+		set("enhance", args.Enhance)
+	}
 	if args.NegativePrompt != "" {
 		set("negative_prompt", args.NegativePrompt)
 	}
@@ -536,11 +543,19 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		Kind     string                     `json:"kind"`
 		Count    int                        `json:"count"`
 		Settings map[string]json.RawMessage `json:"settings"`
+		Enhance  string                     `json:"enhance"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings}
+	if args.Enhance != "" {
+		r.Settings = maps.Clone(r.Settings)
+		if r.Settings == nil {
+			r.Settings = map[string]json.RawMessage{}
+		}
+		r.Settings["enhance"], _ = json.Marshal(args.Enhance)
+	}
 	switch args.Mode {
 	case "", "again":
 	case "same_seed":
