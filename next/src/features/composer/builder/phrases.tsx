@@ -36,11 +36,11 @@ export function Placed(props: { phrase: string }) {
       type="button"
       aria-label={`Remove ${props.phrase}`}
       onClick={() => toggle(props.phrase)}
-      class={`${chip} gap-1`}
+      class={`${chip} max-w-full min-w-0 gap-1`}
       data-selected="true"
     >
-      {props.phrase}
-      <Icon of={X} class="size-3.5 opacity-70" />
+      <span class="truncate">{props.phrase}</span>
+      <Icon of={X} class="size-3.5 shrink-0 opacity-70" />
     </button>
   );
 }
