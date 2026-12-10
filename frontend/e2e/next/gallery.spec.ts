@@ -74,8 +74,7 @@ test("The viewer steps to the next item with the arrow key and back @shared", as
   await expect(page).toHaveURL(new RegExp(`/images/${newer}$`));
 });
 
-// Selection bar buttons do nothing when clicked.
-test.fixme("Select deletes a selection to Trash", async ({ page, request }) => {
+test("Select deletes a selection to Trash", async ({ page, request }) => {
   const [first] = (await generate(request, { prompt: unique("A selected shell") })).results;
   const [second] = (await generate(request, { prompt: unique("A selected stone") })).results;
   await open(page, "/images");
@@ -91,8 +90,7 @@ test.fixme("Select deletes a selection to Trash", async ({ page, request }) => {
   await expect(tile(page, second!)).toBeHidden();
 });
 
-// Selection bar buttons do nothing when clicked.
-test.fixme("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
+test("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
   const prompt = unique("A selected cairn");
   const { results } = await generate(request, { prompt, n: 3 });
   // One page of two that never continues, so the gallery has loaded fewer items than match.
@@ -119,8 +117,20 @@ test.fixme("Select All covers matches not loaded yet @shared", async ({ page, re
   expect([...body.ids].sort()).toEqual([...results].sort());
 });
 
-test.fixme("Select All downloads every matching item as one ZIP @shared", () => {
-  // Selection Download saves each file on its own; there is no ZIP of a selection.
+test("Select All downloads every matching item as one ZIP @shared", async ({ page, request }) => {
+  const prompt = unique("An exported pebble");
+  await generate(request, { prompt, n: 2 });
+  await open(page, "/images");
+  await searchGallery(page, prompt);
+  await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const bar = selectionBar(page);
+  await bar.getByRole("button", { name: "Select", exact: true }).click();
+  await pick(page, "All");
+  await expect(bar).toContainText("2 Selected");
+  const download = page.waitForEvent("download");
+  await bar.getByRole("button", { name: "Download", exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Export\.zip$/);
 });
 
 test("Export Gallery downloads everything the view matches as one ZIP", async ({
@@ -144,11 +154,7 @@ test.fixme("The viewer counts every matching item, not only those loaded @shared
   // The viewer shows no position such as 1 / 3.
 });
 
-// Selection bar buttons do nothing when clicked.
-test.fixme("A selection becomes a new collection the View menu opens", async ({
-  page,
-  request,
-}) => {
+test("A selection becomes a new collection the View menu opens", async ({ page, request }) => {
   const [kept] = (await generate(request, { prompt: unique("A collected leaf") })).results;
   const [left] = (await generate(request, { prompt: unique("A loose leaf") })).results;
   const name = unique("Leaves");
