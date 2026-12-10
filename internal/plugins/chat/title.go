@@ -14,7 +14,7 @@ const titleInstruction = `Title this conversation in at most six words, in Title
 func (s *service) title(ctx context.Context, account int64, c Conversation, reply string) {
 	var first string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT m.value->>'$.content' FROM chat_conversations c JOIN chat_messages m ON m.conversation_id = c.id
+		return tx.QueryRowContext(ctx, `SELECT m.content FROM chat_conversations c JOIN chat_messages m ON m.conversation_id = c.id
 			WHERE c.id = ? AND c.account_id = ? AND c.title_auto AND m.role = 'user' ORDER BY m.id LIMIT 1`, c.ID, account).Scan(&first)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
