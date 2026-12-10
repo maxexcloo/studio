@@ -117,7 +117,7 @@ func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind
 		count(CASE WHEN j.id>coalesce((SELECT last_job_id FROM dream_quota_resets WHERE account_id=?1 AND kind=?2 AND day=?3),0) THEN 1 END)
 		FROM jobs j JOIN dream_jobs d ON d.job_id=j.id
 		WHERE j.account_id=?1 AND j.kind=?2 AND j.created_at>=?4 AND j.created_at<?5`,
-		account, kind, start.Format(time.DateOnly), start.UnixMilli(), start.Add(24*time.Hour).UnixMilli()).Scan(&q.Admitted, &q.Used)
+		account, kind, start.Unix()/86400, start.UnixMilli(), start.Add(24*time.Hour).UnixMilli()).Scan(&q.Admitted, &q.Used)
 	return q, err
 }
 
@@ -231,7 +231,7 @@ func (s *service) resetLimit(w http.ResponseWriter, r *http.Request, a store.Acc
 			SELECT ?1,?2,?3,max(j.id) FROM jobs j JOIN dream_jobs d ON d.job_id=j.id WHERE j.account_id=?1
 			AND j.kind=?3 AND j.created_at>=?4 AND j.created_at<?5
 			ON CONFLICT(account_id,day,kind) DO UPDATE SET last_job_id=excluded.last_job_id`,
-			a.ID, start.Format(time.DateOnly), input.Kind, start.UnixMilli(), start.Add(24*time.Hour).UnixMilli())
+			a.ID, start.Unix()/86400, input.Kind, start.UnixMilli(), start.Add(24*time.Hour).UnixMilli())
 		if err == nil {
 			q.Used = 0
 		}

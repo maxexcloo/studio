@@ -9,7 +9,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -67,7 +66,7 @@ func (p provider) rerun(ctx context.Context, j store.Job, r *queue.Reporter, err
 
 // refund returns a refused job's cloud generations to the day it was charged to.
 func (p provider) refund(ctx context.Context, j store.Job) error {
-	day := time.UnixMilli(j.CreatedAt).UTC().Format(time.DateOnly)
+	day := j.CreatedAt / 86400000
 	return p.db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE cloud_usage SET count=max(0,count-?) WHERE account_id=? AND day=?`, p.Credits(j), j.AccountID, day)
 		return err
