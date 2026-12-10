@@ -2,6 +2,7 @@ import { expect, generate, open, solidPng, test, unique, upload } from "../fixtu
 import {
   action,
   chooseView,
+  onePage,
   openFilters,
   pick,
   searchGallery,
@@ -93,13 +94,7 @@ test("Select deletes a selection to Trash", async ({ page, request }) => {
 test("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
   const prompt = unique("A selected cairn");
   const { results } = await generate(request, { prompt, n: 3 });
-  // One page of two that never continues, so the gallery has loaded fewer items than match.
-  await page.route(/\/api\/media\?/, async (route) => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.has("cursor")) return new Promise<void>(() => {});
-    if (!url.searchParams.has("ids")) url.searchParams.set("limit", "2");
-    return route.continue({ url: url.toString() });
-  });
+  await onePage(page);
   await open(page, "/images");
   await searchGallery(page, prompt);
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);

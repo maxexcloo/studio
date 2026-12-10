@@ -14,6 +14,18 @@ export async function searchGallery(page: Page, text: string) {
   return field;
 }
 
+/**
+ * Gallery lists stop after one page of two, so fewer items load than match. The next page fails
+ * rather than hanging, since navigation waits on a page still loading.
+ */
+export const onePage = (page: Page) =>
+  page.route(/\/api\/media\?/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("cursor")) return route.fulfill({ status: 404, json: {} });
+    if (!url.searchParams.has("ids")) url.searchParams.set("limit", "2");
+    return route.continue({ url: url.toString() });
+  });
+
 /** The View menu's button, named by the current view and its count. */
 export const viewButton = (page: Page) =>
   page.getByRole("region", { name: "Images", exact: true }).getByRole("button").first();
