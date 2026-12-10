@@ -47,7 +47,8 @@ export function Pager() {
   const location = useLocation();
   const [visited, setVisited] = createSignal<Page[]>([]);
   const [seen, setSeen] = createSignal<Slot>();
-  const current = () => seen() ?? page();
+  // Desktop never swipes, so a stray scroll (a jump while hidden) must not make the shown page inert.
+  const current = () => (desktop() ? page() : (seen() ?? page()));
   let el!: HTMLDivElement;
   const jump = (p: Page) =>
     el.scrollTo({ left: untrack(slots).indexOf(p) * el.clientWidth, behavior: "instant" });
