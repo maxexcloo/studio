@@ -19,9 +19,9 @@
         const dark =
           t.mode === "light"
             ? false
-            : t.mode === "system"
-              ? matchMedia("(prefers-color-scheme: dark)").matches
-              : true;
+            : t.mode === "dark"
+              ? true
+              : matchMedia("(prefers-color-scheme: dark)").matches;
         document.documentElement.dataset.theme = dark ? "dark" : "light";
         document.documentElement.classList.toggle("dark", dark);
         document.documentElement.dataset.preset = t.preset || "studio";

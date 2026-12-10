@@ -10,7 +10,7 @@ export const PRESETS = [
   { value: "lavender", label: "Lavender", swatch: "#c084fc" },
 ];
 export type Theme = { mode: "system" | "light" | "dark"; preset: string };
-export const [theme, saveTheme] = persisted<Theme>("theme", { mode: "dark", preset: "studio" });
+export const [theme, saveTheme] = persisted<Theme>("theme", { mode: "system", preset: "studio" });
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const [prefersDark, setPrefersDark] = createSignal(systemDark.matches);
