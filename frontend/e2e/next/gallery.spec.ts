@@ -147,7 +147,7 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   const prompt = unique("An exported pebble");
   await generate(request, { prompt, n: 2 });
   await open(page, "/images");
-  await searchGallery(page, prompt);
+  await (await searchGallery(page, prompt)).press("Enter");
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
   await page.getByRole("button", { name: "Import & Export", exact: true }).click();
   await pick(page, "Export Gallery…");
