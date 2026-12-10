@@ -7,3 +7,21 @@ import { createQueryClient } from "studio-web/core";
  * shows the error in place.
  */
 export const queryClient = createQueryClient((error) => toast.error(error.message));
+
+/**
+ * The projection that holds a query's data skips re-merging a page object it merged before, so an
+ * infinite query returning to a cached key kept showing the last one's pages; fresh page objects
+ * defeat that. Queries that select their own data are unaffected.
+ */
+const { queries } = queryClient.getDefaultOptions();
+queryClient.setDefaultOptions({
+  queries: {
+    ...queries,
+    select: (data: unknown) => {
+      const pages = (data as { pages?: object[] } | undefined)?.pages;
+      return Array.isArray(pages)
+        ? { ...(data as object), pages: pages.map((page) => ({ ...page })) }
+        : data;
+    },
+  },
+});

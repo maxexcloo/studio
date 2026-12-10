@@ -20,7 +20,7 @@ export const download = (m: StoreMedia) =>
   save(fileOf(m), m.fileName || `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`);
 
 /** One item downloads as itself; several, as ZIPs of up to 100 that Studio streams, upscales in place. */
-export function downloadAll(list: Media[]) {
+export function downloadAll(list: StoreMedia[]) {
   if (list.length === 1) return download(list[0]);
   for (let i = 0; i < list.length; i += MAX_SELECTION)
     save(
