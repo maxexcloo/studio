@@ -4,11 +4,13 @@ import { expect, generate, open, test, unique } from "../fixtures";
 import { action, chooseView, pick, tile, viewerReady } from "./helpers";
 
 /** Escape closes the details panel first when it is shown, then the viewer. */
-const leaveViewer = (page: Page) =>
-  expect(async () => {
+async function leaveViewer(page: Page) {
+  await expect(async () => {
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/\/images$/, { timeout: 500 });
   }).toPass();
+  await expect(action(page, "Recreate")).toBeHidden();
+}
 
 // The composer is rebuilt apart from these journeys, so results are made through the API.
 

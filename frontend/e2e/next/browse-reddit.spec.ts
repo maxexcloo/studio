@@ -26,6 +26,7 @@ test("Reddit lists the posts of its front page", async ({ page }) => {
 
 test("A pasted subreddit link opens that subreddit, and Add to List keeps it for the picker", async ({
   page,
+  request,
 }) => {
   const birds = unique("birds").replace(" ", "");
   await openSource(page, "Reddit");
@@ -35,6 +36,9 @@ test("A pasted subreddit link opens that subreddit, and Add to List keeps it for
   await expect(post(page, "A heron at dawn")).toBeVisible();
   await browser(page).getByRole("button", { name: "Lists", exact: true }).click();
   await page.getByRole("menuitem", { name: "Add to List", exact: true }).click();
+  await expect
+    .poll(async () => JSON.stringify(await (await request.get("/api/plugins/reddit/feeds")).json()))
+    .toContain(birds);
 
   await page.reload();
   await page.getByRole("button", { name: "Import & Export", exact: true }).click();
