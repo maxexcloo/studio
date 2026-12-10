@@ -164,7 +164,7 @@ func (l library) mentions(ctx context.Context, a store.Account, job store.Job, p
 	if json.Unmarshal(params["prompt"], &prompt) != nil || !strings.Contains(prompt, "@") || !a.Access.Features["characters"] {
 		return nil
 	}
-	people, err := l.people(ctx, a)
+	people, err := savedPeople(ctx, l.Store, a)
 	if err != nil {
 		return err
 	}
@@ -261,11 +261,11 @@ func imageNumbers(numbers []int) string {
 }
 
 // people reads all of the account's saved people.
-func (l library) people(ctx context.Context, a store.Account) ([]person, error) {
+func savedPeople(ctx context.Context, db *store.Store, a store.Account) ([]person, error) {
 	people := []person{}
 	after := ""
 	for {
-		page, err := entries(ctx, l.Store, a.ID, peopleKind, "", after, a, 100)
+		page, err := entries(ctx, db, a.ID, peopleKind, "", after, a, 100)
 		if err != nil {
 			return nil, err
 		}

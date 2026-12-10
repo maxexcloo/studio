@@ -38,10 +38,7 @@ type library struct {
 
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	l := library{Services: services, adapterPaths: p.AdapterPaths}
-	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames,
-		Guides: func(ctx context.Context, a store.Account, model string) ([]string, error) {
-			return GuideTexts(ctx, l.Store, a, model, "rewrite")
-		}}
+	shared := &plugin.Library{}
 	var tasks []func(context.Context)
 	if l.Agent != nil {
 		shared.Download = l.download
