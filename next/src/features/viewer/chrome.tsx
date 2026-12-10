@@ -42,6 +42,8 @@ const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) =>
 export function ViewerChrome(props: {
   item: StoreMedia;
   list: StoreMedia[];
+  /** "3 / 804" for screen readers, as React announces it. */
+  position: string;
   models: Parameters<typeof modelName>[0];
   actions: ReturnType<typeof useItemActions>;
   job?: StoreJob;
@@ -92,6 +94,9 @@ export function ViewerChrome(props: {
             </p>
             <p class="truncate text-xs text-white/60 tabular-nums">{meta(it(), props.models)}</p>
           </div>
+          <span role="status" aria-label="Current Result" class="sr-only">
+            {props.position}
+          </span>
         </div>
         <Show when={props.retry}>
           {(retry) => (

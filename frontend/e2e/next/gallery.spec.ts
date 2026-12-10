@@ -146,10 +146,6 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Images[ _][\d-]+\.zip$/);
 });
 
-test.fixme("The viewer counts every matching item, not only those loaded @shared", () => {
-  // The viewer shows no position such as 1 / 3.
-});
-
 // Parity gap: the View menu stays open after a pick on WebKit phones until #2480 lands.
 test.fixme("A selection becomes a new collection the View menu opens", async ({
   page,
