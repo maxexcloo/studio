@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -49,8 +50,18 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"change:relight"}}`, nil, 400).Body.Close()
 
+	// A model without its own guide follows its family's.
+	family := json.RawMessage(`{"kind":"image","family":"fixture"}`)
+	if err := library.Import(t.Context(), f.db, []library.Entry{
+		{Kind: "models", ID: radiancefake.ImageModel, Name: "Image", Data: family},
+		{Kind: "models", ID: radiancefake.InpaintModel, Name: "Inpaint", Data: family},
+		{Kind: "guides", ID: "family-guide", Name: "Family", Data: json.RawMessage(`{"instruction":"Lead with the subject, then the light."}`)},
+		{Kind: "guide-bindings", ID: "family-binding", Data: json.RawMessage(`{"guide":"family-guide","model":"` + radiancefake.InpaintModel + `"}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:creative"}`, nil, 200).Body.Close()
-	if _, _, prompt := sent(""); !strings.Contains(prompt, "Creative. Keep the request's subject") {
-		t.Fatalf("a run without its own choice should follow the account's default: %q", prompt)
+	if _, _, prompt := sent(""); !strings.Contains(prompt, "Creative. Keep the request's subject") || !strings.Contains(prompt, "Lead with the subject, then the light.") {
+		t.Fatalf("a run without its own choice should follow the account's default and its family's guide: %q", prompt)
 	}
 }

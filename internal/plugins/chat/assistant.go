@@ -178,7 +178,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			if _, err := s.generation(ctx, models, input.GenerationModel); err != nil {
 				return assistantDraft{}, err
 			}
-			guides, err := s.guides(ctx, a, input.GenerationModel, "rewrite")
+			guides, err := s.guides(ctx, a, models, input.GenerationModel, "rewrite")
 			if err != nil {
 				return assistantDraft{}, err
 			}
@@ -680,9 +680,10 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion bool) stri
 	return strings.Join(parts, "\n")
 }
 
-// guides are the instructions of the prompting guides bound to a generation model for a task.
-func (s *service) guides(ctx context.Context, a store.Account, model, task string) ([]string, error) {
-	return library.GuideTexts(ctx, s.Store, a, model, task)
+// guides are the instructions of the prompting guides bound to a generation model for a task, or
+// else to another model of its family.
+func (s *service) guides(ctx context.Context, a store.Account, models []radiance.Model, model, task string) ([]string, error) {
+	return library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, model), task)
 }
 
 func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Account) {

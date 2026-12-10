@@ -177,7 +177,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	if err != nil {
 		return recreation{}, err
 	}
-	out, err := s.writePrompt(ctx, a, item, description, model, capabilities)
+	out, err := s.writePrompt(ctx, a, models, item, description, model, capabilities)
 	if err != nil {
 		return recreation{}, err
 	}
@@ -230,8 +230,8 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 
 // writePrompt has the assistant model write the prompt, negative prompt and LoRAs that recreate a
 // described image on a model, in the style its prompting guides ask for.
-func (s *service) writePrompt(ctx context.Context, a store.Account, item store.Media, description, model string, c queue.Capabilities) (recreation, error) {
-	guides, err := s.guides(ctx, a, model, "recreate")
+func (s *service) writePrompt(ctx context.Context, a store.Account, models []radiance.Model, item store.Media, description, model string, c queue.Capabilities) (recreation, error) {
+	guides, err := s.guides(ctx, a, models, model, "recreate")
 	if err != nil {
 		return recreation{}, err
 	}

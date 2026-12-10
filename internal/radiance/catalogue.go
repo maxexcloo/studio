@@ -194,6 +194,23 @@ func ResidentChat(models []Model, preferred string) (string, bool) {
 	return first, first != ""
 }
 
+// Kin lists a model, then the other models of its family, which share its prompting style.
+func Kin(models []Model, id string) []string {
+	kin := []string{id}
+	family := ""
+	for _, m := range models {
+		if m.ID == id {
+			family = m.Family
+		}
+	}
+	for _, m := range models {
+		if family != "" && m.Family == family && m.ID != id {
+			kin = append(kin, m.ID)
+		}
+	}
+	return kin
+}
+
 // present compacts a card's capabilities object, or returns nil when the card states none.
 func present(raw json.RawMessage) json.RawMessage {
 	var out bytes.Buffer
