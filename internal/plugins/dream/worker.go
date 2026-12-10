@@ -281,10 +281,34 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return s.transition(ctx, id, state.Version, waiting, "Turn on Make Images or Make Videos")
 	}
+	// A kind takes its configured models that Radiance offers now; Studio asks Radiance once.
+	var cards map[string]queue.Capabilities
+	var offered map[string]map[string]bool
+	selectable := func(kind string) ([]string, error) {
+		selected := slices.Clone(s.models(kind, state.provider(kind)))
+		if state.provider(kind) != store.ProviderRadiance {
+			return selected, nil
+		}
+		if offered == nil {
+			models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+			if err != nil {
+				return nil, err
+			}
+			if cards, err = library.Capabilities(ctx, s.Store, models); err != nil {
+				return nil, err
+			}
+			offered = map[string]map[string]bool{"image": {}, "video": {}}
+			for _, model := range models {
+				offered["image"][model.ID], offered["video"][model.ID] = model.Capabilities.Image, model.Capabilities.Video
+			}
+		}
+		return slices.DeleteFunc(selected, func(name string) bool { return !offered[kind][name] }), nil
+	}
 	now := time.Now()
 	var kind string
+	var selected []string
 	var until time.Time
-	var capped bool
+	var capped, unavailable bool
 	for _, candidate := range kinds {
 		if due := time.UnixMilli(v.ownJob).Add(v.rules.idle(candidate)); v.rules.idle(candidate) > 0 && now.Before(due) {
 			if until.IsZero() || due.Before(until) {
@@ -294,6 +318,15 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		if v.allowance[candidate].available() == 0 {
 			capped = true
+			continue
+		}
+		// A kind none of whose models Radiance offers now leaves the other kind to go ahead.
+		var err error
+		if selected, err = selectable(candidate); err != nil {
+			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
+		}
+		if len(selected) == 0 {
+			unavailable = true
 			continue
 		}
 		kind = candidate
@@ -306,28 +339,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if capped {
 			return s.limited(ctx, id, state.Version, "Dream has made today’s share")
 		}
+		if unavailable {
+			return s.transition(ctx, id, state.Version, failed, "No configured Dream model is available to this account")
+		}
 		return nil
 	}
 	provider := state.provider(kind)
-	selected := slices.Clone(s.models(kind, provider))
-	cards := map[string]queue.Capabilities{}
-	if provider == store.ProviderRadiance {
-		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-		if err != nil {
-			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
-		}
-		if cards, err = library.Capabilities(ctx, s.Store, models); err != nil {
-			return err
-		}
-		available := map[string]bool{}
-		for _, model := range models {
-			available[model.ID] = (kind == "image" && model.Capabilities.Image) || (kind == "video" && model.Capabilities.Video)
-		}
-		selected = slices.DeleteFunc(selected, func(name string) bool { return !available[name] })
-	}
-	if len(selected) == 0 {
-		return s.transition(ctx, id, state.Version, failed, "No configured Dream model is available to this account")
-	}
 	var catalogue map[string][]string
 	if provider == store.ProviderRadiance && kind == "image" {
 		catalogue = s.loraCatalogue(ctx, a, selected)
