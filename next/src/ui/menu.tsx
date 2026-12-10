@@ -26,9 +26,9 @@ const row = "menu-item data-disabled:opacity-50 [&_svg]:size-4";
 export function Items(props: { items: MenuItem[] }) {
   return (
     <For each={props.items}>
-      {(item) => (
+      {(item, i) => (
         <>
-          <Show when={item.divider || item.section}>
+          <Show when={(item.divider || item.section) && i() > 0}>
             <DropdownMenu.Separator class="my-1 border-separator" />
           </Show>
           <Show when={item.section}>
