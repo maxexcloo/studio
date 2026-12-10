@@ -115,7 +115,7 @@ export function Tile(props: {
       </Show>
       <time
         datetime={new Date(props.item.createdAt).toISOString()}
-        class="pointer-events-none absolute right-1.5 bottom-1.5 hidden rounded-sm bg-black/60 px-1.5 text-xs leading-5 text-white opacity-0 transition-opacity group-focus-visible:opacity-100 group-hover:opacity-100 md:block"
+        class="pointer-events-none absolute right-1.5 bottom-1.5 rounded-sm bg-black/60 px-1 text-xs leading-5 text-white tabular-nums transition-opacity group-focus-visible:opacity-100 group-hover:opacity-100 md:px-1.5 [@media(hover:hover)]:opacity-0"
       >
         {timeLabel(props.item.createdAt)}
         {props.byDay ? "" : `, ${dayLabel(props.item.createdAt)}`}

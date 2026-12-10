@@ -17,6 +17,7 @@ import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { local } from "../settings/local";
 import { ViewerChrome, PANEL } from "./chrome";
 import { viewerPath } from "./link";
+import { usePosition } from "./position";
 import { modal, slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
 
 const [layout, saveLayout] = persisted("viewer", { panel: true });
@@ -42,6 +43,7 @@ export default function Viewer() {
   const [video, setVideo] = createSignal<HTMLVideoElement>();
   const [following, setFollowing] = createSignal<StoreJob>();
   const id = () => Number(params.id);
+  const position = usePosition(kind, list, id);
   const item = createMemo(() => list().find((m) => m.id === id()) ?? cachedMedia(id()));
   const wide = () => desktop() && layout.panel;
   const job = () => {
@@ -270,6 +272,7 @@ export default function Viewer() {
         <ViewerChrome
           item={it()}
           list={list()}
+          position={position()}
           models={ready(models)}
           actions={actions}
           job={job()}
