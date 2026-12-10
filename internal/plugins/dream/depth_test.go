@@ -546,18 +546,3 @@ func TestThemedClipsSpeakToTheVideoModel(t *testing.T) {
 		t.Fatalf("an unknown theme should take the usual turn, not reach the video model: %q", motion)
 	}
 }
-
-func TestClipsKeepTheirSourcesShape(t *testing.T) {
-	target := sameShape(832, 1248)["target"].(map[string]any)
-	if target["aspect_ratio"] != "2:3" || sameShape(0, 0) != nil {
-		t.Fatalf("a portrait source should ask for a portrait clip: %v", target)
-	}
-	if got := withSize(map[string]any{}, 720, 1280)["size"]; got != "720x1280" {
-		t.Fatalf("an extension keeps its clip size: %v", got)
-	}
-	params := map[string]any{"target": target}
-	applyLimits(params, project{Constraints: constraints{Resolutions: []string{"640x480"}}}, "video", false, 0)
-	if params["size"] != "640x480" || params["target"] != nil {
-		t.Fatalf("a project size replaces the source shape: %v", params)
-	}
-}

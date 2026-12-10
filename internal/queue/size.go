@@ -91,3 +91,28 @@ func (q *Queue) checkSeconds(ctx context.Context, job store.Job, params map[stri
 	}
 	return nil
 }
+
+// frameVideo asks Radiance for a video framed like its first picture, on the model's own canvas, when
+// the job names no size or target; otherwise Radiance stretches the picture to the default canvas.
+func (q *Queue) frameVideo(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) {
+	if job.Kind != "video" || params["size"] != nil || params["target"] != nil {
+		return
+	}
+	ids, roles, err := references(job.Kind, params)
+	if err != nil || len(ids) == 0 || roles[0] != "start" {
+		return
+	}
+	picture, err := q.db.Media(ctx, account, ids[0])
+	if err != nil || picture.Width <= 0 || picture.Height <= 0 {
+		return
+	}
+	params["target"], _ = json.Marshal(map[string]string{"aspect_ratio": aspectOf(picture.Width, picture.Height)})
+}
+
+// aspectOf reads a shape as Radiance's w:h, in lowest terms.
+func aspectOf(width, height int) string {
+	d := width
+	for r := height; r != 0; d, r = r, d%r {
+	}
+	return fmt.Sprintf("%d:%d", width/d, height/d)
+}
