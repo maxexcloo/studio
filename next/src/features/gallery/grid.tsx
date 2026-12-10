@@ -1,21 +1,15 @@
-import {} from "@solidjs/router";
 import { SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
-import type {} from "../../api/media";
-import {} from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useCancel, useRetry } from "../../queries/jobs";
-import {} from "../../queries/media";
 import { modelName, type Model } from "../../queries/models";
 import { Icon } from "../../ui/icon";
-import {} from "../settings/local";
-import {} from "../viewer/link";
 import { useItemActions } from "./actions";
 import { ContextMenu } from "./context-menu";
 import { useGridInput } from "./grid-input";
-import { cellKey, layout, TARGET, type Cell, type Row } from "./layout";
+import { cellKey, HEADING, layout, TARGET, type Cell, type Row } from "./layout";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection, type Kind } from "./state";
 import { Lines, Tile, WorkTile } from "./tile";
@@ -56,7 +50,13 @@ export function Grid(props: GridProps) {
   const [margin, setMargin] = createSignal(0);
   const built = createMemo(() =>
     width()
-      ? layout(props.cells, width(), TARGET[props.tile][desktop() ? 1 : 0], props.days, props.lines)
+      ? layout(
+          props.cells,
+          width(),
+          TARGET[props.tile][desktop() ? 1 : 0],
+          props.days ? HEADING[desktop() ? 1 : 0] : 0,
+          props.lines,
+        )
       : { rows: [], height: 0 },
   );
   const rows = () => built().rows;
@@ -180,7 +180,7 @@ export function Grid(props: GridProps) {
                   <Show
                     when={row().type === "tiles" && (row() as Extract<Row, { type: "tiles" }>)}
                     fallback={
-                      <h2 class="flex h-full items-end px-2 pb-2 text-sm font-medium md:px-0">
+                      <h2 class="flex h-full items-end px-2 pb-1.5 text-sm font-medium md:px-0 md:pb-2">
                         {(row() as Extract<Row, { type: "heading" }>).label}
                       </h2>
                     }
