@@ -4,7 +4,8 @@ import type { StoreJob, StoreMedia } from "studio-web/types";
 import { dayLabel } from "../../lib/format";
 
 export const GAP = 2;
-const HEADING = 40;
+/** Day heading heights: [phone, desktop]. */
+export const HEADING = [28, 40] as const;
 /** The height of a tile's Differences line. */
 export const LINE = 18;
 /** Target row heights for Small, Medium and Large tiles: [phone, desktop]. */
@@ -28,14 +29,15 @@ export const dayKey = (t: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-/** Justified rows, under a heading per day when `days` is on; work tiles lead Today. A row whose tiles have a line (by item id) grows to hold it. */
+/** Justified rows, under a `heading`-tall heading per day unless it is 0; work tiles lead Today. A row whose tiles have a line (by item id) grows to hold it. */
 export function layout(
   cells: Cell[],
   width: number,
   target: number,
-  days: boolean,
+  heading: number,
   lines: ReadonlyMap<number, string> = new Map(),
 ) {
+  const days = heading > 0;
   const groups: { day: string; label: string; cells: Cell[] }[] = [];
   for (const cell of cells) {
     const at = cell.type === "media" ? cell.item.createdAt : Date.now();
@@ -46,7 +48,7 @@ export function layout(
   }
   const rows: Row[] = [];
   for (const g of groups) {
-    if (days) rows.push({ type: "heading", top: 0, height: HEADING, label: g.label, day: g.day });
+    if (days) rows.push({ type: "heading", top: 0, height: heading, label: g.label, day: g.day });
     let rowTop = -1;
     justifiedLayout(g.cells.map(ratioOf), {
       containerWidth: width,
