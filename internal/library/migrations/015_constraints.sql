@@ -5,7 +5,7 @@ DROP TRIGGER library_record_update;
 CREATE TABLE library_items_new (
     owner_id INTEGER NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN
-        ('models', 'styles', 'guides', 'guide-bindings', 'shared-presets', 'loras', 'profiles', 'presets', 'people')),
+        ('models', 'styles', 'guides', 'guide-bindings', 'shared-presets', 'loras', 'profiles', 'presets', 'people', 'phrases', 'packs')),
     id TEXT NOT NULL,
     name TEXT NOT NULL,
     description TEXT NOT NULL,
@@ -15,7 +15,7 @@ CREATE TABLE library_items_new (
     PRIMARY KEY(owner_id,kind,id)
 );
 INSERT INTO library_items_new SELECT owner_id, kind, id, name, description, data, uncensored, version FROM library_items
-WHERE kind IN ('models', 'styles', 'guides', 'guide-bindings', 'shared-presets', 'loras', 'profiles', 'presets', 'people');
+WHERE kind IN ('models', 'styles', 'guides', 'guide-bindings', 'shared-presets', 'loras', 'profiles', 'presets', 'people', 'phrases', 'packs');
 DROP TABLE library_items;
 ALTER TABLE library_items_new RENAME TO library_items;
 CREATE TABLE library_item_versions_new (

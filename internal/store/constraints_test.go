@@ -41,7 +41,7 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 	plugins := []struct{ name, dir, before string }{
 		{"taste", "../plugins/taste/migrations", "009"},
 		{"chat", "../plugins/chat/migrations", "007"},
-		{"library", "../library/migrations", "014"},
+		{"library", "../library/migrations", "015"},
 		{"dream", "../plugins/dream/migrations", "011"},
 	}
 	for _, p := range plugins {
@@ -77,12 +77,12 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		return n
 	}
 	for query, want := range map[string]int{
-		"SELECT count(*) FROM taste_dirty":                                                     1,
-		"SELECT count(*) FROM chat_messages WHERE role='assistant'":                            1,
-		"SELECT count(*) FROM chat_recreations WHERE model='flux' AND description='a picture'": 1,
-		"SELECT count(*) FROM library_items":                                                   1,
-		"SELECT count(*) FROM library_item_versions WHERE saved_by IS NULL":                    2,
-		"SELECT count(*) FROM library_proposals":                                               1,
+		"SELECT count(*) FROM taste_dirty":                                                                                                        1,
+		"SELECT count(*) FROM chat_messages WHERE role='assistant'":                                                                               1,
+		"SELECT count(*) FROM chat_recreations WHERE model='flux' AND description='a picture'":                                                    1,
+		"SELECT count(*) FROM library_items WHERE id IN ('a','b')":                                                                                1,
+		"SELECT count(*) FROM library_item_versions WHERE saved_by IS NOT NULL":                                                                   0,
+		"SELECT count(*) FROM library_proposals":                                                                                                  1,
 		"SELECT count(*) FROM dream_cards WHERE id=7 AND format='single' AND provider='radiance' AND source='explore' AND pass_reason=''":         1,
 		"SELECT count(*) FROM dream_cards WHERE id=8 AND format='pair' AND provider='cloud' AND decided_by='dream'":                               1,
 		"SELECT count(*) FROM dream_members WHERE card_id=7":                                                                                      1,
