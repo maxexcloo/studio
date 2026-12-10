@@ -5,6 +5,7 @@ import { Toaster } from "solid-sonner";
 
 import { startHud } from "../../lib/hud";
 import { useShortcuts } from "../../lib/shortcuts";
+import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { dark } from "../../theme/presets";
 import { Button } from "../../ui/button";
@@ -37,7 +38,13 @@ export function App(props: { children: JSX.Element }) {
         <Empty
           class="h-dvh justify-center"
           action={
-            <Button variant="secondary" onClick={reset}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                refetchFailed();
+                reset();
+              }}
+            >
               Try Again
             </Button>
           }

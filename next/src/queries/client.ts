@@ -25,3 +25,7 @@ queryClient.setDefaultOptions({
     },
   },
 });
+
+/** Refetches every query that failed, so a retry after an error boundary finds fresh data. */
+export const refetchFailed = () =>
+  void queryClient.refetchQueries({ predicate: (q) => q.state.status === "error" });

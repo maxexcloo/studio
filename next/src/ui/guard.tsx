@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Errored } from "solid-js";
 
-import { queryClient } from "../queries/client";
+import { refetchFailed } from "../queries/client";
 import { Button } from "./button";
 import { Empty } from "./empty";
 
@@ -20,7 +20,7 @@ export function Guard(props: {
             size={props.compact ? "sm" : undefined}
             variant="secondary"
             onClick={() => {
-              void queryClient.refetchQueries({ predicate: (q) => q.state.status === "error" });
+              refetchFailed();
               reset();
             }}
           >
