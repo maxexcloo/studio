@@ -8,22 +8,12 @@ import {
   type ComparisonFilter,
 } from "studio-web/compare";
 import { dreamQueries } from "studio-web/dream/queries";
-import type {
-  CompareVariantInputInput,
-  DreamCard,
-  DreamFeedbackInput,
-  StudioRequest,
-} from "studio-web/types";
+import type { CompareVariantInputInput, DreamCard, DreamFeedbackInput } from "studio-web/types";
 
 import { queryClient } from "./client";
 
 export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));
 const param = (id: number) => ({ id: String(id) });
-export const useStartComparison = () =>
-  useMutation(() => ({
-    mutationFn: (input: StudioRequest<"POST /api/plugins/compare/comparisons">) =>
-      api.request("POST /api/plugins/compare/comparisons", { body: input }),
-  }));
 export const useCompareAgain = () =>
   useMutation(() => ({
     mutationFn: (id: number) =>
