@@ -183,10 +183,8 @@ function Judging(props: {
         sides={sides()}
         itemOf={itemOf}
         layout={layout()}
-        onPick={(s) => {
-          setActive(sides().indexOf(s));
-          pick(s);
-        }}
+        onSelect={(s) => setActive(sides().indexOf(s))}
+        onPick={pick}
       />
     </>
   );

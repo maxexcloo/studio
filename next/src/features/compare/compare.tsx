@@ -13,7 +13,7 @@ import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, Loading as Busy } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { useComparisonMenu } from "./menu";
@@ -21,11 +21,22 @@ import { type Side as SideOf, sidesOf } from "./sides";
 import { Stage } from "./stage";
 
 export type Layout = "sides" | "split" | "scroll";
-export const LAYOUTS: { value: Layout; label: JSX.Element }[] = [
-  { value: "sides", label: <span class="whitespace-nowrap">Side by Side</span> },
-  { value: "split", label: "Split" },
-  { value: "scroll", label: "Scroll" },
+const LAYOUT_NAMES: [Layout, string][] = [
+  ["sides", "Side by Side"],
+  ["split", "Split"],
+  ["scroll", "Scroll"],
 ];
+export const LAYOUTS: { value: Layout; label: JSX.Element }[] = LAYOUT_NAMES.map(
+  ([value, label]) => ({ value, label: <span class="whitespace-nowrap">{label}</span> }),
+);
+/** The layout choice as menu rows, for a phone's More menu. */
+export const layoutItems = (layout: Layout, set: (l: Layout) => void): MenuItem[] =>
+  LAYOUT_NAMES.map(([value, label], i) => ({
+    section: i ? undefined : "Layout",
+    label,
+    checked: layout === value,
+    onSelect: () => set(value),
+  }));
 
 /** A comparison of variants side by side, split by a divider, or one under another. */
 export default function Compare() {
@@ -80,6 +91,7 @@ function Workspace(props: { id: number; back: () => void }) {
   };
   const summary = () =>
     [
+      c().title ? c().prompt : "",
       count(c().variants?.length ?? 0, "Variant"),
       c().archivedAt !== undefined
         ? "Archived"
@@ -124,17 +136,26 @@ function Workspace(props: { id: number; back: () => void }) {
           <h1 class="truncate text-base font-medium">{c().title || c().prompt || "Comparison"}</h1>
           <p class="truncate text-xs text-muted tabular-nums">{summary()}</p>
         </div>
-        <div class="max-md:hidden">
+        <Show when={desktop()}>
           <Segmented<Layout>
             label="Layout"
             value={layout()}
             onChange={setLayout}
             options={LAYOUTS}
           />
-        </div>
+        </Show>
         <Menu
           label="Comparison"
-          items={menu(c(), first(), props.back)}
+          items={
+            desktop()
+              ? menu(c(), first(), props.back)
+              : [
+                  ...layoutItems(layout(), setLayout),
+                  ...menu(c(), first(), props.back).map((item, i) =>
+                    i ? item : { ...item, divider: true },
+                  ),
+                ]
+          }
           trigger={(p) => (
             <Button {...p} variant="ghost" label="More">
               <Icon of={Ellipsis} />
@@ -142,17 +163,6 @@ function Workspace(props: { id: number; back: () => void }) {
           )}
         />
       </header>
-      <Show when={!desktop()}>
-        <div class="px-2 pb-2">
-          <Segmented<Layout>
-            label="Layout"
-            class="w-full"
-            value={layout()}
-            onChange={setLayout}
-            options={LAYOUTS}
-          />
-        </div>
-      </Show>
       <Stage
         sides={sides()}
         itemOf={itemOf}
