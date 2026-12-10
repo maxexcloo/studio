@@ -52,8 +52,8 @@ func TestFieldsMigrationMovesQueriedJSONToColumns(t *testing.T) {
 	stored := `{"loras":["ink"],"localTaste":true,"person":"p1","constraints":{"models":["m"],"resolutions":["1024x1024","1280x720","848x480"]}}`
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		for _, statement := range []string{
-			`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at)
-				VALUES (?1,'image','a.png',1,1,0,'image/png','reef','m','{}','',0)`,
+			`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at)
+				VALUES (?1,'image','a.png',1,1,0,'image/png','reef','m','',0)`,
 			`INSERT INTO dream_projects(id,account_id,name,description,styles,avoid,enabled,options) VALUES (1,?1,'Reef','a reef','','',1,'` + stored + `'),
 				(2,?1,'Plain','plain','','',1,'{"constraints":{}}')`,
 			`INSERT INTO dream_project_versions(project_id,version,name,description,styles,avoid,enabled,options) VALUES (1,1,'Reef','a reef','','',1,'` + stored + `')`,
