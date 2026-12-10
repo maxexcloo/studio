@@ -16,6 +16,8 @@ export type MenuItem = {
   hint?: string;
   items?: MenuItem[];
   section?: string;
+  /** Stays open after a pick, for settings such as tile size. */
+  keepOpen?: boolean;
   /** A divider before this row. */
   divider?: boolean;
 };
@@ -39,7 +41,7 @@ export function Items(props: { items: MenuItem[] }) {
             fallback={
               <DropdownMenu.Item
                 disabled={item.disabled}
-                closeOnSelect={item.checked === undefined}
+                closeOnSelect={!item.keepOpen}
                 onSelect={() => item.onSelect?.()}
                 class={[row, item.danger ? "menu-item--danger" : "menu-item--default"]}
               >

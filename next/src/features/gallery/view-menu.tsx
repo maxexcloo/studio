@@ -143,6 +143,7 @@ export function ViewMenu(props: { kind: Kind }) {
       section: i ? undefined : "Tile Size",
       label: l,
       checked: c().tile === v,
+      keepOpen: true,
       onSelect: () => choose(props.kind, { tile: v }),
     })),
   ];

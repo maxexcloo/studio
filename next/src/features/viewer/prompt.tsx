@@ -102,6 +102,7 @@ export function PromptField(props: {
             divider: true,
             label: "Review Prompt",
             checked: review.first,
+            keepOpen: true,
             onSelect: () => saveReview({ first: !review.first }),
           },
         ]
