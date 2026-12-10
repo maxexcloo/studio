@@ -4,7 +4,6 @@ import type { Catalogue } from "./registry.ts";
 export const catalogue: Catalogue = {
   chat: () => import("./chat/index.ts"),
   civitai: () => import("./civitai/index.ts"),
-  cloud: () => import("./cloud/index.ts"),
   compare: () => import("./compare/index.ts"),
   dream: () => import("./dream/index.ts"),
   library: () => import("./library/index.ts"),

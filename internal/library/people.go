@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -333,4 +334,13 @@ func (l library) editsImages(ctx context.Context, a store.Account, model string)
 		}
 	}
 	return false, nil
+}
+
+func (l library) imagePreview(w http.ResponseWriter, entry store.Media) (string, bool) {
+	content, err := l.Media.ThumbnailURL(entry, 4<<20)
+	if errors.Is(err, media.ErrLargeThumbnail) {
+		plugin.Problem(w, 413, "Image preview is too large")
+		return "", false
+	}
+	return content, respond(w, err)
 }

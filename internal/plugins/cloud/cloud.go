@@ -23,7 +23,6 @@ var migration embed.FS
 
 type Plugin struct{}
 type cloud struct {
-	Publish  func(int64, string, any) error
 	db       *store.Store
 	client   *remote.Client
 	limit    int
@@ -94,16 +93,15 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return plugin.Contribution{}, err
 		}
 	}
-	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts, fallback, grok, &gatewayModels{client: client}}
+	c := &cloud{deps.Store, client, cfg.Limit, cfg.Hosts, fallback, grok, &gatewayModels{client: client}}
 	migrations, _ := fs.Sub(migration, "migrations")
-	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"}, Cloud: shared,
+	return plugin.Contribution{Migrations: migrations, Cloud: shared,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/fallbacks", Handler: c.fallbacks},
 			{Method: "GET", Path: "/models", Handler: c.models},
 			{Method: "GET", Path: "/usage", Handler: c.usage},
 			{Method: "GET", Path: "/text-credits", Handler: credits.serve},
-			{Method: "POST", Path: "/quota", Handler: c.raise},
 		},
 	}, nil
 }
@@ -132,8 +130,7 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 	day := time.UnixMilli(j.CreatedAt).UTC().Format(time.DateOnly)
 	var n int
 	err := tx.QueryRowContext(ctx, `INSERT INTO cloud_usage VALUES(?1,?2,?4)
-		ON CONFLICT(account_id,day) DO UPDATE SET count=count+?4 WHERE count+?4 <= ?3+
-		coalesce((SELECT extra FROM cloud_quota WHERE account_id=?1 AND day=?2),0)
+		ON CONFLICT(account_id,day) DO UPDATE SET count=count+?4 WHERE count+?4 <= ?3
 		RETURNING count`, j.AccountID, day, p.limit, p.Credits(j)).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return queue.ErrDailyLimit
@@ -213,53 +210,8 @@ type quotaStatus struct {
 func (c *cloud) quota(ctx context.Context, id int64, now time.Time) (quotaStatus, error) {
 	q := quotaStatus{ResetsAt: now.Truncate(24 * time.Hour).Add(24 * time.Hour)}
 	err := c.db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT coalesce((SELECT count FROM cloud_usage WHERE account_id=?1 AND day=?2),0),
-			?3+coalesce((SELECT extra FROM cloud_quota WHERE account_id=?1 AND day=?2),0)`, id, now.Format(time.DateOnly), c.limit).
+		return tx.QueryRowContext(ctx, `SELECT coalesce((SELECT count FROM cloud_usage WHERE account_id=?1 AND day=?2),0), ?3`, id, now.Format(time.DateOnly), c.limit).
 			Scan(&q.Used, &q.Limit)
 	})
 	return q, err
-}
-
-func (c *cloud) raise(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
-	}
-	var form struct {
-		AccountID  int64 `json:"accountId"`
-		Additional int   `json:"additional"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if form.AccountID <= 0 || form.Additional <= 0 || form.Additional > 1000 {
-		plugin.Problem(w, 400, "Choose an account and an increase from 1 to 1000")
-		return
-	}
-	ctx := r.Context()
-	if _, err := c.db.EnabledAccount(ctx, form.AccountID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			plugin.Problem(w, 404, "Account not found")
-		} else {
-			plugin.Internal(w, err)
-		}
-		return
-	}
-	now := time.Now().UTC()
-	err := c.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO cloud_quota VALUES (?,?,?)
-			ON CONFLICT(account_id,day) DO UPDATE SET extra=extra+excluded.extra`, form.AccountID, now.Format(time.DateOnly), form.Additional)
-		return err
-	})
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	q, err := c.quota(ctx, form.AccountID, now)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	c.Publish(form.AccountID, "quota", q)
-	plugin.JSON(w, 200, q)
 }

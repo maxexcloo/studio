@@ -55,18 +55,6 @@ func (l library) modelAction(w http.ResponseWriter, r *http.Request, a store.Acc
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (l library) reloadRadiance(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !administrator(w, a) {
-		return
-	}
-	if err := l.Radiance.Reload(r.Context()); err != nil {
-		plugin.Upstream(w, err)
-		return
-	}
-	l.fleetChanged(r.Context())
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // fleet lists the entries of Radiance's fleet file, each with its state in Radiance's fleet.
 func (l library) fleet(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !l.Downloads(w, a) {

@@ -5,11 +5,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -204,19 +202,5 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 	defer cancel()
 	var out json.RawMessage
 	err := c.json(ctx, http.MethodGet, "/v1/loras?model="+url.QueryEscape(model), nil, &out)
-	return out, err
-}
-
-func (c *Client) ValidateLoRAs(ctx context.Context, body []byte) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	var out json.RawMessage
-	err := c.json(ctx, http.MethodPost, "/v1/loras/validate", body, &out)
-	// Radiance checks adapters only against a loaded model (409 model_not_open); the job checks
-	// them when it runs, so a model not loaded yet leaves them unchecked.
-	var refused *HTTPError
-	if errors.As(err, &refused) && refused.Status == http.StatusConflict {
-		return json.RawMessage(`{"compatibility":"unchecked"}`), nil
-	}
 	return out, err
 }

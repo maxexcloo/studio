@@ -83,7 +83,6 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	mux.HandleFunc("GET /v1/videos/{id}/content", videos.content)
 	mux.HandleFunc("DELETE /v1/videos/{id}", videos.cancel)
 	mux.HandleFunc("GET /v1/loras", adapters.list)
-	mux.HandleFunc("POST /v1/loras/validate", adapters.validate)
 	mux.HandleFunc("POST /v1/load_lora_adapter", func(w http.ResponseWriter, r *http.Request) {
 		adapters.change(w, r, true)
 	})

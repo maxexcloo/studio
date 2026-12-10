@@ -900,14 +900,6 @@ export interface StudioRoutes {
     response: LibraryFleetFile;
     transport: "json";
   };
-  "GET /api/plugins/library/guides/bound": {
-    params: Record<string, never>;
-    query: { "model"?: string; "task"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "guides": Array<LibraryEntry> | null; };
-    transport: "json";
-  };
   "GET /api/plugins/library/items/{kind}": {
     params: { "kind": string; };
     query: { "after"?: string; "limit"?: string; "q"?: string; };
@@ -1059,14 +1051,6 @@ export interface StudioRoutes {
     request: void;
     response: Blob;
     transport: "binary";
-  };
-  "GET /api/plugins/taste/discover": {
-    params: Record<string, never>;
-    query: { "kind"?: string; "q"?: string; "strictness"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "items": Array<TasteSuggestion> | null; };
-    transport: "json";
   };
   "GET /api/plugins/taste/profile": {
     params: Record<string, never>;
@@ -1660,14 +1644,6 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "POST /api/plugins/cloud/quota": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "accountId": number; "additional": number; };
-    response: CloudQuotaStatus;
-    transport: "json";
-  };
   "POST /api/plugins/compare/comparisons": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1714,14 +1690,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: CompareSubmission;
-    transport: "json";
-  };
-  "POST /api/plugins/dream/accounts/{id}/quota": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "additional": number; "kind": string; };
-    response: DreamQuota;
     transport: "json";
   };
   "POST /api/plugins/dream/cards/{id}/ask": {
@@ -1852,28 +1820,12 @@ export interface StudioRoutes {
     response: AgentDownload;
     transport: "json";
   };
-  "POST /api/plugins/library/imports/media/{id}/describe": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "description": string; };
-    transport: "json";
-  };
   "POST /api/plugins/library/loras/activation": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: { "id": string; };
     response: RadianceAdapterAction;
-    transport: "json";
-  };
-  "POST /api/plugins/library/loras/validate": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "loras": JSONValue; "model": string; };
-    response: JSONValue;
     transport: "json";
   };
   "POST /api/plugins/library/merge/{kind}": {
@@ -1918,14 +1870,6 @@ export interface StudioRoutes {
   };
   "POST /api/plugins/library/radiance/models/{name}/{action}": {
     params: { "action": string; "name": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: void;
-    transport: "json";
-  };
-  "POST /api/plugins/library/radiance/reload": {
-    params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
@@ -2454,7 +2398,6 @@ export interface StudioEventMap {
   "civitai.model.linked": { "id": number; };
   "civitai.pages.changed": { "action": string; "id": string; };
   "civitai.updates.checked": Record<string, never>;
-  "cloud.quota": CloudQuotaStatus;
   "compare.changed": CompareChange;
   "descriptions.progress": GalleryStatus;
   "dream.card": { "error": string; "id": number; "status": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; "verdict": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "galleryRemoved": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "id": number; "notes": string; } | { "id": number; "reviewNote": string; "reviewScore": number | null; } | { "id": number; "reviewScore": number; "reviewed": number; } | { "id": number; "status": string; };
@@ -2911,7 +2854,5 @@ export type TasteRefInput = { "id": string; "kind": string; "never"?: boolean; }
 export type TasteSide = { "refs": Array<TasteRef> | null; "text": string; };
 
 export type TasteSideInput = { "refs": Array<TasteRefInput> | null; "text": string; };
-
-export type TasteSuggestion = { "id": number; "score": number; };
 
 export type TasteTrait = { "kind": string; "name": string; "score": number; };
