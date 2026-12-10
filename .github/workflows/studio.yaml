@@ -51,7 +51,7 @@ jobs:
     name: Race
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -66,7 +66,7 @@ jobs:
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
           project-tools: true
-      - run: go test -vet=off -race -timeout 18m ./...
+      - run: go test -vet=off -race ./...
 
   image:
     name: Image
