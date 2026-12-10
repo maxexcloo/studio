@@ -27,16 +27,25 @@ func boundGuides(ctx context.Context, db *store.Store, a store.Account, model, t
 	return result, err
 }
 
-// GuideTexts are the instructions of the prompting guides bound to a model, for every task or
-// the one named.
-func GuideTexts(ctx context.Context, db *store.Store, a store.Account, model, task string) ([]string, error) {
-	entries, err := boundGuides(ctx, db, a, model, task)
+// GuideTexts are the instructions of the prompting guides for a model, for every task or the one
+// named: those bound to the first of kin that has any, so a model without its own follows its
+// family's (kin from radiance.Kin).
+func GuideTexts(ctx context.Context, db *store.Store, a store.Account, kin []string, task string) ([]string, error) {
 	var guides []string
-	for _, guide := range entries {
-		var data struct{ Instruction string }
-		if json.Unmarshal(guide.Data, &data) == nil && data.Instruction != "" {
-			guides = append(guides, data.Instruction)
+	for _, model := range kin {
+		entries, err := boundGuides(ctx, db, a, model, task)
+		if err != nil {
+			return nil, err
+		}
+		for _, guide := range entries {
+			var data struct{ Instruction string }
+			if json.Unmarshal(guide.Data, &data) == nil && data.Instruction != "" {
+				guides = append(guides, data.Instruction)
+			}
+		}
+		if len(guides) > 0 {
+			break
 		}
 	}
-	return guides, err
+	return guides, nil
 }

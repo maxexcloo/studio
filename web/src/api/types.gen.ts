@@ -2827,7 +2827,7 @@ export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "s
 
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
 
-export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "served"?: string; "size"?: string; "steps"?: number; };
+export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "served"?: string; "size"?: string; "steps"?: number; };
 
 export type StoreTheme = "cool" | "default" | "neutral" | "warm";
 

@@ -395,6 +395,8 @@ type modelEntry struct {
 	Chat         bool               `json:"chat,omitempty"`
 	// Guides are Library's prompting guides for the model, which models adds.
 	Guides []string `json:"guides,omitempty"`
+	// kin is the model and the rest of its family, whose guides it follows without its own.
+	kin []string
 }
 
 func (s services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
@@ -415,7 +417,7 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 		if m.Member {
 			continue
 		}
-		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat}
+		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID)}
 		if entry.Capabilities.Kind != "" {
 			entry.Tier = entry.Capabilities.Tier(defaults[m.ID].Steps)
 		}
@@ -484,7 +486,7 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 		return nil, err
 	}
 	for i, m := range models {
-		if models[i].Guides, err = library.GuideTexts(ctx, s.Store, a, m.ID, "rewrite"); err != nil {
+		if models[i].Guides, err = library.GuideTexts(ctx, s.Store, a, m.kin, "rewrite"); err != nil {
 			return nil, err
 		}
 	}
