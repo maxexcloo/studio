@@ -50,7 +50,7 @@ func TestUpscaleOfTrashedImageGoesToTrash(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		copy, err := db.Media(ctx, a.ID, done.ResultIDs[0])
+		copy, err := db.Media(ctx, a.ID, done.Results[0].ID)
 		if err != nil {
 			t.Fatal(err)
 		}

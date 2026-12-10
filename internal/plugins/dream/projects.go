@@ -74,19 +74,23 @@ type projectStats struct {
 }
 
 type project struct {
-	ID             int64        `json:"id"`
-	Name           string       `json:"name"`
-	Brief          brief        `json:"brief"`
-	Constraints    constraints  `json:"constraints"`
-	Person         string       `json:"person,omitempty"`
-	AnimationTheme string       `json:"animationTheme,omitempty"`
-	LocalTaste     bool         `json:"localTaste"`
-	Favoured       bool         `json:"favoured"`
-	Enabled        bool         `json:"enabled"`
-	Archived       bool         `json:"archived"`
-	Version        int64        `json:"version"`
-	Cards          int          `json:"cards"`
-	Stats          projectStats `json:"stats"`
+	ID             int64       `json:"id"`
+	Name           string      `json:"name"`
+	Brief          brief       `json:"brief"`
+	Constraints    constraints `json:"constraints"`
+	Person         string      `json:"person,omitempty"`
+	AnimationTheme string      `json:"animationTheme,omitempty"`
+	LocalTaste     bool        `json:"localTaste"`
+	Favoured       bool        `json:"favoured"`
+	Enabled        bool        `json:"enabled"`
+	Archived       bool        `json:"archived"`
+	Version        int64       `json:"version"`
+	Cards          int         `json:"cards"`
+	// CoverIDs are the newest results to show on the project card, and Unseen how many ready cards
+	// arrived since the visit before this one.
+	CoverIDs []int64      `json:"coverIds"`
+	Unseen   int          `json:"unseen"`
+	Stats    projectStats `json:"stats"`
 }
 
 type projectInput struct {
@@ -143,19 +147,26 @@ func (p project) input() projectInput {
 
 const projectFields = "p.id,p.name,p.description,p.styles,p.avoid,p.options,p.favoured,p.enabled,p.archived,p.version"
 
-// projectCounts reads a project's card count and member stats.
+// projectCounts reads a project's card count, member stats, cover results and unseen ready cards.
 const projectCounts = `,(SELECT count(*) FROM dream_cards c WHERE c.account_id=p.account_id AND c.project_id=p.id),
 	(SELECT json_object('kept',count(CASE m.choice WHEN 'keep' THEN 1 END),'liked',count(CASE m.choice WHEN 'like' THEN 1 END),
 		'discarded',count(CASE m.choice WHEN 'pass' THEN 1 END),'missed',count(CASE WHEN m.review_score<=4 THEN 1 END),
 		'review',avg(m.review_score))
-	 FROM dream_cards c JOIN dream_members m ON m.card_id=c.id WHERE c.account_id=p.account_id AND c.project_id=p.id)`
+	 FROM dream_cards c JOIN dream_members m ON m.card_id=c.id WHERE c.account_id=p.account_id AND c.project_id=p.id),
+	(SELECT json_group_array(media_id) FROM (SELECT m.media_id FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
+		WHERE c.account_id=p.account_id AND c.project_id=p.id AND c.status!='withdrawn' ORDER BY c.id DESC,m.media_id LIMIT 8)),
+	(SELECT count(*) FROM dream_cards c WHERE c.account_id=p.account_id AND c.project_id=p.id AND c.status='ready'
+		AND c.created_at>coalesce((SELECT since FROM dream_visits WHERE account_id=p.account_id),0))`
 
 func scanProject(row interface{ Scan(...any) error }) (project, error) {
 	var p project
-	var raw, stats []byte
+	var raw, stats, covers []byte
 	err := row.Scan(&p.ID, &p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid, &raw, &p.Favoured,
-		&p.Enabled, &p.Archived, &p.Version, &p.Cards, &stats)
+		&p.Enabled, &p.Archived, &p.Version, &p.Cards, &stats, &covers, &p.Unseen)
 	if err != nil {
+		return p, err
+	}
+	if err := json.Unmarshal(covers, &p.CoverIDs); err != nil {
 		return p, err
 	}
 	var o options

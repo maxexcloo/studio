@@ -35,7 +35,7 @@ export function feedEntry(job: StoreJob, previews: Preview[] = []): FeedEntry {
   return {
     error: phase === "failed" ? (job.error ?? "") : undefined,
     job,
-    mediaIds: phase === "done" ? (job.resultIds ?? []) : [],
+    mediaIds: phase === "done" ? (job.results ?? []).map((r) => r.id) : [],
     phase,
     previews: phase === "running" || phase === "cancelling" ? previews : [],
     progress: phase === "done" ? 100 : job.progress,

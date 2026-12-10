@@ -40,6 +40,8 @@ type card struct {
 	// Inputs records why the card was made: its project, the likes and styles drawn, model choice and seed.
 	Inputs  json.RawMessage `json:"inputs"`
 	Choices []memberState   `json:"choices"`
+	// Parent is what the first result was made from, shown as its original.
+	Parent *store.Media `json:"parent,omitempty"`
 }
 
 // memberState is one result's verdict and Dream's own review of it against a project brief.
@@ -51,12 +53,14 @@ type memberState struct {
 }
 
 type cardJob struct {
-	ID       int64   `json:"id"`
-	Model    string  `json:"model"`
-	Label    string  `json:"label,omitempty"`
-	Status   string  `json:"status"`
-	Progress int     `json:"progress"`
-	MediaIDs []int64 `json:"mediaIds"`
+	ID       int64  `json:"id"`
+	Model    string `json:"model"`
+	Label    string `json:"label,omitempty"`
+	Status   string `json:"status"`
+	Progress int    `json:"progress"`
+	// Media are the job's results in order.
+	Media []store.Media `json:"media"`
+	ids   []int64
 }
 
 type cardPage struct {
@@ -82,7 +86,7 @@ func (s *service) projectResults(w http.ResponseWriter, r *http.Request, a store
 func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Account, view string, projectID int64) {
 	const limit = 20
 	query := r.URL.Query()
-	kind := query.Get("kind")
+	kind, status := query.Get("kind"), query.Get("status")
 	if kind != "" && kind != "image" && kind != "video" {
 		plugin.Problem(w, http.StatusBadRequest, "Choose image or video")
 		return
@@ -107,8 +111,11 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 				return err
 			}
 		}
-		out.Cards, err = readCards(r.Context(), tx, a.ID, view, kind, projectID, cursor, limit+1)
-		return err
+		out.Cards, err = readCards(r.Context(), tx, a.ID, view, kind, status, projectID, cursor, limit+1)
+		if err != nil {
+			return err
+		}
+		return embedMedia(r.Context(), tx, a.ID, out.Cards)
 	})
 	if replyError(w, err) {
 		if len(out.Cards) > limit {
@@ -122,7 +129,7 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 	}
 }
 
-func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string, projectID, cursor int64, limit int) ([]card, error) {
+func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind, status string, projectID, cursor int64, limit int) ([]card, error) {
 	result := []card{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.format,c.members,c.source,c.question,c.kind,c.status,c.prompt,c.reason,c.error,c.verdict,c.created_at,c.source_id,c.parent_card,
 		c.provider,c.project_id,c.notes,c.review_score,c.review_note,c.pass_reason,c.inputs,
@@ -130,11 +137,11 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1),
 		(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'reviewScore',m.review_score,'reviewNote',m.review_note) ORDER BY m.media_id)
 		FROM dream_members m WHERE m.card_id=c.id)
-		FROM dream_cards c WHERE c.account_id=?1 AND (?2='' OR c.kind=?2)
+		FROM dream_cards c WHERE c.account_id=?1 AND (?2='' OR c.kind=?2) AND (?7='' OR c.status=?7)
 		AND (CASE ?3 WHEN 'active' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source!='comparison'
 			WHEN 'comparisons' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source='comparison'
 			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
-		ORDER BY CASE WHEN ?3='comparisons' THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
+		ORDER BY CASE WHEN ?3='comparisons' THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit, status)
 	if err != nil {
 		return nil, err
 	}
@@ -146,8 +153,16 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 			return c, err
 		}
 		c.Inputs = inputs
-		if err := json.Unmarshal(jobs, &c.Jobs); err != nil {
+		var jobRows []struct {
+			cardJob
+			MediaIDs []int64 `json:"mediaIds"`
+		}
+		if err := json.Unmarshal(jobs, &jobRows); err != nil {
 			return c, err
+		}
+		c.Jobs = make([]cardJob, len(jobRows))
+		for i, r := range jobRows {
+			c.Jobs[i], c.Jobs[i].ids = r.cardJob, r.MediaIDs
 		}
 		if err := json.Unmarshal(choices, &c.Choices); err != nil {
 			return c, err
@@ -155,4 +170,53 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		return c, nil
 	})
 	return result, err
+}
+
+// embedMedia fills each card job's results, and each card's parent, with one query for the page.
+func embedMedia(ctx context.Context, tx *sql.Tx, account int64, cards []card) error {
+	var ids []int64
+	for _, c := range cards {
+		for _, j := range c.Jobs {
+			ids = append(ids, j.ids...)
+		}
+	}
+	found, err := store.MediaByID(ctx, tx, account, ids)
+	if err != nil {
+		return err
+	}
+	var parents []int64
+	for i, c := range cards {
+		for j, job := range c.Jobs {
+			cards[i].Jobs[j].Media = make([]store.Media, 0, len(job.ids))
+			for _, id := range job.ids {
+				if m, ok := found[id]; ok {
+					cards[i].Jobs[j].Media = append(cards[i].Jobs[j].Media, m)
+				}
+			}
+		}
+		if first := firstMedia(c); first != nil && first.ParentID != nil {
+			parents = append(parents, *first.ParentID)
+		}
+	}
+	found, err = store.MediaByID(ctx, tx, account, parents)
+	if err != nil {
+		return err
+	}
+	for i, c := range cards {
+		if first := firstMedia(c); first != nil && first.ParentID != nil {
+			if m, ok := found[*first.ParentID]; ok {
+				cards[i].Parent = &m
+			}
+		}
+	}
+	return nil
+}
+
+func firstMedia(c card) *store.Media {
+	for _, j := range c.Jobs {
+		if len(j.Media) > 0 {
+			return &j.Media[0]
+		}
+	}
+	return nil
 }

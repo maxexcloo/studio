@@ -97,11 +97,11 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		Variants []struct {
 			Label, Model string
 			JobID        *int64
-			MediaIDs     []int64
+			Media        []struct{ ID int64 }
 		}
 	}](t, request(t, f, "POST", recreateOn, fmt.Sprintf(`{"mediaId":%d,"model":%q}`, item.ID, radiancefake.InpaintModel), nil, 201))
 	if len(paired.Variants) != 2 || paired.Prompt != item.Prompt || paired.Variants[0].Label != "Original" ||
-		!slices.Equal(paired.Variants[0].MediaIDs, []int64{item.ID}) || paired.Variants[1].Model != radiancefake.InpaintModel || paired.Variants[1].JobID == nil {
+		!slices.Equal(mediaIDs(paired.Variants[0].Media), []int64{item.ID}) || paired.Variants[1].Model != radiancefake.InpaintModel || paired.Variants[1].JobID == nil {
 		t.Fatalf("paired Recreate On: %+v", paired)
 	}
 	job, err := f.db.JobRequest(t.Context(), 1, *paired.Variants[1].JobID)
@@ -216,7 +216,7 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		item, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+		item, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -316,7 +316,7 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		item, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+		item, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
 		if err != nil {
 			t.Fatal(err)
 		}

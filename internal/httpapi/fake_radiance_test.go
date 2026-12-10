@@ -47,10 +47,10 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 		assertSummary(done.data)
 		assertSummary(readJSON[json.RawMessage](t, request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", job.ID), "", nil, 200)))
 		var result store.Job
-		if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
+		if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
 			t.Fatalf("job result: %s %v", done.data, err)
 		}
-		response := request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", result.ResultIDs[0]), "", nil, 200)
+		response := request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", result.Results[0].ID), "", nil, 200)
 		response.Body.Close()
 		if response.Header.Get("Content-Type") != fixture.mime {
 			t.Fatalf("media type: %v", response.Header)

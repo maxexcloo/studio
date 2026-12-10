@@ -26,7 +26,7 @@ test("a finished job refreshes only the comparisons that hold it", () => {
 test("deleted media refreshes only the comparisons that show it", () => {
   const client = new QueryClient();
   const shows = (id: number, mediaId: number) =>
-    ({ id, variants: [{ mediaIds: [mediaId] }] }) as unknown as Comparison;
+    ({ id, variants: [{ media: [{ id: mediaId }] }] }) as unknown as Comparison;
   client.setQueryData(compareKeys.comparison(1), shows(1, 30));
   client.setQueryData(compareKeys.comparison(2), shows(2, 40));
   compare.events["media.deleted"]({ id: 30 } as StoreMedia, client);

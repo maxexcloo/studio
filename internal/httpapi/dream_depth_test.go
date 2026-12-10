@@ -102,14 +102,14 @@ func likedImage(t *testing.T, f fixture, limit int) int64 {
 	job := readJSON[struct{ ID int64 }](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image-a","request":{"prompt":"a lantern in fog"}}`, nil, 202))
 	done := eventOf(t, events, "job.done")
 	var result struct {
-		ID        int64
-		ResultIDs []int64
+		ID      int64
+		Results []struct{ ID int64 }
 	}
-	if json.Unmarshal(done.data, &result) != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
+	if json.Unmarshal(done.data, &result) != nil || result.ID != job.ID || len(result.Results) != 1 {
 		t.Fatalf("the liked image was not made: %s", done.data)
 	}
-	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", result.ResultIDs[0]), `{"verdict":"like"}`, nil, 200).Body.Close()
-	return result.ResultIDs[0]
+	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", result.Results[0].ID), `{"verdict":"like"}`, nil, 200).Body.Close()
+	return result.Results[0].ID
 }
 
 func waitState(t *testing.T, f fixture, status, text string) {
@@ -191,7 +191,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 		t.Fatalf("expected a two-way model comparison with its Why: %+v", cards)
 	}
 	c := cards[0]
-	a, b := c.Jobs[0].MediaIDs[0], c.Jobs[1].MediaIDs[0]
+	a, b := c.Jobs[0].Media[0].ID, c.Jobs[1].Media[0].ID
 	verdict := fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, c.ID)
 	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"members","members":{"%d":"keep"}}`, a), nil, 400).Body.Close()
 	request(t, f, "PUT", verdict, `{"action":"keep","reason":"taste"}`, nil, 400).Body.Close()
@@ -328,14 +328,14 @@ func TestDreamMoreLikeThisAndVariations(t *testing.T) {
 		N    int
 		Seed *uint64
 	}
-	if json.Unmarshal([]byte(raw), &params) != nil || params.N != 2 || params.Seed != nil || parent != first.Jobs[0].MediaIDs[0] {
+	if json.Unmarshal([]byte(raw), &params) != nil || params.N != 2 || params.Seed != nil || parent != first.Jobs[0].Media[0].ID {
 		t.Fatalf("variations should queue new seeds of the result: %s (parent %d)", raw, parent)
 	}
 	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixExisting":100}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	second := depthCards(t, f, "/cards")[0]
-	if second.ID == first.ID || second.Source != "revisit" || second.SourceID == nil || *second.SourceID != first.Jobs[0].MediaIDs[0] {
+	if second.ID == first.ID || second.Source != "revisit" || second.SourceID == nil || *second.SourceID != first.Jobs[0].Media[0].ID {
 		t.Fatalf("existing work should revisit the kept result: %+v", second)
 	}
 	request(t, f, "POST", fmt.Sprintf("%s/cards/%d/more", dreamAPI, second.ID), `{}`, nil, 204).Body.Close()
@@ -343,7 +343,7 @@ func TestDreamMoreLikeThisAndVariations(t *testing.T) {
 	waitDream(t, events, "dream.card", "ready")
 	steered := depthCards(t, f, "/cards")
 	if len(steered) != 1 || steered[0].Source != "steer" || steered[0].SourceID == nil ||
-		*steered[0].SourceID != second.Jobs[0].MediaIDs[0] || !strings.Contains(steered[0].Prompt, second.Prompt) {
+		*steered[0].SourceID != second.Jobs[0].Media[0].ID || !strings.Contains(steered[0].Prompt, second.Prompt) {
 		t.Fatalf("More Like This should steer the next idea: %+v", steered)
 	}
 }
@@ -391,7 +391,7 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 		t.Fatalf("the project stats should count the reviewed miss: %+v", stats)
 	}
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, results[0].ID), `{"action":"like"}`, nil, 204).Body.Close()
-	if mediaVerdict(t, f, results[0].Jobs[0].MediaIDs[0]) != "neutral" {
+	if mediaVerdict(t, f, results[0].Jobs[0].Media[0].ID) != "neutral" {
 		t.Fatal("a project that keeps its taste local should not set media verdicts")
 	}
 	request(t, f, "PUT", project, fmt.Sprintf(`{"name":"Reef","enabled":true,"version":%d,"brief":{"description":"a moonlit reef"}}`, created.Version), nil, 200).Body.Close()
@@ -480,7 +480,7 @@ func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 	}
 	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["suggestions"]}`, nil, 200).Body.Close()
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"like"}`, nil, 204).Body.Close()
-	if mediaVerdict(t, f, cards[0].Jobs[0].MediaIDs[0]) != "neutral" {
+	if mediaVerdict(t, f, cards[0].Jobs[0].Media[0].ID) != "neutral" {
 		t.Fatal("with Dream's taste off, a Super Like should stay out of the taste")
 	}
 }
@@ -505,10 +505,10 @@ func TestDreamAnswersQuestionsAboutOwnCards(t *testing.T) {
 	events := stream(t, f, "")
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"a lantern in fog"}}`, nil, 202).Body.Close()
 	var job struct {
-		ID        int64
-		ResultIDs []int64
+		ID      int64
+		Results []struct{ ID int64 }
 	}
-	if done := eventOf(t, events, "job.done"); json.Unmarshal(done.data, &job) != nil || len(job.ResultIDs) != 1 {
+	if done := eventOf(t, events, "job.done"); json.Unmarshal(done.data, &job) != nil || len(job.Results) != 1 {
 		t.Fatalf("the card's image was not made: %s", done.data)
 	}
 	exec(t, f, `INSERT INTO accounts(subject,name) VALUES ('other','Other')`)
@@ -517,7 +517,7 @@ func TestDreamAnswersQuestionsAboutOwnCards(t *testing.T) {
 		VALUES (1,'single','image','decided','a lantern in fog','Because you liked foggy harbours',1,1,'pass','taste'),
 		((SELECT id FROM accounts WHERE subject='other'),'single','image','ready','a private prompt','private',1,NULL,'','')`)
 	exec(t, f, `INSERT INTO dream_jobs(card_id,job_id) VALUES (1,?)`, job.ID)
-	exec(t, f, `INSERT INTO dream_members(card_id,media_id,choice) VALUES (1,?,'pass')`, job.ResultIDs[0])
+	exec(t, f, `INSERT INTO dream_members(card_id,media_id,choice) VALUES (1,?,'pass')`, job.Results[0].ID)
 
 	ask := dreamAPI + "/cards/1/ask"
 	answer := readJSON[struct{ Answer string }](t, request(t, f, "POST", ask,

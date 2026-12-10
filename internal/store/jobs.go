@@ -40,7 +40,8 @@ type Job struct {
 	Progress       int                `json:"progress"`
 	Error          string             `json:"error,omitempty"`
 	RadianceID     string             `json:"-"`
-	ResultIDs      []int64            `json:"resultIds"`
+	ResultIDs      []int64            `json:"-"`
+	Results        []JobResult        `json:"results"`
 	CreatedAt      int64              `json:"createdAt"`
 	UpdatedAt      int64              `json:"updatedAt"`
 }
@@ -52,6 +53,14 @@ func (j Job) Route() string {
 		return j.Kind
 	}
 	return string(j.Provider) + "." + j.Kind
+}
+
+// JobResult is a result a job made, with what a thumbnail needs to show it.
+type JobResult struct {
+	ID     int64  `json:"id"`
+	Kind   string `json:"kind"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
 
 type JobRequestSummary struct {
@@ -68,7 +77,7 @@ type JobRequestSummary struct {
 }
 
 const jobPrefix = "id, account_id, kind, provider, model, "
-const jobFields = ", parent_id, status, progress, error, radiance_id, (SELECT json_group_array(id ORDER BY id) FROM media WHERE job_id = jobs.id), created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), coalesce(request->>'$.fallbackFrom.message',''), origin, origin_detail, origin_ref, action"
+const jobFields = ", parent_id, status, progress, error, radiance_id, (SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id), created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), coalesce(request->>'$.fallbackFrom.message',''), origin, origin_detail, origin_ref, action"
 const requestSummary = `, coalesce(CASE WHEN json_type(request,'$.prompt')='text' THEN substr(request->>'$.prompt',1,4096) END,''),
 	json_object(
 		'size', CASE WHEN json_type(request,'$.size')='text' THEN substr(request->>'$.size',1,32) END,
@@ -92,7 +101,10 @@ func scanJob(row scanner) (Job, error) {
 		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin, &j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &summary)
 	j.Request = json.RawMessage(request)
 	if err == nil {
-		err = json.Unmarshal([]byte(results), &j.ResultIDs)
+		err = json.Unmarshal([]byte(results), &j.Results)
+	}
+	for _, r := range j.Results {
+		j.ResultIDs = append(j.ResultIDs, r.ID)
 	}
 	if err == nil {
 		err = json.Unmarshal([]byte(summary), &j.RequestSummary)

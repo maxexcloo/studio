@@ -57,14 +57,14 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		WinnerID *int64
 		Status   string
 		Variants []struct {
-			MediaIDs []int64
+			Media []struct{ ID int64 }
 		}
 	}
 	got := readJSON[run](t, request(t, f, "GET", path, "", nil, 200))
-	if got.Status != "ready" || len(got.Variants) != 2 || len(got.Variants[1].MediaIDs) != 1 {
+	if got.Status != "ready" || len(got.Variants) != 2 || len(got.Variants[1].Media) != 1 {
 		t.Fatalf("incomplete comparison: %+v", got)
 	}
-	winner := got.Variants[1].MediaIDs[0]
+	winner := got.Variants[1].Media[0].ID
 	ref := strconv.FormatInt(started.ID, 10)
 	if made, err := f.db.Media(t.Context(), 1, winner); err != nil || made.Origin != "compare" || made.OriginRef != ref || made.SetID != "compare:"+ref {
 		t.Fatalf("a comparison's result should name it and share its run: %+v %v", made, err)
@@ -80,9 +80,9 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		t.Fatalf("winner was not stored: %+v", got)
 	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":null}`, nil, 204).Body.Close()
-	trashed := fmt.Sprint("/api/media/", got.Variants[0].MediaIDs[0])
+	trashed := fmt.Sprint("/api/media/", got.Variants[0].Media[0].ID)
 	request(t, f, "DELETE", trashed, "", nil, 204).Body.Close()
-	if got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200)); len(got.Variants[0].MediaIDs) != 0 {
+	if got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200)); len(got.Variants[0].Media) != 0 {
 		t.Fatalf("comparison listed trashed media: %+v", got)
 	}
 	request(t, f, "POST", trashed+"/restore", "", nil, 200).Body.Close()
@@ -164,7 +164,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
 	if len(cards) != 2 || cards[1].Status != "ready" || len(cards[1].Jobs) != 1 || cards[1].Jobs[0].Model != "grok-imagine-image" ||
-		len(cards[1].Jobs[0].MediaIDs) != 1 || cards[0].Status != "pending" || len(cards[0].Jobs) != 0 {
+		len(cards[1].Jobs[0].Media) != 1 || cards[0].Status != "pending" || len(cards[0].Jobs) != 0 {
 		t.Fatalf("Dream did not run on cloud or reflect the cloud quota: %+v", cards)
 	}
 
