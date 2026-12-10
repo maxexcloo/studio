@@ -8,6 +8,7 @@ on:
       - cmd/fake-radiance/**
       - frontend/**
       - internal/radiancefake/**
+      - next/**
       - package-lock.json
       - web/**
 
