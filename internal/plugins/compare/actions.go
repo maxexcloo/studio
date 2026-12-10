@@ -107,8 +107,14 @@ func (s *service) winner(w http.ResponseWriter, r *http.Request, a store.Account
 			}
 			liked = &item
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE comparisons SET winner_id=? WHERE id=?", input.MediaID, id)
-		return err
+		res, err := tx.ExecContext(ctx, "UPDATE comparisons SET winner_id=? WHERE id=? AND account_id=? AND archived_at IS NULL", input.MediaID, id, a.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return sql.ErrNoRows
+		}
+		return nil
 	})
 	if respond(w, err) {
 		s.changed(a.ID, id, "winner")

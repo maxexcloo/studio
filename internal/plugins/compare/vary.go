@@ -8,6 +8,8 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/queue"
 )
 
 // variation builds a comparison's variants from one base run that changes along one axis:
@@ -57,10 +59,7 @@ func (v variation) variants() ([]variantInput, error) {
 				return nil, errInput
 			}
 			variant.Model, variant.Label = text, text
-			variant.Kind = strings.TrimPrefix(variant.Kind, "cloud.")
-			if strings.HasPrefix(text, "grok-imagine-") {
-				variant.Kind = "cloud." + variant.Kind
-			}
+			variant.Kind = queue.ReusedKind(strings.TrimPrefix(variant.Kind, "cloud."), text)
 			// LoRAs belong to the base model's family; Grok takes none.
 			if variant.Model != v.Base.Model {
 				delete(variant.Settings, "loras")
