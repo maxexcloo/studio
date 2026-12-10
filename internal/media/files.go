@@ -111,9 +111,9 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 		return item, errors.New("Empty generated media")
 	}
 	keepAIMetadata(&item.record, item.file)
-	// Uploads and imports arrive without a length, which Animate's extend and the viewer need.
-	if item.record.Kind == "video" && (item.record.Duration <= 0 || item.record.Width <= 0) {
-		if probed, err := probeVideo(ctx, item.file); err == nil {
+	// Uploads and imports arrive without a size, and videos without a length, which Animate's extend and the viewer need.
+	if item.record.Width <= 0 || item.record.Height <= 0 || item.record.Kind == "video" && item.record.Duration <= 0 {
+		if probed, err := probeMedia(ctx, item.file); err == nil {
 			item.record.Duration = cmp.Or(item.record.Duration, probed.duration)
 			item.record.Width = cmp.Or(item.record.Width, probed.width)
 			item.record.Height = cmp.Or(item.record.Height, probed.height)

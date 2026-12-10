@@ -78,6 +78,39 @@ func (f *Files) Measure(ctx context.Context) {
 	}
 }
 
+// MeasureDimensions fills in the size of stored media recorded as 0 by 0, once, at start.
+func (f *Files) MeasureDimensions(ctx context.Context) {
+	var after int64
+	for ctx.Err() == nil {
+		items, err := f.db.UnsizedMedia(ctx, after, 200)
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.Error("measure media dimensions", "error", err)
+			}
+			return
+		}
+		if len(items) == 0 {
+			return
+		}
+		sizes := map[int64][2]int{}
+		for _, item := range items {
+			after = item.ID
+			probed, err := probeMedia(ctx, filepath.Join(f.root, item.Path))
+			if err != nil || probed.width <= 0 || probed.height <= 0 {
+				slog.Warn("measure media dimensions", "id", item.ID, "error", err)
+				continue
+			}
+			sizes[item.ID] = [2]int{probed.width, probed.height}
+		}
+		if err := f.db.SetMediaDimensions(ctx, sizes); err != nil {
+			if ctx.Err() == nil {
+				slog.Error("measure media dimensions", "error", err)
+			}
+			return
+		}
+	}
+}
+
 // Writable reports whether Studio can write to its storage, by making and removing a file there.
 func (f *Files) Writable() error {
 	file, err := os.CreateTemp(f.root, ".ready-")
