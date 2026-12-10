@@ -5,7 +5,7 @@ import { takeIds, useCardMedia } from "../../queries/dream";
 import { CardFace, captionOf } from "./card";
 import type { Mark } from "./verdict";
 
-const fit = (m?: Media) => (m ? m.width / m.height : 3 / 4);
+const fit = (m?: Media) => (m ? m.width / m.height || 1 : 3 / 4);
 
 /** The top card, sized to its shown take so nothing letterboxes; a video card follows each take's own shape. */
 export function Front(props: {

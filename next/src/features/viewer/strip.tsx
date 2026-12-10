@@ -118,7 +118,7 @@ export function Strip(props: {
                 { "ring-2 ring-white": m.id === props.item.id },
               ]}
               style={{
-                "aspect-ratio": `${Math.min(1.8, Math.max(0.55, m.width / m.height))}`,
+                "aspect-ratio": `${Math.min(1.8, Math.max(0.55, m.width / m.height || 1))}`,
                 "margin-top":
                   source() === "versions" ? `${Math.min(depth()(m), 3) * 4}px` : undefined,
                 height:

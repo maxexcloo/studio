@@ -20,8 +20,9 @@ export type Row =
   | { type: "heading"; top: number; height: number; label: string; day: string }
   | { type: "tiles"; top: number; height: number; tiles: { cell: Cell; box: Box }[] };
 
+// Items without a known size (and odd aspect strings) lay out square.
 const ratioOf = (c: Cell) =>
-  Math.min(2.2, Math.max(0.5, c.type === "media" ? c.item.width / c.item.height : c.ratio));
+  Math.min(2.2, Math.max(0.5, (c.type === "media" ? c.item.width / c.item.height : c.ratio) || 1));
 export const cellKey = (c: Cell) => (c.type === "media" ? c.item.id : -(c.job.id * 100 + c.index));
 export const dayKey = (t: number) => {
   const d = new Date(t);
