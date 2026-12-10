@@ -32,7 +32,7 @@ export default function Sessions() {
           {(s) => (
             <Row
               label={s.current ? "This Device" : `Signed in ${dayLabel(s.createdAt)}`}
-              hint={`${s.current ? `Signed in ${dayLabel(s.createdAt)} · ` : ""}Ends ${dayLabel(s.expiresAt)}`}
+              hint={`${s.current ? `Signed in ${dayLabel(s.createdAt)} · ` : ""}Ends ${dayLabel(s.expiresAt * 1000)}`}
             >
               <Button
                 size="sm"

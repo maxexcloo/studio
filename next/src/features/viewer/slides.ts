@@ -2,7 +2,7 @@ import type PhotoSwipe from "photoswipe";
 import type { PhotoSwipeOptions, SlideData } from "photoswipe";
 import type { StoreMedia } from "studio-web/types";
 
-import { fileUrl, posterUrl, thumbUrl } from "../../api/media";
+import { fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import { sound } from "./video";
 
@@ -16,7 +16,11 @@ export const slide = (m: StoreMedia): SlideData =>
         height: m.height,
         alt: m.title,
       }
-    : { src: fileUrl(m), msrc: thumbUrl(m), width: m.width, height: m.height, alt: m.title };
+    : { src: fileUrl(m), msrc: preview(m), width: m.width, height: m.height, alt: m.title };
+
+/** The grid's thumbnail, or the ThumbHash where no tile has loaded it. */
+const preview = (m: StoreMedia) =>
+  (!document.querySelector(`[data-id="${m.id}"]`) && placeholderUrl(m)) || thumbUrl(m);
 
 /** Videos as plain elements that play on the active slide, and the open animation from the tile. */
 export function slideContent(
@@ -114,3 +118,16 @@ export const zoomShortcuts = (pswp: () => PhotoSwipe | undefined) => [
     run: () => pswp()?.currSlide && pswp()!.zoomTo(pswp()!.currSlide!.zoomLevels.fit),
   },
 ];
+
+const shell = () => document.querySelector("[data-shell]");
+/** Makes the open viewer modal: the app behind it is inert and Close takes focus. */
+export function modal(viewer: PhotoSwipe) {
+  viewer.on("close", () => shell()?.removeAttribute("inert"));
+  viewer.element?.setAttribute("role", "dialog");
+  viewer.element?.setAttribute("aria-modal", "true");
+  viewer.element?.setAttribute("aria-label", "Viewer");
+  shell()?.setAttribute("inert", "");
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>('[aria-label="Close"]')?.focus({ preventScroll: true }),
+  );
+}

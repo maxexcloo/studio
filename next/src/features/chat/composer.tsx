@@ -127,7 +127,10 @@ export function Composer(props: {
     try {
       if (fresh()) {
         const c = await createChat(model(), titleFrom(content));
-        queryClient.setQueryData(chatKey(c.id), { conversation: c, messages: [], nextAfter: 0 });
+        queryClient.setQueryData(
+          chatKey(c.id),
+          (old: object | undefined) => old ?? { conversation: c, messages: [], nextAfter: 0 },
+        );
         id = c.id;
         navigate(`/chat/${id}`, { replace: true, scroll: false });
       }

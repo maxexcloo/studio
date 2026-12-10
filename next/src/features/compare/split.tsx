@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
-import { fileUrl, posterUrl } from "../../api/media";
+import { fileUrl, placeholderOf, posterUrl } from "../../api/media";
 
 /** Media fitted inside its box, on its ThumbHash until it loads. */
 export function Fitted(props: {
@@ -17,6 +17,8 @@ export function Fitted(props: {
         <img
           src={fileUrl(props.item)}
           alt={props.item.title}
+          style={{ background: placeholderOf(props.item) }}
+          onLoad={(e) => (e.currentTarget.style.background = "none")}
           draggable={false}
           class={["size-full object-contain select-none", props.class]}
         />

@@ -16,7 +16,7 @@ export const MODES: { value: Theme["mode"]; label: string }[] = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ];
-export const [theme, saveTheme] = persisted<Theme>("theme", { mode: "dark", preset: "studio" });
+export const [theme, saveTheme] = persisted<Theme>("theme", { mode: "system", preset: "studio" });
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const [prefersDark, setPrefersDark] = createSignal(systemDark.matches);

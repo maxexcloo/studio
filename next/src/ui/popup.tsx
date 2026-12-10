@@ -52,6 +52,7 @@ export function Popup(props: PopupProps) {
         <Popover.Portal>
           {/* Escape returns focus to the trigger, so a second Escape reaches the layer beneath. */}
           <Popover.Content
+            tabindex="-1"
             onEscapeKeyDown={() => trigger?.focus()}
             class={["popover z-(--layer-popover) max-w-[calc(100vw-1rem)]", props.class ?? "w-80"]}
           >
