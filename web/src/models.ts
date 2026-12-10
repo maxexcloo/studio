@@ -30,7 +30,7 @@ export type Profile = {
   sizeMultiple?: number;
   /** A Radiance build no Library record names, so it reads its ID. */
   build?: boolean;
-  /** Runs on the cloud plugin (`cloud.image`, `cloud.video`): one result, no LoRAs or references. */
+  /** Runs on the cloud provider: one result, no LoRAs or references. */
   cloud: boolean;
   /** Settings the Library record sets for this model; a request sends them unless changed. */
   defaults: Record<string, JSONValue>;

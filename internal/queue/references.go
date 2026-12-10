@@ -200,7 +200,7 @@ func (q *Queue) referenceFieldsFor(ctx context.Context, kind, model string, para
 }
 
 func (q *Queue) validateReferences(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
-	ids, _, err := q.referenceFieldsFor(ctx, job.Kind, job.Model, params)
+	ids, _, err := q.referenceFieldsFor(ctx, job.Route(), job.Model, params)
 	if err != nil {
 		return err
 	}
@@ -221,7 +221,7 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 	if _, set := params["referenceIds"]; !set {
 		return job, nil
 	}
-	ids, fields, err := q.referenceFieldsFor(ctx, job.Kind, job.Model, params)
+	ids, fields, err := q.referenceFieldsFor(ctx, job.Route(), job.Model, params)
 	if err != nil {
 		return job, err
 	}

@@ -48,7 +48,7 @@ func (q *Queue) releaseJobs(ctx context.Context, jobs []store.Job) error {
 		case err != nil:
 			q.creating.Unlock()
 			return err
-		case !held && current.Status == "queued" && q.activeRun(job.ID) == nil && q.providers[current.Kind] != nil:
+		case !held && current.Status == "queued" && q.activeRun(job.ID) == nil && q.providers[current.Route()] != nil:
 			active = q.launch(current, false)
 		}
 		q.creating.Unlock()
@@ -166,7 +166,7 @@ func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job
 	if !claimed {
 		return old, ErrJobState
 	}
-	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Model: old.Model, Request: old.Request, ParentID: old.ParentID,
+	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, ParentID: old.ParentID,
 		ResultSet: old.ResultSet, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action})
 	if err != nil {
 		if undo := q.db.Unarchive(context.WithoutCancel(ctx), a.ID, id); undo != nil {

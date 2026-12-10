@@ -1384,7 +1384,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "kind": string; "model": string; "request": JSONValue; };
+    request: { "kind": string; "model": string; "provider"?: StoreProvider; "request": JSONValue; };
     response: { "credits"?: number; "samples": number; "seconds"?: number; };
     transport: "json";
   };
@@ -1424,7 +1424,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "request": JSONValue; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": JSONValue; };
     response: StoreJob;
     transport: "json";
   };
@@ -1432,7 +1432,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "request": JSONValue; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": JSONValue; };
     response: { "problems": Array<HttpapiSubmitProblem> | null; };
     transport: "json";
   };
@@ -2571,11 +2571,11 @@ export type CompareRunInputInput = { "mediaIds"?: Array<number> | null; "prompt"
 
 export type CompareSubmission = { "id": number; "jobIds": Array<number> | null; };
 
-export type CompareVariant = { "error"?: string; "jobId"?: number; "kind": string; "label": string; "mediaIds": Array<number> | null; "model": string; "position": number; "progress": number; "status": string; };
+export type CompareVariant = { "error"?: string; "jobId"?: number; "kind": string; "label": string; "mediaIds": Array<number> | null; "model": string; "position": number; "progress": number; "provider": StoreProvider; "status": string; };
 
-export type CompareVariantInput = { "kind": string; "label"?: string; "model": string; "settings"?: Record<string, JSONValue>; };
+export type CompareVariantInput = { "kind": string; "label"?: string; "model": string; "provider"?: StoreProvider; "settings"?: Record<string, JSONValue>; };
 
-export type CompareVariantInputInput = { "kind": string; "label"?: string; "model": string; "settings"?: Record<string, JSONValue> | null; };
+export type CompareVariantInputInput = { "kind": string; "label"?: string; "model": string; "provider"?: StoreProvider; "settings"?: Record<string, JSONValue> | null; };
 
 export type CompareVariation = { "axis": string; "base": CompareVariantInput; "lora"?: string; "values": Array<JSONValue> | null; };
 
@@ -2595,7 +2595,7 @@ export type DreamBrief = { "avoid"?: string; "description": string; "loras"?: Ar
 
 export type DreamBriefInput = { "avoid"?: string; "description": string; "loras"?: Array<string> | null; "styles"?: string; };
 
-export type DreamCard = { "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreBackend; "question"?: string; "reason": string; "reviewNote"?: string; "reviewScore"?: number; "source": string; "sourceId"?: number; "status": string; "verdict"?: string; };
+export type DreamCard = { "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "reviewNote"?: string; "reviewScore"?: number; "source": string; "sourceId"?: number; "status": string; "verdict"?: string; };
 
 export type DreamCardJob = { "id": number; "label"?: string; "mediaIds": Array<number> | null; "model": string; "progress": number; "status": string; };
 
@@ -2755,7 +2755,7 @@ export type StoreAccess = { "allModels": boolean; "features": Record<string, boo
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
-export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryAt"?: number; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryAt"?: number; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
 
 export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "role": string; };
 
@@ -2764,8 +2764,6 @@ export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "de
 export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "layout"?: StoreLayout; "motion"?: StoreMotion; "theme"?: StoreTheme; };
 
 export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "layout"?: StoreLayout | null; "motion"?: StoreMotion | null; "theme"?: StoreTheme | null; };
-
-export type StoreBackend = "cloud" | "radiance";
 
 export type StoreCollection = { "count": number; "id": string; "name": string; };
 
@@ -2789,7 +2787,7 @@ export type StoreGroup = { "allModels": boolean; "features": Record<string, bool
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
-export type StoreJob = { "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryAt"?: number; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
+export type StoreJob = { "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "resultIds": Array<number> | null; "retryAt"?: number; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
 
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "loras"?: Array<string>; "negativePrompt"?: string; "references"?: Array<number>; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
@@ -2808,6 +2806,8 @@ export type StorePreferences = { "appearance"?: StoreAppearance; "promptHistory"
 export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
 
 export type StorePromptRecord = { "field": string; "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; "uses": number; };
+
+export type StoreProvider = "cloud" | "radiance";
 
 export type StorePushDevice = { "id": string; "label": string; "subscribedAt": number; };
 
@@ -2831,15 +2831,15 @@ export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt
 
 export type StoreUsageEventInput = { "action": string; "outcome": string; "surface": string; "wait": string; };
 
-export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "outputs": number; "starred": number; };
+export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "outputs": number; "provider": StoreProvider; "starred": number; };
 
 export type StoreUsageTotal = { "action": string; "count": number; "outcome": string; "surface": string; "wait": string; };
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
 
-export type StoreWorkDefaults = { "dreamImageBackend": StoreBackend; "dreamVideoBackend": StoreBackend; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+export type StoreWorkDefaults = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
-export type StoreWorkDefaultsInput = { "dreamImageBackend": StoreBackend; "dreamVideoBackend": StoreBackend; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+export type StoreWorkDefaultsInput = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
 export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"; "method": string; "params"?: JSONValue; };
 

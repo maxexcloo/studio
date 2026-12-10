@@ -27,7 +27,7 @@ func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, re
 	if err != nil {
 		return j, false
 	}
-	return store.Job{Kind: p.kind, Model: model, Request: request, ParentID: j.ParentID, ResultSet: j.ResultSet,
+	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, ParentID: j.ParentID, ResultSet: j.ResultSet,
 		StagedSet: j.StagedSet, AccountID: j.AccountID}, true
 }
 

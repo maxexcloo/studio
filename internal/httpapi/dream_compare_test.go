@@ -136,7 +136,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 }
 
 // Dream runs where Settings › Defaults says, and a change there alone moves it, withdrawing
-// cards waiting for the old backend even while Dream waits on unseen cards.
+// cards waiting for the old provider even while Dream waits on unseen cards.
 func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())
@@ -158,7 +158,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 		"taste": {Enabled: true},
 	})
 	events := stream(t, f, "")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
@@ -170,7 +170,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 
 	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":1}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "waiting")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "withdrawn")
 
 	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":60}`, nil, 200).Body.Close()
@@ -196,7 +196,7 @@ func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := stream(t, f, "")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"cloud"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"cloud"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
@@ -304,7 +304,7 @@ func TestDreamRefusesOnlyImagesWithoutImageModels(t *testing.T) {
 		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 200).Body.Close()
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":30}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 400).Body.Close()
 }

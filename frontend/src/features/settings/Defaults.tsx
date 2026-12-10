@@ -77,7 +77,7 @@ export function Defaults() {
       />
     );
   };
-  const side = (key: "dreamImageBackend" | "dreamVideoBackend", label: string) => (
+  const side = (key: "dreamImageProvider" | "dreamVideoProvider", label: string) => (
     <SettingRow
       wide
       label={label}
@@ -138,8 +138,8 @@ export function Defaults() {
       </SettingGroup>
       {dream && (
         <SettingGroup title="Dream">
-          {side("dreamImageBackend", "Images")}
-          {side("dreamVideoBackend", "Videos")}
+          {side("dreamImageProvider", "Images")}
+          {side("dreamVideoProvider", "Videos")}
         </SettingGroup>
       )}
       <SettingGroup title="Text">

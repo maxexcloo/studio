@@ -182,10 +182,10 @@ type KindLoad struct {
 	Running int `json:"running"`
 }
 
-// QueueLoad counts the account's unfinished jobs by job kind.
+// QueueLoad counts the account's unfinished jobs by route, the kind prefixed by any provider but Radiance.
 func (s *Store) QueueLoad(ctx context.Context, account int64) (map[string]KindLoad, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT kind, sum(status='queued'), sum(status IN ('running','cancelling'))
-		FROM jobs WHERE account_id=? AND status IN ('queued','running','cancelling') GROUP BY kind`, account)
+	rows, err := s.read.QueryContext(ctx, `SELECT CASE provider WHEN 'radiance' THEN kind ELSE provider || '.' || kind END, sum(status='queued'), sum(status IN ('running','cancelling'))
+		FROM jobs WHERE account_id=? AND status IN ('queued','running','cancelling') GROUP BY 1`, account)
 	if err != nil {
 		return nil, err
 	}

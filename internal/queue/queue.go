@@ -79,7 +79,7 @@ func (q *Queue) Resume() error {
 		return err
 	}
 	for _, job := range jobs {
-		if job.Status == "queued" && q.providers[job.Kind] != nil {
+		if job.Status == "queued" && q.providers[job.Route()] != nil {
 			held, err := q.db.JobHeld(q.ctx, job.AccountID, job.GroupID)
 			if err != nil {
 				slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
@@ -92,9 +92,9 @@ func (q *Queue) Resume() error {
 		case job.Status == "cancelling" && job.RadianceID == "":
 			job.Status = "cancelled"
 			err = q.update(&run{job: job}, job, "job.cancelled")
-		case q.providers[job.Kind] == nil:
+		case q.providers[job.Route()] == nil:
 			job.Status = "failed"
-			job.Error = fmt.Sprintf("Studio no longer runs %s work: the plugin that ran it isn't enabled", job.Kind)
+			job.Error = fmt.Sprintf("Studio no longer runs %s work: the plugin that ran it isn't enabled", job.Route())
 			err = q.update(&run{job: job}, job, "job.failed")
 		case job.Status == "running" && job.RadianceID == "":
 			// A run a restart interrupted before Radiance gave it an ID starts again, once.
@@ -103,7 +103,7 @@ func (q *Queue) Resume() error {
 				q.launch(job, false)
 			} else if err == nil {
 				job.Status = "failed"
-				job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart again after starting over once", job.Kind)
+				job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart again after starting over once", job.Route())
 				err = q.update(&run{job: job}, job, "job.failed")
 			}
 		default:
@@ -238,7 +238,7 @@ func (q *Queue) start(active *run) (store.Job, error) {
 	active.mu.Lock()
 	defer active.mu.Unlock()
 	job := active.job
-	if _, waits := q.providers[job.Kind].(startsOnEvent); job.Status == "queued" && !waits {
+	if _, waits := q.providers[job.Route()].(startsOnEvent); job.Status == "queued" && !waits {
 		job.Status = "running"
 		if err := q.update(active, job, "job.progress"); err != nil {
 			return job, err
@@ -249,7 +249,7 @@ func (q *Queue) start(active *run) (store.Job, error) {
 
 // runWithin runs a provider until it finishes or its kind's deadline passes.
 func (q *Queue) runWithin(ctx context.Context, active *run, provider Provider, job store.Job, reporter *Reporter) error {
-	limit := deadlines[job.Kind]
+	limit := deadlines[job.Route()]
 	if limit == 0 {
 		return provider.Run(ctx, job, reporter)
 	}
@@ -272,7 +272,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if err != nil {
 		return err
 	}
-	provider := q.providers[job.Kind]
+	provider := q.providers[job.Route()]
 	var batch *media.Batch
 	var reporter *Reporter
 	if _, waits := provider.(startsOnEvent); job.Status == "running" || waits && job.Status == "queued" {
@@ -299,7 +299,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 
 	if job.Status == "cancelling" || timedOut {
 		// A cloud job that fell back runs, and cancels, on its new provider.
-		err = q.cancelRemote(q.providers[job.Kind], job)
+		err = q.cancelRemote(q.providers[job.Route()], job)
 		if q.ctx.Err() != nil {
 			return q.ctx.Err()
 		}
@@ -308,9 +308,9 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		if job.Status == "running" {
 			defer active.mu.Unlock()
 			job.Status = "failed"
-			job.Error = fmt.Sprintf("Radiance didn't finish within %.0f minutes.", deadlines[job.Kind].Minutes())
+			job.Error = fmt.Sprintf("Radiance didn't finish within %.0f minutes.", deadlines[job.Route()].Minutes())
 			if err != nil {
-				job.Error = fmt.Sprintf("Radiance didn't finish within %.0f minutes, and stopping it failed: %v", deadlines[job.Kind].Minutes(), err)
+				job.Error = fmt.Sprintf("Radiance didn't finish within %.0f minutes, and stopping it failed: %v", deadlines[job.Route()].Minutes(), err)
 			}
 			return q.update(active, job, "job.failed")
 		}

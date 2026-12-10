@@ -120,6 +120,7 @@ export function comparisonVariants(
     kind: base.kind,
     label,
     model: base.model,
+    provider: base.provider,
     settings: settings(changes),
   });
   switch (setup.axis) {
@@ -130,7 +131,15 @@ export function comparisonVariants(
         const moved = id === profile.id ? draft : onModel(draft, other, catalogue);
         const body = jobBody({ ...moved, settings: { ...moved.settings, n: 1 } }, other);
         const { prompt: _prompt, ...rest } = (body.request ?? {}) as Record<string, JSONValue>;
-        return [{ kind: body.kind, label: other.name, model: other.id, settings: rest }];
+        return [
+          {
+            kind: body.kind,
+            label: other.name,
+            model: other.id,
+            provider: body.provider,
+            settings: rest,
+          },
+        ];
       });
     case "prompt":
       return promptLines(draft.prompt).map((line, index) =>

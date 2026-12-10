@@ -11,7 +11,6 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -94,7 +93,6 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	}
 	jobs := make([]store.Job, 0, c.Members)
 	seed := rand.Uint32()
-	kind := jobKind(c.Kind, c.Provider)
 	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
 	if err != nil {
 		return nil, "", err
@@ -143,7 +141,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if err != nil {
 			return nil, "", fmt.Errorf("encode Dream input: %w", err)
 		}
-		job := store.Job{Kind: kind, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID), Origin: "dream",
+		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID), Origin: "dream",
 			Action: cardActions[c.Source]}
 		if c.ProjectID != nil {
 			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
@@ -172,8 +170,7 @@ func (s *service) constrain(ctx context.Context, a store.Account, job store.Job,
 	if err := json.Unmarshal(prepared.Request, &params); err != nil {
 		return job, err
 	}
-	kind := strings.TrimPrefix(job.Kind, "cloud.")
-	applyLimits(params, p, kind, a.Access.Features["loras"], index)
+	applyLimits(params, p, job.Kind, a.Access.Features["loras"], index)
 	job.Request, err = json.Marshal(params)
 	return job, err
 }

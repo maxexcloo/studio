@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import type { DreamVersionedPolicy, StoreBackend, StoreWorkDefaults } from "studio-web/types";
+import type { DreamVersionedPolicy, StoreProvider, StoreWorkDefaults } from "studio-web/types";
 
 import {
   useAdmin,
@@ -54,9 +54,9 @@ export default function Defaults() {
     (models.data ?? []).filter(
       (m) => m.capabilities.kind === kind && (!edit || m.capabilities.edit),
     );
-  const backend = (label: string, value: StoreBackend, onChange: (v: StoreBackend) => void) => (
+  const provider = (label: string, value: StoreProvider, onChange: (v: StoreProvider) => void) => (
     <Row label={label}>
-      <Segmented<StoreBackend>
+      <Segmented<StoreProvider>
         label={label}
         value={value}
         onChange={onChange}
@@ -110,11 +110,11 @@ export default function Defaults() {
           </Group>
           <Show when={hasPlugin(me, "dream") && hasPlugin(me, "cloud")}>
             <Group title="Dream">
-              {backend("Images", w().dreamImageBackend, (dreamImageBackend) =>
-                set({ dreamImageBackend }),
+              {provider("Images", w().dreamImageProvider, (dreamImageProvider) =>
+                set({ dreamImageProvider }),
               )}
-              {backend("Videos", w().dreamVideoBackend, (dreamVideoBackend) =>
-                set({ dreamVideoBackend }),
+              {provider("Videos", w().dreamVideoProvider, (dreamVideoProvider) =>
+                set({ dreamVideoProvider }),
               )}
             </Group>
           </Show>

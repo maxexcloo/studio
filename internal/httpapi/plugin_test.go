@@ -43,7 +43,7 @@ func (examplePlugin) Configure(s plugin.Services, settings map[string]any) (plug
 			INSERT INTO example_greeting VALUES ('hello');
 		`)}},
 		Events: []string{"ready"},
-		Jobs:   map[string]queue.Provider{"sample": exampleJob{}},
+		Jobs:   map[string]queue.Provider{"image": exampleJob{}},
 		Tasks: []func(context.Context){func(ctx context.Context) {
 			_ = s.Publish(1, "ready", message)
 			<-ctx.Done()
@@ -82,8 +82,8 @@ func TestPluginContributions(t *testing.T) {
 	}
 	defer db.Close()
 	hub := events.New()
-	cfg := map[string]config.Plugin{"example": {Enabled: true, Settings: map[string]any{"message": "Studio"}}, "unregistered": {Enabled: false}}
-	factories := map[string]plugin.Plugin{"example": examplePlugin{}}
+	cfg := map[string]config.Plugin{"cloud": {Enabled: true, Settings: map[string]any{"message": "Studio"}}, "unregistered": {Enabled: false}}
+	factories := map[string]plugin.Plugin{"cloud": examplePlugin{}}
 	enabled, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub, tools.Studio)
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestPluginContributions(t *testing.T) {
 	if _, err := plugin.Load(ctx, factories, cfg, plugin.Services{Store: db}, hub, tools.Studio); err != nil {
 		t.Fatalf("plugin migration was reapplied: %v", err)
 	}
-	part := enabled["example"]
+	part := enabled["cloud"]
 	if len(enabled) != 1 {
 		t.Fatal("plugin enablement was lost")
 	}
@@ -115,7 +115,7 @@ func TestPluginContributions(t *testing.T) {
 	defer server.Close()
 	defer server.CloseClientConnections()
 	f := fixture{url: server.URL, client: &http.Client{Timeout: 10 * time.Second}}
-	res := request(t, f, "GET", "/api/plugins/example/greeting", "", nil, 200)
+	res := request(t, f, "GET", "/api/plugins/cloud/greeting", "", nil, 200)
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	value, err := part.Tools["greet"].Call(ctx, store.Account{ID: 1}, nil)
@@ -129,8 +129,8 @@ func TestPluginContributions(t *testing.T) {
 		part.Tasks[0](ctx)
 	}()
 	defer func() { cancel(); <-taskDone }()
-	eventOf(t, stream, "example.ready")
-	job := submit(t, f, "example.sample")
+	eventOf(t, stream, "cloud.ready")
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"fixture","request":{"prompt":"a gum tree"}}`, nil, 202))
 	done := eventOf(t, stream, "job.done")
 	var result store.Job
 	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {

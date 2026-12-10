@@ -23,6 +23,7 @@ const maxVariants = 26
 type variantInput struct {
 	Label    string                     `json:"label,omitempty"`
 	Kind     string                     `json:"kind"`
+	Provider store.Provider             `json:"provider,omitempty"`
 	Model    string                     `json:"model"`
 	Settings map[string]json.RawMessage `json:"settings,omitempty"`
 }
@@ -97,8 +98,8 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 			return err
 		}
 		for i, item := range items {
-			_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,media_id)
-				VALUES (?,?,'',?,?,?,?)`, out.ID, i, queue.ReusedKind(item.Kind, item.Model), item.Model, requests[i], item.ID)
+			_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,media_id)
+				VALUES (?,?,'',?,?,?,?,?)`, out.ID, i, item.Kind, queue.ReusedProvider(item.Kind, item.Model), item.Model, requests[i], item.ID)
 			if err != nil {
 				return err
 			}
@@ -151,8 +152,8 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,media_id)
-			VALUES (?,0,'Original',?,?,?,?)`, out.ID, queue.ReusedKind(item.Kind, item.Model), item.Model, mediaRequest(item), item.ID)
+		_, err = tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,media_id)
+			VALUES (?,0,'Original',?,?,?,?,?)`, out.ID, item.Kind, queue.ReusedProvider(item.Kind, item.Model), item.Model, mediaRequest(item), item.ID)
 		if err != nil {
 			return err
 		}
@@ -268,9 +269,7 @@ func comparisonJobs(input runInput) ([]store.Job, error) {
 	}
 	jobs := make([]store.Job, 0, len(input.Variants))
 	for _, variant := range input.Variants {
-		switch variant.Kind {
-		case "image", "video", "cloud.image", "cloud.video":
-		default:
+		if variant.Kind != "image" && variant.Kind != "video" || variant.Provider != "" && variant.Provider != store.ProviderRadiance && variant.Provider != store.ProviderCloud {
 			return nil, errInput
 		}
 		model := strings.TrimSpace(variant.Model)
@@ -289,15 +288,15 @@ func comparisonJobs(input runInput) ([]store.Job, error) {
 		if err != nil {
 			return nil, err
 		}
-		jobs = append(jobs, store.Job{Kind: variant.Kind, Model: model, Request: request, ParentID: input.SourceID})
+		jobs = append(jobs, store.Job{Kind: variant.Kind, Provider: variant.Provider, Model: model, Request: request, ParentID: input.SourceID})
 	}
 	return jobs, nil
 }
 
 func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, jobs []store.Job, variants []variantInput) error {
 	for i, job := range jobs {
-		_, err := tx.ExecContext(ctx, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id) VALUES (?,?,?,?,?,?,?)",
-			out.ID, start+i, strings.TrimSpace(variants[i].Label), job.Kind, job.Model, string(job.Request), job.ID)
+		_, err := tx.ExecContext(ctx, "INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,job_id) VALUES (?,?,?,?,?,?,?,?)",
+			out.ID, start+i, strings.TrimSpace(variants[i].Label), job.Kind, job.Provider, job.Model, string(job.Request), job.ID)
 		if err != nil {
 			return err
 		}
@@ -333,10 +332,10 @@ func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.A
 	var old *int64
 	var request string
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT v.kind,v.model,v.request,v.job_id,c.source_id FROM comparison_variants v
+		return tx.QueryRowContext(ctx, `SELECT v.kind,v.provider,v.model,v.request,v.job_id,c.source_id FROM comparison_variants v
 			JOIN comparisons c ON c.id=v.comparison_id LEFT JOIN jobs j ON j.id=v.job_id
 			WHERE c.account_id=? AND c.id=? AND v.position=? AND c.archived_at IS NULL AND v.media_id IS NULL
-			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, id, position).Scan(&job.Kind, &job.Model, &request, &old, &job.ParentID)
+			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, id, position).Scan(&job.Kind, &job.Provider, &job.Model, &request, &old, &job.ParentID)
 	})
 	if !respond(w, err) {
 		return
@@ -400,7 +399,7 @@ func (s *service) template(ctx context.Context, account, id int64) (runInput, er
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT label,kind,model,request FROM comparison_variants
+		rows, err := tx.QueryContext(ctx, `SELECT label,kind,provider,model,request FROM comparison_variants
 			WHERE comparison_id=? ORDER BY position`, id)
 		if err != nil {
 			return err
@@ -408,7 +407,7 @@ func (s *service) template(ctx context.Context, account, id int64) (runInput, er
 		input.Variants, err = store.Collect(rows, func(rows *sql.Rows) (variantInput, error) {
 			var variant variantInput
 			var request string
-			if err := rows.Scan(&variant.Label, &variant.Kind, &variant.Model, &request); err != nil {
+			if err := rows.Scan(&variant.Label, &variant.Kind, &variant.Provider, &variant.Model, &request); err != nil {
 				return variant, err
 			}
 			if err := json.Unmarshal([]byte(request), &variant.Settings); err != nil {

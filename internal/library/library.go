@@ -139,7 +139,7 @@ func (l library) prepare(ctx context.Context, account store.Account, job store.J
 		if err := json.Unmarshal(e.Data, &settings); err != nil {
 			return err
 		}
-		if settings.Kind == job.Kind {
+		if settings.Kind == job.Route() {
 			for key, value := range settings.Defaults {
 				// A video's target frames it, which Radiance refuses beside a size.
 				if _, set := params[key]; !set && (key != "size" || params["target"] == nil) {

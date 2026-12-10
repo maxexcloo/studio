@@ -64,9 +64,8 @@ export const titleOf = (comparison: Comparison) =>
 
 export const archived = (comparison: Comparison) => comparison.archivedAt !== undefined;
 
-/** What a job kind makes: images or videos, cloud or local. */
-export const outputOf = (kind = "image"): Kind =>
-  kind.replace("cloud.", "") === "video" ? "video" : "image";
+/** What a job kind makes: images or videos. */
+export const outputOf = (kind = "image"): Kind => (kind === "video" ? "video" : "image");
 
 /** What a comparison's variants make. */
 export const kindOf = (comparison: Comparison) => outputOf(comparison.variants?.[0]?.kind);

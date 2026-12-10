@@ -50,7 +50,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
       kind === "image" || kind === "video"
         ? (cloudModels.data ?? []).flatMap((m) => {
             const model = m as { id?: string; kind?: string };
-            return model.id && model.kind === `cloud.${kind}`
+            return model.id && model.kind === kind
               ? [{ value: model.id, label: modelName(model.id) }]
               : [];
           })

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 )
 
@@ -217,8 +216,8 @@ func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, erro
 		}
 		r := &out[i].Recent
 		for _, row := range usage {
-			cloud := strings.HasPrefix(row.Kind, "cloud.")
-			if strings.HasSuffix(row.Kind, "video") {
+			cloud := row.Provider == ProviderCloud
+			if row.Kind == "video" {
 				r.Videos += row.Outputs
 			} else {
 				r.Images += row.Outputs

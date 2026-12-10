@@ -251,7 +251,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	// Settings › Defaults pick the model when none is named.
-	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance","imageModel":"%s-b","editModel":"%s-b"}`,
+	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","imageModel":"%s-b","editModel":"%s-b"}`,
 		radiancefake.ImageModel, radiancefake.InpaintModel), nil, 200).Body.Close()
 	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ImageModel + "-b",
 		fmt.Sprintf(`{"prompt":"waves","references":[%d]}`, uploaded.Media.ID): radiancefake.InpaintModel + "-b"} {
