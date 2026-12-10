@@ -164,3 +164,18 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 		t.Fatalf("an account with uncensored access lost its LoRAs: %v", got)
 	}
 }
+
+func TestFixedStepsModelsAreNotComparedOnSteps(t *testing.T) {
+	source := base{model: "a", params: map[string]any{"num_inference_steps": 8.0}}
+	steps := func(k learnt) bool {
+		for _, x := range comparisonAxes(source, []string{"a"}, nil, nil, k) {
+			if x.name == "steps" {
+				return true
+			}
+		}
+		return false
+	}
+	if !steps(learnt{}) || steps(learnt{fixedSteps: map[string]bool{"a": true}}) {
+		t.Fatal("steps should be compared except on a model whose card fixes them")
+	}
+}

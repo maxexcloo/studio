@@ -126,6 +126,8 @@ type learnt struct {
 	subjects map[string]subjectRecord
 	loras    library.LoRAs
 	families map[string]string
+	// fixedSteps names the models whose card gives one step count, which they won't vary.
+	fixedSteps map[string]bool
 }
 
 // comparisonAxes lists what a comparison from this base can vary, within its project's limits:
@@ -257,7 +259,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 			weight: axisWeights["strength"] * share, sides: []side{at(target.Weight), at(changed[0])}, third: &third})
 	}
 	steps, ok := number(params["num_inference_steps"])
-	if ok && steps > 0 {
+	if ok && steps > 0 && !k.fixedSteps[b.model] {
 		next, other := math.Round(steps/2), steps*2
 		if steps <= 12 {
 			next, other = steps*2, math.Round(steps/2)

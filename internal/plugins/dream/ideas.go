@@ -189,6 +189,10 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	if err != nil {
 		return card{}, err
 	}
+	fixed := map[string]bool{}
+	for model, sh := range shapes {
+		fixed[model] = sh.fixedSteps
+	}
 	// The card is drafted in a read, which may take a while over a large gallery, and written
 	// afterwards only if Dream's state hasn't changed meanwhile.
 	var c card
@@ -203,7 +207,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		}
 		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
 			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: steering,
-			learnt: learnt{families: families}, dropSteers: &dropSteers}
+			learnt: learnt{families: families, fixedSteps: fixed}, dropSteers: &dropSteers}
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
 			Scan(&b.count, &b.kindCount); err != nil {
 			return err
@@ -768,6 +772,8 @@ func (b builder) animate() (card, error) {
 type shape struct {
 	rank          int
 	width, height int
+	// fixedSteps is true when the card gives one step count, which the model runs and refuses to change.
+	fixedSteps bool
 }
 
 // remasterScale is the least a remaster's frame grows its source's pixels on a model of the same tier.
@@ -805,7 +811,7 @@ func (s *service) shapes(ctx context.Context, a store.Account, kind string, mode
 		steps, _ := number(params["num_inference_steps"])
 		size, _ := params["size"].(string)
 		width, height := radiance.Size(size)
-		out[model] = shape{rank: slices.Index(queue.Tiers, cards[model].Tier(int(steps))), width: width, height: height}
+		out[model] = shape{rank: slices.Index(queue.Tiers, cards[model].Tier(int(steps))), width: width, height: height, fixedSteps: cards[model].FixedSteps > 0}
 	}
 	return out
 }
