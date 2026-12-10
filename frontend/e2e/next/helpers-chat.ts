@@ -30,6 +30,8 @@ export async function openChat(page: Page, title: string) {
   await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(title);
   await chats.getByText(title, { exact: true }).click();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  // Phones slide the thread in; wait for it to land.
+  await expect(messageBox(page)).toBeInViewport();
 }
 
 /** Opens an empty chat. */

@@ -55,10 +55,9 @@ test("Number keys pick the winner, which likes it, and again clears it", async (
   const [second] = (await generate(request, { prompt: unique("A blue buoy"), seed: 6 })).results;
   const id = await compare(request, title, [first!, second!]);
   await open(page, `/compare/${id}`);
-  // Phones scroll through the sides; desktop shows them side by side.
-  await expect(
-    page.getByRole("radio", { name: isPhone(page) ? "Scroll" : "Side by Side", exact: true }),
-  ).toBeChecked();
+  // Desktop shows the sides side by side; phones choose their layout from More.
+  if (!isPhone(page))
+    await expect(page.getByRole("radio", { name: "Side by Side", exact: true })).toBeChecked();
   await expect(heading(page, title)).toBeVisible();
   await page.keyboard.press("2");
   await expect.poll(async () => (await read(request, id)).winnerId).toBe(second);
@@ -93,7 +92,7 @@ test("A comparison's winner is a liked variant the list can filter by @shared", 
   await expect(page.getByText("No comparisons match.")).toBeVisible();
 });
 
-test("Split shows two variants to compare", async ({ page, request }) => {
+test("Split shows two variants to compare @shared", async ({ page, request }) => {
   const title = unique("Three Lights");
   const ids = [];
   for (const [index, colour] of [

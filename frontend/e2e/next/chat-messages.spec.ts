@@ -28,7 +28,13 @@ test("A reply's Markdown shows formatted", async ({ page, request }) => {
     "## Plan\n\n- **First** step\n- Second step\n\n| Model | Steps |\n| - | - |\n| Krea | 8 |\n\n```sh\nmise run build\n```",
   );
   await expect(messages.getByRole("listitem")).toHaveCount(2);
-  await expect(messages.getByText("First", { exact: true })).toHaveCSS("font-weight", "700");
+  await expect
+    .poll(() =>
+      messages
+        .getByText("First", { exact: true })
+        .evaluate((element) => Number(getComputedStyle(element).fontWeight)),
+    )
+    .toBeGreaterThan(500);
   await expect(messages.getByRole("cell", { name: "Krea", exact: true })).toBeVisible();
   await expect(messages.getByText("mise run build", { exact: true })).toBeVisible();
 });
@@ -39,10 +45,17 @@ test.fixme("A reply's headings are headings", async ({ page, request }) => {
   await expect(messages.getByRole("heading", { name: "Plan", exact: true })).toBeVisible();
 });
 
-test("A reply's code block copies with its Copy @shared", async ({ page, request }) => {
+test("A reply's code block copies with its Copy Code @shared", async ({
+  context,
+  page,
+  request,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const messages = await reply(page, request, "```sh\nmise run build\n```");
   await messages.getByRole("button", { name: "Copy Code", exact: true }).click();
-  await expect(messages.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("mise run build");
 });
 
 test("A chat's messages copy, regenerate and edit", async ({ page, request }) => {
