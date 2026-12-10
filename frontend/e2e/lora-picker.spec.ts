@@ -122,7 +122,10 @@ test("A used LoRA shows its newest result and Most Used sorts by runs @shared", 
   page,
   request,
 }) => {
-  await generate(request, { prompt: unique("A lit orchard"), loras: ["fixture-adapter:1"] });
+  await generate(request, {
+    prompt: unique("A lit orchard"),
+    loras: [{ name: "fixture-adapter", strength: 1 }],
+  });
   await page.goto("/images");
   const { choices } = await openLoras(page);
   await expect(
