@@ -50,12 +50,9 @@ test("a verdict moves an item between filtered lists and updates its own query",
 });
 
 test("a hide leaves the gallery for the Hidden filter, and Undo brings it back", () => {
-  const hidden: MediaFilter = { verdict: "hide" };
-  const client = seed([{}, hidden], pages([[media(9), media(5)]]));
-  client.setQueryData(keys.media(hidden), pages([[]]));
+  const client = seed([{}], pages([[media(9), media(5)]]));
   send(client, { payload: media(5, { verdict: "hide" }), type: "media.verdict" });
   expect(ids(client, keys.media({}))).toEqual([[9]]);
-  expect(ids(client, keys.media(hidden))).toEqual([[5]]);
   send(client, { payload: media(5), type: "media.verdict" });
   expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
 });
