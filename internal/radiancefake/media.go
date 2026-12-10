@@ -68,6 +68,16 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 	}
 	if input.Stream {
 		w.Header().Set("Content-Type", "text/event-stream")
+		// Radiance streams a refusal made while the model loads untyped, and one made while it
+		// runs as an error event.
+		switch input.Prompt {
+		case "fixture:load-timeout":
+			_ = event(w, "", map[string]any{"error": map[string]string{"message": "fixture did not open within the load timeout", "type": "service_unavailable"}})
+			return
+		case "fixture:refused-in-stream":
+			_ = event(w, "error", map[string]any{"type": "error", "error": map[string]string{"message": "fixture refused the steps", "type": "invalid_request_error"}})
+			return
+		}
 	}
 	// Radiance renders a request's images as one batch: each preview step sends every image's
 	// preview, then every image completes.
