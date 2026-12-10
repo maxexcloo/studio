@@ -165,9 +165,8 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			ORDER BY `+order+` LIMIT ?10 OFFSET ?12
 		)
 		SELECT id,title,prompt,status,created_at,archived_at,parent_id,source_id,winner_id,
-		 (SELECT iif(count(*)=count(seed) AND count(DISTINCT seed)=1,min(seed),NULL) FROM (SELECT
-				CASE WHEN json_type(request,'$.seed')='integer' THEN request->>'$.seed' END AS seed
-				FROM comparison_variants WHERE comparison_id=page.id)),
+		 (SELECT iif(count(*)=count(seed) AND count(DISTINCT seed)=1,min(seed),NULL)
+				FROM comparison_variants WHERE comparison_id=page.id),
 		 (SELECT json_group_array(json_object('position',v.position,'label',v.label,'kind',v.kind,'provider',v.provider,
 				'model',v.model,'jobId',v.job_id,'status',iif(v.media_id IS NULL,coalesce(j.status,'cleared'),'done'),'progress',coalesce(j.progress,0),
 				'error',coalesce(j.error,''),'mediaIds',json((SELECT json_group_array(m.id ORDER BY ids.key)
