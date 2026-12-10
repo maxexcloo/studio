@@ -1,9 +1,12 @@
 import { ArrowDownUp, Search, SlidersHorizontal, SquareCheck, Upload, X } from "lucide";
 import { createSignal, Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { Slider } from "../../ui/slider";
+import { FilterPanel } from "./filters";
 import { ImportMenu } from "./import";
 import {
   activeCount,
@@ -11,6 +14,7 @@ import {
   choose,
   RUN_SORTS,
   selecting,
+  TILES,
   setSelecting,
   type Kind,
   type Sort,
@@ -24,11 +28,10 @@ const SORTS: [Sort, string][] = [
   ["random", "Random"],
   ["variety", "Variety"],
 ];
-/** Search, the View menu, Sort, Filters, Select and Import; search expands over the row on phones. */
+/** Search, the View menu, Zoom, Sort, Filters, Select and Import; search expands over the row on phones. */
 export function Toolbar(props: {
   kind: Kind;
   count?: number;
-  onFilters: () => void;
   search: (el: HTMLInputElement) => void;
 }) {
   const c = () => choices(props.kind);
@@ -103,18 +106,30 @@ export function Toolbar(props: {
           </>
         }
       >
+        <div class="hidden md:flex md:w-64">{field(false)}</div>
+        <Button
+          class="md:hidden"
+          disabled={empty()}
+          variant={c().q ? "secondary" : "ghost"}
+          label="Search"
+          onClick={() => setSearching(true)}
+        >
+          <Icon of={Search} />
+        </Button>
         <ViewMenu kind={props.kind} count={props.count} />
         <div class="ml-auto flex items-center gap-0.5 md:gap-1">
-          <div class="hidden md:flex">{field(false)}</div>
-          <Button
-            class="md:hidden"
-            disabled={empty()}
-            variant={c().q ? "secondary" : "ghost"}
-            label="Search"
-            onClick={() => setSearching(true)}
-          >
-            <Icon of={Search} />
-          </Button>
+          <Show when={desktop()}>
+            <Slider
+              label="Zoom"
+              hideLabel
+              class="w-24"
+              min={0}
+              max={2}
+              value={TILES.indexOf(c().tile)}
+              onChange={(i) => choose(props.kind, { tile: TILES[i] })}
+              format={(i) => TILES[i]}
+            />
+          </Show>
           <Menu
             label="Sort"
             items={sortItems()}
@@ -124,20 +139,26 @@ export function Toolbar(props: {
               </Button>
             )}
           />
-          <Button
-            variant={activeCount(c()) ? "secondary" : "ghost"}
-            label="Filters"
-            class="relative"
-            disabled={grouped() || empty()}
-            onClick={() => props.onFilters()}
-          >
-            <Icon of={SlidersHorizontal} />
-            <Show when={activeCount(c())}>
-              <span class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-foreground px-1 text-xs leading-4 font-medium text-background tabular-nums">
-                {activeCount(c())}
-              </span>
-            </Show>
-          </Button>
+          <FilterPanel
+            kind={props.kind}
+            count={props.count}
+            trigger={(p) => (
+              <Button
+                {...p}
+                variant={activeCount(c()) ? "secondary" : "ghost"}
+                label="Filters"
+                class="relative"
+                disabled={grouped() || empty()}
+              >
+                <Icon of={SlidersHorizontal} />
+                <Show when={activeCount(c())}>
+                  <span class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-foreground px-1 text-xs leading-4 font-medium text-background tabular-nums">
+                    {activeCount(c())}
+                  </span>
+                </Show>
+              </Button>
+            )}
+          />
           <Button
             variant={selecting(props.kind) ? "secondary" : "ghost"}
             label={selecting(props.kind) ? "Done Selecting" : "Select"}

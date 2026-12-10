@@ -17,10 +17,12 @@ import { Scrubber } from "./scrubber";
 import {
   activeCount,
   choices,
+  choose,
   clearFilters,
   filterOf,
   selecting,
   setTransient,
+  TILES,
   transient,
   type Kind,
 } from "./state";
@@ -186,6 +188,10 @@ export function Results(props: {
             cells={cells()}
             days={c().sort === "newest" || c().sort === "oldest"}
             tile={c().tile}
+            onZoom={(by) => {
+              const next = TILES[TILES.indexOf(c().tile) + by];
+              if (next) choose(props.kind, { tile: next });
+            }}
             captions={prefs.isSuccess ? prefs.data?.tileCaptions !== false : true}
             models={models.isSuccess ? models.data : undefined}
             lines={lines()}

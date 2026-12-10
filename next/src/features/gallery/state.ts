@@ -151,6 +151,8 @@ export const RUN_SORTS = {
   name: "Name A–Z",
   nameReverse: "Name Z–A",
 } as const;
+/** Tile sizes, small to large. */
+export const TILES = ["s", "m", "l"] as const;
 export const RATINGS = { star: "Starred", neutral: "Unrated", hide: "Hidden" } as const;
 export const VIEWED = { unviewed: "Unviewed", viewed: "Viewed" } as const;
 export const WORK = { finished: "Finished Only" } as const;
