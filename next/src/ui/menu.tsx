@@ -41,7 +41,7 @@ export function Items(props: { items: MenuItem[] }) {
                 disabled={item.disabled}
                 closeOnSelect={item.checked === undefined}
                 // A checked option is one choice of its section.
-                role={item.checked === undefined ? undefined : "menuitemradio"}
+                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
                 aria-checked={
                   item.checked === undefined
                     ? undefined
