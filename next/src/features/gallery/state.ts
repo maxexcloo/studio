@@ -9,7 +9,7 @@ import { persisted } from "../../lib/persisted";
 export type Kind = "image" | "video";
 export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";
 const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
-export type Sort = "newest" | "oldest" | "starred" | "random" | "variety";
+export type Sort = "newest" | "oldest" | "starred" | "shuffle";
 type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long";
 
@@ -18,7 +18,7 @@ export type Choices = Record<Facet, string[]> & {
   view: string;
   q: string;
   sort: Sort;
-  /** Fixes the order of the Random and Variety sorts until one is picked again. */
+  /** Fixes the order of the Shuffle sort until one is picked again. */
   seed: string;
   date: DateRange;
   rating: "" | "star" | "neutral" | "hide";
@@ -178,7 +178,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
   const f: MediaFilter = {
     kind,
     sort: c.sort,
-    seed: c.sort === "random" || c.sort === "variety" ? c.seed : undefined,
+    seed: c.sort === "shuffle" ? c.seed : undefined,
     q: c.q.trim() || undefined,
     collection,
     trash: c.view === "trash" ? "1" : undefined,

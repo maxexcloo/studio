@@ -80,8 +80,8 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	query := r.URL.Query()
 	f, err := a.parseGallery(query)
-	if err != nil || (f.Sort == "random" || f.Sort == "variety") && f.Seed == "" {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid gallery filter; random and variety sorts need a seed")
+	if err != nil || f.Sort == "shuffle" && f.Seed == "" {
+		plugin.Problem(w, http.StatusBadRequest, "Invalid gallery filter; shuffle sort needs a seed")
 		return
 	}
 	// Each id keeps that item, in the order given, such as the media a comparison shows.

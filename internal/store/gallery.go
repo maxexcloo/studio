@@ -44,7 +44,7 @@ type GalleryFilter struct {
 	Trash       bool     `json:"trash,omitempty"`
 	Search      string   `json:"q,omitempty"`
 	Sort        string   `json:"sort,omitempty"`
-	// Seed orders the random and variety sorts.
+	// Seed orders the shuffle sort.
 	Seed string `json:"seed,omitempty"`
 	// IDs keeps only these items, in this order, such as Similar's ranking.
 	IDs []int64 `json:"-"`
@@ -114,11 +114,8 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 			" ORDER BY rank.key LIMIT ? OFFSET ?", append(append([]any{string(ids)}, args...), limit, offset)...)
 	case filter.Sort == "starred":
 		return s.galleryPage(ctx, clause, args, "verdict = 'star' DESC, created_at DESC, id DESC", nil, limit, offset)
-	case filter.Sort == "random":
-		a, b := shuffle(filter.Seed)
-		return s.galleryPage(ctx, clause, args, shuffled+", id", []any{a, b}, limit, offset)
-	case filter.Sort == "variety":
-		order, err := s.varietyOrder(ctx, account, filter, clause, args)
+	case filter.Sort == "shuffle":
+		order, err := s.shuffleOrder(ctx, account, filter, clause, args)
 		if err != nil || offset >= len(order) {
 			return []Media{}, err
 		}
@@ -173,17 +170,17 @@ func shuffle(seed string) (int64, int64) {
 	return 1 + int64(binary.BigEndian.Uint32(sum[:4]))%4294967310, int64(binary.BigEndian.Uint32(sum[4:8]))
 }
 
-// varietyOrder takes one member of each set at a time, then alternates lanes of origin, model
+// shuffleOrder takes one member of each set at a time, then alternates lanes of origin, model
 // and 90-day age. Ordering the whole filtered gallery costs a window pass, so each seed's order
 // is kept (a few recent ones per Store) and pages slice it: a page reflects the gallery as it was
 // when the seed was first read, so new items wait for a new seed and removed ones drop out of
 // their page, leaving it short.
-func (s *Store) varietyOrder(ctx context.Context, account int64, filter GalleryFilter, clause string, args []any) ([]int64, error) {
+func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryFilter, clause string, args []any) ([]int64, error) {
 	key, _ := json.Marshal(struct {
 		Account int64
 		Filter  GalleryFilter
 	}{account, filter})
-	if order, ok := s.variety.get(string(key)); ok {
+	if order, ok := s.shuffles.get(string(key)); ok {
 		return order, nil
 	}
 	a, b := shuffle(filter.Seed)
@@ -206,7 +203,7 @@ func (s *Store) varietyOrder(ctx context.Context, account int64, filter GalleryF
 	if err != nil {
 		return nil, err
 	}
-	s.variety.put(string(key), order)
+	s.shuffles.put(string(key), order)
 	return order, nil
 }
 

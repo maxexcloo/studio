@@ -51,16 +51,15 @@ export const sortLabels = {
   newest: "Newest First",
   oldest: "Oldest First",
   starred: "Liked First",
-  random: "Random",
-  variety: "Variety",
+  shuffle: "Shuffle",
 };
 export type Sort = keyof typeof sortLabels;
 export const sortGroups = [
   { newest: sortLabels.newest, oldest: sortLabels.oldest },
   { starred: sortLabels.starred },
-  { random: sortLabels.random, variety: sortLabels.variety },
+  { shuffle: sortLabels.shuffle },
 ];
-/** Random and Variety keep one order for the session, so paging and returning agree. */
+/** Shuffle keeps one order for the session, so paging and returning agree. */
 const shuffleSeed = String(Math.floor(Math.random() * 2 ** 31));
 
 export type Strictness = "close" | "loose" | "similar";
@@ -153,7 +152,7 @@ export function filterOf({
     filter.similar = transient.similar;
     filter.strictness = strictness;
   } else if (sort !== "newest") filter.sort = sort;
-  if (filter.sort === "random" || filter.sort === "variety") filter.seed = shuffleSeed;
+  if (filter.sort === "shuffle") filter.seed = shuffleSeed;
   return filter;
 }
 

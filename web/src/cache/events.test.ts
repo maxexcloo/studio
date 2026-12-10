@@ -98,7 +98,7 @@ test("facet filters and unordered sorts refetch rather than insert", () => {
   const lists: MediaFilter[] = [
     { lora: ["detail"] },
     { collection: "c" },
-    { seed: "s", sort: "random" },
+    { seed: "s", sort: "shuffle" },
   ];
   const client = seed(lists, pages([[media(9)]]));
   send(client, { payload: media(7), type: "media.created" });
