@@ -29,8 +29,6 @@ const (
 	maxImagesPerJob = 8
 )
 
-var tiers = []string{"turbo", "fast", "standard", "quality"}
-
 type loraArgument struct {
 	Name     string   `json:"name"`
 	Strength *float64 `json:"strength,omitempty"`
@@ -121,7 +119,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(args.Title) > store.MaxTitle {
 		return nil, invalid(fmt.Sprintf("keep the title to %d bytes", store.MaxTitle))
 	}
-	if args.Tier != "" && len(args.Models) > 0 || args.Tier != "" && !slices.Contains(tiers, args.Tier) {
+	if args.Tier != "" && len(args.Models) > 0 || args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
 		return nil, invalid("give models or a tier, not both")
 	}
 	people, err := s.people(ctx, a, args.People)

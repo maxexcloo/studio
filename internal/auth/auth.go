@@ -2,9 +2,7 @@ package auth
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
@@ -65,7 +63,7 @@ func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string
 
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session, error) {
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		key := hash(cookie.Value)
+		key := store.TokenHash(cookie.Value)
 		account, err := s.db.Session(r.Context(), key)
 		if err == nil && account.Local == s.local {
 			return Session{Account: account, Key: key}, nil
@@ -91,7 +89,7 @@ func (s *Service) Active(ctx context.Context, session Session) bool {
 
 func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		if err := s.db.DeleteSession(r.Context(), hash(cookie.Value)); err != nil {
+		if err := s.db.DeleteSession(r.Context(), store.TokenHash(cookie.Value)); err != nil {
 			return err
 		}
 	}
@@ -101,7 +99,7 @@ func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Service) session(ctx context.Context, account store.Account) (token, key string, err error) {
 	token = oauth2.GenerateVerifier()
-	key = hash(token)
+	key = store.TokenHash(token)
 	return token, key, s.db.SaveSession(ctx, account.ID, key, time.Now().Add(sessionAge))
 }
 
@@ -121,14 +119,9 @@ func (s *Service) cookie(w http.ResponseWriter, name, value string, maxAge int) 
 	})
 }
 
-func hash(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
-}
-
 func (s *Service) SessionKey(r *http.Request) string {
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		return hash(cookie.Value)
+		return store.TokenHash(cookie.Value)
 	}
 	return ""
 }
