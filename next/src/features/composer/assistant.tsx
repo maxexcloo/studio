@@ -1,9 +1,9 @@
-import { Music, Sparkles, WandSparkles } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { Music, WandSparkles } from "lucide";
+import { createSignal, Show } from "solid-js";
 import type { ChatAssistantInputInput } from "studio-web/types";
 
 import { useChatModels } from "../../queries/chat";
-import { askAssistant, useStyles } from "../../queries/composer";
+import { askAssistant } from "../../queries/composer";
 import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
@@ -16,7 +16,7 @@ import { draft, updateDraft } from "./draft";
 import { busy, propose, setBusy } from "./proposal";
 import { useCurrent } from "./submit";
 
-/** The AI tools (prompt help): ideas for an empty prompt, otherwise Improve Prompt, its styles, suggested changes and custom changes. */
+/** The AI tools (prompt help): ideas for an empty prompt, otherwise suggested and custom changes, a soundtrack and a negative prompt. */
 export function AssistantChip() {
   const me = useMe();
   return (
@@ -30,7 +30,6 @@ function Tools() {
   const { current } = useCurrent();
   const work = useWorkDefaults(),
     models = useChatModels();
-  const styles = useStyles("improve");
   const [custom, setCustom] = createSignal(false);
   const [change, setChange] = createSignal("");
   const model = () =>
@@ -95,27 +94,6 @@ function Tools() {
             }
           >
             <div class="space-y-1">
-              <Choice onClick={() => run("Improving Prompt…", input("rewrite"), close)}>
-                <span class="flex items-center gap-2">
-                  <Icon of={Sparkles} class="size-4" />
-                  Improve Prompt
-                </span>
-              </Choice>
-              <Show when={styles.data?.length}>
-                <p class="px-3 pt-2 text-xs text-muted">Styles</p>
-                <For each={styles.data}>
-                  {(s) => (
-                    <Choice
-                      onClick={() =>
-                        run(`Applying ${s.name}…`, input("rewrite", { templateId: s.id }), close)
-                      }
-                      hint={s.group}
-                    >
-                      {s.name}
-                    </Choice>
-                  )}
-                </For>
-              </Show>
               <Suggested model={model()} pick={(text) => askChange(text, close)} />
               <Show when={current()?.caps.audio}>
                 <Choice

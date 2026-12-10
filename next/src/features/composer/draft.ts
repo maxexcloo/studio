@@ -35,6 +35,8 @@ export type Draft = {
   upscale: boolean;
   videoMode: VideoMode;
   parentId?: number;
+  /** The Improve Prompt style Studio enhances the prompt with; unset follows Settings. */
+  enhance?: string;
 };
 
 const fresh = (kind: Kind): Draft => ({

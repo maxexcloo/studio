@@ -40,9 +40,12 @@ export function PromptField(props: {
   };
   const generate = () => {
     if (!changed()) return;
+    // A written proposal or the sent prompt runs as it stands.
+    const written = !!proposal() || text().trim() === m.settings.sent;
     props.actions.again(m, {
       prompt: text().trim(),
       ...(proposal() && { seed: m.settings.seed }),
+      ...(written && { enhance: "off" }),
     });
     drafts.delete(m.id);
     props.onDone();
@@ -69,6 +72,9 @@ export function PromptField(props: {
   };
   const tools = () => [
     ...(proposal() ? [{ label: "Undo", onSelect: undo }] : []),
+    ...(m.settings.sent && text().trim() !== m.settings.sent
+      ? [{ label: "Use Sent Prompt", onSelect: () => edit(m.settings.sent!) }]
+      : []),
     ...(hasPlugin(me, "chat") && writer()
       ? [
           {

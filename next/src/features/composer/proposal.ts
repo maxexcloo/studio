@@ -9,7 +9,10 @@ const [proposal, setProposal] = createSignal<{
   summary: string;
 } | null>(null, { ownedWrite: true });
 const [busy, setBusy] = createSignal("", { ownedWrite: true });
+// The last Enhance preview: while the prompt still says it, it's sent as written.
+const [preview, setPreview] = createSignal("", { ownedWrite: true });
 export { busy, proposal, setBusy };
+export const previewed = () => !!preview() && draft().prompt.trim() === preview();
 
 const words = (s: string) => s.match(/[\p{L}\p{N}'’-]+|[^\s\p{L}\p{N}]/gu) ?? [];
 const join = (list: string[]) =>
@@ -39,9 +42,14 @@ export function summarise(before: string, after: string) {
   return added ? `+ ${clip(added)}` : removed ? `− ${clip(removed)}` : "No change";
 }
 
-/** Puts new text in the prompt, remembering what it replaced. */
-export function propose(after: string, summary = summarise(draft().prompt, after)) {
+/** Puts new text in the prompt, remembering what it replaced; `enhanced` marks an Enhance preview. */
+export function propose(
+  after: string,
+  summary = summarise(draft().prompt, after),
+  enhanced = false,
+) {
   setProposal({ before: draft().prompt, after, summary });
+  setPreview(enhanced ? after.trim() : "");
   updateDraft({ prompt: after });
 }
 export function undoProposal() {
