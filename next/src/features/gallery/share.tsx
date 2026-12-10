@@ -78,10 +78,7 @@ export function shareActions() {
   const copied = (what: string, text: string | Promise<string>) =>
     void Promise.resolve(text)
       .then((t) => copy(t))
-      .then(
-        () => toast(`${what} Copied`),
-        () => toast.error(`Couldn't copy the ${what.toLowerCase()}.`),
-      );
+      .catch(() => toast.error(`Couldn't copy the ${what.toLowerCase()}.`));
   const menu = (m: StoreMedia): MenuItem[] => [
     { label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) },
     { label: "Copy Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },

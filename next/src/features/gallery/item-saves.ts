@@ -1,4 +1,3 @@
-import { toast } from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
 import { aspectOf } from "../../api/media";
@@ -28,7 +27,7 @@ export function useItemSaves(base: ReturnType<typeof useItemJobs>["base"]) {
         uncensored: false,
         version: 1,
       })
-      .then(() => toast(`Saved ${name}`), noop);
+      .catch(noop);
   const savePreset = (m: StoreMedia, name: string) =>
     saveItem
       .mutate({
@@ -40,6 +39,6 @@ export function useItemSaves(base: ReturnType<typeof useItemJobs>["base"]) {
         uncensored: false,
         version: 1,
       })
-      .then(() => toast(`Saved ${name}`), noop);
+      .catch(noop);
   return { savePerson, savePreset };
 }

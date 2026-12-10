@@ -42,10 +42,7 @@ export function useRecordMenu() {
     ...extra,
     {
       label: "Copy ID",
-      onSelect: () => {
-        void copy(e.id);
-        toast(`Copied ${e.id}`);
-      },
+      onSelect: () => void copy(e.id),
     },
     { label: "Download", onSelect: () => exportEntry(e) },
     { label: "Duplicate…", onSelect: () => openEditor({ entry: blank(e.kind, e), isNew: true }) },

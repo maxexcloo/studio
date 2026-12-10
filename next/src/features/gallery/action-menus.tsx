@@ -1,5 +1,4 @@
 import { useNavigate } from "@solidjs/router";
-import { toast } from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
 import { useSaveFrame, useUpscalers, useVideoEdit } from "../../queries/edits";
@@ -124,14 +123,11 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             {
               label: "Save Frame as Image",
               onSelect: () =>
-                saveFrame
-                  .mutate({ id: m.id, at: options.frameAt?.() ?? 0 })
-                  .then(() => toast("Frame saved to Images"), noop),
+                saveFrame.mutate({ id: m.id, at: options.frameAt?.() ?? 0 }).catch(noop),
             },
             ...VIDEO_EDITS.map(([label, id]) => ({
               label,
-              onSelect: () =>
-                videoEdit.mutate({ id: m.id, edit: id }).then(() => toast(`${label} saved`), noop),
+              onSelect: () => videoEdit.mutate({ id: m.id, edit: id }).catch(noop),
             })),
           ]
         : [
