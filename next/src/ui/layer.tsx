@@ -25,7 +25,7 @@ export function Layer(props: LayerProps) {
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay class="modal__backdrop modal__backdrop--opaque z-60! hidden animate-[fade_150ms_var(--ease-out)] md:flex" />
+        <Dialog.Overlay class="modal__backdrop modal__backdrop--opaque z-60! hidden animate-[fade_var(--duration-sheet)_var(--ease-out)] md:flex" />
         <div class="pointer-events-none fixed inset-0 z-60 flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-10">
           <Dialog.Content
             aria-label={props.label}
@@ -35,7 +35,7 @@ export function Layer(props: LayerProps) {
               (e.currentTarget as HTMLElement).focus();
             }}
             tabindex="-1"
-            class="pointer-events-auto flex h-full w-full animate-[rise_250ms_var(--ease-spring)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
+            class="pointer-events-auto flex h-full w-full animate-[rise_var(--duration-sheet)_var(--ease-out)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
           >
             <header class="flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-16 md:border-0 md:px-4">
               <Show when={props.onBack}>
