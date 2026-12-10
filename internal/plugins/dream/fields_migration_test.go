@@ -42,7 +42,7 @@ func TestFieldsMigrationMovesQueriedJSONToColumns(t *testing.T) {
 		t.Fatal(err)
 	}
 	dreams, _ := fs.Sub(schema, "migrations")
-	if err := db.MigratePlugin(ctx, "dream", before(dreams, "011")); err != nil {
+	if err := db.MigratePlugin(ctx, "dream", before(dreams, "013")); err != nil {
 		t.Fatal(err)
 	}
 	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
