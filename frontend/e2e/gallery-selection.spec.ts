@@ -66,7 +66,7 @@ test("Right-clicking an unfinished tile starts selecting with it @shared", async
     const waiting = {
       ...{ createdAt: at, updatedAt: at, groupId: 0, id: 2 ** 31 - 2, kind: "image" },
       ...{ model: "fixture-image", origin: "composer", progress: 0, prompt, queuePosition: 1 },
-      ...{ resultIds: null, retryable: false, status: "queued" },
+      ...{ results: null, retryable: false, status: "queued" },
     };
     await route.fulfill({ response, json: { ...body, items: [waiting, ...(body.items ?? [])] } });
   });
