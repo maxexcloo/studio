@@ -28,21 +28,26 @@ type comparison struct {
 	ParentID   *int64 `json:"parentId,omitempty"`
 	SourceID   *int64 `json:"sourceId,omitempty"`
 	// Seed is the seed every variant shares, if they share one.
-	Seed     *int64    `json:"seed,omitempty"`
-	WinnerID *int64    `json:"winnerId,omitempty"`
+	Seed     *int64 `json:"seed,omitempty"`
+	WinnerID *int64 `json:"winnerId,omitempty"`
+	// SetID is the set the comparison's results share, once it has any.
+	SetID    *int64    `json:"setId,omitempty"`
 	Variants []variant `json:"variants"`
 }
 
 type variant struct {
-	Position int     `json:"position"`
-	Label    string  `json:"label"`
-	Kind     string  `json:"kind"`
-	Model    string  `json:"model"`
-	JobID    *int64  `json:"jobId,omitempty"`
-	Status   string  `json:"status"`
-	Progress int     `json:"progress"`
-	Error    string  `json:"error,omitempty"`
-	MediaIDs []int64 `json:"mediaIds"`
+	Position int            `json:"position"`
+	Label    string         `json:"label"`
+	Kind     string         `json:"kind"`
+	Provider store.Provider `json:"provider"`
+	Model    string         `json:"model"`
+	JobID    *int64         `json:"jobId,omitempty"`
+	Status   string         `json:"status"`
+	Progress int            `json:"progress"`
+	Error    string         `json:"error,omitempty"`
+	// Media are the variant's results, or the media it compares, still visible.
+	Media []store.Media `json:"media"`
+	ids   []int64
 }
 
 // orders are the list's sorts. Newest and oldest page by ID; the rest page by offset.
@@ -154,18 +159,17 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			     WHERE v.comparison_id=c.id AND m.verdict=?6 AND m.deleted_at IS NULL AND NOT m.hidden))
 			AND (?7='' OR instr(lower(c.title||' '||c.prompt),lower(?7))>0
 			 OR EXISTS(SELECT 1 FROM comparison_variants v WHERE v.comparison_id=c.id AND instr(lower(v.label),lower(?7))>0))
-			AND (?8='' OR EXISTS(SELECT 1 FROM comparison_variants v WHERE v.comparison_id=c.id AND v.kind IN (?8,'cloud.'||?8)))
+			AND (?8='' OR EXISTS(SELECT 1 FROM comparison_variants v WHERE v.comparison_id=c.id AND v.kind=?8))
 			AND (?11=0 OR EXISTS(SELECT 1 FROM comparison_variants v WHERE v.comparison_id=c.id
 			 AND (v.media_id=?11 OR v.job_id=(SELECT job_id FROM media WHERE id=?11 AND account_id=?1))))
 		), page AS (
 			SELECT * FROM runs WHERE ?9='' OR status=?9
 			ORDER BY `+order+` LIMIT ?10 OFFSET ?12
 		)
-		SELECT id,title,prompt,status,created_at,archived_at,parent_id,source_id,winner_id,
-		 (SELECT iif(count(*)=count(seed) AND count(DISTINCT seed)=1,min(seed),NULL) FROM (SELECT
-				CASE WHEN json_type(request,'$.seed')='integer' THEN request->>'$.seed' END AS seed
-				FROM comparison_variants WHERE comparison_id=page.id)),
-		 (SELECT json_group_array(json_object('position',v.position,'label',v.label,'kind',v.kind,
+		SELECT id,title,prompt,status,created_at,archived_at,parent_id,source_id,winner_id,set_id,
+		 (SELECT iif(count(*)=count(seed) AND count(DISTINCT seed)=1,min(seed),NULL)
+				FROM comparison_variants WHERE comparison_id=page.id),
+		 (SELECT json_group_array(json_object('position',v.position,'label',v.label,'kind',v.kind,'provider',v.provider,
 				'model',v.model,'jobId',v.job_id,'status',iif(v.media_id IS NULL,coalesce(j.status,'cleared'),'done'),'progress',coalesce(j.progress,0),
 				'error',coalesce(j.error,''),'mediaIds',json((SELECT json_group_array(m.id ORDER BY ids.key)
 				FROM json_each(`+variantMedia+`) ids JOIN media m ON m.id=ids.value WHERE NOT m.hidden AND m.deleted_at IS NULL)))
@@ -181,15 +185,26 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			var c comparison
 			var data []byte
 			if err := rows.Scan(&c.ID, &c.Title, &c.Prompt, &c.Status, &c.CreatedAt, &c.ArchivedAt,
-				&c.ParentID, &c.SourceID, &c.WinnerID, &c.Seed, &data); err != nil {
+				&c.ParentID, &c.SourceID, &c.WinnerID, &c.SetID, &c.Seed, &data); err != nil {
 				return c, err
 			}
-			if err := json.Unmarshal(data, &c.Variants); err != nil {
+			var variants []struct {
+				variant
+				MediaIDs []int64 `json:"mediaIds"`
+			}
+			if err := json.Unmarshal(data, &variants); err != nil {
 				return c, err
+			}
+			c.Variants = make([]variant, len(variants))
+			for i, v := range variants {
+				c.Variants[i], c.Variants[i].ids = v.variant, v.MediaIDs
 			}
 			return c, nil
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return embedMedia(ctx, tx, account, items)
 	})
 	return items, err
 }
@@ -228,4 +243,29 @@ func (s *service) dreamKept(w http.ResponseWriter, r *http.Request, a store.Acco
 	if respond(w, err) {
 		plugin.JSON(w, http.StatusOK, map[string]any{"results": out})
 	}
+}
+
+// embedMedia fills each variant's media with one query for the page.
+func embedMedia(ctx context.Context, tx *sql.Tx, account int64, items []comparison) error {
+	var ids []int64
+	for _, c := range items {
+		for _, v := range c.Variants {
+			ids = append(ids, v.ids...)
+		}
+	}
+	found, err := store.MediaByID(ctx, tx, account, ids)
+	if err != nil {
+		return err
+	}
+	for _, c := range items {
+		for i, v := range c.Variants {
+			c.Variants[i].Media = make([]store.Media, 0, len(v.ids))
+			for _, id := range v.ids {
+				if m, ok := found[id]; ok {
+					c.Variants[i].Media = append(c.Variants[i].Media, m)
+				}
+			}
+		}
+	}
+	return nil
 }

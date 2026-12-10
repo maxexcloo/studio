@@ -100,8 +100,8 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	}
 	first := upscale()
 	if !first.Hidden || first.Width != 128 || first.Height != 96 || first.MIME != "image/png" ||
-		first.ParentID == nil || *first.ParentID != source || string(first.Params) != `{"upscale":{"engine":"fixture-imagesr","scale":2,"target":0}}` {
-		t.Fatalf("upscaled copy: %+v %s", first, first.Params)
+		first.ParentID == nil || *first.ParentID != source {
+		t.Fatalf("upscaled copy: %+v", first)
 	}
 	upscaled := func() store.Media {
 		t.Helper()
@@ -219,9 +219,8 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !copy.Hidden || copy.Kind != "video" || copy.Width != 64 || copy.Height != 36 || copy.ParentID == nil || *copy.ParentID != clip ||
-		string(copy.Params) != `{"upscale":{"engine":"fixture-seedvr2","scale":2}}` {
-		t.Fatalf("upscaled copy: %+v %s", copy, copy.Params)
+	if !copy.Hidden || copy.Kind != "video" || copy.Width != 64 || copy.Height != 36 || copy.ParentID == nil || *copy.ParentID != clip {
+		t.Fatalf("upscaled copy: %+v", copy)
 	}
 	if item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", clip), "", nil, 200)); item.UpscaleID == nil || *item.UpscaleID != copy.ID {
 		t.Fatalf("source: %+v", item)

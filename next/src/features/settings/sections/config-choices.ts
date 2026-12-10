@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/solid-query";
+import { chatQueries } from "studio-web/chat";
 import { modelName } from "studio-web/core";
 import type { HttpapiAppSetting } from "studio-web/types";
 
-import { api } from "../../../api/client";
+import { gated } from "../../../queries/gate";
 import { useCloudModels, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { type Choice } from "../../../ui/select";
 
 /** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>+cloud`. */
-export function modelSource(options: string) {
+function modelSource(options: string) {
   const spec = options.slice("models:".length);
   const cloudOnly = spec.startsWith("cloud:");
   return {
@@ -27,11 +28,9 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
   const models = useModels();
   const cloudModels = useCloudModels();
   const chatModels = useQuery(() => ({
-    queryKey: ["chat-models", "configuration"],
-    queryFn: async () =>
-      (hasPlugin(me, "chat")
-        ? ((await api.request("GET /api/plugins/chat/models")).data ?? [])
-        : []) as unknown as {
+    ...gated(chatQueries.models(), hasPlugin(me, "chat"), { data: [] }),
+    select: (r: { data?: unknown[] | null }) =>
+      (r.data ?? []) as {
         id: string;
         name?: string;
         cloud?: boolean;
@@ -51,7 +50,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
       kind === "image" || kind === "video"
         ? (cloudModels.data ?? []).flatMap((m) => {
             const model = m as { id?: string; kind?: string };
-            return model.id && model.kind === `cloud.${kind}`
+            return model.id && model.kind === kind
               ? [{ value: model.id, label: modelName(model.id) }]
               : [];
           })

@@ -1,18 +1,17 @@
-import type { DreamCard } from "studio-web/types";
+import type { DreamCard, StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
-import { takeIds, useCardMedia } from "../../queries/dream";
+import { mediaOf } from "../../queries/dream";
 import { CardFace, captionOf } from "./card";
 import type { Mark } from "./verdict";
 
-const fit = (m?: Media) => (m ? m.width / m.height || 1 : 3 / 4);
+const fit = (m?: StoreMedia) => (m ? m.width / m.height || 1 : 3 / 4);
 
 /** The top card, sized to its shown take so nothing letterboxes; a video card follows each take's own shape. */
 export function Front(props: {
   kind: string;
   prompt: string;
   caption: string;
-  media: Media[];
+  media: StoreMedia[];
   focus: number;
   marks: Record<number, Mark>;
   bare: boolean;
@@ -50,19 +49,19 @@ export function Front(props: {
 }
 
 export function Behind(props: { card: DreamCard }) {
-  const media = useCardMedia(() => takeIds(props.card));
+  const media = () => mediaOf(props.card);
   return (
     <div
       class="max-h-full"
       style={{
-        width: `min(100cqw, 100cqh * ${fit(media.data[0])})`,
-        "aspect-ratio": String(fit(media.data[0])),
+        width: `min(100cqw, 100cqh * ${fit(media()[0])})`,
+        "aspect-ratio": String(fit(media()[0])),
       }}
     >
       <CardFace
         prompt={props.card.prompt}
         caption={captionOf(props.card)}
-        media={media.data.slice(0, 1)}
+        media={media().slice(0, 1)}
         bare
       />
     </div>

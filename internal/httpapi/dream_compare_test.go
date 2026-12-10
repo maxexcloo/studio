@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -55,18 +56,25 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	type run struct {
 		ID       int64
 		WinnerID *int64
+		Seed     *int64
 		Status   string
 		Variants []struct {
-			MediaIDs []int64
+			Media []struct{ ID int64 }
 		}
 	}
 	got := readJSON[run](t, request(t, f, "GET", path, "", nil, 200))
-	if got.Status != "ready" || len(got.Variants) != 2 || len(got.Variants[1].MediaIDs) != 1 {
+	if got.Status != "ready" || len(got.Variants) != 2 || len(got.Variants[1].Media) != 1 {
 		t.Fatalf("incomplete comparison: %+v", got)
 	}
-	winner := got.Variants[1].MediaIDs[0]
+	var seeds string
+	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT group_concat(seed ORDER BY position) FROM comparison_variants WHERE comparison_id=?", got.ID).Scan(&seeds)
+	}); err != nil || seeds != "7,8" || got.Seed != nil {
+		t.Fatalf("variant seeds = %q, shared %v: %v", seeds, got.Seed, err)
+	}
+	winner := got.Variants[1].Media[0].ID
 	ref := strconv.FormatInt(started.ID, 10)
-	if made, err := f.db.Media(t.Context(), 1, winner); err != nil || made.Origin != "compare" || made.OriginRef != ref || made.SetID != "compare:"+ref {
+	if made, err := f.db.Media(t.Context(), 1, winner); err != nil || made.Origin != "compare" || made.OriginRef != ref || setName(t, f, made.SetID) != "compare:" {
 		t.Fatalf("a comparison's result should name it and share its run: %+v %v", made, err)
 	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":999999}`, nil, 404).Body.Close()
@@ -80,9 +88,9 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		t.Fatalf("winner was not stored: %+v", got)
 	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":null}`, nil, 204).Body.Close()
-	trashed := fmt.Sprint("/api/media/", got.Variants[0].MediaIDs[0])
+	trashed := fmt.Sprint("/api/media/", got.Variants[0].Media[0].ID)
 	request(t, f, "DELETE", trashed, "", nil, 204).Body.Close()
-	if got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200)); len(got.Variants[0].MediaIDs) != 0 {
+	if got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200)); len(got.Variants[0].Media) != 0 {
 		t.Fatalf("comparison listed trashed media: %+v", got)
 	}
 	request(t, f, "POST", trashed+"/restore", "", nil, 200).Body.Close()
@@ -136,7 +144,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 }
 
 // Dream runs where Settings › Defaults says, and a change there alone moves it, withdrawing
-// cards waiting for the old backend even while Dream waits on unseen cards.
+// cards waiting for the old provider even while Dream waits on unseen cards.
 func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())
@@ -158,19 +166,19 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 		"taste": {Enabled: true},
 	})
 	events := stream(t, f, "")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
 	if len(cards) != 2 || cards[1].Status != "ready" || len(cards[1].Jobs) != 1 || cards[1].Jobs[0].Model != "grok-imagine-image" ||
-		len(cards[1].Jobs[0].MediaIDs) != 1 || cards[0].Status != "pending" || len(cards[0].Jobs) != 0 {
+		len(cards[1].Jobs[0].Media) != 1 || cards[0].Status != "pending" || len(cards[0].Jobs) != 0 {
 		t.Fatalf("Dream did not run on cloud or reflect the cloud quota: %+v", cards)
 	}
 
 	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":1}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "waiting")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "withdrawn")
 
 	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":60}`, nil, 200).Body.Close()
@@ -196,7 +204,7 @@ func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := stream(t, f, "")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"cloud"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"cloud"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
@@ -253,10 +261,10 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	result := readJSON[struct {
 		Cards []struct {
 			Notes       string
-			ReviewScore *int
+			PersonScore *int
 		}
 	}](t, request(t, f, "GET", project+"/results", "", nil, 200))
-	if len(result.Cards) != 1 || result.Cards[0].Notes != "keep the glow" || result.Cards[0].ReviewScore == nil || *result.Cards[0].ReviewScore != 9 {
+	if len(result.Cards) != 1 || result.Cards[0].Notes != "keep the glow" || result.Cards[0].PersonScore == nil || *result.Cards[0].PersonScore != 9 {
 		t.Fatalf("project sheet did not include review: %+v", result)
 	}
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
@@ -304,7 +312,7 @@ func TestDreamRefusesOnlyImagesWithoutImageModels(t *testing.T) {
 		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 200).Body.Close()
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":30}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 400).Body.Close()
 }

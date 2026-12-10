@@ -40,35 +40,28 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 	fallbacks := readJSON[struct {
 		Data []struct{ Kind, Model string }
 	}](t, request(t, f, "GET", "/api/plugins/cloud/fallbacks", "", nil, 200))
-	if len(fallbacks.Data) != 1 || fallbacks.Data[0].Kind != "cloud.image" || fallbacks.Data[0].Model != radiancefake.ImageModel {
+	if len(fallbacks.Data) != 1 || fallbacks.Data[0].Kind != "image" || fallbacks.Data[0].Model != radiancefake.ImageModel {
 		t.Fatalf("fallbacks: %+v", fallbacks)
 	}
 	ev := stream(t, f, "")
-	body := `{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect_ratio":"1:1"}}`
+	body := `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect_ratio":"1:1"}}`
 	refused := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
-	if refused.Kind != "cloud.image" {
+	if refused.Route() != "cloud.image" {
 		t.Fatalf("the first job should try the cloud: %+v", refused)
 	}
 	var done store.Job
 	if err := json.Unmarshal(eventOf(t, ev, "job.done").data, &done); err != nil || done.ID != refused.ID ||
-		done.Kind != "image" || done.Model != radiancefake.ImageModel || len(done.ResultIDs) != 1 {
+		done.Kind != "image" || done.Model != radiancefake.ImageModel || len(done.Results) != 1 {
 		t.Fatalf("refused cloud job did not rerun locally: %+v %v", done, err)
 	}
-	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", done.ResultIDs[0]), "", nil, 200))
+	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", done.Results[0].ID), "", nil, 200))
 	if timing := item.Timing; timing == nil || timing.QueuedAt != done.CreatedAt || timing.StartedAt == nil ||
 		*timing.StartedAt < timing.QueuedAt || timing.FinishedAt != done.UpdatedAt || timing.FinishedAt < *timing.StartedAt {
 		t.Fatalf("the result's generation timing is wrong: %+v for %+v", item.Timing, done)
 	}
-	var params struct {
-		Seed         int
-		Size         string
-		AspectRatio  *string `json:"aspect_ratio"`
-		FallbackFrom struct{ Model, Reason, Message string }
-	}
-	if json.Unmarshal(item.Params, &params) != nil || params.FallbackFrom.Model != "grok-imagine-image" ||
-		params.FallbackFrom.Reason != "quota" || params.Seed != 7 || params.AspectRatio != nil || params.Size != "1024x1024" ||
+	if s := item.Settings; s.Seed == nil || *s.Seed != 7 || s.Aspect != "" || s.Size != "1024x1024" ||
 		done.Fallback != "Cloud limit reached, ran locally on "+radiancefake.ImageModel || item.Fallback != done.Fallback {
-		t.Fatalf("fallback was not recorded: %s %+v", item.Params, done)
+		t.Fatalf("fallback was not recorded: %+v %+v", item, done)
 	}
 	usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200))
 	if usage.Used != 0 {
@@ -101,7 +94,7 @@ func TestCloudBatchFallsBackPastTheLimit(t *testing.T) {
 	ids := []int64{}
 	for i := range 3 {
 		item, err := f.files.Ingest(t.Context(), fmt.Sprint("grok", i), media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-			Model: "grok-imagine-image", Prompt: "a gum tree", Params: json.RawMessage(`{"aspect_ratio":"16:9"}`)},
+			Model: "grok-imagine-image", Prompt: "a gum tree", Settings: store.Settings{Aspect: "16:9"}},
 			Body: io.NopCloser(strings.NewReader("fixture media"))})
 		if err != nil {
 			t.Fatal(err)
@@ -109,7 +102,7 @@ func TestCloudBatchFallsBackPastTheLimit(t *testing.T) {
 		ids = append(ids, item.ID)
 	}
 	jobs := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d,%d]}`, ids[0], ids[1], ids[2]), nil, 202)).Jobs
-	if len(jobs) != 3 || jobs[0].Kind != "cloud.image" || jobs[1].Kind != "image" || jobs[2].Kind != "image" ||
+	if len(jobs) != 3 || jobs[0].Route() != "cloud.image" || jobs[1].Route() != "image" || jobs[2].Route() != "image" ||
 		!strings.Contains(string(requestBody(t, f, jobs[2].ID)), `"size":"1360x768"`) {
 		t.Fatalf("a batch past the limit should run its overflow locally in landscape: %+v", jobs)
 	}
@@ -159,14 +152,14 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 		t.Fatalf("Cloud Credits should list Grok's weekly usage: %+v", credits)
 	}
 	events := stream(t, f, "")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	cards := dreamCards(t, f)
-	if len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel || len(cards[0].Jobs[0].MediaIDs) != 1 {
+	if len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel || len(cards[0].Jobs[0].Media) != 1 {
 		t.Fatalf("held cloud work did not run locally: %+v", cards)
 	}
-	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", cards[0].Jobs[0].MediaIDs[0]), "", nil, 200))
+	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", cards[0].Jobs[0].Media[0].ID), "", nil, 200))
 	if item.Fallback != "Grok's weekly credits are nearly used, ran locally on "+radiancefake.ImageModel {
 		t.Fatalf("the hold was not recorded: %q", item.Fallback)
 	}

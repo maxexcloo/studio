@@ -1,7 +1,8 @@
 // Gallery data on studio-web's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal } from "solid-js";
+import { api } from "studio-web/client";
 import {
   cachedMedia as cached,
   marksMutation,
@@ -11,10 +12,9 @@ import {
   verdictMutation,
   type MediaFilter,
 } from "studio-web/core";
+import type { StoreMedia } from "studio-web/types";
 
-import { api } from "../api/client";
-import type { Media } from "../api/media";
-import { queryClient } from "./client";
+import { queryClient, withRollback } from "./client";
 import { onEvent } from "./events";
 import { useVisionModel } from "./models";
 
@@ -44,18 +44,22 @@ export const useItem = (id: () => number) =>
 export const useVersions = (id: () => number) => useQuery(() => queries.versions(id()));
 export const useDerived = (id: () => number) =>
   useQuery(() => ({ ...queries.derived(id()), select: (items) => items ?? [] }));
-export const useFacets = (filter: () => MediaFilter) => useQuery(() => queries.facets(filter()));
+/** Counts for a changed filter replace the last ones when they land, so the sheet never blanks. */
+export const useFacets = (filter: () => MediaFilter) =>
+  useQuery(() => ({ ...queries.facets(filter()), placeholderData: keepPreviousData }));
 export const useTimeline = (filter: () => MediaFilter) =>
   useQuery(() =>
     queries.timeline({ ...filter(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   );
+/** An item by ID: the cached copy, else read from Studio. */
+export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id));
 /** The cached copy of an item, from its own query or whichever list holds it. */
-export const cachedMedia = (id: number): Media | undefined => cached(queryClient, id);
+export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryClient, id);
 
-export const useVerdict = () => useMutation(() => verdictMutation(queryClient));
-export const useMarks = () => useMutation(() => marksMutation(queryClient));
-export const useTrash = () => useMutation(() => trashMutation(queryClient));
-export const useRestore = () => useMutation(() => restoreMutation(queryClient));
+export const useVerdict = () => useMutation(() => withRollback(verdictMutation(queryClient)));
+export const useMarks = () => useMutation(() => withRollback(marksMutation(queryClient)));
+export const useTrash = () => useMutation(() => withRollback(trashMutation(queryClient)));
+export const useRestore = () => useMutation(() => withRollback(restoreMutation(queryClient)));
 export const useBulk = () =>
   useMutation(() => ({
     mutationFn: ({ action, ids }: { action: string; ids: number[] }) =>
@@ -74,12 +78,13 @@ export const useRename = () =>
 export function useRating() {
   const verdict = useVerdict();
   return {
-    star: (m: Media) =>
+    star: (m: StoreMedia) =>
       verdict.mutate({ id: m.id, verdict: m.verdict === "like" ? "neutral" : "like" }),
-    hide: (m: Media, on = m.verdict !== "dislike") =>
+    hide: (m: StoreMedia, on = m.verdict !== "dislike") =>
       verdict.mutate({ id: m.id, verdict: on ? "dislike" : "neutral" }),
     /** Studio takes an issue only with a dislike, which also drops any star. */
-    report: (m: Media, issue: string) => verdict.mutate({ id: m.id, verdict: "dislike", issue }),
+    report: (m: StoreMedia, issue: string) =>
+      verdict.mutate({ id: m.id, verdict: "dislike", issue }),
   };
 }
 
@@ -122,5 +127,5 @@ export const useUpload = () =>
     },
   }));
 /** The last new result, so a gallery scrolled down can offer New Results. */
-export const [lastCreated, setLastCreated] = createSignal<Media>();
+export const [lastCreated, setLastCreated] = createSignal<StoreMedia>();
 onEvent("media.created", setLastCreated);

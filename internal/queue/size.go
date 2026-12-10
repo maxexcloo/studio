@@ -15,7 +15,7 @@ import (
 // refuses one larger than the model makes, once the model's card states its limits.
 func (q *Queue) fitSize(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
 	var size string
-	if job.Kind != "image" || json.Unmarshal(params["size"], &size) != nil {
+	if job.Route() != "image" || json.Unmarshal(params["size"], &size) != nil {
 		return nil
 	}
 	width, height := radiance.Size(size)
@@ -44,7 +44,7 @@ func (q *Queue) fitSize(ctx context.Context, job store.Job, params map[string]js
 // it makes one, since Radiance refuses it on an opaque model.
 func (q *Queue) fitBackground(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
 	var background string
-	if job.Kind != "image" || json.Unmarshal(params["background"], &background) != nil || background != "transparent" {
+	if job.Route() != "image" || json.Unmarshal(params["background"], &background) != nil || background != "transparent" {
 		return nil
 	}
 	card, _, err := q.knownCard(ctx, job.Model)
@@ -56,7 +56,7 @@ func (q *Queue) fitBackground(ctx context.Context, job store.Job, params map[str
 
 // dropLoRAs leaves out the LoRAs of a job whose model's card says it applies none, which Radiance
 // would refuse; the composer shows them as unavailable on it.
-func (q *Queue) dropLoRAs(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+func (q *Queue) dropLoRAs(ctx context.Context, job *store.Job, params map[string]json.RawMessage) error {
 	if params["lora"] == nil && params["loras"] == nil {
 		return nil
 	}
@@ -64,7 +64,7 @@ func (q *Queue) dropLoRAs(ctx context.Context, job store.Job, params map[string]
 	if err == nil && card.Capabilities.LoRAs != nil && !*card.Capabilities.LoRAs {
 		delete(params, "lora")
 		delete(params, "loras")
-		delete(params, "loraTriggers")
+		job.LoRATriggers = nil
 	}
 	return err
 }
@@ -78,7 +78,7 @@ func (q *Queue) checkSeconds(ctx context.Context, job store.Job, params map[stri
 		raw = json.RawMessage(text)
 	}
 	seconds, err := strconv.ParseFloat(string(raw), 64)
-	if job.Kind != "video" || err != nil {
+	if job.Route() != "video" || err != nil {
 		return nil
 	}
 	card, _, err := q.knownCard(ctx, job.Model)
@@ -90,4 +90,28 @@ func (q *Queue) checkSeconds(ctx context.Context, job store.Job, params map[stri
 		return fmt.Errorf("%w: this model makes clips up to %.2f seconds", ErrInvalidJob, float64(length.MaxFrames)/length.FPS)
 	}
 	return nil
+}
+
+// frameVideo asks Radiance for a video framed like its first picture, on the model's own canvas, when
+// the job names no size or target; otherwise Radiance stretches the picture to the default canvas.
+func (q *Queue) frameVideo(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) {
+	if job.Kind != "video" || params["size"] != nil || params["target"] != nil {
+		return
+	}
+	if len(job.References) == 0 || job.References[0].Role != "start" {
+		return
+	}
+	picture, err := q.db.Media(ctx, account, job.References[0].ID)
+	if err != nil || picture.Width <= 0 || picture.Height <= 0 {
+		return
+	}
+	params["target"], _ = json.Marshal(map[string]string{"aspect_ratio": aspectOf(picture.Width, picture.Height)})
+}
+
+// aspectOf reads a shape as Radiance's w:h, in lowest terms.
+func aspectOf(width, height int) string {
+	d := width
+	for r := height; r != 0; d, r = r, d%r {
+	}
+	return fmt.Sprintf("%d:%d", width/d, height/d)
 }

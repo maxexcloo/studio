@@ -2,6 +2,7 @@ import { createSignal, Show } from "solid-js";
 
 import {
   changePassword,
+  hasPlugin,
   isAdmin,
   useMe,
   usePreferences,
@@ -10,9 +11,11 @@ import {
   useSignInInfo,
 } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Modal } from "../../../ui/modal";
+import { DialogFooter, Modal } from "../../../ui/modal";
+import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
-import { Field } from "../../auth/field";
+import { TextField } from "../../../ui/text-field";
+import { LEVELS, useEnhance } from "../../composer/enhance";
 import { Group, Row } from "../form";
 
 /** Account: what Studio offers this person, and who is signed in. */
@@ -21,6 +24,7 @@ export default function Account() {
   const preferences = usePreferences();
   const signIn = useSignInInfo();
   const save = useSavePreferences();
+  const enhance = useEnhance();
   const uncensored = useSetUncensored();
   const [changing, setChanging] = createSignal(false);
   const admin = () => isAdmin(me);
@@ -33,6 +37,23 @@ export default function Account() {
           checked={preferences.data?.promptHistory ?? true}
           onChange={(promptHistory) => save.mutate({ promptHistory })}
         />
+        <Show when={hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant}>
+          <Row
+            label="Enhance Prompts"
+            hint="Rewrite prompts with the model's guide before they run, unless the composer picks otherwise."
+          >
+            <Select
+              class="w-44"
+              label="Enhance Prompts"
+              value={enhance.fallback()}
+              options={[
+                ...LEVELS.map((l) => ({ value: l.id, label: l.name })),
+                ...enhance.others().map((s) => ({ value: s.id, label: s.name })),
+              ]}
+              onChange={(value) => save.mutate({ enhance: value })}
+            />
+          </Row>
+        </Show>
         <SwitchRow
           label="Uncensored"
           hint="Offer uncensored models and allow explicit prompt ideas and Dream themes."
@@ -59,7 +80,7 @@ export default function Account() {
         <Show when={signIn.data?.mode === "local"}>
           <Row label="Password">
             <Button size="sm" variant="secondary" onClick={() => setChanging(true)}>
-              Change…
+              Change
             </Button>
           </Row>
         </Show>
@@ -90,14 +111,14 @@ function ChangePassword(props: { onDone: () => void }) {
   };
   return (
     <form onSubmit={submit} class="space-y-4 px-6 pb-5">
-      <Field
+      <TextField
         label="Current Password"
         type="password"
         autocomplete="current-password"
         value={current()}
         onChange={setCurrent}
       />
-      <Field
+      <TextField
         label="New Password"
         type="password"
         autocomplete="new-password"
@@ -106,14 +127,14 @@ function ChangePassword(props: { onDone: () => void }) {
         error={error()}
       />
       <p class="text-xs text-muted">At least 8 characters. Other devices stay signed in.</p>
-      <div class="flex justify-end gap-2">
+      <DialogFooter>
         <Button variant="tertiary" onClick={() => props.onDone()}>
           Cancel
         </Button>
         <Button type="submit" disabled={!current() || !password() || busy()}>
           Change Password
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

@@ -3,6 +3,7 @@ package media
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"encoding/binary"
 	"encoding/json"
@@ -28,9 +29,6 @@ type AIMetadata struct {
 
 var pngSignature = []byte("\x89PNG\r\n\x1a\n")
 
-// maxTextChunk bounds a text chunk Studio reads; ComfyUI's graphs are well under it.
-const maxTextChunk = 8 << 20
-
 // pngText reads a PNG's text chunks before its image data, by keyword.
 func pngText(r io.Reader) map[string]string {
 	br := bufio.NewReader(r)
@@ -45,7 +43,7 @@ func pngText(r io.Reader) map[string]string {
 			return texts
 		}
 		length, kind := binary.BigEndian.Uint32(header[:4]), string(header[4:])
-		if kind == "IDAT" || kind == "IEND" || length > maxTextChunk {
+		if kind == "IDAT" || kind == "IEND" || length > MaxAIMetadataRead {
 			return texts
 		}
 		data := make([]byte, length+4)
@@ -89,11 +87,12 @@ func inflate(data []byte) (string, error) {
 		return "", err
 	}
 	defer z.Close()
-	text, err := io.ReadAll(io.LimitReader(z, maxTextChunk))
+	text, err := io.ReadAll(io.LimitReader(z, MaxAIMetadataRead))
 	return string(text), err
 }
 
-// MaxAIMetadataRead is how much of a file the badges read: PNG writers put text before the image.
+// MaxAIMetadataRead is how much of a file the badges read, and the most of a text chunk: PNG writers
+// put text before the image, and ComfyUI's graphs are well under it.
 const MaxAIMetadataRead = 8 << 20
 
 // ReadAIMetadata reads an image's generation metadata, and whether it has any.
@@ -203,20 +202,18 @@ func keepAIMetadata(record *store.Media, path string) {
 	if !ok {
 		return
 	}
-	params := map[string]any{}
-	_ = json.Unmarshal(record.Params, &params)
-	params["metadata"] = meta.Tool
-	for key, value := range map[string]string{"negative_prompt": meta.Negative, "model_name": meta.Model} {
-		if _, set := params[key]; !set && value != "" {
-			params[key] = value
-		}
+	metadata := map[string]any{}
+	_ = json.Unmarshal(record.SourceMetadata, &metadata)
+	metadata["metadata"] = meta.Tool
+	if _, set := metadata["model_name"]; !set && meta.Model != "" {
+		metadata["model_name"] = meta.Model
 	}
-	// The composer reads a seed as a number.
-	if seed, err := strconv.ParseInt(meta.Seed, 10, 64); err == nil && params["seed"] == nil {
-		params["seed"] = seed
+	if encoded, err := json.Marshal(metadata); err == nil {
+		record.SourceMetadata = encoded
 	}
-	if encoded, err := json.Marshal(params); err == nil {
-		record.Params = encoded
+	record.Settings.Negative = cmp.Or(record.Settings.Negative, meta.Negative)
+	if seed, err := strconv.ParseUint(meta.Seed, 10, 64); err == nil && record.Settings.Seed == nil {
+		record.Settings.Seed = &seed
 	}
 	record.Prompt = meta.Prompt
 }

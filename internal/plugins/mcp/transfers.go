@@ -136,10 +136,10 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM mcp_upload_claims WHERE expires_at<=?", time.Now().Unix()); err != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM mcp_upload_claims WHERE expires_at<=?", time.Now().UnixMilli()); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `INSERT OR IGNORE INTO mcp_upload_claims VALUES (?,?) RETURNING nonce`, nonce, deadline).Scan(&nonce)
+		return tx.QueryRowContext(ctx, `INSERT OR IGNORE INTO mcp_upload_claims VALUES (?,?) RETURNING nonce`, nonce, deadline*1000).Scan(&nonce)
 	})
 	if err != nil {
 		input.Body.Close()

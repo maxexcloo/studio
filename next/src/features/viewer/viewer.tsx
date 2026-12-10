@@ -1,17 +1,15 @@
-import { useNavigate, useParams } from "@solidjs/router";
+import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
-import type { StoreJob } from "studio-web/types";
+import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import { api } from "../../api/client";
-import type { Media } from "../../api/media";
 import { viewerGestures } from "../../lib/gestures";
 import { persisted } from "../../lib/persisted";
 import { useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
-import { cachedMedia, lastCreated, useMarks, useMediaList } from "../../queries/media";
+import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
@@ -27,14 +25,15 @@ const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
 export default function Viewer() {
-  const params = useParams();
-  const navigate = useNavigate();
-  const kind = (): Kind => (location.pathname.startsWith("/next/videos") ? "video" : "image");
-  const source = useMediaList(() => filterOf(kind(), choices(kind()), transient(kind())));
-  const models = useModels(),
+  const location = useLocation(),
+    navigate = useNavigate(),
+    params = useParams(),
+    models = useModels(),
     jobs = useQueueJobs(),
     marks = useMarks();
-  const [list, setList] = createSignal<Media[]>([], { ownedWrite: true });
+  const kind = (): Kind => (location.pathname.startsWith("/videos") ? "video" : "image");
+  const source = useMediaList(() => filterOf(kind(), choices(kind()), transient(kind())));
+  const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
   const [ui, setUi] = createSignal(true);
   const [strip, setStrip] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
@@ -54,16 +53,15 @@ export default function Viewer() {
     frameAt: () => video()?.currentTime ?? 0,
   });
   let pswp: PhotoSwipe | undefined,
-    items: Media[] = [];
-
+    items: StoreMedia[] = [];
   const openMenu = (name: string) =>
     document.querySelector<HTMLElement>(`[data-menu="${name}"]`)?.click();
-  const star = (m: Media, x = innerWidth / 2, y = innerHeight / 2) => {
+  const star = (m: StoreMedia, x = innerWidth / 2, y = innerHeight / 2) => {
     actions.star(m);
     burst(x, y, m.verdict !== "like");
   };
   const showDetails = () => (desktop() ? saveLayout({ panel: !layout.panel }) : setSheet(true));
-  const goTo = (m: Media) => {
+  const goTo = (m: StoreMedia) => {
     let i = items.findIndex((x) => x.id === m.id);
     // An item outside the list (a version, a new result) joins it after the current one.
     if (i < 0 && pswp) {
@@ -86,17 +84,16 @@ export default function Viewer() {
     );
     const start = pages.find((m) => m.id === untrack(id)) ?? cachedMedia(untrack(id));
     if (start) return show(start, pages);
-    let close: (() => void) | undefined;
-    api.request("GET /api/media/{id}", { params: { id: String(untrack(id)) } }).then(
-      (m) => {
-        close = show(m as Media, pages);
-      },
-      () => navigate(kind() === "video" ? "/videos" : "/images", { replace: true }),
+    let close: (() => void) | undefined,
+      stale = false;
+    fetchItem(untrack(id)).then(
+      (m) => stale || (close = show(m, pages)),
+      () => stale || navigate(kind() === "video" ? "/videos" : "/images", { replace: true }),
     );
-    return () => close?.();
+    return () => ((stale = true), close?.());
   });
 
-  function show(start: Media, pages: Media[]) {
+  function show(start: StoreMedia, pages: StoreMedia[]) {
     // The list is taken once, so starring or hiding never reshuffles an open viewer.
     items = pages.some((m) => m.id === start.id)
       ? pages.filter((m) => !m.deletedAt || m.id === start.id)

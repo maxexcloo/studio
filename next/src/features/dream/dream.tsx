@@ -4,7 +4,7 @@ import { Loading, Match, onSettled, Switch } from "solid-js";
 
 import { recordVisit } from "../../queries/dream";
 import { Button } from "../../ui/button";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TabList } from "../../ui/tabs";
@@ -13,7 +13,7 @@ import { Deck } from "./deck";
 import { Past } from "./past";
 import { Projects } from "./projects";
 import { DreamSettings } from "./settings-sheet";
-import { DREAM_VIEWS, setSettingsOpen, setSince, type DreamView } from "./state";
+import { DREAM_VIEWS, setSettingsOpen, type DreamView } from "./state";
 import { Suggestions } from "./suggestions";
 
 /** Dream: the deck to judge, and the projects, suggestions and past results behind it (`/dream/:view`). */
@@ -26,7 +26,7 @@ export default function Dream() {
   let scroller!: HTMLDivElement;
   onSettled(() => {
     scrollers.set("dream", scroller);
-    void recordVisit().then((r) => setSince(r.since));
+    void recordVisit();
   });
   return (
     <div class="flex h-full flex-col">
@@ -66,7 +66,7 @@ export default function Dream() {
           view() === "deck" ? "flex flex-col" : "overflow-y-auto overscroll-y-contain",
         ]}
       >
-        <Loading fallback={<Busy label="Loading Dream" />}>
+        <Loading fallback={<LoadingState label="Loading Dream" />}>
           <Switch>
             <Match when={view() === "deck"}>
               <Deck />

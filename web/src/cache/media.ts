@@ -48,12 +48,12 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
     !filter.kind || item.kind === filter.kind,
     !filter.verdict || item.verdict === filter.verdict,
     !truthy(filter["exclude-disliked"] ?? "") || item.verdict !== "dislike",
-    !filter.set || item.setId === filter.set,
+    !filter.set || String(item.setId) === filter.set,
     models.length === 0 || models.includes(item.model),
     !from || item.createdAt >= from,
     !until || item.createdAt < until,
     // Whether an image's set holds a video is known only to the server.
-    video === null || (item.kind === "video" ? video : item.setId !== "" || !video),
+    video === null || (item.kind === "video" ? video : item.setId !== undefined || !video),
   ];
   if (checks.includes(false)) return false;
   // A list of chosen items keeps their order, which only the server applies.
@@ -65,7 +65,7 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
     until === undefined ||
     SERVER_ONLY.some((key) => filter[key] !== undefined && filter[key] !== "") ||
     !chronological(filter);
-  return unknown || (video !== null && item.kind !== "video" && item.setId !== "")
+  return unknown || (video !== null && item.kind !== "video" && item.setId !== undefined)
     ? undefined
     : true;
 }
@@ -83,8 +83,7 @@ function lists(client: QueryClient) {
 
 /** Whether an item took `id` as a reference without being made from it (`Store.Derived`). */
 function derivedFrom(item: StoreMedia, id: number) {
-  const { referenceIds } = (item.params ?? {}) as { referenceIds?: number[] };
-  return item.parentId !== id && Boolean(referenceIds?.includes(id));
+  return item.parentId !== id && Boolean(item.settings.references?.some((r) => r.id === id));
 }
 
 /** Records a new state of an item: its own query, every list and any versions or derived results that hold it. */

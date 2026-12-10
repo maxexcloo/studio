@@ -37,7 +37,6 @@ type pending struct {
 // Result reports a delivery; Expired means the provider confirmed the destination is gone.
 type Result struct {
 	Expired bool
-	Reason  string
 	Status  int
 }
 
@@ -103,7 +102,7 @@ func (s *Service) job(account int64, kind string, value any) {
 		return
 	}
 	gallery := "/images"
-	if strings.HasSuffix(job.Kind, "video") {
+	if job.Kind == "video" {
 		gallery = "/videos"
 	}
 	msg := Notification{Title: "Generation failed", Body: "Open Studio to review this job.", URL: gallery}
@@ -206,7 +205,7 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 				slog.Warn("Studio could not remove an expired Push subscription")
 			}
 		} else if ctx.Err() == nil && (err != nil || result.Status < 200 || result.Status >= 300) {
-			slog.Warn("Studio Push delivery failed", "status", result.Status, "reason", result.Reason)
+			slog.Warn("Studio Push delivery failed", "status", result.Status)
 		}
 	}
 }

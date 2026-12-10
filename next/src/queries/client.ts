@@ -1,3 +1,4 @@
+import type { MutationObserverOptions } from "@tanstack/solid-query";
 import { toast } from "solid-sonner";
 import { createQueryClient } from "studio-web/core";
 
@@ -7,3 +8,50 @@ import { createQueryClient } from "studio-web/core";
  * shows the error in place.
  */
 export const queryClient = createQueryClient((error) => toast.error(error.message));
+
+/**
+ * The projection that holds a query's data skips re-merging a page object it merged before, so an
+ * infinite query returning to a cached key kept showing the last one's pages; fresh page objects
+ * defeat that. Queries that select their own data are unaffected.
+ */
+const { queries } = queryClient.getDefaultOptions();
+queryClient.setDefaultOptions({
+  queries: {
+    ...queries,
+    select: (data: unknown) => {
+      const pages = (data as { pages?: object[] } | undefined)?.pages;
+      return Array.isArray(pages)
+        ? { ...(data as object), pages: pages.map((page) => ({ ...page })) }
+        : data;
+    },
+  },
+});
+
+/** Refetches every query that failed, so a retry after an error boundary finds fresh data. */
+export const refetchFailed = () =>
+  void queryClient.refetchQueries({ predicate: (q) => q.state.status === "error" });
+
+/**
+ * Solid Query's useMutation drops `onMutate`'s result and gives `onError` none, so this runs
+ * `onMutate` inside the request and hands its result to `onError` itself.
+ */
+export function withRollback<TData, TError, TVars, TContext>(
+  options: MutationObserverOptions<TData, TError, TVars, TContext>,
+): MutationObserverOptions<TData, TError, TVars, TContext> {
+  const { mutationFn, onError, onMutate } = options;
+  if (!mutationFn || !onMutate) return options;
+  return {
+    ...options,
+    mutationFn: async (vars, context) => {
+      const result = await onMutate(vars, context);
+      try {
+        return await mutationFn(vars, context);
+      } catch (error) {
+        await onError?.(error as TError, vars, result, context);
+        throw error;
+      }
+    },
+    onError: undefined,
+    onMutate: undefined,
+  };
+}

@@ -258,7 +258,10 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 		return
 	}
 	ctx, account := r.Context(), session.Account.ID
-	set := r.PathValue("set")
+	set, ok := plugin.PathID(w, r, "set", "set")
+	if !ok {
+		return
+	}
 	items, err := a.DB.Gallery(ctx, account, store.GalleryFilter{Set: set}, nil, 1)
 	if !lookup(w, err) {
 		return
@@ -271,9 +274,9 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 	if !lookup(w, err) {
 		return
 	}
-	job.ResultSet = set
+	job.SetID = &set
 	jobs := []store.Job{job}
-	if job.Kind != "image" {
+	if job.Route() != "image" {
 		for len(jobs) < form.Count {
 			jobs = append(jobs, job)
 		}

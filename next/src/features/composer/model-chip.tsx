@@ -35,7 +35,7 @@ export function ModelChip() {
   const status = (p: Profile) => {
     if (p.cloud) {
       const u = usage.data,
-        to = fallbacks.data?.find((f) => f.kind === p.caps.kind);
+        to = fallbacks.data?.find((f) => f.kind === `cloud.${p.caps.kind}`);
       const fallback = to ? ` · Falls back to ${modelName(models.data, to.model)}` : "";
       return u && u.used >= u.limit
         ? `Limit Reached${fallback}`
@@ -75,7 +75,7 @@ export function ModelChip() {
             hideLabel
             value={q()}
             onChange={setQ}
-            placeholder="Search models"
+            placeholder="Search Models"
             icon={<Icon of={Search} />}
             inputmode="search"
             class="text-base md:text-sm"

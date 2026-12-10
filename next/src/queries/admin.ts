@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
 import { cloudQueries } from "studio-web/cloud";
-import { composerKeys, keys, queries, settingsKeys, settingsQueries } from "studio-web/core";
+import { keys, queries, settingsKeys, settingsQueries } from "studio-web/core";
+import { dreamKeys, dreamQueries } from "studio-web/dream/queries";
 import type {
   DreamVersionedPolicyInput,
   StoreGroupInput,
@@ -8,30 +10,20 @@ import type {
   StoreWorkDefaultsInput,
 } from "studio-web/types";
 
-import { api } from "../api/client";
-import { queryClient } from "./client";
-import { dreamRoot } from "./dream";
+import { queryClient, withRollback } from "./client";
 import { useCloud } from "./models";
 import { optimistic } from "./settings";
 
 export const useAdmin = () => useQuery(() => queries.admin());
-export const useDreamPolicy = () =>
-  useQuery(() => ({
-    queryKey: dreamPolicy,
-    queryFn: () => api.request("GET /api/plugins/dream/policy"),
-  }));
-const dreamPolicy = [...dreamRoot, "policy"];
+export const useDreamPolicy = () => useQuery(() => dreamQueries.policy());
 export const useAdminJobs = () =>
   useQuery(() => ({ ...settingsQueries.jobs(), select: (jobs) => jobs ?? [] }));
 export const useFailed = () => useQuery(() => settingsQueries.failed());
 /** Results by model and day over `days`, for one account's ID or everyone's (empty owner). */
 export const useUsage = (days: () => number, owner: () => string = () => "") =>
   useQuery(() => ({
-    queryKey: [...settingsKeys.usage, owner(), days()],
-    queryFn: async () =>
-      (await api.request("GET /api/usage-statistics", {
-        query: { days: String(days()), owner: owner() || undefined },
-      })) ?? [],
+    ...settingsQueries.usage(owner() ? Number(owner()) : undefined, days()),
+    select: (usage) => usage ?? [],
   }));
 export const useInterfaceUsage = () => useQuery(() => settingsQueries.usageEvents());
 export const useUpkeep = () => useQuery(() => settingsQueries.descriptions());
@@ -100,13 +92,12 @@ export const useAdminChange = () =>
 export const useSaveWorkDefaults = () =>
   useMutation(() => ({
     mutationFn: (body: StoreWorkDefaultsInput) => api.request("PUT /api/admin/work", { body }),
-    onSuccess: (w) => queryClient.setQueryData(composerKeys.work, w),
   }));
 export const useSaveDreamPolicy = () =>
   useMutation(() => ({
     mutationFn: (body: DreamVersionedPolicyInput) =>
       api.request("PUT /api/plugins/dream/policy", { body }),
-    onSuccess: (p) => queryClient.setQueryData(dreamPolicy, p),
+    onSuccess: (p) => queryClient.setQueryData(dreamKeys.policy, p),
   }));
 export const useAdminJobAction = () =>
   useMutation(() => ({
@@ -124,11 +115,14 @@ export const useDeleteFailed = () =>
   }));
 /** Holds every account's queue; the queue cache keeps its counts and takes the new hold. */
 export const useHoldQueue = () =>
-  useMutation(() => ({
-    mutationFn: (paused: boolean) => api.request("PUT /api/admin/queue", { body: { paused } }),
-    onMutate: (paused) => optimistic<StoreQueueState>(keys.queue, (q) => ({ ...q, held: paused })),
-    onError: (_e, _p, context) => context?.rollBack(),
-  }));
+  useMutation(() =>
+    withRollback({
+      mutationFn: (paused: boolean) => api.request("PUT /api/admin/queue", { body: { paused } }),
+      onMutate: (paused) =>
+        optimistic<StoreQueueState>(keys.queue, (q) => ({ ...q, held: paused })),
+      onError: (_e, _p, context) => context?.rollBack(),
+    }),
+  );
 export const useInterfaceUsageChange = () =>
   useMutation(() => ({
     mutationFn: (enabled?: boolean): Promise<unknown> =>

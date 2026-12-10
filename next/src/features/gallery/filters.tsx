@@ -2,7 +2,7 @@ import { Loading, Show } from "solid-js";
 
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
@@ -77,12 +77,6 @@ export function FilterSheet(props: {
       <div class="space-y-6 pt-1 pb-2">
         <section>
           <SwitchRow
-            label="Show Hidden"
-            hint="Hidden items show dimmed"
-            checked={c().hidden}
-            onChange={(hidden) => set({ hidden })}
-          />
-          <SwitchRow
             label="Originals Only"
             hint="Leave out edits, upscales and versions"
             checked={c().originals}
@@ -98,20 +92,15 @@ export function FilterSheet(props: {
           />
         </Show>
         <Single
-          title="Viewed Status"
+          title="Viewed"
           value={c().viewed}
           options={VIEWED}
           onChange={(viewed) => set({ viewed })}
         />
-        <Single
-          title="Work Status"
-          value={c().work}
-          options={WORK}
-          onChange={(work) => set({ work })}
-        />
+        <Single title="Work" value={c().work} options={WORK} onChange={(work) => set({ work })} />
         <Show when={hasPlugin(me, "compare")}>
           <Single
-            title="Comparison Status"
+            title="Comparisons"
             value={c().comparison}
             options={COMPARISONS}
             onChange={(comparison) => set({ comparison })}
@@ -151,7 +140,7 @@ export function FilterSheet(props: {
             />
           </section>
         </Show>
-        <Loading fallback={<Busy label="Counting" />}>
+        <Loading fallback={<LoadingState label="Counting" />}>
           <Facets kind={props.kind} />
         </Loading>
       </div>

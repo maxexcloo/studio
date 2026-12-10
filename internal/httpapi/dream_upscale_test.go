@@ -27,10 +27,10 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 	events := stream(t, f, "")
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"a lantern in fog"}}`, nil, 202).Body.Close()
 	var made struct {
-		ID        int64
-		ResultIDs []int64
+		ID      int64
+		Results []struct{ ID int64 }
 	}
-	if json.Unmarshal(eventOf(t, events, "job.done").data, &made) != nil || len(made.ResultIDs) != 1 {
+	if json.Unmarshal(eventOf(t, events, "job.done").data, &made) != nil || len(made.Results) != 1 {
 		t.Fatal("the card's image was not made")
 	}
 	exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'single',1,'image','ready','a lantern in fog','New idea',1)`)
@@ -40,11 +40,11 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 	// Keeping the card queues its result's upscale, as Dream's own work.
 	var upscale store.Job
 	if json.Unmarshal(eventOf(t, events, "job.done").data, &upscale) != nil || upscale.Kind != "upscale" || upscale.Origin != "dream" ||
-		upscale.ParentID == nil || *upscale.ParentID != made.ResultIDs[0] || len(upscale.ResultIDs) != 1 {
+		upscale.ParentID == nil || *upscale.ParentID != made.Results[0].ID || len(upscale.Results) != 1 {
 		t.Fatalf("kept result's upscale: %+v", upscale)
 	}
-	source, err := f.db.Media(t.Context(), 1, made.ResultIDs[0])
-	copy, err2 := f.db.Media(t.Context(), 1, upscale.ResultIDs[0])
+	source, err := f.db.Media(t.Context(), 1, made.Results[0].ID)
+	copy, err2 := f.db.Media(t.Context(), 1, upscale.Results[0].ID)
 	if err != nil || err2 != nil || source.UpscaleID == nil || *source.UpscaleID != copy.ID || copy.Width != 4*source.Width {
 		t.Fatalf("source %+v, copy %+v: %v %v", source, copy, err, err2)
 	}

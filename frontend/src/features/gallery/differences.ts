@@ -1,5 +1,6 @@
 // What sets a gallery tile apart from the related tiles beside it, such as a LoRA's strengths.
 import { useMemo } from "react";
+import { object } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import { useTriggerWords } from "../generation/composer/loraData";
@@ -44,7 +45,8 @@ type Triggers = (lora: string) => string[];
  */
 function typedPrompt(item: StoreMedia, triggers: Triggers) {
   const params = paramsOf(item);
-  const typed = typeof params.typedPrompt === "string" ? params.typedPrompt.trim() : "";
+  const { typedPrompt: recorded } = object(item.sourceMetadata);
+  const typed = typeof recorded === "string" ? recorded.trim() : "";
   const words = new Set(
     typed
       ? []

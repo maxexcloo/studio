@@ -51,7 +51,7 @@ func TestReapExpiredTrash(t *testing.T) {
 	defer batch.Close()
 	for _, value := range []string{"expired fixture", "recent fixture"} {
 		if err := batch.Add(ctx, Input{
-			Record: store.Media{Kind: "image", MIME: "image/png", Params: []byte("{}")},
+			Record: store.Media{Kind: "image", MIME: "image/png"},
 			Body:   io.NopCloser(strings.NewReader(value)),
 		}); err != nil {
 			t.Fatal(err)
@@ -61,7 +61,7 @@ func TestReapExpiredTrash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expired, err := db.Media(ctx, a.ID, j.ResultIDs[0])
+	expired, err := db.Media(ctx, a.ID, j.Results[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestReapExpiredTrash(t *testing.T) {
 		f.Close()
 		t.Fatalf("expired blob was not removed: %v", err)
 	}
-	if _, err := db.Media(ctx, a.ID, j.ResultIDs[1]); err != nil {
+	if _, err := db.Media(ctx, a.ID, j.Results[1].ID); err != nil {
 		t.Fatal("recent Trash was removed")
 	}
 	select {

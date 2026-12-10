@@ -27,13 +27,10 @@ var (
 
 // inputs is what a card was made from, kept as its Why and read again when its jobs are built.
 type inputs struct {
-	Idea       string   `json:"idea,omitempty"`
 	Project    string   `json:"project,omitempty"`
 	Likes      []string `json:"likes,omitempty"`
 	Styles     string   `json:"styles,omitempty"`
 	Person     string   `json:"person,omitempty"`
-	Axis       string   `json:"axis,omitempty"`
-	Subject    string   `json:"subject,omitempty"`
 	Sides      []side   `json:"sides,omitempty"`
 	Prompts    []string `json:"prompts,omitempty"`
 	Model      string   `json:"model,omitempty"`
@@ -175,7 +172,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 	return adaptive, rows.Err()
 }
 
-func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Backend, models []string,
+func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models []string,
 	available int, catalogue map[string][]string, shapes map[string]shape, full func(source string) bool) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
 	if err != nil {
@@ -294,8 +291,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return err
 			}
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,kind,status,prompt,reason,source_id,created_at,project_id,provider,inputs)
-			VALUES (?,?,?,?,?,?,'pending',?,?,?,?,?,?,?) RETURNING id`, a.ID, c.Format, c.Members, c.Source, c.Question, c.Kind,
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,axis,subject,kind,status,prompt,reason,source_id,created_at,project_id,provider,inputs)
+			VALUES (?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?) RETURNING id`, a.ID, c.Format, c.Members, c.Source, c.Question, c.Axis, c.Subject, c.Kind,
 			c.Prompt, c.Reason, c.SourceID, c.CreatedAt, c.ProjectID, c.Provider, string(c.Inputs)).Scan(&c.ID)
 	})
 	return c, err
@@ -309,7 +306,7 @@ type builder struct {
 	account   store.Account
 	settings  personal
 	kind      string
-	provider  store.Backend
+	provider  store.Provider
 	models    []string
 	available int
 	prompts   []string
@@ -380,7 +377,7 @@ func (b builder) steered() (card, error) {
 	}
 	c := card{Source: "steer", SourceID: &mediaID, Reason: "More like a result you kept",
 		Prompt: trimPrompt(prompt) + "\nExplore a fresh take on this idea with " + framing[b.count%len(framing)] + "."}
-	return withInputs(c, inputs{Idea: "steer", Steered: cardID, SourceID: mediaID, Model: model, Likes: []string{prompt}}), nil
+	return withInputs(c, inputs{Steered: cardID, SourceID: mediaID, Model: model, Likes: []string{prompt}}), nil
 }
 
 // idea is a new idea: a project's brief, a prompt learnt from the account's likes, or exploration.
@@ -402,7 +399,7 @@ func (b builder) idea() (card, error) {
 		like := b.prompts[b.count%len(b.prompts)]
 		c := card{Source: "taste", Reason: "Learnt from your ratings",
 			Prompt: trimPrompt(like) + "\nTry " + framing[b.count%len(framing)] + "."}
-		return withInputs(c, inputs{Idea: "taste", Likes: []string{like}}), err
+		return withInputs(c, inputs{Likes: []string{like}}), err
 	}
 	index := b.count
 	subject := subjects[index%len(subjects)]
@@ -410,7 +407,7 @@ func (b builder) idea() (card, error) {
 	light := lighting[(index/(len(subjects)*len(framing)))%len(lighting)]
 	c := card{Source: "explore", Reason: "Exploring " + subject,
 		Prompt: "Create a scene of " + subject + " with " + frame + " and " + light + "."}
-	return withInputs(c, inputs{Idea: "explore"}), nil
+	return withInputs(c, inputs{}), nil
 }
 
 func (b builder) projectIdea(p project) (card, error) {
@@ -421,7 +418,7 @@ func (b builder) projectIdea(p project) (card, error) {
 	if p.Brief.Avoid != "" {
 		prompt += "\nAvoid: " + p.Brief.Avoid
 	}
-	in := inputs{Idea: "project", Project: p.Name, Styles: p.Brief.Styles}
+	in := inputs{Project: p.Name, Styles: p.Brief.Styles}
 	if p.Person != "" && b.account.Access.Features["characters"] {
 		var name, description string
 		var data []byte
@@ -464,12 +461,12 @@ func (b builder) comparison() (card, error) {
 			continue
 		}
 		x, sides := drawAxis(axes, b.settings, b.available)
-		c := card{Format: "pair", Members: len(sides), Source: "comparison", Question: x.question, SourceID: &source.id,
+		c := card{Format: "pair", Members: len(sides), Source: "comparison", Question: x.question, Axis: x.name, Subject: x.subject, SourceID: &source.id,
 			Reason: "Comparing a result you kept", Prompt: trimPrompt(source.prompt)}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "comparison", Axis: x.name, Subject: x.subject, Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}), nil
+		return withInputs(c, inputs{Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}), nil
 	}
 	return card{}, nil
 }
@@ -529,7 +526,7 @@ func (b builder) series() (card, error) {
 	places := slices.Clone(outing.places)
 	rand.Shuffle(len(places), func(i, j int) { places[i], places[j] = places[j], places[i] })
 	first := rand.IntN(len(outing.times) - seriesLength + 1)
-	in := inputs{Idea: "series", Series: outing.title, SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
+	in := inputs{Series: outing.title, SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
 		Params: carried(source.params), References: source.references}
 	var earlier []string
 	for i := range seriesLength {
@@ -573,7 +570,7 @@ func (b builder) existing() (card, error) {
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
-	return withInputs(c, inputs{Idea: "revisit", SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
+	return withInputs(c, inputs{SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
 		Params: carried(source.params), References: source.references}), nil
 }
 
@@ -586,11 +583,12 @@ func (b builder) remaster() (card, error) {
 	if b.kind != "video" || b.settings.VideoRemasters != "whenEligible" || !turn(b.kindCount, remasterShare) {
 		return card{}, nil
 	}
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,j.request->'$.referenceIds',
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,
+		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
-		FROM media m JOIN jobs j ON j.id=m.job_id
+		FROM media m
 		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
-		AND json_array_length(j.request,'$.referenceIds')>0
+		AND EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
 		AND (m.verdict='like' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
 			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=c.id AND d.job_id=m.job_id)))
@@ -646,7 +644,7 @@ func (b builder) remaster() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "remaster", SourceID: clip.id, Model: target, References: clip.refs, Params: sameShape(clip.width, clip.height)}), nil
+		return withInputs(c, inputs{SourceID: clip.id, Model: target, References: clip.refs}), nil
 	}
 	return card{}, nil
 }
@@ -671,7 +669,7 @@ func (b builder) extend(target int) (card, error) {
 	if target > 0 {
 		since = time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
 	}
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.params,m.width,m.height,
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.settings,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
 		FROM media m WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
 		AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action!='video-edit'
@@ -686,12 +684,12 @@ func (b builder) extend(target int) (card, error) {
 	var clips []base
 	for rows.Next() {
 		var clip base
-		var params []byte
-		if err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &params, &clip.width, &clip.height, &clip.projectID); err != nil {
+		var settings []byte
+		if err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &settings, &clip.projectID); err != nil {
 			rows.Close()
 			return card{}, err
 		}
-		_ = json.Unmarshal(params, &clip.params)
+		clip.params = requestOf(settings, "video")
 		clips = append(clips, clip)
 	}
 	rows.Close()
@@ -730,33 +728,9 @@ func (b builder) extend(target int) (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "extend", SourceID: clip.id, Model: clip.model, Params: withSize(carried(clip.params), clip.width, clip.height)}), nil
+		return withInputs(c, inputs{SourceID: clip.id, Model: clip.model, Params: carried(clip.params)}), nil
 	}
 	return card{}, nil
-}
-
-// sameShape asks Radiance for a clip framed like its source picture, on the model's own canvas.
-func sameShape(width, height int) map[string]any {
-	if width <= 0 || height <= 0 {
-		return nil
-	}
-	d := gcd(width, height)
-	return map[string]any{"target": map[string]any{"aspect_ratio": fmt.Sprintf("%d:%d", width/d, height/d)}}
-}
-
-// withSize sets a request's size to the clip's own, which its model made.
-func withSize(params map[string]any, width, height int) map[string]any {
-	if width > 0 && height > 0 {
-		params["size"] = fmt.Sprintf("%dx%d", width, height)
-	}
-	return params
-}
-
-func gcd(a, b int) int {
-	for b != 0 {
-		a, b = b, a%b
-	}
-	return a
 }
 
 // animate turns a liked or kept image into a clip, with its project's animation theme, on a
@@ -787,7 +761,7 @@ func (b builder) animate() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "animate", SourceID: source.id, References: []int64{source.id}, Params: sameShape(source.width, source.height)}), nil
+		return withInputs(c, inputs{SourceID: source.id, References: []int64{source.id}}), nil
 	}
 	return card{}, nil
 }
@@ -823,10 +797,10 @@ func (target shape) remasters(source shape, known bool, width, height int) bool 
 var cardActions = map[string]string{"animate": "animate", "extend": "extend", "remaster": "recreate"}
 
 // cards are the Radiance models' capabilities, none for a cloud provider.
-func (s *service) shapes(ctx context.Context, a store.Account, kind string, models []string, cards map[string]queue.Capabilities) map[string]shape {
+func (s *service) shapes(ctx context.Context, a store.Account, kind string, provider store.Provider, models []string, cards map[string]queue.Capabilities) map[string]shape {
 	out := map[string]shape{}
 	for _, model := range models {
-		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
+		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Provider: provider, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
 		if err != nil {
 			continue
 		}

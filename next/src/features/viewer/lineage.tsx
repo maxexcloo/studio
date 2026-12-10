@@ -1,7 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf, thumbUrl, type Media } from "../../api/media";
+import { aspectOf, thumbUrl } from "../../api/media";
 import { useDerived, useVersions } from "../../queries/media";
 import { viewerPath } from "./link";
 import { Section, ready } from "./rows";
@@ -16,14 +17,13 @@ const ACTIONS: Record<string, string> = {
 };
 
 /** What changed from the parent: the action plus any setting that differs. */
-function changes(m: Media, parent: Media) {
-  const a = paramsOf(m),
-    b = paramsOf(parent),
+function changes(m: StoreMedia, parent: StoreMedia) {
+  const a = { ...m.settings, aspect: aspectOf(m) },
+    b = { ...parent.settings, aspect: aspectOf(parent) },
     out = [m.action ? (ACTIONS[m.action] ?? m.action) : "New version"];
   if (m.model !== parent.model) out.push(`model ${parent.model} → ${m.model}`);
-  for (const k of ["steps", "guidance", "seed", "aspectRatio"] as const)
-    if (a[k] !== undefined && a[k] !== b[k])
-      out.push(`${k === "aspectRatio" ? "aspect" : k} ${b[k] ?? "–"} → ${a[k]}`);
+  for (const k of ["steps", "guidance", "seed", "aspect"] as const)
+    if (a[k] !== undefined && a[k] !== b[k]) out.push(`${k} ${b[k] ?? "–"} → ${a[k]}`);
   if (m.prompt !== parent.prompt && m.action !== "upscale") out.push("prompt changed");
   if (m.width !== parent.width)
     out.push(`${parent.width}×${parent.height} → ${m.width}×${m.height}`);
@@ -31,7 +31,7 @@ function changes(m: Media, parent: Media) {
 }
 
 /** The lineage rail: original, parents, this, its versions and what was made from it. */
-export function Lineage(props: { item: Media }) {
+export function Lineage(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const versions = useVersions(() => props.item.id),
     derived = useDerived(() => props.item.id);
@@ -40,7 +40,7 @@ export function Lineage(props: { item: Media }) {
     for (const d of ready(derived) ?? []) if (!list.some((x) => x.id === d.id)) list.push(d);
     return list;
   };
-  const role = (m: Media) =>
+  const role = (m: StoreMedia) =>
     m.id === props.item.id
       ? "This"
       : !m.parentId
@@ -50,7 +50,7 @@ export function Lineage(props: { item: Media }) {
           : m.parentId === props.item.id
             ? "Made From This"
             : "Version";
-  const parentOf = (m: Media) => all().find((x) => x.id === m.parentId);
+  const parentOf = (m: StoreMedia) => all().find((x) => x.id === m.parentId);
   return (
     <Show when={all().length > 1}>
       <Section title="Lineage">

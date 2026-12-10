@@ -1,4 +1,5 @@
-import { paramsOf, type Media } from "../../api/media";
+import type { StoreMedia } from "studio-web/types";
+
 import { bytes, dateTime, duration } from "../../lib/format";
 
 type Row = [string, string | undefined];
@@ -8,11 +9,11 @@ const elapsed = (ms: number) => {
 };
 
 /** Generation settings, where the item has them; a single result goes without saying. */
-export function settingRows(m: Media): Row[] {
-  const p = paramsOf(m);
+export function settingRows(m: StoreMedia): Row[] {
+  const p = m.settings;
   return [
     ["Guidance", p.guidance?.toString()],
-    ["Count", p.n && p.n > 1 ? String(p.n) : undefined],
+    ["Count", p.count && p.count > 1 ? String(p.count) : undefined],
     ["Steps", p.steps?.toString()],
     ["Quality", p.quality],
     ["Resolution", p.resolution],
@@ -24,7 +25,7 @@ export function settingRows(m: Media): Row[] {
 }
 
 /** The file shown; `original` is what an upscale was made from. */
-export const outputRows = (m: Media, original?: Media): Row[] => [
+export const outputRows = (m: StoreMedia, original?: StoreMedia): Row[] => [
   ["Dimensions", `${m.width} × ${m.height}`],
   ["Original Size", original && `${original.width} × ${original.height}`],
   ["Length", m.duration ? duration(m.duration) : undefined],
@@ -34,7 +35,7 @@ export const outputRows = (m: Media, original?: Media): Row[] => [
   ["Made", dateTime(m.createdAt)],
 ];
 
-export function timingRows({ timing: t }: Media): Row[] {
+export function timingRows({ timing: t }: StoreMedia): Row[] {
   if (!t) return [];
   return [
     ["Queue", t.startedAt ? elapsed(t.startedAt - t.queuedAt) : undefined],
@@ -44,18 +45,9 @@ export function timingRows({ timing: t }: Media): Row[] {
 }
 
 /** An item's references with a video's start and end frames named. */
-export function referencesOf(m: Media) {
-  const p = paramsOf(m);
-  return (p.referenceIds ?? []).flatMap((r, i) => {
-    const id = typeof r === "number" ? r : r.id,
-      role = typeof r === "number" ? p.referenceRoles?.[i] : r.role;
-    return typeof id === "number"
-      ? [
-          {
-            id,
-            role: role === "start" ? "Start Frame" : role === "end" ? "End Frame" : "Reference",
-          },
-        ]
-      : [];
-  });
+export function referencesOf(m: StoreMedia) {
+  return (m.settings.references ?? []).map(({ id, role }) => ({
+    id,
+    role: role === "start" ? "Start Frame" : role === "end" ? "End Frame" : "Reference",
+  }));
 }

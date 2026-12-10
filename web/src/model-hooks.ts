@@ -28,7 +28,7 @@ export function useModelName() {
   return useCallback((id: string) => names.get(id) || modelName(id), [names]);
 }
 
-/** The cloud plugin's day of use against the account's limit, which `cloud.quota` keeps current. */
+/** The cloud plugin's day of use against the account's limit. */
 export function useCloudUsage(enabled: boolean) {
   return useQuery({ ...cloudQueries.usage(), enabled }).data;
 }
@@ -43,7 +43,7 @@ function useCloudModels(enabled: boolean): Profile[] {
   return useMemo(
     () =>
       (list ?? []).flatMap((model) => {
-        const kind = model?.kind?.replace("cloud.", "");
+        const kind = model?.kind;
         if (!model?.id || (kind !== "image" && kind !== "video")) return [];
         return [
           {

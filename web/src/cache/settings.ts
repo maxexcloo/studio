@@ -64,12 +64,12 @@ export const settingsQueries = {
       queryFn: ({ signal }) => api.request("GET /api/sessions", { signal }),
       queryKey: settingsKeys.sessions,
     }),
-  /** One account's runs by day and model over the last `days` days. */
-  usage: (owner: number, days: number) =>
+  /** One account's runs, or everyone's without one, by day and model over the last `days` days. */
+  usage: (owner: number | undefined, days: number) =>
     queryOptions({
       queryFn: ({ signal }) =>
         api.request("GET /api/usage-statistics", {
-          query: { days: String(days), owner: String(owner) },
+          query: { days: String(days), owner: owner === undefined ? undefined : String(owner) },
           signal,
         }),
       queryKey: [...settingsKeys.usage, owner, days],

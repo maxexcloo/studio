@@ -44,7 +44,7 @@ export function resultsOf(cards: DreamCard[]): Result[] {
         at: card.createdAt,
         card,
         choice: member?.choice || (card.status === "failed" ? "failed" : undefined),
-        review: member?.reviewScore ?? card.reviewScore,
+        review: member?.aiScore,
       };
     }),
   );

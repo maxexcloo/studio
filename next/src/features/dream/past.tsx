@@ -23,7 +23,10 @@ export function Past() {
   const [filter, setFilter] = createSignal<Filter>("all");
   const past = usePast(
     () => prefs.kind,
-    () => (filter() === "all" ? "" : filter()),
+    () => {
+      const choice = filter();
+      return choice === "all" ? "" : choice;
+    },
   );
   const results = () => past.data.pages.flatMap((p) => p.results ?? []);
   const accept = useAcceptDiscard();

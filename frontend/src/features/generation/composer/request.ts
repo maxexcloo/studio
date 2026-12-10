@@ -21,7 +21,8 @@ export function loraTriggers(lora: Lora, words: string[] = []) {
 function cloudBody(draft: Draft, profile: Profile): JobBody {
   const { quality, seconds, size } = draft.settings;
   return {
-    kind: `cloud.${profile.kind}`,
+    kind: profile.kind,
+    provider: "cloud",
     model: profile.id,
     request: {
       prompt: draft.prompt,

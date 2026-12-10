@@ -80,7 +80,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       const setId = cachedMedia(client, event.payload.id)?.setId;
       purgeMedia(client, event.payload.id);
       refreshSummaries(client);
-      if (setId !== "") void client.invalidateQueries({ queryKey: keys.sets });
+      if (setId !== undefined) void client.invalidateQueries({ queryKey: keys.sets });
       break;
     }
     case "set.updated": {

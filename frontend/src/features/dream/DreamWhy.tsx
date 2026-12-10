@@ -66,8 +66,8 @@ export function DreamWhy({ card, media }: { card: DreamCard; media?: number }) {
   const modelName = useModelName();
   const inputs = inputsOf(card);
   const member = media === undefined ? undefined : choiceOf(card, media);
-  const score = member?.reviewScore ?? card.reviewScore;
-  const note = member?.reviewNote || card.reviewNote;
+  const score = member?.aiScore;
+  const note = member?.aiNote;
   const sourceLink = inputs.sourceMedia
     ? {
         to: viewerPath({

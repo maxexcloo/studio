@@ -25,79 +25,60 @@ const MaxReferences = 4
 // pictures and a video's is its first frame.
 var defaultRoles = map[string]string{"image": "reference", "video": "start"}
 
-// plainReferences turns references given as {id, role?, strength?} into the bare IDs Studio
-// stores, keeping their roles in referenceRoles when any differs from the kind's default and
-// refusing a strength Radiance cannot honour rather than dropping it.
-func plainReferences(kind string, params map[string]json.RawMessage) error {
-	var items []json.RawMessage
-	if raw, ok := params["referenceIds"]; !ok || json.Unmarshal(raw, &items) != nil {
-		return nil
+// takeReferences moves a request's referenceIds, given as bare IDs or as {id, role?, strength?},
+// and its referenceRoles onto the job, refusing a strength Radiance cannot honour rather than
+// dropping it, and gives each of the job's references without a role the kind's default.
+func takeReferences(job *store.Job, params map[string]json.RawMessage) error {
+	raw, ok := params["referenceIds"]
+	roles := params["referenceRoles"]
+	delete(params, "referenceIds")
+	delete(params, "referenceRoles")
+	if ok {
+		if err := readReferences(job, raw, roles); err != nil {
+			return err
+		}
 	}
-	fallback, known := defaultRoles[kind]
-	roles := make([]string, len(items))
-	if raw, ok := params["referenceRoles"]; !known || ok && (json.Unmarshal(raw, &roles) != nil || len(roles) != len(items)) {
+	fallback, known := defaultRoles[job.Route()]
+	for i, ref := range job.References {
+		if !known || ref.ID <= 0 {
+			return ErrReference
+		}
+		job.References[i].Role = cmp.Or(ref.Role, fallback)
+	}
+	return nil
+}
+
+func readReferences(job *store.Job, raw, roles json.RawMessage) error {
+	var items []json.RawMessage
+	named := []string{}
+	if json.Unmarshal(raw, &items) != nil || roles != nil && (json.Unmarshal(roles, &named) != nil || len(named) != len(items)) {
 		return ErrReference
 	}
-	ids := make([]int64, len(items))
-	plain := true
+	job.References = make([]store.Reference, len(items))
 	for i, item := range items {
-		if roles[i] == "" {
-			roles[i] = fallback
+		var ref store.Reference
+		if i < len(named) {
+			ref.Role = named[i]
 		}
-		if json.Unmarshal(item, &ids[i]) != nil {
-			var ref struct {
+		if json.Unmarshal(item, &ref.ID) != nil {
+			var object struct {
 				ID       int64    `json:"id"`
 				Role     string   `json:"role"`
 				Strength *float64 `json:"strength"`
 			}
 			decoder := json.NewDecoder(bytes.NewReader(item))
 			decoder.DisallowUnknownFields()
-			if decoder.Decode(&ref) != nil {
+			if decoder.Decode(&object) != nil {
 				return ErrReference
 			}
-			if ref.Strength != nil {
+			if object.Strength != nil {
 				return fmt.Errorf("%w: Radiance takes no per-reference strength", ErrInvalidJob)
 			}
-			ids[i] = ref.ID
-			if ref.Role != "" {
-				roles[i] = ref.Role
-			}
+			ref.ID, ref.Role = object.ID, cmp.Or(object.Role, ref.Role)
 		}
-		plain = plain && roles[i] == fallback
-	}
-	params["referenceIds"], _ = json.Marshal(ids)
-	delete(params, "referenceRoles")
-	if !plain {
-		params["referenceRoles"], _ = json.Marshal(roles)
+		job.References[i] = ref
 	}
 	return nil
-}
-
-// references reads a job's reference IDs and the role each plays.
-func references(kind string, params map[string]json.RawMessage) ([]int64, []string, error) {
-	raw, ok := params["referenceIds"]
-	if !ok {
-		return nil, nil, nil
-	}
-	var ids []int64
-	if json.Unmarshal(raw, &ids) != nil || kind != "image" && kind != "video" {
-		return nil, nil, ErrReference
-	}
-	for _, id := range ids {
-		if id <= 0 {
-			return nil, nil, ErrReference
-		}
-	}
-	roles := make([]string, len(ids))
-	if raw, ok := params["referenceRoles"]; ok && (json.Unmarshal(raw, &roles) != nil || len(roles) != len(ids)) {
-		return nil, nil, ErrReference
-	}
-	for i := range roles {
-		if roles[i] == "" {
-			roles[i] = defaultRoles[kind]
-		}
-	}
-	return ids, roles, nil
 }
 
 // videoInputs is what a video model's card says it reads: keyframes (first_frame and last_frame
@@ -183,29 +164,33 @@ func (q *Queue) knownCard(ctx context.Context, model string) (radiance.Model, bo
 
 // referenceFieldsFor checks a job's references against its model's card and names the field each
 // fills. A video model whose card Studio has not seen takes a start picture only.
-func (q *Queue) referenceFieldsFor(ctx context.Context, kind, model string, params map[string]json.RawMessage) ([]int64, []string, error) {
-	ids, roles, err := references(kind, params)
-	if err != nil || len(ids) == 0 {
-		return nil, nil, err
+func (q *Queue) referenceFieldsFor(ctx context.Context, job store.Job) ([]string, error) {
+	if len(job.References) == 0 {
+		return nil, nil
 	}
-	card, _, err := q.knownCard(ctx, model)
+	if job.Route() != "image" && job.Route() != "video" {
+		return nil, ErrReference
+	}
+	card, _, err := q.knownCard(ctx, job.Model)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if limit := cmp.Or(card.Capabilities.ImageMaxRefs, MaxReferences); kind == "image" && len(ids) > limit {
-		return nil, nil, fmt.Errorf("%w: this model takes up to %d references", ErrInvalidJob, limit)
+	if limit := cmp.Or(card.Capabilities.ImageMaxRefs, MaxReferences); job.Route() == "image" && len(job.References) > limit {
+		return nil, fmt.Errorf("%w: this model takes up to %d references", ErrInvalidJob, limit)
 	}
-	fields, err := referenceFields(kind, roles, videoInputsOf(card))
-	return ids, fields, err
+	roles := make([]string, len(job.References))
+	for i, ref := range job.References {
+		roles[i] = ref.Role
+	}
+	return referenceFields(job.Route(), roles, videoInputsOf(card))
 }
 
-func (q *Queue) validateReferences(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
-	ids, _, err := q.referenceFieldsFor(ctx, job.Kind, job.Model, params)
-	if err != nil {
+func (q *Queue) validateReferences(ctx context.Context, account int64, job store.Job) error {
+	if _, err := q.referenceFieldsFor(ctx, job); err != nil {
 		return err
 	}
-	for _, id := range ids {
-		item, err := q.db.Media(ctx, account, id)
+	for _, ref := range job.References {
+		item, err := q.db.Media(ctx, account, ref.ID)
 		if err != nil || item.Kind != "image" || item.DeletedAt != nil {
 			return ErrReference
 		}
@@ -214,22 +199,22 @@ func (q *Queue) validateReferences(ctx context.Context, account int64, job store
 }
 
 func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, error) {
+	if len(job.References) == 0 {
+		return job, nil
+	}
 	var params map[string]json.RawMessage
 	if err := json.Unmarshal(job.Request, &params); err != nil {
 		return job, err
 	}
-	if _, set := params["referenceIds"]; !set {
-		return job, nil
-	}
-	ids, fields, err := q.referenceFieldsFor(ctx, job.Kind, job.Model, params)
+	fields, err := q.referenceFieldsFor(ctx, job)
 	if err != nil {
 		return job, err
 	}
 	images := []map[string]string{}
 	const maxReference = 8 << 20
 	remaining := maxReference
-	for i, id := range ids {
-		item, err := q.db.Media(ctx, job.AccountID, id)
+	for i, ref := range job.References {
+		item, err := q.db.Media(ctx, job.AccountID, ref.ID)
 		if err != nil || item.Kind != "image" || item.DeletedAt != nil {
 			return job, ErrReference
 		}

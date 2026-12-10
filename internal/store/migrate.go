@@ -12,9 +12,9 @@ import (
 	"time"
 )
 
-// CheckMigrationNames requires each file to start with a numeric prefix that is unique
+// checkMigrationNames requires each file to start with a numeric prefix that is unique
 // and strictly increasing in name order, so every database applies the same sequence.
-func CheckMigrationNames(names []string) error {
+func checkMigrationNames(names []string) error {
 	last := -1
 	for _, name := range names {
 		prefix, _, ok := strings.Cut(path.Base(name), "_")
@@ -37,7 +37,7 @@ func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS
 	if err != nil {
 		return err
 	}
-	if err := CheckMigrationNames(files); err != nil {
+	if err := checkMigrationNames(files); err != nil {
 		return err
 	}
 	applied := map[string]bool{}

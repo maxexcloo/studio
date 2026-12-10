@@ -65,8 +65,8 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var params map[string]string
-	_ = json.Unmarshal(saved.Params, &params)
-	if saved.Prompt != "a heron in ink wash" || params["negative_prompt"] != "blurry" || saved.Origin != "civitai" ||
+	_ = json.Unmarshal(saved.SourceMetadata, &params)
+	if saved.Prompt != "a heron in ink wash" || saved.Settings.Negative != "blurry" || saved.Origin != "civitai" ||
 		saved.OriginDetail != "painter" || params["source"] != "https://civitai.com/images/5" {
 		t.Fatalf("imported %+v with %v", saved, params)
 	}

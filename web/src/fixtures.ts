@@ -17,10 +17,9 @@ export const media = (id: number, extra: Partial<StoreMedia> = {}): StoreMedia =
   model: "fixture",
   notes: "",
   origin: "composer",
-  params: null,
   prompt: "",
   review: "pending",
-  setId: "",
+  settings: {},
   tags: [],
   title: "",
   verdict: "neutral",
@@ -28,13 +27,13 @@ export const media = (id: number, extra: Partial<StoreMedia> = {}): StoreMedia =
   ...extra,
 });
 
-export const gallerySet = (id: string, extra: Partial<StoreGallerySet> = {}): StoreGallerySet => ({
+export const gallerySet = (id: number, extra: Partial<StoreGallerySet> = {}): StoreGallerySet => ({
   hasVideo: false,
   id,
   latest: 0,
   members: 1,
   model: "fixture",
-  name: id,
+  name: `Set ${id}`,
   origin: "composer",
   ...extra,
 });
@@ -47,8 +46,9 @@ export const job = (id: number, extra: Partial<StoreJob> = {}): StoreJob => ({
   model: "fixture",
   origin: "composer",
   progress: 0,
+  provider: "radiance",
   queuePosition: 0,
-  resultIds: null,
+  results: null,
   retryable: false,
   status: "queued",
   updatedAt: id,

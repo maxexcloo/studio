@@ -5,14 +5,17 @@ import type { JSONValue } from "studio-web/types";
 
 import { desktop } from "../../lib/viewport";
 import { useEstimate } from "../../queries/composer";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { SPRING } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
+import { BuildChip } from "./build";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
+import { EnhanceChip } from "./enhance-chip";
 import { LorasChip } from "./loras";
 import { MaskChip } from "./mask";
 import { ModelChip } from "./model-chip";
@@ -42,12 +45,13 @@ function Estimate(props: { job: { kind: string; model: string; request: JSONValu
 }
 
 /**
- * The expanded composer under the prompt: the chip rail in Studio's order (Model, References, Mask,
- * LoRAs, Size & Aspect, Count or Length, Seed, Settings, Compare, Presets), then the output switch,
+ * The expanded composer under the prompt: the chip rail in Studio's order (Build, Model, References, Mask,
+ * LoRAs, Size & Aspect, Count or Length, Seed, Settings, Enhance, Compare, Presets), then the output switch,
  * Clear, Recent, AI tools, the estimate and Generate.
  */
 export default function Panel(props: { onSent: () => void }) {
-  const gen = useGenerate();
+  const me = useMe(),
+    gen = useGenerate();
   const caps = () => gen.current()?.caps;
   const [undo, setUndo] = createSignal<{ run: () => void; at: number } | null>(null);
   const [sent, setSent] = createSignal(false);
@@ -94,6 +98,7 @@ export default function Panel(props: { onSent: () => void }) {
         aria-label="Generation Inputs"
         class="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] md:flex-wrap"
       >
+        <BuildChip />
         <ModelChip />
         <ReferencesChip />
         <Show when={caps()?.inpaint}>
@@ -110,7 +115,8 @@ export default function Panel(props: { onSent: () => void }) {
         </Show>
         <SeedChip />
         <SettingsChip />
-        <Show when={composer.kind === "image"}>
+        <EnhanceChip />
+        <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
           <CompareChip />
         </Show>
         <PresetsChip />
@@ -187,7 +193,8 @@ export default function Panel(props: { onSent: () => void }) {
           onClick={generate}
           class={[
             "pointer-events-auto! ml-auto shrink-0 rounded-full",
-            { "opacity-50": !!gen.reasons().length },
+            // Narrower on phones, so it stays on the tools row.
+            { "opacity-50": !!gen.reasons().length, "px-3!": !desktop() },
           ]}
         >
           <Show

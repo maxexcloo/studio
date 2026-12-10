@@ -42,7 +42,7 @@ export function sidesOf(comparison: Comparison, modelName: (id: string) => strin
   const names = variantNames(variants, modelName);
   return variants.flatMap((variant, position) => {
     const name = names[position]!;
-    const media = variant.mediaIds ?? [];
+    const media = (variant.media ?? []).map((m) => m.id);
     if (!media.length) return [{ key: `v${variant.position}`, variant, label: name }];
     return media.map((mediaId, index) => ({
       key: `m${mediaId}`,
@@ -64,9 +64,8 @@ export const titleOf = (comparison: Comparison) =>
 
 export const archived = (comparison: Comparison) => comparison.archivedAt !== undefined;
 
-/** What a job kind makes: images or videos, cloud or local. */
-export const outputOf = (kind = "image"): Kind =>
-  kind.replace("cloud.", "") === "video" ? "video" : "image";
+/** What a job kind makes: images or videos. */
+export const outputOf = (kind = "image"): Kind => (kind === "video" ? "video" : "image");
 
 /** What a comparison's variants make. */
 export const kindOf = (comparison: Comparison) => outputOf(comparison.variants?.[0]?.kind);

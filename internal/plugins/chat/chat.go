@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -43,6 +44,8 @@ type service struct {
 	libreChatEvery time.Duration
 	// running stops each conversation's running turn, by conversation.
 	running map[string]context.CancelCauseFunc
+	// enhanced keeps the prompts written for jobs that ask for enhancement.
+	enhanced enhanceMemo
 }
 
 var errInput = errors.New("Invalid Chat input")
@@ -65,7 +68,7 @@ func (Plugin) Settings() any { return &settings{} }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
 	var cfg settings
-	if err := plugin.Settings(values, &cfg); err != nil {
+	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
 	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}}
@@ -86,7 +89,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
-		Migrations: migrations, Init: s.initial, Tools: s.tools(),
+		Migrations: migrations, Init: s.initial, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
 		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation"},
 		Tasks:  tasks,
 		Routes: []plugin.Route{

@@ -6,9 +6,9 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
-	"strings"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -47,7 +47,7 @@ type service struct {
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
 	var cfg settings
-	if err := plugin.Settings(values, &cfg); err != nil {
+	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
 	if !deps.Enabled("taste") {
@@ -118,7 +118,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/cards/{id}/variations", Handler: s.access(s.variations)},
 			{Method: "DELETE", Path: "/discarded", Handler: s.access(s.deleteDiscards)},
 			{Method: "POST", Path: "/discarded/{id}/accept", Handler: s.access(s.acceptDiscard)},
-			{Method: "POST", Path: "/accounts/{id}/quota", Handler: s.raise},
 		},
 	}, nil
 }
@@ -148,7 +147,7 @@ func replyError(w http.ResponseWriter, err error) bool {
 }
 
 func (s *service) jobFinished(account int64, value any) {
-	if job, ok := value.(store.Job); ok && strings.HasPrefix(job.StagedSet, "dream:") {
+	if job, ok := value.(store.Job); ok && job.Staged {
 		if job.Status == "done" {
 			s.discardWithdrawn(s.Context, account)
 		}
@@ -156,8 +155,8 @@ func (s *service) jobFinished(account int64, value any) {
 	}
 }
 
-func (s *service) models(kind string, provider store.Backend) []string {
-	if provider == store.BackendCloud {
+func (s *service) models(kind string, provider store.Provider) []string {
+	if provider == store.ProviderCloud {
 		switch kind {
 		case "image":
 			return s.CloudImageModels

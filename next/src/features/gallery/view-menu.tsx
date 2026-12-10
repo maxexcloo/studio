@@ -1,5 +1,7 @@
 import { ChevronDown } from "lucide";
+import { Show } from "solid-js";
 
+import { hasPlugin, useMe } from "../../queries/settings";
 import { useCollections, useDeleteView, useSaveView, useViews } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -34,10 +36,11 @@ const TILES = [
 const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
-/** The View menu: views, saved views, collections, Save View and Tile Size; its button names the view. */
-export function ViewMenu(props: { kind: Kind }) {
+/** The View menu: views, saved views, collections, Save View and Tile Size; its button names the view and its count. */
+export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
-  const views = useViews(),
+  const me = useMe(),
+    views = useViews(),
     collections = useCollections(),
     saveView = useSaveView(),
     deleteView = useDeleteView();
@@ -67,7 +70,15 @@ export function ViewMenu(props: { kind: Kind }) {
       .filter(Boolean)
       .join(" · ") || noun();
   const viewItems = (): MenuItem[] => [
-    ...VIEWS.map(([v, l]) => ({
+    ...TILES.map(([v, l], i) => ({
+      section: i ? undefined : "Tile Size",
+      keepOpen: true,
+      label: l,
+      checked: c().tile === v,
+      onSelect: () => choose(props.kind, { tile: v }),
+    })),
+    ...VIEWS.filter(([v]) => v !== "comparisons" || hasPlugin(me, "compare")).map(([v, l], i) => ({
+      divider: i === 0,
       label: l === "All" ? `All ${noun()}` : l,
       checked: c().view === v && !c().saved,
       onSelect: () => {
@@ -139,13 +150,6 @@ export function ViewMenu(props: { kind: Kind }) {
           },
         ]
       : []),
-    ...TILES.map(([v, l], i) => ({
-      section: i ? undefined : "Tile Size",
-      label: l,
-      checked: c().tile === v,
-      keepOpen: true,
-      onSelect: () => choose(props.kind, { tile: v }),
-    })),
   ];
   return (
     <Menu
@@ -159,6 +163,9 @@ export function ViewMenu(props: { kind: Kind }) {
           class="-ml-1 min-w-0 gap-1 px-2! text-base font-medium md:text-sm"
         >
           <span class="truncate">{label()}</span>
+          <Show when={props.count}>
+            <span class="font-normal text-muted tabular-nums">{props.count}</span>
+          </Show>
           <Icon of={ChevronDown} class="size-4 shrink-0 text-muted" />
         </Button>
       )}

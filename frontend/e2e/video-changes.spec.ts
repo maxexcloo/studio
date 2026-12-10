@@ -13,7 +13,7 @@ async function video(request: APIRequestContext, prompt: string) {
   await expect
     .poll(async () => {
       const done = await (await request.get(`/api/jobs/${job.id}`)).json();
-      media = done.resultIds?.[0];
+      media = done.results?.[0]?.id;
       return done.status;
     })
     .toBe("done");

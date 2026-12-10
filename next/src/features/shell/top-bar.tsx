@@ -1,9 +1,10 @@
 import { Tabs } from "@kobalte/core/tabs";
-import { useNavigate } from "@solidjs/router";
-import { For, Loading, Show } from "solid-js";
+import { useLocation, useNavigate } from "@solidjs/router";
+import { Errored, For, Loading, Show } from "solid-js";
 
 import { badge } from "../../lib/format";
 import { useDreamCount } from "../../queries/dream";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import { dataTrue } from "../../ui/state";
 import { Queue } from "../queue/queue";
@@ -14,16 +15,13 @@ import { preload } from "./preload";
 
 /** The owner's top bar: logo, icon-only tabs with a sliding indicator, the queue and the avatar menu. */
 export function TopBar() {
+  const location = useLocation();
   const navigate = useNavigate();
   const pages = usePages();
-  const counts = useDreamCount();
-  const badges = (): Partial<Record<Page, number>> => ({
-    dream: (counts.data?.image.ready ?? 0) + (counts.data?.video.ready ?? 0),
-    images: (counts.data?.image.comparisons ?? 0) + (counts.data?.video.comparisons ?? 0),
-  });
+  const me = useMe();
   // The logo goes to Images, or scrolls Images to the top when it is already there.
   const home = () =>
-    page() === "images" && location.pathname === "/next/images"
+    page() === "images" && location.pathname === "/images"
       ? scrollToTop("images")
       : navigate("/images");
   return (
@@ -66,18 +64,11 @@ export function TopBar() {
                   class="tabs__tab relative w-11 px-0 md:w-14"
                 >
                   <Icon of={TABS[p].icon} class="size-5" />
-                  <Loading fallback={null}>
-                    <Show when={badges()[p]}>
-                      {(n) => (
-                        <span
-                          aria-hidden="true"
-                          class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-foreground px-1 text-xs leading-4 font-semibold text-background tabular-nums md:right-2"
-                        >
-                          {badge(n())}
-                        </span>
-                      )}
-                    </Show>
-                  </Loading>
+                  <Show when={(p === "dream" || p === "images") && hasPlugin(me, "dream")}>
+                    <Errored fallback={null}>
+                      <TabBadge page={p} />
+                    </Errored>
+                  </Show>
                 </Tabs.Trigger>
               )}
             </For>
@@ -89,5 +80,28 @@ export function TopBar() {
         <AccountMenu />
       </div>
     </header>
+  );
+}
+
+/** Dream's cards ready on its tab and comparisons waiting on Images'. */
+function TabBadge(props: { page: Page }) {
+  const counts = useDreamCount();
+  const count = () =>
+    props.page === "dream"
+      ? (counts.data?.image.ready ?? 0) + (counts.data?.video.ready ?? 0)
+      : (counts.data?.image.comparisons ?? 0) + (counts.data?.video.comparisons ?? 0);
+  return (
+    <Loading fallback={null}>
+      <Show when={count()}>
+        {(n) => (
+          <span
+            aria-hidden="true"
+            class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-foreground px-1 text-xs leading-4 font-semibold text-background tabular-nums md:right-2"
+          >
+            {badge(n())}
+          </span>
+        )}
+      </Show>
+    </Loading>
   );
 }

@@ -1,8 +1,9 @@
 // Share ▾ and Download: links to a public page, copies, the native share sheet and files.
 import { toast } from "solid-sonner";
+import { api } from "studio-web/client";
+import type { StoreMedia } from "studio-web/types";
 
-import { api } from "../../api/client";
-import { fileUrl, paramsOf, type Media } from "../../api/media";
+import { fileUrl } from "../../api/media";
 import { copy } from "../../lib/clipboard";
 import { duration } from "../../lib/format";
 import { shareLink } from "../../queries/media";
@@ -14,17 +15,36 @@ export function save(url: string, name: string) {
   a.click();
 }
 /** An item's download is its upscale when it has one. */
-const fileOf = (m: Media) => fileUrl({ id: m.upscaleId || m.id });
-export const download = (m: Media) =>
+const fileOf = (m: StoreMedia) => fileUrl({ id: m.upscaleId || m.id });
+export const download = (m: StoreMedia) =>
   save(fileOf(m), m.fileName || `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`);
 
+/** One item downloads as itself; several, as ZIPs of up to 100 that Studio streams, upscales in place. */
+export function downloadAll(list: StoreMedia[]) {
+  if (list.length === 1) return download(list[0]);
+  for (let i = 0; i < list.length; i += MAX_SELECTION)
+    save(
+      api.url("GET /api/gallery/export", {
+        query: {
+          ids: list
+            .slice(i, i + MAX_SELECTION)
+            .map((m) => m.id)
+            .join(","),
+          upscaled: "true",
+        },
+      }),
+      "Studio Export.zip",
+    );
+}
+const MAX_SELECTION = 100;
+
 /** The details line Copy Details puts on the clipboard. */
-export function details(m: Media) {
-  const p = paramsOf(m);
+export function details(m: StoreMedia) {
+  const p = m.settings;
   return [
     m.title,
     m.prompt,
-    p.negativePrompt && `Negative: ${p.negativePrompt}`,
+    p.negative && `Negative: ${p.negative}`,
     [
       m.model,
       p.steps && `${p.steps} steps`,
@@ -42,7 +62,7 @@ export function details(m: Media) {
 }
 
 /** The phone share sheet with the file itself, or a download where sharing files isn't possible. */
-async function shareFile(m: Media) {
+async function shareFile(m: StoreMedia) {
   try {
     const blob = await (await fetch(fileOf(m))).blob();
     const file = new File([blob], m.fileName || m.title, { type: m.mime });
@@ -58,11 +78,8 @@ export function shareActions() {
   const copied = (what: string, text: string | Promise<string>) =>
     void Promise.resolve(text)
       .then((t) => copy(t))
-      .then(
-        () => toast(`${what} Copied`),
-        () => toast.error(`Couldn't copy the ${what.toLowerCase()}.`),
-      );
-  const menu = (m: Media): MenuItem[] => [
+      .catch(() => toast.error(`Couldn't copy the ${what.toLowerCase()}.`));
+  const menu = (m: StoreMedia): MenuItem[] => [
     { label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) },
     { label: "Copy Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
     { label: "Copy Details", onSelect: () => copied("Details", details(m)) },

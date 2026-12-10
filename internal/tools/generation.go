@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -27,8 +28,6 @@ const (
 	// maxImagesPerJob is how many images one Radiance request makes; larger counts split.
 	maxImagesPerJob = 8
 )
-
-var tiers = []string{"turbo", "fast", "standard", "quality"}
 
 type loraArgument struct {
 	Name     string   `json:"name"`
@@ -57,9 +56,13 @@ type generateArgs struct {
 	Scheduler      string                     `json:"scheduler,omitempty"`
 	Settings       map[string]json.RawMessage `json:"settings,omitempty"`
 	Title          string                     `json:"title,omitempty"`
+	Enhance        string                     `json:"enhance,omitempty"`
 }
 
-const generateSchema = `"prompt":{"type":"string","description":"A finished prompt."},
+// enhanceSchema is the enhance argument of the tools that queue prompts.
+const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewrites each prompt with the model's prompting guide before it runs: off sends it as written, improve:tidy fixes wording and adds nothing, improve:enhance expands what it already says, improve:creative adds details freely, or another Improve Prompt style id from library. Omit for the user's default."}`
+
+const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run."},
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs from models; each runs every prompt. Omit for the default model, or to pick by tier."},
@@ -92,7 +95,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "model":{"type":"string","description":"Recreate on another model."},
 "kind":{"enum":["image","video"],"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"Results per item."},
-"settings":{"type":"object","description":"Radiance request fields to change."}`, `"ids"`),
+"settings":{"type":"object","description":"Radiance request fields to change."},`+enhanceSchema, `"ids"`),
 			Description: "Run gallery items again: with a new seed, the same seed, a revised prompt, on another model, or as a reference image."},
 		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
 			Description: "List the Radiance models this account may use, with what each accepts, its speed tier and the prompting guides to follow when writing its prompts."},
@@ -120,7 +123,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(args.Title) > store.MaxTitle {
 		return nil, invalid(fmt.Sprintf("keep the title to %d bytes", store.MaxTitle))
 	}
-	if args.Tier != "" && len(args.Models) > 0 || args.Tier != "" && !slices.Contains(tiers, args.Tier) {
+	if args.Tier != "" && len(args.Models) > 0 || args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
 		return nil, invalid("give models or a tier, not both")
 	}
 	people, err := s.people(ctx, a, args.People)
@@ -157,7 +160,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if err != nil {
 			return nil, err
 		}
-		kind := queue.ReusedKind(args.Kind, model)
+		kind, provider := args.Kind, queue.ReusedProvider(args.Kind, model)
 		// An image job makes up to maxImagesPerJob results; a video job makes one.
 		perJob := 1
 		if kind == "image" {
@@ -185,7 +188,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				if err != nil {
 					return nil, err
 				}
-				jobs = append(jobs, store.Job{Kind: kind, Model: model, Request: request})
+				jobs = append(jobs, store.Job{Kind: kind, Provider: provider, Model: model, Request: request})
 				results += n
 			}
 		}
@@ -201,8 +204,11 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		return nil, err
 	}
 	if args.Title != "" {
-		set := cmp.Or(jobs[0].ResultSet, strconv.FormatInt(jobs[0].GroupID, 10))
-		if err := s.Store.TitleSet(ctx, a.ID, set, args.Title); err != nil {
+		set, err := s.Store.JobSet(ctx, a.ID, jobs[0].ID)
+		if err == nil {
+			err = s.Store.TitleSet(ctx, a.ID, set, args.Title)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -253,10 +259,10 @@ func (s services) people(ctx context.Context, a store.Account, names []string) (
 	if len(names) > maxToolPeople {
 		return nil, plugin.ToolError{Message: fmt.Sprintf("Name at most %d saved people", maxToolPeople)}
 	}
-	if !a.Access.Features["characters"] || s.Library.People == nil {
+	if !a.Access.Features["characters"] {
 		return nil, plugin.ToolError{Message: "Saved people aren't available to this account: " + strings.Join(names, ", ")}
 	}
-	saved, err := s.Library.People(ctx, a)
+	saved, err := library.PeopleNames(ctx, s.Store, a)
 	if err != nil {
 		return nil, err
 	}
@@ -276,6 +282,9 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	settings := map[string]json.RawMessage{}
 	maps.Copy(settings, args.Settings)
 	set := func(key string, value any) { settings[key], _ = json.Marshal(value) }
+	if args.Enhance != "" {
+		set("enhance", args.Enhance)
+	}
 	if args.NegativePrompt != "" {
 		set("negative_prompt", args.NegativePrompt)
 	}
@@ -359,7 +368,7 @@ func (s services) sizeFor(ctx context.Context, args generateArgs, model string, 
 		area = short * short * max(ratio, 1/ratio)
 	case "":
 		area = 1024 * 1024
-		defaults, err := s.modelDefaults(ctx, "")
+		defaults, err := library.ModelDefaults(ctx, s.Store)
 		if err != nil {
 			return "", err
 		}
@@ -381,14 +390,6 @@ func (s services) sizeFor(ctx context.Context, args generateArgs, model string, 
 	return fmt.Sprintf("%dx%d", side(math.Sqrt(area*ratio)), side(math.Sqrt(area/ratio))), nil
 }
 
-// modelDefaults reads Library's model defaults, or none when Library is off.
-func (s services) modelDefaults(ctx context.Context, kind string) (map[string]plugin.ModelDefaults, error) {
-	if s.Library == nil || s.Library.Models == nil {
-		return map[string]plugin.ModelDefaults{}, nil
-	}
-	return s.Library.Models(ctx, kind)
-}
-
 type modelEntry struct {
 	ID           string             `json:"id"`
 	Tier         string             `json:"tier,omitempty"`
@@ -397,6 +398,8 @@ type modelEntry struct {
 	Chat         bool               `json:"chat,omitempty"`
 	// Guides are Library's prompting guides for the model, which models adds.
 	Guides []string `json:"guides,omitempty"`
+	// kin is the model and the rest of its family, whose guides it follows without its own.
+	kin []string
 }
 
 func (s services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
@@ -404,7 +407,11 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	if err != nil {
 		return nil, err
 	}
-	defaults, err := s.modelDefaults(ctx, "")
+	defaults, err := library.ModelDefaults(ctx, s.Store)
+	if err != nil {
+		return nil, err
+	}
+	cards, err := library.Capabilities(ctx, s.Store, models)
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +420,7 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 		if m.Member {
 			continue
 		}
-		entry := modelEntry{ID: m.ID, Capabilities: queue.ModelCapabilities(m), Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat}
+		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID)}
 		if entry.Capabilities.Kind != "" {
 			entry.Tier = entry.Capabilities.Tier(defaults[m.ID].Steps)
 		}
@@ -478,11 +485,11 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 		return nil, err
 	}
 	models, err := s.catalogue(ctx, a, args.Kind)
-	if err != nil || s.Library == nil || s.Library.Guides == nil {
-		return models, err
+	if err != nil {
+		return nil, err
 	}
 	for i, m := range models {
-		if models[i].Guides, err = s.Library.Guides(ctx, a, m.ID); err != nil {
+		if models[i].Guides, err = library.GuideTexts(ctx, s.Store, a, m.kin, "rewrite"); err != nil {
 			return nil, err
 		}
 	}
@@ -503,12 +510,12 @@ type queuedJob struct {
 // queued reports jobs a tool queued with their estimates and the gallery their results join.
 func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job) (map[string]any, error) {
 	out := make([]queuedJob, 0, len(jobs))
-	history := map[[2]string][]store.JobTiming{}
+	history := map[[3]string][]store.JobTiming{}
 	gallery := "/images"
 	for _, job := range jobs {
-		key := [2]string{job.Kind, job.Model}
+		key := [3]string{job.Kind, string(job.Provider), job.Model}
 		if _, ok := history[key]; !ok {
-			timings, err := s.Store.RecentTimings(ctx, a.ID, job.Kind, job.Model)
+			timings, err := s.Store.RecentTimings(ctx, a.ID, job.Kind, job.Provider, job.Model)
 			if err != nil {
 				return nil, err
 			}
@@ -518,7 +525,7 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 		if seconds, ok := store.ExpectedSeconds(job.Request, history[key]); ok {
 			entry.EstimatedSeconds = &seconds
 		}
-		if strings.HasSuffix(job.Kind, "video") {
+		if job.Kind == "video" {
 			gallery = "/videos"
 		}
 		out = append(out, entry)
@@ -536,11 +543,19 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		Kind     string                     `json:"kind"`
 		Count    int                        `json:"count"`
 		Settings map[string]json.RawMessage `json:"settings"`
+		Enhance  string                     `json:"enhance"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings}
+	if args.Enhance != "" {
+		r.Settings = maps.Clone(r.Settings)
+		if r.Settings == nil {
+			r.Settings = map[string]json.RawMessage{}
+		}
+		r.Settings["enhance"], _ = json.Marshal(args.Enhance)
+	}
 	switch args.Mode {
 	case "", "again":
 	case "same_seed":

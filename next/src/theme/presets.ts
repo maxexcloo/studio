@@ -10,6 +10,12 @@ export const PRESETS = [
   { value: "lavender", label: "Lavender", swatch: "#c084fc" },
 ];
 export type Theme = { mode: "system" | "light" | "dark"; preset: string };
+/** The colour schemes, in one order wherever they are offered. */
+export const MODES: { value: Theme["mode"]; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 export const [theme, saveTheme] = persisted<Theme>("theme", { mode: "system", preset: "studio" });
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");

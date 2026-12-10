@@ -125,11 +125,11 @@ type accountState struct {
 
 // provider is where Dream makes kind for this account: where Settings › Defaults says, or
 // Radiance when cloud generation isn't available to the account.
-func (a accountState) provider(kind string) store.Backend {
-	if a.cloud && a.work.DreamBackend(kind) == store.BackendCloud {
-		return store.BackendCloud
+func (a accountState) provider(kind string) store.Provider {
+	if a.cloud && a.work.DreamProvider(kind) == store.ProviderCloud {
+		return store.ProviderCloud
 	}
-	return store.BackendRadiance
+	return store.ProviderRadiance
 }
 
 func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Account) (accountState, error) {

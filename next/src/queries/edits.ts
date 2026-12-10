@@ -1,13 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
-
 // Edits an item can have made to it: upscale engines, video edits and saved frames.
-import { api } from "../api/client";
+import { api } from "studio-web/client";
+import { queries } from "studio-web/core";
 
 export const useUpscalers = () =>
-  useQuery(() => ({
-    queryKey: ["upscalers"],
-    queryFn: async () => (await api.request("GET /api/upscale")).engines ?? [],
-  }));
+  useQuery(() => ({ ...queries.upscale(), select: (r) => r.engines ?? [] }));
 export const useVideoEdit = () =>
   useMutation(() => ({
     mutationFn: ({ id, edit }: { id: number; edit: string }) =>

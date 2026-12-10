@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -74,16 +75,51 @@ func (s *Store) migrate(ctx context.Context) error {
 	if _, err := s.write.ExecContext(ctx, "PRAGMA journal_mode = WAL"); err != nil {
 		return err
 	}
-	tx, err := s.write.BeginTx(ctx, nil)
+	return s.migrating(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+			scope TEXT NOT NULL, name TEXT NOT NULL, applied_at INTEGER NOT NULL, PRIMARY KEY (scope, name))`); err != nil {
+			return err
+		}
+		return applyMigrations(ctx, tx, "", migrations, "migrations/*.sql")
+	})
+}
+
+// migrating runs migrations in one transaction with foreign keys off, so a migration can
+// rebuild a table other tables reference without cascading deletes into them, then refuses to
+// commit if it applied any and left a reference dangling.
+func (s *Store) migrating(ctx context.Context, apply func(*sql.Tx) error) error {
+	conn, err := s.write.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		return err
+	}
+	defer conn.ExecContext(context.WithoutCancel(ctx), "PRAGMA foreign_keys = ON")
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
-		scope TEXT NOT NULL, name TEXT NOT NULL, applied_at INTEGER NOT NULL, PRIMARY KEY (scope, name))`); err != nil {
+	applied := func() (n int, err error) {
+		err = tx.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&n)
+		return n, err
+	}
+	before, _ := applied()
+	if err := apply(tx); err != nil {
 		return err
 	}
-	if err := applyMigrations(ctx, tx, "", migrations, "migrations/*.sql"); err != nil {
+	if after, err := applied(); err != nil || after == before {
+		return errors.Join(err, tx.Commit())
+	}
+	var table string
+	var row, parent, index sql.NullString
+	err = tx.QueryRowContext(ctx, "PRAGMA foreign_key_check").Scan(&table, &row, &parent, &index)
+	if err == nil {
+		return fmt.Errorf("migrations left %s rows referring to missing %s rows", table, parent.String)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	return tx.Commit()

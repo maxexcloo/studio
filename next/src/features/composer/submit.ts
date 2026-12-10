@@ -9,7 +9,7 @@ import { useCloudModels, useCloudUsage, useModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { composer, draft, type Draft } from "./draft";
 import { profiles, roleOf, slots, stateOf, type Profile } from "./profile";
-import { busy } from "./proposal";
+import { busy, previewed } from "./proposal";
 
 /** The models for the current output and the one the draft names. */
 export function useCurrent() {
@@ -35,9 +35,11 @@ const plain = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
 /** Studio's request fields for a draft: Radiance's names, with only what the model takes and the draft changed. */
 export function request(d: Draft, p: Profile) {
   const video = p.caps.kind === "video";
+  const enhance = previewed() ? "off" : d.enhance;
   if (p.cloud)
     return plain({
       prompt: d.prompt.trim(),
+      enhance,
       size: d.size || undefined,
       quality: d.quality && p.qualities?.includes(d.quality) ? d.quality : undefined,
       duration: video ? d.seconds || undefined : undefined,
@@ -67,11 +69,12 @@ export function request(d: Draft, p: Profile) {
       : undefined,
     mask: p.caps.inpaint && d.mask ? d.mask : undefined,
     upscaleAfter: !video && d.upscale ? true : undefined,
+    enhance,
   });
 }
 
 /** Why Generate can't run yet, most useful first. */
-export function blockers(
+function blockers(
   d: Draft,
   p: Profile | undefined,
   usage?: { used: number; limit: number } | null,
@@ -113,7 +116,8 @@ export function useGenerate() {
   const { current } = useCurrent();
   const reasons = () => blockers(draft(), current(), usage.data);
   const job = () => ({
-    kind: current()!.cloud ? `cloud.${composer.kind}` : composer.kind,
+    kind: composer.kind,
+    provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
     model: current()!.id,
     request: request(draft(), current()!),
   });
@@ -136,6 +140,7 @@ export function useGenerate() {
           base: {
             kind: body.kind,
             model: body.model,
+            provider: body.provider,
             settings: { ...(body.request as Record<string, JSONValue>), n: 1 },
           },
           values: axis === "seed" || axis === "lora" ? values.map(Number) : values,

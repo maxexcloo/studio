@@ -32,6 +32,7 @@ export async function importPost(post: RedditPost) {
     throw new Error(
       `${plural(results.length - failed.length, "item")} added to Uploads. Item ${failed[0]}`,
     );
+  return results.find((result) => result.status === "fulfilled")?.value.setId;
 }
 
 /**
@@ -41,17 +42,21 @@ export async function importPost(post: RedditPost) {
 export function useRedditImport(post: RedditPost, index: number) {
   const navigate = useNavigate();
   const [imported, setImported] = useState<string>();
+  const [run, setRun] = useState<number>();
   const shown = useRef(new Map<string, Promise<StoreMedia>>());
   const upload = useMutation({
     meta: { inlineError: true },
     mutationFn: importPost,
-    onSuccess: (_, done) => setImported(done.id),
+    onSuccess: (set, done) => {
+      setImported(done.id);
+      setRun(set);
+    },
   });
   const media = post.media ?? [];
   const done = imported === post.id;
   const openRun = () =>
     navigate(galleryPath(media[0]?.kind === "video" ? "video" : "image"), {
-      state: { set: `reddit:${post.id}` },
+      state: { set: String(run) },
     });
   const action: Action =
     done && media.length > 1

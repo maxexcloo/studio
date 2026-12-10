@@ -3,7 +3,7 @@
 // changes; Taste writes ideas for an empty prompt; Library lists the styles.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useAccess, useChatModel } from "studio-web";
-import { libraryKeys } from "studio-web/library";
+import { libraryQueries } from "studio-web/library";
 import type { StudioRequest } from "studio-web/types";
 
 import { recordOpened } from "../../settings/recordUsage";
@@ -23,10 +23,8 @@ const fresh = (list: unknown[]) => (list.length ? 10 * 60 * 1000 : 0);
 export function useStyles(kind: "animate" | "change" | "improve", enabled: boolean) {
   return (
     useQuery({
+      ...libraryQueries.styles(kind),
       enabled,
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/library/styles/{kind}", { params: { kind }, signal }),
-      queryKey: libraryKeys.styles(kind),
       select: (answer) => answer.items ?? [],
     }).data ?? []
   );

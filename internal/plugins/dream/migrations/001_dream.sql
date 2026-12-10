@@ -37,8 +37,3 @@ CREATE TABLE dream_quota (
     extra INTEGER NOT NULL,
     PRIMARY KEY(account_id,day,kind)
 );
-CREATE VIEW dream_legacy_history AS
-SELECT h.account_id,h.source_key,h.kind,h.value,m.id AS media_id
-FROM legacy_import_records h LEFT JOIN media m
-ON h.kind='dream-item' AND m.legacy_key=substr(h.source_key,9) AND m.account_id=h.account_id
-WHERE h.kind IN ('dream','dream-item');

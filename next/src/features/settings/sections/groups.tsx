@@ -8,7 +8,7 @@ import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
 import { Icon } from "../../../ui/icon";
 import { Menu } from "../../../ui/menu";
-import { Modal } from "../../../ui/modal";
+import { DialogFooter, Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { Group } from "../form";
@@ -46,7 +46,7 @@ export default function Groups() {
         hint="New people join the default group."
         action={
           <Button size="sm" variant="tertiary" onClick={() => setEditing("new")}>
-            New Group…
+            New Group
           </Button>
         }
       >
@@ -74,7 +74,7 @@ export default function Groups() {
                   </Button>
                 )}
                 items={[
-                  { label: "Edit…", onSelect: () => setEditing(g) },
+                  { label: "Edit", onSelect: () => setEditing(g) },
                   {
                     label: "Make Default",
                     disabled: admin.data?.defaultGroup === g.id,
@@ -162,7 +162,7 @@ function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
         />
         <Show when={!group.allModels}>
           <Chips
-            label="Local models"
+            label="Local Models"
             options={names()}
             value={(group.models ?? []).map((id) => modelName(models.data, id))}
             onChange={(picked) =>
@@ -175,14 +175,14 @@ function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
           />
         </Show>
       </div>
-      <div class="flex justify-end gap-2">
+      <DialogFooter>
         <Button variant="tertiary" onClick={() => props.onDone()}>
           Cancel
         </Button>
         <Button type="submit" disabled={!group.name.trim()}>
           {props.group ? "Save" : "Create Group"}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

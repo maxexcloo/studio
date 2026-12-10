@@ -1,6 +1,6 @@
-import { toast } from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf, type Media } from "../../api/media";
+import { aspectOf } from "../../api/media";
 import { useSaveItem } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { json, noop, type useItemJobs } from "./item-jobs";
@@ -16,7 +16,7 @@ export function useItemSaves(base: ReturnType<typeof useItemJobs>["base"]) {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
-  const savePerson = (m: Media, name: string) =>
+  const savePerson = (m: StoreMedia, name: string) =>
     saveItem
       .mutate({
         kind: "people",
@@ -27,18 +27,18 @@ export function useItemSaves(base: ReturnType<typeof useItemJobs>["base"]) {
         uncensored: false,
         version: 1,
       })
-      .then(() => toast(`Saved ${name}`), noop);
-  const savePreset = (m: Media, name: string) =>
+      .catch(noop);
+  const savePreset = (m: StoreMedia, name: string) =>
     saveItem
       .mutate({
         kind: "presets",
         id: slug(name),
         name,
-        description: `${modelName(ready(models), m.model)} · ${paramsOf(m).aspectRatio ?? ""}`,
+        description: `${modelName(ready(models), m.model)} · ${aspectOf(m) ?? ""}`,
         data: json({ output: m.kind, model: m.model, ...base(m), cover: m.id }),
         uncensored: false,
         version: 1,
       })
-      .then(() => toast(`Saved ${name}`), noop);
+      .catch(noop);
   return { savePerson, savePreset };
 }

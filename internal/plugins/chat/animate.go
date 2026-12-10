@@ -66,7 +66,7 @@ type animateBrief struct {
 }
 
 func (s *service) animateBrief(ctx context.Context, a store.Account, models []radiance.Model, input AnimateInput) (animateBrief, error) {
-	video, err := generation(models, input.GenerationModel)
+	video, err := s.generation(ctx, models, input.GenerationModel)
 	if err != nil || video.Kind != "video" {
 		return animateBrief{}, errGeneration
 	}
@@ -131,7 +131,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		}
 		brief.modifiers = append(brief.modifiers, style.Instruction)
 	}
-	brief.guides, err = s.guides(ctx, a, input.GenerationModel, "animate")
+	brief.guides, err = s.guides(ctx, a, models, input.GenerationModel, "animate")
 	return brief, err
 }
 
@@ -328,6 +328,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		}
 		params := map[string]json.RawMessage{}
 		maps.Copy(params, input.Settings)
+		params["enhance"] = asWritten
 		params["prompt"], _ = json.Marshal(result.Prompts[i].Prompt)
 		if input.Seconds > 0 {
 			params["seconds"], _ = json.Marshal(strconv.FormatFloat(input.Seconds, 'f', -1, 64))
@@ -342,7 +343,6 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			}
 			source = frame.ID
 		}
-		params["referenceIds"], _ = json.Marshal([]int64{source})
 		request, err := json.Marshal(params)
 		if err != nil {
 			return result, err
@@ -352,7 +352,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			action = "extend"
 		}
 		result.Jobs = append(result.Jobs, store.Job{Kind: "video", Model: input.GenerationModel,
-			Request: request, ParentID: &item.ID, Action: action})
+			Request: request, References: []store.Reference{{ID: source}}, ParentID: &item.ID, Action: action})
 	}
 	if len(result.Jobs) == 0 {
 		return result, nil

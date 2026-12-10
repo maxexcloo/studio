@@ -1,6 +1,7 @@
 import { Copy } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
+import { count } from "../../lib/format";
 import { useFleet } from "../../queries/fleet";
 import {
   useDuplicates,
@@ -9,13 +10,14 @@ import {
   useMerge,
   useRadianceAction,
 } from "../../queries/library";
+import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { Pending } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { GuideDialog } from "./guide-dialog";
-import { Heading, RecordRow, Rows, Toolbar } from "./parts";
+import { Heading, Nothing, RecordRow, Rows, Toolbar } from "./parts";
 
 type Card = {
   id: string;
@@ -29,9 +31,16 @@ const STATE: Record<string, [string, string]> = {
   failed: ["Failed", "chip--danger"],
   parked: ["Parked", "chip--default"],
 };
-const KINDS = ["chat", "embedding", "video", "image"];
+const KINDS: Record<string, string> = {
+  chat: "Text",
+  embedding: "Embedding",
+  video: "Video",
+  image: "Image",
+};
 const kindOf = (m: Card) =>
-  KINDS.find((k) => m.capabilities?.[k] || m.capabilities?.[`${k}_generation`]) ?? "";
+  KINDS[
+    Object.keys(KINDS).find((k) => m.capabilities?.[k] || m.capabilities?.[`${k}_generation`]) ?? ""
+  ];
 
 /** Models: Radiance's models with their state; administrators load, park and pin them. */
 export function Models() {
@@ -39,6 +48,7 @@ export function Models() {
   const [card, setCard] = createSignal<Card>();
   const [dupes, setDupes] = createSignal(false);
   const models = useLibraryModels();
+  const names = useModels();
   const act = useRadianceAction();
   const fleet = useFleet();
   const bindings = useLibraryItems(() => "guide-bindings");
@@ -50,31 +60,30 @@ export function Models() {
     return guides.data?.find((e) => e.id === g)?.name;
   };
   const [edit, setEdit] = createSignal<FleetEdit>();
-  const entryOf = (id: string) => fleet.data?.models?.find((e) => e.name === id);
+  const entryOf = (id: string) => fleet()?.models?.find((e) => e.name === id);
   const cards = () =>
     (models.data ?? [])
       .map((row) => row.model as unknown as Card)
-      .filter((m) => m.id.toLowerCase().includes(q().trim().toLowerCase()));
+      .filter((m) =>
+        `${m.id} ${modelName(names.data, m.id)}`.toLowerCase().includes(q().trim().toLowerCase()),
+      );
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="models">
+      <Toolbar q={q()} onQ={setQ} noun="Models">
         <Button variant="secondary" onClick={() => setDupes(true)}>
           <Icon of={Copy} class="size-4" />
           Duplicates
         </Button>
       </Toolbar>
       <Pending directories={["models"]} />
-      <Heading>{cards().length} Models</Heading>
+      <Heading>{count(cards().length, "Model")}</Heading>
       <Rows>
-        <For
-          each={cards()}
-          fallback={<p class="py-8 text-center text-sm text-muted">No models match.</p>}
-        >
+        <For each={cards()} fallback={<Nothing noun="models" filtered={!!q().trim()} />}>
           {(m) => (
             <RecordRow
-              name={m.id}
+              name={modelName(names.data, m.id)}
               flags={m.pinned ? ["Pinned"] : []}
-              meta={[kindOf(m), m.state, guideOf(m.id)].filter(Boolean).join(" · ")}
+              meta={[kindOf(m), guideOf(m.id)].filter(Boolean).join(" · ")}
               onOpen={() => setCard(m)}
               trailing={
                 <Show when={m.state && STATE[m.state]}>
@@ -109,7 +118,7 @@ export function Models() {
                         label: "Edit Radiance…",
                         divider: true,
                         onSelect: () =>
-                          setEdit({ version: fleet.data!.version, entry: entryOf(m.id)! }),
+                          setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
                       },
                     ]
                   : []),
@@ -132,9 +141,9 @@ export function Models() {
               <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
                 {JSON.stringify(m(), null, 2)}
               </pre>
-              <div class="flex justify-end">
+              <DialogFooter>
                 <Button onClick={() => setCard(undefined)}>Done</Button>
-              </div>
+              </DialogFooter>
             </div>
           </Modal>
         )}

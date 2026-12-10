@@ -61,7 +61,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		if err != nil {
 			return editResult{}, err
 		}
-		if c, err := generation(models, input.GenerationModel); err != nil || !c.Edit {
+		if c, err := s.generation(ctx, models, input.GenerationModel); err != nil || !c.Edit {
 			return editResult{}, plugin.ToolError{Message: "Choose a model that edits images"}
 		}
 	}
@@ -78,7 +78,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if json.Unmarshal(draft.Patch["prompt"], &prompt) != nil || prompt == "" {
 		return editResult{}, plugin.ToolError{Message: "That change doesn't alter what the image shows"}
 	}
-	reuse := queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Count: input.Count}
+	reuse := queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Settings: map[string]json.RawMessage{"enhance": asWritten}}
 	if input.Mode == "edit" {
 		reuse.Reference = true
 	} else {

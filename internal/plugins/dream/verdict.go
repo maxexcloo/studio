@@ -134,7 +134,7 @@ type cardRow struct {
 func readCard(ctx context.Context, tx *sql.Tx, account, id int64) (cardRow, error) {
 	var c cardRow
 	err := tx.QueryRowContext(ctx, `SELECT c.status,c.kind,c.prompt,c.format,c.members,c.project_id,c.provider,c.source_id,
-		coalesce((SELECT json_extract(p.options,'$.localTaste') FROM dream_projects p WHERE p.id=c.project_id),0)=0
+		coalesce((SELECT p.local_taste FROM dream_projects p WHERE p.id=c.project_id),0)=0
 		FROM dream_cards c WHERE c.id=? AND c.account_id=?`, id, account).
 		Scan(&c.Status, &c.Kind, &c.Prompt, &c.Format, &c.Members, &c.ProjectID, &c.Provider, &c.SourceID, &c.teaches)
 	c.ID = id
@@ -241,7 +241,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	}
 	if liked != 0 {
 		err = tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,kind,status,prompt,reason,source_id,parent_card,created_at,project_id,provider,inputs)
-			VALUES (?,'pair',2,'love','Which take?',?,'pending',?,'Growing an idea you loved',?,?,?,?,?,json_object('idea','love','sourceMedia',?)) RETURNING id`,
+			VALUES (?,'pair',2,'love','Which take?',?,'pending',?,'Growing an idea you loved',?,?,?,?,?,json_object('sourceMedia',?)) RETURNING id`,
 			account, c.Kind, c.Prompt, liked, id, now, c.ProjectID, c.Provider, liked).Scan(&out.variation)
 	}
 	return out, err
@@ -648,12 +648,16 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 				return errVerdict
 			}
 		}
-		var request []byte
-		err = tx.QueryRowContext(ctx, `SELECT j.kind,j.model,j.request FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		var request, references, triggers []byte
+		err = tx.QueryRowContext(ctx, `SELECT j.kind,j.provider,j.model,j.request,j.lora_triggers,j.enhance,(SELECT json_group_array(json_object('id',r.media_id,'role',r.role)
+			ORDER BY r.position) FROM job_references r WHERE r.job_id=j.id) FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 			JOIN media m ON m.job_id=j.id WHERE d.card_id=? AND d.active AND m.id=? AND j.account_id=?`, id, input.MediaID, a.ID).
-			Scan(&source.Kind, &source.Model, &request)
+			Scan(&source.Kind, &source.Provider, &source.Model, &request, &triggers, &source.Enhance, &references)
+		if err != nil {
+			return err
+		}
 		source.Request = request
-		return err
+		return errors.Join(json.Unmarshal(references, &source.References), json.Unmarshal(triggers, &source.LoRATriggers))
 	})
 	if errors.Is(err, errVerdict) {
 		plugin.Problem(w, 409, "Variations are for a single image card or a kept image")
@@ -669,7 +673,8 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 	delete(params, "seed")
 	params["n"], _ = json.Marshal(input.Count)
 	body, _ := json.Marshal(params)
-	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: source.Kind, Model: source.Model, Request: body, ParentID: &input.MediaID, Action: "recreate"})
+	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: source.Kind, Provider: source.Provider, Model: source.Model, Request: body,
+		References: source.References, LoRATriggers: source.LoRATriggers, Enhance: source.Enhance, ParentID: &input.MediaID, Action: "recreate"})
 	if !replyError(w, err) {
 		return
 	}
@@ -703,7 +708,7 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var previous *string
 		var teaches bool
-		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict,coalesce((SELECT json_extract(p.options,'$.localTaste')
+		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict,coalesce((SELECT p.local_taste
 			FROM dream_projects p WHERE p.id=c.project_id),0)=0 FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
 			JOIN media x ON x.id=m.media_id WHERE m.media_id=? AND m.choice='pass' AND c.account_id=? AND x.deleted_at IS NULL`, id, a.ID).
 			Scan(&card, &previous, &teaches)

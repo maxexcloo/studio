@@ -174,12 +174,12 @@ export function ComparisonActions({
           </ActionIcon>
         </Tooltip>
       )}
-      {generated && (
+      {generated && comparison.setId && (
         <Tooltip label="Show in Gallery">
           <ActionIcon
             component={Link}
             to={galleryPath(kindOf(comparison))}
-            state={{ set: `compare:${comparison.id}` } satisfies GalleryState}
+            state={{ set: String(comparison.setId) } satisfies GalleryState}
             variant="subtle"
             color="gray"
             aria-label="Show in Gallery"

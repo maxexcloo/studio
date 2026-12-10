@@ -10,35 +10,37 @@ import (
 )
 
 type Media struct {
-	Favourite  bool   `json:"favourite"`
-	ViewedAt   *int64 `json:"viewedAt,omitempty"`
-	Review     string `json:"review"`
-	ReviewNote string `json:"reviewNote,omitempty"`
+	Favourite bool   `json:"favourite"`
+	ViewedAt  *int64 `json:"viewedAt,omitempty"`
+	Review    string `json:"review"`
 	// Issue is what a dislike reported, cleared by any later verdict that is not a dislike.
-	Issue     string          `json:"issue,omitempty"`
-	Hidden    bool            `json:"hidden,omitempty"`
-	ID        int64           `json:"id"`
-	AccountID int64           `json:"-"`
-	Kind      string          `json:"kind"`
-	Path      string          `json:"-"`
-	Width     int             `json:"width"`
-	Height    int             `json:"height"`
-	Duration  float64         `json:"duration"`
-	MIME      string          `json:"mime"`
-	Prompt    string          `json:"prompt"`
-	Model     string          `json:"model"`
-	Params    json.RawMessage `json:"params"`
-	ParentID  *int64          `json:"parentId,omitempty"`
-	SetID     string          `json:"setId"`
-	DeletedAt *int64          `json:"deletedAt,omitempty"`
-	Title     string          `json:"title"`
-	Notes     string          `json:"notes"`
-	Verdict   string          `json:"verdict"`
-	CreatedAt int64           `json:"createdAt"`
+	Issue     string  `json:"issue,omitempty"`
+	Hidden    bool    `json:"hidden,omitempty"`
+	ID        int64   `json:"id"`
+	AccountID int64   `json:"-"`
+	Kind      string  `json:"kind"`
+	Path      string  `json:"-"`
+	Width     int     `json:"width"`
+	Height    int     `json:"height"`
+	Duration  float64 `json:"duration"`
+	MIME      string  `json:"mime"`
+	Prompt    string  `json:"prompt"`
+	Model     string  `json:"model"`
+	// Settings are what made the item; SourceMetadata is what an item no job made, such as an
+	// import, arrived with, when it had any.
+	Settings       Settings        `json:"settings"`
+	SourceMetadata json.RawMessage `json:"sourceMetadata,omitempty"`
+	ParentID       *int64          `json:"parentId,omitempty"`
+	SetID          *int64          `json:"setId,omitempty"`
+	DeletedAt      *int64          `json:"deletedAt,omitempty"`
+	Title          string          `json:"title"`
+	Notes          string          `json:"notes"`
+	Verdict        string          `json:"verdict"`
+	CreatedAt      int64           `json:"createdAt"`
 	// SetTitle is the set's own title, when it has one.
 	SetTitle string `json:"setTitle,omitempty"`
-	// Compared says a comparison includes this item.
-	Compared bool `json:"compared,omitempty"`
+	// ComparisonID is the newest comparison that includes this item or the job that made it.
+	ComparisonID *int64 `json:"comparisonId,omitempty"`
 	// Thumbhash is the thumbnail's ThumbHash in base64, a placeholder to show while it loads; empty
 	// until Studio has made one.
 	Thumbhash string `json:"thumbhash,omitempty"`
@@ -55,7 +57,7 @@ type Media struct {
 	Action  string   `json:"action,omitempty"`
 	Caption string   `json:"caption"`
 	Tags    []string `json:"tags"`
-	// Fallback says why a cloud run ran on a local model instead, from params.fallbackFrom.
+	// Fallback says why a cloud run ran on a local model instead.
 	Fallback string `json:"fallback,omitempty"`
 	// Timing is set only on a single item that a job made.
 	Timing *Timing `json:"timing,omitempty"`
@@ -74,13 +76,13 @@ type Timing struct {
 }
 
 // MediaTiming finds the timing of the job that made a result, or that a legacy import recorded in
-// its params, or nil for media without either.
+// its source metadata, or nil for media without either.
 func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, error) {
 	var t Timing
 	err := s.read.QueryRowContext(ctx, `SELECT j.created_at, j.started_at, j.updated_at FROM media m JOIN jobs j ON j.id = m.job_id
 		WHERE m.account_id = ?1 AND m.id = ?2 AND j.status = 'done'
-		UNION ALL SELECT params->>'$.timing.queuedAt', params->>'$.timing.startedAt', params->>'$.timing.finishedAt' FROM media
-		WHERE account_id = ?1 AND id = ?2 AND params->>'$.timing.finishedAt' IS NOT NULL LIMIT 1`, account, id).
+		UNION ALL SELECT source_metadata->>'$.timing.queuedAt', source_metadata->>'$.timing.startedAt', source_metadata->>'$.timing.finishedAt'
+		FROM media WHERE account_id = ?1 AND id = ?2 AND source_metadata->>'$.timing.finishedAt' IS NOT NULL LIMIT 1`, account, id).
 		Scan(&t.QueuedAt, &t.StartedAt, &t.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -90,15 +92,17 @@ func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, er
 
 // mediaColumns names each column by table, as json_each joins share some names.
 const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.width, media.height, media.duration, media.mime,
-	media.prompt, media.model, media.params, media.parent_id, media.set_id, media.created_at, media.deleted_at, media.title, media.notes,
-	media.verdict, media.hidden, media.favourite, media.viewed_at, media.review, media.review_note, media.issue, media.origin,
+	media.prompt, media.model, media.settings, media.source_metadata, media.fallback, media.parent_id, media.set_id, media.created_at, media.deleted_at, media.title, media.notes,
+	media.verdict, media.hidden, media.favourite, media.viewed_at, media.review, media.issue, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id, media.thumbhash,
-	coalesce((SELECT title FROM set_titles WHERE account_id = media.account_id AND set_id = media.set_id), ''),
-	` + compared
+	coalesce((SELECT title FROM sets WHERE id = media.set_id), ''),
+	` + comparisonID
 
 // compared says a comparison includes the item or the job that made it.
 const compared = `(EXISTS (SELECT 1 FROM compared_media WHERE media_id = media.id)
 	OR EXISTS (SELECT 1 FROM compared_media WHERE job_id = media.job_id))`
+
+const comparisonID = `(SELECT max(comparison_id) FROM compared_media WHERE media_id = media.id OR job_id = media.job_id)`
 
 type scanner interface {
 	Scan(...any) error
@@ -106,47 +110,47 @@ type scanner interface {
 
 func scanMedia(row scanner) (Media, error) {
 	var m Media
-	var params, tags string
+	var settings, metadata, tags string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
-		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote, &m.Issue,
-		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.Compared)
-	m.Params = json.RawMessage(params)
-	m.Fallback = fallback(m.Params)
-	if err == nil {
-		err = json.Unmarshal([]byte(tags), &m.Tags)
+		&m.MIME, &m.Prompt, &m.Model, &settings, &metadata, &m.Fallback, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Favourite, &m.ViewedAt, &m.Review, &m.Issue,
+		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.ComparisonID)
+	if err != nil {
+		return m, err
 	}
-	return m, err
-}
-
-// fallback reads params.fallbackFrom: its message, or for legacy runs the cloud model it replaced
-// and the provider's reason.
-func fallback(params json.RawMessage) string {
-	var p struct {
-		FallbackFrom struct{ Message, Model, Reason string }
+	if metadata != "{}" {
+		m.SourceMetadata = json.RawMessage(metadata)
 	}
-	if json.Unmarshal(params, &p) != nil || p.FallbackFrom.Message != "" || p.FallbackFrom.Model == "" {
-		return p.FallbackFrom.Message
-	}
-	if p.FallbackFrom.Reason == "" {
-		return "Ran locally instead of " + p.FallbackFrom.Model
-	}
-	return "Ran locally instead of " + p.FallbackFrom.Model + ": " + p.FallbackFrom.Reason
+	return m, errors.Join(json.Unmarshal([]byte(settings), &m.Settings), json.Unmarshal([]byte(tags), &m.Tags))
 }
 
 func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
-	m.Fallback = fallback(m.Params)
 	m.Tags = []string{}
 	m.Origin = cmp.Or(m.Origin, OriginComposer)
+	settings, err := json.Marshal(m.Settings)
+	if err != nil {
+		return err
+	}
+	metadata := cmp.Or(string(m.SourceMetadata), "{}")
 	// A version without a title of its own takes its parent's, which the describer then keeps.
-	return tx.QueryRowContext(ctx, `
-		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden, bytes,
-			origin, origin_ref, origin_detail, action, thumbhash)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-			coalesce(nullif(?14, ''), (SELECT title FROM media WHERE id = ?11 AND account_id = ?1), ''),
-			?15, ?16, nullif(?17, 0), ?18, ?19, ?20, ?21, ?22) RETURNING id, verdict, review, title`,
-		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model, string(m.Params), m.ParentID, m.SetID,
-		m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginRef, m.OriginDetail, m.Action, m.Thumbhash).Scan(&m.ID, &m.Verdict, &m.Review, &m.Title)
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, settings, source_metadata, fallback, parent_id,
+			set_id, created_at, title, notes, hidden, bytes, origin, origin_ref, origin_detail, action, thumbhash)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+			coalesce(nullif(?16, ''), (SELECT title FROM media WHERE id = ?13 AND account_id = ?1), ''),
+			?17, ?18, nullif(?19, 0), ?20, ?21, ?22, ?23, ?24) RETURNING id, verdict, review, title`,
+		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model, string(settings), metadata, m.Fallback, m.ParentID,
+		m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginRef, m.OriginDetail, m.Action, m.Thumbhash).
+		Scan(&m.ID, &m.Verdict, &m.Review, &m.Title); err != nil {
+		return err
+	}
+	for _, lora := range m.Settings.LoRAs {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO media_loras(media_id, account_id, name) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+			m.ID, m.AccountID, lora.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
@@ -186,18 +190,51 @@ func ValidSelection(ids []int64) bool {
 
 // VisibleMedia reads the account's selected media and fails with sql.ErrNoRows if any is missing, trashed or hidden.
 func (s *Store) VisibleMedia(ctx context.Context, account int64, ids []int64) ([]Media, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id WHERE media.account_id = ? AND media.deleted_at IS NULL AND media.hidden = 0",
+		jsonIDs(ids), account)
+	if err != nil {
+		return nil, err
+	}
+	found, err := Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]Media, len(found))
+	for _, m := range found {
+		byID[m.ID] = m
+	}
 	items := make([]Media, 0, len(ids))
 	for _, id := range ids {
-		m, err := s.Media(ctx, account, id)
-		if err == nil && (m.DeletedAt != nil || m.Hidden) {
-			err = sql.ErrNoRows
-		}
-		if err != nil {
-			return nil, err
+		m, ok := byID[id]
+		if !ok {
+			return nil, sql.ErrNoRows
 		}
 		items = append(items, m)
 	}
 	return items, nil
+}
+
+// MediaByID reads the account's media in one query for embedding, keyed by ID; missing items are absent.
+func MediaByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) (map[int64]Media, error) {
+	byID := make(map[int64]Media, len(ids))
+	if len(ids) == 0 {
+		return byID, nil
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id WHERE media.account_id = ?",
+		jsonIDs(ids), account)
+	if err != nil {
+		return nil, err
+	}
+	found, err := Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
+	for _, m := range found {
+		byID[m.ID] = m
+	}
+	return byID, err
+}
+
+func jsonIDs(ids []int64) string {
+	b, _ := json.Marshal(ids)
+	return string(b)
 }
 
 func (s *Store) TrashMedia(ctx context.Context, account, id int64) (Media, error) {

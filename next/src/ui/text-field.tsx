@@ -11,6 +11,11 @@ export function TextField(props: {
   hideLabel?: boolean;
   icon?: JSX.Element;
   inputmode?: "numeric" | "search" | "text";
+  /** `password` and `autocomplete` let the browser fill sign-in forms. */
+  type?: "text" | "password";
+  autocomplete?: string;
+  autofocus?: boolean;
+  error?: string;
   class?: string;
 }) {
   return (
@@ -18,6 +23,7 @@ export function TextField(props: {
       value={props.value}
       onChange={props.onChange}
       readOnly={props.readOnly}
+      validationState={props.error ? "invalid" : "valid"}
       class={["textfield w-full", props.class]}
     >
       <KTextField.Label class={["label", { "sr-only": props.hideLabel }]}>
@@ -30,11 +36,22 @@ export function TextField(props: {
           </span>
         </Show>
         <KTextField.Input
+          type={props.type ?? "text"}
+          autocomplete={props.autocomplete}
+          autofocus={props.autofocus}
           inputmode={props.inputmode}
           placeholder={props.placeholder}
-          class={["input w-full read-only:opacity-70", { "pl-9": !!props.icon }]}
+          class={[
+            "input w-full text-base read-only:opacity-70 md:text-sm",
+            { "pl-9": !!props.icon },
+          ]}
         />
       </div>
+      <Show when={props.error}>
+        <KTextField.ErrorMessage class="field-error text-xs text-danger">
+          {props.error}
+        </KTextField.ErrorMessage>
+      </Show>
     </KTextField>
   );
 }

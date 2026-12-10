@@ -5,7 +5,7 @@ import { Errored, Loading, Show } from "solid-js";
 import { dayLabel, duration } from "../../lib/format";
 import { useSharedItem } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { Empty, Loading as Busy } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { save } from "../gallery/share";
 
@@ -16,7 +16,7 @@ export default function Share() {
   return (
     <main class="flex h-full flex-col bg-background text-foreground">
       <Errored fallback={<Empty>This link no longer works.</Empty>}>
-        <Loading fallback={<Busy label="Loading" />}>
+        <Loading fallback={<LoadingState label="Loading" />}>
           <Show when={shared.data} fallback={<Empty>This link no longer works.</Empty>}>
             {(s) => (
               <>

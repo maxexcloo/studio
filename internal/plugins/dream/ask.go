@@ -34,12 +34,12 @@ type askQuestion struct {
 }
 
 type askResult struct {
-	Kind        string `json:"kind"`
-	Prompt      string `json:"prompt,omitempty"`
-	Model       string `json:"model,omitempty"`
-	Choice      string `json:"personChoice,omitempty"`
-	ReviewScore *int   `json:"dreamReviewScore,omitempty"`
-	ReviewNote  string `json:"dreamReviewNote,omitempty"`
+	Kind    string `json:"kind"`
+	Prompt  string `json:"prompt,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Choice  string `json:"personChoice,omitempty"`
+	AIScore *int   `json:"dreamReviewScore,omitempty"`
+	AINote  string `json:"dreamReviewNote,omitempty"`
 }
 
 // askCard is what the chat model learns of a card; its field names describe it to the model.
@@ -54,8 +54,8 @@ type askCard struct {
 	Verdict     string          `json:"personVerdict,omitempty"`
 	PassReason  string          `json:"personPassReason,omitempty"`
 	Notes       string          `json:"personNotes,omitempty"`
-	ReviewScore *int            `json:"personScore,omitempty"`
-	ReviewNote  string          `json:"personReview,omitempty"`
+	PersonScore *int            `json:"personScore,omitempty"`
+	PersonNote  string          `json:"personReview,omitempty"`
 	Project     *brief          `json:"projectBrief,omitempty"`
 	ProjectName string          `json:"projectName,omitempty"`
 	Results     []askResult     `json:"results"`
@@ -152,9 +152,9 @@ func (s *service) askContext(ctx context.Context, a store.Account, id int64) (as
 	var ids []int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var inputs []byte
-		err := tx.QueryRowContext(ctx, `SELECT kind,format,source,question,prompt,reason,inputs,verdict,pass_reason,notes,review_score,review_note,project_id
+		err := tx.QueryRowContext(ctx, `SELECT kind,format,source,question,prompt,reason,inputs,verdict,pass_reason,notes,person_score,person_note,project_id
 			FROM dream_cards WHERE id=? AND account_id=? AND status!='withdrawn'`, id, a.ID).Scan(&c.Kind, &c.Format, &c.Source, &c.Question,
-			&c.Prompt, &c.Reason, &inputs, &c.Verdict, &c.PassReason, &c.Notes, &c.ReviewScore, &c.ReviewNote, &projectID)
+			&c.Prompt, &c.Reason, &inputs, &c.Verdict, &c.PassReason, &c.Notes, &c.PersonScore, &c.PersonNote, &projectID)
 		if err != nil {
 			return err
 		}
@@ -166,7 +166,7 @@ func (s *service) askContext(ctx context.Context, a store.Account, id int64) (as
 			}
 			c.Project, c.ProjectName = &p.Brief, p.Name
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT media_id,choice,review_score,review_note FROM dream_members WHERE card_id=?", id)
+		rows, err := tx.QueryContext(ctx, "SELECT media_id,choice,ai_score,ai_note FROM dream_members WHERE card_id=?", id)
 		if err != nil {
 			return err
 		}
@@ -174,7 +174,7 @@ func (s *service) askContext(ctx context.Context, a store.Account, id int64) (as
 		for rows.Next() {
 			var mediaID int64
 			var m askResult
-			if err := rows.Scan(&mediaID, &m.Choice, &m.ReviewScore, &m.ReviewNote); err != nil {
+			if err := rows.Scan(&mediaID, &m.Choice, &m.AIScore, &m.AINote); err != nil {
 				return err
 			}
 			choices[mediaID] = m

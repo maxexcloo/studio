@@ -20,7 +20,10 @@ func TestRatingsMoveToVariantMedia(t *testing.T) {
 	files, _ := fs.Sub(migrations, "migrations")
 	names, _ := fs.Glob(files, "*.sql")
 	before := fstest.MapFS{}
-	for _, name := range names[:len(names)-1] {
+	for _, name := range names {
+		if name >= "009" {
+			continue
+		}
 		body, _ := fs.ReadFile(files, name)
 		before[name] = &fstest.MapFile{Data: body}
 	}
@@ -37,8 +40,8 @@ func TestRatingsMoveToVariantMedia(t *testing.T) {
 			if id == 3 {
 				verdict = "dislike"
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,verdict)
-				VALUES (?,?,'image','p',1,1,0,'image/png','','m','{}','',0,?)`, id, a.ID, verdict); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+				VALUES (?,?,'image','p',1,1,0,'image/png','','m',0,?)`, id, a.ID, verdict); err != nil {
 				return err
 			}
 		}

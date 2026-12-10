@@ -1,57 +1,75 @@
 import { createSignal, For, Show } from "solid-js";
 
-import type { Media } from "../../api/media";
 import type { Layout } from "./compare";
-import { Side, SplitView } from "./side";
+import { Side, SideBar, SplitView } from "./side";
 import type { Side as SideOf } from "./sides";
 
-/** The sides in the chosen layout; only the side last chosen plays its sound. */
+/**
+ * The sides in the chosen layout over one action bar for the selected side: the one last tapped,
+ * else the winner, else the first. Only a tapped side plays its sound.
+ */
 export function Stage(props: {
   sides: SideOf[];
-  itemOf: (s: SideOf) => Media | undefined;
   layout: Layout;
   winnerId?: number;
   onPick: (s: SideOf) => void;
+  onSelect?: (s: SideOf) => void;
   onRetry?: (s: SideOf) => void;
 }) {
-  const [heard, setHeard] = createSignal<string>();
+  const [tapped, setTapped] = createSignal<string>();
+  const selected = () =>
+    props.sides.find((s) => s.key === tapped()) ??
+    props.sides.find((s) => s.media && s.media.id === props.winnerId) ??
+    props.sides[0];
+  const isWinner = (s?: SideOf) => !!s?.media && props.winnerId === s.media.id;
   return (
-    <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-4">
-      <Show
-        when={props.layout === "split"}
-        fallback={
-          <div
-            class={
-              props.layout === "scroll"
-                ? "mx-auto flex max-w-3xl flex-col gap-4"
-                : [
-                    "grid h-full gap-2",
-                    props.sides.length > 2
-                      ? "grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]"
-                      : "grid-cols-1 md:grid-cols-2",
-                  ]
-            }
-          >
-            <For each={props.sides}>
-              {(s, i) => (
-                <Side
-                  side={s}
-                  index={i()}
-                  item={props.itemOf(s)}
-                  winner={!!s.mediaId && props.winnerId === s.mediaId}
-                  tall={props.layout === "scroll"}
-                  heard={heard() === s.key}
-                  onHear={() => setHeard(heard() === s.key ? undefined : s.key)}
-                  onRetry={props.onRetry && (() => props.onRetry!(s))}
-                  onPick={() => props.onPick(s)}
-                />
-              )}
-            </For>
-          </div>
-        }
-      >
-        <SplitView items={props.sides.map((s) => ({ label: s.label, m: props.itemOf(s) }))} />
-      </Show>
-    </div>
+    <>
+      <div class="min-h-0 flex-1 overflow-y-auto px-2 md:px-4">
+        <Show
+          when={props.layout === "split"}
+          fallback={
+            <div
+              class={
+                props.layout === "scroll"
+                  ? "mx-auto flex max-w-3xl flex-col gap-4 p-1"
+                  : [
+                      "grid h-full gap-2 p-1",
+                      props.sides.length > 2
+                        ? "grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]"
+                        : "grid-cols-1 md:grid-cols-2",
+                    ]
+              }
+            >
+              <For each={props.sides}>
+                {(s) => (
+                  <Side
+                    side={s}
+                    item={s.media}
+                    winner={isWinner(s)}
+                    selected={props.sides.length > 1 && selected() === s}
+                    tall={props.layout === "scroll"}
+                    heard={tapped() === s.key}
+                    onSelect={() => {
+                      setTapped(s.key);
+                      props.onSelect?.(s);
+                    }}
+                    onRetry={props.onRetry && (() => props.onRetry!(s))}
+                  />
+                )}
+              </For>
+            </div>
+          }
+        >
+          <SplitView items={props.sides.map((s) => ({ label: s.label, m: s.media }))} />
+        </Show>
+      </div>
+      <div class="flex shrink-0 justify-center px-2 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <SideBar
+          item={selected()?.media}
+          winner={isWinner(selected())}
+          onPick={() => props.onPick(selected()!)}
+        />
+      </div>
+    </>
   );
 }

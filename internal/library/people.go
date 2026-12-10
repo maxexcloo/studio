@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -159,12 +160,12 @@ type mention struct {
 // images, a mentioned person with references keeps their face from their primary reference in a
 // free slot (a lone person gets their other references too while slots last); otherwise a
 // person is named and described in words.
-func (l library) mentions(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+func (l library) mentions(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	if json.Unmarshal(params["prompt"], &prompt) != nil || !strings.Contains(prompt, "@") || !a.Access.Features["characters"] {
 		return nil
 	}
-	people, err := l.people(ctx, a)
+	people, err := savedPeople(ctx, l.Store, a)
 	if err != nil {
 		return err
 	}
@@ -172,12 +173,12 @@ func (l library) mentions(ctx context.Context, a store.Account, job store.Job, p
 	if len(found) == 0 {
 		return nil
 	}
-	var references []int64
-	if raw, ok := params["referenceIds"]; ok && json.Unmarshal(raw, &references) != nil {
-		return queue.ErrReference
+	references := make([]int64, len(job.References))
+	for i, ref := range job.References {
+		references[i] = ref.ID
 	}
 	edits := false
-	if job.Kind == "image" {
+	if job.Route() == "image" {
 		if edits, err = l.editsImages(ctx, a, job.Model); err != nil {
 			return err
 		}
@@ -243,8 +244,8 @@ func (l library) mentions(ctx context.Context, a store.Account, job store.Job, p
 		expanded = strings.Join(leads, " ") + " " + expanded
 	}
 	params["prompt"], _ = json.Marshal(expanded)
-	if len(references) > 0 {
-		params["referenceIds"], _ = json.Marshal(references)
+	for _, id := range references[len(job.References):] {
+		job.References = append(job.References, store.Reference{ID: id, Role: "reference"})
 	}
 	return nil
 }
@@ -261,11 +262,11 @@ func imageNumbers(numbers []int) string {
 }
 
 // people reads all of the account's saved people.
-func (l library) people(ctx context.Context, a store.Account) ([]person, error) {
+func savedPeople(ctx context.Context, db *store.Store, a store.Account) ([]person, error) {
 	people := []person{}
 	after := ""
 	for {
-		page, err := entries(ctx, l.Store, a.ID, peopleKind, "", after, a, 100)
+		page, err := entries(ctx, db, a.ID, peopleKind, "", after, a, 100)
 		if err != nil {
 			return nil, err
 		}
@@ -333,4 +334,13 @@ func (l library) editsImages(ctx context.Context, a store.Account, model string)
 		}
 	}
 	return false, nil
+}
+
+func (l library) imagePreview(w http.ResponseWriter, entry store.Media) (string, bool) {
+	content, err := l.Media.ThumbnailURL(entry, 4<<20)
+	if errors.Is(err, media.ErrLargeThumbnail) {
+		plugin.Problem(w, 413, "Image preview is too large")
+		return "", false
+	}
+	return content, respond(w, err)
 }

@@ -1,7 +1,6 @@
 import { ChevronDown } from "lucide";
-import { toast } from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { useAddToCollection, useCollections } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -11,7 +10,7 @@ import { askText } from "./dialogs";
 import { noop } from "./item-jobs";
 
 type Actions = ReturnType<typeof useItemActions>;
-type Each = (fn: (m: Media) => void) => () => void;
+type Each = (fn: (m: StoreMedia) => void) => () => void;
 
 /** A ghost menu button with a chevron, as the selection bar's menus use. */
 const trigger = (label: string) => (p: object) => (
@@ -23,7 +22,7 @@ const trigger = (label: string) => (p: object) => (
 
 /** Animate with the first item's choices, applied to each selected image. */
 export function AnimateMenu(props: {
-  picked: Media[];
+  picked: StoreMedia[];
   actions: Actions;
   keep: (ids: number[]) => void;
 }) {
@@ -76,8 +75,7 @@ export function RecreateMenu(props: { each: Each; actions: Actions }) {
         {
           label: "Same Seed",
           onSelect: props.each(
-            (m) =>
-              m.prompt && props.actions.again(m, { seed: (m.params as { seed?: number }).seed }),
+            (m) => m.prompt && props.actions.again(m, { seed: m.settings.seed }),
           ),
         },
       ]}
@@ -93,10 +91,7 @@ export function CollectionMenu(props: { ids: number[] }) {
     ...(collections.isSuccess ? (collections.data ?? []) : []).map((c) => ({
       label: c.name,
       hint: String(c.count),
-      onSelect: () =>
-        void addTo
-          .mutate({ collection: c.id, ids: props.ids })
-          .then(() => toast(`Added to ${c.name}`), noop),
+      onSelect: () => void addTo.mutate({ collection: c.id, ids: props.ids }).catch(noop),
     })),
     {
       divider: true,
@@ -106,8 +101,7 @@ export function CollectionMenu(props: { ids: number[] }) {
           title: "New Collection",
           label: "Name",
           action: "Create",
-          run: (name) =>
-            void addTo.mutate({ name, ids: props.ids }).then(() => toast(`Added to ${name}`), noop),
+          run: (name) => void addTo.mutate({ name, ids: props.ids }).catch(noop),
         }),
     },
   ];
@@ -123,7 +117,7 @@ export function CollectionMenu(props: { ids: number[] }) {
 
 /** Edit with the first item's changes, applied to each selected image. */
 export function EditMenu(props: {
-  picked: Media[];
+  picked: StoreMedia[];
   actions: Actions;
   keep: (ids: number[]) => void;
 }) {

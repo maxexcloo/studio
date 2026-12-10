@@ -9,7 +9,7 @@ import { useDeleteFile, useDownload, useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { DownloadRow } from "./downloads";
@@ -37,7 +37,7 @@ export function Files() {
     );
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="files">
+      <Toolbar q={q()} onQ={setQ} noun="Files">
         <Button variant="secondary" onClick={() => setAdding(true)}>
           <Icon of={Plus} class="size-4" />
           Add File…
@@ -83,13 +83,13 @@ export function Files() {
                     name={f.name}
                     meta={`${bytes(f.size)} · ${f.family ?? "Unknown family"} · ${dayLabel(f.modified)}`}
                     menu={[
-                      ...(f.directory === "models" && fleet.data
+                      ...(f.directory === "models" && fleet()
                         ? [
                             {
                               label: "Add to Radiance…",
                               onSelect: () =>
                                 setFleetEdit({
-                                  version: fleet.data!.version,
+                                  version: fleet()!.version,
                                   file: { name: f.name, path: f.path },
                                 }),
                             },
@@ -98,7 +98,7 @@ export function Files() {
                       { label: "Rename…", onSelect: () => setRenaming(f) },
                       { label: "Verify", onSelect: () => check(f) },
                       {
-                        label: "Delete…",
+                        label: "Delete",
                         danger: true,
                         divider: true,
                         onSelect: () => setDeleting(f),
@@ -176,14 +176,14 @@ function AddFile(props: { onClose: () => void }) {
           />
         </div>
         <TextField label="Name" placeholder="From the link" value={name()} onChange={setName} />
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button type="submit" disabled={!valid()}>
             Download
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Modal>
   );
@@ -217,14 +217,14 @@ function Rename(props: { file: AgentFile; onClose: () => void }) {
               ? "A LoRA may sit in one folder, as folder/name."
               : "")}
         </p>
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button type="submit" disabled={!changed() || rename.isPending}>
             Rename
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Modal>
   );

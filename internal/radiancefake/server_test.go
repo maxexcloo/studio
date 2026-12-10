@@ -112,10 +112,6 @@ func TestFakeRadianceTextProtocol(t *testing.T) {
 	if err != nil || !bytes.Contains(loras, []byte(radiancefake.Adapter)) || !bytes.Contains(loras, []byte(extra)) {
 		t.Fatalf("LoRAs: %s %v", loras, err)
 	}
-	validation, err := client.ValidateLoRAs(ctx, fmt.Appendf(nil, `{"model":%q,"loras":[%q,{"name":%q,"strength":0.7}]}`, radiancefake.ImageModel, radiancefake.Adapter, extra))
-	if err != nil || !bytes.Contains(validation, []byte(`"compatibility":"compatible"`)) {
-		t.Fatalf("adapter validation: %s %v", validation, err)
-	}
 	if _, err := client.SetAdapter(ctx, extra, "", false); err != nil {
 		t.Fatal(err)
 	}

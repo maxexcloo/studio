@@ -50,8 +50,8 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, err
 	}
 	earlier := []string{}
-	if input.Scope == "set" && item.SetID != "" {
-		members, err := s.Store.Gallery(ctx, a.ID, store.GalleryFilter{Set: item.SetID}, nil, 40)
+	if input.Scope == "set" && item.SetID != nil {
+		members, err := s.Store.Gallery(ctx, a.ID, store.GalleryFilter{Set: *item.SetID}, nil, 40)
 		if err != nil {
 			return nil, err
 		}
@@ -80,12 +80,12 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		if prompt == "" || len(jobs) == input.Count {
 			continue
 		}
-		job, err := queue.ReuseJob(item, queue.Reuse{Prompt: &prompt})
+		job, err := queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Settings: map[string]json.RawMessage{"enhance": asWritten}})
 		if err != nil {
 			return nil, err
 		}
 		if input.Scope == "set" {
-			job.ResultSet = item.SetID
+			job.SetID = item.SetID
 		}
 		jobs = append(jobs, job)
 	}

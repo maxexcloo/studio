@@ -4,7 +4,7 @@ import { lazy, Loading, Match, Show, Switch } from "solid-js";
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Loading as LoadingLine } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
 import { Screen } from "../../ui/screen";
@@ -38,7 +38,7 @@ export function Browser() {
           options={sources()}
         />
       </div>
-      <Loading fallback={<LoadingLine label={`Loading ${TITLES[browsing()!]}`} />}>
+      <Loading fallback={<LoadingState label={`Loading ${TITLES[browsing()!]}`} />}>
         <Switch>
           <Match when={browsing() === "reddit"}>
             <Reddit />

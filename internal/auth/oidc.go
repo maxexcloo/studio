@@ -10,6 +10,8 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 const loginCookie = "studio_oidc"
@@ -88,7 +90,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		if old, cookieErr := r.Cookie(sessionCookie); cookieErr == nil {
-			err = s.db.DeleteSession(ctx, hash(old.Value))
+			err = s.db.DeleteSession(ctx, store.TokenHash(old.Value))
 		}
 	}
 	if err == nil {

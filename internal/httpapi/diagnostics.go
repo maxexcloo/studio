@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -127,9 +128,10 @@ func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session)
 
 func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct {
-		Kind    string          `json:"kind"`
-		Model   string          `json:"model"`
-		Request json.RawMessage `json:"request"`
+		Kind     string          `json:"kind"`
+		Provider store.Provider  `json:"provider,omitempty"`
+		Model    string          `json:"model"`
+		Request  json.RawMessage `json:"request"`
 	}
 	if !plugin.Decode(w, r, &form) {
 		return
@@ -138,11 +140,11 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		plugin.Problem(w, 400, "Provide a job kind, model and request object")
 		return
 	}
-	job, err := a.Queue.Prepare(r.Context(), session.Account, store.Job{Kind: form.Kind, Model: form.Model, Request: form.Request})
+	job, err := a.Queue.Prepare(r.Context(), session.Account, store.Job{Kind: form.Kind, Provider: cmp.Or(form.Provider, store.ProviderRadiance), Model: form.Model, Request: form.Request})
 	if !lookup(w, err) {
 		return
 	}
-	history, err := a.DB.RecentTimings(r.Context(), session.Account.ID, form.Kind, form.Model)
+	history, err := a.DB.RecentTimings(r.Context(), session.Account.ID, job.Kind, job.Provider, job.Model)
 	if !lookup(w, err) {
 		return
 	}

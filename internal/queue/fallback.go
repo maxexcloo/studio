@@ -19,12 +19,12 @@ type FallbackProvider interface {
 // fallback prepares a job's local fallback as admission prepares any job, so the local model's
 // Library defaults apply.
 func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, reason string) (store.Job, bool) {
-	provider, ok := q.providers[job.Kind].(FallbackProvider)
+	provider, ok := q.providers[job.Route()].(FallbackProvider)
 	if !ok {
 		return job, false
 	}
 	local, ok := provider.Fallback(ctx, a, job, reason)
-	if !ok || q.providers[local.Kind] == nil {
+	if !ok || q.providers[local.Route()] == nil {
 		return job, false
 	}
 	local, err := q.prepare(ctx, a, local)
@@ -46,10 +46,10 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	}
 	r.run.mu.Lock()
 	moved := r.run.job
-	moved.Kind, moved.Model, moved.Request, moved.RadianceID = local.Kind, local.Model, local.Request, ""
+	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.Enhance, moved.Fallback = local.Kind, local.Provider, local.Model,
+		local.Request, local.Enhance, local.Fallback
 	updated, err := q.db.RetargetJob(context.WithoutCancel(q.ctx), moved)
 	if err == nil {
-		updated.Request, updated.Prompt, updated.RequestSummary = moved.Request, moved.Prompt, moved.RequestSummary
 		r.run.job = updated
 		q.hub.Publish(job.AccountID, "job.fallback", updated)
 	}
@@ -57,5 +57,5 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	if err != nil {
 		return true, err
 	}
-	return true, q.providers[updated.Kind].Run(ctx, updated, r)
+	return true, q.providers[updated.Route()].Run(ctx, updated, r)
 }

@@ -48,7 +48,7 @@ func (q *Queue) releaseJobs(ctx context.Context, jobs []store.Job) error {
 		case err != nil:
 			q.creating.Unlock()
 			return err
-		case !held && current.Status == "queued" && q.activeRun(job.ID) == nil && q.providers[current.Kind] != nil:
+		case !held && current.Status == "queued" && q.activeRun(job.ID) == nil && q.providers[current.Route()] != nil:
 			active = q.launch(current, false)
 		}
 		q.creating.Unlock()
@@ -166,8 +166,9 @@ func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job
 	if !claimed {
 		return old, ErrJobState
 	}
-	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Model: old.Model, Request: old.Request, ParentID: old.ParentID,
-		ResultSet: old.ResultSet, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action})
+	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
+		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, Fallback: old.Fallback, ParentID: old.ParentID,
+		SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action})
 	if err != nil {
 		if undo := q.db.Unarchive(context.WithoutCancel(ctx), a.ID, id); undo != nil {
 			slog.Error("return a job to the failed list after its retry was refused", "job", id, "error", undo)
@@ -184,6 +185,14 @@ type RetryOutcome struct {
 	Error string     `json:"error,omitempty"`
 }
 
+// Refusal reports whether err says why Studio refused a job in words the person can act on.
+func Refusal(err error) bool {
+	return errors.Is(err, ErrDailyLimit) || errors.Is(err, ErrFinishing) || errors.Is(err, ErrInvalidJob) || errors.Is(err, ErrJobState) ||
+		errors.Is(err, ErrLinkedJob) || errors.Is(err, ErrReference) || errors.Is(err, ErrUnknownKind) ||
+		errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) ||
+		errors.As(err, new(store.FeatureError)) || errors.As(err, new(FieldError))
+}
+
 // RetryEach submits a fresh attempt of each job and archives the original, so it leaves the
 // failed list. A job that cannot be retried keeps its place and reports why.
 func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]RetryOutcome, error) {
@@ -196,9 +205,7 @@ func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]
 			outcome.Job = &job
 		case errors.Is(err, sql.ErrNoRows):
 			outcome.Error = "Job not found"
-		case errors.Is(err, ErrJobState), errors.Is(err, ErrLinkedJob), errors.Is(err, ErrDailyLimit), errors.Is(err, ErrInvalidJob),
-			errors.Is(err, ErrUnknownKind), errors.Is(err, ErrReference), errors.As(err, new(store.FeatureError)),
-			errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
+		case Refusal(err):
 			outcome.Error = err.Error()
 		default:
 			slog.Error("retry job", "job", id, "error", err)

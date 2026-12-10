@@ -4,6 +4,7 @@ import { For, Loading, Show } from "solid-js";
 import type { DreamProject } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import { takeIds } from "../../queries/dream";
 import {
   useProject,
   useProjectResults,
@@ -12,7 +13,7 @@ import {
 } from "../../queries/dream-projects";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
@@ -34,7 +35,7 @@ export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => 
     >
       <Show when={props.id}>
         {(id) => (
-          <Loading fallback={<Empty>Loading…</Empty>}>
+          <Loading fallback={<LoadingState label="Loading Project" />}>
             <Detail id={id()} onEdit={props.onEdit} />
           </Loading>
         )}
@@ -76,8 +77,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
   const limits = () =>
     limitBadges(p().constraints, (id) => models.data?.find((m) => m.id === id)?.name ?? id);
   const waiting = () => (proposals.data ?? []).filter((x) => x.projectId === p().id).length;
-  const ids = () =>
-    results.data.flatMap((c) => (c.jobs ?? []).flatMap((j) => j.mediaIds ?? [])).slice(0, 60);
+  const ids = () => results.data.flatMap((c) => takeIds(c)).slice(0, 60);
   return (
     <div class="space-y-5">
       <div class="flex items-center gap-2">
@@ -139,7 +139,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
             {(id) => (
               <button
                 type="button"
-                aria-label="Open result"
+                aria-label="Open Result"
                 class="aspect-square overflow-hidden rounded-sm bg-default focus-visible:status-focused"
                 onClick={() => navigate(viewerPath({ id, kind: "image" }))}
               >

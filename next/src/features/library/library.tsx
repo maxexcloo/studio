@@ -15,12 +15,12 @@ import { createMemo, createSignal, For, Loading, Show, type Component } from "so
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import { useDeployment, useMe } from "../../queries/settings";
-import { Loading as Waiting } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
+import { Layer, NavItem } from "../../ui/layer";
 import { Menu } from "../../ui/menu";
 import { People } from "../people/people";
-import { Layer, NavItem } from "../settings/layer";
 import { page } from "../shell/pages";
 import { Editor } from "./editor";
 import { Files } from "./files";
@@ -38,12 +38,12 @@ type Section = {
   agent?: boolean;
 };
 const SECTIONS: Section[] = [
-  { id: "prompts", title: "Prompts & Templates", icon: FileText, view: Prompts },
-  { id: "loras", title: "LoRAs", icon: Layers, view: Loras },
-  { id: "people", title: "People", icon: Users, view: People },
-  { id: "guides", title: "Guides", icon: BookOpen, view: Guides },
-  { id: "models", title: "Models", icon: Cpu, view: Models, admin: true },
   { id: "files", title: "Files", icon: HardDrive, view: Files, admin: true, agent: true },
+  { id: "guides", title: "Guides", icon: BookOpen, view: Guides },
+  { id: "loras", title: "LoRAs", icon: Layers, view: Loras },
+  { id: "models", title: "Models", icon: Cpu, view: Models, admin: true },
+  { id: "people", title: "People", icon: Users, view: People },
+  { id: "prompts", title: "Prompts & Templates", icon: FileText, view: Prompts },
 ];
 const [last, saveLast] = persisted("library", { section: "prompts" });
 
@@ -71,7 +71,7 @@ export default function Library() {
   const picker = () => (
     <Loading fallback={<span>Library</span>}>
       <Menu
-        label="Library section"
+        label="Library Section"
         placement="bottom-start"
         items={visible().map((s) => ({
           label: s.title,
@@ -101,13 +101,13 @@ export default function Library() {
         <Loading
           fallback={
             <div class="flex-1">
-              <Waiting label="Loading Library" />
+              <LoadingState label="Loading Library" />
             </div>
           }
         >
           <Show when={desktop()}>
             <nav
-              aria-label="Library sections"
+              aria-label="Library Sections"
               class="w-56 shrink-0 space-y-0.5 overflow-y-auto px-3"
             >
               <For each={visible()}>

@@ -22,15 +22,15 @@ export type MenuItem = {
   divider?: boolean;
 };
 
-const row = "menu-item [&_svg]:size-4";
+const row = "menu-item data-disabled:opacity-50 [&_svg]:size-4";
 
 /** The rows of a menu; Kobalte shares them between dropdown and context menus. */
 export function Items(props: { items: MenuItem[] }) {
   return (
     <For each={props.items}>
-      {(item) => (
+      {(item, i) => (
         <>
-          <Show when={item.divider || item.section}>
+          <Show when={(item.divider || item.section) && i() > 0}>
             <DropdownMenu.Separator class="my-1 border-separator" />
           </Show>
           <Show when={item.section}>
@@ -88,6 +88,8 @@ export function Menu(props: {
   items: MenuItem[];
   placement?: "top-end" | "bottom-end" | "top-start" | "bottom-start";
   label?: string;
+  /** Text above the rows, such as who the account menu belongs to. */
+  header?: JSX.Element;
 }) {
   return (
     <DropdownMenu placement={props.placement ?? "bottom-end"} gutter={6}>
@@ -98,6 +100,10 @@ export function Menu(props: {
           class="dropdown__popover popover z-(--layer-popover) max-h-[min(32rem,70vh)] min-w-52 overflow-y-auto"
         >
           <div class="menu p-1">
+            <Show when={props.header}>
+              <div class="px-2 pt-2 pb-1.5">{props.header}</div>
+              <DropdownMenu.Separator class="my-1 border-separator" />
+            </Show>
             <Items items={props.items} />
           </div>
         </DropdownMenu.Content>

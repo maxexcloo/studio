@@ -1,7 +1,6 @@
 import { useNavigate } from "@solidjs/router";
-import type { CompareComparison, JSONValue } from "studio-web/types";
+import type { CompareComparison, JSONValue, StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import {
   comparisonTemplate,
   useAddVariants,
@@ -48,7 +47,7 @@ export function useComparisonMenu() {
       .catch(noop);
   };
 
-  return (c: CompareComparison, first?: Media, back?: () => void): MenuItem[] => {
+  return (c: CompareComparison, first?: StoreMedia, back?: () => void): MenuItem[] => {
     if (c.archivedAt !== undefined)
       return [
         {
@@ -56,7 +55,7 @@ export function useComparisonMenu() {
           onSelect: () => void archive.mutate({ id: c.id, restore: true }).catch(noop),
         },
       ];
-    const kind = c.variants?.[0]?.kind.replace("cloud.", "");
+    const kind = c.variants?.[0]?.kind;
     const shown = new Set(c.variants?.map((v) => v.model));
     return [
       {

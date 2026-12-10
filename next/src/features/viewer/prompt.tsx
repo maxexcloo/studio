@@ -1,14 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
-import {} from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
 
-import {} from "../../api/client";
-import type { Media } from "../../api/media";
-import { paramsOf } from "../../api/media";
-import {} from "../../lib/persisted";
-import {} from "../../queries/chat";
-import {} from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
@@ -16,7 +10,6 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
 import { chatAbout } from "../chat/links";
-import {} from "../composer/proposal";
 import { type useItemActions } from "../gallery/actions";
 import { askText } from "../gallery/dialogs";
 import { drafts, requestChange, review, saveReview, useChangeWriter } from "./change";
@@ -27,7 +20,7 @@ import { drafts, requestChange, review, saveReview, useChangeWriter } from "./ch
  * With Review Prompt off a change on an image queues at once.
  */
 export function PromptField(props: {
-  item: Media;
+  item: StoreMedia;
   actions: ReturnType<typeof useItemActions>;
   onDone: () => void;
 }) {
@@ -47,9 +40,12 @@ export function PromptField(props: {
   };
   const generate = () => {
     if (!changed()) return;
+    // A written proposal or the sent prompt runs as it stands.
+    const written = !!proposal() || text().trim() === m.settings.sent;
     props.actions.again(m, {
       prompt: text().trim(),
-      ...(proposal() && { seed: paramsOf(m).seed }),
+      ...(proposal() && { seed: m.settings.seed }),
+      ...(written && { enhance: "off" }),
     });
     drafts.delete(m.id);
     props.onDone();
@@ -76,6 +72,9 @@ export function PromptField(props: {
   };
   const tools = () => [
     ...(proposal() ? [{ label: "Undo", onSelect: undo }] : []),
+    ...(m.settings.sent && text().trim() !== m.settings.sent
+      ? [{ label: "Use Sent Prompt", onSelect: () => edit(m.settings.sent!) }]
+      : []),
     ...(hasPlugin(me, "chat") && writer()
       ? [
           {

@@ -1,4 +1,4 @@
-import type { JSONValue, StoreMedia } from "studio-web/types";
+import type { StoreMedia, StoreSettings } from "studio-web/types";
 import { expect, test } from "vitest";
 
 import { variantDifferences } from "./differences.ts";
@@ -15,7 +15,7 @@ const kettle = "A chipped blue kettle on a workbench";
 const media = (
   id: number,
   prompt: string,
-  params: Record<string, JSONValue> = {},
+  settings: StoreSettings = {},
   item: Partial<StoreMedia> = {},
 ): GalleryEntry => ({
   createdAt: 0,
@@ -29,7 +29,7 @@ const media = (
     id,
     kind: "image",
     model: "fixture-image",
-    params: { seed: 7, num_inference_steps: 25, ...params },
+    settings: { seed: 7, steps: 25, ...settings },
     prompt,
     width: 1024,
     ...item,
@@ -42,7 +42,7 @@ test("A LoRA run names each strength and the neighbour without one", () => {
   expect(
     lines([
       media(1, kettle, snapshot(0.8)),
-      media(2, kettle, { loras: ["realistic-snapshot:1.8"] }),
+      media(2, kettle, snapshot(1.8)),
       media(3, ` ${kettle} `),
     ]),
   ).toEqual({ m1: "Realistic Snapshot 0.8", m2: "Realistic Snapshot 1.8", m3: "No LoRA" });
@@ -51,13 +51,8 @@ test("A LoRA run names each strength and the neighbour without one", () => {
 test("Lines list LoRAs, model, steps, CFG, size and seed in order", () => {
   expect(
     lines([
-      media(1, kettle, { ...snapshot(1), guidance_scale: 4, seed: 1 }),
-      media(
-        2,
-        kettle,
-        { guidance_scale: 6, num_inference_steps: 8, seed: 2 },
-        { model: "fixture-turbo", width: 768 },
-      ),
+      media(1, kettle, { ...snapshot(1), guidance: 4, seed: 1 }),
+      media(2, kettle, { guidance: 6, steps: 8, seed: 2 }, { model: "fixture-turbo", width: 768 }),
     ]),
   ).toEqual({
     m1: "Realistic Snapshot 1 · Moss Quality · 25 Steps · CFG 4 · 1024 × 1024 · Seed 1",
@@ -93,7 +88,7 @@ test("Unfinished work between related items breaks their run", () => {
 });
 
 // Shaped as `GET /api/media` lists them, from an imported LoRA run: two seeds per LoRA, legacy's
-// trigger words before the prompt and its typed prompt kept in params.
+// trigger words before the prompt and its typed prompt kept in its source metadata.
 const editorial = "A colour editorial head-and-shoulders portrait";
 const listed = (
   id: number,
@@ -120,15 +115,10 @@ const listed = (
     model: "kromafine-turbo",
     notes: "",
     origin: "composer",
-    params: {
-      loras: loras.map((lora) => ({ ...lora, enabled: true })),
-      num_inference_steps: 8,
-      seed,
-      typedPrompt: typed,
-    },
+    settings: { loras, steps: 8, seed },
+    sourceMetadata: { typedPrompt: typed },
     prompt,
     review: "",
-    setId: "legacy:job",
     tags: [],
     title: "",
     verdict: "",

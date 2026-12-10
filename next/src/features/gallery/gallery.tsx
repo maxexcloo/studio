@@ -12,7 +12,7 @@ import {
 } from "solid-js";
 
 import { lastCreated, useTimeline } from "../../queries/media";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { scrollers } from "../shell/pages";
@@ -41,8 +41,11 @@ export function Gallery(props: { kind: Kind }) {
     () => scroller,
     () => JSON.stringify([c().view, c().runSort, filterOf(props.kind, c(), transient(props.kind))]),
   );
+  // Runs and comparisons count their own records, not the gallery's items.
   const total = () =>
-    timeline.isSuccess ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0) : undefined;
+    c().view !== "runs" && c().view !== "comparisons" && timeline.isSuccess
+      ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0)
+      : undefined;
   const [filtersOpen, setFiltersOpen] = createSignal(false);
   // The sheet's code loads on the first open and stays mounted after, so it can animate closed.
   const [filtersOpened, setFiltersOpened] = createSignal(false);
@@ -107,7 +110,7 @@ export function Gallery(props: { kind: Kind }) {
           <Switch
             fallback={
               <Guard what="the gallery">
-                <Loading fallback={<Busy label="Loading Gallery" />}>
+                <Loading fallback={<LoadingState label="Loading Gallery" />}>
                   <Results
                     kind={props.kind}
                     scroller={scroller}
@@ -119,12 +122,12 @@ export function Gallery(props: { kind: Kind }) {
             }
           >
             <Match when={c().view === "runs"}>
-              <Loading fallback={<Busy label="Loading Runs" />}>
+              <Loading fallback={<LoadingState label="Loading Runs" />}>
                 <Runs kind={props.kind} />
               </Loading>
             </Match>
             <Match when={c().view === "comparisons"}>
-              <Loading fallback={<Busy label="Loading Comparisons" />}>
+              <Loading fallback={<LoadingState label="Loading Comparisons" />}>
                 <Comparisons kind={props.kind} />
               </Loading>
             </Match>

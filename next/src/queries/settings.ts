@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api, StudioError } from "studio-web/client";
 import {
   composerQueries,
   keys,
@@ -7,6 +8,7 @@ import {
   settingsKeys,
   settingsQueries,
 } from "studio-web/core";
+import { disablePush } from "studio-web/push";
 import type {
   HttpapiAppSetting,
   StorePreferences,
@@ -14,16 +16,14 @@ import type {
   StudioResponse,
 } from "studio-web/types";
 
-import { api, StudioError } from "../api/client";
 import { adopt, forget } from "../lib/account";
-import { disablePush } from "../lib/push";
-import { queryClient } from "./client";
+import { queryClient, withRollback } from "./client";
 
 type Me = StudioResponse<"GET /api/me">;
 
 const SIGN_IN = "sign-in";
 /** Where this tab was before single sign-on, which returns to the app's root. */
-export const DESTINATION = "studio-next-sign-in-destination";
+export const DESTINATION = "studio-sign-in-destination";
 /** A path in this app, so a link cannot send anyone elsewhere. */
 export const appPath = (p: string | undefined) =>
   p !== undefined && p.startsWith("/") && !p.startsWith("//") && !p.includes("\\") ? p : undefined;
@@ -83,41 +83,47 @@ export function optimistic<T>(key: readonly unknown[], apply: (value: T) => T) {
 
 /** A switch that applies at once and rolls back if Studio refuses it. */
 export const useSavePreferences = () =>
-  useMutation(() => ({
-    mutationFn: (patch: StorePreferencesInput) =>
-      api.request("PATCH /api/preferences", { body: patch }),
-    onMutate: (patch) =>
-      optimistic<StorePreferences>(
-        keys.preferences,
-        (p) => ({ ...p, ...patch }) as StorePreferences,
-      ),
-    onError: (_e, _p, context) => context?.rollBack(),
-  }));
+  useMutation(() =>
+    withRollback({
+      mutationFn: (patch: StorePreferencesInput) =>
+        api.request("PATCH /api/preferences", { body: patch }),
+      onMutate: (patch) =>
+        optimistic<StorePreferences>(
+          keys.preferences,
+          (p) => ({ ...p, ...patch }) as StorePreferences,
+        ),
+      onError: (_e, _p, context) => context?.rollBack(),
+    }),
+  );
 export const useSaveSetting = () =>
-  useMutation(() => ({
-    mutationFn: ({ key, value }: { key: string; value: HttpapiAppSetting["value"] }) =>
-      api.request("PUT /api/admin/settings/{key}", { params: { key }, body: { value } }),
-    onMutate: ({ key, value }) =>
-      optimistic<HttpapiAppSetting[] | null>(
-        settingsKeys.configuration,
-        (list) =>
-          list?.map((s) => (s.key === key ? { ...s, value, source: "app", restart: true } : s)) ??
-          null,
-      ),
-    onError: (_e, _v, context) => context?.rollBack(),
-    onSuccess: (list) => queryClient.setQueryData(settingsKeys.configuration, list ?? []),
-  }));
+  useMutation(() =>
+    withRollback({
+      mutationFn: ({ key, value }: { key: string; value: HttpapiAppSetting["value"] }) =>
+        api.request("PUT /api/admin/settings/{key}", { params: { key }, body: { value } }),
+      onMutate: ({ key, value }) =>
+        optimistic<HttpapiAppSetting[] | null>(
+          settingsKeys.configuration,
+          (list) =>
+            list?.map((s) => (s.key === key ? { ...s, value, source: "app", restart: true } : s)) ??
+            null,
+        ),
+      onError: (_e, _v, context) => context?.rollBack(),
+      onSuccess: (list) => queryClient.setQueryData(settingsKeys.configuration, list ?? []),
+    }),
+  );
 export const useSetUncensored = () =>
-  useMutation(() => ({
-    mutationFn: (on: boolean) =>
-      api.request("PUT /api/me/features", { body: { uncensoredModels: on } }),
-    onMutate: (on) =>
-      optimistic<Me>(keys.me, (me) => ({
-        ...me,
-        access: { ...me.access, features: { ...me.access.features, uncensoredModels: on } },
-      })),
-    onError: (_e, _on, context) => context?.rollBack(),
-  }));
+  useMutation(() =>
+    withRollback({
+      mutationFn: (on: boolean) =>
+        api.request("PUT /api/me/features", { body: { uncensoredModels: on } }),
+      onMutate: (on) =>
+        optimistic<Me>(keys.me, (me) => ({
+          ...me,
+          access: { ...me.access, features: { ...me.access.features, uncensoredModels: on } },
+        })),
+      onError: (_e, _on, context) => context?.rollBack(),
+    }),
+  );
 // Forms that show their own error in place call these directly, outside the mutation cache's toast.
 export const changePassword = (body: { current: string; password: string }) =>
   api.request("PUT /api/me/password", { body });
@@ -138,5 +144,4 @@ export const useSignOutSession = () =>
       id
         ? api.request("DELETE /api/sessions/{id}", { params: { id } })
         : api.request("DELETE /api/sessions"),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: settingsKeys.sessions }),
   }));

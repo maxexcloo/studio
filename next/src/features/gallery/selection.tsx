@@ -2,9 +2,8 @@ import { Portal } from "@solidjs/web";
 import { ChevronDown, Download, EyeOff, RotateCcw, Star, Trash2, X } from "lucide";
 import { Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { StoreJob } from "studio-web/types";
+import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { count } from "../../lib/format";
 import { useCancel, useRetry } from "../../queries/jobs";
 import { useBulk, usePurge, useRestore } from "../../queries/media";
@@ -22,6 +21,7 @@ import {
   RecreateMenu,
   UpscaleMenu,
 } from "./selection-menus";
+import { downloadAll } from "./share";
 import { selection, setSelecting, setSelection, type Kind } from "./state";
 
 /**
@@ -30,7 +30,7 @@ import { selection, setSelecting, setSelection, type Kind } from "./state";
  */
 export function SelectionBar(props: {
   kind: Kind;
-  items: Media[];
+  items: StoreMedia[];
   jobs: StoreJob[];
   trash: boolean;
 }) {
@@ -46,7 +46,7 @@ export function SelectionBar(props: {
   const failedJobs = () => props.jobs.filter((j) => j.status === "failed");
   const keep = (failed: number[]) => setSelection(props.kind, failed);
 
-  const run = (action: "like" | "dislike" | "delete") => {
+  const run = (action: "like" | "dislike" | "trash") => {
     const list = picked().map((m) => m.id);
     void bulk.mutate({ action, ids: list }).then((results) => {
       const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
@@ -58,7 +58,7 @@ export function SelectionBar(props: {
             onClick: () => void bulk.mutate({ action: "neutral", ids: list }),
           },
         });
-      if (action === "delete")
+      if (action === "trash")
         toast(`Moved ${count(list.length, "Item")} to Trash`, {
           action: {
             label: "Undo",
@@ -68,8 +68,8 @@ export function SelectionBar(props: {
       if (!failed.length && action !== "like") setSelecting(props.kind, false);
     }, noop);
   };
-  const remove = () => run("delete");
-  const each = (fn: (m: Media) => void) => () => {
+  const remove = () => run("trash");
+  const each = (fn: (m: StoreMedia) => void) => () => {
     picked().forEach(fn);
     keep([]);
   };
@@ -182,7 +182,15 @@ export function SelectionBar(props: {
                 </Show>
                 <UpscaleMenu each={each} actions={actions} />
                 <RecreateMenu each={each} actions={actions} />
-                <Button variant="ghost" size="sm" class={btn} onClick={each(actions.download)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class={btn}
+                  onClick={() => {
+                    downloadAll(picked());
+                    keep([]);
+                  }}
+                >
                   <Icon of={Download} />
                   Download
                 </Button>

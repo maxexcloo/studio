@@ -158,8 +158,8 @@ type CivitaiLora struct {
 func CivitaiLoras(ctx context.Context, db *store.Store) ([]CivitaiLora, error) {
 	var loras []CivitaiLora
 	err := db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,data->>'modelId',data->>'versionId' FROM library_items
-			WHERE owner_id=0 AND kind='loras' AND data->>'modelId'>0 AND data->>'versionId'>0 ORDER BY id`)
+		rows, err := tx.QueryContext(ctx, `SELECT id,model_id,version_id FROM library_items
+			WHERE owner_id=0 AND kind='loras' AND model_id>0 AND version_id>0 ORDER BY id`)
 		if err != nil {
 			return err
 		}
@@ -189,7 +189,7 @@ func (l library) withLatest(ctx context.Context, items []Entry) error {
 	latest := map[string]LatestVersion{}
 	outdated := map[string]bool{}
 	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT u.id,u.version_id,u.name,u.checked_at,u.version_id<>i.data->>'versionId'
+		rows, err := tx.QueryContext(ctx, `SELECT u.id,u.version_id,u.name,u.checked_at,u.version_id<>i.version_id
 			FROM library_lora_updates u JOIN library_items i ON i.owner_id=0 AND i.kind='loras' AND i.id=u.id`)
 		if err != nil {
 			return err

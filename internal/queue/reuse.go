@@ -26,12 +26,12 @@ type Reuse struct {
 // MaxReuse caps the items one reuse request names.
 const MaxReuse = 16
 
-// ReusedKind is the job kind that makes a model's media, a cloud kind for Grok models.
-func ReusedKind(kind, model string) string {
+// ReusedProvider is the provider that makes a kind of media with a model: the cloud for Grok models.
+func ReusedProvider(kind, model string) store.Provider {
 	if strings.HasPrefix(model, "grok-imagine-"+kind) {
-		return "cloud." + kind
+		return store.ProviderCloud
 	}
-	return kind
+	return store.ProviderRadiance
 }
 
 // ReuseJob builds the request for one item. The item's settings carry over only to the same
@@ -51,26 +51,23 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 || model == "" {
 		return store.Job{}, ErrInvalidJob
 	}
+	provider := ReusedProvider(kind, model)
 	params := map[string]json.RawMessage{}
+	var triggers map[string][]string
 	if kind == item.Kind && model == item.Model {
-		_ = json.Unmarshal(item.Params, &params)
-		if params == nil {
-			params = map[string]json.RawMessage{}
-		}
+		params, triggers = item.Settings.Fields(kind, provider), item.Settings.Triggers()
 	}
 	if !r.SameSeed {
 		delete(params, "seed")
 	}
-	delete(params, "referenceIds")
-	delete(params, "referenceRoles")
 	maps.Copy(params, r.Settings)
 	params["prompt"], _ = json.Marshal(prompt)
+	var references []store.Reference
 	if r.Reference {
-		params["referenceIds"], _ = json.Marshal([]int64{item.ID})
+		references = []store.Reference{{ID: item.ID}}
 	}
-	kind = ReusedKind(kind, model)
 	if r.Count > 0 {
-		if kind == "image" {
+		if kind == "image" && provider == store.ProviderRadiance {
 			params["n"], _ = json.Marshal(r.Count)
 		} else {
 			delete(params, "n")
@@ -84,7 +81,8 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	case r.Reference:
 		action = "edit"
 	}
-	return store.Job{Kind: kind, Model: model, Request: raw, ParentID: &item.ID, Action: action}, err
+	return store.Job{Kind: kind, Provider: provider, Model: model, Request: raw, References: references, LoRATriggers: triggers,
+		ParentID: &item.ID, Action: action}, err
 }
 
 // Recreate queues reuse runs of the account's items in one batch, skipping those it can't run again,
@@ -112,7 +110,7 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 			return nil, nil, err
 		}
 		repeat := 1
-		if job.Kind != "image" {
+		if job.Route() != "image" {
 			repeat = max(1, r.Count)
 		}
 		for range repeat {

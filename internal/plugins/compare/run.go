@@ -23,6 +23,7 @@ const maxVariants = 26
 type variantInput struct {
 	Label    string                     `json:"label,omitempty"`
 	Kind     string                     `json:"kind"`
+	Provider store.Provider             `json:"provider,omitempty"`
 	Model    string                     `json:"model"`
 	Settings map[string]json.RawMessage `json:"settings,omitempty"`
 }
@@ -97,8 +98,8 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 			return err
 		}
 		for i, item := range items {
-			_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,media_id)
-				VALUES (?,?,'',?,?,?,?)`, out.ID, i, item.Kind, item.Model, requests[i], item.ID)
+			_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,media_id)
+				VALUES (?,?,'',?,?,?,?,?)`, out.ID, i, item.Kind, queue.ReusedProvider(item.Kind, item.Model), item.Model, requests[i], item.ID)
 			if err != nil {
 				return err
 			}
@@ -131,11 +132,9 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 		respond(w, errInput)
 		return
 	}
-	var params map[string]json.RawMessage
-	_ = json.Unmarshal(item.Params, &params)
 	settings := map[string]json.RawMessage{}
-	if seed, ok := params["seed"]; ok {
-		settings["seed"] = seed
+	if item.Settings.Seed != nil {
+		settings["seed"], _ = json.Marshal(*item.Settings.Seed)
 	}
 	if item.Width > 0 && item.Height > 0 {
 		settings["size"], _ = json.Marshal(fmt.Sprintf("%dx%d", item.Width, item.Height))
@@ -151,12 +150,12 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,media_id)
-			VALUES (?,0,'Original',?,?,?,?)`, out.ID, item.Kind, item.Model, mediaRequest(item), item.ID)
+		_, err = tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,media_id)
+			VALUES (?,0,'Original',?,?,?,?,?)`, out.ID, item.Kind, queue.ReusedProvider(item.Kind, item.Model), item.Model, mediaRequest(item), item.ID)
 		if err != nil {
 			return err
 		}
-		return insertVariants(ctx, tx, &out, 1, jobs, []variantInput{{}})
+		return insertVariants(ctx, tx, &out, 1, []json.RawMessage{job.Request}, jobs, []variantInput{{}})
 	})
 	if !respond(w, err) {
 		return
@@ -170,10 +169,7 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 
 // mediaRequest is what a variant of existing media records as its request: its settings and prompt.
 func mediaRequest(item store.Media) string {
-	settings := map[string]json.RawMessage{}
-	if err := json.Unmarshal(item.Params, &settings); err != nil || settings == nil {
-		settings = map[string]json.RawMessage{}
-	}
+	settings := item.Settings.Fields(item.Kind, queue.ReusedProvider(item.Kind, item.Model))
 	settings["prompt"], _ = json.Marshal(item.Prompt)
 	request, _ := json.Marshal(settings)
 	return string(request)
@@ -203,6 +199,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 	if err != nil {
 		return submission{}, err
 	}
+	asked := requests(jobs)
 	out := submission{JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,parent_id,source_id,created_at)
@@ -210,7 +207,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		if err != nil {
 			return err
 		}
-		return insertVariants(ctx, tx, &out, 0, jobs, input.Variants)
+		return insertVariants(ctx, tx, &out, 0, asked, jobs, input.Variants)
 	})
 	if err == nil {
 		s.changed(a.ID, out.ID, "queued")
@@ -239,6 +236,7 @@ func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Accou
 	if !respond(w, err) {
 		return
 	}
+	asked := requests(jobs)
 	out := submission{ID: id, JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		var count int
@@ -250,7 +248,7 @@ func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Accou
 		if count+len(jobs) > maxVariants {
 			return errConflict
 		}
-		return insertVariants(ctx, tx, &out, count, jobs, base.Variants)
+		return insertVariants(ctx, tx, &out, count, asked, jobs, base.Variants)
 	})
 	if respond(w, err) {
 		s.changed(a.ID, id, "variants")
@@ -268,9 +266,7 @@ func comparisonJobs(input runInput) ([]store.Job, error) {
 	}
 	jobs := make([]store.Job, 0, len(input.Variants))
 	for _, variant := range input.Variants {
-		switch variant.Kind {
-		case "image", "video", "cloud.image", "cloud.video":
-		default:
+		if variant.Kind != "image" && variant.Kind != "video" || variant.Provider != "" && variant.Provider != store.ProviderRadiance && variant.Provider != store.ProviderCloud {
 			return nil, errInput
 		}
 		model := strings.TrimSpace(variant.Model)
@@ -289,15 +285,25 @@ func comparisonJobs(input runInput) ([]store.Job, error) {
 		if err != nil {
 			return nil, err
 		}
-		jobs = append(jobs, store.Job{Kind: variant.Kind, Model: model, Request: request, ParentID: input.SourceID})
+		jobs = append(jobs, store.Job{Kind: variant.Kind, Provider: variant.Provider, Model: model, Request: request, ParentID: input.SourceID})
 	}
 	return jobs, nil
 }
 
-func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, jobs []store.Job, variants []variantInput) error {
+// requests are the jobs' requests as asked, which their variants keep to run again, before
+// admission moves Studio's settings, such as references, out of them.
+func requests(jobs []store.Job) []json.RawMessage {
+	out := make([]json.RawMessage, len(jobs))
 	for i, job := range jobs {
-		_, err := tx.ExecContext(ctx, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id) VALUES (?,?,?,?,?,?,?)",
-			out.ID, start+i, strings.TrimSpace(variants[i].Label), job.Kind, job.Model, string(job.Request), job.ID)
+		out[i] = job.Request
+	}
+	return out
+}
+
+func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, asked []json.RawMessage, jobs []store.Job, variants []variantInput) error {
+	for i, job := range jobs {
+		_, err := tx.ExecContext(ctx, "INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,job_id) VALUES (?,?,?,?,?,?,?,?)",
+			out.ID, start+i, strings.TrimSpace(variants[i].Label), job.Kind, job.Provider, job.Model, string(asked[i]), job.ID)
 		if err != nil {
 			return err
 		}
@@ -310,9 +316,24 @@ func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int,
 }
 
 // claim marks a job as the comparison's: the comparison asked for the work, and its variants'
-// results are one run.
+// results are one set, made with the first.
 func claim(ctx context.Context, tx *sql.Tx, comparison, job int64) error {
-	_, err := tx.ExecContext(ctx, "UPDATE jobs SET origin='compare', origin_ref=?1, result_set='compare:'||?1 WHERE id=?2", strconv.FormatInt(comparison, 10), job)
+	var account int64
+	var set *int64
+	if err := tx.QueryRowContext(ctx, "SELECT account_id,set_id FROM comparisons WHERE id=?", comparison).Scan(&account, &set); err != nil {
+		return err
+	}
+	if set == nil {
+		created, err := store.NewSet(ctx, tx, account, "compare", false)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE comparisons SET set_id=? WHERE id=?", created, comparison); err != nil {
+			return err
+		}
+		set = &created
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE jobs SET origin='compare', origin_ref=?, set_id=? WHERE id=?", strconv.FormatInt(comparison, 10), *set, job)
 	return err
 }
 
@@ -333,10 +354,10 @@ func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.A
 	var old *int64
 	var request string
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT v.kind,v.model,v.request,v.job_id,c.source_id FROM comparison_variants v
+		return tx.QueryRowContext(ctx, `SELECT v.kind,v.provider,v.model,v.request,v.job_id,c.source_id FROM comparison_variants v
 			JOIN comparisons c ON c.id=v.comparison_id LEFT JOIN jobs j ON j.id=v.job_id
 			WHERE c.account_id=? AND c.id=? AND v.position=? AND c.archived_at IS NULL AND v.media_id IS NULL
-			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, id, position).Scan(&job.Kind, &job.Model, &request, &old, &job.ParentID)
+			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, id, position).Scan(&job.Kind, &job.Provider, &job.Model, &request, &old, &job.ParentID)
 	})
 	if !respond(w, err) {
 		return
@@ -400,7 +421,7 @@ func (s *service) template(ctx context.Context, account, id int64) (runInput, er
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT label,kind,model,request FROM comparison_variants
+		rows, err := tx.QueryContext(ctx, `SELECT label,kind,provider,model,request FROM comparison_variants
 			WHERE comparison_id=? ORDER BY position`, id)
 		if err != nil {
 			return err
@@ -408,7 +429,7 @@ func (s *service) template(ctx context.Context, account, id int64) (runInput, er
 		input.Variants, err = store.Collect(rows, func(rows *sql.Rows) (variantInput, error) {
 			var variant variantInput
 			var request string
-			if err := rows.Scan(&variant.Label, &variant.Kind, &variant.Model, &request); err != nil {
+			if err := rows.Scan(&variant.Label, &variant.Kind, &variant.Provider, &variant.Model, &request); err != nil {
 				return variant, err
 			}
 			if err := json.Unmarshal([]byte(request), &variant.Settings); err != nil {

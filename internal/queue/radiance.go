@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -82,7 +81,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
 	_ = json.Unmarshal(request["partial_images"], &previews)
-	body, err := json.Marshal(upstream(request))
+	body, err := json.Marshal(request)
 	if err != nil {
 		return err
 	}
@@ -144,7 +143,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		return err
 	}
 	submit := submitVideo(ctx, reporter, func(ctx context.Context) (radiance.Video, error) {
-		return p.client.StartVideo(ctx, upstream(request))
+		return p.client.StartVideo(ctx, request)
 	})
 	id := job.RadianceID
 	if id == "" {
@@ -242,17 +241,6 @@ func (p videoProvider) Cancel(ctx context.Context, job store.Job) error {
 	return p.client.CancelVideo(ctx, job.RadianceID)
 }
 
-// upstream is a request without the fields Studio records only for itself, such as the trigger
-// words chosen for its LoRAs, which Library adds to the prompt, and the references it sends as
-// images.
-func upstream(request map[string]json.RawMessage) map[string]json.RawMessage {
-	sent := maps.Clone(request)
-	for _, key := range []string{"fallbackFrom", "loraTriggers", "referenceIds", "referenceRoles", "upscaleAfter"} {
-		delete(sent, key)
-	}
-	return sent
-}
-
 func parameters(job store.Job) (map[string]json.RawMessage, error) {
 	var request map[string]json.RawMessage
 	if err := json.Unmarshal(job.Request, &request); err != nil {
@@ -267,29 +255,20 @@ func parameters(job store.Job) (map[string]json.RawMessage, error) {
 }
 
 func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64, served string) (store.Media, error) {
-	params := make(map[string]json.RawMessage, len(request))
-	for key, value := range request {
-		switch {
-		case radiance.FilePart(key):
-		case key == "image", key == "images", key == "mask", key == "input_reference", key == "task", key == "conditions",
-			key == "guide_frame", key == "stream", key == "partial_images":
-		default:
-			params[key] = value
-		}
-	}
+	sent, err := json.Marshal(request)
+	settings := store.SettingsOf(sent, job.References, job.LoRATriggers)
 	if seed != nil {
-		params["seed"] = json.RawMessage(strconv.FormatUint(*seed, 10))
+		settings.Seed = seed
 	}
 	if served != "" && served != job.Model {
-		params["served"], _ = json.Marshal(served)
+		settings.Served = served
 	}
 	var prompt string
 	_ = json.Unmarshal(request["prompt"], &prompt)
-	data, err := json.Marshal(params)
 	width, height := radiance.Size(size)
 	return store.Media{
 		AccountID: job.AccountID, Kind: kind, MIME: mime, Width: width, Height: height,
-		Duration: duration, Prompt: prompt, Model: job.Model, Params: data,
+		Duration: duration, Prompt: prompt, Model: job.Model, Settings: settings, Fallback: job.Fallback,
 		ParentID: job.ParentID,
 	}, err
 }

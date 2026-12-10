@@ -5,27 +5,27 @@ import { Toaster } from "solid-sonner";
 
 import { startHud } from "../../lib/hud";
 import { useShortcuts } from "../../lib/shortcuts";
+import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { dark } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Browser } from "../browse/browser";
-import { openBrowser } from "../browse/open";
+import { setBrowsing } from "../browse/open";
 import { Dock } from "../composer/dock";
 import { narrowFromLink } from "../gallery/state";
 import { local } from "../settings/local";
 import { ReportDialog } from "../viewer/report";
 import { InstallSheet } from "./install";
 import { Pager } from "./pager";
-import { isPage, page, setPage, usePages } from "./pages";
+import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { openShortcuts, ShortcutsSheet } from "./shortcuts-sheet";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
 
-/** `?hud=1` before the hash (`/next/images?hud=1`) or the Performance HUD setting turns the HUD on. */
+/** `?hud=1` before the hash (`/images?hud=1`) or the Performance HUD setting turns the HUD on. */
 const search = new URLSearchParams(location.search);
 const hud = search.has("hud") || local.hud;
-/** `?reddit=` or `?civitai=` opens that browser over the page, as Studio's links do. */
 /** Pages that stand alone, without the shell. */
 const BARE = ["/", "/sign-in"];
 
@@ -37,7 +37,13 @@ export function App(props: { children: JSX.Element }) {
         <Empty
           class="h-dvh justify-center"
           action={
-            <Button variant="secondary" onClick={reset}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                refetchFailed();
+                reset();
+              }}
+            >
               Try Again
             </Button>
           }
@@ -82,7 +88,7 @@ function Shell(props: { children: JSX.Element }) {
       if (!ready || linked) return;
       linked = true;
       const source = (["reddit", "civitai"] as const).find((s) => search.has(s));
-      if (source && hasPlugin(me, source)) openBrowser(source);
+      if (source && hasPlugin(me, source)) setBrowsing(source);
     },
   );
   // A page whose plugin is off goes to Images.
@@ -102,8 +108,12 @@ function Shell(props: { children: JSX.Element }) {
   );
   useShortcuts("Studio", [
     { keys: "?", label: "Keyboard Shortcuts", run: openShortcuts },
-    ...pages().map((p, i) => ({ keys: String(i + 1), label: p, run: () => navigate(`/${p}`) })),
-    { keys: "n", label: "Open the composer", run: () => navigate("/create") },
+    ...pages().map((p, i) => ({
+      keys: String(i + 1),
+      label: TABS[p].label,
+      run: () => navigate(`/${p}`),
+    })),
+    { keys: "n", label: "Open Composer", run: () => navigate("/create") },
   ]);
   return (
     <>

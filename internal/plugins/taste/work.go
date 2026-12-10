@@ -58,8 +58,8 @@ func (s *service) enqueue(ctx context.Context, tx *sql.Tx, account int64, entrie
 		payload = append(payload, [2]string{e.key, e.text})
 	}
 	raw, _ := json.Marshal(payload)
-	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO taste_work(account_id,key,text,path)
-		SELECT ?1,j.value->>0,j.value->>1,'' FROM json_each(?2) j
+	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO taste_work(account_id,key,text)
+		SELECT ?1,j.value->>0,j.value->>1 FROM json_each(?2) j
 		WHERE NOT EXISTS (SELECT 1 FROM taste_vectors WHERE account_id=?1 AND key=j.value->>0)`,
 		account, string(raw))
 	return err

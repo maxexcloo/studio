@@ -12,14 +12,20 @@ export const Empty = (props: { children: JSX.Element; action?: JSX.Element; clas
       props.class,
     ]}
   >
-    <p class="max-w-xs text-balance">{props.children}</p>
+    <p class="max-w-sm text-balance">{props.children}</p>
     <Show when={props.action}>{props.action}</Show>
   </div>
 );
 
-/** A centred loading line with HeroUI's spinner. */
-export const Loading = (props: { label: string }) => (
-  <div role="status" class="flex items-center justify-center gap-2 py-16 text-sm text-muted">
+/** A centred loading line with HeroUI's spinner; `compact` fits it into a popup or dock. */
+export const LoadingState = (props: { label: string; compact?: boolean }) => (
+  <div
+    role="status"
+    class={[
+      "flex items-center justify-center gap-2 text-sm text-muted",
+      props.compact ? "py-4" : "py-16",
+    ]}
+  >
     <Spinner />
     {props.label}
   </div>

@@ -15,11 +15,12 @@ const videos = async (request: APIRequestContext, media: number) =>
   (
     (await (await request.get(`/api/media/${media}/versions`)).json()) as {
       kind: string;
-      params: { prompt: string; seconds?: string };
+      prompt: string;
+      settings: { seconds?: number };
     }[]
   )
     .filter((each) => each.kind === "video")
-    .map(({ params }) => ({ prompt: params.prompt, seconds: params.seconds }));
+    .map(({ prompt, settings }) => ({ prompt, seconds: settings.seconds }));
 
 test("An Animate theme queues a video of the chosen Length from the image", async ({
   page,
@@ -34,7 +35,7 @@ test("An Animate theme queues a video of the chosen Length from the image", asyn
   // The chat model writes the motion prompt, which the video model runs.
   await expect
     .poll(() => videos(request, media))
-    .toEqual([{ prompt: "A deterministic Studio fixture reply.", seconds: "5.0625" }]);
+    .toEqual([{ prompt: "A deterministic Studio fixture reply.", seconds: 5.0625 }]);
 });
 
 test("Animate's Model is remembered, offers that model's lengths and runs the video", async ({

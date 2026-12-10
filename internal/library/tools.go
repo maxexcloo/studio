@@ -23,7 +23,7 @@ const (
 "data":{"type":"object","description":"Its settings, as library returns them."},
 ` + recordVersion
 	queryField = `"query":{"type":"string","description":"Words to search for."}`
-	userKinds  = `"models","styles","guides","guide-bindings","shared-presets","loras"`
+	userKinds  = `"models","styles","guides","guide-bindings","shared-presets","loras","phrases","packs"`
 )
 
 func readAction(actions, about string) string {
@@ -38,7 +38,7 @@ func (l library) tools() map[string]plugin.Tool {
 	}
 	return map[string]plugin.Tool{
 		"library": {Title: "Library", Call: l.tool(nil, l.lookup), InputSchema: lookup(userKinds), AdminSchema: lookup(userKinds + `,"profiles"`),
-			Description: "Search Studio Library or read one record with its history: model definitions, Animate themes, change templates, guides, shared presets and LoRAs."},
+			Description: "Search Studio Library or read one record with its history: model definitions, Animate themes, change templates, guides, shared presets, LoRAs, and the Build chip's prompt phrases (data.section, data.phrase) and packs (data.phrases by section)."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(nil, l.edit),
 			InputSchema: plugin.Schema(readAction(`"save","delete","revert","proposals","accept","decline"`, "save or delete a record at the version you read, restore an older version, or list, accept or decline AI drafts.")+`,
 "kind":{"enum":[`+userKinds+`,"profiles"],"description":"The collection."},
@@ -238,19 +238,25 @@ func (l library) rateTool(ctx context.Context, a store.Account, raw json.RawMess
 	return LoRARatings(ctx, l.Store, a.ID)
 }
 
-// modelDefaults reads the default size and steps of the models Library defines, of a kind or all.
-func (l library) modelDefaults(ctx context.Context, kind string) (map[string]plugin.ModelDefaults, error) {
-	out := map[string]plugin.ModelDefaults{}
-	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+// ModelDefault is the default size and steps of a model Library defines.
+type ModelDefault struct {
+	Size  string
+	Steps int
+}
+
+// ModelDefaults reads the default size and steps of every model Library defines.
+func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefault, error) {
+	out := map[string]ModelDefault{}
+	err := db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id,coalesce(data->>'$.defaults.size',''),coalesce(data->>'$.defaults.num_inference_steps',0)
-			FROM library_items WHERE owner_id=0 AND kind=? AND (?='' OR data->>'$.kind'=?)`, modelKind, kind, kind)
+			FROM library_items WHERE owner_id=0 AND kind=?`, modelKind)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var id string
-			var d plugin.ModelDefaults
+			var d ModelDefault
 			if err := rows.Scan(&id, &d.Size, &d.Steps); err != nil {
 				return err
 			}
@@ -261,9 +267,9 @@ func (l library) modelDefaults(ctx context.Context, kind string) (map[string]plu
 	return out, err
 }
 
-// peopleNames lists the names of all the account's saved people.
-func (l library) peopleNames(ctx context.Context, a store.Account) ([]string, error) {
-	people, err := l.people(ctx, a)
+// PeopleNames lists the names of all the account's saved people.
+func PeopleNames(ctx context.Context, db *store.Store, a store.Account) ([]string, error) {
+	people, err := savedPeople(ctx, db, a)
 	names := make([]string, 0, len(people))
 	for _, p := range people {
 		names = append(names, p.name)

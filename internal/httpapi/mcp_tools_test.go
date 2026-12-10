@@ -70,9 +70,9 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	var plain struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &plain)
 	done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data)
-	made, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+	made, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "mcp" || made.OriginDetail != "LibreChat" ||
-		made.OriginRef != "lc1" || made.SetID != "mcp:lc1:m1" {
+		made.OriginRef != "lc1" || setName(t, f, made.SetID) != "mcp:lc1:m1" {
 		t.Fatalf("tool-made media should have the MCP origin: %+v %v", made, err)
 	}
 
@@ -97,7 +97,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	params := requestOf(t, f, queued.Jobs[0].ID)
 	if string(params["size"]) != `"1360x768"` || string(params["n"]) != "2" || string(params["seed"]) != "5" ||
-		string(params["loras"]) != fmt.Sprintf(`["%s:0.6"]`, radiancefake.Adapter) || string(params["referenceIds"]) != fmt.Sprintf("[%d]", uploaded.Media.ID) {
+		string(params["loras"]) != fmt.Sprintf(`["%s:0.6"]`, radiancefake.Adapter) ||
+		!slices.Equal(referencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: uploaded.Media.ID, Role: "reference"}}) {
 		t.Fatalf("generate built the wrong request: %s", params)
 	}
 	var picked struct{ Jobs []struct{ Model string } }
@@ -250,7 +251,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	// Settings › Defaults pick the model when none is named.
-	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance","imageModel":"%s-b","editModel":"%s-b"}`,
+	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","imageModel":"%s-b","editModel":"%s-b"}`,
 		radiancefake.ImageModel, radiancefake.InpaintModel), nil, 200).Body.Close()
 	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ImageModel + "-b",
 		fmt.Sprintf(`{"prompt":"waves","references":[%d]}`, uploaded.Media.ID): radiancefake.InpaintModel + "-b"} {

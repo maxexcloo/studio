@@ -11,9 +11,9 @@ import {
   X,
 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { StoreJob } from "studio-web/types";
+import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import { fileUrl, placeholderOf, thumbUrl, type Media } from "../../api/media";
+import { fileUrl, placeholderOf, thumbUrl } from "../../api/media";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -35,7 +35,7 @@ const place = (box: Box) => ({
 
 /** A result: thumbnail on its ThumbHash, a light caption (title and star) and small corner marks. */
 export function Tile(props: {
-  item: Media;
+  item: StoreMedia;
   box: Box;
   captions: boolean;
   /** The caption's second line, such as the model's name. */

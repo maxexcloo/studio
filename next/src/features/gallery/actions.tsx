@@ -17,8 +17,8 @@ import {
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here. Unavailable actions show greyed rather than hidden.
 import { toast } from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { usePurge, useRating, useRestore, useTrash } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -41,8 +41,8 @@ export function useItemActions(options: Options = {}) {
     restore = useRestore(),
     purge = usePurge();
 
-  const star = (m: Media) => rating.star(m);
-  const hide = (m: Media) => {
+  const star = (m: StoreMedia) => rating.star(m);
+  const hide = (m: StoreMedia) => {
     const on = m.verdict !== "dislike";
     rating.hide(m, on);
     if (on)
@@ -50,7 +50,7 @@ export function useItemActions(options: Options = {}) {
         action: { label: "Undo", onClick: () => rating.hide({ ...m, verdict: "dislike" }, false) },
       });
   };
-  const remove = (m: Media) =>
+  const remove = (m: StoreMedia) =>
     m.deletedAt
       ? confirmDelete(1, () => purge.mutate(m.id), true)
       : confirmDelete(1, () =>
@@ -64,7 +64,7 @@ export function useItemActions(options: Options = {}) {
         );
 
   /** Every action for one item, as the context menu and the viewer's More menu show them. */
-  const all = (m: Media): MenuItem[] => [
+  const all = (m: StoreMedia): MenuItem[] => [
     {
       label: "Animate",
       icon: icon(Clapperboard),
@@ -108,7 +108,7 @@ export function useItemActions(options: Options = {}) {
         }
       : {
           divider: true,
-          label: "Delete…",
+          label: "Delete",
           icon: icon(Trash2),
           danger: true,
           onSelect: () => remove(m),
@@ -116,7 +116,7 @@ export function useItemActions(options: Options = {}) {
     ...(m.deletedAt
       ? [
           {
-            label: "Delete Permanently…",
+            label: "Delete Permanently",
             icon: icon(Trash2),
             danger: true,
             onSelect: () => remove(m),

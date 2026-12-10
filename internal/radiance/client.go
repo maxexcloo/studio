@@ -27,9 +27,9 @@ type Client struct {
 	Silence time.Duration
 }
 
-// LoadWait bounds a call that Radiance answers only after loading a cold model without streaming
+// loadWait bounds a call that Radiance answers only after loading a cold model without streaming
 // keepalives, such as listing LoRAs; it matches the fleet's scheduler.load-timeout in kubelab.
-const LoadWait = 10 * time.Minute
+const loadWait = 10 * time.Minute
 
 type patientKey struct{}
 
@@ -71,13 +71,14 @@ func Temporary(err error) bool {
 }
 
 // Again reports how long to wait before sending a request again that Radiance couldn't take
-// yet: a 503 while it loads the model, after its Retry-After, or a connection lost while it
-// restarts. Anything else, cancellation included, isn't worth another try.
+// yet: a 503 while it loads the model or a 429 while its queue is full, after its Retry-After, or
+// a connection lost while it restarts. Anything else, cancellation included, isn't worth another
+// try.
 func Again(err error) (time.Duration, bool) {
 	var response *HTTPError
 	switch {
 	case errors.As(err, &response):
-		if response.Status != http.StatusServiceUnavailable {
+		if response.Status != http.StatusServiceUnavailable && response.Status != http.StatusTooManyRequests {
 			return 0, false
 		}
 		return cmp.Or(response.RetryAfter, 5*time.Second), true
@@ -93,6 +94,7 @@ func Again(err error) (time.Duration, bool) {
 type errorBody struct {
 	Error struct {
 		Message string `json:"message"`
+		Type    string `json:"type"`
 	} `json:"error"`
 }
 

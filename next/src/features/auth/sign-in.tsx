@@ -5,7 +5,7 @@ import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 import { appPath, DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
-import { Field } from "./field";
+import { TextField } from "../../ui/text-field";
 
 // What Studio's single sign-on callback reports in `sign-in`; any outcome stops the automatic redirect.
 const BANNERS: Record<string, string> = {
@@ -132,8 +132,14 @@ function Form() {
         }
       >
         <form class="space-y-4" onSubmit={submit}>
-          <Field label="Name" autocomplete="username" value={name()} onChange={setName} autofocus />
-          <Field
+          <TextField
+            label="Name"
+            autocomplete="username"
+            value={name()}
+            onChange={setName}
+            autofocus
+          />
+          <TextField
             label="Password"
             type="password"
             autocomplete={setUp() ? "new-password" : "current-password"}

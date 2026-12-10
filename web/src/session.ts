@@ -1,7 +1,7 @@
 import { mutationOptions, useMutation } from "@tanstack/react-query";
 
 import { api } from "./api/client.ts";
-import { disablePush } from "./push.ts";
+import { disablePush } from "./pwa/push.ts";
 
 export function useSignOut() {
   return useMutation(

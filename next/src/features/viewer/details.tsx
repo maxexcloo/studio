@@ -1,9 +1,9 @@
 import { useNavigate } from "@solidjs/router";
 import { PenLine } from "lucide";
 import { createSignal, For, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf, thumbUrl, type Media } from "../../api/media";
-import { useComparisons } from "../../queries/compare";
+import { thumbUrl } from "../../api/media";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -30,16 +30,13 @@ const ORIGINS: Record<string, string> = {
 const link = "underline underline-offset-2";
 
 /** The item's details: title and notes, origin, lineage, prompt, model, settings, file and timing. */
-export function Details(props: { item: Media }) {
+export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const models = useModels(),
-    cloud = useCloudModels(),
-    comparisons = useComparisons();
-  const p = () => paramsOf(props.item);
+    cloud = useCloudModels();
+  const p = () => props.item.settings;
   const [more, setMore] = createSignal(false);
   const versions = useVersions(() => props.item.id);
-  const comparison = () =>
-    ready(comparisons)?.find((c) => c.variants?.some((v) => v.mediaIds?.includes(props.item.id)));
   const searchTag = (tag: string) => {
     const kind = props.item.kind as "image" | "video";
     setTransient(kind, {});
@@ -126,10 +123,10 @@ export function Details(props: { item: Media }) {
             )}
           </Show>
         </Row>
-        <Show when={comparison()}>
-          {(c) => (
+        <Show when={props.item.comparisonId}>
+          {(id) => (
             <Row label="Comparison">
-              <button type="button" class={link} onClick={() => navigate(`/compare/${c().id}`)}>
+              <button type="button" class={link} onClick={() => navigate(`/compare/${id()}`)}>
                 Open Comparison
               </button>
             </Row>
@@ -145,11 +142,24 @@ export function Details(props: { item: Media }) {
               Copy Prompt
             </CopyButton>
           </div>
-          <Show when={p().negativePrompt}>
+          <Show when={p().negative}>
             <p class="mt-2 text-sm text-muted">
               <span class="text-foreground">Negative: </span>
-              {p().negativePrompt}
+              {p().negative}
             </p>
+          </Show>
+          <Show when={p().sent}>
+            {(sent) => (
+              <div class="mt-3">
+                <p class="text-xs text-muted">Sent</p>
+                <p class="text-sm leading-relaxed">{sent()}</p>
+                <div class="-ml-3">
+                  <CopyButton text={sent()} label="Copy Sent Prompt">
+                    Copy Sent Prompt
+                  </CopyButton>
+                </div>
+              </div>
+            )}
           </Show>
         </Section>
       </Show>

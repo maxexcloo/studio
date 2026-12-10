@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -214,6 +215,7 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, _ store.Accoun
 	}
 	body, err := s.client.Download(r.Context(), s.client.Base.String()+feed, nil)
 	if err != nil {
+		slog.Warn("Redlib request failed", "error", err)
 		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
 		return
 	}
@@ -250,7 +252,7 @@ func (s *service) thumb(w http.ResponseWriter, r *http.Request, _ store.Account)
 }
 
 // filePath is media the viewer shows through Studio, HLS playlists and their parts included.
-var filePath = regexp.MustCompile(`^/(?:hls|img|packaged|preview|vid)/[^?#]+(?:\?[^#]*)?$`)
+var filePath = regexp.MustCompile(`^/(?:hls|img|packaged|preview|redgifs|vid)/[^?#]+(?:\?[^#]*)?$`)
 
 // fileTypes are the answers passed on; anything else, such as Redlib's error pages, is not.
 var fileTypes = regexp.MustCompile(`^(?:image|video|audio)/|^application/(?:vnd\.apple\.mpegurl|x-mpegurl)`)
@@ -276,6 +278,7 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) 
 	}
 	res, err := s.files.Do(req)
 	if err != nil {
+		slog.Warn("Redlib request failed", "error", err)
 		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
 		return
 	}
@@ -326,6 +329,7 @@ func (s *service) fetchPost(ctx context.Context, id, subreddit string) (*post, [
 	}
 	body, err := s.client.Download(ctx, s.client.Base.String()+feed, nil)
 	if err != nil {
+		slog.Warn("Redlib request failed", "error", err)
 		return nil, nil, importRefused("Redlib didn't answer; try again shortly")
 	}
 	defer body.Close()
@@ -357,6 +361,7 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Accou
 	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", media.MaxAIMetadataRead-1))
 	res, err := s.files.Do(req)
 	if err != nil {
+		slog.Warn("Redlib request failed", "error", err)
 		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
 		return
 	}

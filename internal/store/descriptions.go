@@ -35,7 +35,7 @@ func (s *Store) Undescribed(ctx context.Context, version string) (Media, error) 
 // Unembedded lists the newest visible or staged items without a vector: staged results awaiting a
 // verdict are compared by their vectors before they are shown.
 func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE embedded = 0 AND deleted_at IS NULL AND (hidden = 0 OR set_id <> '')"+
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE embedded = 0 AND deleted_at IS NULL AND (hidden = 0 OR set_id IS NOT NULL)"+
 		notRetrying("embed")+
 		" ORDER BY id DESC LIMIT ?", time.Now().UnixMilli(), limit)
 }
@@ -85,7 +85,7 @@ func (s *Store) Outline(ctx context.Context, id int64, d Description) (Media, er
 func (s *Store) SaveVector(ctx context.Context, item Media, model string, vector []float32) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO media_vectors VALUES (?, ?, ?, ?)",
-			item.ID, item.AccountID, model, encodeVector(vector)); err != nil {
+			item.ID, item.AccountID, model, EncodeVector(vector)); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "DELETE FROM gallery_retries WHERE media_id = ? AND task = 'embed'", item.ID)
@@ -164,7 +164,8 @@ func (s *Store) VectorsOf(ctx context.Context, account int64, ids []int64) (map[
 	return out, rows.Err()
 }
 
-func encodeVector(vector []float32) []byte {
+// EncodeVector writes a vector as media_vectors stores it, in little-endian float32s.
+func EncodeVector(vector []float32) []byte {
 	out := make([]byte, 4*len(vector))
 	for i, v := range vector {
 		binary.LittleEndian.PutUint32(out[4*i:], math.Float32bits(v))
@@ -172,7 +173,7 @@ func encodeVector(vector []float32) []byte {
 	return out
 }
 
-// DecodeVector reads a vector as media_vectors stores it.
+// DecodeVector reads a vector EncodeVector wrote.
 func DecodeVector(raw []byte) []float32 {
 	out := make([]float32, len(raw)/4)
 	for i := range out {
@@ -181,11 +182,11 @@ func DecodeVector(raw []byte) []float32 {
 	return out
 }
 
-// QueueIdle reports whether no job is running or waiting to run, so background work leaves the GPU to people.
+// QueueIdle reports whether no job is running or waiting to run unheld, so background work leaves the GPU to people.
 func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 	var busy bool
 	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status IN ('running', 'cancelling')
-		OR (status = 'queued' AND account_id NOT IN (SELECT account_id FROM queue_controls WHERE paused)))`).Scan(&busy)
+		OR (status = 'queued' AND NOT `+heldJob+`))`).Scan(&busy)
 	return !busy, err
 }
 

@@ -1,8 +1,8 @@
 import { For, Show } from "solid-js";
+import { deviceId, type PushStatus } from "studio-web/push";
 import type { StorePushPreferences } from "studio-web/types";
 
 import { dayLabel } from "../../../lib/format";
-import { deviceId, type PushStatus } from "../../../lib/push";
 import {
   useDevices,
   useDisablePush,

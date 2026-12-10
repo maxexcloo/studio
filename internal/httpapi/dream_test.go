@@ -25,9 +25,9 @@ type dreamCard struct {
 	Format, Kind, Status, Reason, Prompt string
 	ParentCardID, ProjectID              *int64
 	Jobs                                 []struct {
-		ID       int64
-		Model    string
-		MediaIDs []int64
+		ID    int64
+		Model string
+		Media []struct{ ID int64 }
 	}
 }
 
@@ -95,6 +95,34 @@ func TestDreamNamesTheMissingFeature(t *testing.T) {
 	}
 }
 
+func TestDreamMakesImagesWhileNoVideoModelIsOffered(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			io.WriteString(w, `{"data":[{"id":"fixture-image-a","capabilities":{"image_generation":true}},{"id":"fixture-image-b","capabilities":{"image_generation":true}}]}`)
+		case "/v1/images/generations":
+			dreamImage(w)
+		case "/v1/embeddings":
+			dreamEmbeddings(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := dreamFixture(t, upstream.URL, 2)
+	likedImage(t, f, 2)
+	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
+	// A waiting video card puts videos first.
+	exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'single',1,'video','pending','a wave','New idea',1)`)
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	if cards := dreamComparisons(t, f); len(cards) != 1 || cards[0].Kind != "image" {
+		t.Fatalf("Dream made no image while its video model was away: %+v", cards)
+	}
+}
+
 func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	t.Parallel()
 	var jobs atomic.Int64
@@ -133,7 +161,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 		t.Fatalf("expected two models compared: %+v", cards)
 	}
 	c := cards[0]
-	mediaID := c.Jobs[0].MediaIDs[0]
+	mediaID := c.Jobs[0].Media[0].ID
 	request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", mediaID), "", nil, 200).Body.Close()
 	if origin := readJSON[struct{ Origin string }](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", mediaID), "", nil, 200)).Origin; origin != "dream" {
 		t.Fatalf("Dream result origin %q", origin)
@@ -146,19 +174,17 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	waitDream(t, events, "dream.card", "decided")
 	cards = dreamCards(t, f)
 	if len(cards) != 1 || cards[0].Status != "pending" || cards[0].ParentCardID == nil || *cards[0].ParentCardID != c.ID || jobs.Load() != 3 {
-		t.Fatalf("love variation should wait for quota: %+v, jobs %d", cards, jobs.Load())
+		t.Fatalf("love variation should wait for the limit: %+v, jobs %d", cards, jobs.Load())
 	}
 	variationID := cards[0].ID
 	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 3 {
 		t.Fatalf("love did not contribute feedback: %+v", e)
 	}
-	if q := readJSON[struct{ Limit, Used int }](t, request(t, f, "POST", dreamAPI+"/accounts/1/quota", `{"kind":"image","additional":2}`, nil, 200)); q.Limit != 4 || q.Used != 2 {
-		t.Fatalf("wrong raised quota: %+v", q)
-	}
+	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	cards = dreamCards(t, f)
 	if len(cards) != 1 || cards[0].ID != variationID || len(cards[0].Jobs) != 2 || jobs.Load() != 5 {
-		t.Fatalf("raised quota did not release the variations: %+v", cards)
+		t.Fatalf("a larger limit did not release the variations: %+v", cards)
 	}
 	variation := cards[0]
 	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
@@ -175,7 +201,8 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	}
 	// The withdrawn variations' finished results go to Trash rather than staying hidden for good.
 	for _, job := range variation.Jobs {
-		for _, id := range job.MediaIDs {
+		for _, m := range job.Media {
+			id := m.ID
 			if item := readJSON[struct{ DeletedAt *int64 }](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", id), "", nil, 200)); item.DeletedAt == nil {
 				t.Fatalf("a withdrawn variation's result stayed out of Trash: %+v", item)
 			}
@@ -230,7 +257,6 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	waitDream(t, events, "dream.state", "offline")
 	offline.Store(false)
 	waitDream(t, events, "dream.card", "failed")
-	waitDream(t, events, "dream.state", "failed")
 	broken.Store(false)
 	request(t, f, "POST", dreamAPI+"/retry", "", nil, 204).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
@@ -240,15 +266,15 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 		t.Fatalf("retry did not replace the failed set: %+v", cards)
 	}
 	id := cards[0].ID
-	m := cards[0].Jobs[0].MediaIDs[0]
+	m := cards[0].Jobs[0].Media[0].ID
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, id), fmt.Sprintf(`{"action":"rate","ratings":{"%d":-0.5}}`, m), nil, 204).Body.Close()
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance","videoSeconds":8}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","videoSeconds":8}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":false,"videos":true}`, nil, 200).Body.Close()
 	until(t, events, func(e event) bool {
 		return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)
 	})
 	cards = dreamCards(t, f)
-	if len(cards) != 1 || cards[0].Kind != "video" || len(cards[0].Jobs) != 1 || len(cards[0].Jobs[0].MediaIDs) != 1 {
+	if len(cards) != 1 || cards[0].Kind != "video" || len(cards[0].Jobs) != 1 || len(cards[0].Jobs[0].Media) != 1 {
 		t.Fatalf("video did not use its separate allowance: %+v", cards)
 	}
 	if got := seconds.Load(); got != "8" {

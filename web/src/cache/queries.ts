@@ -120,6 +120,13 @@ export const queries = {
         api.request("GET /api/media/{id}", { params: { id: String(id) }, signal }),
       queryKey: keys.item(id),
     }),
+  /** The models that upscale, none while Radiance serves none; it fails while Studio cannot reach it. */
+  upscale: () =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/upscale", { signal }),
+      queryKey: keys.upscale,
+      retry: false,
+    }),
   job: (id: number) =>
     queryOptions({
       queryFn: ({ signal }) =>

@@ -1,23 +1,23 @@
 import { X } from "lucide";
 import { createSignal, Loading, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { useItem } from "../../queries/media";
 import { ActionButton } from "../../ui/action-bar";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Screen } from "../../ui/screen";
 import { Split } from "../compare/split";
 
-const [original, setOriginal] = createSignal<Media>();
+const [original, setOriginal] = createSignal<StoreMedia>();
 /** Compare Upscale: the original and its upscale under one divider. */
-export const openUpscaleCompare = (m: Media) => setOriginal(m);
+export const openUpscaleCompare = (m: StoreMedia) => setOriginal(m);
 
 export function UpscaleCompare() {
   return <Show when={original()}>{(m) => <Overlay original={m()} />}</Show>;
 }
 
-function Overlay(props: { original: Media }) {
+function Overlay(props: { original: StoreMedia }) {
   const upscale = useItem(() => props.original.upscaleId!);
   return (
     <Screen
@@ -35,7 +35,7 @@ function Overlay(props: { original: Media }) {
         </div>
       </div>
       <div class="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
-        <Loading fallback={<Busy label="Loading Upscale" />}>
+        <Loading fallback={<LoadingState label="Loading Upscale" />}>
           <Split
             left={props.original}
             right={upscale.data!}

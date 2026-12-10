@@ -23,10 +23,10 @@ func TestDraftThenUpscaleUpscalesWhatTheDraftMade(t *testing.T) {
 		t.Fatalf("the draft's upscale: %+v %v", job, err)
 	}
 	original, err := f.db.Media(t.Context(), 1, draft)
-	if err != nil || original.UpscaleID == nil || *original.UpscaleID != job.ResultIDs[0] {
+	if err != nil || original.UpscaleID == nil || *original.UpscaleID != job.Results[0].ID {
 		t.Fatalf("the draft does not hold its upscale: %+v %v", original, err)
 	}
-	upscaled, err := f.db.Media(t.Context(), 1, job.ResultIDs[0])
+	upscaled, err := f.db.Media(t.Context(), 1, job.Results[0].ID)
 	if err != nil || upscaled.Width != 2*original.Width || fmt.Sprint(upscaled.Hidden) != "true" {
 		t.Fatalf("a 2x copy: %+v %v", upscaled, err)
 	}

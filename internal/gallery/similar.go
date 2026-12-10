@@ -48,20 +48,17 @@ func (c *vectorCache) get(ctx context.Context, db *store.Store, account int64) (
 		c.mu.Unlock()
 		return ids, vectors, nil
 	}
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+	// Loading under the lock keeps add from missing a vector stored while the load runs.
 	ids, vectors, err := db.Vectors(ctx, account)
 	if err != nil {
 		return nil, nil, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _, ok := c.accounts[account]; !ok {
-		c.accounts[account] = c.use.PushFront(&accountVectors{account, ids, vectors})
-		if c.use.Len() > c.limit {
-			oldest := c.use.Back()
-			c.use.Remove(oldest)
-			delete(c.accounts, oldest.Value.(*accountVectors).account)
-		}
+	c.accounts[account] = c.use.PushFront(&accountVectors{account, ids, vectors})
+	if c.use.Len() > c.limit {
+		oldest := c.use.Back()
+		c.use.Remove(oldest)
+		delete(c.accounts, oldest.Value.(*accountVectors).account)
 	}
 	return ids, vectors, nil
 }

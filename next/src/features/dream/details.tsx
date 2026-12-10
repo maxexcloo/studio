@@ -11,10 +11,8 @@ import {
   Wand,
 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import { toast } from "solid-sonner";
-import type { DreamCard, DreamProject } from "studio-web/types";
+import type { DreamCard, DreamProject, StoreMedia } from "studio-web/types";
 
-import { paramsOf, type Media } from "../../api/media";
 import { thumbUrl } from "../../api/media";
 import { dateTime } from "../../lib/format";
 import { useCardNotes, useMoreLikeThis, useVariations } from "../../queries/dream";
@@ -26,7 +24,7 @@ import { setHandover } from "../chat/links";
 import { animate, recreate } from "../composer/draft";
 import { viewerPath } from "../viewer/link";
 import { openAsk } from "./ask";
-import { modelOf, sourceLabel } from "./card";
+import { aiScore, modelOf, sourceLabel } from "./card";
 
 const Row = (props: { label: string; children: string | undefined }) => (
   <Show when={props.children}>
@@ -42,7 +40,7 @@ export function Details(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   card: DreamCard;
-  media?: Media;
+  media?: StoreMedia;
   project?: DreamProject;
   onReport: () => void;
 }) {
@@ -71,7 +69,7 @@ export function Details(props: {
           <Row label="Project">{props.project?.name}</Row>
           <Row label="Person">{props.project?.person}</Row>
           <Row label="Model">{modelOf(props.card)}</Row>
-          <Row label="Score">{props.card.reviewScore?.toFixed(2)}</Row>
+          <Row label="Score">{aiScore(props.card)}</Row>
         </dl>
         <Show when={props.card.sourceId}>
           {(id) => (
@@ -102,8 +100,8 @@ export function Details(props: {
             <h3 class="text-xs text-muted">{m().title}</h3>
             <dl class="divide-y divide-separator">
               <Row label="Size">{`${m().width} × ${m().height}`}</Row>
-              <Row label="Seed">{paramsOf(m()).seed?.toString()}</Row>
-              <Row label="Steps">{paramsOf(m()).steps?.toString()}</Row>
+              <Row label="Seed">{m().settings.seed?.toString()}</Row>
+              <Row label="Steps">{m().settings.steps?.toString()}</Row>
               <Row label="Made">{dateTime(m().createdAt)}</Row>
             </dl>
             <div class="flex flex-wrap gap-2 pt-3">
@@ -160,20 +158,14 @@ export function Details(props: {
                   {
                     label: "More Like This",
                     icon: Sparkles,
-                    run: () => {
-                      more.mutate({ card: props.card, mediaId: m().id });
-                      toast("Dream will make more like this.");
-                    },
+                    run: () => more.mutate({ card: props.card, mediaId: m().id }),
                   },
                   ...(m().kind === "image"
                     ? [
                         {
                           label: "4 Variations",
                           icon: Layers,
-                          run: () => {
-                            variations.mutate({ card: props.card, mediaId: m().id });
-                            toast("Making 4 variations.");
-                          },
+                          run: () => variations.mutate({ card: props.card, mediaId: m().id }),
                         },
                       ]
                     : []),

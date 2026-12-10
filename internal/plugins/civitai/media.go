@@ -244,15 +244,12 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		Negative string `json:"negativePrompt"`
 	}
 	_ = json.Unmarshal(metaOf(record.Meta), &meta)
-	params := map[string]string{"source": record.Source, "author": record.Username}
-	if negative := strings.TrimSpace(meta.Negative); negative != "" {
-		params["negative_prompt"] = negative
-	}
-	metadata, _ := json.Marshal(params)
+	metadata, _ := json.Marshal(map[string]string{"source": record.Source, "author": record.Username})
 	key := fmt.Sprintf("civitai:%d:%d", a.ID, record.ID)
 	saved, err := s.Media.Ingest(r.Context(), key, media.Input{Record: store.Media{
-		AccountID: a.ID, Kind: record.Kind, MIME: mime, Prompt: strings.TrimSpace(meta.Prompt), Params: metadata,
-		Origin: "civitai", OriginRef: record.Source, OriginDetail: record.Username,
+		AccountID: a.ID, Kind: record.Kind, MIME: mime, Prompt: strings.TrimSpace(meta.Prompt), SourceMetadata: metadata,
+		Settings: store.Settings{Negative: strings.TrimSpace(meta.Negative)},
+		Origin:   "civitai", OriginRef: record.Source, OriginDetail: record.Username,
 	}, Body: struct {
 		io.Reader
 		io.Closer

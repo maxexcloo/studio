@@ -98,19 +98,13 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	if restored.Version != 2 {
 		t.Fatalf("restored model recycled its version: %+v", restored)
 	}
-	request(t, f, "PUT", base+"/items/guides/forest", `{"name":"Forest","data":{"instruction":"Describe the forest."}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", base+"/items/guide-bindings/forest", `{"name":"Forest Binding","data":{"guide":"forest","model":"image-fixture","task":"rewrite"}}`, nil, 201).Body.Close()
-	bound := readJSON[struct{ Guides []libraryItem }](t, request(t, f, "GET", base+"/guides/bound?model=image-fixture&task=rewrite", "", nil, 200))
-	if len(bound.Guides) != 1 || bound.Guides[0].ID != "forest" {
-		t.Fatalf("binding did not resolve its guide: %+v", bound)
-	}
 	ev := stream(t, f, "")
 	request(t, f, "POST", base+"/loras/activation", `{"id":"fixture-adapter"}`, nil, 200).Body.Close()
 	eventOf(t, ev, "library.adapter.changed")
 	request(t, f, "DELETE", base+"/loras/activation", `{"id":"fixture-adapter"}`, nil, 200).Body.Close()
 	request(t, f, "POST", base+"/loras/activation", `{"id":"unconfigured"}`, nil, 404).Body.Close()
 	image, err := f.files.Ingest(t.Context(), "person-fixture", media.Input{
-		Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Params: json.RawMessage(`{}`)},
+		Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png"},
 		Body:   io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png))),
 	})
 	if err != nil {
@@ -211,17 +205,10 @@ func TestLoRAValidationAndAssistantInspection(t *testing.T) {
 		`{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree"}}`, nil, 202))
 	done := eventOf(t, events, "job.done")
 	var result store.Job
-	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
+	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
 		t.Fatalf("the run did not complete: %s %v", done.data, err)
 	}
-	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", result.ResultIDs[0]), "", nil, 200))
-	// Radiance checks adapters only against a loaded model; for a cold one they stay unchecked and
-	// the job checks them when it runs.
-	unchecked := readJSON[struct{ Compatibility string }](t, request(t, f, "POST", "/api/plugins/library/loras/validate",
-		`{"model":"fixture-cold","loras":["fixture-adapter"]}`, nil, 200))
-	if unchecked.Compatibility != "unchecked" {
-		t.Fatalf("a cold model's adapters: %+v", unchecked)
-	}
+	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", result.Results[0].ID), "", nil, 200))
 	fix := readJSON[struct{ Text string }](t, request(t, f, "POST", "/api/plugins/chat/assistant",
 		`{"action":"fix","model":"fixture-chat","prompt":"a gum tree","issue":"The branches are cut off"}`, nil, 200))
 	if fix.Text == "" {

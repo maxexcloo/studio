@@ -1,6 +1,7 @@
 // What sets a tile apart from the related tiles beside it, such as a LoRA's strengths: only the
 // settings that differ within its run, labelled in a fixed order ("Detail 0.8 · CFG 4").
-import { paramsOf, type Media } from "../../api/media";
+import type { StoreMedia } from "studio-web/types";
+
 import { modelName, type Model } from "../../queries/models";
 import type { Cell } from "./layout";
 
@@ -8,8 +9,8 @@ import type { Cell } from "./layout";
 const REACH = 4;
 
 /** The settings a variant can differ in, by key. */
-function settings(item: Media, models: Model[] | undefined) {
-  const p = paramsOf(item);
+function settings(item: StoreMedia, models: Model[] | undefined) {
+  const p = item.settings;
   const loras = p.loras ?? [];
   const entries: [string, string][] = [
     ["lora", loras.length ? "" : "No LoRA"],
@@ -27,22 +28,22 @@ function settings(item: Media, models: Model[] | undefined) {
 }
 
 /** The prompt as typed, so related runs match whichever settings they used. */
-const promptOf = (m: Media) => {
-  const typed = (paramsOf(m) as { typedPrompt?: string }).typedPrompt?.trim();
+const promptOf = (m: StoreMedia) => {
+  const typed = (m.sourceMetadata as { typedPrompt?: string } | undefined)?.typedPrompt?.trim();
   return (typed || m.prompt)
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean)
     .join(", ");
 };
-const related = (a: Media, b: Media) =>
+const related = (a: StoreMedia, b: StoreMedia) =>
   a.kind === b.kind &&
   ((!!promptOf(a) && promptOf(a) === promptOf(b)) || (!!a.parentId && a.parentId === b.parentId));
 
 /** By item id, the line under each tile naming how it differs from its run; seed-only runs get none. */
 export function differences(cells: Cell[], models: Model[] | undefined) {
   const lines = new Map<number, string>();
-  const runs: { items: Media[]; last: number }[] = [];
+  const runs: { items: StoreMedia[]; last: number }[] = [];
   cells.forEach((cell, index) => {
     if (cell.type !== "media") {
       for (const run of runs) run.last = -Infinity;

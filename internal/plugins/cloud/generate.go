@@ -53,8 +53,8 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		divisor := gcd(width, height)
 		args.Aspect = strconv.Itoa(width/divisor) + ":" + strconv.Itoa(height/divisor)
 	}
-	m := store.Media{Kind: p.kind, Prompt: args.Prompt, Model: j.Model, Params: j.Request, Width: width, Height: height,
-		Duration: args.Duration}
+	m := store.Media{Kind: p.kind, Prompt: args.Prompt, Model: j.Model, Settings: store.SettingsOf(j.Request, nil, nil), Width: width,
+		Height: height, Duration: args.Duration}
 	if p.kind == "video" {
 		args.Size = ""
 		return p.video(ctx, j, args, m, r)

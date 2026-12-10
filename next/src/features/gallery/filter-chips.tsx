@@ -4,7 +4,7 @@ import { For, Loading, Show } from "solid-js";
 
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
@@ -87,7 +87,6 @@ export function FilterChips(props: { kind: Kind }) {
     c().viewed ||
     c().work ||
     c().comparison ||
-    c().hidden ||
     c().originals ||
     c().length !== "any" ||
     t().similar ||
@@ -156,7 +155,7 @@ export function FilterChips(props: { kind: Kind }) {
               title={TITLES[x.f]}
               onRemove={() => choose(props.kind, { [x.f]: c()[x.f].filter((v) => v !== x.v) })}
               edit={() => (
-                <Loading fallback={<Busy label="Counting" />}>
+                <Loading fallback={<LoadingState label="Counting" />}>
                   <FacetEdit kind={props.kind} facet={x.f} />
                 </Loading>
               )}
@@ -225,9 +224,6 @@ export function FilterChips(props: { kind: Kind }) {
             label={COMPARISONS[c().comparison as keyof typeof COMPARISONS]}
             onRemove={() => choose(props.kind, { comparison: "" })}
           />
-        </Show>
-        <Show when={c().hidden}>
-          <Chip label="Showing Hidden" onRemove={() => choose(props.kind, { hidden: false })} />
         </Show>
         <Show when={c().originals}>
           <Chip label="Originals Only" onRemove={() => choose(props.kind, { originals: false })} />

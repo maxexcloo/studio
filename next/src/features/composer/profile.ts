@@ -1,4 +1,4 @@
-import { modelName, modelState } from "studio-web/core";
+import { modelState } from "studio-web/core";
 // What the chosen model allows, read from its Radiance card: sizes, video lengths, reference slots.
 import type { QueueCapabilities } from "studio-web/types";
 
@@ -17,7 +17,7 @@ export type Profile = {
 /** Every model the composer can pick for an output: Radiance's, then the cloud's. */
 export function profiles(
   models: Model[],
-  cloud: { id: string; kind: string; qualities?: string[] }[],
+  cloud: { id: string; name: string; kind: string; qualities?: string[] }[],
   kind: string,
 ): Profile[] {
   return [
@@ -32,14 +32,14 @@ export function profiles(
         caps: m.capabilities,
       })),
     ...cloud
-      .filter((m) => m.kind === kind)
+      .filter((m) => m.kind === `cloud.${kind}`)
       .map((m) => ({
         id: m.id,
-        name: modelName(m.id),
+        name: m.name,
         state: "resident",
         cloud: true,
         family: "Cloud",
-        caps: { kind: m.kind },
+        caps: { kind },
         qualities: m.qualities,
       })),
   ];

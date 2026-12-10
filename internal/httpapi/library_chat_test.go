@@ -77,8 +77,8 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	if cloud := enabled["cloud"].Cloud; cloud != nil {
 		services.Assistant.CloudChat = cloud.Chat
 	}
-	jobs.SetPrepare(enabled["library"].Prepare)
-	jobs.SetExpand(enabled["library"].Expand)
+	jobs.SetPrepare(enabled["library"].Prepare, enabled["chat"].Prepare)
+	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand)
 	plugin.AddProviders(jobsProviders, enabled)
 	var tasks sync.WaitGroup
 	for _, part := range enabled {
@@ -113,16 +113,6 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 				return
 			}
 			io.WriteString(w, `{"data":[{"id":"fixture-adapter"}]}`)
-		case "POST /v1/loras/validate":
-			var args struct {
-				Model string
-				LoRAs []string
-			}
-			if json.NewDecoder(r.Body).Decode(&args) != nil || len(args.LoRAs) != 1 || args.Model != "qwen-image-2.1-iq8r" {
-				http.Error(w, "bad adapter request", 400)
-				return
-			}
-			io.WriteString(w, `{"compatibility":"compatible"}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -161,10 +151,6 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	}](t, request(t, f, "GET", base+"/models", "", nil, 200))
 	if len(withPresets.Data) != 1 || len(withPresets.Data[0].Presets) != 1 {
 		t.Fatal("model presets were not merged")
-	}
-	check := readJSON[struct{ Compatibility string }](t, request(t, f, "POST", base+"/loras/validate", `{"model":"qwen-image-2.1-iq8r","loras":["fixture-adapter"]}`, nil, 200))
-	if check.Compatibility != "compatible" {
-		t.Fatal("adapter validation was not forwarded")
 	}
 	request(t, f, "PUT", base+"/items/models/aaa-fixture", `{"name":"Restricted","uncensored":true,"data":{"kind":"image"}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
@@ -284,8 +270,8 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	// Replay from before generation so a fast job completion is visible even if it arrived first.
 	replay := stream(t, f, checkpoint)
 	done := readJSONBytes[store.Job](t, eventOf(t, replay, "job.done").data)
-	if made, err := f.db.Media(t.Context(), 1, done.ResultIDs[0]); err != nil || made.Origin != "chat" || made.OriginRef != conversation.ID ||
-		!strings.HasPrefix(made.SetID, "chat:"+conversation.ID+":") {
+	if made, err := f.db.Media(t.Context(), 1, done.Results[0].ID); err != nil || made.Origin != "chat" || made.OriginRef != conversation.ID ||
+		!strings.HasPrefix(setName(t, f, made.SetID), "chat:"+conversation.ID+":") {
 		t.Fatalf("a chat's result should name its conversation and turn: %+v %v", made, err)
 	}
 	tools := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", base+"/tools", "", nil, 200))

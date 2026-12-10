@@ -1,9 +1,9 @@
 // The composer's one draft per output: the dock's prompt and the chips read and write it.
 // Switching between Image and Video keeps each output's own draft; both survive a reload.
 import { createSignal, createStore, snapshot } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
-import { paramsOf } from "../../api/media";
+import { aspectOf } from "../../api/media";
 import { accountKey } from "../../lib/account";
 import type { VideoMode } from "./profile";
 
@@ -35,6 +35,8 @@ export type Draft = {
   upscale: boolean;
   videoMode: VideoMode;
   parentId?: number;
+  /** The Improve Prompt style Studio enhances the prompt with; unset follows Settings. */
+  enhance?: string;
 };
 
 const fresh = (kind: Kind): Draft => ({
@@ -55,6 +57,12 @@ const fresh = (kind: Kind): Draft => ({
   videoMode: "frames",
 });
 
+/** The composer output a job was made for: image or video, cloud or not; nothing for upscales and the like. */
+export const composerKind = (jobKind: string): Kind | undefined => {
+  const kind = jobKind.replace(/^cloud\./, "");
+  return kind === "image" || kind === "video" ? kind : undefined;
+};
+
 const KEY = accountKey("draft");
 const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as {
   kind: Kind;
@@ -62,7 +70,7 @@ const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as {
   video: Draft;
 } | null;
 export const [composer, setComposer] = createStore<{ kind: Kind; image: Draft; video: Draft }>({
-  kind: saved?.kind ?? "image",
+  kind: composerKind(saved?.kind ?? "") ?? "image",
   image: { ...fresh("image"), ...saved?.image },
   video: { ...fresh("video"), ...saved?.video },
 });
@@ -114,23 +122,23 @@ export function clearDraft() {
 }
 
 /** Recreate in Composer: an item's prompt, settings, LoRAs and references, with it as the parent. */
-export function recreate(m: Media) {
-  const p = paramsOf(m),
+export function recreate(m: StoreMedia) {
+  const p = m.settings,
     kind = m.kind as Kind;
   setComposer((c) => {
     c.kind = kind;
     c[kind] = {
       ...fresh(kind),
       prompt: m.prompt,
-      negative: p.negativePrompt ?? "",
+      negative: p.negative ?? "",
       model: m.model || fresh(kind).model,
-      aspect: p.aspectRatio ?? fresh(kind).aspect,
+      aspect: aspectOf(m) ?? fresh(kind).aspect,
       size: p.size ?? "",
       steps: p.steps,
       guidance: p.guidance,
       seed: p.seed ? String(p.seed) : "",
       sampler: p.sampler,
-      loras: (p.loras ?? []).map((l) => ({ ...l, enabled: true })),
+      loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
       parentId: m.id,
     };
   });
@@ -146,7 +154,7 @@ export function addReference(id: number) {
 }
 
 /** Animate in Composer: the video draft starts from the item as its first frame. */
-export function animate(m: Media) {
+export function animate(m: StoreMedia) {
   setComposer((c) => {
     c.kind = "video";
     c.video = {
@@ -173,7 +181,7 @@ export function fromJob(job: {
     steps?: number;
   };
 }) {
-  const kind = job.kind as Kind,
+  const kind = composerKind(job.kind)!,
     s = job.requestSummary ?? {};
   setComposer((c) => {
     c.kind = kind;

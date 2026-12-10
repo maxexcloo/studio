@@ -20,9 +20,9 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	var ids []int64
 	for index, kind := range []string{"image", "video", "image"} {
 		record := store.Media{AccountID: 1, Kind: kind, MIME: kind + "/png", Prompt: "River with gum trees", Model: "fixture",
-			SetID: "generation", Verdict: "neutral", Params: []byte("{}"), CreatedAt: int64(index+1) * 1000}
+			SetID: namedSet(t, f, 1, "generation"), Verdict: "neutral", CreatedAt: int64(index+1) * 1000}
 		if index == 2 {
-			record.SetID = "another"
+			record.SetID = namedSet(t, f, 1, "another")
 			record.Prompt = "City streets"
 		}
 		item, err := f.files.Ingest(t.Context(), fmt.Sprint(index), media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media"))})
@@ -32,7 +32,7 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 		ids = append(ids, item.ID)
 	}
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(t.Context(), "UPDATE media SET parent_id=? WHERE id=?; UPDATE media SET created_at=id*1000", ids[0], ids[2])
+		_, err := tx.ExecContext(t.Context(), "UPDATE media SET parent_id=? WHERE id=?; UPDATE media SET created_at=id*1000, duration=id*4", ids[0], ids[2])
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -55,15 +55,20 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	if len(search.Items) != 1 || search.Items[0].ID != ids[0] {
 		t.Fatalf("wrong search result: %+v", search)
 	}
+	lengths := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?min-duration=5&max-duration=10", "", nil, 200))
+	if len(lengths.Items) != 1 || lengths.Items[0].ID != ids[1] {
+		t.Fatalf("wrong duration result: %+v", lengths)
+	}
+	request(t, f, "GET", "/api/media?min-duration=long", "", nil, 400).Body.Close()
 	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets", "", nil, 200))
 	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo || sets.Items[0].Cover != ids[2] || sets.Items[1].Cover != ids[1] {
 		t.Fatalf("wrong gallery sets: %+v", sets)
 	}
-	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?set=generation&sort=oldest&limit=1", "", nil, 200))
+	first := readJSON[pages[store.Media]](t, request(t, f, "GET", fmt.Sprintf("/api/media?set=%d&sort=oldest&limit=1", *namedSet(t, f, 1, "generation")), "", nil, 200))
 	if len(first.Items) != 1 || first.Items[0].ID != ids[0] || first.NextCursor == "" {
 		t.Fatalf("wrong first set page: %+v", first)
 	}
-	next := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?set=generation&sort=oldest&limit=1&cursor="+first.NextCursor, "", nil, 200))
+	next := readJSON[pages[store.Media]](t, request(t, f, "GET", fmt.Sprintf("/api/media?set=%d&sort=oldest&limit=1&cursor=%s", *namedSet(t, f, 1, "generation"), first.NextCursor), "", nil, 200))
 	if len(next.Items) != 1 || next.Items[0].ID != ids[1] || next.NextCursor != "" {
 		t.Fatalf("wrong second set page: %+v", next)
 	}
@@ -71,6 +76,11 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	if len(versions) != 2 || versions[0].ID != ids[0] || versions[1].ID != ids[2] {
 		t.Fatal("wrong lineage")
 	}
+	mid := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views", `{"name":"Mid","filters":{"minDuration":5,"maxDuration":10}}`, nil, 201))
+	if views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
+		t.Fatalf("view ignores duration: %+v", views)
+	}
+	request(t, f, "DELETE", "/api/gallery/views/"+mid.ID, "", nil, 204).Body.Close()
 	view := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views", `{"name":"Creek","filters":{"q":"Bottlebrush","trash":false}}`, nil, 201))
 	request(t, f, "PUT", "/api/gallery/views/"+view.ID, `{"name":"Streams","filters":{"kind":"video"}}`, nil, 200).Body.Close()
 	views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200))

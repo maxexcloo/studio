@@ -198,14 +198,16 @@ jobs:
   # Functional browser specs against Studio and the fake Radiance, one job per project. Pull requests
   # run desktop's and phone-webkit's, the iPhone engine; the full suite runs every project. Desktop,
   # the longest, runs as two shards.
+  # The next-* projects test the Solid app and do not gate Verified until it replaces the current app.
   browser:
     name: Browser (${{ matrix.project }} ${{ matrix.shard }})
     runs-on: ubuntu-latest
+    continue-on-error: ${{ startsWith(matrix.project, 'next-') }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"project":"desktop","shard":"1/2"},{"project":"desktop","shard":"2/2"},{"project":"phone-webkit","shard":"1/1"}]' || '[{"project":"desktop","shard":"1/2"},{"project":"desktop","shard":"2/2"},{"project":"phone","shard":"1/1"},{"project":"phone-webkit","shard":"1/1"}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"project":"desktop","shard":"1/2"},{"project":"desktop","shard":"2/2"},{"project":"phone-webkit","shard":"1/1"},{"project":"next-desktop","shard":"1/1"},{"project":"next-phone-webkit","shard":"1/1"}]' || '[{"project":"desktop","shard":"1/2"},{"project":"desktop","shard":"2/2"},{"project":"phone","shard":"1/1"},{"project":"phone-webkit","shard":"1/1"},{"project":"next-desktop","shard":"1/1"},{"project":"next-phone","shard":"1/1"},{"project":"next-phone-webkit","shard":"1/1"}]') }}
     steps:
       - uses: actions/checkout@v7
         with:

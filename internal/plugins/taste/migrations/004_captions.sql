@@ -8,4 +8,3 @@ END;
 DELETE FROM taste_work;
 DELETE FROM taste_vectors;
 INSERT OR IGNORE INTO taste_dirty SELECT account_id,id FROM media WHERE deleted_at IS NULL;
-INSERT OR IGNORE INTO taste_dirty SELECT account_id,0 FROM legacy_import_records WHERE kind='taste' AND account_id IS NOT NULL;

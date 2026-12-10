@@ -32,7 +32,7 @@ const runSorts = {
 type RunSort = keyof typeof runSorts;
 
 /** Where the list was when a run opened, so Back returns to it. */
-let returning: { id: string; top: number } | null = null;
+let returning: { id: number; top: number } | null = null;
 
 /**
  * The Runs view: a card per run of this output's items, those in a row from one chat, MCP
@@ -56,8 +56,8 @@ export function GalleryRuns({
   // The set.updated event retitles the run's card and items.
   const rename = useMutation({
     meta: { inlineError: true },
-    mutationFn: ({ id, title }: { id: string; title: string }) =>
-      api.request("PUT /api/sets/{set}", { body: { title }, params: { set: id } }),
+    mutationFn: ({ id, title }: { id: number; title: string }) =>
+      api.request("PUT /api/sets/{set}", { body: { title }, params: { set: String(id) } }),
     onSuccess: () => setRenaming(undefined),
   });
   const filter = { kind, ...(search && { q: search }), ...(sort !== "newest" && { sort }) };

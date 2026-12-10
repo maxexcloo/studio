@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -38,10 +39,7 @@ type library struct {
 
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	l := library{Services: services, adapterPaths: p.AdapterPaths}
-	shared := &plugin.Library{Models: l.modelDefaults, People: l.peopleNames,
-		Guides: func(ctx context.Context, a store.Account, model string) ([]string, error) {
-			return GuideTexts(ctx, l.Store, a, model, "rewrite")
-		}}
+	shared := &plugin.Library{}
 	var tasks []func(context.Context)
 	if l.Agent != nil {
 		shared.Download = l.download
@@ -54,7 +52,6 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},
 			{Method: "GET", Path: "/loras", Handler: l.loras},
-			{Method: "POST", Path: "/loras/validate", Handler: l.validateLoras},
 			{Method: "GET", Path: "/loras/info", Handler: l.adapterInfo},
 			{Method: "GET", Path: "/loras/ratings", Handler: l.loraRatings},
 			{Method: "PUT", Path: "/loras/ratings", Handler: l.loraRatings},
@@ -70,10 +67,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "PUT", Path: "/fleet/models/{name}", Handler: l.setFleetModel},
 			{Method: "DELETE", Path: "/fleet/models/{name}", Handler: l.removeFleetModel},
 			{Method: "POST", Path: "/radiance/models/{name}/{action}", Handler: l.modelAction},
-			{Method: "POST", Path: "/radiance/reload", Handler: l.reloadRadiance},
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
-			{Method: "GET", Path: "/guides/bound", Handler: l.guides},
-			{Method: "POST", Path: "/imports/media/{id}/describe", Handler: l.describe},
 			{Method: "POST", Path: "/people/describe", Handler: l.personLooks},
 			{Method: "POST", Path: "/people/ideas", Handler: l.personIdeas},
 			{Method: "GET", Path: "/styles/{kind}", Handler: l.styles},
@@ -97,7 +91,7 @@ func (l library) seed(ctx context.Context) error {
 	return l.Store.Write(ctx, func(tx *sql.Tx) error {
 		var seeded, occupied bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM library_seeded),
-			EXISTS(SELECT 1 FROM library_items)`).Scan(&seeded, &occupied); err != nil {
+			EXISTS(SELECT 1 FROM library_items WHERE kind=?)`, modelKind).Scan(&seeded, &occupied); err != nil {
 			return err
 		}
 		if seeded {
@@ -133,7 +127,7 @@ type modelData struct {
 }
 
 // prepare fills in the model's defaults beneath the supplied settings, then expands people.
-func (l library) prepare(ctx context.Context, account store.Account, job store.Job, params map[string]json.RawMessage) error {
+func (l library) prepare(ctx context.Context, account store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	e, err := get(ctx, l.Store, 0, modelKind, job.Model)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -146,7 +140,7 @@ func (l library) prepare(ctx context.Context, account store.Account, job store.J
 		if err := json.Unmarshal(e.Data, &settings); err != nil {
 			return err
 		}
-		if settings.Kind == job.Kind {
+		if settings.Kind == job.Route() {
 			for key, value := range settings.Defaults {
 				// A video's target frames it, which Radiance refuses beside a size.
 				if _, set := params[key]; !set && (key != "size" || params["target"] == nil) {
@@ -156,7 +150,9 @@ func (l library) prepare(ctx context.Context, account store.Account, job store.J
 		}
 	}
 	// Mentions expand only when the job runs; this checks they fit, on a copy.
-	return l.mentions(ctx, account, job, maps.Clone(params))
+	probe := *job
+	probe.References = slices.Clone(job.References)
+	return l.mentions(ctx, account, &probe, maps.Clone(params))
 }
 
 func (l library) changed(ctx context.Context, event string, e Entry) {

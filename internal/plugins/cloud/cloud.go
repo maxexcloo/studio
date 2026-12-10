@@ -12,8 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -23,7 +25,6 @@ var migration embed.FS
 
 type Plugin struct{}
 type cloud struct {
-	Publish  func(int64, string, any) error
 	db       *store.Store
 	client   *remote.Client
 	limit    int
@@ -56,7 +57,7 @@ func (Plugin) Settings() any { return &settings{} }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
 	var cfg settings
-	if err := plugin.Settings(values, &cfg); err != nil {
+	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
 	if cfg.Limit <= 0 {
@@ -94,16 +95,15 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return plugin.Contribution{}, err
 		}
 	}
-	c := &cloud{deps.Publish, deps.Store, client, cfg.Limit, cfg.Hosts, fallback, grok, &gatewayModels{client: client}}
+	c := &cloud{deps.Store, client, cfg.Limit, cfg.Hosts, fallback, grok, &gatewayModels{client: client}}
 	migrations, _ := fs.Sub(migration, "migrations")
-	return plugin.Contribution{Migrations: migrations, Events: []string{"quota"}, Cloud: shared,
+	return plugin.Contribution{Migrations: migrations, Cloud: shared,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/fallbacks", Handler: c.fallbacks},
 			{Method: "GET", Path: "/models", Handler: c.models},
 			{Method: "GET", Path: "/usage", Handler: c.usage},
 			{Method: "GET", Path: "/text-credits", Handler: credits.serve},
-			{Method: "POST", Path: "/quota", Handler: c.raise},
 		},
 	}, nil
 }
@@ -129,11 +129,10 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 	if json.Unmarshal(j.Request, &request) != nil || strings.TrimSpace(request.Prompt) == "" || (request.N != nil && *request.N != 1) {
 		return fmt.Errorf("%w: cloud jobs require a prompt and make one result", queue.ErrInvalidJob)
 	}
-	day := time.UnixMilli(j.CreatedAt).UTC().Format(time.DateOnly)
+	day := j.CreatedAt / 86400000
 	var n int
 	err := tx.QueryRowContext(ctx, `INSERT INTO cloud_usage VALUES(?1,?2,?4)
-		ON CONFLICT(account_id,day) DO UPDATE SET count=count+?4 WHERE count+?4 <= ?3+
-		coalesce((SELECT extra FROM cloud_quota WHERE account_id=?1 AND day=?2),0)
+		ON CONFLICT(account_id,day) DO UPDATE SET count=count+?4 WHERE count+?4 <= ?3
 		RETURNING count`, j.AccountID, day, p.limit, p.Credits(j)).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return queue.ErrDailyLimit
@@ -155,7 +154,7 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 	for _, id := range ids {
 		for _, kind := range []string{"image", "video"} {
 			if matches(kind, id) {
-				items = append(items, generationModel{ID: id, Kind: "cloud." + kind, Qualities: qualities[id]})
+				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Qualities: qualities[id]})
 			}
 		}
 	}
@@ -165,6 +164,7 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 // generationModel is a cloud generation model and the qualities it offers beyond its default.
 type generationModel struct {
 	ID        string   `json:"id"`
+	Name      string   `json:"name"`
 	Kind      string   `json:"kind"`
 	Qualities []string `json:"qualities,omitempty"`
 }
@@ -172,7 +172,7 @@ type generationModel struct {
 // qualities are the quality choices a Grok model takes; it picks one itself when given none.
 var qualities = map[string][]string{"grok-imagine-image-2.0": {"low", "medium"}}
 
-// fallbackModel is the local model that takes a cloud kind's work (cloud.image or cloud.video).
+// fallbackModel is the local model that takes a kind of cloud work.
 type fallbackModel struct {
 	Kind  string `json:"kind"`
 	Model string `json:"model"`
@@ -188,7 +188,7 @@ func (c *cloud) fallbacks(w http.ResponseWriter, r *http.Request, a store.Accoun
 	for _, kind := range []string{"image", "video"} {
 		model := c.fallback[kind]
 		if model != "" && c.db.CheckModel(r.Context(), a, model) == nil {
-			items = append(items, fallbackModel{"cloud." + kind, model})
+			items = append(items, fallbackModel{kind, model})
 		}
 	}
 	plugin.JSON(w, 200, map[string]any{"data": items})
@@ -213,53 +213,8 @@ type quotaStatus struct {
 func (c *cloud) quota(ctx context.Context, id int64, now time.Time) (quotaStatus, error) {
 	q := quotaStatus{ResetsAt: now.Truncate(24 * time.Hour).Add(24 * time.Hour)}
 	err := c.db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT coalesce((SELECT count FROM cloud_usage WHERE account_id=?1 AND day=?2),0),
-			?3+coalesce((SELECT extra FROM cloud_quota WHERE account_id=?1 AND day=?2),0)`, id, now.Format(time.DateOnly), c.limit).
+		return tx.QueryRowContext(ctx, `SELECT coalesce((SELECT count FROM cloud_usage WHERE account_id=?1 AND day=?2),0), ?3`, id, now.Unix()/86400, c.limit).
 			Scan(&q.Used, &q.Limit)
 	})
 	return q, err
-}
-
-func (c *cloud) raise(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
-	}
-	var form struct {
-		AccountID  int64 `json:"accountId"`
-		Additional int   `json:"additional"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if form.AccountID <= 0 || form.Additional <= 0 || form.Additional > 1000 {
-		plugin.Problem(w, 400, "Choose an account and an increase from 1 to 1000")
-		return
-	}
-	ctx := r.Context()
-	if _, err := c.db.EnabledAccount(ctx, form.AccountID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			plugin.Problem(w, 404, "Account not found")
-		} else {
-			plugin.Internal(w, err)
-		}
-		return
-	}
-	now := time.Now().UTC()
-	err := c.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO cloud_quota VALUES (?,?,?)
-			ON CONFLICT(account_id,day) DO UPDATE SET extra=extra+excluded.extra`, form.AccountID, now.Format(time.DateOnly), form.Additional)
-		return err
-	})
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	q, err := c.quota(ctx, form.AccountID, now)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	c.Publish(form.AccountID, "quota", q)
-	plugin.JSON(w, 200, q)
 }

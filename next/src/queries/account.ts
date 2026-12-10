@@ -1,11 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
 import { keys, queries } from "studio-web/core";
 import { mcpKeys, mcpQueries } from "studio-web/mcp";
+import { disablePush, enablePush, pushStatus } from "studio-web/push";
 import type { StorePushPreferences } from "studio-web/types";
 
-import { api } from "../api/client";
-import { disablePush, enablePush, pushStatus } from "../lib/push";
-import { queryClient } from "./client";
+import { queryClient, withRollback } from "./client";
 import { optimistic } from "./settings";
 
 const pushStatusKey = ["push-status"];
@@ -17,13 +17,15 @@ export const useMcpTokens = () =>
   useQuery(() => ({ ...mcpQueries.tokens(), select: (tokens) => tokens ?? [] }));
 
 export const useSaveNotifications = () =>
-  useMutation(() => ({
-    mutationFn: (patch: Partial<StorePushPreferences>) =>
-      api.request("PUT /api/settings/notifications", { body: patch as StorePushPreferences }),
-    onMutate: (patch) =>
-      optimistic<StorePushPreferences>(keys.notifications, (p) => ({ ...p, ...patch })),
-    onError: (_e, _p, context) => context?.rollBack(),
-  }));
+  useMutation(() =>
+    withRollback({
+      mutationFn: (patch: Partial<StorePushPreferences>) =>
+        api.request("PUT /api/settings/notifications", { body: patch as StorePushPreferences }),
+      onMutate: (patch) =>
+        optimistic<StorePushPreferences>(keys.notifications, (p) => ({ ...p, ...patch })),
+      onError: (_e, _p, context) => context?.rollBack(),
+    }),
+  );
 export const usePushStatus = () =>
   useQuery(() => ({ queryKey: pushStatusKey, queryFn: pushStatus }));
 const settle = () =>

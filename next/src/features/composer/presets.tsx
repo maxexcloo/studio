@@ -9,6 +9,7 @@ import { Chips } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { DialogFooter } from "../../ui/modal";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
@@ -183,14 +184,14 @@ export function PresetsChip() {
                 />
                 <Chips label="Keeps" value={parts()} onChange={setParts} options={[...PARTS]} />
                 <p class="text-xs text-muted">{partsSummary(parts())}</p>
-                <div class="flex justify-end gap-2">
+                <DialogFooter>
                   <Button variant="tertiary" onClick={() => setSaving(false)}>
                     Cancel
                   </Button>
                   <Button type="submit" disabled={!name().trim()}>
                     Save
                   </Button>
-                </div>
+                </DialogFooter>
               </form>
             </Show>
             <Show when={composer.kind === "image"}>

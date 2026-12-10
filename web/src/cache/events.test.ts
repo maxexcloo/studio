@@ -59,10 +59,10 @@ test("a dislike leaves lists that exclude disliked items, and Undo brings it bac
 });
 
 test("a titled set renames its items and refreshes the sets", () => {
-  const client = seed([{}], pages([[media(9, { setId: "s" }), media(5)]]));
+  const client = seed([{}], pages([[media(9, { setId: 3 }), media(5)]]));
   client.setQueryData(keys.sets, []);
   send(client, {
-    payload: gallerySet("s", { title: "Night" }),
+    payload: gallerySet(3, { title: "Night" }),
     type: "set.updated",
   });
   const items = client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items;
@@ -110,8 +110,8 @@ test("facet filters and unordered sorts refetch rather than insert", () => {
 });
 
 test("a purge removes the item everywhere and refreshes sets only when it had one", () => {
-  const client = seed([{}], pages([[media(9), media(5, { setId: "s" })]]));
-  client.setQueryData(keys.item(5), media(5, { setId: "s" }));
+  const client = seed([{}], pages([[media(9), media(5, { setId: 3 })]]));
+  client.setQueryData(keys.item(5), media(5, { setId: 3 }));
   client.setQueryData(keys.versions(9), [media(9), media(5)]);
   client.setQueryData(keys.sets, pages([[]]));
   send(client, { payload: { id: 9 }, type: "media.purged" });
@@ -124,13 +124,13 @@ test("a purge removes the item everywhere and refreshes sets only when it had on
 
 test("a new version or derived result refreshes the family it joins", () => {
   const client = new QueryClient();
-  client.setQueryData(keys.versions(1), [media(1)]);
-  client.setQueryData(keys.versions(8), [media(8)]);
+  for (const id of [1, 8]) client.setQueryData(keys.versions(id), [media(id)]);
   client.setQueryData(keys.derived(8), []);
   send(client, { payload: media(2, { parentId: 1 }), type: "media.created" });
   expect(client.getQueryState(keys.versions(1))?.isInvalidated).toBe(true);
   expect(client.getQueryState(keys.versions(8))?.isInvalidated).toBe(false);
-  send(client, { payload: media(3, { params: { referenceIds: [8] } }), type: "media.created" });
+  const reference = { references: [{ id: 8, role: "reference" }] };
+  send(client, { payload: media(3, { settings: reference }), type: "media.created" });
   expect(client.getQueryState(keys.derived(8))?.isInvalidated).toBe(true);
 });
 
@@ -156,7 +156,11 @@ test("job events update the job, attach partial previews and drop them when fini
     "/api/jobs/4/previews/1?step=1",
   ]);
   send(client, {
-    payload: job(4, { resultIds: [7], status: "done", updatedAt: 20 }),
+    payload: job(4, {
+      results: [{ id: 7, kind: "image", width: 1, height: 1 }],
+      status: "done",
+      updatedAt: 20,
+    }),
     type: "job.done",
   });
   expect(client.getQueryData<Previews>(keys.previews)?.[4]).toBeUndefined();

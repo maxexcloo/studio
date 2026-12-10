@@ -35,18 +35,13 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		Family       string             `json:"family,omitempty"`
 		FamilyName   string             `json:"familyName,omitempty"`
 	}
-	// Some video models run without a lora-dir (FastH3), so a video model whose card doesn't say
-	// takes LoRAs only where the Library has LoRAs for its family.
-	families, names, guidance := map[string]bool{}, map[string]string{}, map[string]float64{}
-	if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {
-		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
-		return
-	}
-	if names, err = library.ModelNames(r.Context(), a.DB); err != nil {
+	names, err := library.ModelNames(r.Context(), a.DB)
+	if err != nil {
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 		return
 	}
-	if guidance, err = library.ModelGuidance(r.Context(), a.DB); err != nil {
+	cards, err := library.Capabilities(r.Context(), a.DB, models)
+	if err != nil {
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 		return
 	}
@@ -55,22 +50,19 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		if model.Member {
 			continue
 		}
-		capabilities := queue.ModelCapabilities(model).WithLibraryGuidance(model, guidance[model.ID])
-		if capabilities.Kind == "video" && model.Capabilities.LoRAs == nil && !families[strings.ToLower(model.Family)] {
-			capabilities.LoRAs = false
-		}
 		name := cmp.Or(model.Metadata.Name, names[model.ID], radiance.ModelName(model.ID))
-		entries = append(entries, entry{model.ID, name, model.State, capabilities, model.Family, radiance.FamilyName(model.Family)})
+		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Family, radiance.FamilyName(model.Family)})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }
 
-// jobInput reads a job submission: a kind, a model, a request object and an optional parent.
+// jobInput reads a job submission: a kind, a provider (Radiance when blank), a model, a request object and an optional parent.
 func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	decoder := json.NewDecoder(r.Body)
 	var input struct {
 		Kind     string          `json:"kind"`
+		Provider store.Provider  `json:"provider,omitempty"`
 		Model    string          `json:"model"`
 		Request  json.RawMessage `json:"request"`
 		ParentID *int64          `json:"parentId"`
@@ -83,6 +75,7 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		err = decoder.Decode(new(any))
 	}
 	if !errors.Is(err, io.EOF) || strings.TrimSpace(input.Model) == "" || len(input.Request) == 0 || input.Request[0] != '{' ||
+		!slices.Contains([]string{"image", "video", "upscale"}, input.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, input.Provider) ||
 		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
@@ -91,7 +84,7 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		plugin.Problem(w, http.StatusBadRequest, "Provide a job kind, model and request object, and a parent for any action")
 		return store.Job{}, false
 	}
-	return store.Job{Kind: input.Kind, Model: input.Model, Request: input.Request, ParentID: input.ParentID, Action: input.Action}, true
+	return store.Job{Kind: input.Kind, Provider: cmp.Or(input.Provider, store.ProviderRadiance), Model: input.Model, Request: input.Request, ParentID: input.ParentID, Action: input.Action}, true
 }
 
 func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Session) {

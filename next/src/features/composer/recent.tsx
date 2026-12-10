@@ -25,7 +25,7 @@ export function RecentChip() {
             hideLabel
             value={q()}
             onChange={setQ}
-            placeholder="Search recent prompts"
+            placeholder="Search Recent Prompts"
             icon={<Icon of={Search} />}
             inputmode="search"
             class="text-base md:text-sm"

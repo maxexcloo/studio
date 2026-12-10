@@ -216,7 +216,9 @@ func TestProjectLimits(t *testing.T) {
 		{"seconds skip images", constraints{Ranges: map[string]span{"seconds": {Min: f(6)}}}, "image", map[string]any{}, "seconds", nil},
 		{"count stays", constraints{Ranges: map[string]span{"count": {Min: f(3)}}}, "image", map[string]any{"n": 1.0}, "n", 1.0},
 		{"transparent", constraints{Transparent: &yes}, "image", map[string]any{}, "background", "transparent"},
-		{"resolution", constraints{Resolutions: []string{"640x480"}}, "image", map[string]any{"size": "1024x1024"}, "size", "640x480"},
+		{"resolution", constraints{Resolutions: sizes{Image: []string{"640x480"}, Video: []string{"848x480"}}}, "image", map[string]any{"size": "1024x1024"}, "size", "640x480"},
+		{"video resolution", constraints{Resolutions: sizes{Image: []string{"640x480"}, Video: []string{"848x480"}}}, "video", map[string]any{"size": "1280x720"}, "size", "848x480"},
+		{"image resolutions skip videos", constraints{Resolutions: sizes{Image: []string{"640x480"}}}, "video", map[string]any{"size": "1280x720"}, "size", "1280x720"},
 		{"aspect", constraints{Aspects: []string{"portrait"}}, "image", map[string]any{"size": "1024x1024"}, "size", "832x1264"},
 		{"no loras", constraints{NoLoRAs: true}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}}}, "loras", nil},
 		{"allowed loras", constraints{LoRAs: []string{"b"}}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"}}}, "loras",
@@ -331,8 +333,8 @@ func seedReef(ctx context.Context, tx *sql.Tx, account int64, reports int) error
 		if i < reports {
 			review, note = "reviewed", "Hands are wrong"
 		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,review,issue)
-			VALUES (?,'image','x',1,1,0,'image/png','reef','m','{}','',?,?,?) RETURNING id`, account, now, review, note).Scan(&media); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,review,issue)
+			VALUES (?,'image','x',1,1,0,'image/png','reef','m',?,?,?) RETURNING id`, account, now, review, note).Scan(&media); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,project_id)
@@ -472,8 +474,8 @@ func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
 	s := &service{Store: db, proposals: &proposals, reviews: &reviews}
 	var card, media int64
 	err := db.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at)
-			VALUES (?,'image','x',1,1,0,'image/png','reef','m','{}','',0) RETURNING id`, a.ID).Scan(&media); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+			VALUES (?,'image','x',1,1,0,'image/png','reef','m',0) RETURNING id`, a.ID).Scan(&media); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at)
@@ -494,7 +496,7 @@ func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
 	var attempts int
 	var due int64
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT review_attempts,review_due FROM dream_members WHERE card_id=?", card).Scan(&attempts, &due)
+		return tx.QueryRowContext(ctx, "SELECT ai_attempts,ai_due FROM dream_members WHERE card_id=?", card).Scan(&attempts, &due)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -544,20 +546,5 @@ func TestThemedClipsSpeakToTheVideoModel(t *testing.T) {
 	}
 	if motion, _ := b.themeMotion("Write something lively."); motion != b.motion() {
 		t.Fatalf("an unknown theme should take the usual turn, not reach the video model: %q", motion)
-	}
-}
-
-func TestClipsKeepTheirSourcesShape(t *testing.T) {
-	target := sameShape(832, 1248)["target"].(map[string]any)
-	if target["aspect_ratio"] != "2:3" || sameShape(0, 0) != nil {
-		t.Fatalf("a portrait source should ask for a portrait clip: %v", target)
-	}
-	if got := withSize(map[string]any{}, 720, 1280)["size"]; got != "720x1280" {
-		t.Fatalf("an extension keeps its clip size: %v", got)
-	}
-	params := map[string]any{"target": target}
-	applyLimits(params, project{Constraints: constraints{Resolutions: []string{"640x480"}}}, "video", false, 0)
-	if params["size"] != "640x480" || params["target"] != nil {
-		t.Fatalf("a project size replaces the source shape: %v", params)
 	}
 }

@@ -6,7 +6,7 @@ import type { ChatConversation } from "studio-web/types";
 import { ago } from "../../lib/format";
 import { chatItems, useChatModels, useChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
-import { Empty, Loading as Busy } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { TextField } from "../../ui/text-field";
@@ -23,7 +23,7 @@ export function chatMenu(c: ChatConversation, navigate: (to: string) => void): M
       onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
     },
     { label: "Rename…", icon: <Icon of={Pencil} />, onSelect: () => setRenaming(c) },
-    { label: "Delete…", icon: <Icon of={Trash2} />, danger: true, onSelect: () => setDeleting(c) },
+    { label: "Delete", icon: <Icon of={Trash2} />, danger: true, onSelect: () => setDeleting(c) },
   ];
 }
 
@@ -51,7 +51,7 @@ export function ChatList(props: { open?: string }) {
         hideLabel
         value={typed()}
         onChange={search}
-        placeholder="Search chats"
+        placeholder="Search Chats"
         icon={<Icon of={Search} />}
         class="[&_input]:text-base md:[&_input]:text-sm"
       />
@@ -59,7 +59,7 @@ export function ChatList(props: { open?: string }) {
         aria-label="Chats"
         class="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-1"
       >
-        <Loading fallback={<Busy label="Loading Chats" />}>
+        <Loading fallback={<LoadingState label="Loading Chats" />}>
           <Rows q={q()} open={props.open} />
         </Loading>
       </nav>

@@ -29,7 +29,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	put := func(account int64, kind, body string) store.Media {
 		t.Helper()
 		item, err := f.files.Ingest(t.Context(), "admin:"+body, media.Input{
-			Record: store.Media{AccountID: account, Kind: kind, MIME: "image/png", Prompt: body, Model: "fixture", Params: json.RawMessage("{}")},
+			Record: store.Media{AccountID: account, Kind: kind, MIME: "image/png", Prompt: body, Model: "fixture"},
 			Body:   io.NopCloser(strings.NewReader(body)),
 		})
 		if err != nil {
@@ -42,12 +42,12 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	kept := put(other.ID, "video", "theirs")
 	now := time.Now().UnixMilli()
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,started_at) VALUES
-			(1,'image','fixture','{}','done',?1,?1+500,?1),
-			(1,'cloud.video','fixture','{}','done',?1,?1,?1),
-			(1,'image','fixture','{}','failed',?1,?1,NULL),
-			(?2,'image','fixture','{}','cancelled',?1,?1,NULL),
-			(?2,'image','fixture','{}','failed',?1,?1,NULL)`, now, other.ID)
+		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,provider,model,request,status,created_at,updated_at,started_at) VALUES
+			(1,'image','radiance','fixture','{}','done',?1,?1+500,?1),
+			(1,'video','cloud','fixture','{}','done',?1,?1,?1),
+			(1,'image','radiance','fixture','{}','failed',?1,?1,NULL),
+			(?2,'image','radiance','fixture','{}','cancelled',?1,?1,NULL),
+			(?2,'image','radiance','fixture','{}','failed',?1,?1,NULL)`, now, other.ID)
 		if err != nil {
 			return err
 		}
@@ -149,17 +149,17 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 
 	type work struct {
 		ImageModel, VideoModel, EditModel, TextModel string
-		DreamImageBackend, DreamVideoBackend         string
+		DreamImageProvider, DreamVideoProvider       string
 		VideoSeconds                                 int
 	}
-	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != (work{DreamImageBackend: "radiance", DreamVideoBackend: "radiance"}) {
+	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != (work{DreamImageProvider: "radiance", DreamVideoProvider: "radiance"}) {
 		t.Fatalf("wrong work defaults: %+v", got)
 	}
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"gpu","dreamVideoBackend":"radiance","videoSeconds":5}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"radiance","dreamVideoBackend":"radiance","videoSeconds":7}`, nil, 400).Body.Close()
-	saved := work{ImageModel: "image-model", VideoModel: "video-model", EditModel: "edit-model", TextModel: "text-model", DreamImageBackend: "radiance", DreamVideoBackend: "cloud", VideoSeconds: 8}
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"gpu","dreamVideoProvider":"radiance","videoSeconds":5}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","videoSeconds":7}`, nil, 400).Body.Close()
+	saved := work{ImageModel: "image-model", VideoModel: "video-model", EditModel: "edit-model", TextModel: "text-model", DreamImageProvider: "radiance", DreamVideoProvider: "cloud", VideoSeconds: 8}
 	body, _ := json.Marshal(map[string]any{"imageModel": saved.ImageModel, "videoModel": saved.VideoModel, "editModel": saved.EditModel,
-		"textModel": saved.TextModel, "dreamImageBackend": "radiance", "dreamVideoBackend": "cloud", "videoSeconds": 8})
+		"textModel": saved.TextModel, "dreamImageProvider": "radiance", "dreamVideoProvider": "cloud", "videoSeconds": 8})
 	request(t, f, "PUT", "/api/admin/work", string(body), nil, 200).Body.Close()
 	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != saved {
 		t.Fatalf("work defaults not saved: %+v", got)

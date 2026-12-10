@@ -24,8 +24,11 @@ export type RecordData = {
   negative?: string;
   note?: string;
   parts?: string[];
+  phrase?: string;
+  phrases?: Record<string, string>;
   referenceIds?: number[];
   role?: string;
+  section?: string;
   source?: string;
   strength?: number;
   strengthRange?: number[];
@@ -34,14 +37,14 @@ export type RecordData = {
 };
 export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
 
-/** A section's sticky top: search, then the section's own filters and New. */
+/** A section's sticky top, one height in every section: search, then the section's own filters and New. */
 export const Toolbar = (props: {
   q: string;
   onQ: (q: string) => void;
   noun: string;
   children?: JSX.Element;
 }) => (
-  <div class="sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-2 bg-background px-4 py-3 md:-mx-8 md:bg-overlay md:px-8">
+  <div class="sticky top-0 z-10 -mx-4 flex min-h-16 flex-wrap items-center gap-2 bg-background px-4 py-3 md:-mx-8 md:bg-overlay md:px-8">
     <TextField
       class="min-w-48 flex-1"
       label={`Search ${props.noun}`}
@@ -56,6 +59,7 @@ export const Toolbar = (props: {
   </div>
 );
 
+/** A list's heading: its count, with any note at the right. */
 export const Heading = (props: { children: JSX.Element; action?: JSX.Element }) => (
   <div class="flex min-h-8 items-end justify-between gap-3 px-1 pt-3 pb-2">
     <h3 class="text-xs text-muted">{props.children}</h3>
@@ -76,7 +80,7 @@ export function RecordRow(props: {
   return (
     <div class={["flex min-h-16 items-center gap-3 py-2", { "opacity-60": props.dim }]}>
       <button
-        class="flex min-w-0 flex-1 items-center gap-3 text-left"
+        class="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
         onClick={() => props.onOpen?.()}
         disabled={!props.onOpen}
       >
@@ -92,7 +96,7 @@ export function RecordRow(props: {
       </button>
       {props.trailing}
       <Menu
-        label={`${props.name} actions`}
+        label={`${props.name} Actions`}
         trigger={(p) => (
           <Button {...p} variant="ghost" label={`More for ${props.name}`}>
             <Icon of={Ellipsis} />
@@ -103,6 +107,13 @@ export function RecordRow(props: {
     </div>
   );
 }
+
+/** A list's empty line: none matching while searching or filtering, otherwise none yet. */
+export const Nothing = (props: { noun: string; filtered: boolean; children?: JSX.Element }) => (
+  <p class="col-span-full py-8 text-center text-sm text-muted">
+    {props.filtered ? `No ${props.noun} match.` : (props.children ?? `No ${props.noun} yet.`)}
+  </p>
+);
 
 /** A card of rows with dividers. */
 export const Rows = (props: { children: JSX.Element }) => (

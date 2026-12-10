@@ -1,14 +1,14 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { ArrowUp, ChevronDown } from "lucide";
 import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import { api } from "../../api/client";
-import { thumbUrl, type Media } from "../../api/media";
+import { thumbUrl } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import { useUpload } from "../../queries/composer";
-import { cachedMedia } from "../../queries/media";
+import { fetchItem } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
+import { LoadingState, Spinner } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
@@ -62,7 +62,7 @@ export function Dock() {
   const open = () => location.pathname.startsWith("/create");
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
-    from: Media | undefined,
+    from: StoreMedia | undefined,
     popupOpen = false;
   const close = () => {
     navigate(from ? viewerPath(from) : `/${page()}`);
@@ -79,9 +79,7 @@ export function Dock() {
   createEffect(source, (id) => {
     if (!id) return;
     void (async () => {
-      from =
-        cachedMedia(id) ??
-        ((await api.request("GET /api/media/{id}", { params: { id: String(id) } })) as Media);
+      from = await fetchItem(id);
       recreate(from);
     })();
   });
@@ -237,14 +235,7 @@ export function Dock() {
             </Show>
           </div>
           <Show when={open()}>
-            <Loading
-              fallback={
-                <p class="flex items-center gap-2 px-3 py-3 text-xs text-muted">
-                  <Spinner />
-                  Loading Models…
-                </p>
-              }
-            >
+            <Loading fallback={<LoadingState compact label="Loading Models" />}>
               <Guard what="the composer">
                 <Panel
                   onSent={() => {

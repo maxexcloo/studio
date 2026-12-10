@@ -92,7 +92,7 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 	resultMedia, err := f.Ingest(ctx, rand.Text(), Input{Body: body, Record: store.Media{
 		AccountID: item.AccountID, Kind: "video", MIME: "video/mp4", Action: "video-edit",
 		Width: width + width%2, Height: height + height%2, Duration: duration,
-		Title: item.Title, Prompt: item.Prompt, Params: item.Params, Model: item.Model,
+		Title: item.Title, Prompt: item.Prompt, Settings: item.Settings, SourceMetadata: item.SourceMetadata, Model: item.Model,
 		ParentID: &item.ID,
 	}})
 	return resultMedia, err

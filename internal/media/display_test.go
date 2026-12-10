@@ -117,7 +117,7 @@ func TestMakeDisplaysAhead(t *testing.T) {
 	}
 	save := func(files *Files, kind, mime, body string) store.Media {
 		item, err := files.Ingest(ctx, body, Input{
-			Record: store.Media{AccountID: a.ID, Kind: kind, MIME: mime, Params: []byte("{}")},
+			Record: store.Media{AccountID: a.ID, Kind: kind, MIME: mime},
 			Body:   io.NopCloser(strings.NewReader(body)),
 		})
 		if err != nil {
@@ -204,7 +204,7 @@ func TestDisplayRequestWaitsForCopyBeingMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	item, err := files.Ingest(ctx, "image", Input{
-		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Params: []byte("{}")},
+		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"},
 		Body:   io.NopCloser(strings.NewReader("image")),
 	})
 	if err != nil {
@@ -273,7 +273,7 @@ func TestDisplayCopyOfUnreadableImageIsTriedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	item, err := files.Ingest(ctx, "image", Input{
-		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Params: []byte("{}")},
+		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"},
 		Body:   io.NopCloser(strings.NewReader("not an image")),
 	})
 	if err != nil {
@@ -286,5 +286,54 @@ func TestDisplayCopyOfUnreadableImageIsTriedOnce(t *testing.T) {
 	}
 	if _, err := files.Display(ctx, item); !errors.Is(err, ErrNoDisplay) || made != 1 {
 		t.Fatalf("second display = %v after %d tries", err, made)
+	}
+}
+
+func TestDisplayWaiterRemakesAfterCancelledMaker(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	files, err := New(filepath.Join(dir, "studio"), db, events.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.Account(ctx, "local", "Studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var original bytes.Buffer
+	if err := png.Encode(&original, image.NewRGBA(image.Rect(0, 0, 64, 64))); err != nil {
+		t.Fatal(err)
+	}
+	item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(original.Bytes())), a.ID, "small.png", store.Origin{Kind: "upload"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	var first atomic.Bool
+	files.display = func(ctx context.Context, input, output string) error {
+		if first.CompareAndSwap(false, true) {
+			close(started)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return display(ctx, input, output)
+	}
+	makerCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go files.makeDisplay(makerCtx, item.Path, false)
+	<-started
+	waiter := make(chan error)
+	go func() { waiter <- files.makeDisplay(ctx, item.Path, true) }()
+	cancel()
+	if err := <-waiter; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(files.derivedPath(item.Path, displaySuffix)); err != nil {
+		t.Fatal(err)
 	}
 }

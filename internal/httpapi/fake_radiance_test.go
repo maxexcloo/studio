@@ -47,10 +47,10 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 		assertSummary(done.data)
 		assertSummary(readJSON[json.RawMessage](t, request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", job.ID), "", nil, 200)))
 		var result store.Job
-		if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
+		if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
 			t.Fatalf("job result: %s %v", done.data, err)
 		}
-		response := request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", result.ResultIDs[0]), "", nil, 200)
+		response := request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", result.Results[0].ID), "", nil, 200)
 		response.Body.Close()
 		if response.Header.Get("Content-Type") != fixture.mime {
 			t.Fatalf("media type: %v", response.Header)
@@ -148,8 +148,8 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
 	cold.Store(true)
-	// A name that runs on a parent model isn't listed; a cold card without capabilities is listed
-	// as unknown, whatever Studio saw of it before, and takes work, which Radiance loads it for.
+	// A name that runs on a parent model isn't listed; a cold card Radiance has never listed
+	// capabilities for is listed as unknown, and takes work, which Radiance loads it for.
 	want := "fixture-image image 4 true true sdxl SDXL, library-video video 1 false false, fixture-cold unknown 0 false false"
 	if got := kinds(); got != want {
 		t.Fatalf("cold models: %s", got)
@@ -170,6 +170,13 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 	request(t, f, "PUT", "/api/plugins/library/items/loras/grain", `{"name":"Grain","data":{"family":"ltx"}}`, nil, 201).Body.Close()
 	if got := kinds(); !strings.Contains(got, "library-video video 1 false true ltx LTX") {
 		t.Fatalf("a video family with LoRAs: %s", got)
+	}
+	// Once Radiance has listed a model's capabilities, its cold card keeps them after a restart.
+	cold.Store(false)
+	kinds()
+	cold.Store(true)
+	if got := kinds(); !strings.Contains(got, "fixture-cold image") {
+		t.Fatalf("a cold card forgot what Radiance listed: %s", got)
 	}
 }
 

@@ -4,14 +4,12 @@ import { createEffect, createMemo, createSignal, Errored, Loading, Show } from "
 import { toast } from "solid-sonner";
 import type { DreamCard, DreamFeedbackInput } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { dreamComparison, useJudge, useWaitingComparisons } from "../../queries/compare";
-import { useItems } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Empty, Loading as Busy } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Screen } from "../../ui/screen";
@@ -67,7 +65,7 @@ export default function DreamComparison() {
   return (
     <Screen label="Comparison" onClose={toList}>
       <Errored fallback={<Empty>Couldn't load the comparison.</Empty>}>
-        <Loading fallback={<Busy label="Loading Comparison" />}>
+        <Loading fallback={<LoadingState label="Loading Comparison" />}>
           <Show when={card()} keyed>
             {(c) => <Judging card={c} back={toList} send={(b, d) => send(c, b, d)} />}
           </Show>
@@ -89,22 +87,19 @@ function Judging(props: {
       modelName(models.isSuccess ? models.data : undefined, id),
     ),
   );
-  const media = useItems(() => sides().flatMap((s) => (s.mediaId ? [s.mediaId] : [])));
-  const byId = createMemo(() => new Map((media.data ?? []).map((m) => [m.id, m])));
-  const itemOf = (s: Side): Media | undefined => byId().get(s.mediaId ?? -1);
   const [layout, setLayout] = createSignal<Layout>("sides");
   const [active, setActive] = createSignal(0);
   const pick = (s: Side) =>
-    s.mediaId && props.send({ action: "winner", winnerId: s.mediaId }, `Picked ${s.label}`);
+    s.media && props.send({ action: "winner", winnerId: s.media.id }, `Picked ${s.label}`);
   const like = () => {
     const s = sides()[active()];
-    if (!s?.mediaId) return;
+    if (!s?.media) return;
     props.send(
       {
         action: "members",
         members: Object.fromEntries(
           sides().flatMap((o) =>
-            o.mediaId ? [[o.mediaId, o.mediaId === s.mediaId ? "like" : "pass"]] : [],
+            o.media ? [[o.media.id, o.media.id === s.media!.id ? "like" : "pass"]] : [],
           ),
         ),
       },
@@ -142,7 +137,7 @@ function Judging(props: {
       <Button size="sm" variant="secondary" onClick={() => props.send({ action: "tie" }, "Tie")}>
         Tie
       </Button>
-      <Button variant="ghost" label="Like" disabled={!sides()[active()]?.mediaId} onClick={like}>
+      <Button variant="ghost" label="Like" disabled={!sides()[active()]?.media} onClick={like}>
         <Icon of={Star} />
       </Button>
     </>
@@ -182,12 +177,9 @@ function Judging(props: {
       </Show>
       <Stage
         sides={sides()}
-        itemOf={itemOf}
         layout={layout()}
-        onPick={(s) => {
-          setActive(sides().indexOf(s));
-          pick(s);
-        }}
+        onSelect={(s) => setActive(sides().indexOf(s))}
+        onPick={pick}
       />
     </>
   );

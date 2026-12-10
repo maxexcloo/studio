@@ -34,7 +34,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}, "library": {Enabled: true}})
 	item, err := f.files.Ingest(t.Context(), "fixture", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-		Title: "Gum Tree", Params: json.RawMessage("{}")}, Body: io.NopCloser(strings.NewReader("fixture media"))})
+		Title: "Gum Tree"}, Body: io.NopCloser(strings.NewReader("fixture media"))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,10 +154,10 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 	if len(models.Data) != 2 {
 		t.Fatal("gateway catalogue was not filtered")
 	}
-	request(t, f, "POST", "/api/jobs", `{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"fixture","n":2}}`, nil, 400).Body.Close()
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"fixture","n":2}}`, nil, 400).Body.Close()
 	ev := stream(t, f, "")
 	for _, kind := range []string{"image", "video"} {
-		body := fmt.Sprintf(`{"kind":"cloud.%s","model":"grok-imagine-%s","request":{"prompt":"A gum tree","size":"512x512"}}`, kind, kind)
+		body := fmt.Sprintf(`{"kind":"%s","provider":"cloud","model":"grok-imagine-%s","request":{"prompt":"A gum tree","size":"512x512"}}`, kind, kind)
 		request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
 		eventOf(t, ev, "job.done")
 	}
@@ -166,11 +166,11 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 		t.Fatalf("unexpected cloud usage: %+v", usage)
 	}
 	estimate := readJSON[struct{ Samples, Credits int }](t, request(t, f, "POST", "/api/estimate",
-		`{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 200))
+		`{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 200))
 	if estimate.Samples != 1 || estimate.Credits != 1 {
 		t.Fatalf("unexpected cloud estimate: %+v", estimate)
 	}
-	request(t, f, "POST", "/api/jobs", `{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 429).Body.Close()
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 429).Body.Close()
 }
 
 func TestChatOnCloudModels(t *testing.T) {

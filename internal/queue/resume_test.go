@@ -30,7 +30,7 @@ func (s *streamer) Run(ctx context.Context, job store.Job, reporter *queue.Repor
 	}
 	data, _ := base64.StdEncoding.DecodeString(onePixel)
 	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
-		AccountID: job.AccountID, Kind: "image", MIME: "image/png", Width: 1, Height: 1, Params: []byte("{}")}})
+		AccountID: job.AccountID, Kind: "image", MIME: "image/png", Width: 1, Height: 1}})
 }
 
 func (*streamer) Cancel(context.Context, store.Job) error { return nil }

@@ -23,14 +23,8 @@ func (l library) loraUsage(w http.ResponseWriter, r *http.Request, a store.Accou
 	}
 	list := []loraUse{}
 	err := l.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		// A run names a LoRA as "name:strength" or as an object with a name.
-		rows, err := tx.QueryContext(r.Context(), `WITH used AS (
-			SELECT m.id,CASE WHEN l.type='object' THEN json_extract(l.value,'$.name')
-			 WHEN instr(l.value,':')>0 THEN substr(l.value,1,instr(l.value,':')-1) ELSE l.value END AS name
-			FROM media m, json_each(m.params,'$.loras') l
-			WHERE m.account_id=? AND m.hidden=0 AND m.deleted_at IS NULL
-		)
-		SELECT name,count(*),max(id) FROM used WHERE name!='' GROUP BY name ORDER BY name`, a.ID)
+		rows, err := tx.QueryContext(r.Context(), `SELECT l.name,count(*),max(m.id) FROM media_loras l JOIN media m ON m.id=l.media_id
+			WHERE l.account_id=? AND m.hidden=0 AND m.deleted_at IS NULL GROUP BY l.name ORDER BY l.name`, a.ID)
 		if err != nil {
 			return err
 		}

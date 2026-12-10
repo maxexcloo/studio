@@ -42,7 +42,7 @@ const (
 )
 
 var assistantInstructions = map[string]string{
-	"rewrite":  "Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for. Never add subjects or objects, or invent clothing, colors or materials they didn't ask for or clearly imply. Match the effort to the input: expand a short prompt, and only tidy a detailed one. Leave out filler and stacked quality tags (masterpiece, best quality, 8k). Omit generation settings such as size and count. Return only the rewritten prompt.",
+	"rewrite":  "Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for. Never add subjects or objects, or invent clothing, colors or materials they didn't ask for or clearly imply. Keep every @mention, such as @Anna, exactly as written. Write in English, translating any other language, but keep quoted text and any language the person asks for.Match the effort to the input: expand a short prompt, and only tidy a detailed one. Leave out filler and stacked quality tags (masterpiece, best quality, 8k). Omit generation settings such as size and count. Return only the rewritten prompt.",
 	"negative": "Write a negative prompt for the supplied visual generation prompt: a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words. Never list anything the prompt asks for. Return only the negative prompt.",
 	"ideas":    `Write up to ten useful, distinct, standalone visual generation prompts inspired by the supplied prompt, each complete without it. Vary the subject, setting, composition and lighting across them. ` + menuItems + ` Reply with JSON only: {"ideas": [{"label": "<title>", "brief": "<short brief>", "prompt": "<prompt text>"}]}.`,
 	"fix":      "Rewrite the original visual generation prompt to fix the named problem. Preserve the subject, composition and style unless they caused the problem. Return only the revised prompt.",
@@ -162,7 +162,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	}
 	switch input.Action {
 	case "loras", "ask-change", "song":
-		capabilities, err := generation(models, input.GenerationModel)
+		capabilities, err := s.generation(ctx, models, input.GenerationModel)
 		switch {
 		case err != nil:
 			return assistantDraft{}, err
@@ -175,10 +175,10 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		}
 	case "rewrite":
 		if input.GenerationModel != "" {
-			if _, err := generation(models, input.GenerationModel); err != nil {
+			if _, err := s.generation(ctx, models, input.GenerationModel); err != nil {
 				return assistantDraft{}, err
 			}
-			guides, err := s.guides(ctx, a, input.GenerationModel, "rewrite")
+			guides, err := s.guides(ctx, a, models, input.GenerationModel, "rewrite")
 			if err != nil {
 				return assistantDraft{}, err
 			}
@@ -205,6 +205,9 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if err != nil {
 		return assistantDraft{}, err
 	}
+	if steering != "" && input.Action == "rewrite" {
+		steering = "\nWhere the style lets you add details, lean toward the person's taste." + steering
+	}
 	messages := written(instruction+extra+draftContext(input)+steering, text)
 	if writer.Capabilities.ImageInput {
 		if messages[1].Images, err = s.imageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
@@ -215,7 +218,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	reply := radiance.WithoutThinking(answer.Content)
+	reply := answer.Content
 	var draft assistantDraft
 	switch input.Action {
 	case "ideas":
@@ -304,7 +307,7 @@ func sameLabel(label string) string {
 
 func (s *service) write(ctx context.Context, model, instruction, text string) (string, error) {
 	reply, err := s.chat(ctx, model, written(instruction, text), nil, nil)
-	return radiance.WithoutThinking(reply.Content), err
+	return reply.Content, err
 }
 
 // localModel is the Radiance model that writes while the cloud assistant model is out, preferring
@@ -334,11 +337,13 @@ func written(instruction, text string) []radiance.ChatMessage {
 }
 
 // generation returns what Studio can send to a Radiance generation model the account may use.
-func generation(models []radiance.Model, id string) (queue.Capabilities, error) {
-	for _, m := range models {
-		if c := queue.ModelCapabilities(m); m.ID == id && c.Generates() {
-			return c, nil
-		}
+func (s *service) generation(ctx context.Context, models []radiance.Model, id string) (queue.Capabilities, error) {
+	cards, err := library.Capabilities(ctx, s.Store, models)
+	if err != nil {
+		return queue.Capabilities{}, err
+	}
+	if c := cards[id]; c.Generates() {
+		return c, nil
 	}
 	return queue.Capabilities{}, errGeneration
 }
@@ -675,9 +680,10 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion bool) stri
 	return strings.Join(parts, "\n")
 }
 
-// guides are the instructions of the prompting guides bound to a generation model for a task.
-func (s *service) guides(ctx context.Context, a store.Account, model, task string) ([]string, error) {
-	return library.GuideTexts(ctx, s.Store, a, model, task)
+// guides are the instructions of the prompting guides bound to a generation model for a task, or
+// else to another model of its family.
+func (s *service) guides(ctx context.Context, a store.Account, models []radiance.Model, model, task string) ([]string, error) {
+	return library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, model), task)
 }
 
 func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Account) {

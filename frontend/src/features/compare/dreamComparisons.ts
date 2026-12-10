@@ -34,10 +34,11 @@ export function dreamComparison(card: DreamCard): Comparison {
       jobId: job.id,
       kind: card.kind,
       label: inputs?.sides?.[position]?.label || job.label || "",
-      mediaIds: job.mediaIds,
+      media: job.media,
       model: job.model,
       position,
       progress: job.progress,
+      provider: card.provider,
       status: job.status,
     })),
   };

@@ -192,8 +192,8 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 	// Each adapter carries the base model family its catalogue entry names, where one does.
 	families := map[string]string{}
 	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,data->>'family' FROM library_items WHERE owner_id=0 AND kind='loras'
-			AND data->>'family'<>'' AND (uncensored=0 OR ?)`, a.Access.Features["uncensoredModels"])
+		rows, err := tx.QueryContext(ctx, `SELECT id,family FROM library_items WHERE owner_id=0 AND kind='loras'
+			AND family<>'' AND (uncensored=0 OR ?)`, a.Access.Features["uncensoredModels"])
 		if err != nil {
 			return err
 		}
@@ -218,30 +218,6 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 	}
 	plugin.JSON(w, 200, list)
-}
-
-func (l library) validateLoras(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var form struct {
-		Model string          `json:"model"`
-		LoRAs json.RawMessage `json:"loras"`
-	}
-	if !plugin.Decode(w, r, &form) || !l.canUseLoras(w, r.Context(), a, form.Model) {
-		return
-	}
-	if len(form.LoRAs) == 0 {
-		plugin.Problem(w, 400, "Provide the adapters to validate")
-		return
-	}
-	body, err := json.Marshal(form)
-	if !respond(w, err) {
-		return
-	}
-	result, err := l.Radiance.ValidateLoRAs(r.Context(), body)
-	if err != nil {
-		plugin.Upstream(w, err)
-		return
-	}
-	plugin.JSON(w, 200, result)
 }
 
 func (l library) canUseLoras(w http.ResponseWriter, ctx context.Context, a store.Account, model string) bool {

@@ -5,11 +5,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -143,12 +141,20 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		if json.Unmarshal(card, &model) != nil || json.Unmarshal(card, &fields) != nil || model.ID == "" || model.Parent != "" {
 			continue
 		}
-		model.Card = card
 		pool, member := poolOf[model.ID]
 		model.Member = member
-		if capabilities := present(fields["capabilities"]); capabilities != nil && !bytes.Equal(capabilities, known[model.ID].Capabilities) {
+		switch capabilities, stored := present(fields["capabilities"]), known[model.ID].Capabilities; {
+		case capabilities != nil && !bytes.Equal(capabilities, stored):
 			seen[model.ID] = capabilities
+		// Radiance forgets a model's capabilities when it restarts until the model opens again, so
+		// its card takes those Radiance last listed.
+		case capabilities == nil && stored != nil:
+			fields["capabilities"] = stored
+			if card, err = json.Marshal(fields); err != nil || json.Unmarshal(stored, &model.Capabilities) != nil {
+				continue
+			}
 		}
+		model.Card = card
 		if account.AllowsModel(model.ID) && !restricted[model.ID] && !restricted[pool] {
 			model.Family = cmp.Or(model.Metadata.Family, known[model.ID].Family)
 			models = append(models, model)
@@ -188,6 +194,23 @@ func ResidentChat(models []Model, preferred string) (string, bool) {
 	return first, first != ""
 }
 
+// Kin lists a model, then the other models of its family, which share its prompting style.
+func Kin(models []Model, id string) []string {
+	kin := []string{id}
+	family := ""
+	for _, m := range models {
+		if m.ID == id {
+			family = m.Family
+		}
+	}
+	for _, m := range models {
+		if family != "" && m.Family == family && m.ID != id {
+			kin = append(kin, m.ID)
+		}
+	}
+	return kin
+}
+
 // present compacts a card's capabilities object, or returns nil when the card states none.
 func present(raw json.RawMessage) json.RawMessage {
 	var out bytes.Buffer
@@ -198,25 +221,11 @@ func present(raw json.RawMessage) json.RawMessage {
 }
 
 // LoRAs lists a model's adapters. Radiance loads a cold model before it can answer, so the call
-// waits up to LoadWait.
+// waits up to loadWait.
 func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), LoadWait)
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), loadWait)
 	defer cancel()
 	var out json.RawMessage
 	err := c.json(ctx, http.MethodGet, "/v1/loras?model="+url.QueryEscape(model), nil, &out)
-	return out, err
-}
-
-func (c *Client) ValidateLoRAs(ctx context.Context, body []byte) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	var out json.RawMessage
-	err := c.json(ctx, http.MethodPost, "/v1/loras/validate", body, &out)
-	// Radiance checks adapters only against a loaded model (409 model_not_open); the job checks
-	// them when it runs, so a model not loaded yet leaves them unchecked.
-	var refused *HTTPError
-	if errors.As(err, &refused) && refused.Status == http.StatusConflict {
-		return json.RawMessage(`{"compatibility":"unchecked"}`), nil
-	}
 	return out, err
 }

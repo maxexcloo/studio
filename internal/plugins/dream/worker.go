@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -126,7 +126,6 @@ type snapshot struct {
 	ready      int
 	comparing  int
 	generating int
-	problem    string
 	allowance  map[string]quota
 	ownJob     int64
 }
@@ -142,12 +141,10 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		if v.rules, err = s.readPolicy(ctx, tx); err != nil {
 			return err
 		}
-		// Only generation failures stop the account; a card that could not be made failed on its own.
 		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source!='comparison'),0),
 		    coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
-		    coalesce(max(CASE WHEN status='failed' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=dream_cards.id AND d.active) THEN error END),''),
-		    coalesce((SELECT max(created_at) FROM jobs WHERE account_id=?1 AND staged_set NOT LIKE 'dream:%'),0)
-		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.comparing, &v.generating, &v.problem, &v.ownJob); err != nil {
+		    coalesce((SELECT max(created_at) FROM jobs WHERE account_id=?1 AND id NOT IN (SELECT job_id FROM dream_jobs)),0)
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.comparing, &v.generating, &v.ownJob); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
@@ -233,8 +230,6 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return nil
 	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, paused, "Dream access is disabled")
-	case v.problem != "":
-		return s.transition(ctx, id, state.Version, failed, v.problem)
 	case v.generating > 0 || state.Status == failed:
 		return nil
 	}
@@ -285,10 +280,34 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return s.transition(ctx, id, state.Version, waiting, "Turn on Make Images or Make Videos")
 	}
+	// A kind takes its configured models that Radiance offers now; Studio asks Radiance once.
+	var cards map[string]queue.Capabilities
+	var offered map[string]map[string]bool
+	selectable := func(kind string) ([]string, error) {
+		selected := slices.Clone(s.models(kind, state.provider(kind)))
+		if state.provider(kind) != store.ProviderRadiance {
+			return selected, nil
+		}
+		if offered == nil {
+			models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+			if err != nil {
+				return nil, err
+			}
+			if cards, err = library.Capabilities(ctx, s.Store, models); err != nil {
+				return nil, err
+			}
+			offered = map[string]map[string]bool{"image": {}, "video": {}}
+			for _, model := range models {
+				offered["image"][model.ID], offered["video"][model.ID] = model.Capabilities.Image, model.Capabilities.Video
+			}
+		}
+		return slices.DeleteFunc(selected, func(name string) bool { return !offered[kind][name] }), nil
+	}
 	now := time.Now()
 	var kind string
+	var selected []string
 	var until time.Time
-	var capped bool
+	var capped, unavailable bool
 	for _, candidate := range kinds {
 		if due := time.UnixMilli(v.ownJob).Add(v.rules.idle(candidate)); v.rules.idle(candidate) > 0 && now.Before(due) {
 			if until.IsZero() || due.Before(until) {
@@ -298,6 +317,15 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		if v.allowance[candidate].available() == 0 {
 			capped = true
+			continue
+		}
+		// A kind none of whose models Radiance offers now leaves the other kind to go ahead.
+		var err error
+		if selected, err = selectable(candidate); err != nil {
+			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
+		}
+		if len(selected) == 0 {
+			unavailable = true
 			continue
 		}
 		kind = candidate
@@ -310,28 +338,14 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if capped {
 			return s.limited(ctx, id, state.Version, "Dream has made today’s share")
 		}
+		if unavailable {
+			return s.transition(ctx, id, state.Version, failed, "No configured Dream model is available to this account")
+		}
 		return nil
 	}
 	provider := state.provider(kind)
-	selected := slices.Clone(s.models(kind, provider))
-	cards := map[string]queue.Capabilities{}
-	if provider == store.BackendRadiance {
-		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-		if err != nil {
-			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
-		}
-		available := map[string]bool{}
-		for _, model := range models {
-			available[model.ID] = (kind == "image" && model.Capabilities.Image) || (kind == "video" && model.Capabilities.Video)
-			cards[model.ID] = queue.ModelCapabilities(model)
-		}
-		selected = slices.DeleteFunc(selected, func(name string) bool { return !available[name] })
-	}
-	if len(selected) == 0 {
-		return s.transition(ctx, id, state.Version, failed, "No configured Dream model is available to this account")
-	}
 	var catalogue map[string][]string
-	if provider == store.BackendRadiance && kind == "image" {
+	if provider == store.ProviderRadiance && kind == "image" {
 		catalogue = s.loraCatalogue(ctx, a, selected)
 	}
 	allowance := v.allowance[kind]
@@ -341,7 +355,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if i >= 0 {
 		pending = v.pending[i]
 	} else {
-		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, jobKind(kind, provider), selected, cards), full)
+		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, kind, provider, selected, cards), full)
 		if errors.Is(err, errNothing) && (feedFull || comparisonsFull) {
 			return s.transition(ctx, id, state.Version, waiting, unseen)
 		}
@@ -352,14 +366,14 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.work.VideoSeconds, catalogue)
+	jobs, err := s.makeJobs(ctx, a, pending, selected, state.work.VideoSeconds, catalogue)
 	if errors.Is(err, errLimits) || errors.Is(err, errSource) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}
 	if err != nil {
 		return err
 	}
-	if provider == store.BackendRadiance && v.rules.ImageSwitchMinutes > 0 && kind == "image" {
+	if provider == store.ProviderRadiance && v.rules.ImageSwitchMinutes > 0 && kind == "image" {
 		if due, err := s.switchDue(ctx, jobs, v.rules); err != nil {
 			return err
 		} else if now.Before(due) {
@@ -386,9 +400,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return errQuota
 		}
 		var actual int64
-		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='',inputs=json_patch(inputs,?1) WHERE id=?2 AND account_id=?3
-		    AND status='pending' AND (?4=0 OR (SELECT count(*) FROM dream_cards WHERE account_id=?3 AND status IN ('generating','ready')
-		    AND (source='comparison')=?5) < ?4) RETURNING id`, inputs, pending.ID, id, lane, comparison).Scan(&actual)
+		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='' WHERE id=?1 AND account_id=?2
+		    AND status='pending' AND (?3=0 OR (SELECT count(*) FROM dream_cards WHERE account_id=?2 AND status IN ('generating','ready')
+		    AND (source='comparison')=?4) < ?3) RETURNING id`, pending.ID, id, lane, comparison).Scan(&actual)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errConflict
 		}
@@ -477,10 +491,10 @@ func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules policy)
 	var idleSince int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		// +status keeps SQLite on jobs_updated, newest first, rather than sorting every finished job.
-		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND +status IN ('running','done')
+		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND provider='radiance' AND +status IN ('running','done')
 			ORDER BY updated_at DESC,id DESC LIMIT 1),''),
-			EXISTS(SELECT 1 FROM jobs WHERE staged_set NOT LIKE 'dream:%' AND status IN ('queued','running','cancelling')),
-			coalesce((SELECT max(updated_at) FROM jobs WHERE staged_set NOT LIKE 'dream:%'),0)`).Scan(&loaded, &busy, &idleSince)
+			EXISTS(SELECT 1 FROM jobs WHERE status IN ('queued','running','cancelling') AND id NOT IN (SELECT job_id FROM dream_jobs)),
+			coalesce((SELECT max(updated_at) FROM jobs WHERE id NOT IN (SELECT job_id FROM dream_jobs)),0)`).Scan(&loaded, &busy, &idleSince)
 		return err
 	})
 	if err != nil || loaded == "" || !slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Model != loaded }) {
@@ -502,8 +516,6 @@ func trimPrompt(prompt string) string {
 	return prompt
 }
 
-func stagedSet(id int64) string { return "dream:" + strconv.FormatInt(id, 10) }
-
 func sentence(text string) string {
 	text = strings.TrimSpace(text)
 	if text == "" || strings.HasSuffix(text, ".") {
@@ -517,11 +529,4 @@ func boolOrder(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-func jobKind(kind string, provider store.Backend) string {
-	if provider == store.BackendCloud {
-		return "cloud." + kind
-	}
-	return kind
 }

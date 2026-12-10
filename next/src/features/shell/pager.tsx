@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Gallery } from "../gallery/gallery";
 import { isPage, page, setPager, TABS, usePages, type Page } from "./pages";
@@ -46,6 +46,8 @@ export function Pager() {
   const navigate = useNavigate();
   const location = useLocation();
   const [visited, setVisited] = createSignal<Page[]>([]);
+  const [seen, setSeen] = createSignal<Slot>();
+  const current = () => seen() ?? page();
   let el!: HTMLDivElement;
   const jump = (p: Page) =>
     el.scrollTo({ left: untrack(slots).indexOf(p) * el.clientWidth, behavior: "instant" });
@@ -77,7 +79,9 @@ export function Pager() {
           indicator.style.transform = `translateX(${Math.min(pages().length - 1, Math.max(0, at - extra)) * 100}%)`;
         // Swiping past halfway updates the route, without a history entry, so the switcher follows;
         // page sub-routes such as /dream/projects count, but an open viewer stays put.
-        const p = slotPage(slots()[Math.round(at)]);
+        const here = slots()[Math.round(at)];
+        setSeen(here);
+        const p = slotPage(here);
         if (
           p &&
           p !== page() &&
@@ -112,11 +116,14 @@ export function Pager() {
           <section
             aria-label={s === "conversations" ? "Conversations" : TABS[s].label}
             class="h-full w-full shrink-0 snap-start snap-always"
+            inert={s !== current()}
           >
             <Show when={visited().includes(slotPage(s)!)}>
               <Loading
                 fallback={
-                  <Busy label={`Loading ${s === "conversations" ? "Chats" : TABS[s].label}`} />
+                  <LoadingState
+                    label={`Loading ${s === "conversations" ? "Chats" : TABS[s].label}`}
+                  />
                 }
               >
                 <Guard

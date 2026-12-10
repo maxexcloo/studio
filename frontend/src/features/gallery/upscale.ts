@@ -4,7 +4,7 @@
 // compare an image with its upscale.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { api, keys, queries, useCancelJob, useModelName, useSubmitJob } from "studio-web";
+import { api, queries, useCancelJob, useModelName, useSubmitJob } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
@@ -36,12 +36,7 @@ export const sizeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge
 
 /** The models that upscale, none while Radiance serves none; it fails while Studio cannot reach it. */
 export const useUpscaleOptions = (enabled: boolean) =>
-  useQuery({
-    enabled,
-    queryFn: ({ signal }) => api.request("GET /api/upscale", { signal }),
-    queryKey: keys.upscale,
-    retry: false,
-  }).data;
+  useQuery({ ...queries.upscale(), enabled }).data;
 
 /** Each image's upscale still queued or running, by the image's ID, which Stop Upscale cancels. */
 export function useRunningUpscales() {

@@ -3,7 +3,7 @@ import type { LibraryEntry } from "studio-web/types";
 
 import { useDeleteItem, useLibraryItems, useSaveItem } from "../../queries/library";
 import { Button } from "../../ui/button";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 
 const NONE = "unset";
@@ -56,14 +56,14 @@ export function GuideDialog(props: { model: string; binding?: LibraryEntry; onCl
           />
           <p class="text-xs text-muted">The guide prompt writers follow for this model.</p>
         </div>
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button disabled={unchanged() || save.isPending || remove.isPending} onClick={submit}>
             Save
           </Button>
-        </div>
+        </DialogFooter>
       </div>
     </Modal>
   );

@@ -1,4 +1,4 @@
-// Each gallery's choices, remembered per output: the view, search, sort, facets and tile size.
+// Each gallery's choices, remembered per output: the view, sort, facets and tile size; search is not.
 // Review keeps its own choices apart. Transient narrowing (Similar, a run) is not remembered.
 import { createSignal } from "solid-js";
 import type { MediaFilter } from "studio-web/core";
@@ -8,9 +8,9 @@ import { persisted } from "../../lib/persisted";
 
 export type Kind = "image" | "video";
 export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";
-export const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
+const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
 export type Sort = "newest" | "oldest" | "liked" | "disliked" | "random" | "variety";
-export type DateRange = "" | "today" | "week" | "month" | "year";
+type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long";
 
 export type Choices = Record<Facet, string[]> & {
@@ -26,7 +26,6 @@ export type Choices = Record<Facet, string[]> & {
   /** Finished leaves unfinished and failed work tiles out. */
   work: "" | "finished";
   comparison: "" | "compared" | "standalone";
-  hidden: boolean;
   originals: boolean;
   length: Length;
   tile: "s" | "m" | "l";
@@ -46,7 +45,6 @@ const fresh = (): Choices => ({
   viewed: "",
   work: "",
   comparison: "",
-  hidden: false,
   originals: false,
   length: "any",
   tile: "m",
@@ -58,8 +56,8 @@ const fresh = (): Choices => ({
   origin: [],
   tag: [],
 });
-const [imageChoices, saveImage] = persisted("gallery-image", fresh());
-const [videoChoices, saveVideo] = persisted("gallery-video", fresh());
+const [imageChoices, saveImage] = persisted("gallery-image", fresh(), false, ["q"]);
+const [videoChoices, saveVideo] = persisted("gallery-video", fresh(), false, ["q"]);
 const stores = { image: [imageChoices, saveImage], video: [videoChoices, saveVideo] } as const;
 export const choices = (kind: Kind) => stores[kind][0];
 /** Changes a choice; changing a filter leaves the saved view it came from. */
@@ -83,7 +81,6 @@ export const clearFilters = (kind: Kind) =>
     viewed: "",
     work: "",
     comparison: "",
-    hidden: false,
     originals: false,
     length: "any",
     model: [],
@@ -108,13 +105,13 @@ export const strictness = () => similarity.strictness;
 export const setStrictness = (strictness: Strictness) => saveSimilarity({ strictness });
 
 /** Similar and run narrowing: kept in memory only, so a reload or Back to All drops them. */
-export type Transient = {
+type Transient = {
   /** Comma-separated ids, as a link from Chat lists them. */
   ids?: string;
   /** Everything from one chat, or another thread of an origin. */
   thread?: { origin: string[]; ref: string };
   similar?: { id: number; title: string };
-  set?: { id: string; title: string };
+  set?: { id: number; title: string };
   /** A date jump: the list starts at that local day (by `until`) and pages newer items in above. */
   jump?: { day: string; until: number; label: string };
 };
@@ -160,16 +157,18 @@ export const WORK = { finished: "Finished Only" } as const;
 export const COMPARISONS = { compared: "Comparisons", standalone: "Standalone" } as const;
 export const LENGTHS: Record<
   Exclude<Length, "any">,
-  { label: string; test: (s: number) => boolean }
+  { label: string; min?: number; max?: number }
 > = {
-  short: { label: "Up to 5 s", test: (s) => s <= 5 },
-  medium: { label: "6 to 10 s", test: (s) => s > 5 && s <= 10 },
-  long: { label: "Over 10 s", test: (s) => s > 10 },
+  short: { label: "Up to 5 s", max: 5 },
+  medium: { label: "6 to 10 s", min: 5, max: 10 },
+  long: { label: "Over 10 s", min: 10 },
 };
 
 /** A range's start, to the hour, so the list's query key stays put. */
 const since = (d: Exclude<DateRange, "">) =>
   Math.floor((Date.now() - RANGES[d].days * 86_400_000) / 3_600_000) * 3_600_000;
+
+const span = (l: Length): { min?: number; max?: number } => (l === "any" ? {} : LENGTHS[l]);
 
 /** The choices as list query parameters, as studio-web builds them. */
 export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter {
@@ -192,12 +191,14 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     verdict: c.rating || undefined,
     viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
     comparison: c.comparison || undefined,
-    "exclude-disliked": c.hidden || c.rating || c.view === "trash" ? undefined : "1",
+    "exclude-disliked": c.rating || c.view === "trash" ? undefined : "1",
     originals: c.originals ? "1" : undefined,
     from: c.date ? String(since(c.date)) : undefined,
+    "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
+    "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,
     similar: t.similar ? String(t.similar.id) : undefined,
     strictness: t.similar ? similarity.strictness : undefined,
-    set: t.set?.id,
+    set: t.set ? String(t.set.id) : undefined,
     until: t.jump ? String(t.jump.until) : undefined,
     "origin-ref": t.thread?.ref,
     ...Object.fromEntries(
@@ -215,7 +216,6 @@ export const activeCount = (c: Choices) =>
   (c.viewed ? 1 : 0) +
   (c.work ? 1 : 0) +
   (c.comparison ? 1 : 0) +
-  (c.hidden ? 1 : 0) +
   (c.originals ? 1 : 0) +
   (c.length !== "any" ? 1 : 0);
 
@@ -227,7 +227,7 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   viewed: c.viewed ? c.viewed === "viewed" : undefined,
   finished: c.work === "finished" || undefined,
   comparison: c.comparison || undefined,
-  excludeDisliked: !c.hidden && !c.rating,
+  excludeDisliked: !c.rating,
   originals: c.originals || undefined,
   models: c.model,
   loras: c.lora,
@@ -236,6 +236,8 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   origins: c.origin,
   tags: c.tag,
   from: c.date ? since(c.date) : undefined,
+  minDuration: kind === "video" ? span(c.length).min : undefined,
+  maxDuration: kind === "video" ? span(c.length).max : undefined,
 });
 /** Applies a saved view's filters to the gallery. */
 export function openView(kind: Kind, view: StoreView) {
@@ -250,7 +252,6 @@ export function openView(kind: Kind, view: StoreView) {
     viewed: f.viewed == null ? "" : f.viewed ? "viewed" : "unviewed",
     work: f.finished ? "finished" : "",
     comparison: f.comparison === "compared" || f.comparison === "standalone" ? f.comparison : "",
-    hidden: f.excludeDisliked === false && !f.verdict,
     originals: !!f.originals,
     model: f.models ?? [],
     lora: f.loras ?? [],
@@ -258,6 +259,10 @@ export function openView(kind: Kind, view: StoreView) {
     size: f.sizes ?? [],
     origin: f.origins ?? [],
     tag: f.tags ?? [],
+    length:
+      (Object.keys(LENGTHS) as (keyof typeof LENGTHS)[]).find(
+        (k) => LENGTHS[k].min === f.minDuration && LENGTHS[k].max === f.maxDuration,
+      ) ?? "any",
     date: !days ? "" : days <= 1.5 ? "today" : days <= 8 ? "week" : days <= 31 ? "month" : "year",
   });
 }

@@ -3,11 +3,13 @@ package tools
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
@@ -37,7 +39,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "review":{"enum":["pending","reviewed"],"description":"Only items in this review state."},
 "favourite":{"type":"boolean","description":"Only favourites, or only others."},
 "viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
-"set":{"type":"string","description":"Only one result set."},
+"set":{"type":"integer","minimum":1,"description":"Only one result set."},
 "collection":{"type":"string","description":"Only one collection."},
 "from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
 "until":{"type":"string","description":"Made before YYYY-MM-DD."},
@@ -84,7 +86,7 @@ type searchArgs struct {
 	Review     string   `json:"review"`
 	Favourite  *bool    `json:"favourite"`
 	Viewed     *bool    `json:"viewed"`
-	Set        string   `json:"set"`
+	Set        int64    `json:"set"`
 	Collection string   `json:"collection"`
 	From       string   `json:"from"`
 	Until      string   `json:"until"`
@@ -145,7 +147,9 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	text(&filter.Kind, args.Kind)
 	text(&filter.Verdict, args.Verdict)
 	text(&filter.Review, args.Review)
-	text(&filter.Set, args.Set)
+	if args.Set > 0 {
+		filter.Set = args.Set
+	}
 	text(&filter.Collection, args.Collection)
 	text(&filter.Sort, args.Sort)
 	text(&filter.Seed, args.Seed)
@@ -315,6 +319,9 @@ func refusalText(err error) string {
 	case errors.Is(err, media.ErrFrame), errors.As(err, new(media.EditRefusal)), errors.Is(err, media.ErrEditBusy), errors.Is(err, media.ErrNoVideo),
 		errors.Is(err, media.ErrFramePosition), errors.Is(err, store.ErrDetails), errors.Is(err, store.ErrIssue):
 		return err.Error()
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		slog.Error("gallery tool item", "error", err)
 	}
 	return "Studio could not find or change this item"
 }

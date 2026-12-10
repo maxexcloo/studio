@@ -28,7 +28,7 @@ const settled = (job: StoreJob, client: QueryClient) =>
   refresh(client, (variant) => variant.jobId === job.id);
 
 const media = ({ id }: { id: number }, client: QueryClient) =>
-  refresh(client, (variant) => Boolean(variant.mediaIds?.includes(id)));
+  refresh(client, (variant) => Boolean(variant.media?.some((m) => m.id === id)));
 
 export default {
   events: {

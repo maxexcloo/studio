@@ -33,6 +33,11 @@ export const test = base.extend<{ seeded: Seeded }>({
 });
 // oxlint-enable no-empty-pattern
 
+/** Opens a Studio path under the app the project tests: `/` or the Solid app at `/next`. */
+export function open(page: Page, path: string) {
+  return page.goto(`${(test.info().project.metadata.base as string | undefined) ?? ""}${path}`);
+}
+
 /** Waits for the page's fonts and images, which load after the landmarks that show it rendered. */
 export async function settled(page: Page) {
   await page.evaluate(() => document.fonts.ready);
@@ -96,11 +101,11 @@ export async function generate(
     }),
   );
   const done = await until(
-    () => json<{ resultIds?: number[]; status: string }>(api.get(`/api/jobs/${queued.id}`)),
+    () => json<{ results?: { id: number }[]; status: string }>(api.get(`/api/jobs/${queued.id}`)),
     (value) => value.status !== "queued" && value.status !== "running",
   );
   if (done.status !== expected) throw new Error(`Job ${queued.id} ended ${done.status}`);
-  return { id: queued.id, results: done.resultIds ?? [] };
+  return { id: queued.id, results: (done.results ?? []).map((r) => r.id) };
 }
 
 export async function upload(
