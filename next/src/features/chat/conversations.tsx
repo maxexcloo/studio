@@ -2,10 +2,11 @@ import { MessageSquarePlus } from "lucide";
 
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { ChatList, openChat } from "./list";
+import { ChatList, useOpenChat } from "./list";
 
 /** The phone's conversation list, left of Chat in the pager. */
 export default function Conversations() {
+  const openChat = useOpenChat();
   return (
     <div class="flex h-full flex-col px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div class="flex h-12 shrink-0 items-center gap-1">
