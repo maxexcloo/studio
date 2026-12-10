@@ -184,17 +184,26 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       },
       { label: "Run 4 More", disabled: !m.prompt, onSelect: () => again(m, { count: 4 }) },
       { label: "Ask for a Change…", disabled: !m.prompt, onSelect: () => askChange(m) },
+      ...(hasPlugin(me, "compare")
+        ? [
+            {
+              divider: true,
+              label: "Compare in Composer",
+              disabled: !m.prompt,
+              onSelect: () =>
+                compose(() => {
+                  recreate(m);
+                  updateDraft({ compare: { axis: "seed", values: ["", "", ""] } });
+                }),
+            },
+          ]
+        : []),
       {
-        divider: true,
-        label: "Compare in Composer",
-        disabled: !m.prompt,
-        onSelect: () =>
-          compose(() => {
-            recreate(m);
-            updateDraft({ compare: { axis: "seed", values: ["", "", ""] } });
-          }),
+        divider: !hasPlugin(me, "compare"),
+        label: "Recreate in Composer",
+        hint: "P",
+        onSelect: () => compose(() => recreate(m)),
       },
-      { label: "Recreate in Composer", hint: "P", onSelect: () => compose(() => recreate(m)) },
       {
         label: "Save as Preset…",
         disabled: !m.prompt,
