@@ -48,6 +48,14 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 		requestOf(t, f, done.ID)["enhance"] != nil {
 		t.Fatalf("tidy should send the rewrite and keep the typed prompt and its style: %q %q %q", prompt, item.Prompt, done.Enhance)
 	}
+	item, _ = sent(`,"enhance":"improve:tidy","negative_prompt":"fixture:reply blurry, watermark"`)
+	var negative struct {
+		Negative string `json:"negative_prompt"`
+	}
+	_ = json.Unmarshal(item.Params, &negative)
+	if negative.Negative != "blurry, watermark" {
+		t.Fatalf("a negative prompt should be enhanced at the same level: %q", negative.Negative)
+	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"change:relight"}}`, nil, 400).Body.Close()
 
 	// A model without its own guide follows its family's.
