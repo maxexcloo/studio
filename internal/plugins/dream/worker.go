@@ -22,7 +22,6 @@ const (
 	waiting      = "waiting"
 	quotaReached = "quota_reached"
 	offline      = "offline"
-	failed       = "failed"
 )
 
 var errRetry = errors.New("retry Studio Dream when Radiance returns")
@@ -230,7 +229,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return nil
 	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, paused, "Dream access is disabled")
-	case v.generating > 0 || state.Status == failed:
+	case v.generating > 0:
 		return nil
 	}
 	// A pending card whose kind or provider was turned off since is withdrawn.
@@ -339,7 +338,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return s.limited(ctx, id, state.Version, "Dream has made today’s share")
 		}
 		if unavailable {
-			return s.transition(ctx, id, state.Version, failed, "No configured Dream model is available to this account")
+			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "No configured Dream model is available to this account"))
 		}
 		return nil
 	}
