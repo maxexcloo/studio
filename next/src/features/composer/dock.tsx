@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { ArrowUp, ChevronDown } from "lucide";
-import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
+import { createEffect, createSignal, lazy, Loading, onCleanup, Show } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
@@ -42,7 +42,7 @@ function Send(props: { expand: () => void }) {
       type="button"
       aria-label={gen.reasons().length ? "Open the Composer" : "Generate"}
       onClick={() => (gen.reasons().length ? props.expand() : void gen.run())}
-      class="button button--primary button--md button--icon-only button--brand mr-0.5 shrink-0 self-end rounded-full"
+      class="button button--primary button--md button--icon-only button--brand mr-0.5 shrink-0 rounded-full"
     >
       <Icon of={ArrowUp} />
     </button>
@@ -64,14 +64,24 @@ export function Dock() {
   let prompt!: HTMLTextAreaElement,
     from: StoreMedia | undefined,
     popupOpen = false;
-  const close = () => {
+  const close = (refocus = true) => {
     navigate(from ? viewerPath(from) : `/${page()}`);
     from = undefined;
     // Desktops get the compact prompt back; phones drop focus so the keyboard closes.
     requestAnimationFrame(() =>
-      desktop() ? prompt.focus({ preventScroll: true }) : prompt.blur(),
+      desktop() && refocus ? prompt.focus({ preventScroll: true }) : prompt.blur(),
     );
   };
+  let form!: HTMLFormElement;
+  // A press outside collapses the dock, unless a popup from inside it is open (that press only dismisses the popup).
+  const onPointerDown = (e: PointerEvent) => {
+    const target = e.target as Element;
+    if (!open() || form.contains(target) || above(target)) return;
+    if (form.querySelector("[aria-expanded='true']")) return;
+    close(false);
+  };
+  document.addEventListener("pointerdown", onPointerDown);
+  onCleanup(() => document.removeEventListener("pointerdown", onPointerDown));
 
   createEffect(page, (p) => {
     if (p === "images" || p === "videos") switchKind(p === "images" ? "image" : "video");
@@ -112,7 +122,6 @@ export function Dock() {
   };
   // Escape steps back: an assistant proposal first, then an open popup (which handles its own), then the dock.
   const onKeyDown = (e: KeyboardEvent) => {
-    const form = e.currentTarget as HTMLElement;
     // Keys from portalled popups bubble here through Solid's delegation; those popups handle their own Escape.
     if (e.key !== "Escape" || !open() || !form.contains(e.target as Node)) return;
     if (undoProposal()) return e.preventDefault();
@@ -127,19 +136,20 @@ export function Dock() {
           !selecting(page() === "images" ? "image" : "video"))
       }
     >
-      <div class="flex max-h-[75%] shrink-0 flex-col px-2 pb-[max(0.5rem,calc(env(safe-area-inset-bottom)-var(--kb)))] md:pb-4">
+      <div class="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex max-h-[75%] flex-col px-2 pb-[max(0.5rem,calc(env(safe-area-inset-bottom)-var(--kb)))] md:px-4 md:pb-4">
         <form
           aria-label="Composer"
           onPointerEnter={load}
           onSubmit={(e) => e.preventDefault()}
           // A popup closes on Escape before the key reaches the form, so note whether one was open on the way down.
-          ref={(form: HTMLFormElement) =>
-            form.addEventListener(
+          ref={(el) => {
+            form = el;
+            el.addEventListener(
               "keydown",
-              () => (popupOpen = !!form.querySelector("[aria-expanded='true']")),
+              () => (popupOpen = !!el.querySelector("[aria-expanded='true']")),
               { capture: true },
-            )
-          }
+            );
+          }}
           onKeyDown={onKeyDown}
           onFocusIn={(e) => {
             if (!open() && e.target === prompt) navigate("/create");
@@ -164,7 +174,7 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "mx-auto flex min-h-0 w-full max-w-[820px] flex-col rounded-xl border bg-overlay p-1.5 shadow-overlay transition-[border-color]",
+            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col rounded-xl border bg-overlay p-1.5 shadow-overlay transition-[border-color]",
             dragging() ? "border-foreground" : "border-border",
           ]}
         >
@@ -193,13 +203,13 @@ export function Dock() {
               </Show>
             </p>
           </Show>
-          <div class="flex shrink-0 items-start gap-1">
+          <div class={["flex shrink-0 gap-1", open() ? "items-start" : "items-center"]}>
             <Show when={!open() && draft().references[0]}>
               {(id) => (
                 <img
                   src={thumbUrl({ id: id() })}
                   alt="First reference"
-                  class="mt-1 ml-1 size-9 shrink-0 rounded-sm object-cover"
+                  class="ml-1 size-9 shrink-0 rounded-sm object-cover"
                 />
               )}
             </Show>
@@ -213,17 +223,22 @@ export function Dock() {
               }}
               rows={1}
               placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
-              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${open() ? "max-h-[min(40vh,15rem)] min-h-20" : "max-h-11 min-h-11 overflow-hidden"}`}
+              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${open() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden"}`}
             />
             <Show when={open()}>
-              <Button variant="ghost" label="Collapse" onClick={close} class="mr-0.5 shrink-0">
+              <Button
+                variant="ghost"
+                label="Collapse"
+                onClick={() => close()}
+                class="mr-0.5 shrink-0"
+              >
                 <Icon of={ChevronDown} />
               </Button>
             </Show>
             <Show when={!open()}>
               <Loading
                 fallback={
-                  <span class="mr-0.5 grid size-10 shrink-0 place-items-center self-end">
+                  <span class="mr-0.5 grid size-10 shrink-0 place-items-center">
                     <Spinner />
                   </span>
                 }

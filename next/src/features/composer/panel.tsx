@@ -75,7 +75,7 @@ export default function Panel(props: { onSent: () => void }) {
   return (
     <div
       ref={el}
-      class="min-h-0 space-y-2 overflow-y-auto overscroll-contain px-1 pt-1"
+      class="min-h-0 space-y-2 px-1 pt-1"
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
