@@ -44,7 +44,7 @@ services:
   # Manages Radiance's model and LoRA files and its fleet file for Studio's administrators. Its
   # LoRA folder is Radiance's lora-dir.
   agent:
-    image: ghcr.io/maxexcloo/studio-agent:2026.12.8.1706
+    image: ghcr.io/maxexcloo/studio-agent:2026.12.9.1717
     restart: unless-stopped
     user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
     environment:
