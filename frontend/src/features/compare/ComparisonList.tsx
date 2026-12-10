@@ -36,9 +36,9 @@ const sorts = {
 };
 type Sort = keyof typeof sorts;
 const verdicts = [
-  { value: "like", label: "With Liked Variant", empty: "No comparisons with a liked variant." },
+  { value: "star", label: "With Liked Variant", empty: "No comparisons with a liked variant." },
   {
-    value: "dislike",
+    value: "hide",
     label: "With Disliked Variant",
     empty: "No comparisons with a disliked variant.",
   },

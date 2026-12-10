@@ -1,9 +1,9 @@
-// Discover, Share, Favourite, Like and Dislike for one item.
+// Discover, Share, Like and Dislike for one item.
 import { Button, Group, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { api, keys, queries, useFavourite, useVerdict } from "studio-web";
+import { api, keys, queries, useVerdict } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
@@ -48,34 +48,28 @@ function showDisliked(undo: () => void) {
 }
 
 /**
- * Favourite, Like and Dislike ▾. Like and Dislike toggle; Dislike's menu also gives a reason, which
+ * Like and Dislike ▾. Like (a star) and Dislike (a hide) toggle; Dislike's menu also gives a reason, which
  * dislikes the item for that issue and has the assistant fix the prompt and run it. A dislike
  * offers Undo, which takes back the latest verdict.
  */
 export function useRating(item: StoreMedia, context: ItemContext) {
   const verdict = useVerdict();
   const held = useVersionPending(item.id) && { disabled: true, description: versionPendingReason };
-  const favourite = useFavourite();
   const issues = useDislikeIssues(item, context);
-  const rate = (value: "like" | "dislike") => {
+  const rate = (value: "star" | "hide") => {
     const next = item.verdict === value ? "neutral" : value;
     // The viewer opened from the gallery remounts its actions once the dislike hides the item,
     // which would drop a callback given to `mutate`; the promise still settles.
     verdict.mutateAsync({ id: item.id, verdict: next }).then(
-      () =>
-        next === "dislike" && showDisliked(() => verdict.mutate({ id: item.id, verdict: null })),
+      () => next === "hide" && showDisliked(() => verdict.mutate({ id: item.id, verdict: null })),
       () => {},
     );
   };
-  const disliked = item.verdict === "dislike";
+  const disliked = item.verdict === "hide";
   return {
-    favourite: itemAction("favourite", {
-      pressed: item.favourite,
-      onClick: () => favourite.toggle(item),
-    }),
     like: itemAction("like", {
-      pressed: item.verdict === "like",
-      onClick: () => rate("like"),
+      pressed: item.verdict === "star",
+      onClick: () => rate("star"),
       ...held,
     }),
     dislike: itemAction("dislike", {
@@ -88,7 +82,7 @@ export function useRating(item: StoreMedia, context: ItemContext) {
             id: "dislike-plain",
             label: "Dislike",
             checked: disliked,
-            onClick: () => rate("dislike"),
+            onClick: () => rate("hide"),
           },
         ],
         ...issues.groups,

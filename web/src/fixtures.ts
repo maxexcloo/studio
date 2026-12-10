@@ -9,7 +9,6 @@ export const media = (id: number, extra: Partial<StoreMedia> = {}): StoreMedia =
   caption: "",
   createdAt: id * 1000,
   duration: 0,
-  favourite: false,
   height: 1,
   id,
   kind: "image",

@@ -49,8 +49,8 @@ export const dateChoices: { value: Exclude<DateFilter, "">; label: string; chip:
 ];
 const ratingChoices = [
   { value: "neutral", label: "Unrated" },
-  { value: "like", label: "Liked" },
-  { value: "dislike", label: "Disliked" },
+  { value: "star", label: "Liked" },
+  { value: "hide", label: "Disliked" },
 ];
 const viewedChoices = [
   { value: "unviewed", label: "Unviewed" },
@@ -61,10 +61,7 @@ const comparisonChoices = [
   { value: "standalone", label: "Standalone" },
 ];
 const workChoices = [{ value: "finished", label: "Finished Only" }];
-const marksChoices = [
-  { value: "favourite", label: "Favourites" },
-  { value: "originals", label: "Originals Only" },
-];
+const marksChoices = [{ value: "originals", label: "Originals Only" }];
 
 type Namer = ReturnType<typeof useFacetNames>;
 
@@ -132,7 +129,7 @@ export function useFilterChips(
         ]
       : [];
   };
-  const flag = (key: "favourite" | "originals", text: string) =>
+  const flag = (key: "originals", text: string) =>
     value[key] ? [{ key, label: text, remove: () => onChange({ ...value, [key]: false }) }] : [];
   return [
     ...single("date", dateChoices),
@@ -140,7 +137,6 @@ export function useFilterChips(
     ...single("viewed", viewedChoices),
     ...single("comparison", comparisonChoices),
     ...single("work", workChoices),
-    ...flag("favourite", "Favourites"),
     ...flag("originals", "Originals Only"),
     ...extra,
     ...facets.flatMap((facet) =>
@@ -207,13 +203,10 @@ export function FilterPanel({
           multiple
           label="Show"
           data={marksChoices}
-          value={marksChoices.flatMap(({ value: key }) =>
-            value[key as "favourite" | "originals"] ? [key] : [],
-          )}
+          value={marksChoices.flatMap(({ value: key }) => (value[key as "originals"] ? [key] : []))}
           onChange={(chosen) =>
             onChange({
               ...value,
-              favourite: chosen.includes("favourite"),
               originals: chosen.includes("originals"),
             })
           }

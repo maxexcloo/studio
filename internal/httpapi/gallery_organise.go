@@ -106,7 +106,7 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	if !store.ValidSelection(form.IDs) || !slices.Contains([]string{"trash", "restore", "purge", "like", "dislike", "neutral", "reference"}, form.Action) {
+	if !store.ValidSelection(form.IDs) || !slices.Contains([]string{"trash", "restore", "purge", "star", "hide", "neutral", "reference"}, form.Action) {
 		plugin.Problem(w, 400, "Choose up to 100 unique media IDs and a bulk action")
 		return
 	}
@@ -122,7 +122,7 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 			_, err = a.Media.Restore(ctx, account, id)
 		case "purge":
 			err = a.Media.Purge(ctx, account, id, time.Now().UnixMilli())
-		case "like", "dislike", "neutral":
+		case "star", "hide", "neutral":
 			var m store.Media
 			if m, err = a.DB.Verdict(ctx, account, id, &form.Action); err == nil {
 				a.Events.Publish(account, "media.verdict", m)

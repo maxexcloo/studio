@@ -174,8 +174,8 @@ export const GalleryTile = memo(function GalleryTile({
         )}
         <span className={classes.metadata}>
           <VideoDurationBadge duration={duration} inline />
-          {item.favourite && (
-            <span className={classes.sourceBadge} title="Favourite" aria-hidden>
+          {item.verdict === "star" && (
+            <span className={classes.sourceBadge} title="Liked" aria-hidden>
               <icons.favourite size={iconSizes.xs} fill="currentColor" />
             </span>
           )}

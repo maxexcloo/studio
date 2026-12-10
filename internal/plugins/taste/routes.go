@@ -73,7 +73,7 @@ func (s *service) explanation(ctx context.Context, account int64) (learnt, error
 	}
 	liked, disliked := traits(samples, p)
 	open := func(t trait) bool { return owned(p, t) }
-	out = learnt{"Learnt from your ratings", slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(samples)}
+	out = learnt{"Learnt from your stars and hides", slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(samples)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// A change while this ran may have made it stale.

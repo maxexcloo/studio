@@ -6,7 +6,7 @@ import type { StoreMedia } from "studio-web/types";
 import { failure } from "../../ui/notify";
 import { saveBlob } from "../../ui/saveBlob";
 
-export type BulkAction = "dislike" | "like" | "neutral" | "purge" | "restore" | "trash";
+export type BulkAction = "hide" | "neutral" | "purge" | "star" | "restore" | "trash";
 
 const limit = 100;
 

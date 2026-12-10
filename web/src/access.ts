@@ -17,7 +17,7 @@ export function useAccess() {
     loras: Boolean(features.loras && plugins.includes("library")),
     /** The gallery finds similar items with its embedding model. */
     similar: Boolean(me?.similar),
-    /** Taste writes prompt ideas from the account's ratings. */
+    /** Taste writes prompt ideas from the account's stars and hides. */
     taste: Boolean(features.promptAssistant && plugins.includes("taste")),
     uncensored: Boolean(features.uncensoredModels),
   };

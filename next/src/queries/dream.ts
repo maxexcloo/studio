@@ -142,7 +142,7 @@ export const useKeepRates = (enabled: () => boolean) =>
   useQuery(() => ({ ...dreamQueries.keepRates(), enabled: enabled() }));
 
 export type ReviewAction = "like" | "dislike" | "skip";
-/** Gallery Review: Like and Dislike rate an item as the gallery does; Skip leaves it unrated and marks it reviewed. Undo puts it back. */
+/** Gallery Review: Like and Dislike star and hide an item as the gallery does; Skip leaves it unrated and marks it reviewed. Undo puts it back. */
 export const useReviewJudge = () =>
   useMutation(() => ({
     mutationFn: ({ id, action, undo }: { id: number; action: ReviewAction; undo?: boolean }) =>
@@ -153,6 +153,6 @@ export const useReviewJudge = () =>
           })
         : api.request("PUT /api/media/{id}/verdict", {
             params: { id: String(id) },
-            body: { verdict: undo ? "neutral" : action },
+            body: { verdict: undo ? "neutral" : action === "like" ? "star" : "hide" },
           }),
   }));

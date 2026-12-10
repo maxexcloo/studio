@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestUsageCountsLikedAndRatedOutputs(t *testing.T) {
+func TestUsageCountsStarredAndMarkedOutputs(t *testing.T) {
 	ctx := t.Context()
 	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
@@ -29,13 +29,13 @@ func TestUsageCountsLikedAndRatedOutputs(t *testing.T) {
 	if _, err := db.CompleteJob(ctx, Job{ID: job, AccountID: a.ID, Kind: "image", Request: []byte("{}")}, results); err != nil {
 		t.Fatal(err)
 	}
-	for id, verdict := range map[int64]string{results[0].ID: "like", results[1].ID: "dislike"} {
+	for id, verdict := range map[int64]string{results[0].ID: "star", results[1].ID: "hide"} {
 		if _, err := db.write.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", verdict, id); err != nil {
 			t.Fatal(err)
 		}
 	}
 	usage, err := db.Usage(ctx, a.ID, 30)
-	if err != nil || len(usage) != 1 || usage[0].Outputs != 3 || usage[0].Liked != 1 || usage[0].Rated != 2 {
+	if err != nil || len(usage) != 1 || usage[0].Outputs != 3 || usage[0].Starred != 1 || usage[0].Marked != 2 {
 		t.Fatalf("usage miscounts liked and rated outputs: %+v %v", usage, err)
 	}
 }

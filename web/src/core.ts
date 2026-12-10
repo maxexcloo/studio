@@ -6,6 +6,7 @@ export { cachedJob, upsertJob, type Preview, type Previews } from "./cache/jobs.
 export {
   cancelMutation,
   marksMutation,
+  reportMutation,
   restoreMutation,
   submitMutation,
   trashMutation,

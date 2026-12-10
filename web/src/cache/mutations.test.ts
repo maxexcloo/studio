@@ -25,16 +25,16 @@ test("a failed verdict puts the item back where it was", async () => {
   const server = pending();
   const client = new QueryClient();
   client.setQueryData(keys.media({}), pages([[media(9), media(5)]]));
-  client.setQueryData(keys.media({ verdict: "like" }), pages([[]]));
+  client.setQueryData(keys.media({ verdict: "star" }), pages([[]]));
   const change = new MutationObserver(client, verdictMutation(client)).mutate({
     id: 5,
-    verdict: "like",
+    verdict: "star",
   });
   await settle();
-  expect(ids(client, keys.media({ verdict: "like" }))).toEqual([[5]]);
+  expect(ids(client, keys.media({ verdict: "star" }))).toEqual([[5]]);
   server.answer(500, { error: "Studio could not complete the request" });
   await expect(change).rejects.toBeInstanceOf(StudioError);
-  expect(ids(client, keys.media({ verdict: "like" }))).toEqual([[]]);
+  expect(ids(client, keys.media({ verdict: "star" }))).toEqual([[]]);
   expect(
     client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items?.[1]?.verdict,
   ).toBe("neutral");
@@ -46,10 +46,10 @@ test("rollback restores only the changed field on the current item", async () =>
   client.setQueryData(keys.item(5), media(5));
   const change = new MutationObserver(client, verdictMutation(client)).mutate({
     id: 5,
-    verdict: "like",
+    verdict: "star",
   });
   await settle();
-  client.setQueryData(keys.item(5), media(5, { title: "Renamed", verdict: "like" }));
+  client.setQueryData(keys.item(5), media(5, { title: "Renamed", verdict: "star" }));
   server.answer(500, { error: "Studio could not complete the request" });
   await expect(change).rejects.toBeInstanceOf(StudioError);
   expect(client.getQueryData(keys.item(5))).toMatchObject({ title: "Renamed", verdict: "neutral" });

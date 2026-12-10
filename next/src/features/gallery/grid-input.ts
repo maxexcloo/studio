@@ -58,7 +58,7 @@ export function useGridInput(
     clearTimeout(timer);
     if (!isDouble(id)) return void (timer = window.setTimeout(open, 220));
     rating.star(m);
-    burst(e.clientX, e.clientY, m.verdict !== "like");
+    burst(e.clientX, e.clientY, m.verdict !== "star");
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.key === "Enter" || e.key === " ") && (e.target as HTMLElement).dataset.id) {

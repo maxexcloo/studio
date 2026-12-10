@@ -15,12 +15,11 @@ test("Dislike › Other Issue… sends the picked chips and what Inspect Image f
   await expect(dialog.getByRole("textbox", { name: "Details", exact: true })).toHaveValue(
     "The upper branches are cropped.",
   );
-  const disliked = page.waitForRequest(
-    (sent) => sent.url().endsWith(`/api/media/${media}/verdict`) && sent.method() === "PUT",
+  const reported = page.waitForRequest(
+    (sent) => sent.url().endsWith(`/api/media/${media}/report`) && sent.method() === "POST",
   );
   await dialog.getByRole("button", { name: "Dislike", exact: true }).click();
-  expect((await disliked).postDataJSON()).toEqual({
-    verdict: "dislike",
+  expect((await reported).postDataJSON()).toEqual({
     issue: "Hands: The upper branches are cropped.",
   });
   await expect(dialog).toBeHidden();

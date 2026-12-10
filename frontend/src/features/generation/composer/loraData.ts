@@ -104,7 +104,7 @@ export function useTriggerWords(enabled: boolean) {
   );
 }
 
-/** The account's LoRA ratings, "like" or "dislike" by adapter name. */
+/** The account's LoRA ratings, "star" or "hide" by adapter name. */
 export function useLoraRatings() {
   const { loras } = useAccess();
   const items = useQuery({ ...libraryQueries.loraRatings(), enabled: loras }).data?.items;

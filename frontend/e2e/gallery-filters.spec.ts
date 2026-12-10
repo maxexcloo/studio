@@ -51,7 +51,7 @@ test("The Models filter groups models by family, builds under Other @shared", as
 test("An empty gallery names Radiance's gap and the page that fixes it @shared", async ({
   page,
 }) => {
-  await page.route("**/api/media?**", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route(/\/api\/media(\?|$)/, (route) => route.fulfill({ json: { items: [] } }));
   await page.route("**/api/gallery/timeline?**", (route) => route.fulfill({ json: [] }));
   // Other specs' unfinished work would also fill the gallery.
   await page.route("**/api/jobs?**", (route) => route.fulfill({ json: { items: [] } }));

@@ -104,7 +104,7 @@ export const libraryQueries = {
         }),
       queryKey: libraryKeys.loraInfo(name, model),
     }),
-  /** The account's likes and dislikes of LoRAs. */
+  /** The account's starred and hidden LoRAs. */
   loraRatings: () =>
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/library/loras/ratings", { signal }),

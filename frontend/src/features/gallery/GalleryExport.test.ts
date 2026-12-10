@@ -4,7 +4,7 @@ import { exportHref } from "./GalleryExport";
 
 test("Export Gallery asks for the view's filter, in any order, with upscales as shown", () => {
   const href = new URL(
-    exportHref({ kind: "image", q: "pebble", tag: ["shore"], sort: "liked", seed: "7" }, true),
+    exportHref({ kind: "image", q: "pebble", tag: ["shore"], sort: "starred", seed: "7" }, true),
     "http://studio",
   );
   expect(href.pathname).toBe("/api/gallery/export");

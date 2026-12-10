@@ -23,7 +23,7 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
     .getByRole("group", { name: "Selected Item Actions", exact: true })
     .getByRole("button", { name: "Like", exact: true })
     .click();
-  expect((await liked).postDataJSON()).toMatchObject({ action: "like" });
+  expect((await liked).postDataJSON()).toMatchObject({ action: "star" });
   expect((await liked).postDataJSON().ids).toHaveLength(3);
 });
 
