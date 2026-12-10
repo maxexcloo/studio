@@ -27,10 +27,10 @@ type Error struct {
 
 func (e *Error) Error() string { return fmt.Sprintf("upstream returned HTTP %d", e.Status) }
 
-// FollowSameHost is an http.Client CheckRedirect that follows a few redirects within the host that
+// FollowSameHost is an http.Client CheckRedirect that follows one redirect within the host that
 // was first asked and returns any other redirect unfollowed.
 func FollowSameHost(req *http.Request, via []*http.Request) error {
-	if len(via) > 3 || req.URL.Host != via[0].URL.Host || req.URL.Scheme != via[0].URL.Scheme {
+	if len(via) > 1 || req.URL.Host != via[0].URL.Host || req.URL.Scheme != via[0].URL.Scheme {
 		return http.ErrUseLastResponse
 	}
 	return nil
