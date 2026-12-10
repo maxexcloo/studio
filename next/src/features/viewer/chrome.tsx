@@ -3,7 +3,6 @@ import { PanelRightClose, X } from "lucide";
 import { Show } from "solid-js";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import { paramsOf } from "../../api/media";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
@@ -32,7 +31,7 @@ const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) =>
   [
     ORIGINS[m.origin],
     m.model && modelName(models, m.model),
-    paramsOf(m).steps && `${paramsOf(m).steps} steps`,
+    m.settings.steps && `${m.settings.steps} steps`,
     `${m.width}×${m.height}`,
     m.duration ? duration(m.duration) : "",
   ]

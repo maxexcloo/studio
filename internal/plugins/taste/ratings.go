@@ -3,6 +3,7 @@ package taste
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
@@ -105,16 +106,17 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 	var p Preferences
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `
-			WITH owned AS (SELECT id,prompt,title,model,verdict,created_at,kind,path,width,height,params,caption,tags FROM media
+			WITH owned AS (SELECT id,prompt,title,model,verdict,created_at,kind,path,width,height,
+			    (SELECT json_group_array(name) FROM media_loras WHERE media_id=media.id) AS loras,caption,tags FROM media
 			    WHERE account_id=?1 AND deleted_at IS NULL),
 			state AS (SELECT verdict_cursor FROM taste_resets WHERE account_id=?1)
 			SELECT m.id,m.prompt,m.title,m.model,coalesce(nullif(
 			       (SELECT created_at FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1),0),m.created_at),
-			       CASE m.verdict WHEN 'like' THEN 1.0 ELSE -1.0 END AS weight,m.kind,m.path,m.width,m.height,m.params,m.caption,m.tags
+			       CASE m.verdict WHEN 'like' THEN 1.0 ELSE -1.0 END AS weight,m.kind,m.path,m.width,m.height,m.loras,m.caption,m.tags
 			  FROM owned m WHERE m.verdict != 'neutral' AND (NOT EXISTS(SELECT 1 FROM state)
 			  OR EXISTS(SELECT 1 FROM media_verdicts WHERE media_id=m.id AND id>(SELECT verdict_cursor FROM state)))
 			UNION ALL
-			SELECT m.id,m.prompt,m.title,m.model,r.created_at,c.weight,m.kind,m.path,m.width,m.height,m.params,m.caption,m.tags
+			SELECT m.id,m.prompt,m.title,m.model,r.created_at,c.weight,m.kind,m.path,m.width,m.height,m.loras,m.caption,m.tags
 			  FROM taste_choices c JOIN taste_ratings r ON r.id=c.rating_id
 			  JOIN owned m ON m.id=c.media_id WHERE r.account_id=?1
 			ORDER BY 5 DESC, 1 DESC LIMIT 160`, account)
@@ -125,14 +127,14 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 			var item sample
 			var at int64
 			var width, height float64
-			var params, tags string
+			var loras, tags string
 			if err := rows.Scan(&item.id, &item.prompt, &item.title, &item.model, &at, &item.weight, &item.kind, &item.path,
-				&width, &height, &params, &item.caption, &tags); err != nil {
+				&width, &height, &loras, &item.caption, &tags); err != nil {
 				return item, err
 			}
 			item.setTags(tags)
-			item.loras, item.shape = loraNames([]byte(params)), shapeOf(width, height)
-			return item, nil
+			item.shape = shapeOf(width, height)
+			return item, json.Unmarshal([]byte(loras), &item.loras)
 		})
 		if err != nil {
 			return err

@@ -133,8 +133,8 @@ func comparisonCard(t *testing.T, tx *sql.Tx, account int64, status, inputs stri
 func mediaRow(t *testing.T, tx *sql.Tx, account int64, vector []float32) int64 {
 	t.Helper()
 	var id int64
-	if err := tx.QueryRow(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,hidden)
-		VALUES (?,'image','x',1,1,0,'image/png','reef','a','{}','dream:1',0,1) RETURNING id`, account).Scan(&id); err != nil {
+	if err := tx.QueryRow(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at,hidden)
+		VALUES (?,'image','x',1,1,0,'image/png','reef','a','dream:1',0,1) RETURNING id`, account).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	if vector != nil {

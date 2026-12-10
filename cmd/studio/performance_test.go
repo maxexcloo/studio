@@ -59,14 +59,14 @@ func seedPerformance(t testing.TB) perfDatabase {
 	}
 	err = db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `WITH RECURSIVE samples(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM samples WHERE i+1<?)
-			INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,title,notes)
+			INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,settings,set_id,created_at,title,notes)
 			SELECT i % 10 + 1,
 			CASE WHEN (i/10)%7=0 THEN 'video' ELSE 'image' END,
 			printf('fixture/%08x',i),1024,1024,0,'image/png',
 			CASE WHEN (i/10)%2=0 THEN 'coastal landscape ' ELSE 'city architecture ' END ||
 			'with warm afternoon light and natural colours, framed from a distance with texture, fine detail and defined silhouettes',
 			CASE WHEN (i/10)%3=0 THEN 'fixture-a' ELSE 'fixture-b' END,
-			json_object('seed',i,'width',1024,'height',1024,'steps',28,'owner',i % 10 + 1),
+			json_object('seed',i,'size','1024x1024','steps',28),
 			printf('fixture:%d',(i/40)),?+i,
 			CASE WHEN (i/10)%53=0 THEN 'paper lantern' ELSE 'Study' END,
 			CASE WHEN (i/10)%2=0 THEN 'The wind softened the surface of the water.' ELSE '' END

@@ -40,8 +40,8 @@ func TestRatingsMoveToVariantMedia(t *testing.T) {
 			if id == 3 {
 				verdict = "dislike"
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,verdict)
-				VALUES (?,?,'image','p',1,1,0,'image/png','','m','{}','',0,?)`, id, a.ID, verdict); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at,verdict)
+				VALUES (?,?,'image','p',1,1,0,'image/png','','m','',0,?)`, id, a.ID, verdict); err != nil {
 				return err
 			}
 		}

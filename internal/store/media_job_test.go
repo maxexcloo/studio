@@ -26,7 +26,7 @@ func TestCompletedJobRecordsItsResults(t *testing.T) {
 		VALUES (?,'image','fixture','{}','running',1000,1000,2000) RETURNING id`, a.ID).Scan(&job); err != nil {
 		t.Fatal(err)
 	}
-	results := []Media{{Kind: "image", Path: "a.png", MIME: "image/png", Params: []byte("{}")}}
+	results := []Media{{Kind: "image", Path: "a.png", MIME: "image/png"}}
 	if _, err := db.CompleteJob(ctx, Job{ID: job, AccountID: a.ID, Kind: "image", Request: []byte("{}")}, results); err != nil {
 		t.Fatal(err)
 	}

@@ -25,8 +25,8 @@ func TestUpscaleOfTrashedImageGoesToTrash(t *testing.T) {
 		t.Helper()
 		var image, job int64
 		err := db.Write(ctx, func(tx *sql.Tx) error {
-			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at)
-				VALUES (?,'image','a.png',64,64,0,'image/png','gum','m','{}','',0) RETURNING id`, a.ID).Scan(&image); err != nil {
+			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at)
+				VALUES (?,'image','a.png',64,64,0,'image/png','gum','m','',0) RETURNING id`, a.ID).Scan(&image); err != nil {
 				return err
 			}
 			return tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,parent_id,status,created_at,updated_at)
@@ -46,7 +46,7 @@ func TestUpscaleOfTrashedImageGoesToTrash(t *testing.T) {
 			}
 		}
 		done, err := db.CompleteJob(ctx, Job{ID: job, AccountID: a.ID, Kind: "upscale", Request: []byte("{}")},
-			[]Media{{Kind: "image", Path: "b.png", Width: 128, Height: 128, MIME: "image/png", Params: []byte("{}")}})
+			[]Media{{Kind: "image", Path: "b.png", Width: 128, Height: 128, MIME: "image/png"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,8 +83,8 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 	var refs []Reference
 	for range 2 {
 		var id int64
-		if err := db.write.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at)
-			VALUES (?,'image','a.png',1,1,0,'image/png','','m','{}','',0) RETURNING id`, a.ID).Scan(&id); err != nil {
+		if err := db.write.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at)
+			VALUES (?,'image','a.png',1,1,0,'image/png','','m','',0) RETURNING id`, a.ID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		refs = append(refs, Reference{id, "reference"})

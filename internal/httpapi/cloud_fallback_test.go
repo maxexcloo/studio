@@ -59,16 +59,9 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 		*timing.StartedAt < timing.QueuedAt || timing.FinishedAt != done.UpdatedAt || timing.FinishedAt < *timing.StartedAt {
 		t.Fatalf("the result's generation timing is wrong: %+v for %+v", item.Timing, done)
 	}
-	var params struct {
-		Seed         int
-		Size         string
-		AspectRatio  *string `json:"aspect_ratio"`
-		FallbackFrom struct{ Message string }
-	}
-	if json.Unmarshal(item.Params, &params) != nil || params.FallbackFrom.Message != done.Fallback ||
-		params.Seed != 7 || params.AspectRatio != nil || params.Size != "1024x1024" ||
+	if s := item.Settings; s.Seed == nil || *s.Seed != 7 || s.Aspect != "" || s.Size != "1024x1024" ||
 		done.Fallback != "Cloud limit reached, ran locally on "+radiancefake.ImageModel || item.Fallback != done.Fallback {
-		t.Fatalf("fallback was not recorded: %s %+v", item.Params, done)
+		t.Fatalf("fallback was not recorded: %+v %+v", item, done)
 	}
 	usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200))
 	if usage.Used != 0 {
@@ -101,7 +94,7 @@ func TestCloudBatchFallsBackPastTheLimit(t *testing.T) {
 	ids := []int64{}
 	for i := range 3 {
 		item, err := f.files.Ingest(t.Context(), fmt.Sprint("grok", i), media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-			Model: "grok-imagine-image", Prompt: "a gum tree", Params: json.RawMessage(`{"aspect_ratio":"16:9"}`)},
+			Model: "grok-imagine-image", Prompt: "a gum tree", Settings: store.Settings{Aspect: "16:9"}},
 			Body: io.NopCloser(strings.NewReader("fixture media"))})
 		if err != nil {
 			t.Fatal(err)

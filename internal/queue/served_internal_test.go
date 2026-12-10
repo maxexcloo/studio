@@ -14,12 +14,8 @@ func TestResultRecordsTheServedMemberOnlyWhenItDiffers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var params map[string]string
-		if err := json.Unmarshal(record.Params, &params); err != nil {
-			t.Fatal(err)
-		}
-		if params["served"] != want {
-			t.Errorf("served %q recorded %q, want %q", served, params["served"], want)
+		if record.Settings.Served != want {
+			t.Errorf("served %q recorded %q, want %q", served, record.Settings.Served, want)
 		}
 	}
 }

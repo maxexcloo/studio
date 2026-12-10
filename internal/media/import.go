@@ -66,11 +66,11 @@ func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin
 	if len(title) > store.MaxTitle {
 		title = strings.ToValidUTF8(title[:store.MaxTitle], "")
 	}
-	params := []byte("{}")
+	var params []byte
 	if name != "" {
 		params, _ = json.Marshal(map[string]string{"fileName": name})
 	}
-	record := store.Media{AccountID: owner, Kind: kind, MIME: format, Params: params, Title: title,
+	record := store.Media{AccountID: owner, Kind: kind, MIME: format, SourceMetadata: params, Title: title,
 		Width: width, Height: height, Origin: from.Kind, OriginRef: from.Ref, OriginDetail: from.Detail}
 	return Input{Record: record, Body: readCloser{Reader: body, Closer: input}}, nil
 }

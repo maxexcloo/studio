@@ -104,7 +104,7 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	request(t, f, "DELETE", base+"/loras/activation", `{"id":"fixture-adapter"}`, nil, 200).Body.Close()
 	request(t, f, "POST", base+"/loras/activation", `{"id":"unconfigured"}`, nil, 404).Body.Close()
 	image, err := f.files.Ingest(t.Context(), "person-fixture", media.Input{
-		Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Params: json.RawMessage(`{}`)},
+		Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png"},
 		Body:   io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png))),
 	})
 	if err != nil {

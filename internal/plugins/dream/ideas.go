@@ -672,7 +672,7 @@ func (b builder) extend(target int) (card, error) {
 	if target > 0 {
 		since = time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
 	}
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.params,
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.settings,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
 		FROM media m WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
 		AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action!='video-edit'
@@ -687,12 +687,12 @@ func (b builder) extend(target int) (card, error) {
 	var clips []base
 	for rows.Next() {
 		var clip base
-		var params []byte
-		if err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &params, &clip.projectID); err != nil {
+		var settings []byte
+		if err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &settings, &clip.projectID); err != nil {
 			rows.Close()
 			return card{}, err
 		}
-		_ = json.Unmarshal(params, &clip.params)
+		clip.params = requestOf(settings, "video")
 		clips = append(clips, clip)
 	}
 	rows.Close()

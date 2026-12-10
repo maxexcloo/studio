@@ -3,7 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf } from "../../api/media";
+import { aspectOf } from "../../api/media";
 import { useSubmit } from "../../queries/jobs";
 import { useInspect, useRating } from "../../queries/media";
 import { useVisionModel } from "../../queries/models";
@@ -54,8 +54,7 @@ function Report(props: { item: StoreMedia; onClose: () => void }) {
     const m = props.item;
     rating.report(m, issue());
     if (fix) {
-      const p = paramsOf(m),
-        want = REASONS[reason()] ?? other().trim();
+      const want = REASONS[reason()] ?? other().trim();
       submit.mutate({
         kind: m.kind,
         model: m.model,
@@ -63,8 +62,8 @@ function Report(props: { item: StoreMedia; onClose: () => void }) {
         action: "fix",
         request: {
           prompt: `${m.prompt}, ${want}`,
-          aspectRatio: p.aspectRatio ?? "",
-          steps: p.steps ?? 0,
+          aspectRatio: aspectOf(m) ?? "",
+          steps: m.settings.steps ?? 0,
           count: 1,
         },
       });

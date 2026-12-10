@@ -12,30 +12,6 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-// loraNames reads the adapters a request ran with: names, or objects with a name.
-func loraNames(params []byte) []string {
-	var request struct {
-		LoRAs []json.RawMessage `json:"loras"`
-		LoRA  json.RawMessage   `json:"lora"`
-	}
-	if json.Unmarshal(params, &request) != nil {
-		return nil
-	}
-	var names []string
-	for _, raw := range append(request.LoRAs, request.LoRA) {
-		var name string
-		if json.Unmarshal(raw, &name) != nil {
-			var adapter struct{ Name string }
-			_ = json.Unmarshal(raw, &adapter)
-			name = adapter.Name
-		}
-		if name = strings.TrimSpace(name); name != "" && !slices.Contains(names, name) {
-			names = append(names, name)
-		}
-	}
-	return names
-}
-
 // shapeOf is a width-over-height ratio to two places.
 func shapeOf(width, height float64) string {
 	if !(width > 0 && height > 0) {

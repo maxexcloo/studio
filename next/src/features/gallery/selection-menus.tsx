@@ -76,8 +76,7 @@ export function RecreateMenu(props: { each: Each; actions: Actions }) {
         {
           label: "Same Seed",
           onSelect: props.each(
-            (m) =>
-              m.prompt && props.actions.again(m, { seed: (m.params as { seed?: number }).seed }),
+            (m) => m.prompt && props.actions.again(m, { seed: m.settings.seed }),
           ),
         },
       ]}

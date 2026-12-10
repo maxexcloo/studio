@@ -2,7 +2,6 @@ import { useNavigate } from "@solidjs/router";
 import { toast } from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf } from "../../api/media";
 import { useSaveFrame, useUpscalers, useVideoEdit } from "../../queries/edits";
 import { useCancel, useQueueJobs } from "../../queries/jobs";
 import { useLibraryItems } from "../../queries/library";
@@ -179,8 +178,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       { label: "Run Again", disabled: !m.prompt, hint: "R", onSelect: () => again(m) },
       {
         label: "Same Seed",
-        disabled: !m.prompt || !paramsOf(m).seed,
-        onSelect: () => again(m, { seed: paramsOf(m).seed }),
+        disabled: !m.prompt || !m.settings.seed,
+        onSelect: () => again(m, { seed: m.settings.seed }),
       },
       { label: "Run 4 More", disabled: !m.prompt, onSelect: () => again(m, { count: 4 }) },
       { label: "Ask for a Change…", disabled: !m.prompt, onSelect: () => askChange(m) },
