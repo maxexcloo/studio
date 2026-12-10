@@ -12,7 +12,13 @@ const card = (id: number, prompt: string, mediaId: number) => ({
   id,
   inputs: { idea: "project", project: "Coastal Light", models: ["fixture-image"] },
   jobs: [
-    { id: id * 10, mediaIds: [mediaId], model: "fixture-image", progress: 100, status: "done" },
+    {
+      id: id * 10,
+      media: [{ id: mediaId }],
+      model: "fixture-image",
+      progress: 100,
+      status: "done",
+    },
   ],
   kind: "image",
   members: 1,
