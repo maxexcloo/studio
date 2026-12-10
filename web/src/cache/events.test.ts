@@ -59,10 +59,10 @@ test("a dislike leaves lists that exclude disliked items, and Undo brings it bac
 });
 
 test("a titled set renames its items and refreshes the sets", () => {
-  const client = seed([{}], pages([[media(9, { setId: "s" }), media(5)]]));
+  const client = seed([{}], pages([[media(9, { setId: 3 }), media(5)]]));
   client.setQueryData(keys.sets, []);
   send(client, {
-    payload: gallerySet("s", { title: "Night" }),
+    payload: gallerySet(3, { title: "Night" }),
     type: "set.updated",
   });
   const items = client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items;
@@ -110,8 +110,8 @@ test("facet filters and unordered sorts refetch rather than insert", () => {
 });
 
 test("a purge removes the item everywhere and refreshes sets only when it had one", () => {
-  const client = seed([{}], pages([[media(9), media(5, { setId: "s" })]]));
-  client.setQueryData(keys.item(5), media(5, { setId: "s" }));
+  const client = seed([{}], pages([[media(9), media(5, { setId: 3 })]]));
+  client.setQueryData(keys.item(5), media(5, { setId: 3 }));
   client.setQueryData(keys.versions(9), [media(9), media(5)]);
   client.setQueryData(keys.sets, pages([[]]));
   send(client, { payload: { id: 9 }, type: "media.purged" });

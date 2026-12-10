@@ -248,7 +248,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       {
         label: "More Like This Run",
         disabled: !m.setId,
-        onSelect: () => narrow(m, { set: { id: m.setId, title: m.setTitle || "This Run" } }),
+        onSelect: () =>
+          m.setId && narrow(m, { set: { id: m.setId, title: m.setTitle || "This Run" } }),
       },
       { label: "Similar", onSelect: () => narrow(m, { similar: { id: m.id, title: m.title } }) },
     ],

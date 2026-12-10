@@ -114,7 +114,7 @@ export type Transient = {
   /** Everything from one chat, or another thread of an origin. */
   thread?: { origin: string[]; ref: string };
   similar?: { id: number; title: string };
-  set?: { id: string; title: string };
+  set?: { id: number; title: string };
   /** A date jump: the list starts at that local day (by `until`) and pages newer items in above. */
   jump?: { day: string; until: number; label: string };
 };
@@ -201,7 +201,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,
     similar: t.similar ? String(t.similar.id) : undefined,
     strictness: t.similar ? similarity.strictness : undefined,
-    set: t.set?.id,
+    set: t.set ? String(t.set.id) : undefined,
     until: t.jump ? String(t.jump.until) : undefined,
     "origin-ref": t.thread?.ref,
     ...Object.fromEntries(
