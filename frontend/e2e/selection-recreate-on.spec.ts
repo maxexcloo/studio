@@ -5,7 +5,7 @@ test("Recreate On pairs each selected image with its run on the model and opens 
   request,
 }) => {
   const prompt = unique("A paired shell");
-  await generate(request, { prompt, n: 2, seed: 4 });
+  await generate(request, { prompt, count: 2, seed: 4 });
   await page.goto(`/images?q=${encodeURIComponent(prompt)}`);
   // Select Items waits for the search's count, as a press while the search lands can miss it.
   await expect(page.getByText("2 Images", { exact: true })).toBeVisible();

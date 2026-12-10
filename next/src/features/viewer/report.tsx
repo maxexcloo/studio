@@ -3,7 +3,6 @@ import { createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
-import { aspectOf } from "../../api/media";
 import { useSubmit } from "../../queries/jobs";
 import { useInspect, useRating } from "../../queries/media";
 import { useVisionModel } from "../../queries/models";
@@ -62,8 +61,8 @@ function Report(props: { item: StoreMedia; onClose: () => void }) {
         action: "fix",
         request: {
           prompt: `${m.prompt}, ${want}`,
-          aspectRatio: aspectOf(m) ?? "",
-          steps: m.settings.steps ?? 0,
+          size: m.settings.size,
+          steps: m.settings.steps,
           count: 1,
         },
       });

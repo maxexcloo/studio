@@ -29,7 +29,9 @@ test("Write Negative fills the negative prompt and its Undo takes it back", asyn
 test("The assistant sees the draft's references @shared", async ({ page, request }) => {
   const [reference] = (await generate(request, { prompt: unique("A reference gull") })).results;
   const prompt = unique("The gull over the pier");
-  const [media] = (await generate(request, { prompt, referenceIds: [reference] })).results;
+  const [media] = (
+    await generate(request, { prompt, references: [{ id: reference, role: "reference" }] })
+  ).results;
   await page.goto(`/images/${media}`);
   await viewer(page).getByRole("button", { name: "Recreate", exact: true }).click();
   await page.getByRole("menuitem", { name: "Recreate in Composer", exact: true }).click();

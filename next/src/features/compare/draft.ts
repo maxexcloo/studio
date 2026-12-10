@@ -1,12 +1,12 @@
-import type { CompareRunInput, JSONValue } from "studio-web/types";
+import type { CompareRunInput, StoreJobInput } from "studio-web/types";
 
 import { type Compare, switchKind, updateDraft } from "../composer/draft";
 
 type Variant = NonNullable<CompareRunInput["variants"]>[number];
-const field = (name: string) => (v: Variant) => v.settings?.[name];
-const varies = (variants: Variant[], read: (v: Variant) => JSONValue | undefined) =>
-  new Set(variants.flatMap((v) => (read(v) == null ? [] : [JSON.stringify(read(v))]))).size > 1;
-const distinct = (values: (JSONValue | undefined)[]) => [
+const field = (name: "prompt" | "seed" | "size") => (v: Variant) => v.settings?.[name];
+const varies = (variants: Variant[], read: (v: Variant) => string | number | undefined) =>
+  new Set(variants.flatMap((v) => (read(v) == null ? [] : [String(read(v))]))).size > 1;
+const distinct = (values: (string | number | undefined)[]) => [
   ...new Set(values.flatMap((v) => (v == null ? [] : [String(v)]))),
 ];
 
@@ -26,18 +26,18 @@ export function comparisonDraft(input: CompareRunInput) {
   const variants = input.variants ?? [];
   const [first] = variants;
   const kind = first?.kind.endsWith("video") ? "video" : "image";
-  const s = first?.settings ?? {};
+  const s: StoreJobInput = first?.settings ?? {};
   const axis = kind === "image" && variants.length > 1 ? axisOf(variants) : null;
   switchKind(kind);
   updateDraft({
-    prompt: axis?.axis === "prompt" ? input.prompt : String(s.prompt ?? input.prompt),
+    prompt: axis?.axis === "prompt" ? input.prompt : (s.prompt ?? input.prompt),
     model: first?.model ?? "",
-    negative: typeof s.negative_prompt === "string" ? s.negative_prompt : "",
-    size: typeof s.size === "string" ? s.size : "",
-    seed: typeof s.seed === "number" && axis?.axis !== "seed" ? String(s.seed) : "",
-    steps: typeof s.num_inference_steps === "number" ? s.num_inference_steps : undefined,
-    guidance: typeof s.guidance_scale === "number" ? s.guidance_scale : undefined,
-    sampler: typeof s.sampler === "string" ? s.sampler : undefined,
+    negative: s.negative ?? "",
+    size: s.size ?? "",
+    seed: s.seed !== undefined && axis?.axis !== "seed" ? String(s.seed) : "",
+    steps: s.steps,
+    guidance: s.guidance,
+    sampler: s.sampler,
     compare: axis && axis.values.length > 1 ? axis : null,
   });
 }

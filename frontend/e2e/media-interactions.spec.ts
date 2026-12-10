@@ -114,7 +114,9 @@ test("A result made from a reference lists it in Details and Recreate brings it 
 }) => {
   const [reference] = (await generate(request, { prompt: unique("A reference fox") })).results;
   const prompt = unique("The fox in snow");
-  const [media] = (await generate(request, { prompt, referenceIds: [reference] })).results;
+  const [media] = (
+    await generate(request, { prompt, references: [{ id: reference, role: "reference" }] })
+  ).results;
   await page.goto(`/images/${media}`);
   const details = await openDetails(page, prompt);
   await expect(details.getByRole("link", { name: "Open Reference", exact: true })).toHaveAttribute(
@@ -139,7 +141,9 @@ test("Lineage lists the results that took this one as a reference @shared", asyn
   const prompt = unique("A carved owl");
   const derived = unique("An owl lamp");
   const [media] = (await generate(request, { prompt })).results;
-  const [child] = (await generate(request, { prompt: derived, referenceIds: [media] })).results;
+  const [child] = (
+    await generate(request, { prompt: derived, references: [{ id: media, role: "reference" }] })
+  ).results;
   await page.goto(`/images/${media}`);
   const details = await openDetails(page, prompt);
   await details.getByRole("link", { name: `Derived ${derived}`, exact: true }).click();

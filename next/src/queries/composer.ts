@@ -7,11 +7,11 @@ import { libraryQueries } from "studio-web/library";
 import type {
   ChatAssistantInputInput,
   CompareRunInputInput,
-  JSONValue,
   StorePromptRecord,
+  StudioRequest,
 } from "studio-web/types";
 
-type Job = { kind: string; model: string; request: JSONValue };
+type Job = StudioRequest<"POST /api/jobs/check">;
 
 export const useRecent = (q: () => string) =>
   useQuery(() => ({ ...composerQueries.prompts("prompt", q()), select: (r) => r ?? [] }));
@@ -53,7 +53,7 @@ export const askIdeas = (model: string) =>
 /** The prompt leaves the key, so typing doesn't refetch; the estimate comes from the model's recent runs. */
 export const useEstimate = (job: () => Job) =>
   useQuery(() => ({
-    queryKey: ["estimate", { ...job(), request: { ...(job().request as object), prompt: "" } }],
+    queryKey: ["estimate", { ...job(), request: { ...job().request, prompt: "" } }],
     // An estimate is optional, so a rejected draft (no prompt yet) simply has none.
     queryFn: () =>
       api

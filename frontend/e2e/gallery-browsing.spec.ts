@@ -112,7 +112,7 @@ test("Select Items deletes a selection to Trash", async ({ page, request }) => {
 
 test("Select All downloads every matching item as one ZIP @shared", async ({ page, request }) => {
   const prompt = unique("An exported pebble");
-  await generate(request, { prompt, n: 2 });
+  await generate(request, { prompt, count: 2 });
   await page.goto("/images");
   await page.getByRole("textbox", { name: "Search Gallery", exact: true }).fill(prompt);
   await expect(tile(page, prompt)).toHaveCount(2);
@@ -132,7 +132,7 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   request,
 }) => {
   const prompt = unique("An exported pebble");
-  await generate(request, { prompt, n: 2 });
+  await generate(request, { prompt, count: 2 });
   await page.goto("/images");
   if (isPhone(page))
     await page.getByRole("button", { name: "Search Gallery", exact: true }).click();
@@ -153,7 +153,7 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   request,
 }) => {
   const prompt = unique("A counted shell");
-  await generate(request, { prompt, n: 3 });
+  await generate(request, { prompt, count: 3 });
   // Pages of two, so the gallery has loaded fewer items than match.
   await page.route(/\/api\/media\?/, (route) => {
     const url = new URL(route.request().url());
@@ -173,7 +173,7 @@ test("New results at the top of the gallery land in view", async ({ page, reques
   await page.getByRole("button", { name: "Sort Gallery", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Disliked First", exact: true }).click();
   await expect(page.locator("[data-gallery-view] [data-media-id]").first()).toBeVisible();
-  await generate(request, { prompt, n: 6 });
+  await generate(request, { prompt, count: 6 });
   await expect(tile(page, prompt).first()).toBeInViewport();
   await expect(page.getByRole("button", { name: "New Results", exact: true })).toBeHidden();
 });

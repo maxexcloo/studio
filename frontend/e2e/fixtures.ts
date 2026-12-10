@@ -184,7 +184,7 @@ export async function seed(api: APIRequestContext): Promise<Seeded> {
   const single = await generate(api, { prompt: "A gum tree at dawn", seed: 1, size: "1024x768" });
   const set = await generate(api, {
     prompt: "Harbour lights after rain",
-    n: 4,
+    count: 4,
     seed: 2,
     size: "1024x768",
   });

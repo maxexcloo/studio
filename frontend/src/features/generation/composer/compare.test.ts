@@ -63,12 +63,16 @@ test("each model in a Model comparison keeps only its own family's LoRAs and its
     [turbo, krea, flux],
     catalogue,
   ).map((variant) => variant.settings);
-  expect(first).toMatchObject({ guidance_scale: 1, num_inference_steps: 4, size: "2048x2048" });
-  expect(second).toMatchObject({ loras: ["film:0.8"], seed: 7, size: "2048x2048" });
-  expect(third).toMatchObject({ loras: ["ink:1"], seed: 7 });
+  expect(first).toMatchObject({ guidance: 1, steps: 4, size: "2048x2048" });
+  expect(second).toMatchObject({
+    loras: [{ name: "film", strength: 0.8 }],
+    seed: 7,
+    size: "2048x2048",
+  });
+  expect(third).toMatchObject({ loras: [{ name: "ink", strength: 1 }], seed: 7 });
   for (const settings of [second, third]) {
-    expect(settings).not.toHaveProperty("num_inference_steps");
-    expect(settings).not.toHaveProperty("guidance_scale");
+    expect(settings).not.toHaveProperty("steps");
+    expect(settings).not.toHaveProperty("guidance");
   }
   expect(third).not.toHaveProperty("size");
 });

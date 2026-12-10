@@ -1,8 +1,8 @@
-import { object } from "studio-web";
 // Compare in Composer: a comparison as the composer's draft, on its first variant's model and
 // settings, comparing along what its variants vary.
-import type { CompareRunInput, JSONValue } from "studio-web/types";
+import type { CompareRunInput } from "studio-web/types";
 
+import { paramsOf } from "../gallery/MediaDetailsRows";
 import { newComparison, promptLines } from "../generation/composer/compare";
 import type { CompareSetup, Draft } from "../generation/composer/draft";
 import { runDraft } from "../generation/openComposer";
@@ -14,20 +14,11 @@ const varies = (variants: Variant[], read: (variant: Variant) => unknown) =>
   new Set(
     variants.flatMap((variant) => (read(variant) == null ? [] : [JSON.stringify(read(variant))])),
   ).size > 1;
-const field = (name: string) => (variant: Variant) => variant.settings?.[name];
+const field = (name: "prompt" | "size") => (variant: Variant) => variant.settings?.[name];
 
-/** A variant's LoRAs as name and strength, from "name:strength" or { name, strength }. */
-function loras(variant: Variant) {
-  const list = variant.settings?.loras;
-  return (Array.isArray(list) ? list : []).flatMap((entry: JSONValue) => {
-    const record = object(entry);
-    const [name, strength] =
-      typeof entry === "string"
-        ? [entry.replace(/:[^:]*$/, ""), Number(entry.split(":").at(-1))]
-        : [String(record.name ?? ""), Number(record.strength)];
-    return name ? [{ name, strength: strength || 1 }] : [];
-  });
-}
+/** A variant's LoRAs as name and strength. */
+const loras = (variant: Variant) =>
+  (variant.settings?.loras ?? []).map(({ name, strength }) => ({ name, strength }));
 
 /** What the variants vary, with the choices that set it up again. */
 function setupOf(input: CompareRunInput, variants: Variant[]): Partial<CompareSetup> {
@@ -72,7 +63,12 @@ export function comparisonDraft(input: CompareRunInput): Draft {
     setup.axis === "prompt"
       ? variants.map((variant) => String(field("prompt")(variant) ?? input.prompt)).join("\n")
       : input.prompt;
-  const draft = runDraft(kind, first?.model ?? "", prompt, first?.settings ?? {});
+  const draft = runDraft(
+    kind,
+    first?.model ?? "",
+    prompt,
+    paramsOf({ settings: first?.settings ?? {} }),
+  );
   // Seeds vary afresh; the others share the first variant's seed.
   if (setup.axis === "seed") delete draft.settings.seed;
   if (

@@ -95,7 +95,7 @@ test.fixme("Select deletes a selection to Trash", async ({ page, request }) => {
 // Parity gap: The selection bar's buttons and menus do nothing when clicked.
 test.fixme("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
   const prompt = unique("A selected cairn");
-  const { results } = await generate(request, { prompt, n: 3 });
+  const { results } = await generate(request, { prompt, count: 3 });
   // One page of two that never continues, so the gallery has loaded fewer items than match.
   await page.route(/\/api\/media\?/, async (route) => {
     const url = new URL(route.request().url());
@@ -126,7 +126,7 @@ test.fixme("Select All downloads every matching item as one ZIP @shared", async 
   request,
 }) => {
   const prompt = unique("An exported pebble");
-  await generate(request, { prompt, n: 2 });
+  await generate(request, { prompt, count: 2 });
   await open(page, "/images");
   await searchGallery(page, prompt);
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
@@ -145,7 +145,7 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   request,
 }) => {
   const prompt = unique("An exported pebble");
-  await generate(request, { prompt, n: 2 });
+  await generate(request, { prompt, count: 2 });
   await open(page, "/images");
   await searchGallery(page, prompt);
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
