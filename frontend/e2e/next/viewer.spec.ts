@@ -1,7 +1,15 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique } from "../fixtures";
-import { action, closeViewer, pick, promptField, searchGallery, tile, viewerReady } from "./helpers";
+import {
+  action,
+  closeViewer,
+  pick,
+  promptField,
+  searchGallery,
+  tile,
+  viewerReady,
+} from "./helpers";
 
 /** Opens a new result in the viewer once its actions show. */
 async function view(page: Page, request: APIRequestContext) {
@@ -140,7 +148,7 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   request,
 }) => {
   const prompt = unique("A counted reed");
-  await generate(request, { prompt, n: 3 });
+  await generate(request, { prompt, count: 3 });
   // One page of two that fails to continue, so the gallery has loaded fewer items than match.
   await page.route(/\/api\/media\?/, async (route) => {
     const url = new URL(route.request().url());
