@@ -16,7 +16,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { GroupRow } from "./group";
 import { Connection } from "./health";
-import { entries, summary } from "./model";
+import { entries } from "./model";
 import { JobRow, type RowContext } from "./rows";
 
 function Jobs(props: { close: () => void }) {
@@ -30,8 +30,8 @@ function Jobs(props: { close: () => void }) {
   return (
     <>
       <Connection />
-      <Show when={rows().length} fallback={<Empty class="py-8">The queue is empty.</Empty>}>
-        <ul class="-mt-2 divide-y divide-separator">
+      <Show when={rows().length} fallback={<Empty class="py-6">The queue is empty.</Empty>}>
+        <ul class="divide-y divide-separator">
           <For each={rows()}>
             {(e) =>
               e.total > 1 ? (
@@ -48,7 +48,7 @@ function Jobs(props: { close: () => void }) {
 }
 
 /** Pause or Resume (admins), then Retry Failed, Clear Failed and Stop All. */
-function Actions() {
+export function Actions() {
   const me = useMe(),
     state = useQueueState(),
     jobs = useQueueJobs();
@@ -58,7 +58,7 @@ function Actions() {
     stop = useStopAll();
   const failed = () => (jobs.data ?? []).some((j) => j.status === "failed");
   return (
-    <div class="flex items-center gap-1">
+    <div class="flex items-center">
       <Show when={me.data?.role === "administrator"}>
         <Button size="sm" variant="ghost" onClick={() => pause.mutate(!state.data?.paused)}>
           <Icon of={state.data?.paused ? Play : Pause} />
@@ -94,17 +94,7 @@ function Actions() {
   );
 }
 
-/** The queue's popover body: the summary, its actions and every job. */
+/** The queue's popover body: every job. */
 export default function QueuePanel(props: { close: () => void }) {
-  const jobs = useQueueJobs(),
-    state = useQueueState();
-  return (
-    <>
-      <div class="-mt-1 mb-1 flex items-center justify-between gap-2">
-        <p class="truncate text-xs text-muted">{summary(state.data, jobs.data ?? [])}</p>
-        <Actions />
-      </div>
-      <Jobs close={props.close} />
-    </>
-  );
+  return <Jobs close={props.close} />;
 }

@@ -11,6 +11,7 @@ import { Popup } from "../../ui/popup";
 import { summary, UNHEALTHY } from "./model";
 
 const QueuePanel = lazy(() => import("./panel"));
+const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));
 const Health = lazy(() => import("./health").then((m) => ({ default: m.Health })));
 
 const RING = 2 * Math.PI * 17;
@@ -81,7 +82,16 @@ export function Queue() {
   const count = () => list().length;
   return (
     <Popup
-      title={count() ? `Queue · ${count()} ${count() === 1 ? "Item" : "Items"}` : "Queue"}
+      title={
+        count() ? `Queue · ${summary(state.isSuccess ? state.data : undefined, list())}` : "Queue"
+      }
+      actions={
+        <Loading fallback={null}>
+          <Errored fallback={null}>
+            <Actions />
+          </Errored>
+        </Loading>
+      }
       placement="bottom-end"
       class="w-[26rem]"
       trigger={(p) => (

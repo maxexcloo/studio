@@ -60,7 +60,7 @@ export function summary(state: StoreQueueState | undefined, jobs: StoreJob[]) {
     failed = jobs.filter((j) => j.status === "failed").length;
   return (
     [
-      state?.paused && "Queue Paused",
+      state?.paused && "Paused",
       jobs.some((j) => j.status === "running") && "Generating",
       pending && `${pending} Pending`,
       failed && `${failed} Failed`,

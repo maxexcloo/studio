@@ -15,6 +15,8 @@ type PopupProps = {
   /** Phones keep the anchored popover for small choices rather than a sheet. */
   floating?: boolean;
   footer?: JSX.Element;
+  /** Controls on the title's row. */
+  actions?: JSX.Element;
 };
 
 /** A chip popup: anchored on desktop, a bottom sheet on phones (studio's ChipPopup). */
@@ -32,7 +34,13 @@ export function Popup(props: PopupProps) {
             "aria-haspopup": "dialog",
             "aria-expanded": open() ? "true" : "false",
           })}
-          <Sheet open={open()} onOpenChange={setOpen} title={props.title} footer={props.footer}>
+          <Sheet
+            open={open()}
+            onOpenChange={setOpen}
+            title={props.title}
+            footer={props.footer}
+            actions={props.actions}
+          >
             {props.children(close)}
           </Sheet>
         </>
@@ -57,7 +65,10 @@ export function Popup(props: PopupProps) {
             class={["popover z-(--layer-popover) max-w-[calc(100vw-1rem)]", props.class ?? "w-80"]}
           >
             <div class="popover__dialog max-h-[min(60vh,36rem)] overflow-y-auto">
-              <Popover.Title class="mb-2 text-xs text-muted">{props.title}</Popover.Title>
+              <div class="flex min-h-8 items-center justify-between gap-2">
+                <Popover.Title class="truncate text-xs text-muted">{props.title}</Popover.Title>
+                {props.actions}
+              </div>
               {props.children(close)}
               <Show when={props.footer}>
                 <div class="mt-3 flex justify-end gap-2 border-t border-separator pt-3">

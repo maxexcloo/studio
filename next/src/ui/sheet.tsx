@@ -14,6 +14,8 @@ type SheetProps = {
   title: string;
   children: JSX.Element;
   footer?: JSX.Element;
+  /** Controls beside the close button. */
+  actions?: JSX.Element;
   /** Where the panel sits on desktop; phones always use a bottom sheet. */
   placement?: "bottom" | "right";
   /** Snap points as fractions of the sheet's height, 0 = fully open. */
@@ -95,6 +97,7 @@ function Panel(
             <Dialog.Title class="drawer__heading flex-1 text-[17px] md:text-base">
               {props.title}
             </Dialog.Title>
+            {props.actions}
             <Button variant="ghost" label="Close" class="-mr-2" onClick={() => props.dismiss()}>
               <Icon of={X} />
             </Button>
