@@ -1,0 +1,21 @@
+import { expect, open, test, unique } from "../fixtures";
+
+test("Build adds phrases by label, applies a pack over their sections and removes one", async ({
+  page,
+}) => {
+  const own = unique("a cat on a windowsill");
+  await open(page, "/create");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(own);
+  await page.getByRole("button", { name: "Build", exact: true }).click();
+  const build = page.getByRole("dialog", { name: "Build", exact: true });
+  await build.getByRole("button", { name: "Golden Hour", exact: true }).click();
+  await expect(build.getByRole("button", { name: "Remove golden hour light" })).toBeVisible();
+  await build.getByRole("button", { name: "Film Noir", exact: true }).click();
+  await build.getByRole("button", { name: "Remove low angle", exact: true }).click();
+  const prompt = build.getByRole("group", { name: "In the Prompt", exact: true });
+  await expect(prompt).toContainText(own);
+  for (const kept of ["in a neon-lit alley", "cinematic still", "high-contrast chiaroscuro"])
+    await expect(prompt.getByRole("button", { name: `Remove ${kept}` })).toBeVisible();
+  await expect(prompt.getByRole("button", { name: "Remove low angle" })).toBeHidden();
+  await expect(prompt.getByRole("button", { name: "Remove golden hour light" })).toBeHidden();
+});
