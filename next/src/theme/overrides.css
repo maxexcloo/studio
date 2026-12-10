@@ -126,3 +126,18 @@ body {
 .tick {
   animation: tick 220ms var(--ease-spring);
 }
+
+/* One radius for every menu, select and popover, and thin theme-aware scroll bars. */
+.popover,
+.dropdown__popover,
+.select__popover {
+  border-radius: var(--radius-overlay);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent) transparent;
+}
+/* The date scrubber is the gallery's scroll bar. */
+:has([role="slider"][aria-label="Date"]) {
+  scrollbar-width: none;
+}
