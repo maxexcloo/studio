@@ -13,7 +13,7 @@ import { Deck } from "./deck";
 import { Past } from "./past";
 import { Projects } from "./projects";
 import { DreamSettings } from "./settings-sheet";
-import { DREAM_VIEWS, setSettingsOpen, setSince, type DreamView } from "./state";
+import { DREAM_VIEWS, setSettingsOpen, type DreamView } from "./state";
 import { Suggestions } from "./suggestions";
 
 /** Dream: the deck to judge, and the projects, suggestions and past results behind it (`/dream/:view`). */
@@ -26,7 +26,7 @@ export default function Dream() {
   let scroller!: HTMLDivElement;
   onSettled(() => {
     scrollers.set("dream", scroller);
-    void recordVisit().then((r) => setSince(r.since));
+    void recordVisit();
   });
   return (
     <div class="flex h-full flex-col">

@@ -4,7 +4,6 @@ import { createSignal, For, Show } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
 import { paramsOf, thumbUrl } from "../../api/media";
-import { useComparisonOf } from "../../queries/compare";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -34,8 +33,7 @@ const link = "underline underline-offset-2";
 export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const models = useModels(),
-    cloud = useCloudModels(),
-    comparison = useComparisonOf(() => props.item);
+    cloud = useCloudModels();
   const p = () => paramsOf(props.item);
   const [more, setMore] = createSignal(false);
   const versions = useVersions(() => props.item.id);
@@ -125,10 +123,10 @@ export function Details(props: { item: StoreMedia }) {
             )}
           </Show>
         </Row>
-        <Show when={ready(comparison)}>
-          {(c) => (
+        <Show when={props.item.comparisonId}>
+          {(id) => (
             <Row label="Comparison">
-              <button type="button" class={link} onClick={() => navigate(`/compare/${c().id}`)}>
+              <button type="button" class={link} onClick={() => navigate(`/compare/${id()}`)}>
                 Open Comparison
               </button>
             </Row>

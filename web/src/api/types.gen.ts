@@ -774,7 +774,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/cards": {
     params: Record<string, never>;
-    query: { "cursor"?: string; "kind"?: string; "status"?: string; };
+    query: { "cursor"?: string; "kind"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -782,7 +782,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/comparisons": {
     params: Record<string, never>;
-    query: { "cursor"?: string; "kind"?: string; "status"?: string; };
+    query: { "cursor"?: string; "kind"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
@@ -854,7 +854,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/dream/projects/{id}/results": {
     params: { "id": string; };
-    query: { "cursor"?: string; "kind"?: string; "status"?: string; };
+    query: { "cursor"?: string; "kind"?: string; };
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
