@@ -148,18 +148,18 @@ export function SideBar(props: { item?: StoreMedia; winner: boolean; onPick: () 
       {(m) => (
         <ActionBar>
           <ActionButton
-            label={m().verdict === "like" ? "Unstar" : "Star"}
-            on={m().verdict === "like"}
+            label={m().verdict === "star" ? "Unstar" : "Star"}
+            on={m().verdict === "star"}
             onClick={() => rating.star(m())}
           >
-            <Icon of={Star} class={{ "pop fill-star text-star": m().verdict === "like" }} />
+            <Icon of={Star} class={{ "pop fill-star text-star": m().verdict === "star" }} />
           </ActionButton>
           <ActionButton
-            label={m().verdict === "dislike" ? "Unhide" : "Hide"}
-            on={m().verdict === "dislike"}
+            label={m().verdict === "hide" ? "Unhide" : "Hide"}
+            on={m().verdict === "hide"}
             onClick={() => rating.hide(m())}
           >
-            <Icon of={EyeOff} class={{ "opacity-60": m().verdict !== "dislike" }} />
+            <Icon of={EyeOff} class={{ "opacity-60": m().verdict !== "hide" }} />
           </ActionButton>
           <ActionButton
             label={props.winner ? "Winner" : "Pick Winner"}

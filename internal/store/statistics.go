@@ -19,9 +19,9 @@ type UsageRecord struct {
 	Outputs   int64    `json:"outputs"`
 	// Milliseconds is the time providers spent on the finished jobs.
 	Milliseconds int64 `json:"milliseconds"`
-	// Liked and Rated count the outputs liked and those liked or disliked.
-	Liked int64 `json:"liked"`
-	Rated int64 `json:"rated"`
+	// Starred and Marked count the outputs starred and those starred or hidden.
+	Starred int64 `json:"starred"`
+	Marked  int64 `json:"marked"`
 }
 
 type JobTiming struct {
@@ -34,7 +34,7 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 	rows, err := s.read.QueryContext(ctx, `SELECT date(created_at/1000,'unixepoch'),model,kind,provider,
 	  sum(status='done'),sum(status='failed'),sum((SELECT count(*) FROM media WHERE job_id = jobs.id)),
 	  sum(CASE WHEN status='done' AND updated_at>started_at THEN updated_at-started_at ELSE 0 END),
-	  sum((SELECT count(*) FROM media WHERE job_id = jobs.id AND verdict='like')),
+	  sum((SELECT count(*) FROM media WHERE job_id = jobs.id AND verdict='star')),
 	  sum((SELECT count(*) FROM media WHERE job_id = jobs.id AND verdict<>'neutral'))
 	  FROM jobs WHERE account_id=? AND created_at>=?
 	  GROUP BY 1,2,3,4 ORDER BY 1 DESC,3,4,2 LIMIT 5000`, account, start)
@@ -43,7 +43,7 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 	}
 	return Collect(rows, func(rows *sql.Rows) (UsageRecord, error) {
 		var row UsageRecord
-		err := rows.Scan(&row.Day, &row.Model, &row.Kind, &row.Provider, &row.Completed, &row.Failed, &row.Outputs, &row.Milliseconds, &row.Liked, &row.Rated)
+		err := rows.Scan(&row.Day, &row.Model, &row.Kind, &row.Provider, &row.Completed, &row.Failed, &row.Outputs, &row.Milliseconds, &row.Starred, &row.Marked)
 		return row, err
 	})
 }

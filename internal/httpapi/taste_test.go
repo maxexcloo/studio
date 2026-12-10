@@ -128,8 +128,8 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	}
 
 	verdict := fmt.Sprintf("/api/media/%d/verdict", forest.ID)
-	request(t, f, "PUT", verdict, `{"verdict":"like"}`, nil, 200).Body.Close()
-	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", city.ID), `{"verdict":"dislike"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", verdict, `{"verdict":"star"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", city.ID), `{"verdict":"hide"}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	pair := fmt.Sprintf(`{"winnerId":%d,"otherId":%d}`, forest.ID, city.ID)
 	vote := readJSON[struct{ ID int64 }](t, request(t, f, "POST", base+"/ratings", pair, nil, 201))
@@ -185,7 +185,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 		t.Fatalf("reset retained training: %+v", e)
 	}
 
-	request(t, f, "PUT", verdict, `{"verdict":"dislike"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", verdict, `{"verdict":"hide"}`, nil, 200).Body.Close()
 	if e := explain(); e.Samples != 1 || len(e.Liked) != 0 {
 		t.Fatalf("new verdict was not learnt: %+v", e)
 	}
@@ -198,13 +198,13 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	}
 
 	// What Studio learnt is kept until an event says the account's taste changed.
-	if _, err := f.db.Verdict(t.Context(), 1, city.ID, new("like")); err != nil {
+	if _, err := f.db.Verdict(t.Context(), 1, city.ID, new("star")); err != nil {
 		t.Fatal(err)
 	}
 	if e := explain(); e.Samples != 0 {
 		t.Fatalf("learnt taste was recomputed without a change: %+v", e)
 	}
-	request(t, f, "PUT", verdict, `{"verdict":"dislike"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", verdict, `{"verdict":"hide"}`, nil, 200).Body.Close()
 	if e := explain(); e.Samples != 2 {
 		t.Fatalf("learnt taste was not recomputed after a verdict: %+v", e)
 	}
@@ -239,7 +239,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.db.Verdict(t.Context(), account, item.ID, new("like")); err != nil {
+		if _, err := f.db.Verdict(t.Context(), account, item.ID, new("star")); err != nil {
 			t.Fatal(err)
 		}
 	}

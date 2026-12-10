@@ -205,9 +205,9 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		if c.teaches {
 			switch {
 			case ch.verdict == "like":
-				verdict = "like"
+				verdict = "star"
 			case ch.verdict == "pass" && ch.weight < 0 && vote.Action != "rate":
-				verdict = "dislike"
+				verdict = "hide"
 			case ch.weight != 0:
 				weights[media] = ch.weight
 			}
@@ -247,7 +247,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	return out, err
 }
 
-// setMember stores a member's choice and, for a like or disliking pass, its media verdict, keeping
+// setMember stores a member's choice and, for a like or disliking pass, its media verdict (star or hide), keeping
 // the verdict it replaced for Undo. Kept and liked results join the gallery.
 func setMember(ctx context.Context, tx *sql.Tx, account, card, media int64, choice, verdict string) error {
 	var previous *string

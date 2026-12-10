@@ -13,9 +13,8 @@ import (
 )
 
 type MediaMarks struct {
-	Favourite *bool   `json:"favourite,omitempty"`
-	Viewed    *bool   `json:"viewed,omitempty"`
-	Review    *string `json:"review,omitempty"`
+	Viewed *bool   `json:"viewed,omitempty"`
+	Review *string `json:"review,omitempty"`
 }
 
 func (s *Store) MarkMedia(ctx context.Context, account, id int64, marks MediaMarks) (Media, error) {
@@ -25,11 +24,10 @@ func (s *Store) MarkMedia(ctx context.Context, account, id int64, marks MediaMar
 func markMedia(ctx context.Context, db interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, account, id int64, marks MediaMarks) (Media, error) {
-	return scanMedia(db.QueryRowContext(ctx, `UPDATE media SET favourite=coalesce(?1,favourite),
-		viewed_at=CASE ?2 WHEN true THEN coalesce(viewed_at,?3) WHEN false THEN NULL ELSE viewed_at END,
-		review=coalesce(?4,review)
-		WHERE account_id=?5 AND id=?6 AND deleted_at IS NULL RETURNING `+mediaColumns,
-		marks.Favourite, marks.Viewed, time.Now().UnixMilli(), marks.Review, account, id))
+	return scanMedia(db.QueryRowContext(ctx, `UPDATE media SET viewed_at=CASE ?1 WHEN true THEN coalesce(viewed_at,?2) WHEN false THEN NULL ELSE viewed_at END,
+		review=coalesce(?3,review)
+		WHERE account_id=?4 AND id=?5 AND deleted_at IS NULL RETURNING `+mediaColumns,
+		marks.Viewed, time.Now().UnixMilli(), marks.Review, account, id))
 }
 
 type GalleryPeriod struct {
@@ -307,21 +305,8 @@ func (s *Store) DeleteCollection(ctx context.Context, account int64, id string) 
 	return s.write.QueryRowContext(ctx, `DELETE FROM gallery_collections WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
 }
 
-// ReportMedia dislikes an item, records its issue and marks it reviewed, together.
+// ReportMedia records an item's issue and marks it reviewed, together.
 func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string) (Media, error) {
-	var item Media
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		disliked, reviewed := "dislike", "reviewed"
-		if _, err := SetVerdict(ctx, tx, account, id, &disliked); err != nil {
-			return err
-		}
-		var err error
-		if item, err = markMedia(ctx, tx, account, id, MediaMarks{Review: &reviewed}); err != nil {
-			return err
-		}
-		item.Issue = issue
-		_, err = tx.ExecContext(ctx, "UPDATE media SET issue=? WHERE id=?", issue, id)
-		return err
-	})
-	return item, err
+	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET issue=?1, review='reviewed'
+		WHERE account_id=?2 AND id=?3 AND deleted_at IS NULL RETURNING `+mediaColumns, issue, account, id))
 }

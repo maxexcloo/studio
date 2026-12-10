@@ -14,8 +14,8 @@ import { cachedJob, upsertJob } from "./jobs.ts";
 import { cachedMedia, upsertMedia } from "./media.ts";
 import { mutationOptions } from "./options.ts";
 
-export type Verdict = "dislike" | "like" | "neutral";
-type MediaFields = Pick<StoreMedia, "deletedAt" | "favourite" | "verdict" | "viewedAt">;
+export type Verdict = "hide" | "neutral" | "star";
+type MediaFields = Pick<StoreMedia, "deletedAt" | "verdict" | "viewedAt">;
 type MediaChange = { id: number; previous?: Partial<MediaFields> };
 
 /** Applies new field values to a cached item and remembers the values they replaced. */
@@ -37,44 +37,41 @@ function rollBackMedia(client: QueryClient) {
   };
 }
 
-/**
- * Sets a verdict, with an issue only for a dislike; `null` undoes the latest verdict change, which
- * only the server can resolve.
- */
+/** Sets a verdict; `null` undoes the latest verdict change, which only the server can resolve. */
 export const verdictMutation = (client: QueryClient) =>
   mutationOptions({
-    mutationFn: ({
-      id,
-      issue,
-      verdict,
-    }: {
-      id: number;
-      issue?: string;
-      verdict: Verdict | null;
-    }) => {
+    mutationFn: ({ id, verdict }: { id: number; verdict: Verdict | null }) => {
       const params = { id: String(id) };
       return verdict === null
         ? api.request("DELETE /api/media/{id}/verdict", { params })
-        : api.request("PUT /api/media/{id}/verdict", { body: { issue, verdict }, params });
+        : api.request("PUT /api/media/{id}/verdict", { body: { verdict }, params });
     },
     onError: rollBackMedia(client),
     onMutate: ({ id, verdict }) =>
       verdict === null ? { id } : changeMedia(client, id, { verdict }),
   });
 
-/** Marks an item favourite or viewed; a favourite is a star kept apart from its verdict. */
+/** Records what is wrong with an item, which also marks it reviewed. */
+export const reportMutation = () =>
+  mutationOptions({
+    mutationFn: ({ id, issue }: { id: number; issue: string }) =>
+      api.request("POST /api/media/{id}/report", { body: { issue }, params: { id: String(id) } }),
+  });
+
+/** Marks an item viewed or reviewed. */
 export const marksMutation = (client: QueryClient) =>
   mutationOptions({
     mutationFn: ({ id, marks }: { id: number; marks: StoreMediaMarksInput }) =>
       api.request("PATCH /api/media/{id}/marks", { body: marks, params: { id: String(id) } }),
     onError: rollBackMedia(client),
     onMutate: ({ id, marks }) =>
-      changeMedia(client, id, {
-        ...(typeof marks.favourite === "boolean" ? { favourite: marks.favourite } : {}),
-        ...(typeof marks.viewed === "boolean"
+      changeMedia(
+        client,
+        id,
+        typeof marks.viewed === "boolean"
           ? { viewedAt: marks.viewed ? Date.now() : undefined }
-          : {}),
-      }),
+          : {},
+      ),
   });
 
 export const trashMutation = (client: QueryClient) =>

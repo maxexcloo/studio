@@ -24,10 +24,9 @@ export type DateFilter = "" | keyof typeof dateDays;
 export type GalleryFilters = Record<Facet, string[]> & {
   comparison: "" | "compared" | "standalone";
   date: DateFilter;
-  favourite: boolean;
   originals: boolean;
-  /** Disliked items show only under Disliked; All leaves them out. */
-  rating: "" | "dislike" | "like" | "neutral";
+  /** Hidden items show only under Disliked; All leaves them out. */
+  rating: "" | "hide" | "neutral" | "star";
   viewed: "" | "unviewed" | "viewed";
   /** Finished leaves unfinished and failed work tiles out; the server never sees it. */
   work: "" | "finished";
@@ -37,7 +36,6 @@ export const emptyFilters: GalleryFilters = {
   aspects: [],
   comparison: "",
   date: "",
-  favourite: false,
   loras: [],
   models: [],
   origins: [],
@@ -52,15 +50,14 @@ export const emptyFilters: GalleryFilters = {
 export const sortLabels = {
   newest: "Newest First",
   oldest: "Oldest First",
-  liked: "Liked First",
-  disliked: "Disliked First",
+  starred: "Liked First",
   random: "Random",
   variety: "Variety",
 };
 export type Sort = keyof typeof sortLabels;
 export const sortGroups = [
   { newest: sortLabels.newest, oldest: sortLabels.oldest },
-  { liked: sortLabels.liked, disliked: sortLabels.disliked },
+  { starred: sortLabels.starred },
   { random: sortLabels.random, variety: sortLabels.variety },
 ];
 /** Random and Variety keep one order for the session, so paging and returning agree. */
@@ -120,11 +117,9 @@ function filterParams(filters: GalleryFilters): MediaFilter {
     if (filters[facet].length) filter[facetParams[facet]] = filters[facet];
   if (filters.comparison) filter.comparison = filters.comparison;
   if (filters.date) filter.from = String(startOfDays(dateDays[filters.date]));
-  if (filters.favourite) filter.favourite = "true";
   if (filters.originals) filter.originals = "true";
-  // All leaves disliked items out; the Disliked rating shows them.
+  // All leaves hidden items out; the Disliked rating shows them.
   if (filters.rating) filter.verdict = filters.rating;
-  else filter["exclude-disliked"] = "true";
   if (filters.viewed) filter.viewed = String(filters.viewed === "viewed");
   return filter;
 }
@@ -198,8 +193,6 @@ export function storedFilter({ filters, kind, query, sort, uploads }: GalleryCho
   const filter: StoreGalleryFilterInput = {
     aspects: list(filters.aspects),
     comparison: filters.comparison || undefined,
-    excludeDisliked: !filters.rating || undefined,
-    favourite: filters.favourite || undefined,
     kind,
     loras: list(filters.loras),
     models: list(filters.models),
@@ -219,7 +212,7 @@ export function storedFilter({ filters, kind, query, sort, uploads }: GalleryCho
 }
 
 const isSort = (value: unknown): value is Sort => typeof value === "string" && value in sortLabels;
-const ratings = ["dislike", "like", "neutral"] as const;
+const ratings = ["hide", "neutral", "star"] as const;
 
 /**
  * A saved view's stored filter as gallery choices. Its date filter was stored as an instant, so
@@ -233,7 +226,6 @@ export function choiceOf(stored: StoreGalleryFilterInput): ShownChoice {
       stored.comparison === "compared" || stored.comparison === "standalone"
         ? stored.comparison
         : "",
-    favourite: stored.favourite === true,
     work: stored.finished === true ? "finished" : "",
     loras: stored.loras ?? [],
     models: stored.models ?? [],

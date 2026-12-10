@@ -25,13 +25,16 @@ export default function Usage() {
   const ui = useInterfaceUsage();
   const change = useInterfaceUsageChange();
   const rows = createMemo(() => {
-    const by = new Map<string, { outputs: number; liked: number; rated: number; failed: number }>();
+    const by = new Map<
+      string,
+      { outputs: number; starred: number; marked: number; failed: number }
+    >();
     for (const u of usage.data ?? []) {
-      const t = by.get(u.model) ?? { outputs: 0, liked: 0, rated: 0, failed: 0 };
+      const t = by.get(u.model) ?? { outputs: 0, starred: 0, marked: 0, failed: 0 };
       by.set(u.model, {
         outputs: t.outputs + u.outputs,
-        liked: t.liked + u.liked,
-        rated: t.rated + u.rated,
+        starred: t.starred + u.starred,
+        marked: t.marked + u.marked,
         failed: t.failed + u.failed,
       });
     }
@@ -76,7 +79,7 @@ export default function Usage() {
                 <span class="truncate">{modelName(models.data, r.model)}</span>
                 <span class="text-muted tabular-nums">
                   {r.outputs} results
-                  {r.rated ? ` · ${Math.round((r.liked / r.rated) * 100)}% liked` : ""}
+                  {r.marked ? ` · ${Math.round((r.starred / r.marked) * 100)}% starred` : ""}
                   {r.failed ? ` · ${r.failed} failed` : ""}
                 </span>
               </div>

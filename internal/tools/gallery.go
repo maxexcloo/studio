@@ -27,7 +27,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 		"search": {Title: "Search Gallery", Call: s.search, InputSchema: plugin.Schema(`
 "query":{"type":"string","description":"Words from prompts, titles and notes."},
 "kind":{"enum":["image","video"],"description":"Only images or videos."},
-"verdict":{"enum":["like","dislike","neutral"],"description":"Only items with this rating."},
+"verdict":{"enum":["star","hide","neutral"],"description":"Only starred, only hidden or only unmarked items; hidden items are left out otherwise."},
 "models":{"type":"array","items":{"type":"string"},"description":"Only items from these models."},
 "loras":{"type":"array","items":{"type":"string"},"description":"Only items made with any of these LoRAs."},
 "tags":{"type":"array","items":{"type":"string"},"description":"Only items with any of these tags."},
@@ -37,14 +37,13 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},
 "originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
 "review":{"enum":["pending","reviewed"],"description":"Only items in this review state."},
-"favourite":{"type":"boolean","description":"Only favourites, or only others."},
 "viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
 "set":{"type":"integer","minimum":1,"description":"Only one result set."},
 "collection":{"type":"string","description":"Only one collection."},
 "from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
 "until":{"type":"string","description":"Made before YYYY-MM-DD."},
 "trash":{"type":"boolean","description":"Search the trash instead."},
-"sort":{"enum":["newest","oldest","liked","disliked","random","variety"],"description":"Order; defaults to newest. random and variety take a seed."},
+"sort":{"enum":["newest","oldest","starred","random","variety"],"description":"Order; defaults to newest. random and variety take a seed."},
 "seed":{"type":"string","description":"random and variety: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
 "sets":{"type":"boolean","description":"List result sets instead of items."},
@@ -61,15 +60,15 @@ func (s services) galleryTools() map[string]plugin.Tool {
 `+galleryIDs, `"action","ids"`),
 			Description: "Read gallery items with their links, an item's versions, or a link to download items as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: plugin.Schema(`
-"action":{"enum":["like","dislike","clear_rating","favourite","unfavourite","viewed","restore","details","review","save_frame","video_edit"],"description":"What to do to the items; details sets the title and notes."},
+"action":{"enum":["star","hide","clear_mark","report","viewed","restore","details","review","save_frame","video_edit"],"description":"What to do to the items; details sets the title and notes."},
 `+galleryIDs+`,
 "title":{"type":"string","description":"details: the new title."},
 "notes":{"type":"string","description":"details: the new notes."},
-"issue":{"type":"string","description":"dislike: what is wrong, such as Hands: six fingers."},
+"issue":{"type":"string","description":"report: what is wrong, such as Hands: six fingers."},
 "review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action","ids"`),
-			Description: "Act on gallery items: like, or dislike with an optional issue, favourite, mark viewed, restore from the trash, set the title and notes, set review state, save a video frame or edit a video."},
+			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue, mark viewed, restore from the trash, set the title and notes, set review state, save a video frame or edit a video."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
@@ -84,7 +83,6 @@ type searchArgs struct {
 	Verdict    string   `json:"verdict"`
 	Models     []string `json:"models"`
 	Review     string   `json:"review"`
-	Favourite  *bool    `json:"favourite"`
 	Viewed     *bool    `json:"viewed"`
 	Set        int64    `json:"set"`
 	Collection string   `json:"collection"`
@@ -160,9 +158,6 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 		if len(*list.from) > 0 {
 			*list.to = *list.from
 		}
-	}
-	if args.Favourite != nil {
-		filter.Favourite = args.Favourite
 	}
 	if args.Viewed != nil {
 		filter.Viewed = args.Viewed
@@ -358,31 +353,23 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		}
 		return plugin.MediaLinks(item), err
 	}
-	yes, no := true, false
+	yes := true
 	switch args.Action {
-	case "like":
+	case "star", "hide":
 		return verdict(&args.Action)
-	case "dislike":
-		if args.Issue == "" {
-			return verdict(&args.Action)
-		}
+	case "clear_mark":
+		neutral := "neutral"
+		return verdict(&neutral)
+	case "report":
 		issue, err := store.CleanIssue(args.Issue)
 		if err != nil {
 			return nil, invalid(err.Error())
 		}
 		item, err := s.Store.ReportMedia(ctx, a.ID, id, issue)
 		if err == nil {
-			s.PublishCore(a.ID, "media.verdict", item)
 			s.PublishCore(a.ID, "media.marked", item)
 		}
 		return plugin.MediaLinks(item), err
-	case "clear_rating":
-		neutral := "neutral"
-		return verdict(&neutral)
-	case "favourite":
-		return mark(store.MediaMarks{Favourite: &yes})
-	case "unfavourite":
-		return mark(store.MediaMarks{Favourite: &no})
 	case "viewed":
 		return mark(store.MediaMarks{Viewed: &yes})
 	case "review":

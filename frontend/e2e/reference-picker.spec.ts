@@ -105,7 +105,7 @@ test("The References gallery takes the gallery's filters @shared", async ({ page
   const words = unique("A filtered shell");
   const [liked] = (await generate(request, { prompt: `${words} liked` })).results;
   await generate(request, { prompt: `${words} unrated` });
-  const rated = await request.put(`/api/media/${liked}/verdict`, { data: { verdict: "like" } });
+  const rated = await request.put(`/api/media/${liked}/verdict`, { data: { verdict: "star" } });
   expect(rated.ok()).toBe(true);
   await page.goto("/images");
   const { choices } = await openReferenceChoices(page);

@@ -34,9 +34,12 @@ export const viewButton = (page: Page) =>
 export const pick = (page: Page, name: string) =>
   page.getByRole("menu").getByText(name, { exact: true }).click();
 
+/** Picks a view; the View menu's checked rows keep it open, so Escape closes it. */
 export async function chooseView(page: Page, view: string) {
   await viewButton(page).click();
   await pick(page, view);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
 }
 
 /** Opens the Filters panel. */

@@ -59,10 +59,6 @@ test("Number keys pick the winner, which likes it, and again clears it", async (
   const clear = page.getByRole("button", { name: "Clear Winner Fixture Image B", exact: true });
   await expect(clear).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await read(request, id)).winnerId).toBe(second);
-  // Picking a winner likes it.
-  await expect
-    .poll(async () => (await (await request.get(`/api/media/${second}`)).json()).verdict)
-    .toBe("like");
   await expect(page.getByText("2 Variants · Winner Picked")).toBeVisible();
   await page.keyboard.press("2");
   await expect(
@@ -71,26 +67,24 @@ test("Number keys pick the winner, which likes it, and again clears it", async (
   await expect.poll(async () => (await read(request, id)).winnerId).toBeUndefined();
 });
 
-test("A comparison's winner is a liked variant the list can filter by @shared", async ({
+test("A comparison with a liked variant can be filtered by it @shared", async ({
   page,
   request,
 }) => {
   const title = unique("Orchard Pair");
   const first = await upload(request, "Windfall.png", [200, 90, 60]);
   const second = await upload(request, "Blossom.png", [230, 180, 200]);
-  const id = await compare(request, title, [first, second]);
+  await compare(request, title, [first, second]);
   const card = page.getByRole("button", { name: `Open Comparison: ${title}`, exact: true });
   const list = (verdict: string) =>
     `/images/comparisons?q=${encodeURIComponent(title)}&verdict=${verdict}`;
-  await page.goto(list("like"));
+  await page.goto(list("star"));
   await expect(page.getByText("No matches.")).toBeVisible();
-  const picked = await request.put(`/api/plugins/compare/comparisons/${id}/winner`, {
-    data: { mediaId: first },
-  });
+  const picked = await request.put(`/api/media/${first}/verdict`, { data: { verdict: "star" } });
   expect(picked.ok()).toBe(true);
-  await page.goto(list("like"));
+  await page.goto(list("star"));
   await expect(card).toBeVisible();
-  await page.goto(list("dislike"));
+  await page.goto(list("hide"));
   await expect(page.getByText("No matches.")).toBeVisible();
 });
 

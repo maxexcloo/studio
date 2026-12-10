@@ -33,8 +33,8 @@ import { useInComposer } from "./useInComposer";
 import { type Row, useRecords, withDrafts } from "./useRecords";
 
 const ratings = [
-  { icon: icons.like, label: "Like", value: "like" },
-  { icon: icons.dislike, label: "Dislike", value: "dislike" },
+  { icon: icons.like, label: "Like", value: "star" },
+  { icon: icons.dislike, label: "Dislike", value: "hide" },
 ] as const;
 
 const views = [

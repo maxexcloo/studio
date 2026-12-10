@@ -118,15 +118,15 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
     return true;
   };
   const download = () => !tooMany(exportLimit) && run.mutate(() => exportZip(ids, upscaleShown));
-  const rated = (rating: "dislike" | "like") =>
+  const rated = (rating: "hide" | "star") =>
     ids.length === items.length && items.every((item) => item.verdict === rating);
-  const rate = (rating: "dislike" | "like") => {
+  const rate = (rating: "hide" | "star") => {
     const all = rated(rating);
     bulk(all ? "neutral" : rating, () => {
-      if (all || rating !== "dislike") return;
+      if (all || rating !== "hide") return;
       // Undo gives each item back the rating it had, unrated where it wasn't loaded.
       showUndo(ids.length === 1 ? "Disliked" : `${ids.length} disliked`, () => {
-        for (const verdict of ["like", "neutral"] as const) {
+        for (const verdict of ["star", "neutral"] as const) {
           const back = ids.filter((id) => (loaded.get(id)?.verdict ?? "neutral") === verdict);
           if (back.length) void bulkMedia(verdict, back);
         }
@@ -224,15 +224,15 @@ export function useSelectionActions(selection: GallerySelection, trash: boolean)
           }),
         ids.length > 0 &&
           itemAction("like", {
-            pressed: rated("like"),
+            pressed: rated("star"),
             disabled: busy,
-            onClick: () => rate("like"),
+            onClick: () => rate("star"),
           }),
         ids.length > 0 &&
           itemAction("dislike", {
-            pressed: rated("dislike"),
+            pressed: rated("hide"),
             disabled: busy,
-            onClick: () => rate("dislike"),
+            onClick: () => rate("hide"),
           }),
         ids.length > 0 &&
           itemAction("delete", { disabled: busy, onClick: () => setConfirming("delete") }),

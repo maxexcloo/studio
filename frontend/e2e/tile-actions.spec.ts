@@ -1,7 +1,7 @@
 import { expect, generate, test, tile, unique, viewer } from "./fixtures";
 
 /** Item actions every tile menu offers. */
-const actions = ["Similar", "Favourite", "Like", "Dislike", "Delete"];
+const actions = ["Similar", "Like", "Dislike", "Delete"];
 
 test("A tile's context menu likes it without opening the viewer @shared", async ({
   page,
@@ -11,7 +11,7 @@ test("A tile's context menu likes it without opening the viewer @shared", async 
   const { results } = await generate(request, { prompt });
   await page.goto("/images");
   await tile(page, prompt).click({ button: "right" });
-  // Like and Favourite are toggles, each saying whether it is on.
+  // Like is a toggle saying whether it is on.
   const like = page.getByRole("menuitemcheckbox", { name: "Like", exact: true });
   await expect(like).not.toBeChecked();
   await like.click();
@@ -19,7 +19,7 @@ test("A tile's context menu likes it without opening the viewer @shared", async 
   await expect(viewer(page)).toBeHidden();
   await expect
     .poll(async () => (await (await request.get(`/api/media/${results[0]}`)).json()).verdict)
-    .toBe("like");
+    .toBe("star");
   await tile(page, prompt).click({ button: "right" });
   await expect(like).toBeChecked();
 });

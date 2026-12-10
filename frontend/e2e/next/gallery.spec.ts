@@ -108,7 +108,7 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
   );
   await bar.getByRole("button", { name: "Star", exact: true }).click();
   const body = (await starred).postDataJSON();
-  expect(body).toMatchObject({ action: "like" });
+  expect(body).toMatchObject({ action: "star" });
   expect([...body.ids].sort()).toEqual([...results].sort());
 });
 

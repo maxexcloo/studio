@@ -109,7 +109,7 @@ func likedImage(t *testing.T, f fixture, limit int) int64 {
 	if json.Unmarshal(done.data, &result) != nil || result.ID != job.ID || len(result.Results) != 1 {
 		t.Fatalf("the liked image was not made: %s", done.data)
 	}
-	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", result.Results[0].ID), `{"verdict":"like"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", result.Results[0].ID), `{"verdict":"star"}`, nil, 200).Body.Close()
 	return result.Results[0].ID
 }
 
@@ -200,7 +200,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	if ids := galleryIDs(t, f); len(ids) != 2 || ids[0] != a {
 		t.Fatalf("only the liked member should join the gallery: %v", ids)
 	}
-	if mediaVerdict(t, f, a) != "like" || mediaVerdict(t, f, b) != "dislike" {
+	if mediaVerdict(t, f, a) != "star" || mediaVerdict(t, f, b) != "hide" {
 		t.Fatal("a Super Like and a Not My Taste pass should set the media verdicts")
 	}
 	learnt := readJSON[struct{ Learnt map[string]float64 }](t, request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200)).Learnt

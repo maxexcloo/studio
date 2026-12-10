@@ -9,14 +9,14 @@ import { selection, setSelecting, setSelection, type Kind } from "./state";
 export function useSelectionMenu(kind: () => Kind) {
   const bulk = useBulk();
   const ids = () => [...selection(kind())].filter((id) => id > 0);
-  const run = (action: "like" | "dislike") =>
+  const run = (action: "star" | "hide") =>
     void bulk.mutate({ action, ids: ids() }).then(() => setSelecting(kind(), false), noop);
   return (): MenuItem[] => [
     { label: "Exit Selection", onSelect: () => setSelecting(kind(), false) },
     { label: "Select All", onSelect: () => void selectAll(kind()) },
     { label: "Select None", onSelect: () => setSelection(kind(), []) },
-    { divider: true, label: "Star", disabled: !ids().length, onSelect: () => run("like") },
-    { label: "Hide", disabled: !ids().length, onSelect: () => run("dislike") },
+    { divider: true, label: "Star", disabled: !ids().length, onSelect: () => run("star") },
+    { label: "Hide", disabled: !ids().length, onSelect: () => run("hide") },
     {
       label: "Delete",
       danger: true,

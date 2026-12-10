@@ -17,7 +17,7 @@ const MAX = 8;
 const SORTS = ["Liked First", "Name"];
 const sorters: Record<string, (a: LibraryLora, b: LibraryLora) => number> = {
   "Liked First": (a, b) =>
-    Number(b.rating === "like") - Number(a.rating === "like") || a.name.localeCompare(b.name),
+    Number(b.rating === "star") - Number(a.rating === "star") || a.name.localeCompare(b.name),
   Name: (a, b) => a.name.localeCompare(b.name),
 };
 
@@ -186,10 +186,10 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
                 class="flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 md:min-h-9"
               >
                 <span class="min-w-0 flex-1 truncate">{l.name}</span>
-                <Show when={l.rating === "like"}>
+                <Show when={l.rating === "star"}>
                   <Icon of={Star} class="size-3.5 fill-star text-star" />
                 </Show>
-                <Show when={l.rating === "dislike"}>
+                <Show when={l.rating === "hide"}>
                   <Icon of={EyeOff} class="size-3.5 text-muted" />
                 </Show>
               </button>

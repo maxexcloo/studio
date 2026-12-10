@@ -98,7 +98,7 @@ func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		opts.media = n
 	}
-	if _, ok := orders[opts.sort]; !ok || len(opts.search) > 512 || (opts.verdict != "" && opts.verdict != "like" && opts.verdict != "dislike") ||
+	if _, ok := orders[opts.sort]; !ok || len(opts.search) > 512 || (opts.verdict != "" && opts.verdict != "star" && opts.verdict != "hide") ||
 		(opts.status != "" && opts.status != "running" && opts.status != "ready" && opts.status != "failed") ||
 		(opts.kind != "" && opts.kind != "image" && opts.kind != "video") {
 		plugin.Problem(w, http.StatusBadRequest, "Invalid comparison filter")

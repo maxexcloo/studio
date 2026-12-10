@@ -3,11 +3,17 @@ package dream
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io/fs"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -127,5 +133,41 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 	}
 	if got := counts.Execs.Load() - writes; got != 0 {
 		t.Errorf("Dream executed %d statements while idle", got)
+	}
+}
+
+func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
+			VALUES (?,0,'failed','No configured Dream model is available to this account','{"mixComparisons":0}')`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s := service{Store: db, Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
+		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10, ImageModels: []string{"missing"}, scheduler: newScheduler()}
+	status := func() string {
+		var status string
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT status FROM dream_accounts WHERE account_id=?", a.ID).Scan(&status)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return status
+	}
+	if err := s.step(ctx, a.ID); !errors.Is(err, errRetry) || status() != offline {
+		t.Fatalf("step %v, status %q; want a retry while offline", err, status())
+	}
+	s.ImageModels = []string{radiancefake.ImageModel}
+	// Past the model check, Dream goes on to Taste, which this store lacks.
+	if err := s.step(ctx, a.ID); errors.Is(err, errRetry) {
+		t.Fatalf("Dream should resume once a configured model is offered: %v", err)
 	}
 }

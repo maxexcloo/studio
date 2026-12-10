@@ -15,7 +15,7 @@ type loraRating struct {
 	Rating *string `json:"rating"`
 }
 
-// LoRARatings reads the account's liked and disliked LoRAs.
+// LoRARatings reads the account's starred and hidden LoRAs.
 func LoRARatings(ctx context.Context, db *store.Store, account int64) ([]loraRating, error) {
 	list := []loraRating{}
 	err := db.Read(ctx, func(tx *sql.Tx) error {
@@ -33,13 +33,13 @@ func LoRARatings(ctx context.Context, db *store.Store, account int64) ([]loraRat
 	return list, err
 }
 
-// RateLoRAs likes, dislikes or clears (a null rating) LoRAs for the account.
+// RateLoRAs stars, hides or clears (a null rating) LoRAs for the account.
 func RateLoRAs(ctx context.Context, db *store.Store, account int64, ratings []loraRating) error {
 	if len(ratings) == 0 || len(ratings) > 500 {
 		return errInvalid
 	}
 	for _, r := range ratings {
-		if r.Name == "" || len(r.Name) > 512 || r.Rating != nil && *r.Rating != "like" && *r.Rating != "dislike" {
+		if r.Name == "" || len(r.Name) > 512 || r.Rating != nil && *r.Rating != "star" && *r.Rating != "hide" {
 			return errInvalid
 		}
 	}

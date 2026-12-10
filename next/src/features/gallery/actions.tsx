@@ -43,11 +43,11 @@ export function useItemActions(options: Options = {}) {
 
   const star = (m: StoreMedia) => rating.star(m);
   const hide = (m: StoreMedia) => {
-    const on = m.verdict !== "dislike";
+    const on = m.verdict !== "hide";
     rating.hide(m, on);
     if (on)
       toast("Hidden", {
-        action: { label: "Undo", onClick: () => rating.hide({ ...m, verdict: "dislike" }, false) },
+        action: { label: "Undo", onClick: () => rating.hide({ ...m, verdict: "hide" }, false) },
       });
   };
   const remove = (m: StoreMedia) =>
@@ -78,14 +78,14 @@ export function useItemActions(options: Options = {}) {
     { label: "Share", icon: icon(Share), items: menus.share(m) },
     {
       divider: true,
-      label: m.verdict === "like" ? "Unstar" : "Star",
+      label: m.verdict === "star" ? "Unstar" : "Star",
       icon: icon(Star),
       hint: "F",
       onSelect: () => star(m),
     },
     {
-      label: m.verdict === "dislike" ? "Unhide" : "Hide",
-      icon: icon(m.verdict === "dislike" ? Eye : EyeOff),
+      label: m.verdict === "hide" ? "Unhide" : "Hide",
+      icon: icon(m.verdict === "hide" ? Eye : EyeOff),
       hint: "D",
       onSelect: () => hide(m),
     },

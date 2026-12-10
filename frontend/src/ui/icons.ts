@@ -87,7 +87,7 @@ export const icons = {
   failed: Lucide.CircleAlert,
   /** Face Detail: refining faces as part of an upscale. */
   faceDetail: Lucide.ScanFace,
-  /** A favourite item, a star kept apart from its rating. */
+  /** A liked item. */
   favourite: Lucide.Star,
   /** Shared model files: checkpoints, diffusion models, text encoders and VAEs. */
   files: Lucide.Boxes,

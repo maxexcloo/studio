@@ -48,12 +48,12 @@ export function SelectionBar(props: {
   const failedJobs = () => props.jobs.filter((j) => j.status === "failed");
   const keep = (failed: number[]) => setSelection(props.kind, failed);
 
-  const run = (action: "like" | "dislike" | "trash") => {
+  const run = (action: "star" | "hide" | "trash") => {
     const list = media();
     void bulk.mutate({ action, ids: list }).then((results) => {
       const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
       keep(failed);
-      if (action === "dislike")
+      if (action === "hide")
         toast(`${count(list.length, "Item")} Hidden`, {
           action: {
             label: "Undo",
@@ -67,7 +67,7 @@ export function SelectionBar(props: {
             onClick: () => void bulk.mutate({ action: "restore", ids: list }),
           },
         });
-      if (!failed.length && action !== "like") setSelecting(props.kind, false);
+      if (!failed.length && action !== "star") setSelecting(props.kind, false);
     }, noop);
   };
   const remove = () => run("trash");
@@ -170,11 +170,11 @@ export function SelectionBar(props: {
             when={props.trash}
             fallback={
               <>
-                <Button variant="ghost" size="sm" class={btn} onClick={() => run("like")}>
+                <Button variant="ghost" size="sm" class={btn} onClick={() => run("star")}>
                   <Icon of={Star} />
                   Star
                 </Button>
-                <Button variant="ghost" size="sm" class={btn} onClick={() => run("dislike")}>
+                <Button variant="ghost" size="sm" class={btn} onClick={() => run("hide")}>
                   <Icon of={EyeOff} />
                   Hide
                 </Button>

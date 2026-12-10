@@ -23,7 +23,7 @@ test("Dislike's reason fixes the image as a new version and dislikes the origina
   await page.getByRole("menuitem", { name: "Hands", exact: true }).click();
   await expect(action(page, "Dislike")).toHaveAttribute("aria-pressed", "true");
   const read = async (path: string) => (await request.get(`/api/media/${media}${path}`)).json();
-  await expect.poll(async () => (await read("")).verdict).toBe("dislike");
+  await expect.poll(async () => (await read("")).verdict).toBe("hide");
   // The fix reruns the rewritten prompt on the same seed as the original's next version.
   await expect
     .poll(async () =>

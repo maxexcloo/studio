@@ -107,7 +107,6 @@ const listed = (
     caption: "",
     createdAt: 0,
     duration: 0,
-    favourite: false,
     height: 1024,
     id,
     kind: "image",

@@ -3,7 +3,7 @@ package store
 import "slices"
 
 // GallerySorts are the gallery orders a filter may ask for; random and variety use Seed.
-var GallerySorts = []string{"", "newest", "oldest", "liked", "disliked", "random", "variety"}
+var GallerySorts = []string{"", "newest", "oldest", "starred", "random", "variety"}
 
 // Valid reports whether a filter names known values within their limits. The comparison filter
 // needs the Compare plugin, so compare says whether it is enabled.
@@ -18,7 +18,7 @@ func (f GalleryFilter) Valid(compare bool) bool {
 		})
 	}
 	return slices.Contains([]string{"", "image", "video"}, f.Kind) &&
-		slices.Contains([]string{"", "like", "dislike", "neutral"}, f.Verdict) &&
+		slices.Contains([]string{"", "star", "hide", "neutral"}, f.Verdict) &&
 		slices.Contains([]string{"", "pending", "reviewed"}, f.Review) && len(f.Collection) <= 128 &&
 		slices.Contains(GallerySorts, f.Sort) &&
 		(f.From == nil || f.Until == nil || *f.From < *f.Until) && (f.MinDuration == nil || *f.MinDuration >= 0) && (f.MaxDuration == nil || *f.MaxDuration >= 0) && len(f.Search) <= 512 && len(f.OriginRef) <= 2048 && len(f.Seed) <= 64 &&

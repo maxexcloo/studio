@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func validVerdict(v string) bool { return v == "like" || v == "dislike" || v == "neutral" }
+func validVerdict(v string) bool { return v == "star" || v == "hide" || v == "neutral" }
 
 func (a API) filterValid(f store.GalleryFilter) bool {
 	_, compare := a.Plugins["compare"]
@@ -62,8 +62,7 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 		}
 	}
 	for key, out := range map[string]func(bool){"trash": func(b bool) { f.Trash = b }, "has-video": func(b bool) { f.Video = &b },
-		"favourite": func(b bool) { f.Favourite = &b }, "viewed": func(b bool) { f.Viewed = &b }, "originals": func(b bool) { f.Originals = b },
-		"exclude-disliked": func(b bool) { f.ExcludeDisliked = b }} {
+		"viewed": func(b bool) { f.Viewed = &b }, "originals": func(b bool) { f.Originals = b }} {
 		if v := values.Get(key); v != "" {
 			b, err := strconv.ParseBool(v)
 			if err != nil {
@@ -206,41 +205,46 @@ func (a API) verdict(w http.ResponseWriter, r *http.Request, session auth.Sessio
 		return
 	}
 	var value *string
-	var issue string
 	if r.Method == http.MethodPut {
-		// Issue gives a dislike its reason, which Taste and Dream read as a signal.
 		var form struct {
 			Verdict string `json:"verdict"`
-			Issue   string `json:"issue,omitempty"`
 		}
 		if !plugin.Decode(w, r, &form) {
 			return
 		}
-		if !validVerdict(form.Verdict) || (form.Issue != "" && form.Verdict != "dislike") {
-			plugin.Problem(w, http.StatusBadRequest, "Choose like, dislike or neutral, with an issue only for dislike")
+		if !validVerdict(form.Verdict) {
+			plugin.Problem(w, http.StatusBadRequest, "Choose star, hide or neutral")
 			return
-		}
-		if form.Issue != "" {
-			var err error
-			if issue, err = store.CleanIssue(form.Issue); err != nil {
-				plugin.Problem(w, http.StatusBadRequest, err.Error())
-				return
-			}
 		}
 		value = &form.Verdict
 	}
-	var item store.Media
-	var err error
-	if issue != "" {
-		item, err = a.DB.ReportMedia(r.Context(), session.Account.ID, n, issue)
-	} else {
-		item, err = a.DB.Verdict(r.Context(), session.Account.ID, n, value)
-	}
+	item, err := a.DB.Verdict(r.Context(), session.Account.ID, n, value)
 	if lookup(w, err) {
 		a.Events.Publish(session.Account.ID, "media.verdict", item)
-		if issue != "" {
-			a.Events.Publish(session.Account.ID, "media.marked", item)
-		}
+		plugin.JSON(w, http.StatusOK, item)
+	}
+}
+
+// report records what is wrong with an item, which Taste and Dream read as a signal.
+func (a API) report(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
+		return
+	}
+	var form struct {
+		Issue string `json:"issue"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	issue, err := store.CleanIssue(form.Issue)
+	if err != nil {
+		plugin.Problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	item, err := a.DB.ReportMedia(r.Context(), session.Account.ID, n, issue)
+	if lookup(w, err) {
+		a.Events.Publish(session.Account.ID, "media.marked", item)
 		plugin.JSON(w, http.StatusOK, item)
 	}
 }
