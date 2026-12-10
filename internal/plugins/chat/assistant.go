@@ -162,7 +162,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	}
 	switch input.Action {
 	case "loras", "ask-change", "song":
-		capabilities, err := generation(models, input.GenerationModel)
+		capabilities, err := s.generation(ctx, models, input.GenerationModel)
 		switch {
 		case err != nil:
 			return assistantDraft{}, err
@@ -175,7 +175,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		}
 	case "rewrite":
 		if input.GenerationModel != "" {
-			if _, err := generation(models, input.GenerationModel); err != nil {
+			if _, err := s.generation(ctx, models, input.GenerationModel); err != nil {
 				return assistantDraft{}, err
 			}
 			guides, err := s.guides(ctx, a, input.GenerationModel, "rewrite")
@@ -218,7 +218,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	reply := radiance.WithoutThinking(answer.Content)
+	reply := answer.Content
 	var draft assistantDraft
 	switch input.Action {
 	case "ideas":
@@ -307,7 +307,7 @@ func sameLabel(label string) string {
 
 func (s *service) write(ctx context.Context, model, instruction, text string) (string, error) {
 	reply, err := s.chat(ctx, model, written(instruction, text), nil, nil)
-	return radiance.WithoutThinking(reply.Content), err
+	return reply.Content, err
 }
 
 // localModel is the Radiance model that writes while the cloud assistant model is out, preferring
@@ -337,11 +337,13 @@ func written(instruction, text string) []radiance.ChatMessage {
 }
 
 // generation returns what Studio can send to a Radiance generation model the account may use.
-func generation(models []radiance.Model, id string) (queue.Capabilities, error) {
-	for _, m := range models {
-		if c := queue.ModelCapabilities(m); m.ID == id && c.Generates() {
-			return c, nil
-		}
+func (s *service) generation(ctx context.Context, models []radiance.Model, id string) (queue.Capabilities, error) {
+	cards, err := library.Capabilities(ctx, s.Store, models)
+	if err != nil {
+		return queue.Capabilities{}, err
+	}
+	if c := cards[id]; c.Generates() {
+		return c, nil
 	}
 	return queue.Capabilities{}, errGeneration
 }

@@ -152,6 +152,16 @@ func (c Capabilities) settings() []string {
 	return settings
 }
 
+// WithLibrary adjusts a model's card for the Library: its default guidance, and, since some
+// video models run without a lora-dir, LoRAs only where the Library has LoRAs for its family.
+func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, families map[string]bool) Capabilities {
+	c = c.WithLibraryGuidance(m, guidance)
+	if c.Kind == "video" && m.Capabilities.LoRAs == nil && !families[strings.ToLower(m.Family)] {
+		c.LoRAs = false
+	}
+	return c
+}
+
 // WithLibraryGuidance lets a Library model's default guidance above 1 stand in for a card that
 // doesn't say whether the model applies a negative prompt.
 func (c Capabilities) WithLibraryGuidance(m radiance.Model, guidance float64) Capabilities {

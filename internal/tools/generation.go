@@ -406,12 +406,16 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	if err != nil {
 		return nil, err
 	}
+	cards, err := library.Capabilities(ctx, s.Store, models)
+	if err != nil {
+		return nil, err
+	}
 	out := []modelEntry{}
 	for _, m := range models {
 		if m.Member {
 			continue
 		}
-		entry := modelEntry{ID: m.ID, Capabilities: queue.ModelCapabilities(m), Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat}
+		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat}
 		if entry.Capabilities.Kind != "" {
 			entry.Tier = entry.Capabilities.Tier(defaults[m.ID].Steps)
 		}

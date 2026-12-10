@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -315,10 +316,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if err != nil {
 			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
 		}
+		if cards, err = library.Capabilities(ctx, s.Store, models); err != nil {
+			return err
+		}
 		available := map[string]bool{}
 		for _, model := range models {
 			available[model.ID] = (kind == "image" && model.Capabilities.Image) || (kind == "video" && model.Capabilities.Video)
-			cards[model.ID] = queue.ModelCapabilities(model)
 		}
 		selected = slices.DeleteFunc(selected, func(name string) bool { return !available[name] })
 	}

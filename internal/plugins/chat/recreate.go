@@ -80,7 +80,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 	if !respond(w, err) {
 		return
 	}
-	if c, err := generation(models, model); err != nil || c.Kind != "image" {
+	if c, err := s.generation(ctx, models, model); err != nil || c.Kind != "image" {
 		respond(w, errGeneration)
 		return
 	}
@@ -173,7 +173,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	if err != nil {
 		return recreation{}, err
 	}
-	capabilities, err := generation(models, model)
+	capabilities, err := s.generation(ctx, models, model)
 	if err != nil {
 		return recreation{}, err
 	}
@@ -222,7 +222,7 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 			return "", err
 		}
 	}
-	if reply = radiance.WithoutThinking(reply); reply == "" {
+	if reply == "" {
 		return "", errReply
 	}
 	return reply, nil

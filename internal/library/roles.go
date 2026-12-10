@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -230,6 +232,23 @@ func LoRAFamilies(ctx context.Context, db *store.Store) (map[string]bool, error)
 		return err
 	})
 	return families, err
+}
+
+// Capabilities are what Studio can send to each model, by model ID, adjusted for the Library.
+func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model) (map[string]queue.Capabilities, error) {
+	families, err := LoRAFamilies(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	guidance, err := ModelGuidance(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]queue.Capabilities, len(models))
+	for _, m := range models {
+		out[m.ID] = queue.ModelCapabilities(m).WithLibrary(m, guidance[m.ID], families)
+	}
+	return out, nil
 }
 
 // ModelNames are the names the Library's shared model records give Radiance models, by model ID.
