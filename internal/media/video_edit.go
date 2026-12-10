@@ -39,7 +39,7 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 	if err != nil {
 		return store.Media{}, err
 	}
-	probed, err := probeVideo(ctx, source)
+	probed, err := probeMedia(ctx, source)
 	duration, fps, width, height := probed.duration, probed.fps, probed.width, probed.height
 	if err != nil || duration <= 0 || duration > 120 || width <= 0 || height <= 0 || width > 3840 || height > 2160 || fps <= 0 || fps > 120 {
 		return store.Media{}, EditRefusal("Video edits require a readable clip of up to two minutes and 3840 × 2160")
@@ -113,12 +113,12 @@ func (f *Files) FrameRate(ctx context.Context, item store.Media) (float64, error
 	if err != nil {
 		return 0, err
 	}
-	probed, err := probeVideo(ctx, path)
+	probed, err := probeMedia(ctx, path)
 	return probed.fps, err
 }
 
-// probeVideo reads a video's length, frame rate and size with ffprobe.
-func probeVideo(ctx context.Context, path string) (videoInfo, error) {
+// probeMedia reads an image or video's length, frame rate and size with ffprobe.
+func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
 		"-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", path)
 	result, err := cmd.Output()

@@ -222,6 +222,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	tasks.Go(func() { files.Reap(ctx) })
 	tasks.Go(func() { files.Measure(ctx) })
+	tasks.Go(func() { files.MeasureDimensions(ctx) })
 	tasks.Go(func() { files.MakeDisplays(ctx) })
 	tasks.Go(func() { pushService.Run(ctx) })
 	for _, part := range enabled {
