@@ -204,6 +204,7 @@ func TestCancelVideoWhileSubmitting(t *testing.T) {
 		{"upstream unavailable", http.StatusServiceUnavailable, 3, "failed"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			checkVideoCancellation(t, test.response, test.attempts, test.status)
 		})
 	}

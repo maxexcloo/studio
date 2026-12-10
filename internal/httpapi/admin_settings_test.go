@@ -16,7 +16,6 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	radianceapi "github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 type appSetting struct {
@@ -44,7 +43,7 @@ models: { vision: from-file }
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.db"))
+	db, err := openDB(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +123,7 @@ func TestRadianceAddressIsSavedOnlyWhenItAnswers(t *testing.T) {
 	dead := httptest.NewServer(nil)
 	dead.Close()
 	dir := t.TempDir()
-	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.db"))
+	db, err := openDB(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
