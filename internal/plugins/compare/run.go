@@ -168,7 +168,7 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 // mediaRequest is what a variant of existing media records as its request: its settings and prompt.
 func mediaRequest(item store.Media) string {
 	in := store.JobInput{Settings: item.Settings, Prompt: item.Prompt}
-	in.Served = ""
+	in.Served, in.Sent = "", ""
 	request, _ := json.Marshal(in)
 	return string(request)
 }

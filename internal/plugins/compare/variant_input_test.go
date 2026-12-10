@@ -26,7 +26,7 @@ func TestMigrationNamesVariantRequestsAsStudio(t *testing.T) {
 	earlier := fstest.MapFS{}
 	names, _ := fs.Glob(files, "*.sql")
 	for _, name := range names {
-		if name < "012" {
+		if name < "013" {
 			data, _ := fs.ReadFile(files, name)
 			earlier[name] = &fstest.MapFile{Data: data}
 		}

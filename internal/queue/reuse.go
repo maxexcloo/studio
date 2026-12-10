@@ -70,11 +70,16 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	if r.Reference {
 		in.References = []store.Reference{{ID: item.ID}}
 	}
+	// The cloud makes one result a job, so Recreate repeats its job instead.
+	provider := ReusedProvider(kind, model)
 	if r.Count > 0 {
 		count := int64(r.Count)
 		in.Count = &count
+		if provider == store.ProviderCloud {
+			in.Count = nil
+		}
 	}
-	job := in.Job(kind, ReusedProvider(kind, model))
+	job := in.Job(kind, provider)
 	action := "recreate"
 	switch {
 	case kind == "video" && item.Kind == "image":

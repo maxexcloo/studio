@@ -179,7 +179,7 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 	if s.Seed != nil {
 		set("seed", *s.Seed)
 	}
-	if s.Count != nil && kind == "image" && provider == ProviderRadiance {
+	if s.Count != nil && kind == "image" {
 		set("n", *s.Count)
 	}
 	if s.Seconds != nil {
@@ -200,8 +200,8 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 }
 
 // JobInput is a job's request as Studio takes it from clients and tools: its settings, prompt and
-// inpainting mask, an upscale's target or scale, and what Studio does around the run. Served is
-// what a run reports, so a job ignores it.
+// inpainting mask, an upscale's target or scale, and what Studio does around the run. Served and
+// Sent are what a run reports, so a job ignores them.
 type JobInput struct {
 	Settings
 	Prompt string `json:"prompt,omitempty"`
