@@ -59,7 +59,7 @@ export default function Account() {
         <Show when={signIn.data?.mode === "local"}>
           <Row label="Password">
             <Button size="sm" variant="secondary" onClick={() => setChanging(true)}>
-              Change…
+              Change
             </Button>
           </Row>
         </Show>

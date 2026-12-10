@@ -7,7 +7,8 @@ import { useServices } from "../../queries/models";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 
-const KINDS: Record<string, string> = {
+/** Radiance's services in Studio's order: Images, Videos, Cloud, Text. */
+export const KINDS: Record<string, string> = {
   image: "Images",
   video: "Videos",
   cloud: "Cloud",
@@ -19,7 +20,21 @@ const STATE: Record<string, { label: string; dot: string }> = {
   ready: { label: "Idle", dot: "bg-success" },
   unavailable: { label: "Stopped", dot: "bg-muted" },
 };
-/** Whether any of Radiance's services needs attention; the queue button shows it when idle. */
+type Service = NonNullable<ReturnType<typeof useServices>["data"]>[number];
+/** The services Studio runs, in order. */
+export const running = (services: Service[] = []) =>
+  services
+    .filter((s) => s.state !== "disabled")
+    .sort((a, b) => Object.keys(KINDS).indexOf(a.id) - Object.keys(KINDS).indexOf(b.id));
+/** A service's state as a word and a coloured dot. */
+export const ServiceState = (props: { service: Service }) => (
+  <span class="flex items-center gap-1.5">
+    <span class={["size-1.5 rounded-full", STATE[props.service.state]?.dot ?? "bg-muted"]} />
+    {props.service.state === "ready" && props.service.running
+      ? "Busy"
+      : (STATE[props.service.state]?.label ?? props.service.state)}
+  </span>
+);
 
 /** "Reconnecting…" or "Offline" while the event stream is down, so a frozen queue reads as such. */
 export function Connection() {
@@ -52,15 +67,14 @@ export function Health() {
   return (
     <div class="w-full space-y-1.5 text-xs text-muted">
       <div class="flex flex-wrap gap-x-4 gap-y-1">
-        <For each={(services.data ?? []).filter((s) => s.state !== "disabled")}>
+        <For each={running(services.data ?? undefined)}>
           {(s) => (
             <span
-              class="flex items-center gap-1.5"
+              class="flex items-center gap-1"
               title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
             >
-              <span class={["size-1.5 rounded-full", STATE[s.state]?.dot ?? "bg-muted"]} />
-              {KINDS[s.id] ?? s.id}{" "}
-              {s.state === "ready" && s.running ? "Busy" : (STATE[s.state]?.label ?? s.state)}
+              {KINDS[s.id] ?? s.id}
+              <ServiceState service={s} />
               {s.queued ? ` · ${s.queued} Queued` : ""}
             </span>
           )}
