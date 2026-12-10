@@ -22,7 +22,7 @@ export default function SignIn() {
   const [search] = useSearchParams<{ "sign-in"?: string }>();
   const banner = () => BANNERS[search["sign-in"] ?? ""];
   return (
-    <main class="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-4 pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <main class="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-4 pt-[env(safe-area-inset-top)] pb-(--safe-bottom)">
       <div class="flex items-center gap-2 text-lg font-medium">
         <svg viewBox="0 0 24 24" class="size-7" aria-hidden="true">
           <circle cx="12" cy="12" r="10" fill="currentColor" />

@@ -85,7 +85,7 @@ export default function Library() {
             class="flex min-h-11 items-center gap-1.5 rounded-md text-base font-medium"
           >
             {current().title}
-            <Icon of={ChevronDown} class="size-4 text-muted" />
+            <Icon of={ChevronDown} class="text-muted" />
           </button>
         )}
       />
@@ -127,7 +127,7 @@ export default function Library() {
               <Show when={seen(s.id)}>
                 <div
                   class={[
-                    "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-8",
+                    "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pb-(--safe-bottom) md:px-8",
                     { hidden: current().id !== s.id },
                   ]}
                 >

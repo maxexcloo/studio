@@ -32,7 +32,7 @@ export function Select(props: {
         <KSelect.Item item={item.item} class="list-box-item list-box-item--default">
           <KSelect.ItemLabel class="flex-1">{item.item.rawValue.label}</KSelect.ItemLabel>
           <KSelect.ItemIndicator class="list-box-item__indicator">
-            <Icon of={Check} class="size-4" />
+            <Icon of={Check} />
           </KSelect.ItemIndicator>
         </KSelect.Item>
       )}
@@ -43,7 +43,7 @@ export function Select(props: {
           {(s) => s.selectedOption()?.label}
         </KSelect.Value>
         <KSelect.Icon class="select__indicator">
-          <Icon of={ChevronDown} class="size-4" />
+          <Icon of={ChevronDown} />
         </KSelect.Icon>
       </KSelect.Trigger>
       <KSelect.Portal>

@@ -201,7 +201,7 @@ export function WorkTile(props: {
               }}
               class="grid size-8 place-items-center rounded-full bg-background/70 hover:bg-background"
             >
-              <Icon of={X} class="size-4" />
+              <Icon of={X} />
             </button>
           </Show>
         </div>

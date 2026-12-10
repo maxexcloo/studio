@@ -106,7 +106,7 @@ export function Deck() {
   };
 
   return (
-    <div class="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6">
+    <div class="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-3 pb-(--safe-bottom) md:px-6">
       <div class="relative min-h-0 flex-1" style={{ "container-type": "size" }}>
         <Show when={cards.data[0]} fallback={<DeckEmpty />}>
           {(c) => (

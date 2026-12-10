@@ -11,10 +11,10 @@ export function Disclosure(props: { title: string; children: JSX.Element; class?
   const [open, setOpen] = createSignal(false);
   return (
     <Collapsible open={open()} onOpenChange={setOpen} class={["disclosure", props.class]}>
-      <Collapsible.Trigger class="disclosure__trigger flex min-h-11 w-full items-center text-[15px] md:min-h-10 md:text-sm">
+      <Collapsible.Trigger class="disclosure__trigger flex min-h-11 w-full items-center text-base md:min-h-10 md:text-sm">
         {props.title}
         <span data-expanded={dataTrue(open())} class="disclosure__indicator text-muted">
-          <Icon of={ChevronDown} class="size-4" />
+          <Icon of={ChevronDown} />
         </span>
       </Collapsible.Trigger>
       <Collapsible.Content data-expanded={dataTrue(open())} class="disclosure__content">

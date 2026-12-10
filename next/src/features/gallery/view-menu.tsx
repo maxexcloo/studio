@@ -160,7 +160,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
               {props.count}
             </span>
           </Show>
-          <Icon of={ChevronDown} class="size-4 shrink-0 text-muted" />
+          <Icon of={ChevronDown} class="shrink-0 text-muted" />
         </Button>
       )}
     />

@@ -62,7 +62,7 @@ export function Toolbar(props: {
         }));
   const field = (autofocus: boolean) => (
     <label class="relative flex min-w-0 flex-1 items-center md:max-w-72">
-      <Icon of={Search} class="pointer-events-none absolute left-3 size-4 text-muted" />
+      <Icon of={Search} class="pointer-events-none absolute left-3 text-muted" />
       <input
         ref={props.search}
         type="search"

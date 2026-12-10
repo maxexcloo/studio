@@ -20,7 +20,7 @@ export function Stepper(props: {
       disabled={props.disabled}
       class="number-field flex-row! items-center gap-3"
     >
-      <NumberField.Label class="label text-[15px] font-normal md:text-sm">
+      <NumberField.Label class="label text-base font-normal md:text-sm">
         {props.label}
       </NumberField.Label>
       <div class="number-field__group w-32 grid-cols-[44px_1fr_44px]! md:w-28 md:grid-cols-[36px_1fr_36px]!">
@@ -29,7 +29,7 @@ export function Stepper(props: {
           aria-label="Fewer"
           class="number-field__decrement-button w-full!"
         >
-          <Icon of={Minus} class="size-4" />
+          <Icon of={Minus} />
         </NumberField.DecrementTrigger>
         <NumberField.Input class="number-field__input px-0! text-center" />
         <NumberField.IncrementTrigger
@@ -37,7 +37,7 @@ export function Stepper(props: {
           aria-label="More"
           class="number-field__increment-button w-full!"
         >
-          <Icon of={Plus} class="size-4" />
+          <Icon of={Plus} />
         </NumberField.IncrementTrigger>
       </div>
     </NumberField>
