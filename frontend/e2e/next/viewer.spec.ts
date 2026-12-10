@@ -32,7 +32,7 @@ test.fixme("Report's reason fixes the image as a new version and hides the origi
   await dialog.getByRole("button", { name: "Fix and Run Again", exact: true }).click();
   await expect(dialog).toBeHidden();
   const read = async () => (await (await request.get(`/api/media/${media}`)).json()).verdict;
-  await expect.poll(read).toBe("dislike");
+  await expect.poll(read).toBe("hide");
   await expect
     .poll(async () => prompts(request, "natural hands with five fingers"))
     .toContain(`${prompt}, natural hands with five fingers`);
