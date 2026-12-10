@@ -324,6 +324,9 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			results[i].AccountID = j.AccountID
 			results[i].ParentID = parent
 			if typed != "" {
+				if results[i].Prompt != typed {
+					results[i].Settings.Sent = results[i].Prompt
+				}
 				results[i].Prompt = typed
 			}
 			if results[i].Origin == "" {
