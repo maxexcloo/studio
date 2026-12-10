@@ -1,4 +1,4 @@
-import { createStore, snapshot } from "solid-js";
+import { createStore } from "solid-js";
 
 import { accountKey } from "./account";
 
@@ -13,16 +13,19 @@ export function persisted<T extends object>(
   unsaved: (keyof T)[] = [],
 ) {
   const k = device ? `studio:${key}` : accountKey(key);
+  // Saved from this copy, since store writes apply only on flush and back-to-back saves would drop the first.
   const stored = JSON.parse(localStorage.getItem(k) ?? "{}");
   for (const f of unsaved) delete stored[f];
+  let saved: T = { ...init, ...stored };
   const [state, setState] = createStore<T>({ ...init, ...stored });
   const save = (patch: Partial<T>) => {
+    saved = { ...saved, ...patch };
+    const out = { ...saved };
+    for (const f of unsaved) delete out[f];
+    localStorage.setItem(k, JSON.stringify(out));
     setState((s) => {
       Object.assign(s, patch);
     });
-    const out = { ...snapshot(state), ...patch };
-    for (const f of unsaved) delete out[f];
-    localStorage.setItem(k, JSON.stringify(out));
   };
   return [state, save] as const;
 }

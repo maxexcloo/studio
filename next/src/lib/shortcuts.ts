@@ -9,6 +9,12 @@ export const activeShortcuts = () => scopes().at(-1);
 
 const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+// An open sheet, popover, dialog or menu answers its own keys, Escape first, even once the button
+// that held focus is gone; full screens and the viewer are surfaces that host shortcuts.
+const layerOpen = () =>
+  !!document.querySelector(
+    '[role="dialog"]:not(.pswp, [data-screen]), [role="alertdialog"], [role="menu"], [role="listbox"]',
+  );
 const matches = (e: KeyboardEvent, keys: string) =>
   keys.split(" or ").some((k) => {
     const parts = k.split("+"),
@@ -28,7 +34,13 @@ export function useShortcuts(name: string, list: Shortcut[]) {
   const scope = { name, list };
   setScopes((s) => [...s, scope]);
   const onKey = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.isComposing || typing(e.target) || scopes().at(-1) !== scope)
+    if (
+      e.defaultPrevented ||
+      e.isComposing ||
+      typing(e.target) ||
+      layerOpen() ||
+      scopes().at(-1) !== scope
+    )
       return;
     const hit = list.find((s) => matches(e, s.keys));
     if (hit) {

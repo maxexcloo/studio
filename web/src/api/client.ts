@@ -78,10 +78,12 @@ export const restarting = new Set([502, 503, 504]);
 const repeatable = new Set(["DELETE", "GET", "HEAD", "PUT"]);
 /** How long a request keeps retrying through a restart. */
 export const retryWindow = 20_000;
-/** A 503 given before Studio handled the request, which a write may send again. */
-const unhandled = (response: Response) =>
-  response.status === 503 &&
+/** A restart answer from the gateway, not Studio, whose own (a plugin's 502 when its upstream fails) are final. */
+const fromGateway = (response: Response) =>
+  restarting.has(response.status) &&
   (response.headers.has("Retry-After") || !response.headers.get("Content-Type")?.includes("json"));
+/** A 503 given before Studio handled the request, which a write may send again. */
+const unhandled = (response: Response) => response.status === 503 && fromGateway(response);
 /** What a request that got no answer says, in place of the browser's own text. */
 export const unreachable = "Can't reach Studio. Try again in a moment.";
 export const offline = "You're offline.";
@@ -155,7 +157,7 @@ export function createClient(fetcher: typeof fetch) {
         }
         throw new StudioError(route, 0, unreachable);
       }
-      if (retry ? restarting.has(response.status) : waiting && unhandled(response)) {
+      if (retry ? fromGateway(response) : waiting && unhandled(response)) {
         void response.body?.cancel();
         await pause(wait, signal);
         continue;

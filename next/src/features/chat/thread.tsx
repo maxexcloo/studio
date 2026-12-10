@@ -9,7 +9,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { scrollers, showConversations } from "../shell/pages";
 import { Composer, type Failure } from "./composer";
-import { chatMenu, openChat } from "./list";
+import { chatMenu, useOpenChat } from "./list";
 import { Messages } from "./messages";
 
 /** One conversation: header, messages and the message box. Follows new text only while the end is in view. */
@@ -17,6 +17,7 @@ export function Thread(props: { id: string }) {
   const chat = useChat(() => props.id);
   const conversation = () => (chat.isSuccess ? chat.data.conversation : undefined);
   const navigate = useNavigate();
+  const openChat = useOpenChat();
   const [failure, setFailure] = createSignal<Failure>();
   let scroller!: HTMLDivElement,
     content!: HTMLDivElement,

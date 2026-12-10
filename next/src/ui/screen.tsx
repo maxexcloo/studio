@@ -13,6 +13,7 @@ export function Screen(props: {
       <Dialog.Portal>
         <Dialog.Content
           aria-label={props.label}
+          data-screen
           // Focus the screen itself, so opening shows no focus ring and the phone keyboard stays closed.
           onOpenAutoFocus={(e: Event) => {
             e.preventDefault();

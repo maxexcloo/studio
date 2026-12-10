@@ -2,7 +2,7 @@ import { modelState } from "studio-web/core";
 // What the chosen model allows, read from its Radiance card: sizes, video lengths, reference slots.
 import type { QueueCapabilities } from "studio-web/types";
 
-import type { Model } from "../../queries/models";
+import { makes, type Model } from "../../queries/models";
 
 export type Profile = {
   id: string;
@@ -12,24 +12,27 @@ export type Profile = {
   family: string;
   caps: QueueCapabilities;
   qualities?: string[];
+  /** A cold model, whose card Radiance reads on first use. */
+  unknown?: boolean;
 };
 
 /** Every model the composer can pick for an output: Radiance's, then the cloud's. */
 export function profiles(
   models: Model[],
   cloud: { id: string; name: string; kind: string; qualities?: string[] }[],
-  kind: string,
+  kind: "image" | "video",
 ): Profile[] {
   return [
     ...models
-      .filter((m) => m.capabilities.kind === kind)
+      .filter((m) => makes(m, kind))
       .map((m) => ({
         id: m.id,
         name: m.name,
         state: m.state,
         cloud: false,
         family: m.familyName ?? "Other",
-        caps: m.capabilities,
+        caps: { ...m.capabilities, kind },
+        unknown: m.capabilities.kind === "unknown",
       })),
     ...cloud
       .filter((m) => m.kind === `cloud.${kind}`)
@@ -47,6 +50,7 @@ export function profiles(
 
 /** "Edit · 4 References · LoRAs": what a model can do, for the picker. */
 export function abilities(p: Profile) {
+  if (p.unknown) return "Capabilities unknown until first use";
   const c = p.caps;
   return [
     c.edit && "Edit",

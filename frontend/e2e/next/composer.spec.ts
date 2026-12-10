@@ -18,4 +18,6 @@ test("Build adds phrases by label, applies a pack over their sections and remove
     await expect(prompt.getByRole("button", { name: `Remove ${kept}` })).toBeVisible();
   await expect(prompt.getByRole("button", { name: "Remove low angle" })).toBeHidden();
   await expect(prompt.getByRole("button", { name: "Remove golden hour light" })).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(build).toBeHidden();
 });
