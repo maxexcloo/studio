@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -82,7 +81,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
 	_ = json.Unmarshal(request["partial_images"], &previews)
-	body, err := json.Marshal(upstream(request))
+	body, err := json.Marshal(request)
 	if err != nil {
 		return err
 	}
@@ -144,7 +143,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		return err
 	}
 	submit := submitVideo(ctx, reporter, func(ctx context.Context) (radiance.Video, error) {
-		return p.client.StartVideo(ctx, upstream(request))
+		return p.client.StartVideo(ctx, request)
 	})
 	id := job.RadianceID
 	if id == "" {
@@ -242,17 +241,6 @@ func (p videoProvider) Cancel(ctx context.Context, job store.Job) error {
 	return p.client.CancelVideo(ctx, job.RadianceID)
 }
 
-// upstream is a request without the fields Studio records only for itself, such as the trigger
-// words chosen for its LoRAs, which Library adds to the prompt, and the references it sends as
-// images.
-func upstream(request map[string]json.RawMessage) map[string]json.RawMessage {
-	sent := maps.Clone(request)
-	for _, key := range []string{"enhance", "fallbackFrom", "loraTriggers", "referenceIds", "referenceRoles", "upscaleAfter"} {
-		delete(sent, key)
-	}
-	return sent
-}
-
 func parameters(job store.Job) (map[string]json.RawMessage, error) {
 	var request map[string]json.RawMessage
 	if err := json.Unmarshal(job.Request, &request); err != nil {
@@ -282,6 +270,24 @@ func result(job store.Job, request map[string]json.RawMessage, kind, mime, size 
 	}
 	if served != "" && served != job.Model {
 		params["served"], _ = json.Marshal(served)
+	}
+	// A result's params record Studio's settings beside Radiance's.
+	if len(job.References) > 0 {
+		ids, roles, plain := make([]int64, len(job.References)), make([]string, len(job.References)), true
+		for i, ref := range job.References {
+			ids[i], roles[i] = ref.ID, ref.Role
+			plain = plain && ref.Role == defaultRoles[job.Kind]
+		}
+		params["referenceIds"], _ = json.Marshal(ids)
+		if !plain {
+			params["referenceRoles"], _ = json.Marshal(roles)
+		}
+	}
+	if len(job.LoRATriggers) > 0 {
+		params["loraTriggers"], _ = json.Marshal(job.LoRATriggers)
+	}
+	if job.Fallback != "" {
+		params["fallbackFrom"], _ = json.Marshal(map[string]string{"message": job.Fallback})
 	}
 	var prompt string
 	_ = json.Unmarshal(request["prompt"], &prompt)

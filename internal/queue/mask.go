@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // An image job's mask is a data URL of a picture the size of its first reference, painted white
@@ -47,15 +48,15 @@ func decodeMask(raw json.RawMessage) (image.Image, error) {
 }
 
 // validateMask checks a job's mask against its model's card and its first reference's size.
-func (q *Queue) validateMask(ctx context.Context, account int64, kind, model string, params map[string]json.RawMessage) error {
+func (q *Queue) validateMask(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
 	raw, ok := params["mask"]
 	if !ok {
 		return nil
 	}
-	if kind != "image" {
+	if job.Route() != "image" {
 		return fmt.Errorf("%w: only image edits take a mask", ErrInvalidJob)
 	}
-	card, seen, err := q.knownCard(ctx, model)
+	card, seen, err := q.knownCard(ctx, job.Model)
 	if err != nil {
 		return err
 	}
@@ -66,11 +67,10 @@ func (q *Queue) validateMask(ctx context.Context, account int64, kind, model str
 	if err != nil {
 		return err
 	}
-	ids, _, err := references(kind, params)
-	if err != nil || len(ids) == 0 {
+	if len(job.References) == 0 {
 		return fmt.Errorf("%w: a mask needs the picture it covers as the first reference", ErrInvalidJob)
 	}
-	picture, err := q.db.Media(ctx, account, ids[0])
+	picture, err := q.db.Media(ctx, account, job.References[0].ID)
 	if err != nil {
 		return ErrReference
 	}

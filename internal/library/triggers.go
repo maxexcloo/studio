@@ -14,27 +14,21 @@ import (
 
 // expand rewrites a job's prompt just before it runs: its LoRAs' trigger words, then its
 // @-mentioned people.
-func (l library) expand(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
-	if err := l.triggers(ctx, params); err != nil {
+func (l library) expand(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
+	if err := l.triggers(ctx, job.LoRATriggers, params); err != nil {
 		return err
 	}
 	return l.mentions(ctx, a, job, params)
 }
 
 // triggers leads the prompt with the trigger words of each LoRA the job names, in stack order,
-// once each, skipping any the prompt already says. `loraTriggers` maps a LoRA to the words chosen
-// for it, none when empty; a LoRA it leaves out adds all of its words.
-func (l library) triggers(ctx context.Context, params map[string]json.RawMessage) error {
+// once each, skipping any the prompt already says. chosen maps a LoRA to the words chosen for it,
+// none when empty; a LoRA it leaves out adds all of its words.
+func (l library) triggers(ctx context.Context, chosen map[string][]string, params map[string]json.RawMessage) error {
 	var prompt string
 	var loras []json.RawMessage
 	if json.Unmarshal(params["prompt"], &prompt) != nil || json.Unmarshal(params["loras"], &loras) != nil || len(loras) == 0 {
 		return nil
-	}
-	var chosen map[string][]string
-	if raw, ok := params["loraTriggers"]; ok {
-		if err := json.Unmarshal(raw, &chosen); err != nil {
-			return err
-		}
 	}
 	prompt = strings.TrimSpace(prompt)
 	var lead []string

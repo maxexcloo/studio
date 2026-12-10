@@ -56,7 +56,7 @@ func (q *Queue) fitBackground(ctx context.Context, job store.Job, params map[str
 
 // dropLoRAs leaves out the LoRAs of a job whose model's card says it applies none, which Radiance
 // would refuse; the composer shows them as unavailable on it.
-func (q *Queue) dropLoRAs(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+func (q *Queue) dropLoRAs(ctx context.Context, job *store.Job, params map[string]json.RawMessage) error {
 	if params["lora"] == nil && params["loras"] == nil {
 		return nil
 	}
@@ -64,7 +64,7 @@ func (q *Queue) dropLoRAs(ctx context.Context, job store.Job, params map[string]
 	if err == nil && card.Capabilities.LoRAs != nil && !*card.Capabilities.LoRAs {
 		delete(params, "lora")
 		delete(params, "loras")
-		delete(params, "loraTriggers")
+		job.LoRATriggers = nil
 	}
 	return err
 }
@@ -98,11 +98,10 @@ func (q *Queue) frameVideo(ctx context.Context, account int64, job store.Job, pa
 	if job.Kind != "video" || params["size"] != nil || params["target"] != nil {
 		return
 	}
-	ids, roles, err := references(job.Kind, params)
-	if err != nil || len(ids) == 0 || roles[0] != "start" {
+	if len(job.References) == 0 || job.References[0].Role != "start" {
 		return
 	}
-	picture, err := q.db.Media(ctx, account, ids[0])
+	picture, err := q.db.Media(ctx, account, job.References[0].ID)
 	if err != nil || picture.Width <= 0 || picture.Height <= 0 {
 		return
 	}

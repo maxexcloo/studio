@@ -160,7 +160,7 @@ type mention struct {
 // images, a mentioned person with references keeps their face from their primary reference in a
 // free slot (a lone person gets their other references too while slots last); otherwise a
 // person is named and described in words.
-func (l library) mentions(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+func (l library) mentions(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	if json.Unmarshal(params["prompt"], &prompt) != nil || !strings.Contains(prompt, "@") || !a.Access.Features["characters"] {
 		return nil
@@ -173,9 +173,9 @@ func (l library) mentions(ctx context.Context, a store.Account, job store.Job, p
 	if len(found) == 0 {
 		return nil
 	}
-	var references []int64
-	if raw, ok := params["referenceIds"]; ok && json.Unmarshal(raw, &references) != nil {
-		return queue.ErrReference
+	references := make([]int64, len(job.References))
+	for i, ref := range job.References {
+		references[i] = ref.ID
 	}
 	edits := false
 	if job.Route() == "image" {
@@ -244,8 +244,8 @@ func (l library) mentions(ctx context.Context, a store.Account, job store.Job, p
 		expanded = strings.Join(leads, " ") + " " + expanded
 	}
 	params["prompt"], _ = json.Marshal(expanded)
-	if len(references) > 0 {
-		params["referenceIds"], _ = json.Marshal(references)
+	for _, id := range references[len(job.References):] {
+		job.References = append(job.References, store.Reference{ID: id, Role: "reference"})
 	}
 	return nil
 }

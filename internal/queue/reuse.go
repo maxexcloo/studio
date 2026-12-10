@@ -67,8 +67,9 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	delete(params, "enhance")
 	maps.Copy(params, r.Settings)
 	params["prompt"], _ = json.Marshal(prompt)
+	var references []store.Reference
 	if r.Reference {
-		params["referenceIds"], _ = json.Marshal([]int64{item.ID})
+		references = []store.Reference{{ID: item.ID}}
 	}
 	provider := ReusedProvider(kind, model)
 	if r.Count > 0 {
@@ -86,7 +87,7 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	case r.Reference:
 		action = "edit"
 	}
-	return store.Job{Kind: kind, Provider: provider, Model: model, Request: raw, ParentID: &item.ID, Action: action}, err
+	return store.Job{Kind: kind, Provider: provider, Model: model, Request: raw, References: references, ParentID: &item.ID, Action: action}, err
 }
 
 // Recreate queues reuse runs of the account's items in one batch, skipping those it can't run again,

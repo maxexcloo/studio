@@ -64,6 +64,16 @@ func requestOf(t *testing.T, f fixture, id int64) map[string]json.RawMessage {
 	return params
 }
 
+// referencesOf reads the gallery images a job sends with its request.
+func referencesOf(t *testing.T, f fixture, id int64) []store.Reference {
+	t.Helper()
+	job, err := f.db.JobRequest(t.Context(), 1, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return job.References
+}
+
 type recreated struct {
 	Jobs    []store.Job
 	Skipped []int64
@@ -125,7 +135,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	queued := readJSON[struct{ Jobs []store.Job }](t, request(t, f, "POST", animate, body(`,"prompt":"the branches sway"`), nil, 202))
 	params := requestOf(t, f, queued.Jobs[0].ID)
 	if len(queued.Jobs) != 1 || queued.Jobs[0].Kind != "video" || string(params["prompt"]) != `"the branches sway"` ||
-		string(params["seconds"]) != `"5"` || string(params["referenceIds"]) != fmt.Sprintf("[%d]", item.ID) {
+		string(params["seconds"]) != `"5"` || !slices.Equal(referencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: item.ID, Role: "start"}}) {
 		t.Fatalf("Animate queued the wrong video: %+v %s", queued, params)
 	}
 
@@ -172,7 +182,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	edited := readJSON[struct{ Jobs []store.Job }](t, request(t, f, "POST", change,
 		fmt.Sprintf(`{"id":%d,"model":"fixture-chat","change":"fixture:reply {\"prompt\":\"a gum tree in golden light\"}"}`, item.ID), nil, 202))
 	if params := requestOf(t, f, edited.Jobs[0].ID); len(edited.Jobs) != 1 || string(params["prompt"]) != `"a gum tree in golden light"` ||
-		string(params["referenceIds"]) != fmt.Sprintf("[%d]", item.ID) {
+		!slices.Equal(referencesOf(t, f, edited.Jobs[0].ID), []store.Reference{{ID: item.ID, Role: "reference"}}) {
 		t.Fatalf("Edit queued the wrong job: %+v %s", edited, params)
 	}
 

@@ -24,8 +24,8 @@ var ErrInvalidJob = errors.New("Invalid generation request")
 var ErrDailyLimit = errors.New("Your daily cloud generation limit has been reached")
 
 // Prepare completes a job's request before admission: Library fills in the model's defaults
-// beneath the supplied settings and expands @-mentioned people.
-type Prepare func(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error
+// beneath the supplied settings and expands @-mentioned people, who may add references.
+type Prepare func(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error
 
 func (q *Queue) SetPrepare(hooks ...Prepare) { q.prepareHook = chain(hooks) }
 
@@ -36,7 +36,7 @@ func (q *Queue) SetExpand(hooks ...Prepare) { q.expandHook = chain(hooks) }
 
 // chain runs the hooks that are set in order, stopping at the first error.
 func chain(hooks []Prepare) Prepare {
-	return func(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+	return func(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 		for _, hook := range hooks {
 			if hook != nil {
 				if err := hook(ctx, a, job, params); err != nil {
@@ -60,7 +60,7 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	if err := json.Unmarshal(job.Request, &params); err != nil {
 		return job, err
 	}
-	if err := q.expandHook(ctx, a, job, params); err != nil {
+	if err := q.expandHook(ctx, a, &job, params); err != nil {
 		return job, err
 	}
 	job.Request, err = json.Marshal(params)
@@ -202,19 +202,22 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 			return job, err
 		}
 	}
-	if err := plainReferences(job.Route(), params); err != nil {
+	if err := takeReferences(&job, params); err != nil {
 		return job, FieldError{"request.referenceIds", err}
+	}
+	if err := takeSettings(&job, params); err != nil {
+		return job, err
 	}
 	q.frameVideo(ctx, a.ID, job, params)
 	if q.prepareHook != nil {
-		if err := q.prepareHook(ctx, a, job, params); err != nil {
+		if err := q.prepareHook(ctx, a, &job, params); err != nil {
 			return job, err
 		}
 	}
-	if err := q.validateReferences(ctx, a.ID, job, params); err != nil {
+	if err := q.validateReferences(ctx, a.ID, job); err != nil {
 		return job, FieldError{"request.referenceIds", err}
 	}
-	if err := q.validateMask(ctx, a.ID, job.Route(), job.Model, params); err != nil {
+	if err := q.validateMask(ctx, a.ID, job, params); err != nil {
 		return job, FieldError{"request.mask", err}
 	}
 	if err := q.fitSize(ctx, job, params); err != nil {
@@ -223,7 +226,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if err := q.fitBackground(ctx, job, params); err != nil {
 		return job, err
 	}
-	if err := q.dropLoRAs(ctx, job, params); err != nil {
+	if err := q.dropLoRAs(ctx, &job, params); err != nil {
 		return job, err
 	}
 	if err := q.checkSeconds(ctx, job, params); err != nil {
@@ -257,6 +260,26 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		job.Action = "upscale"
 	}
 	return job, nil
+}
+
+// takeSettings moves the request fields that are Studio's own onto the job: the trigger words
+// chosen for its LoRAs and whether to upscale its results. A fallback is Studio's to record, never
+// a request's.
+func takeSettings(job *store.Job, params map[string]json.RawMessage) error {
+	if raw, ok := params["loraTriggers"]; ok {
+		if err := json.Unmarshal(raw, &job.LoRATriggers); err != nil {
+			return FieldError{"request.loraTriggers", fmt.Errorf("%w: give the trigger words chosen for each LoRA", ErrInvalidJob)}
+		}
+	}
+	if raw, ok := params["upscaleAfter"]; ok {
+		if err := json.Unmarshal(raw, &job.UpscaleAfter); err != nil {
+			return FieldError{"request.upscaleAfter", fmt.Errorf("%w: upscaleAfter is true or false", ErrInvalidJob)}
+		}
+	}
+	for _, key := range []string{"fallbackFrom", "loraTriggers", "upscaleAfter"} {
+		delete(params, key)
+	}
+	return nil
 }
 
 func hasAdapter(raw json.RawMessage) bool {

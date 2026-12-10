@@ -648,12 +648,16 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 				return errVerdict
 			}
 		}
-		var request []byte
-		err = tx.QueryRowContext(ctx, `SELECT j.kind,j.provider,j.model,j.request FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		var request, references, triggers []byte
+		err = tx.QueryRowContext(ctx, `SELECT j.kind,j.provider,j.model,j.request,j.lora_triggers,j.enhance,(SELECT json_group_array(json_object('id',r.media_id,'role',r.role)
+			ORDER BY r.position) FROM job_references r WHERE r.job_id=j.id) FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 			JOIN media m ON m.job_id=j.id WHERE d.card_id=? AND d.active AND m.id=? AND j.account_id=?`, id, input.MediaID, a.ID).
-			Scan(&source.Kind, &source.Provider, &source.Model, &request)
+			Scan(&source.Kind, &source.Provider, &source.Model, &request, &triggers, &source.Enhance, &references)
+		if err != nil {
+			return err
+		}
 		source.Request = request
-		return err
+		return errors.Join(json.Unmarshal(references, &source.References), json.Unmarshal(triggers, &source.LoRATriggers))
 	})
 	if errors.Is(err, errVerdict) {
 		plugin.Problem(w, 409, "Variations are for a single image card or a kept image")
@@ -669,7 +673,8 @@ func (s *service) variations(w http.ResponseWriter, r *http.Request, a store.Acc
 	delete(params, "seed")
 	params["n"], _ = json.Marshal(input.Count)
 	body, _ := json.Marshal(params)
-	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: source.Kind, Provider: source.Provider, Model: source.Model, Request: body, ParentID: &input.MediaID, Action: "recreate"})
+	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: source.Kind, Provider: source.Provider, Model: source.Model, Request: body,
+		References: source.References, LoRATriggers: source.LoRATriggers, Enhance: source.Enhance, ParentID: &input.MediaID, Action: "recreate"})
 	if !replyError(w, err) {
 		return
 	}

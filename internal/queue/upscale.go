@@ -98,12 +98,9 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 }
 
 // upscaleAfter queues a 2× upscale of each image a finished job made, with the account's first
-// upscaler, when the job's request asked for it: the second half of a draft then upscale.
-func (q *Queue) upscaleAfter(job store.Job, submitted json.RawMessage) {
-	var request struct {
-		UpscaleAfter bool `json:"upscaleAfter"`
-	}
-	if job.Route() != "image" || json.Unmarshal(submitted, &request) != nil || !request.UpscaleAfter {
+// upscaler: the second half of a draft then upscale.
+func (q *Queue) upscaleAfter(job store.Job) {
+	if job.Route() != "image" {
 		return
 	}
 	ctx := context.WithoutCancel(q.ctx)
