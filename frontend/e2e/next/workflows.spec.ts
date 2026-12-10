@@ -56,7 +56,7 @@ test("A deleted result moves to Trash and comes back from it", async ({ page, re
   await action(page, "More").click();
   await pick(page, "Restore");
   await open(page, "/images");
-  await chooseView(page, "All");
+  await chooseView(page, "All Images");
   await expect(tile(page, media!)).toBeVisible();
 });
 
