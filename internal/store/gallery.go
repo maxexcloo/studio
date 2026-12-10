@@ -16,7 +16,6 @@ import (
 
 type GalleryFilter struct {
 	Review     string   `json:"review,omitempty"`
-	Favourite  *bool    `json:"favourite,omitempty"`
 	Viewed     *bool    `json:"viewed,omitempty"`
 	Collection string   `json:"collection,omitempty"`
 	Kind       string   `json:"kind,omitempty"`
@@ -32,12 +31,11 @@ type GalleryFilter struct {
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
 	// Finished leaves unfinished and failed work out; only the client merges work in.
-	Finished bool   `json:"finished,omitempty"`
-	Verdict  string `json:"verdict,omitempty"`
-	// ExcludeDisliked leaves disliked items out.
-	ExcludeDisliked bool   `json:"excludeDisliked,omitempty"`
-	From            *int64 `json:"from,omitempty"`
-	Until           *int64 `json:"until,omitempty"`
+	Finished bool `json:"finished,omitempty"`
+	// Verdict is star, hide or neutral; hidden items list only when asked for.
+	Verdict string `json:"verdict,omitempty"`
+	From    *int64 `json:"from,omitempty"`
+	Until   *int64 `json:"until,omitempty"`
 	// MinDuration and MaxDuration keep durations over the first and up to the second, in seconds.
 	MinDuration *float64 `json:"minDuration,omitempty"`
 	MaxDuration *float64 `json:"maxDuration,omitempty"`
@@ -114,9 +112,8 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 		ids, _ := json.Marshal(filter.IDs)
 		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id WHERE "+clause+
 			" ORDER BY rank.key LIMIT ? OFFSET ?", append(append([]any{string(ids)}, args...), limit, offset)...)
-	case filter.Sort == "liked" || filter.Sort == "disliked":
-		verdict := strings.TrimSuffix(filter.Sort, "d")
-		return s.galleryPage(ctx, clause, args, "verdict = ? DESC, created_at DESC, id DESC", []any{verdict}, limit, offset)
+	case filter.Sort == "starred":
+		return s.galleryPage(ctx, clause, args, "verdict = 'star' DESC, created_at DESC, id DESC", nil, limit, offset)
 	case filter.Sort == "random":
 		a, b := shuffle(filter.Seed)
 		return s.galleryPage(ctx, clause, args, shuffled+", id", []any{a, b}, limit, offset)
@@ -248,9 +245,6 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	if filter.Review != "" {
 		add("review=?", filter.Review)
 	}
-	if filter.Favourite != nil {
-		add("favourite=?", *filter.Favourite)
-	}
 	if filter.Viewed != nil {
 		add("(viewed_at IS NOT NULL)=?", *filter.Viewed)
 	}
@@ -291,9 +285,8 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	}
 	if filter.Verdict != "" {
 		add("verdict = ?", filter.Verdict)
-	}
-	if filter.ExcludeDisliked {
-		add("verdict <> 'dislike'")
+	} else {
+		add("verdict <> 'hide'")
 	}
 	if filter.From != nil {
 		add("created_at >= ?", *filter.From)
@@ -408,10 +401,7 @@ func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *str
 		}
 	}
 	item.Verdict = next
-	if next != "dislike" {
-		item.Issue = ""
-	}
-	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=?1, issue=CASE WHEN ?1='dislike' THEN issue ELSE '' END WHERE id=?2", next, id)
+	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", next, id)
 	return item, err
 }
 

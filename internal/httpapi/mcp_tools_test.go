@@ -112,12 +112,13 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	var acted []struct{ Media store.Media }
-	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d],"issue":"Text: garbled"}`, uploaded.Media.ID), &acted)
-	if len(acted) != 1 || acted[0].Media.Verdict != "dislike" || acted[0].Media.Issue == "" {
-		t.Fatalf("gallery dislike with an issue: %+v", acted)
+	ok("gallery", fmt.Sprintf(`{"action":"report","ids":[%d],"issue":"Text: garbled"}`, uploaded.Media.ID), &acted)
+	if len(acted) != 1 || acted[0].Media.Issue == "" || acted[0].Media.Review != "reviewed" {
+		t.Fatalf("gallery report: %+v", acted)
 	}
 	var found struct{ Items []struct{ Media store.Media } }
-	ok("search", `{"verdict":"dislike","origins":["upload"]}`, &found)
+	ok("gallery", fmt.Sprintf(`{"action":"hide","ids":[%d]}`, uploaded.Media.ID), &acted)
+	ok("search", `{"verdict":"hide","origins":["upload"]}`, &found)
 	if len(found.Items) != 1 || found.Items[0].Media.ID != uploaded.Media.ID {
 		t.Fatalf("search by verdict: %+v", found)
 	}
@@ -241,7 +242,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("export did not return a signed absolute link: %s", archive.Archive)
 	}
 	var ratings []struct{ Name string }
-	ok("rate_lora", `{"name":"soft","rating":"like"}`, &ratings)
+	ok("rate_lora", `{"name":"soft","rating":"star"}`, &ratings)
 	if len(ratings) != 1 || ratings[0].Name != "soft" {
 		t.Fatalf("LoRA rating: %+v", ratings)
 	}

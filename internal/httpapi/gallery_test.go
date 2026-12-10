@@ -44,14 +44,14 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 		t.Fatal("metadata missing")
 	}
 	eventOf(t, stream, "media.updated")
-	request(t, f, "PUT", itemPath+"/verdict", `{"verdict":"like"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", itemPath+"/verdict", `{"verdict":"star"}`, nil, 200).Body.Close()
 	eventOf(t, stream, "media.verdict")
-	request(t, f, "PUT", itemPath+"/verdict", `{"verdict":"dislike"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", itemPath+"/verdict", `{"verdict":"hide"}`, nil, 200).Body.Close()
 	undo := readJSON[store.Media](t, request(t, f, "DELETE", itemPath+"/verdict", "", nil, 200))
-	if undo.Verdict != "like" {
+	if undo.Verdict != "star" {
 		t.Fatalf("undo returned %q", undo.Verdict)
 	}
-	search := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?q=bottlebrush+River&verdict=like&kind=image&model=fixture&from=1000&until=2000&has-video=true", "", nil, 200))
+	search := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?q=bottlebrush+River&verdict=star&kind=image&model=fixture&from=1000&until=2000&has-video=true", "", nil, 200))
 	if len(search.Items) != 1 || search.Items[0].ID != ids[0] {
 		t.Fatalf("wrong search result: %+v", search)
 	}

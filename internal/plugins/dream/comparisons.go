@@ -76,10 +76,10 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit i
 		coalesce((SELECT j.request->'$.referenceIds' FROM jobs j WHERE j.id=m.job_id),'[]'),
 		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like'))
 		FROM media m WHERE m.account_id=?1 AND m.kind='image' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action NOT IN ('frame','video-edit')
-		AND (m.verdict='like' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
+		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
 		AND (?5 OR NOT EXISTS(SELECT 1 FROM jobs j WHERE j.id=m.job_id AND json_type(j.request,'$.referenceIds') IS NOT NULL))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.created_at>=?3)
-		ORDER BY m.verdict='like' DESC,m.id DESC LIMIT ?4`, account, source, since, limit, referenced)
+		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT ?4`, account, source, since, limit, referenced)
 	if err != nil {
 		return nil, err
 	}

@@ -54,8 +54,8 @@ func TestOnlyImportedTasteAndDreamHistoryIsDropped(t *testing.T) {
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		for _, statement := range []string{
 			`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,legacy_key,verdict)
-				VALUES (?1,'image','old.png',1,1,0,'image/png','old','fixture','{}','',0,'old','like'),
-				(?1,'image','new.png',1,1,0,'image/png','new','fixture','{}','',0,NULL,'like')`,
+				VALUES (?1,'image','old.png',1,1,0,'image/png','old','fixture','{}','',0,'old','star'),
+				(?1,'image','new.png',1,1,0,'image/png','new','fixture','{}','',0,NULL,'star')`,
 			`INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at) VALUES (?1,'single','image','decided','new','',0)`,
 			`INSERT INTO legacy_import_records VALUES ('taste:x',?1,'taste','{"signals":[]}'),
 				('dream:x',?1,'dream','{"recent":["old"]}'),('gallery:old',?1,'dream-item','{"state":"kept"}'),
@@ -79,7 +79,7 @@ func TestOnlyImportedTasteAndDreamHistoryIsDropped(t *testing.T) {
 	var liked, cards, history, dirty int
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT (SELECT group_concat(kind) FROM legacy_import_records),
-			(SELECT count(*) FROM media WHERE verdict='like'), (SELECT count(*) FROM dream_cards),
+			(SELECT count(*) FROM media WHERE verdict='star'), (SELECT count(*) FROM dream_cards),
 			(SELECT count(*) FROM sqlite_schema WHERE name='dream_legacy_history'),
 			(SELECT count(*) FROM taste_dirty WHERE media_id=0)`).Scan(&kinds, &liked, &cards, &history, &dirty)
 	}); err != nil {

@@ -181,13 +181,13 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 	}
 	itemPath := fmt.Sprint("/api/media/", item.ID)
 	marked := readJSON[store.Media](t, request(t, f, "PATCH", itemPath+"/marks",
-		`{"favourite":true,"viewed":true,"review":"reviewed","reviewNote":"Check the crop"}`, nil, 200))
-	if !marked.Favourite || marked.ViewedAt == nil || marked.Review != "reviewed" {
+		`{"viewed":true,"review":"reviewed","reviewNote":"Check the crop"}`, nil, 200))
+	if marked.ViewedAt == nil || marked.Review != "reviewed" {
 		t.Fatalf("review marks not saved: %+v", marked)
 	}
 	c := readJSON[store.Collection](t, request(t, f, "POST", "/api/gallery/collections",
 		fmt.Sprintf(`{"name":"Fixture Collection","mediaIds":[%d]}`, item.ID), nil, 200))
-	filter := "?origin=upload&review=reviewed&collection=" + c.ID + "&favourite=true&viewed=true"
+	filter := "?origin=upload&review=reviewed&collection=" + c.ID + "&viewed=true"
 	items := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media"+filter, "", nil, 200))
 	if len(items.Items) != 1 || items.Items[0].ID != item.ID {
 		t.Fatalf("filter missed its item: %+v", items)

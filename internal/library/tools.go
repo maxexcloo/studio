@@ -66,13 +66,13 @@ func (l library) tools() map[string]plugin.Tool {
 			Description: "Save a person the user can mention as @Name, with a description and reference images."},
 		"delete_person": {Title: "Delete Person", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.peopleAction),
 			InputSchema: plugin.Schema(recordID+`,`+recordVersion, `"id","version"`), Description: "Delete a saved person. Only when the user asks."},
-		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info","ratings"`, "list a model's LoRAs, read one, or read the user's likes.")+`,
+		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info","ratings"`, "list a model's LoRAs, read one, or read the user's stars and hides.")+`,
 "model":{"type":"string","description":"list and info: the generation model."},
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
-			Description: "List the LoRAs a model can use, read one, or read the user's LoRA likes and dislikes."},
+			Description: "List the LoRAs a model can use, read one, or read the user's starred and hidden LoRAs."},
 		"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: l.rateTool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
-"rating":{"enum":["like","dislike","none"],"description":"none clears the rating."}`, `"name","rating"`),
-			Description: "Like or dislike a LoRA for the user, or clear its rating."},
+"rating":{"enum":["star","hide","none"],"description":"none clears the rating."}`, `"name","rating"`),
+			Description: "Star or hide a LoRA for the user, or clear its rating."},
 	}
 }
 
@@ -232,7 +232,7 @@ func (l library) rateTool(ctx context.Context, a store.Account, raw json.RawMess
 		rating = nil
 	}
 	if err := RateLoRAs(ctx, l.Store, a.ID, []loraRating{{args.Name, rating}}); err != nil {
-		return nil, plugin.ToolError{Message: "Name a LoRA and rate it like, dislike or none"}
+		return nil, plugin.ToolError{Message: "Name a LoRA and rate it star, hide or none"}
 	}
 	l.Publish(a.ID, "lora.rated", []loraRating{{args.Name, rating}})
 	return LoRARatings(ctx, l.Store, a.ID)

@@ -110,7 +110,7 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 			state AS (SELECT verdict_cursor FROM taste_resets WHERE account_id=?1)
 			SELECT m.id,m.prompt,m.title,m.model,coalesce(nullif(
 			       (SELECT created_at FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1),0),m.created_at),
-			       CASE m.verdict WHEN 'like' THEN 1.0 ELSE -1.0 END AS weight,m.kind,m.path,m.width,m.height,m.params,m.caption,m.tags
+			       CASE m.verdict WHEN 'star' THEN 1.0 ELSE -1.0 END AS weight,m.kind,m.path,m.width,m.height,m.params,m.caption,m.tags
 			  FROM owned m WHERE m.verdict != 'neutral' AND (NOT EXISTS(SELECT 1 FROM state)
 			  OR EXISTS(SELECT 1 FROM media_verdicts WHERE media_id=m.id AND id>(SELECT verdict_cursor FROM state)))
 			UNION ALL

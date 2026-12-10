@@ -96,11 +96,11 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		ID    int64
 		Error string
 	}
-	liked := readJSON[[]result](t, request(t, f, "POST", "/api/media/bulk", `{"action":"dislike","ids":`+ids+`}`, nil, 200))
+	liked := readJSON[[]result](t, request(t, f, "POST", "/api/media/bulk", `{"action":"hide","ids":`+ids+`}`, nil, 200))
 	if len(liked) != 2 || liked[0].Error != "" || liked[1].Error != "" {
-		t.Fatalf("bulk dislike failed: %+v", liked)
+		t.Fatalf("bulk hide failed: %+v", liked)
 	}
-	if item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", items[1].ID), "", nil, 200)); item.Verdict != "dislike" {
+	if item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", items[1].ID), "", nil, 200)); item.Verdict != "hide" {
 		t.Fatalf("verdict not saved: %+v", item)
 	}
 	if refusal := readJSON[struct{ Error string }](t, request(t, f, "GET", "/api/media/abc", "", nil, 400)); refusal.Error != "Invalid media ID" {

@@ -91,8 +91,7 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	exec(t, f, "UPDATE media SET origin = 'dream' WHERE id = ?", items[1])
 	exec(t, f, "UPDATE media SET origin = 'chat', origin_ref = 'c1', parent_id = ? WHERE id = ?", items[0], items[2])
 	exec(t, f, `UPDATE media SET tags = '["coast","night"]', caption = 'Lights over a calm harbour' WHERE id = ?`, items[1])
-	exec(t, f, "UPDATE media SET verdict = 'like' WHERE id IN (?, ?)", items[2], items[3])
-	exec(t, f, "UPDATE media SET verdict = 'dislike' WHERE id = ?", items[0])
+	exec(t, f, "UPDATE media SET verdict = 'star' WHERE id IN (?, ?)", items[2], items[3])
 
 	for path, want := range map[string][]int64{
 		"lora=film-grain":                  {items[2], items[0]},
@@ -110,10 +109,9 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 		"origin=chat&origin-ref=c1":        {items[2]},
 		"origin-ref=c2":                    {},
 		"originals=true&set=set-b":         {},
-		"sort=liked":                       {items[3], items[2], items[1], items[0], items[4]},
-		"sort=liked&limit=2&cursor=2":      {items[1], items[0]},
-		"sort=disliked&limit=1":            {items[0]},
-		"sort=oldest&verdict=like":         {items[2], items[3]},
+		"sort=starred":                     {items[3], items[2], items[1], items[0], items[4]},
+		"sort=starred&limit=2&cursor=2":    {items[1], items[0]},
+		"sort=oldest&verdict=star":         {items[2], items[3]},
 		"from=2026-02-01&until=2026-02-03": {items[2], items[1]},
 	} {
 		if got := ids(t, f, "/api/media?"+path); !slices.Equal(got, want) {
@@ -165,7 +163,7 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	if utc[0] != (store.GalleryPeriod{Period: "2026-01-31", Items: 1}) || utc[len(utc)-1].Period != "undated" {
 		t.Fatalf("days in UTC: %+v", utc)
 	}
-	request(t, f, "GET", "/api/gallery/timeline?sort=liked", "", nil, 400).Body.Close()
+	request(t, f, "GET", "/api/gallery/timeline?sort=starred", "", nil, 400).Body.Close()
 	request(t, f, "GET", "/api/gallery/timeline?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
 
 	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
@@ -178,7 +176,7 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	}
 
 	view := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views",
-		`{"name":"Grain","filters":{"loras":["film-grain"],"sort":"liked"}}`, nil, 201))
+		`{"name":"Grain","filters":{"loras":["film-grain"],"sort":"starred"}}`, nil, 201))
 	views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200))
 	if view.Count != 2 || len(views) != 1 || views[0].Count != 2 {
 		t.Fatalf("view counts: %+v %+v", view, views)
@@ -431,25 +429,28 @@ func TestSimilarIsOffWithoutAnEmbeddingModel(t *testing.T) {
 	request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 409).Body.Close()
 }
 
-func TestGalleryExcludesDisliked(t *testing.T) {
+func TestGalleryHidesHiddenItems(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir(), "")
 	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}})
-	exec(t, f, "UPDATE media SET verdict = 'dislike' WHERE id = ?", items[0])
-	if got := ids(t, f, "/api/media?exclude-disliked=true"); !slices.Equal(got, items[1:]) {
-		t.Fatalf("disliked listed: %v", got)
+	exec(t, f, "UPDATE media SET verdict = 'hide' WHERE id = ?", items[0])
+	if got := ids(t, f, "/api/media"); !slices.Equal(got, items[1:]) {
+		t.Fatalf("hidden listed: %v", got)
 	}
-	if all := readJSON[struct{ IDs []int64 }](t, request(t, f, "GET", "/api/media?exclude-disliked=true&ids=true", "", nil, 200)); !slices.Equal(all.IDs, items[1:]) {
+	if got := ids(t, f, "/api/media?verdict=hide"); !slices.Equal(got, items[:1]) {
+		t.Fatalf("the Hidden filter missed its item: %v", got)
+	}
+	if all := readJSON[struct{ IDs []int64 }](t, request(t, f, "GET", "/api/media?ids=true", "", nil, 200)); !slices.Equal(all.IDs, items[1:]) {
 		t.Fatalf("ids=true listed %v", all.IDs)
 	}
-	days := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=day&exclude-disliked=true", "", nil, 200))
-	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters?exclude-disliked=true", "", nil, 200))
+	days := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?period=day", "", nil, 200))
+	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
 	if len(days) != 1 || days[0].Items != 1 || len(facets.Models) != 1 || facets.Models[0].Count != 1 {
-		t.Fatalf("disliked counted: %+v %+v", days, facets)
+		t.Fatalf("hidden counted: %+v %+v", days, facets)
 	}
-	request(t, f, "POST", "/api/gallery/views", `{"name":"Kept","filters":{"excludeDisliked":true}}`, nil, 201).Body.Close()
+	request(t, f, "POST", "/api/gallery/views", `{"name":"Kept","filters":{}}`, nil, 201).Body.Close()
 	if views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
-		t.Fatalf("saved view counted disliked: %+v", views)
+		t.Fatalf("saved view counted hidden: %+v", views)
 	}
 }
 

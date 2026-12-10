@@ -86,7 +86,6 @@ func (s *service) winner(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	ctx := r.Context()
-	var liked *store.Media
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if input.MediaID != nil {
 			var present bool
@@ -100,12 +99,6 @@ func (s *service) winner(w http.ResponseWriter, r *http.Request, a store.Account
 			if !present {
 				return sql.ErrNoRows
 			}
-			like := "like"
-			item, err := store.SetVerdict(ctx, tx, a.ID, *input.MediaID, &like)
-			if err != nil {
-				return err
-			}
-			liked = &item
 		}
 		res, err := tx.ExecContext(ctx, "UPDATE comparisons SET winner_id=? WHERE id=? AND account_id=? AND archived_at IS NULL", input.MediaID, id, a.ID)
 		if err != nil {
@@ -118,9 +111,6 @@ func (s *service) winner(w http.ResponseWriter, r *http.Request, a store.Account
 	})
 	if respond(w, err) {
 		s.changed(a.ID, id, "winner")
-		if liked != nil {
-			s.PublishCore(a.ID, "media.verdict", *liked)
-		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

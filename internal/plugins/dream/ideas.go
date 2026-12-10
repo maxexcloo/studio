@@ -400,7 +400,7 @@ func (b builder) idea() (card, error) {
 	}
 	if len(b.prompts) > 0 && !turn(b.count, share) {
 		like := b.prompts[b.count%len(b.prompts)]
-		c := card{Source: "taste", Reason: "Learnt from your ratings",
+		c := card{Source: "taste", Reason: "Learnt from your stars and hides",
 			Prompt: trimPrompt(like) + "\nTry " + framing[b.count%len(framing)] + "."}
 		return withInputs(c, inputs{Idea: "taste", Likes: []string{like}}), err
 	}
@@ -591,10 +591,10 @@ func (b builder) remaster() (card, error) {
 		FROM media m JOIN jobs j ON j.id=m.job_id
 		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
 		AND json_array_length(j.request,'$.referenceIds')>0
-		AND (m.verdict='like' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
+		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
 			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=c.id AND d.job_id=m.job_id)))
-		ORDER BY m.verdict='like' DESC,m.id DESC LIMIT 20`, b.account.ID)
+		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT 20`, b.account.ID)
 	if err != nil {
 		return card{}, err
 	}
@@ -675,11 +675,11 @@ func (b builder) extend(target int) (card, error) {
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
 		FROM media m WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
 		AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action!='video-edit'
-		AND (m.verdict='like' AND ?2=0 OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
+		AND (m.verdict='star' AND ?2=0 OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
 			WHERE dm.media_id=m.id AND dm.choice IN ('keep','like') AND coalesce(c.decided_at,0)>=?2))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source='extend')
 		AND NOT EXISTS(SELECT 1 FROM media e WHERE e.parent_id=m.id AND e.action='extend' AND e.deleted_at IS NULL)
-		ORDER BY m.verdict='like' DESC,m.id DESC LIMIT 20`, b.account.ID, since)
+		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT 20`, b.account.ID, since)
 	if err != nil {
 		return card{}, err
 	}

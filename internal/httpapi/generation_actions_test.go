@@ -183,13 +183,13 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		t.Fatalf("More Like This queued the wrong prompts: %+v", more)
 	}
 
-	reported := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"dislike","issue":"Hands: six fingers"}`, nil, 200))
-	if reported.Verdict != "dislike" || reported.Review != "reviewed" || reported.Issue != "Hands: six fingers" {
-		t.Fatalf("the disliked issue was not recorded: %+v", reported)
+	reported := readJSON[store.Media](t, request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", item.ID), `{"issue":"Hands: six fingers"}`, nil, 200))
+	if reported.Verdict != "neutral" || reported.Review != "reviewed" || reported.Issue != "Hands: six fingers" {
+		t.Fatalf("the reported issue was not recorded on its own: %+v", reported)
 	}
-	liked := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"like"}`, nil, 200))
-	if liked.Issue != "" || liked.Review != "reviewed" {
-		t.Fatalf("a like kept the issue or reset the review: %+v", liked)
+	starred := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"star"}`, nil, 200))
+	if starred.Issue != "Hands: six fingers" || starred.Verdict != "star" {
+		t.Fatalf("a star changed the report: %+v", starred)
 	}
 }
 
@@ -275,8 +275,8 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 	ratings := readJSON[struct {
 		Items []struct{ Name, Rating string }
 	}](t, request(t, f, "PUT", "/api/plugins/library/loras/ratings",
-		`{"ratings":[{"name":"a","rating":"like"},{"name":"b","rating":"dislike"},{"name":"a","rating":null}]}`, nil, 200))
-	if len(ratings.Items) != 1 || ratings.Items[0].Name != "b" || ratings.Items[0].Rating != "dislike" {
+		`{"ratings":[{"name":"a","rating":"star"},{"name":"b","rating":"hide"},{"name":"a","rating":null}]}`, nil, 200))
+	if len(ratings.Items) != 1 || ratings.Items[0].Name != "b" || ratings.Items[0].Rating != "hide" {
 		t.Fatalf("LoRA ratings: %+v", ratings)
 	}
 	request(t, f, "PUT", "/api/plugins/library/items/presets/stack",

@@ -50,7 +50,7 @@ func seedLists(t *testing.T, path string) {
 				json_extract('[[1024,1024],[832,1216],[1216,832],[2048,2048],[1536,1024]]', '$['||((i/4)%5)||']') AS size,
 				?2 - (?1 - i) * 790000 + (i%4) * 1000 AS created FROM n)
 			INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,parent_id,set_id,created_at,deleted_at,
-				title,title_auto,notes,verdict,legacy_key,legacy_item_id,hidden,favourite,viewed_at,review,bytes,origin,caption,tags,described)
+				title,title_auto,notes,verdict,legacy_key,legacy_item_id,hidden,viewed_at,review,bytes,origin,caption,tags,described)
 			SELECT a, CASE WHEN g%15=0 THEN 'video' ELSE 'image' END, printf('%d/%08x', a, i), size->>0, size->>1,
 				CASE WHEN g%15=0 THEN 5.0 ELSE 0 END, CASE WHEN g%15=0 THEN 'video/mp4' ELSE 'image/png' END,
 				subject || ', ' || style || CASE WHEN g%97=0 THEN ', with a paper lantern' ELSE '' END ||
@@ -62,10 +62,9 @@ func seedLists(t *testing.T, path string) {
 				CASE WHEN i%4=3 AND g%5=0 THEN i END, CASE WHEN g%9=0 THEN '' ELSE printf('set-%06d', g) END, created,
 				CASE WHEN i%33=0 THEN ?2 - (i%20) * 86400000 END,
 				CASE WHEN i%3=0 THEN 'Study ' || g ELSE '' END, i%3=0, CASE WHEN i%17=0 THEN 'Keep for the series' ELSE '' END,
-				CASE WHEN i%10<2 THEN 'like' WHEN i%10=2 THEN 'dislike' ELSE 'neutral' END,
+				CASE WHEN i%10<2 THEN 'star' WHEN i%10=2 THEN 'hide' ELSE 'neutral' END,
 				CASE WHEN (i/40)%10<3 THEN printf('legacy:%d', i) END, CASE WHEN (i/40)%10<3 THEN printf('item-%d', g) END,
 				i%101=0,
-				i%20=1,
 				CASE WHEN i%5<3 THEN created + 60000 END, CASE WHEN i%7=0 THEN 'reviewed' ELSE 'pending' END, 1500000,
 				CASE WHEN i%20=0 THEN 'upload' WHEN (i/40)%10<3 THEN 'import' WHEN g%20=0 THEN 'chat' WHEN g%10=1 THEN 'dream' ELSE 'composer' END,
 				CASE WHEN i%10<9 THEN 'A ' || style || ' of a ' || subject || ', with careful framing and a calm palette.' ELSE '' END,
@@ -91,7 +90,7 @@ func seedLists(t *testing.T, path string) {
 				SELECT 1, 'image', 'qwen-image', json_object('prompt', 'queued fixture ' || value, 'n', 1), 'queued', ?2, ?2, value
 				FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')`,
 			`INSERT INTO queue_hold VALUES (1)`,
-			`INSERT INTO gallery_views VALUES (1, 'liked-outdoor', 'Liked Outdoor', '{"kind":"image","verdict":"like","tags":["outdoor"]}')`,
+			`INSERT INTO gallery_views VALUES (1, 'starred-outdoor', 'Starred Outdoor', '{"kind":"image","verdict":"star","tags":["outdoor"]}')`,
 			`INSERT INTO gallery_collections VALUES (1, 'picks', 'Picks')`,
 			`INSERT INTO gallery_collection_media SELECT 1, 'picks', id FROM media WHERE account_id=1 AND id%150=0`,
 		} {
@@ -222,7 +221,7 @@ func TestStudioListLatency(t *testing.T) {
 		return elapsed, body
 	}
 	get("/api/me")
-	verdicts := []string{"like", "neutral"}
+	verdicts := []string{"star", "neutral"}
 	rate := func(i int) {
 		req, err := http.NewRequest(http.MethodPut, origin+"/api/media/1/verdict", strings.NewReader(`{"verdict":"`+verdicts[i%2]+`"}`))
 		if err != nil {
@@ -244,21 +243,20 @@ func TestStudioListLatency(t *testing.T) {
 		{"media newest", []string{"/api/media?limit=60"}},
 		{"media pages 1-20", nil},
 		{"media kind=video", []string{"/api/media?limit=60&kind=video"}},
-		{"media verdict=like", []string{"/api/media?limit=60&verdict=like"}},
-		{"media exclude-disliked", []string{"/api/media?limit=60&exclude-disliked=true"}},
+		{"media verdict=star", []string{"/api/media?limit=60&verdict=star"}},
 		{"media search common", []string{"/api/media?limit=60&q=landscape"}},
 		{"media search selective", []string{"/api/media?limit=60&q=lantern"}},
 		{"media tag", []string{"/api/media?limit=60&tag=mood-3"}},
-		{"media saved view", []string{"/api/media?limit=60&kind=image&verdict=like&tag=outdoor"}},
+		{"media saved view", []string{"/api/media?limit=60&kind=image&verdict=star&tag=outdoor"}},
 		{"media lora", []string{"/api/media?limit=60&lora=style-4"}},
 		{"media compared", []string{"/api/media?limit=60&comparison=compared"}},
-		{"media sort liked", []string{"/api/media?limit=60&sort=liked"}},
+		{"media sort starred", []string{"/api/media?limit=60&sort=starred"}},
 		{"sets", []string{"/api/sets?limit=60"}},
 		{"sets most", []string{"/api/sets?limit=60&sort=most"}},
 		{"timeline day", []string{"/api/gallery/timeline?period=day&timeZone=Australia%2FSydney"}},
-		{"timeline month filtered", []string{"/api/gallery/timeline?period=month&exclude-disliked=true&timeZone=Australia%2FSydney"}},
+		{"timeline month filtered", []string{"/api/gallery/timeline?period=month&timeZone=Australia%2FSydney"}},
 		{"facets", []string{"/api/gallery/filters"}},
-		{"facets filtered", []string{"/api/gallery/filters?kind=image&exclude-disliked=true"}},
+		{"facets filtered", []string{"/api/gallery/filters?kind=image"}},
 		{afterChange, []string{"/api/gallery/filters"}},
 		{"gallery views", []string{"/api/gallery/views"}},
 		{"queue", []string{"/api/queue"}},

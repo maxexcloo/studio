@@ -449,7 +449,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 				misses = append(misses, m)
 			}
 		}
-		likes, err := tx.QueryContext(ctx, `SELECT id,prompt FROM media WHERE account_id=? AND verdict='like' AND deleted_at IS NULL
+		likes, err := tx.QueryContext(ctx, `SELECT id,prompt FROM media WHERE account_id=? AND verdict='star' AND deleted_at IS NULL
 			AND prompt!='' ORDER BY id DESC LIMIT 40`, a.ID)
 		if err != nil {
 			return err
