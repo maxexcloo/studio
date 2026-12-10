@@ -26,8 +26,6 @@ import { UpdateBanner } from "./update-banner";
 /** `?hud=1` before the hash (`/images?hud=1`) or the Performance HUD setting turns the HUD on. */
 const search = new URLSearchParams(location.search);
 const hud = search.has("hud") || local.hud;
-/** Pages that stand alone, without the shell. */
-const BARE = ["/", "/sign-in"];
 
 export function App(props: { children: JSX.Element }) {
   if (hud) startHud();
@@ -61,7 +59,8 @@ function Content(props: { children: JSX.Element }) {
   const location = useLocation();
   return (
     <Show
-      when={!BARE.includes(location.pathname) && !location.pathname.startsWith("/share/")}
+      // Sign-in and shares stand alone, without the shell.
+      when={location.pathname !== "/sign-in" && !location.pathname.startsWith("/share/")}
       fallback={<Loading>{props.children}</Loading>}
     >
       <Shell>{props.children}</Shell>
