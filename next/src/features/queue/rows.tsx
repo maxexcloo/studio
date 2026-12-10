@@ -152,14 +152,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
             <Menu
               label="Job Actions"
               trigger={(p) => (
-                <button
-                  {...p}
-                  type="button"
-                  aria-label="Job Actions"
-                  class="button button--ghost button--sm button--icon-only"
-                >
-                  <Icon of={Ellipsis} class="size-4" />
-                </button>
+                <Button {...p} variant="ghost" size="sm" label="Job Actions">
+                  <Icon of={Ellipsis} />
+                </Button>
               )}
               items={[
                 {

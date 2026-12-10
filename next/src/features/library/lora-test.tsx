@@ -5,7 +5,7 @@ import type { LibraryEntry } from "studio-web/types";
 import { useLoraActivation, useLoraInfo } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextArea } from "../../ui/text-field";
 import { switchKind, updateDraft } from "../composer/draft";
@@ -75,11 +75,10 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
           rows={3}
           class="text-base md:text-sm"
         />
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Show when={info.data?.managed}>
             <Button
               variant="secondary"
-              class="mr-auto"
               disabled={activation.isPending}
               onClick={() => activation.mutate({ id: props.lora.id, load: !info.data?.available })}
             >
@@ -92,7 +91,7 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
           <Button variant="brand" disabled={!chosen() || !prompt().trim()} onClick={compare}>
             Compare
           </Button>
-        </div>
+        </DialogFooter>
       </div>
     </Modal>
   );

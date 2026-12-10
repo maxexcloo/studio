@@ -11,7 +11,7 @@ import { useComparison, usePickWinner, useRetryVariant } from "../../queries/com
 import { useItems } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Empty, Loading as Busy } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Screen } from "../../ui/screen";
@@ -47,7 +47,7 @@ export default function Compare() {
   return (
     <Screen label="Comparison" onClose={back}>
       <Errored fallback={gone}>
-        <Loading fallback={<Busy label="Loading Comparison" />}>
+        <Loading fallback={<LoadingState label="Loading Comparison" />}>
           <Show when={comparison.data} fallback={gone}>
             {(c) => <Workspace id={c().id} back={back} />}
           </Show>

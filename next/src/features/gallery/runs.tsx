@@ -9,7 +9,7 @@ import { ago, count } from "../../lib/format";
 import { modelName, useModels } from "../../queries/models";
 import { useRenameRun, useRuns } from "../../queries/runs";
 import { Button } from "../../ui/button";
-import { Empty, Loading as Busy } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { setCurrent } from "../chat/current";
 import { Card } from "./card";
@@ -168,7 +168,7 @@ export function Runs(props: { kind: Kind }) {
           </div>
         </Show>
         <Show when={list.isFetchingNextPage}>
-          <Busy label="Loading More" />
+          <LoadingState label="Loading More" />
         </Show>
       </div>
     </Show>

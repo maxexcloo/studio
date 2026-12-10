@@ -4,7 +4,7 @@ import { Loading, Match, onSettled, Switch } from "solid-js";
 
 import { recordVisit } from "../../queries/dream";
 import { Button } from "../../ui/button";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TabList } from "../../ui/tabs";
@@ -66,7 +66,7 @@ export default function Dream() {
           view() === "deck" ? "flex flex-col" : "overflow-y-auto overscroll-y-contain",
         ]}
       >
-        <Loading fallback={<Busy label="Loading Dream" />}>
+        <Loading fallback={<LoadingState label="Loading Dream" />}>
           <Switch>
             <Match when={view() === "deck"}>
               <Deck />

@@ -15,6 +15,7 @@ import {
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { DialogFooter } from "../../ui/modal";
 import { Popup } from "../../ui/popup";
 import { TextArea, TextField } from "../../ui/text-field";
 import { wordDiff } from "./diff";
@@ -175,7 +176,7 @@ function Proposal(props: { proposal: DreamProposal }) {
                 onChange={setReason}
                 placeholder="Optional, so Dream learns"
               />
-              <div class="flex justify-end">
+              <DialogFooter>
                 <Button
                   size="sm"
                   onClick={() => {
@@ -185,7 +186,7 @@ function Proposal(props: { proposal: DreamProposal }) {
                 >
                   Decline
                 </Button>
-              </div>
+              </DialogFooter>
             </div>
           )}
         </Popup>

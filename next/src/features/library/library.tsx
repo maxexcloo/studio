@@ -15,12 +15,12 @@ import { createMemo, createSignal, For, Loading, Show, type Component } from "so
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import { useDeployment, useMe } from "../../queries/settings";
-import { Loading as Waiting } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
+import { Layer, NavItem } from "../../ui/layer";
 import { Menu } from "../../ui/menu";
 import { People } from "../people/people";
-import { Layer, NavItem } from "../settings/layer";
 import { page } from "../shell/pages";
 import { Editor } from "./editor";
 import { Files } from "./files";
@@ -101,7 +101,7 @@ export default function Library() {
         <Loading
           fallback={
             <div class="flex-1">
-              <Waiting label="Loading Library" />
+              <LoadingState label="Loading Library" />
             </div>
           }
         >

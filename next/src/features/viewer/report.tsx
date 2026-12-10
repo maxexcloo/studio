@@ -10,7 +10,7 @@ import { useVisionModel } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { dataTrue } from "../../ui/state";
 import { TextField } from "../../ui/text-field";
 import { noop } from "../gallery/actions";
@@ -145,14 +145,14 @@ function Report(props: { item: StoreMedia; onClose: () => void }) {
             Inspect Image
           </Button>
         </div>
-        <div class="flex flex-wrap justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" disabled={!issue()} onClick={() => send(false)}>
             Report Only
           </Button>
           <Button disabled={!issue() || !props.item.prompt} onClick={() => send(true)}>
             Fix and Run Again
           </Button>
-        </div>
+        </DialogFooter>
       </div>
     </Modal>
   );

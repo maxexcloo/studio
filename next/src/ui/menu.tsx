@@ -86,6 +86,8 @@ export function Menu(props: {
   items: MenuItem[];
   placement?: "top-end" | "bottom-end" | "top-start" | "bottom-start";
   label?: string;
+  /** Text above the rows, such as who the account menu belongs to. */
+  header?: JSX.Element;
 }) {
   return (
     <DropdownMenu placement={props.placement ?? "bottom-end"} gutter={6}>
@@ -96,6 +98,10 @@ export function Menu(props: {
           class="dropdown__popover popover z-(--layer-popover) max-h-[min(32rem,70vh)] min-w-52 overflow-y-auto"
         >
           <div class="menu p-1">
+            <Show when={props.header}>
+              <div class="px-2 pt-2 pb-1.5">{props.header}</div>
+              <DropdownMenu.Separator class="my-1 border-separator" />
+            </Show>
             <Items items={props.items} />
           </div>
         </DropdownMenu.Content>

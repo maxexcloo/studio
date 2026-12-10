@@ -5,11 +5,11 @@ import { For, Loading, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
-import { Loading as Waiting } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
+import { Layer, NavItem } from "../../ui/layer";
 import { page } from "../shell/pages";
-import { Layer, NavItem } from "./layer";
 import { SECTIONS } from "./sections";
 
 /** Settings: a modal with section navigation on desktop; on phones a list of sections, each its own page. */
@@ -38,7 +38,7 @@ export default function Settings() {
         <Loading
           fallback={
             <div class="flex-1">
-              <Waiting label="Loading Settings" />
+              <LoadingState label="Loading Settings" />
             </div>
           }
         >
@@ -76,7 +76,7 @@ export default function Settings() {
               <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-8 md:pt-0">
                 <div class="mx-auto max-w-2xl space-y-6">
                   <h2 class="hidden text-lg font-medium md:block">{s.title}</h2>
-                  <Loading fallback={<Waiting label={`Loading ${s.title}`} />}>
+                  <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
                     <Guard what={s.title}>
                       <Dynamic component={s.view} />
                     </Guard>

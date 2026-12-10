@@ -3,7 +3,7 @@ import type { HttpapiAppSetting } from "studio-web/types";
 
 import { useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Modal } from "../../../ui/modal";
+import { DialogFooter, Modal } from "../../../ui/modal";
 import { type Choice } from "../../../ui/select";
 import { TextArea, TextField } from "../../../ui/text-field";
 
@@ -90,24 +90,22 @@ export function EditSetting(props: {
           {s().description}
           {list() && !props.choices ? " One per line." : ""}
         </p>
-        <div class="flex items-center justify-end gap-2">
-          <Show when={s().source === "app"}>
-            <Button
-              variant="secondary"
-              class="mr-auto"
-              disabled={save.isPending}
-              onClick={() => run(null)}
-            >
-              Use Default
-            </Button>
-          </Show>
+        <DialogFooter
+          leading={
+            <Show when={s().source === "app"}>
+              <Button variant="secondary" disabled={save.isPending} onClick={() => run(null)}>
+                Use Default
+              </Button>
+            </Show>
+          }
+        >
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button type="submit" disabled={save.isPending}>
             Save
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Modal>
   );

@@ -3,7 +3,7 @@ import type { LibraryFleetModel } from "studio-web/types";
 
 import { useSaveFleetModel } from "../../queries/fleet";
 import { Button } from "../../ui/button";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
@@ -80,14 +80,14 @@ export function FleetDialog(props: { edit: FleetEdit; onClose: () => void }) {
           onChange={setPin}
         />
         {error() && <p class="text-sm text-danger">{error()}</p>}
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button type="submit" disabled={!name().trim() || save.isPending}>
             {entry ? "Save" : "Add"}
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Modal>
   );
