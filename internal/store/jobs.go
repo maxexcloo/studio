@@ -142,8 +142,7 @@ func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
 	return scanJob(s.read.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+" FROM jobs WHERE account_id = ? AND id = ?", account, id))
 }
 
-// ListJobs lists unarchived jobs, newest first, optionally only those with the given statuses.
-// ListJobs pages an account's jobs newest first, optionally only those in group (0 for any).
+// ListJobs pages an account's unarchived jobs newest first, optionally only those in group (0 for any) or with the given statuses.
 func (s *Store) ListJobs(ctx context.Context, account, group, before int64, limit int, statuses ...string) ([]Job, error) {
 	wanted, err := json.Marshal(statuses)
 	if err != nil {
@@ -167,7 +166,6 @@ func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) (
 	return Collect(rows, func(rows *sql.Rows) (Job, error) { return scanJob(rows) })
 }
 
-// StartJob records when the provider took the job, the start of its run time.
 // ClaimResubmit reports whether a job may be sent again after a restart, marking that it was:
 // each job is sent again at most once.
 func (s *Store) ClaimResubmit(ctx context.Context, id int64) (bool, error) {
@@ -179,6 +177,7 @@ func (s *Store) ClaimResubmit(ctx context.Context, id int64) (bool, error) {
 	return n == 1, err
 }
 
+// StartJob records when the provider took the job, the start of its run time.
 func (s *Store) StartJob(ctx context.Context, id int64) error {
 	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET started_at = ? WHERE id = ? AND started_at IS NULL", time.Now().UnixMilli(), id)
 	return err

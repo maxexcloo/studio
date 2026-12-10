@@ -66,7 +66,7 @@ func (c *Client) ModelAction(ctx context.Context, name, action string) error {
 
 // CheckFleet asks Radiance whether it would accept text as its fleet file, changing nothing.
 func (c *Client) CheckFleet(ctx context.Context, text string) error {
-	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), LoadWait)
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), loadWait)
 	defer cancel()
 	body, err := c.send(ctx, http.MethodPost, "/admin/reload/check", "application/yaml", []byte(text))
 	if err == nil {
@@ -77,7 +77,7 @@ func (c *Client) CheckFleet(ctx context.Context, text string) error {
 
 // Reload has Radiance read its fleet file again; it refuses a bad file and keeps the fleet it has.
 func (c *Client) Reload(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), LoadWait)
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), loadWait)
 	defer cancel()
 	body, err := c.request(ctx, http.MethodPost, "/admin/reload", []byte("{}"))
 	if err == nil {

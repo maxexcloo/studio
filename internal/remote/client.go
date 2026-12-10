@@ -42,7 +42,7 @@ func (c *Client) JSON(ctx context.Context, method, path string, body []byte, out
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "Studio/Next")
+	req.Header.Set("User-Agent", "Studio")
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
