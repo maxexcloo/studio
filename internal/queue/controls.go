@@ -184,6 +184,14 @@ type RetryOutcome struct {
 	Error string     `json:"error,omitempty"`
 }
 
+// Refusal reports whether err says why Studio refused a job in words the person can act on.
+func Refusal(err error) bool {
+	return errors.Is(err, ErrDailyLimit) || errors.Is(err, ErrFinishing) || errors.Is(err, ErrInvalidJob) || errors.Is(err, ErrJobState) ||
+		errors.Is(err, ErrLinkedJob) || errors.Is(err, ErrReference) || errors.Is(err, ErrUnknownKind) ||
+		errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) ||
+		errors.As(err, new(store.FeatureError)) || errors.As(err, new(FieldError))
+}
+
 // RetryEach submits a fresh attempt of each job and archives the original, so it leaves the
 // failed list. A job that cannot be retried keeps its place and reports why.
 func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]RetryOutcome, error) {
@@ -196,9 +204,7 @@ func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]
 			outcome.Job = &job
 		case errors.Is(err, sql.ErrNoRows):
 			outcome.Error = "Job not found"
-		case errors.Is(err, ErrJobState), errors.Is(err, ErrLinkedJob), errors.Is(err, ErrDailyLimit), errors.Is(err, ErrInvalidJob),
-			errors.Is(err, ErrUnknownKind), errors.Is(err, ErrReference), errors.As(err, new(store.FeatureError)),
-			errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess):
+		case Refusal(err):
 			outcome.Error = err.Error()
 		default:
 			slog.Error("retry job", "job", id, "error", err)

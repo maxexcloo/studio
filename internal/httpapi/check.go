@@ -7,7 +7,6 @@ import (
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 type submitProblem struct {
@@ -31,8 +30,7 @@ func (a API) checkJob(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		problems = append(problems, submitProblem{field.Field, err.Error()})
 	case errors.Is(err, queue.ErrUnknownKind):
 		problems = append(problems, submitProblem{"kind", err.Error()})
-	case errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference), errors.Is(err, queue.ErrDailyLimit),
-		errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
+	case queue.Refusal(err):
 		problems = append(problems, submitProblem{"request", err.Error()})
 	default:
 		if !lookup(w, err) {

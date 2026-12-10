@@ -2,6 +2,8 @@ package media
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"mime"
 	"net/http"
 	"path"
@@ -41,8 +43,12 @@ func (f *Files) ImportURL(ctx context.Context, account int64, raw string) (store
 		filename = params["filename"]
 	}
 	item, err := f.Receive(ctx, http.MaxBytesReader(nil, res.Body, MaxUpload), account, filename, store.Origin{Kind: "import", Ref: u.String(), Detail: u.Hostname()})
-	if err != nil {
+	if errors.Is(err, ErrMediaType) || errors.Is(err, ErrThumbnail) {
 		return store.Media{}, ImportError{422, "Studio could not import the media"}
+	}
+	if err != nil {
+		slog.Error("import media URL", "error", err)
+		return store.Media{}, ImportError{500, "Studio could not import the media"}
 	}
 	return item, nil
 }
