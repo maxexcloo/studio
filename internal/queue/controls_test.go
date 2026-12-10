@@ -290,8 +290,8 @@ func TestResumeFailsWorkWhosePluginIsOff(t *testing.T) {
 	}
 	var id int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
-			VALUES (?,'cloud-image','grok','{}','queued',0,0) RETURNING id`, account.ID).Scan(&id)
+		return tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,provider,model,request,status,created_at,updated_at)
+			VALUES (?,'image','cloud','grok','{}','queued',0,0) RETURNING id`, account.ID).Scan(&id)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestResumeFailsWorkWhosePluginIsOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	job, err := db.Job(ctx, account.ID, id)
-	if err != nil || job.Status != "failed" || job.Error != "Studio no longer runs cloud-image work: the plugin that ran it isn't enabled" {
+	if err != nil || job.Status != "failed" || job.Error != "Studio no longer runs cloud.image work: the plugin that ran it isn't enabled" {
 		t.Fatalf("job of a plugin that is off: %+v %v", job, err)
 	}
 }

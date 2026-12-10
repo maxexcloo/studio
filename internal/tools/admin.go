@@ -15,8 +15,8 @@ const workSchema = `"imageModel":{"type":"string","description":"Default image m
 "videoModel":{"type":"string","description":"Default video model ID."},
 "editModel":{"type":"string","description":"Default model for image edits."},
 "textModel":{"type":"string","description":"Default chat model for prompt writing."},
-"dreamImageBackend":{"enum":["radiance","cloud"],"description":"Where Dream makes images."},
-"dreamVideoBackend":{"enum":["radiance","cloud"],"description":"Where Dream makes videos."},
+"dreamImageProvider":{"enum":["radiance","cloud"],"description":"Where Dream makes images."},
+"dreamVideoProvider":{"enum":["radiance","cloud"],"description":"Where Dream makes videos."},
 "videoSeconds":{"enum":[0,5,8,10,15],"description":"Starting video length; 0 keeps each model's own."}`
 
 func (s services) adminTools() map[string]plugin.Tool {

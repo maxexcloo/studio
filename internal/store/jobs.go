@@ -30,6 +30,7 @@ type Job struct {
 	ID             int64              `json:"id"`
 	AccountID      int64              `json:"-"`
 	Kind           string             `json:"kind"`
+	Provider       Provider           `json:"provider"`
 	Model          string             `json:"model"`
 	Prompt         string             `json:"prompt,omitempty"`
 	RequestSummary *JobRequestSummary `json:"requestSummary,omitempty"`
@@ -42,6 +43,15 @@ type Job struct {
 	ResultIDs      []int64            `json:"resultIds"`
 	CreatedAt      int64              `json:"createdAt"`
 	UpdatedAt      int64              `json:"updatedAt"`
+}
+
+// Route is the key a job's provider plugin is registered under: the kind, prefixed by the
+// provider unless it is Radiance.
+func (j Job) Route() string {
+	if j.Provider == "" || j.Provider == ProviderRadiance {
+		return j.Kind
+	}
+	return string(j.Provider) + "." + j.Kind
 }
 
 type JobRequestSummary struct {
@@ -57,7 +67,7 @@ type JobRequestSummary struct {
 	References     []int64  `json:"references,omitempty"`
 }
 
-const jobPrefix = "id, account_id, kind, model, "
+const jobPrefix = "id, account_id, kind, provider, model, "
 const jobFields = ", parent_id, status, progress, error, radiance_id, (SELECT json_group_array(id ORDER BY id) FROM media WHERE job_id = jobs.id), created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), coalesce(request->>'$.fallbackFrom.message',''), origin, origin_detail, origin_ref, action"
 const requestSummary = `, coalesce(CASE WHEN json_type(request,'$.prompt')='text' THEN substr(request->>'$.prompt',1,4096) END,''),
 	json_object(
@@ -78,7 +88,7 @@ const jobStateColumns = jobPrefix + "'null'" + jobFields + ", '', 'null'"
 func scanJob(row scanner) (Job, error) {
 	var j Job
 	var request, results, summary string
-	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Model, &request, &j.ParentID, &j.Status,
+	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &request, &j.ParentID, &j.Status,
 		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin, &j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &summary)
 	j.Request = json.RawMessage(request)
 	if err == nil {
@@ -133,10 +143,10 @@ func insertJob(ctx context.Context, writer interface {
 		now = time.Now().UnixMilli()
 	}
 	return scanJob(writer.QueryRowContext(ctx, `
-		INSERT INTO jobs (account_id, kind, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked, group_id, origin, origin_detail, origin_ref, action)
-		SELECT ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?
+		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked, group_id, origin, origin_detail, origin_ref, action)
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
-		RETURNING `+jobColumns, j.AccountID, j.Kind, j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked, j.GroupID, cmp.Or(j.Origin, OriginComposer), j.OriginDetail, j.OriginRef, j.Action,
+		RETURNING `+jobColumns, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked, j.GroupID, cmp.Or(j.Origin, OriginComposer), j.OriginDetail, j.OriginRef, j.Action,
 		j.ParentID, j.ParentID, j.AccountID))
 }
 
@@ -195,12 +205,12 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 	return updated, err
 }
 
-// RetargetJob moves a running job to another kind, model and request, clearing its remote ID.
+// RetargetJob moves a running job to another provider, kind, model and request, clearing its remote ID.
 func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
 	return scanJob(s.write.QueryRowContext(ctx, `
-		UPDATE jobs SET kind = ?, model = ?, request = ?, radiance_id = '', updated_at = ?
+		UPDATE jobs SET kind = ?, provider = ?, model = ?, request = ?, radiance_id = '', updated_at = ?
 		WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobStateColumns,
-		j.Kind, j.Model, string(j.Request), time.Now().UnixMilli(), j.ID, j.AccountID))
+		j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), time.Now().UnixMilli(), j.ID, j.AccountID))
 }
 
 func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, error) {

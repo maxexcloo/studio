@@ -41,7 +41,7 @@ export function Comparisons(props: { kind: Kind }) {
   }));
   const mine = createMemo(() =>
     (list.data?.pages.flatMap((p) => p.comparisons ?? []) ?? []).filter((c) =>
-      c.variants?.some((v) => v.kind.replace("cloud.", "") === props.kind),
+      c.variants?.some((v) => v.kind === props.kind),
     ),
   );
   const unfiltered = () => !q() && !show();

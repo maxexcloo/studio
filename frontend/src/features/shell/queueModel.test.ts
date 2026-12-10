@@ -11,6 +11,7 @@ const job = (id: number, extra: Partial<StoreJob> = {}): StoreJob => ({
   model: "fixture",
   origin: "composer",
   progress: 0,
+  provider: "radiance",
   queuePosition: 0,
   resultIds: null,
   retryable: true,

@@ -175,7 +175,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 	return adaptive, rows.Err()
 }
 
-func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Backend, models []string,
+func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models []string,
 	available int, catalogue map[string][]string, shapes map[string]shape, full func(source string) bool) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
 	if err != nil {
@@ -309,7 +309,7 @@ type builder struct {
 	account   store.Account
 	settings  personal
 	kind      string
-	provider  store.Backend
+	provider  store.Provider
 	models    []string
 	available int
 	prompts   []string
@@ -799,10 +799,10 @@ func (target shape) remasters(source shape, known bool, width, height int) bool 
 var cardActions = map[string]string{"animate": "animate", "extend": "extend", "remaster": "recreate"}
 
 // cards are the Radiance models' capabilities, none for a cloud provider.
-func (s *service) shapes(ctx context.Context, a store.Account, kind string, models []string, cards map[string]queue.Capabilities) map[string]shape {
+func (s *service) shapes(ctx context.Context, a store.Account, kind string, provider store.Provider, models []string, cards map[string]queue.Capabilities) map[string]shape {
 	out := map[string]shape{}
 	for _, model := range models {
-		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
+		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Provider: provider, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
 		if err != nil {
 			continue
 		}

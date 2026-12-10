@@ -103,7 +103,7 @@ func (s *Service) job(account int64, kind string, value any) {
 		return
 	}
 	gallery := "/images"
-	if strings.HasSuffix(job.Kind, "video") {
+	if job.Kind == "video" {
 		gallery = "/videos"
 	}
 	msg := Notification{Title: "Generation failed", Body: "Open Studio to review this job.", URL: gallery}

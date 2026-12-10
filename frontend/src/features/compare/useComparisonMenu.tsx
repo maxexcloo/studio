@@ -46,7 +46,8 @@ export function useComparisonMenu() {
       id: comparison.id,
       variants: [
         {
-          kind: profile ? `${profile.cloud ? "cloud." : ""}${profile.kind}` : base.kind,
+          kind: profile ? profile.kind : base.kind,
+          provider: profile ? (profile.cloud ? "cloud" : "radiance") : base.provider,
           label: profile ? change.label : `Seed ${settings.seed}`,
           model: profile?.id ?? base.model,
           settings,

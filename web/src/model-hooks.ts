@@ -43,7 +43,7 @@ function useCloudModels(enabled: boolean): Profile[] {
   return useMemo(
     () =>
       (list ?? []).flatMap((model) => {
-        const kind = model?.kind?.replace("cloud.", "");
+        const kind = model?.kind;
         if (!model?.id || (kind !== "image" && kind !== "video")) return [];
         return [
           {

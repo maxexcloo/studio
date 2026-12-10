@@ -310,7 +310,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	provider := state.provider(kind)
 	selected := slices.Clone(s.models(kind, provider))
 	cards := map[string]queue.Capabilities{}
-	if provider == store.BackendRadiance {
+	if provider == store.ProviderRadiance {
 		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 		if err != nil {
 			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
@@ -326,7 +326,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return s.transition(ctx, id, state.Version, failed, "No configured Dream model is available to this account")
 	}
 	var catalogue map[string][]string
-	if provider == store.BackendRadiance && kind == "image" {
+	if provider == store.ProviderRadiance && kind == "image" {
 		catalogue = s.loraCatalogue(ctx, a, selected)
 	}
 	allowance := v.allowance[kind]
@@ -336,7 +336,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if i >= 0 {
 		pending = v.pending[i]
 	} else {
-		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, jobKind(kind, provider), selected, cards), full)
+		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, s.shapes(ctx, a, kind, provider, selected, cards), full)
 		if errors.Is(err, errNothing) && (feedFull || comparisonsFull) {
 			return s.transition(ctx, id, state.Version, waiting, unseen)
 		}
@@ -354,7 +354,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	if provider == store.BackendRadiance && v.rules.ImageSwitchMinutes > 0 && kind == "image" {
+	if provider == store.ProviderRadiance && v.rules.ImageSwitchMinutes > 0 && kind == "image" {
 		if due, err := s.switchDue(ctx, jobs, v.rules); err != nil {
 			return err
 		} else if now.Before(due) {
@@ -472,7 +472,7 @@ func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules policy)
 	var idleSince int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		// +status keeps SQLite on jobs_updated, newest first, rather than sorting every finished job.
-		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND +status IN ('running','done')
+		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND provider='radiance' AND +status IN ('running','done')
 			ORDER BY updated_at DESC,id DESC LIMIT 1),''),
 			EXISTS(SELECT 1 FROM jobs WHERE staged_set NOT LIKE 'dream:%' AND status IN ('queued','running','cancelling')),
 			coalesce((SELECT max(updated_at) FROM jobs WHERE staged_set NOT LIKE 'dream:%'),0)`).Scan(&loaded, &busy, &idleSince)
@@ -512,11 +512,4 @@ func boolOrder(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-func jobKind(kind string, provider store.Backend) string {
-	if provider == store.BackendCloud {
-		return "cloud." + kind
-	}
-	return kind
 }

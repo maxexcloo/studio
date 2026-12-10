@@ -103,7 +103,7 @@ func (q *Queue) upscaleAfter(job store.Job, submitted json.RawMessage) {
 	var request struct {
 		UpscaleAfter bool `json:"upscaleAfter"`
 	}
-	if job.Kind != "image" || json.Unmarshal(submitted, &request) != nil || !request.UpscaleAfter {
+	if job.Route() != "image" || json.Unmarshal(submitted, &request) != nil || !request.UpscaleAfter {
 		return
 	}
 	ctx := context.WithoutCancel(q.ctx)

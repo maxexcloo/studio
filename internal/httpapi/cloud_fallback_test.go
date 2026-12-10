@@ -40,13 +40,13 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 	fallbacks := readJSON[struct {
 		Data []struct{ Kind, Model string }
 	}](t, request(t, f, "GET", "/api/plugins/cloud/fallbacks", "", nil, 200))
-	if len(fallbacks.Data) != 1 || fallbacks.Data[0].Kind != "cloud.image" || fallbacks.Data[0].Model != radiancefake.ImageModel {
+	if len(fallbacks.Data) != 1 || fallbacks.Data[0].Kind != "image" || fallbacks.Data[0].Model != radiancefake.ImageModel {
 		t.Fatalf("fallbacks: %+v", fallbacks)
 	}
 	ev := stream(t, f, "")
-	body := `{"kind":"cloud.image","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect_ratio":"1:1"}}`
+	body := `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect_ratio":"1:1"}}`
 	refused := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
-	if refused.Kind != "cloud.image" {
+	if refused.Route() != "cloud.image" {
 		t.Fatalf("the first job should try the cloud: %+v", refused)
 	}
 	var done store.Job
@@ -109,7 +109,7 @@ func TestCloudBatchFallsBackPastTheLimit(t *testing.T) {
 		ids = append(ids, item.ID)
 	}
 	jobs := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d,%d]}`, ids[0], ids[1], ids[2]), nil, 202)).Jobs
-	if len(jobs) != 3 || jobs[0].Kind != "cloud.image" || jobs[1].Kind != "image" || jobs[2].Kind != "image" ||
+	if len(jobs) != 3 || jobs[0].Route() != "cloud.image" || jobs[1].Route() != "image" || jobs[2].Route() != "image" ||
 		!strings.Contains(string(requestBody(t, f, jobs[2].ID)), `"size":"1360x768"`) {
 		t.Fatalf("a batch past the limit should run its overflow locally in landscape: %+v", jobs)
 	}
@@ -159,7 +159,7 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 		t.Fatalf("Cloud Credits should list Grok's weekly usage: %+v", credits)
 	}
 	events := stream(t, f, "")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageBackend":"cloud","dreamVideoBackend":"radiance"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	cards := dreamCards(t, f)

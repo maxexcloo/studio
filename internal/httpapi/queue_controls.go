@@ -273,7 +273,7 @@ func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Se
 	}
 	job.ResultSet = set
 	jobs := []store.Job{job}
-	if job.Kind != "image" {
+	if job.Route() != "image" {
 		for len(jobs) < form.Count {
 			jobs = append(jobs, job)
 		}

@@ -38,6 +38,7 @@ export function dreamComparison(card: DreamCard): Comparison {
       model: job.model,
       position,
       progress: job.progress,
+      provider: card.provider,
       status: job.status,
     })),
   };

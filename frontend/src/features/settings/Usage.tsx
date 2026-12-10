@@ -18,8 +18,6 @@ import { InterfaceUsage } from "./InterfaceUsage";
 type ModelUsage = Omit<StoreUsageRecord, "day">;
 const periods = [7, 30, 90].map((days) => ({ value: String(days), label: `${days} Days` }));
 const kinds: Record<string, string> = {
-  "cloud.image": "Images",
-  "cloud.video": "Videos",
   image: "Images",
   upscale: "Upscales",
   video: "Videos",
@@ -29,7 +27,7 @@ const kinds: Record<string, string> = {
 function byModel(rows: StoreUsageRecord[]): ModelUsage[] {
   const totals = new Map<string, ModelUsage>();
   for (const { day: _, ...row } of rows) {
-    const key = `${row.kind}\n${row.model}`;
+    const key = `${row.kind}\n${row.provider}\n${row.model}`;
     const total = totals.get(key);
     if (!total) totals.set(key, { ...row });
     else

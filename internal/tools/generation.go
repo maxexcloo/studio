@@ -157,7 +157,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if err != nil {
 			return nil, err
 		}
-		kind := queue.ReusedKind(args.Kind, model)
+		kind, provider := args.Kind, queue.ReusedProvider(args.Kind, model)
 		// An image job makes up to maxImagesPerJob results; a video job makes one.
 		perJob := 1
 		if kind == "image" {
@@ -185,7 +185,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				if err != nil {
 					return nil, err
 				}
-				jobs = append(jobs, store.Job{Kind: kind, Model: model, Request: request})
+				jobs = append(jobs, store.Job{Kind: kind, Provider: provider, Model: model, Request: request})
 				results += n
 			}
 		}
@@ -503,12 +503,12 @@ type queuedJob struct {
 // queued reports jobs a tool queued with their estimates and the gallery their results join.
 func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job) (map[string]any, error) {
 	out := make([]queuedJob, 0, len(jobs))
-	history := map[[2]string][]store.JobTiming{}
+	history := map[[3]string][]store.JobTiming{}
 	gallery := "/images"
 	for _, job := range jobs {
-		key := [2]string{job.Kind, job.Model}
+		key := [3]string{job.Kind, string(job.Provider), job.Model}
 		if _, ok := history[key]; !ok {
-			timings, err := s.Store.RecentTimings(ctx, a.ID, job.Kind, job.Model)
+			timings, err := s.Store.RecentTimings(ctx, a.ID, job.Kind, job.Provider, job.Model)
 			if err != nil {
 				return nil, err
 			}
@@ -518,7 +518,7 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 		if seconds, ok := store.ExpectedSeconds(job.Request, history[key]); ok {
 			entry.EstimatedSeconds = &seconds
 		}
-		if strings.HasSuffix(job.Kind, "video") {
+		if job.Kind == "video" {
 			gallery = "/videos"
 		}
 		out = append(out, entry)

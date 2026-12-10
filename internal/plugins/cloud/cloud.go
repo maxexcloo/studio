@@ -153,7 +153,7 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 	for _, id := range ids {
 		for _, kind := range []string{"image", "video"} {
 			if matches(kind, id) {
-				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: "cloud." + kind, Qualities: qualities[id]})
+				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Qualities: qualities[id]})
 			}
 		}
 	}
@@ -171,7 +171,7 @@ type generationModel struct {
 // qualities are the quality choices a Grok model takes; it picks one itself when given none.
 var qualities = map[string][]string{"grok-imagine-image-2.0": {"low", "medium"}}
 
-// fallbackModel is the local model that takes a cloud kind's work (cloud.image or cloud.video).
+// fallbackModel is the local model that takes a kind of cloud work.
 type fallbackModel struct {
 	Kind  string `json:"kind"`
 	Model string `json:"model"`
@@ -187,7 +187,7 @@ func (c *cloud) fallbacks(w http.ResponseWriter, r *http.Request, a store.Accoun
 	for _, kind := range []string{"image", "video"} {
 		model := c.fallback[kind]
 		if model != "" && c.db.CheckModel(r.Context(), a, model) == nil {
-			items = append(items, fallbackModel{"cloud." + kind, model})
+			items = append(items, fallbackModel{kind, model})
 		}
 	}
 	plugin.JSON(w, 200, map[string]any{"data": items})

@@ -17,7 +17,8 @@ import (
 func (s *service) tools() map[string]plugin.Tool {
 	variant := `{"type":"object","additionalProperties":false,"properties":{
 "label":{"type":"string","description":"A short name for the variant."},
-"kind":{"enum":["image","video","cloud.image","cloud.video"],"description":"The job kind."},
+"kind":{"enum":["image","video"],"description":"What the variant makes."},
+"provider":{"enum":["radiance","cloud"],"description":"Where it runs; radiance when omitted."},
 "model":{"type":"string","description":"The model ID."},
 "settings":{"type":"object","description":"Radiance request fields for this variant."}},"required":["kind","model"]}`
 	id := `"id":{"type":"integer","description":"The comparison."}`

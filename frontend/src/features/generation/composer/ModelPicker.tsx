@@ -68,7 +68,7 @@ export function ModelSelect({
   const selected = profiles.find((profile) => profile.id === value);
   const atLimit = Boolean(usage && usage.limit > 0 && usage.used >= usage.limit);
   const cloudNote = (profile: Profile) => {
-    const fallback = fallbacks?.find((each) => each.kind === `cloud.${profile.kind}`)?.model;
+    const fallback = fallbacks?.find((each) => each.kind === profile.kind)?.model;
     const local = fallback && profiles.find((each) => each.id === fallback)?.name;
     return [
       usage && usage.limit > 0 && `${usage.used} of ${usage.limit} Today`,

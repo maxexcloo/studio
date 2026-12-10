@@ -178,7 +178,7 @@ func (l library) mentions(ctx context.Context, a store.Account, job store.Job, p
 		return queue.ErrReference
 	}
 	edits := false
-	if job.Kind == "image" {
+	if job.Route() == "image" {
 		if edits, err = l.editsImages(ctx, a, job.Model); err != nil {
 			return err
 		}
