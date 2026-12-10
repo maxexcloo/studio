@@ -75,7 +75,11 @@ export function ViewerChrome(props: {
           class="absolute inset-x-0 top-0 flex items-start gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-4 md:pt-3"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
-          <ActionButton label="Close" class="bg-[#121212]" onClick={() => props.onClose()}>
+          <ActionButton
+            label="Close"
+            class="pointer-events-auto bg-[#121212]"
+            onClick={() => props.onClose()}
+          >
             <Icon of={X} />
           </ActionButton>
           <div class="pointer-events-auto min-w-0 rounded-3xl bg-[#121212]/90 px-4 py-1.5">
