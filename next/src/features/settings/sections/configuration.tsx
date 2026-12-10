@@ -54,7 +54,7 @@ export default function Configuration() {
       <TextField
         label="Search Settings"
         hideLabel
-        placeholder="Search settings"
+        placeholder="Search Settings"
         icon={<Icon of={Search} />}
         inputmode="search"
         value={q()}

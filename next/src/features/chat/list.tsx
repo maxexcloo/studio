@@ -51,7 +51,7 @@ export function ChatList(props: { open?: string }) {
         hideLabel
         value={typed()}
         onChange={search}
-        placeholder="Search chats"
+        placeholder="Search Chats"
         icon={<Icon of={Search} />}
         class="[&_input]:text-base md:[&_input]:text-sm"
       />

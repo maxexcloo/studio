@@ -77,12 +77,6 @@ export function FilterSheet(props: {
       <div class="space-y-6 pt-1 pb-2">
         <section>
           <SwitchRow
-            label="Show Hidden"
-            hint="Hidden items show dimmed"
-            checked={c().hidden}
-            onChange={(hidden) => set({ hidden })}
-          />
-          <SwitchRow
             label="Originals Only"
             hint="Leave out edits, upscales and versions"
             checked={c().originals}
@@ -98,20 +92,15 @@ export function FilterSheet(props: {
           />
         </Show>
         <Single
-          title="Viewed Status"
+          title="Viewed"
           value={c().viewed}
           options={VIEWED}
           onChange={(viewed) => set({ viewed })}
         />
-        <Single
-          title="Work Status"
-          value={c().work}
-          options={WORK}
-          onChange={(work) => set({ work })}
-        />
+        <Single title="Work" value={c().work} options={WORK} onChange={(work) => set({ work })} />
         <Show when={hasPlugin(me, "compare")}>
           <Single
-            title="Comparison Status"
+            title="Comparisons"
             value={c().comparison}
             options={COMPARISONS}
             onChange={(comparison) => set({ comparison })}

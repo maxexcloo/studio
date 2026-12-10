@@ -26,7 +26,6 @@ export type Choices = Record<Facet, string[]> & {
   /** Finished leaves unfinished and failed work tiles out. */
   work: "" | "finished";
   comparison: "" | "compared" | "standalone";
-  hidden: boolean;
   originals: boolean;
   length: Length;
   tile: "s" | "m" | "l";
@@ -46,7 +45,6 @@ const fresh = (): Choices => ({
   viewed: "",
   work: "",
   comparison: "",
-  hidden: false,
   originals: false,
   length: "any",
   tile: "m",
@@ -83,7 +81,6 @@ export const clearFilters = (kind: Kind) =>
     viewed: "",
     work: "",
     comparison: "",
-    hidden: false,
     originals: false,
     length: "any",
     model: [],
@@ -194,7 +191,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     verdict: c.rating || undefined,
     viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
     comparison: c.comparison || undefined,
-    "exclude-disliked": c.hidden || c.rating || c.view === "trash" ? undefined : "1",
+    "exclude-disliked": c.rating || c.view === "trash" ? undefined : "1",
     originals: c.originals ? "1" : undefined,
     from: c.date ? String(since(c.date)) : undefined,
     "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
@@ -219,7 +216,6 @@ export const activeCount = (c: Choices) =>
   (c.viewed ? 1 : 0) +
   (c.work ? 1 : 0) +
   (c.comparison ? 1 : 0) +
-  (c.hidden ? 1 : 0) +
   (c.originals ? 1 : 0) +
   (c.length !== "any" ? 1 : 0);
 
@@ -231,7 +227,7 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   viewed: c.viewed ? c.viewed === "viewed" : undefined,
   finished: c.work === "finished" || undefined,
   comparison: c.comparison || undefined,
-  excludeDisliked: !c.hidden && !c.rating,
+  excludeDisliked: !c.rating,
   originals: c.originals || undefined,
   models: c.model,
   loras: c.lora,
@@ -256,7 +252,6 @@ export function openView(kind: Kind, view: StoreView) {
     viewed: f.viewed == null ? "" : f.viewed ? "viewed" : "unviewed",
     work: f.finished ? "finished" : "",
     comparison: f.comparison === "compared" || f.comparison === "standalone" ? f.comparison : "",
-    hidden: f.excludeDisliked === false && !f.verdict,
     originals: !!f.originals,
     model: f.models ?? [],
     lora: f.loras ?? [],

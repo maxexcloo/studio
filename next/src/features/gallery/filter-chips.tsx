@@ -87,7 +87,6 @@ export function FilterChips(props: { kind: Kind }) {
     c().viewed ||
     c().work ||
     c().comparison ||
-    c().hidden ||
     c().originals ||
     c().length !== "any" ||
     t().similar ||
@@ -225,9 +224,6 @@ export function FilterChips(props: { kind: Kind }) {
             label={COMPARISONS[c().comparison as keyof typeof COMPARISONS]}
             onRemove={() => choose(props.kind, { comparison: "" })}
           />
-        </Show>
-        <Show when={c().hidden}>
-          <Chip label="Showing Hidden" onRemove={() => choose(props.kind, { hidden: false })} />
         </Show>
         <Show when={c().originals}>
           <Chip label="Originals Only" onRemove={() => choose(props.kind, { originals: false })} />
