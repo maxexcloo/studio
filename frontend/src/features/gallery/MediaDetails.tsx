@@ -133,10 +133,10 @@ export function MediaDetails({
             <Anchor
               component={Link}
               to={galleryPath(mediaKind(item))}
-              state={{ set: item.setId } satisfies GalleryState}
+              state={{ set: String(item.setId) } satisfies GalleryState}
               size="sm"
             >
-              {chat && item.setId.startsWith("chat:") ? "Results From This Turn" : "Show Run"}
+              {chat && item.origin === "chat" ? "Results From This Turn" : "Show Run"}
             </Anchor>
           )}
           <ComparisonLink item={item} />

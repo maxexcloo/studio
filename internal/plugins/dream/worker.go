@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -144,7 +143,7 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		}
 		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source!='comparison'),0),
 		    coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
-		    coalesce((SELECT max(created_at) FROM jobs WHERE account_id=?1 AND staged_set NOT LIKE 'dream:%'),0)
+		    coalesce((SELECT max(created_at) FROM jobs WHERE account_id=?1 AND id NOT IN (SELECT job_id FROM dream_jobs)),0)
 		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.comparing, &v.generating, &v.ownJob); err != nil {
 			return err
 		}
@@ -494,8 +493,8 @@ func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules policy)
 		// +status keeps SQLite on jobs_updated, newest first, rather than sorting every finished job.
 		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND provider='radiance' AND +status IN ('running','done')
 			ORDER BY updated_at DESC,id DESC LIMIT 1),''),
-			EXISTS(SELECT 1 FROM jobs WHERE staged_set NOT LIKE 'dream:%' AND status IN ('queued','running','cancelling')),
-			coalesce((SELECT max(updated_at) FROM jobs WHERE staged_set NOT LIKE 'dream:%'),0)`).Scan(&loaded, &busy, &idleSince)
+			EXISTS(SELECT 1 FROM jobs WHERE status IN ('queued','running','cancelling') AND id NOT IN (SELECT job_id FROM dream_jobs)),
+			coalesce((SELECT max(updated_at) FROM jobs WHERE id NOT IN (SELECT job_id FROM dream_jobs)),0)`).Scan(&loaded, &busy, &idleSince)
 		return err
 	})
 	if err != nil || loaded == "" || !slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Model != loaded }) {
@@ -516,8 +515,6 @@ func trimPrompt(prompt string) string {
 	}
 	return prompt
 }
-
-func stagedSet(id int64) string { return "dream:" + strconv.FormatInt(id, 10) }
 
 func sentence(text string) string {
 	text = strings.TrimSpace(text)

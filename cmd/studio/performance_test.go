@@ -58,6 +58,11 @@ func seedPerformance(t testing.TB) perfDatabase {
 		accounts = append(accounts, a)
 	}
 	err = db.Write(ctx, func(tx *sql.Tx) error {
+		// Blocks of 40 items share a set in each account.
+		if _, err := tx.ExecContext(ctx, `WITH RECURSIVE samples(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM samples WHERE i+1<?)
+			INSERT INTO sets(id,account_id,origin,created_at) SELECT i+1, i % 10 + 1, 'composer', 0 FROM samples`, (mediaCount/40+1)*10); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `WITH RECURSIVE samples(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM samples WHERE i+1<?)
 			INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,settings,set_id,created_at,title,notes)
 			SELECT i % 10 + 1,
@@ -67,7 +72,7 @@ func seedPerformance(t testing.TB) perfDatabase {
 			'with warm afternoon light and natural colours, framed from a distance with texture, fine detail and defined silhouettes',
 			CASE WHEN (i/10)%3=0 THEN 'fixture-a' ELSE 'fixture-b' END,
 			json_object('seed',i,'size','1024x1024','steps',28),
-			printf('fixture:%d',(i/40)),?+i,
+			(i/40)*10 + i % 10 + 1,?+i,
 			CASE WHEN (i/10)%53=0 THEN 'paper lantern' ELSE 'Study' END,
 			CASE WHEN (i/10)%2=0 THEN 'The wind softened the surface of the water.' ELSE '' END
 			FROM samples`, mediaCount, baseTime)

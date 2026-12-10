@@ -242,7 +242,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           kind={kind}
           view={views.menu}
           onOpen={(set) =>
-            void navigate(galleryPath(kind), { state: { set: set.id } satisfies PageState })
+            void navigate(galleryPath(kind), { state: { set: String(set.id) } satisfies PageState })
           }
         />
       </Suspense>

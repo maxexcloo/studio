@@ -53,7 +53,7 @@ func TestMCPImportsAWholeRedditPostFromItsLink(t *testing.T) {
 		t.Fatalf("import = %+v", reply)
 	}
 	item, err := f.db.Media(t.Context(), 1, imported.Items[0].Media.ID)
-	if err != nil || item.Origin != "reddit" || item.SetID != "reddit:1ybrmel" || item.OriginDetail != "r/pics" {
+	if err != nil || item.Origin != "reddit" || setName(t, f, item.SetID) != "reddit:1ybrmel" || item.OriginDetail != "r/pics" {
 		t.Fatalf("imported %+v: %v", item, err)
 	}
 	if missing := call("https://www.reddit.com/r/pics/comments/zzz999/"); !missing.IsError {
