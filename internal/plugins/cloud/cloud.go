@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -155,7 +156,7 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 	for _, id := range ids {
 		for _, kind := range []string{"image", "video"} {
 			if matches(kind, id) {
-				items = append(items, generationModel{ID: id, Kind: "cloud." + kind, Qualities: qualities[id]})
+				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: "cloud." + kind, Qualities: qualities[id]})
 			}
 		}
 	}
@@ -165,6 +166,7 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 // generationModel is a cloud generation model and the qualities it offers beyond its default.
 type generationModel struct {
 	ID        string   `json:"id"`
+	Name      string   `json:"name"`
 	Kind      string   `json:"kind"`
 	Qualities []string `json:"qualities,omitempty"`
 }
