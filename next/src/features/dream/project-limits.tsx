@@ -14,6 +14,9 @@ import { TextField } from "../../ui/text-field";
 import { ASPECTS as SHAPES, dimensions, tiers } from "../composer/profile";
 import { ASPECTS, RANGES } from "./limits";
 
+const KINDS = ["image", "video"] as const;
+type Kind = (typeof KINDS)[number];
+
 const pick = (all: Record<string, string>, labels: string[]) =>
   Object.keys(all).filter((k) => labels.includes(all[k]));
 
@@ -73,15 +76,18 @@ export function ProjectLimits(props: {
     (loras.data ?? [])
       .filter((l) => !have.includes(l.id))
       .map((l) => ({ label: l.name, onSelect: () => add([...have, l.id]) }));
-  const sizes = (): MenuItem[] =>
-    tiers("image").map((t) => ({
+  const chosen = (kind: Kind) => c().resolutions?.[kind] ?? [];
+  const setSizes = (kind: Kind, sizes: string[]) =>
+    set({ resolutions: { ...c().resolutions, [kind]: sizes } });
+  const sizes = (kind: Kind): MenuItem[] =>
+    tiers(kind).map((t) => ({
       label: t.name,
-      items: SHAPES.image
+      items: SHAPES[kind]
         .map((a) => dimensions(a, t.pixels))
-        .filter((d) => !(c().resolutions ?? []).includes(`${d.w}x${d.h}`))
+        .filter((d) => !chosen(kind).includes(`${d.w}x${d.h}`))
         .map((d) => ({
           label: d.label,
-          onSelect: () => set({ resolutions: [...(c().resolutions ?? []), `${d.w}x${d.h}`] }),
+          onSelect: () => setSizes(kind, [...chosen(kind), `${d.w}x${d.h}`]),
         })),
     }));
   const c = () => props.value;
@@ -123,13 +129,17 @@ export function ProjectLimits(props: {
           />
         </div>
       </Show>
-      <NameChips
-        label="Resolutions"
-        value={c().resolutions ?? []}
-        name={(s) => s.replace("x", " × ")}
-        items={sizes()}
-        onChange={(resolutions) => set({ resolutions })}
-      />
+      <For each={KINDS}>
+        {(kind) => (
+          <NameChips
+            label={kind === "image" ? "Image Resolutions" : "Video Resolutions"}
+            value={chosen(kind)}
+            name={(s) => s.replace("x", " × ")}
+            items={sizes(kind)}
+            onChange={(v) => setSizes(kind, v)}
+          />
+        )}
+      </For>
       <NameChips
         label="Favourite LoRAs"
         value={props.favourites}

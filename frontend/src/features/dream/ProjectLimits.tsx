@@ -6,20 +6,23 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useLoraCatalogue } from "../generation/composer/loraData";
 import { pickerGroups } from "../generation/composer/pickerGroups";
 import { aspects, resolutions, sizeLabel, sizeOf } from "../generation/composer/size";
-import { aspectLabels, maxNames, rangeFields, resolutionLabel } from "./ProjectFields";
+import { aspectLabels, maxNames, rangeFields } from "./ProjectFields";
 
 type Choice = { value: string; label: string };
 type Data = (Choice | { group: string; items: Choice[] })[];
 
-const sizes: Data = (["image", "video"] as const).map((kind) => ({
-  group: kind === "image" ? "Images" : "Videos",
-  items: resolutions[kind].flatMap((resolution) =>
-    aspects[kind].map((aspect) => {
-      const size = sizeOf(aspect, resolution);
-      return { value: size, label: sizeLabel(size, kind) };
-    }),
-  ),
-}));
+const kinds = ["image", "video"] as const;
+const sizes = Object.fromEntries(
+  kinds.map((kind) => [
+    kind,
+    resolutions[kind].flatMap((resolution) =>
+      aspects[kind].map((aspect) => {
+        const size = sizeOf(aspect, resolution);
+        return { value: size, label: sizeLabel(size, kind) };
+      }),
+    ),
+  ]),
+) as Record<(typeof kinds)[number], Choice[]>;
 
 function Pick({
   label,
@@ -145,13 +148,16 @@ export function ProjectLimits({
         data={models}
         onChange={(ids) => set({ models: ids })}
       />
-      <Pick
-        label="Resolutions"
-        value={c.resolutions}
-        data={sizes}
-        labelOf={resolutionLabel}
-        onChange={(values) => set({ resolutions: values })}
-      />
+      {kinds.map((kind) => (
+        <Pick
+          key={kind}
+          label={kind === "image" ? "Image Resolutions" : "Video Resolutions"}
+          value={c.resolutions?.[kind]}
+          data={sizes[kind]}
+          labelOf={(size) => sizeLabel(size, kind)}
+          onChange={(values) => set({ resolutions: { ...c.resolutions, [kind]: values } })}
+        />
+      ))}
       {(c.transparent !== undefined || profiles.some((profile) => profile.transparent)) && (
         <SettingRow label="Transparency" wide>
           <SegmentedControl

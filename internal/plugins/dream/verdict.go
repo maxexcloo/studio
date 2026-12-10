@@ -134,7 +134,7 @@ type cardRow struct {
 func readCard(ctx context.Context, tx *sql.Tx, account, id int64) (cardRow, error) {
 	var c cardRow
 	err := tx.QueryRowContext(ctx, `SELECT c.status,c.kind,c.prompt,c.format,c.members,c.project_id,c.provider,c.source_id,
-		coalesce((SELECT json_extract(p.options,'$.localTaste') FROM dream_projects p WHERE p.id=c.project_id),0)=0
+		coalesce((SELECT p.local_taste FROM dream_projects p WHERE p.id=c.project_id),0)=0
 		FROM dream_cards c WHERE c.id=? AND c.account_id=?`, id, account).
 		Scan(&c.Status, &c.Kind, &c.Prompt, &c.Format, &c.Members, &c.ProjectID, &c.Provider, &c.SourceID, &c.teaches)
 	c.ID = id
@@ -241,7 +241,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	}
 	if liked != 0 {
 		err = tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,kind,status,prompt,reason,source_id,parent_card,created_at,project_id,provider,inputs)
-			VALUES (?,'pair',2,'love','Which take?',?,'pending',?,'Growing an idea you loved',?,?,?,?,?,json_object('idea','love','sourceMedia',?)) RETURNING id`,
+			VALUES (?,'pair',2,'love','Which take?',?,'pending',?,'Growing an idea you loved',?,?,?,?,?,json_object('sourceMedia',?)) RETURNING id`,
 			account, c.Kind, c.Prompt, liked, id, now, c.ProjectID, c.Provider, liked).Scan(&out.variation)
 	}
 	return out, err
@@ -708,7 +708,7 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var previous *string
 		var teaches bool
-		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict,coalesce((SELECT json_extract(p.options,'$.localTaste')
+		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict,coalesce((SELECT p.local_taste
 			FROM dream_projects p WHERE p.id=c.project_id),0)=0 FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
 			JOIN media x ON x.id=m.media_id WHERE m.media_id=? AND m.choice='pass' AND c.account_id=? AND x.deleted_at IS NULL`, id, a.ID).
 			Scan(&card, &previous, &teaches)
