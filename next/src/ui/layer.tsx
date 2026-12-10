@@ -3,8 +3,8 @@ import type { JSX } from "@solidjs/web";
 import { ArrowLeft, X } from "lucide";
 import { Show } from "solid-js";
 
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
+import { Button } from "./button";
+import { Icon } from "./icon";
 
 type LayerProps = {
   title: JSX.Element;

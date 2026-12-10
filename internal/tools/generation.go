@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -27,8 +28,6 @@ const (
 	// maxImagesPerJob is how many images one Radiance request makes; larger counts split.
 	maxImagesPerJob = 8
 )
-
-var tiers = []string{"turbo", "fast", "standard", "quality"}
 
 type loraArgument struct {
 	Name     string   `json:"name"`
@@ -120,7 +119,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(args.Title) > store.MaxTitle {
 		return nil, invalid(fmt.Sprintf("keep the title to %d bytes", store.MaxTitle))
 	}
-	if args.Tier != "" && len(args.Models) > 0 || args.Tier != "" && !slices.Contains(tiers, args.Tier) {
+	if args.Tier != "" && len(args.Models) > 0 || args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
 		return nil, invalid("give models or a tier, not both")
 	}
 	people, err := s.people(ctx, a, args.People)
@@ -253,10 +252,10 @@ func (s services) people(ctx context.Context, a store.Account, names []string) (
 	if len(names) > maxToolPeople {
 		return nil, plugin.ToolError{Message: fmt.Sprintf("Name at most %d saved people", maxToolPeople)}
 	}
-	if !a.Access.Features["characters"] || s.Library.People == nil {
+	if !a.Access.Features["characters"] {
 		return nil, plugin.ToolError{Message: "Saved people aren't available to this account: " + strings.Join(names, ", ")}
 	}
-	saved, err := s.Library.People(ctx, a)
+	saved, err := library.PeopleNames(ctx, s.Store, a)
 	if err != nil {
 		return nil, err
 	}
@@ -359,7 +358,7 @@ func (s services) sizeFor(ctx context.Context, args generateArgs, model string, 
 		area = short * short * max(ratio, 1/ratio)
 	case "":
 		area = 1024 * 1024
-		defaults, err := s.modelDefaults(ctx, "")
+		defaults, err := library.ModelDefaults(ctx, s.Store)
 		if err != nil {
 			return "", err
 		}
@@ -381,14 +380,6 @@ func (s services) sizeFor(ctx context.Context, args generateArgs, model string, 
 	return fmt.Sprintf("%dx%d", side(math.Sqrt(area*ratio)), side(math.Sqrt(area/ratio))), nil
 }
 
-// modelDefaults reads Library's model defaults, or none when Library is off.
-func (s services) modelDefaults(ctx context.Context, kind string) (map[string]plugin.ModelDefaults, error) {
-	if s.Library == nil || s.Library.Models == nil {
-		return map[string]plugin.ModelDefaults{}, nil
-	}
-	return s.Library.Models(ctx, kind)
-}
-
 type modelEntry struct {
 	ID           string             `json:"id"`
 	Tier         string             `json:"tier,omitempty"`
@@ -404,7 +395,7 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	if err != nil {
 		return nil, err
 	}
-	defaults, err := s.modelDefaults(ctx, "")
+	defaults, err := library.ModelDefaults(ctx, s.Store)
 	if err != nil {
 		return nil, err
 	}
@@ -478,11 +469,11 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 		return nil, err
 	}
 	models, err := s.catalogue(ctx, a, args.Kind)
-	if err != nil || s.Library == nil || s.Library.Guides == nil {
-		return models, err
+	if err != nil {
+		return nil, err
 	}
 	for i, m := range models {
-		if models[i].Guides, err = s.Library.Guides(ctx, a, m.ID); err != nil {
+		if models[i].Guides, err = library.GuideTexts(ctx, s.Store, a, m.ID, "rewrite"); err != nil {
 			return nil, err
 		}
 	}

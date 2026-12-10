@@ -19,6 +19,9 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 	err = Import(ctx, db, []Entry{
 		{Kind: "loras", ID: "mira", Name: "Mira", Data: []byte(`{"tags":["realistic","detailed"],"triggers":["realistic skin"],"civitai":{"tags":["realistic","character"]}}`)},
 		{Kind: "loras", ID: "civitai:1", Name: "Pony Realism Slider", Data: []byte(`{}`)},

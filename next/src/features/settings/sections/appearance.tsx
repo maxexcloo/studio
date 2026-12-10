@@ -4,7 +4,7 @@ import type { StoreMotion } from "studio-web/types";
 
 import { startHud } from "../../../lib/hud";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
-import { PRESETS, saveTheme, theme, type Theme } from "../../../theme/presets";
+import { MODES, PRESETS, saveTheme, theme, type Theme } from "../../../theme/presets";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { Group, Row } from "../form";
@@ -29,11 +29,7 @@ export default function Appearance() {
             label="Colour Scheme"
             value={theme.mode}
             onChange={(mode) => saveTheme({ mode })}
-            options={[
-              { value: "system", label: "System" },
-              { value: "light", label: "Light" },
-              { value: "dark", label: "Dark" },
-            ]}
+            options={MODES}
           />
         </Row>
         <RadioGroup

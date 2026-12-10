@@ -7,6 +7,7 @@ import { suggestAvoid, useSaveProject } from "../../queries/dream-projects";
 import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { DialogFooter } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
@@ -96,14 +97,14 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
       placement="right"
       tall
       footer={
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button isDisabled={!form().name.trim() || !form().description.trim()} onClick={submit}>
             Save
           </Button>
-        </div>
+        </DialogFooter>
       }
     >
       <div class="space-y-4">

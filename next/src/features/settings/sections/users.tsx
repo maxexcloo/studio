@@ -7,7 +7,7 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Icon } from "../../../ui/icon";
 import { Menu } from "../../../ui/menu";
-import { Modal } from "../../../ui/modal";
+import { DialogFooter, Modal } from "../../../ui/modal";
 import { Select } from "../../../ui/select";
 import { TextField } from "../../../ui/text-field";
 import { CopyButton, Group } from "../form";
@@ -230,7 +230,7 @@ function AccountForm(props: {
                 Their other sessions end.
               </p>
             </Show>
-            <div class="flex justify-end gap-2">
+            <DialogFooter>
               <Button variant="tertiary" onClick={() => props.onDone()}>
                 Cancel
               </Button>
@@ -241,7 +241,7 @@ function AccountForm(props: {
                   ]
                 }
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         }
       >
@@ -255,9 +255,9 @@ function AccountForm(props: {
               <code class="min-w-0 flex-1 truncate text-base">{p()}</code>
               <CopyButton text={p()} />
             </div>
-            <div class="flex justify-end">
+            <DialogFooter>
               <Button onClick={() => props.onDone()}>Done</Button>
-            </div>
+            </DialogFooter>
           </>
         )}
       </Show>

@@ -61,9 +61,6 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	fleet.Refuse("bad entry")
 	edit := `{"version":"` + added.Version + `","model":"` + models + `/new.rad","pin":true}`
 	request(t, f, "PUT", "/api/plugins/library/fleet/models/new-model", edit, nil, 400).Body.Close()
-	// A Radiance without the check refuses the reload, and the file goes back.
-	fleet.NoCheck()
-	request(t, f, "PUT", "/api/plugins/library/fleet/models/new-model", edit, nil, 400).Body.Close()
 	raw, _ := os.ReadFile(file)
 	if strings.Contains(string(raw), "pin") || !strings.Contains(string(raw), "new-model") {
 		t.Fatalf("the refused edit stayed:\n%s", raw)

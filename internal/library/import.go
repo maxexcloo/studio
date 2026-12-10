@@ -12,9 +12,6 @@ func Import(ctx context.Context, db *store.Store, records []Entry) error {
 	if len(records) == 0 {
 		return nil
 	}
-	if err := Migrate(ctx, db); err != nil {
-		return err
-	}
 	return db.Write(ctx, func(tx *sql.Tx) error {
 		for _, e := range records {
 			_, err := tx.ExecContext(ctx, createItem+` ON CONFLICT(owner_id,kind,id) DO UPDATE SET name=excluded.name,description=excluded.description,

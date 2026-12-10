@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 // libreChat reads LibreChat's conversations; Studio never writes to it.
@@ -293,38 +292,4 @@ func withoutResultLinks(text string) string {
 		return text
 	}
 	return bareResultLink.ReplaceAllString(resultLink.ReplaceAllString(text, "$1"), "")
-}
-
-// stripResultLinks takes dead /mcp/results/ links out of the imported replies saved before the
-// importer did, logging how many replies held them before and after.
-func (s *service) stripResultLinks(ctx context.Context, tx *sql.Tx) error {
-	type reply struct {
-		id      int64
-		content string
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT id, value->>'$.content' FROM chat_messages
-		WHERE role='assistant' AND value->>'$.content' LIKE '%/mcp/results/%'`)
-	if err != nil {
-		return err
-	}
-	found, err := store.Collect(rows, func(rows *sql.Rows) (reply, error) {
-		var r reply
-		err := rows.Scan(&r.id, &r.content)
-		return r, err
-	})
-	if err != nil || len(found) == 0 {
-		return err
-	}
-	left := 0
-	for _, r := range found {
-		stripped := withoutResultLinks(r.content)
-		if strings.Contains(stripped, "/mcp/results/") {
-			left++
-		}
-		if _, err := tx.ExecContext(ctx, "UPDATE chat_messages SET value=json_set(value,'$.content',?) WHERE id=?", stripped, r.id); err != nil {
-			return err
-		}
-	}
-	slog.Info("Stripped dead result links from imported chat replies", "before", len(found), "after", left)
-	return nil
 }

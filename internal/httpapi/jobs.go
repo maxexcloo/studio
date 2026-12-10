@@ -35,7 +35,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		Family       string             `json:"family,omitempty"`
 		FamilyName   string             `json:"familyName,omitempty"`
 	}
-	// Some video models run without a lora-dir (FastH3), so a video model whose card doesn't say
+	// Some video models run without a lora-dir, so a video model whose card doesn't say
 	// takes LoRAs only where the Library has LoRAs for its family.
 	families, names, guidance := map[string]bool{}, map[string]string{}, map[string]float64{}
 	if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {

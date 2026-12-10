@@ -23,9 +23,8 @@ func TestWithoutResultLinksChangesOnlyTheLinks(t *testing.T) {
 	}
 }
 
-// Replies saved with dead result links lose them at startup, other messages untouched, and an
-// import strips them from what it writes.
-func TestDeadResultLinksGoFromSavedAndImportedReplies(t *testing.T) {
+// An import strips dead result links from the replies it writes.
+func TestDeadResultLinksGoFromImportedReplies(t *testing.T) {
 	ctx := t.Context()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
@@ -36,45 +35,24 @@ func TestDeadResultLinksGoFromSavedAndImportedReplies(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
 		t.Fatal(err)
 	}
-	link := "[a fox](https://studio.excloo.com/mcp/results/OPKYMhvtNG)"
 	var account int64
 	err = db.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('issuer owner','Owner','administrator') RETURNING id").Scan(&account); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at)
-			VALUES ('old',?,'Old','m','idle','','t',1)`, account); err != nil {
-			return err
-		}
-		_, err := appendMessages(ctx, tx, Conversation{ID: "old", Turn: "t"},
-			Message{Role: "user", Content: "Show me " + link},
-			Message{Role: "assistant", Content: "Made " + link + "."})
-		return err
+		return tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('issuer owner','Owner','administrator') RETURNING id").Scan(&account)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := &service{Store: db, Publish: func(int64, string, any) error { return nil }}
-	if err := s.initial(ctx); err != nil {
-		t.Fatal(err)
-	}
-	messages, err := s.records(ctx, account, "old", 0, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if messages[0].Content != "Show me "+link || messages[1].Content != "Made a fox." {
-		t.Fatalf("after startup: %q, %q", messages[0].Content, messages[1].Content)
-	}
 
 	imported := libreChatConversation{ID: "new", Subject: "owner", Title: "New", Model: "m", Messages: []libreChatMessage{
 		{ID: "u1", Parent: "00000000-0000-0000-0000-000000000000", Mine: true, Text: "Make a fox"},
-		{ID: "a1", Parent: "u1", Content: []libreChatPart{toolPart("generate_mcp_studio", `{}`, `{"jobs":[]}`), textPart("Here is " + link + ".")}},
+		{ID: "a1", Parent: "u1", Content: []libreChatPart{toolPart("generate_mcp_studio", `{}`, `{"jobs":[]}`), textPart("Here is [a fox](https://studio.excloo.com/mcp/results/OPKYMhvtNG).")}},
 	}}
 	s.libreChat = libreChatFixture{imported}
 	if _, err := s.importLibreChat(ctx, imported.UpdatedAt); err != nil {
 		t.Fatal(err)
 	}
-	messages, err = s.records(ctx, account, "new", 0, false)
+	messages, err := s.records(ctx, account, "new", 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}

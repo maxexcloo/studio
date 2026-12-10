@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 
 import { Button } from "./button";
-import { Modal } from "./modal";
+import { DialogFooter, Modal } from "./modal";
 
 /** A consequential action's confirmation, titled with the action, with no question mark. */
 export function Confirm(props: {
@@ -22,7 +22,7 @@ export function Confirm(props: {
     >
       <div class="space-y-4 px-6 pb-5 text-sm text-muted">
         {props.children}
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onOpenChange(false)}>
             Cancel
           </Button>
@@ -35,7 +35,7 @@ export function Confirm(props: {
           >
             {props.action}
           </Button>
-        </div>
+        </DialogFooter>
       </div>
     </Modal>
   );

@@ -2,7 +2,7 @@ import { Loading, Show } from "solid-js";
 
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
@@ -145,7 +145,7 @@ export function FilterSheet(props: {
             />
           </section>
         </Show>
-        <Loading fallback={<Busy label="Counting" />}>
+        <Loading fallback={<LoadingState label="Counting" />}>
           <Facets kind={props.kind} />
         </Loading>
       </div>

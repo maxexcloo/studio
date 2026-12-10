@@ -4,7 +4,7 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { useChat } from "../../queries/chat";
 import { Button } from "../../ui/button";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { scrollers, showConversations } from "../shell/pages";
@@ -82,7 +82,7 @@ export function Thread(props: { id: string }) {
               </p>
             }
           >
-            <Loading fallback={<Busy label="Loading Chat" />}>
+            <Loading fallback={<LoadingState label="Loading Chat" />}>
               <Messages id={props.id} />
             </Loading>
           </Show>

@@ -4,7 +4,7 @@ import { dayLabel } from "../../../lib/format";
 import { useMcpTokens, useNewToken, useRevokeToken } from "../../../queries/account";
 import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Modal } from "../../../ui/modal";
+import { DialogFooter, Modal } from "../../../ui/modal";
 import { TextField } from "../../../ui/text-field";
 import { CopyButton, Group, Preview, Row } from "../form";
 
@@ -79,14 +79,14 @@ function NewToken(props: { onDone: () => void }) {
               value={label()}
               onChange={setLabel}
             />
-            <div class="flex justify-end gap-2">
+            <DialogFooter>
               <Button variant="tertiary" onClick={() => props.onDone()}>
                 Cancel
               </Button>
               <Button type="submit" disabled={!label().trim() || create.isPending}>
                 Create Token
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         }
       >
@@ -97,9 +97,9 @@ function NewToken(props: { onDone: () => void }) {
               <code class="min-w-0 flex-1 truncate text-sm">{t().token}</code>
               <CopyButton text={t().token} />
             </div>
-            <div class="flex justify-end">
+            <DialogFooter>
               <Button onClick={() => props.onDone()}>Done</Button>
-            </div>
+            </DialogFooter>
           </>
         )}
       </Show>

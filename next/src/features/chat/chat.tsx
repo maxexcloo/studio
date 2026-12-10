@@ -5,9 +5,9 @@ import { desktop } from "../../lib/viewport";
 import { chatItems, useChats, useDeleteChat, useRenameChat } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { current, deleting, renaming, setCurrent, setDeleting, setRenaming } from "./current";
 import { handover } from "./links";
@@ -27,7 +27,7 @@ export default function Chat() {
           <ChatList />
         </aside>
       </Show>
-      <Loading fallback={<Busy label="Loading Chat" />}>
+      <Loading fallback={<LoadingState label="Loading Chat" />}>
         <Open />
       </Loading>
       <Dialogs />
@@ -91,12 +91,12 @@ function Dialogs() {
             onChange={setTitle}
             class="[&_input]:text-base md:[&_input]:text-sm"
           />
-          <div class="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="tertiary" onClick={() => setRenaming(undefined)}>
               Cancel
             </Button>
             <Button type="submit">Rename</Button>
-          </div>
+          </DialogFooter>
         </form>
       </Modal>
       <Confirm

@@ -4,7 +4,7 @@ import { Errored, lazy, Loading, Show } from "solid-js";
 import { connection } from "../../queries/events";
 import { useQueueJobs, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
-import { Spinner } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
@@ -106,14 +106,7 @@ export function Queue() {
       }
     >
       {(close) => (
-        <Loading
-          fallback={
-            <p class="flex items-center gap-2 py-6 text-sm text-muted">
-              <Spinner />
-              Loading the queue…
-            </p>
-          }
-        >
+        <Loading fallback={<LoadingState compact label="Loading Queue" />}>
           <Guard what="the queue">
             <QueuePanel close={close} />
           </Guard>

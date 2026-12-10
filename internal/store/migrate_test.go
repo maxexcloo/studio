@@ -15,7 +15,7 @@ func TestMigrationNamesIncrease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckMigrationNames(core); err != nil {
+	if err := checkMigrationNames(core); err != nil {
 		t.Error(err)
 	}
 	plugins, err := fs.Glob(os.DirFS("../plugins"), "*/migrations/*.sql")
@@ -26,7 +26,7 @@ func TestMigrationNamesIncrease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckMigrationNames(library); err != nil {
+	if err := checkMigrationNames(library); err != nil {
 		t.Error(err)
 	}
 	sets := map[string][]string{}
@@ -35,12 +35,12 @@ func TestMigrationNamesIncrease(t *testing.T) {
 		sets[dir] = append(sets[dir], name)
 	}
 	for dir, names := range sets {
-		if err := CheckMigrationNames(names); err != nil {
+		if err := checkMigrationNames(names); err != nil {
 			t.Errorf("%s: %v", dir, err)
 		}
 	}
 	for _, bad := range [][]string{{"001_a.sql", "001_b.sql"}, {"0015_b.sql", "002_a.sql"}, {"next.sql"}} {
-		if CheckMigrationNames(bad) == nil {
+		if checkMigrationNames(bad) == nil {
 			t.Errorf("accepted %v", bad)
 		}
 	}

@@ -8,7 +8,7 @@ import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea } from "../../ui/text-field";
 import { applyPatch, Ideas, labelOf, Suggested } from "./assistant-parts";
 import { Chip, Choice } from "./chip";
@@ -185,14 +185,14 @@ function Tools() {
             rows={3}
             class="text-base md:text-sm"
           />
-          <div class="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="tertiary" onClick={() => setCustom(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={!change().trim()}>
               Change Prompt
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </Modal>
     </>

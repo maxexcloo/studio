@@ -8,7 +8,7 @@ import { desktop } from "../../lib/viewport";
 import { useUpload } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
+import { LoadingState, Spinner } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
@@ -235,14 +235,7 @@ export function Dock() {
             </Show>
           </div>
           <Show when={open()}>
-            <Loading
-              fallback={
-                <p class="flex items-center gap-2 px-3 py-3 text-xs text-muted">
-                  <Spinner />
-                  Loading Models…
-                </p>
-              }
-            >
+            <Loading fallback={<LoadingState compact label="Loading Models" />}>
               <Guard what="the composer">
                 <Panel
                   onSent={() => {

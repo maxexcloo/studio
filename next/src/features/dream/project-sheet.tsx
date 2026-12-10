@@ -12,7 +12,7 @@ import {
 } from "../../queries/dream-projects";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
@@ -34,7 +34,7 @@ export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => 
     >
       <Show when={props.id}>
         {(id) => (
-          <Loading fallback={<Empty>Loading…</Empty>}>
+          <Loading fallback={<LoadingState label="Loading Project" />}>
             <Detail id={id()} onEdit={props.onEdit} />
           </Loading>
         )}
