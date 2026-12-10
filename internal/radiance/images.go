@@ -21,8 +21,10 @@ type Image struct {
 	Served string `json:"model"`
 }
 
+// Images streams an image request's events to receive. Radiance answers once the request is in
+// its model's queue, which can wait for a LoRA slot, so the call waits as long as ctx allows.
 func (c *Client) Images(ctx context.Context, path string, request []byte, receive func(Image) error) error {
-	body, err := c.request(ctx, http.MethodPost, "/v1/images/"+path, request)
+	body, err := c.request(context.WithValue(ctx, patientKey{}, true), http.MethodPost, "/v1/images/"+path, request)
 	if err != nil {
 		return err
 	}
