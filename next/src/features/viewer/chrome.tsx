@@ -3,7 +3,7 @@ import { PanelRightClose, X } from "lucide";
 import { Show } from "solid-js";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import { dayLabel, duration, timeLabel } from "../../lib/format";
+import { dayLabel, duration, stepsLabel, timeLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
@@ -31,7 +31,7 @@ const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) =>
   [
     ORIGINS[m.origin],
     m.model && modelName(models, m.model),
-    m.settings.steps && `${m.settings.steps} steps`,
+    stepsLabel(m.settings.steps, m.model ? modelName(models, m.model) : ""),
     `${m.width}×${m.height}`,
     m.duration ? duration(m.duration) : "",
   ]
@@ -75,7 +75,11 @@ export function ViewerChrome(props: {
           class="absolute inset-x-0 top-0 flex items-start gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-4 md:pt-3"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
-          <ActionButton label="Close" class="bg-[#121212]" onClick={() => props.onClose()}>
+          <ActionButton
+            label="Close"
+            class="pointer-events-auto bg-[#121212]"
+            onClick={() => props.onClose()}
+          >
             <Icon of={X} />
           </ActionButton>
           <div class="pointer-events-auto min-w-0 rounded-3xl bg-[#121212]/90 px-4 py-1.5">

@@ -1,4 +1,3 @@
-import { createSignal } from "solid-js";
 import type {
   JSONValue,
   StoreJob,
@@ -7,6 +6,7 @@ import type {
   StudioRequest,
 } from "studio-web/types";
 
+import { persisted } from "../../lib/persisted";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
 import { useModels, type Model } from "../../queries/models";
@@ -18,12 +18,17 @@ export const noop = () => {};
 export const json = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
 const plain = (v: StoreJobInputInput) => json(v) as StoreJobInputInput;
 
-// The menus' own picks, kept for the session; until one is made the choice follows Settings › Work Defaults.
-const [pickedLength, setLength] = createSignal<number>();
-const [pickedVideo, setVideoModel] = createSignal<string>();
-const [pickedEdit, setEditModel] = createSignal<string>();
-const [pickedEngine, setEngine] = createSignal<string>();
-export { setEditModel, setEngine, setLength, setVideoModel };
+// The menus' own picks, remembered per account; until one is made the choice follows Settings › Work Defaults.
+const [picked, pick] = persisted<{
+  length?: number;
+  video?: string;
+  edit?: string;
+  engine?: string;
+}>("item-menus", {});
+export const setLength = (length: number) => pick({ length });
+export const setVideoModel = (video: string) => pick({ video });
+export const setEditModel = (edit: string) => pick({ edit });
+export const setEngine = (engine: string) => pick({ engine });
 
 /** The length, video model, edit model and upscaler an item's menus act with: the pick, else Studio's default. */
 export function useItemChoices() {
@@ -37,20 +42,18 @@ export function useItemChoices() {
     (list.find((m) => m.id === id) ?? first(list))?.id;
   return {
     editModel: () =>
-      pickedEdit() ??
       dflt(
-        work.isSuccess ? work.data.editModel : undefined,
+        picked.edit ?? (work.isSuccess ? work.data.editModel : undefined),
         of((m) => !!m.capabilities?.edit),
       ),
     engine: (video: boolean) => {
       const list = (upscalers.isSuccess ? upscalers.data : []).filter((e) => !video || e.videos);
-      return list.find((e) => e.id === pickedEngine())?.id ?? list[0]?.id;
+      return list.find((e) => e.id === picked.engine)?.id ?? list[0]?.id;
     },
-    length: () => pickedLength() ?? (work.isSuccess ? work.data.videoSeconds : 0),
+    length: () => picked.length ?? (work.isSuccess ? work.data.videoSeconds : 0),
     videoModel: () =>
-      pickedVideo() ??
       dflt(
-        work.isSuccess ? work.data.videoModel : undefined,
+        picked.video ?? (work.isSuccess ? work.data.videoModel : undefined),
         of((m) => m.capabilities?.kind === "video"),
       ),
   };

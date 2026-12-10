@@ -40,6 +40,13 @@ export function Items(props: { items: MenuItem[] }) {
               <DropdownMenu.Item
                 disabled={item.disabled}
                 closeOnSelect={item.checked === undefined}
+                // A checked option is one choice of its section.
+                role={item.checked === undefined ? undefined : "menuitemradio"}
+                aria-checked={
+                  item.checked === undefined
+                    ? undefined
+                    : (String(item.checked) as "true" | "false")
+                }
                 onSelect={() => item.onSelect?.()}
                 class={[row, item.danger ? "menu-item--danger" : "menu-item--default"]}
               >

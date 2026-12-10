@@ -15,7 +15,7 @@ import (
 	"strings"
 	"sync"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // FleetModel is one entry under models: in Radiance's fleet file. Model, Pool and TP are fixed

@@ -11,7 +11,6 @@ import { useRenameRun, useRuns } from "../../queries/runs";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { setCurrent } from "../chat/current";
 import { Card } from "./card";
 import { askText } from "./dialogs";
 import { originName } from "./origins";
@@ -52,10 +51,7 @@ function Heading(props: { run: StoreGallerySet; count: number }) {
     const { origin, originRef: ref } = props.run;
     if (origin === "compare") navigate(`/compare/${ref}`);
     else if (origin === "dream") navigate(`/dream/projects/${ref}`);
-    else {
-      setCurrent(ref);
-      navigate("/chat");
-    }
+    else navigate(`/chat/${ref}`);
   };
   return (
     <div class="flex items-center justify-between gap-2 px-2 pt-2 md:px-0">

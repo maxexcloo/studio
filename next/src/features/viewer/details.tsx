@@ -8,7 +8,6 @@ import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { setCurrent } from "../chat/current";
 import { openRename } from "../gallery/dialogs";
 import { choose, setTransient } from "../gallery/state";
 import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
@@ -50,10 +49,7 @@ export function Details(props: { item: StoreMedia }) {
     if (o === "chat" && ref())
       return {
         label: "Continue in Chat",
-        open: () => {
-          setCurrent(ref());
-          navigate("/chat");
-        },
+        open: () => navigate(`/chat/${ref()}`),
       };
     if (o === "compare" && ref())
       return { label: "Open Comparison", open: () => navigate(`/compare/${ref()}`) };

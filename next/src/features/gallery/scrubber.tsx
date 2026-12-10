@@ -28,27 +28,40 @@ export function Scrubber(props: {
   const [active, setActive] = createSignal<number>();
   let track!: HTMLDivElement, thumb!: HTMLDivElement;
 
-  // The thumb follows the scroll position directly, so scrolling never re-renders.
+  /** The day at a fraction of the track. */
+  const dayOf = (f: number) => {
+    let i = 0;
+    while (i + 1 < starts().length && starts()[i + 1] <= Math.min(0.999, f)) i++;
+    return i;
+  };
+  const dayAt = (y: number) => {
+    const r = track.getBoundingClientRect();
+    return dayOf(Math.max(0, (y - r.top) / r.height));
+  };
+  const announce = (i: number) => {
+    const d = props.days[i];
+    if (!d) return;
+    track.setAttribute("aria-valuenow", String(i));
+    track.setAttribute("aria-valuetext", label(d.period));
+  };
+  // The thumb and the slider's value follow the scroll position directly, so scrolling never re-renders.
   onSettled(() => {
     const sync = () => {
       const s = props.scroller,
         at = s.scrollTop / Math.max(1, s.scrollHeight - s.clientHeight);
       thumb.style.transform = `translateY(${at * (track.clientHeight - thumb.offsetHeight)}px)`;
+      if (active() === undefined) announce(dayOf(at));
     };
+    sync();
     props.scroller.addEventListener("scroll", sync, { passive: true });
     return () => props.scroller.removeEventListener("scroll", sync);
   });
-  const dayAt = (y: number) => {
-    const r = track.getBoundingClientRect(),
-      f = Math.min(0.999, Math.max(0, (y - r.top) / r.height));
-    let i = 0;
-    while (i + 1 < starts().length && starts()[i + 1] <= f) i++;
-    return i;
-  };
   const go = (i: number) => {
     const d = props.days[Math.max(0, Math.min(props.days.length - 1, i))];
     if (!d) return;
-    setActive(props.days.indexOf(d));
+    const at = props.days.indexOf(d);
+    setActive(at);
+    announce(at);
     props.jump(d.period);
   };
   const move = (e: PointerEvent) => {
@@ -73,10 +86,8 @@ export function Scrubber(props: {
       role="slider"
       tabindex="0"
       aria-label="Date"
-      aria-valuetext={active() !== undefined ? label(props.days[active()!].period) : undefined}
       aria-valuemin={0}
       aria-valuemax={props.days.length - 1}
-      aria-valuenow={active() ?? 0}
       onKeyDown={keys}
       onPointerDown={(e) => {
         track.setPointerCapture(e.pointerId);

@@ -3,15 +3,16 @@ import { Ellipsis, Images, Pencil, Search, Trash2 } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 import type { ChatConversation } from "studio-web/types";
 
-import { ago } from "../../lib/format";
+import { dayLabel, timeLabel } from "../../lib/format";
 import { chatItems, useChatModels, useChats } from "../../queries/chat";
+import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { TextField } from "../../ui/text-field";
 import { showConversations } from "../shell/pages";
-import { current, setCurrent, setDeleting, setRenaming } from "./current";
+import { current, setDeleting, setRenaming } from "./current";
 import { setHandover } from "./links";
 
 /** A conversation's menu, shared by its list row and the thread header. */
@@ -27,12 +28,18 @@ export function chatMenu(c: ChatConversation, navigate: (to: string) => void): M
   ];
 }
 
-/** Opens a chat, dropping any draft handed over for a new one. */
-export const openChat = (id: string) => {
-  setHandover(undefined);
-  setCurrent(id);
-  showConversations(false);
-};
+/** Today's time, else the day. */
+const when = (t: number) => (dayLabel(t) === "Today" ? timeLabel(t) : dayLabel(t));
+
+/** Opens a chat at its address, dropping any draft handed over for a new one. */
+export function useOpenChat() {
+  const navigate = useNavigate();
+  return (id: string) => {
+    setHandover(undefined);
+    navigate(`/chat/${id}`);
+    showConversations(false);
+  };
+}
 
 /** Conversations newest first, searchable over titles and messages. */
 export function ChatList(props: { open?: string }) {
@@ -69,9 +76,12 @@ export function ChatList(props: { open?: string }) {
 
 function Rows(props: { q: string; open?: string }) {
   const navigate = useNavigate();
+  const openChat = useOpenChat();
   const chats = useChats(() => props.q);
-  const models = useChatModels();
-  const modelName = (id: string) => models.data.find((m) => m.id === id)?.name ?? id;
+  const chatModels = useChatModels();
+  const models = useModels();
+  const model = (id: string) =>
+    chatModels.data.find((m) => m.id === id)?.name ?? modelName(models.data, id);
   return (
     <>
       <For
@@ -88,10 +98,10 @@ function Rows(props: { q: string; open?: string }) {
             >
               <span class="flex w-full items-baseline gap-2">
                 <span class="min-w-0 flex-1 truncate text-base md:text-sm">{c.title}</span>
-                <span class="text-xs text-muted tabular-nums">{ago(c.updatedAt)}</span>
+                <span class="text-xs text-muted tabular-nums">{when(c.updatedAt)}</span>
               </span>
               <span class="truncate text-xs text-muted">
-                <Show when={c.status === "running"} fallback={modelName(c.model)}>
+                <Show when={c.status === "running"} fallback={model(c.model)}>
                   <span class="animate-pulse text-foreground">Replying…</span>
                 </Show>
               </span>

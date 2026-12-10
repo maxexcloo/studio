@@ -28,7 +28,7 @@ export function Learnt(props: {
         {(t) => {
           const name = () => refName(t.kind, t.name, models.data);
           return (
-            <Row label={name()} hint={`${KIND[t.kind]} · ${Math.round(t.score * 100)}%`}>
+            <Row label={name()} hint={KIND[t.kind]}>
               <Menu
                 label={`${name()} Actions`}
                 trigger={(p) => (

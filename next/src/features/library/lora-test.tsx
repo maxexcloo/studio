@@ -3,7 +3,7 @@ import { createSignal, Show, untrack } from "solid-js";
 import type { LibraryEntry } from "studio-web/types";
 
 import { useLoraActivation, useLoraInfo } from "../../queries/library";
-import { useModels } from "../../queries/models";
+import { makes, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
@@ -24,7 +24,7 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
   const navigate = useNavigate();
   const activation = useLoraActivation();
   const d = untrack(() => dataOf(props.lora));
-  const images = () => (models.data ?? []).filter((m) => m.capabilities.kind === "image");
+  const images = () => (models.data ?? []).filter((m) => makes(m, "image"));
   const [model, setModel] = createSignal<string>();
   const chosen = () => model() ?? images()[0]?.id ?? "";
   const [prompt, setPrompt] = createSignal(

@@ -54,7 +54,9 @@ export const askIdeas = (model: string) =>
 export const useEstimate = (job: () => Job) =>
   useQuery(() => ({
     queryKey: ["estimate", { ...job(), request: { ...job().request, prompt: "" } }],
-    // An estimate is optional, so a rejected draft (no prompt yet) simply has none.
+    // Studio rejects a draft without a prompt, so there is nothing to estimate until one is typed.
+    enabled: !!job().request.prompt?.trim(),
+    // An estimate is optional, so a rejected draft simply has none.
     queryFn: () =>
       api
         .request("POST /api/estimate", { body: job() })
