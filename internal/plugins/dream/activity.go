@@ -127,12 +127,12 @@ func (s *service) setReview(w http.ResponseWriter, r *http.Request, a store.Acco
 	}
 	ctx := r.Context()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET review_score=?,review_note=?
+		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET person_score=?,person_note=?
 			WHERE id=? AND account_id=? AND status IN ('ready','decided','failed') RETURNING id`,
 			input.Score, input.Note, id, a.ID).Scan(&id)
 	})
 	if replyError(w, err) {
-		s.Publish(a.ID, "card", map[string]any{"id": id, "reviewScore": input.Score, "reviewNote": input.Note})
+		s.Publish(a.ID, "card", map[string]any{"id": id, "personScore": input.Score, "personNote": input.Note})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

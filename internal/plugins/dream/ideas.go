@@ -27,13 +27,10 @@ var (
 
 // inputs is what a card was made from, kept as its Why and read again when its jobs are built.
 type inputs struct {
-	Idea       string   `json:"idea,omitempty"`
 	Project    string   `json:"project,omitempty"`
 	Likes      []string `json:"likes,omitempty"`
 	Styles     string   `json:"styles,omitempty"`
 	Person     string   `json:"person,omitempty"`
-	Axis       string   `json:"axis,omitempty"`
-	Subject    string   `json:"subject,omitempty"`
 	Sides      []side   `json:"sides,omitempty"`
 	Prompts    []string `json:"prompts,omitempty"`
 	Model      string   `json:"model,omitempty"`
@@ -294,8 +291,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return err
 			}
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,kind,status,prompt,reason,source_id,created_at,project_id,provider,inputs)
-			VALUES (?,?,?,?,?,?,'pending',?,?,?,?,?,?,?) RETURNING id`, a.ID, c.Format, c.Members, c.Source, c.Question, c.Kind,
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,axis,subject,kind,status,prompt,reason,source_id,created_at,project_id,provider,inputs)
+			VALUES (?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?) RETURNING id`, a.ID, c.Format, c.Members, c.Source, c.Question, c.Axis, c.Subject, c.Kind,
 			c.Prompt, c.Reason, c.SourceID, c.CreatedAt, c.ProjectID, c.Provider, string(c.Inputs)).Scan(&c.ID)
 	})
 	return c, err
@@ -380,7 +377,7 @@ func (b builder) steered() (card, error) {
 	}
 	c := card{Source: "steer", SourceID: &mediaID, Reason: "More like a result you kept",
 		Prompt: trimPrompt(prompt) + "\nExplore a fresh take on this idea with " + framing[b.count%len(framing)] + "."}
-	return withInputs(c, inputs{Idea: "steer", Steered: cardID, SourceID: mediaID, Model: model, Likes: []string{prompt}}), nil
+	return withInputs(c, inputs{Steered: cardID, SourceID: mediaID, Model: model, Likes: []string{prompt}}), nil
 }
 
 // idea is a new idea: a project's brief, a prompt learnt from the account's likes, or exploration.
@@ -402,7 +399,7 @@ func (b builder) idea() (card, error) {
 		like := b.prompts[b.count%len(b.prompts)]
 		c := card{Source: "taste", Reason: "Learnt from your ratings",
 			Prompt: trimPrompt(like) + "\nTry " + framing[b.count%len(framing)] + "."}
-		return withInputs(c, inputs{Idea: "taste", Likes: []string{like}}), err
+		return withInputs(c, inputs{Likes: []string{like}}), err
 	}
 	index := b.count
 	subject := subjects[index%len(subjects)]
@@ -410,7 +407,7 @@ func (b builder) idea() (card, error) {
 	light := lighting[(index/(len(subjects)*len(framing)))%len(lighting)]
 	c := card{Source: "explore", Reason: "Exploring " + subject,
 		Prompt: "Create a scene of " + subject + " with " + frame + " and " + light + "."}
-	return withInputs(c, inputs{Idea: "explore"}), nil
+	return withInputs(c, inputs{}), nil
 }
 
 func (b builder) projectIdea(p project) (card, error) {
@@ -421,7 +418,7 @@ func (b builder) projectIdea(p project) (card, error) {
 	if p.Brief.Avoid != "" {
 		prompt += "\nAvoid: " + p.Brief.Avoid
 	}
-	in := inputs{Idea: "project", Project: p.Name, Styles: p.Brief.Styles}
+	in := inputs{Project: p.Name, Styles: p.Brief.Styles}
 	if p.Person != "" && b.account.Access.Features["characters"] {
 		var name, description string
 		var data []byte
@@ -464,12 +461,12 @@ func (b builder) comparison() (card, error) {
 			continue
 		}
 		x, sides := drawAxis(axes, b.settings, b.available)
-		c := card{Format: "pair", Members: len(sides), Source: "comparison", Question: x.question, SourceID: &source.id,
+		c := card{Format: "pair", Members: len(sides), Source: "comparison", Question: x.question, Axis: x.name, Subject: x.subject, SourceID: &source.id,
 			Reason: "Comparing a result you kept", Prompt: trimPrompt(source.prompt)}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "comparison", Axis: x.name, Subject: x.subject, Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}), nil
+		return withInputs(c, inputs{Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}), nil
 	}
 	return card{}, nil
 }
@@ -529,7 +526,7 @@ func (b builder) series() (card, error) {
 	places := slices.Clone(outing.places)
 	rand.Shuffle(len(places), func(i, j int) { places[i], places[j] = places[j], places[i] })
 	first := rand.IntN(len(outing.times) - seriesLength + 1)
-	in := inputs{Idea: "series", Series: outing.title, SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
+	in := inputs{Series: outing.title, SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
 		Params: carried(source.params), References: source.references}
 	var earlier []string
 	for i := range seriesLength {
@@ -573,7 +570,7 @@ func (b builder) existing() (card, error) {
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
-	return withInputs(c, inputs{Idea: "revisit", SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
+	return withInputs(c, inputs{SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
 		Params: carried(source.params), References: source.references}), nil
 }
 
@@ -647,7 +644,7 @@ func (b builder) remaster() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "remaster", SourceID: clip.id, Model: target, References: clip.refs}), nil
+		return withInputs(c, inputs{SourceID: clip.id, Model: target, References: clip.refs}), nil
 	}
 	return card{}, nil
 }
@@ -731,7 +728,7 @@ func (b builder) extend(target int) (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "extend", SourceID: clip.id, Model: clip.model, Params: carried(clip.params)}), nil
+		return withInputs(c, inputs{SourceID: clip.id, Model: clip.model, Params: carried(clip.params)}), nil
 	}
 	return card{}, nil
 }
@@ -764,7 +761,7 @@ func (b builder) animate() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "animate", SourceID: source.id, References: []int64{source.id}}), nil
+		return withInputs(c, inputs{SourceID: source.id, References: []int64{source.id}}), nil
 	}
 	return card{}, nil
 }

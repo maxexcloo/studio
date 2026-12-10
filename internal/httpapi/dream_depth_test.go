@@ -25,13 +25,14 @@ type depthCard struct {
 	Members  int
 	Source   string
 	Question string
+	Axis     string
 	SourceID *int64
 	Error    string
 	Inputs   map[string]any
 	Choices  []struct {
-		MediaID     int64
-		Choice      string
-		ReviewScore *int
+		MediaID int64
+		Choice  string
+		AIScore *int
 	}
 }
 
@@ -187,7 +188,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := depthCards(t, f, "/comparisons")
 	if len(cards) != 1 || cards[0].Members != 2 || cards[0].Source != "comparison" || cards[0].Question == "" ||
-		cards[0].Inputs["axis"] != "model" || cards[0].SourceID == nil || *cards[0].SourceID != liked {
+		cards[0].Axis != "model" || cards[0].SourceID == nil || *cards[0].SourceID != liked {
 		t.Fatalf("expected a two-way model comparison with its Why: %+v", cards)
 	}
 	c := cards[0]
@@ -355,7 +356,7 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 		ID, Version int64
 		Favoured    bool
 	}](t, request(t, f, "POST", dreamAPI+"/projects", `{"name":"Reef","enabled":true,"favoured":true,"localTaste":true,
-		"brief":{"description":"a moonlit reef"},"constraints":{"models":["fixture-image-b"],"resolutions":["640x480"],"ranges":{"steps":{"max":4}}}}`, nil, 201))
+		"brief":{"description":"a moonlit reef"},"constraints":{"models":["fixture-image-b"],"resolutions":{"image":["640x480"]},"ranges":{"steps":{"max":4}}}}`, nil, 201))
 	if !created.Favoured {
 		t.Fatalf("the project lost its favour: %+v", created)
 	}
@@ -368,7 +369,7 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 	project := fmt.Sprintf("%s/projects/%d", dreamAPI, created.ID)
 	results := depthCards(t, f, fmt.Sprintf("/projects/%d/results", created.ID))
 	if len(results) != 1 || len(results[0].Jobs) != 1 || results[0].Jobs[0].Model != "fixture-image-b" ||
-		len(results[0].Choices) != 1 || results[0].Choices[0].ReviewScore == nil || *results[0].Choices[0].ReviewScore != 3 {
+		len(results[0].Choices) != 1 || results[0].Choices[0].AIScore == nil || *results[0].Choices[0].AIScore != 3 {
 		t.Fatalf("the project card should keep to its models and carry its review: %+v", results)
 	}
 	var raw string

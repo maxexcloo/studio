@@ -192,8 +192,8 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 	// Each adapter carries the base model family its catalogue entry names, where one does.
 	families := map[string]string{}
 	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,data->>'family' FROM library_items WHERE owner_id=0 AND kind='loras'
-			AND data->>'family'<>'' AND (uncensored=0 OR ?)`, a.Access.Features["uncensoredModels"])
+		rows, err := tx.QueryContext(ctx, `SELECT id,family FROM library_items WHERE owner_id=0 AND kind='loras'
+			AND family<>'' AND (uncensored=0 OR ?)`, a.Access.Features["uncensoredModels"])
 		if err != nil {
 			return err
 		}

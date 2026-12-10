@@ -57,7 +57,7 @@ func (s *service) list(ctx context.Context, account int64, query string, afterTi
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM chat_conversations c WHERE account_id=?1 AND (?2='' OR (updated_at,id)<(?3,?2))
 			AND (?4='' OR title LIKE ?5 ESCAPE '\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id
-				AND m.role IN ('user','assistant') AND m.value->>'$.content' LIKE ?5 ESCAPE '\'))
+				AND m.role IN ('user','assistant') AND m.content LIKE ?5 ESCAPE '\'))
 			ORDER BY updated_at DESC,id DESC LIMIT ?6`, account, afterID, afterTime, query, pattern, limit)
 		if err != nil {
 			return err
@@ -71,11 +71,11 @@ func (s *service) list(ctx context.Context, account int64, query string, afterTi
 func (s *service) records(ctx context.Context, account int64, id string, after int64, history bool) ([]Message, error) {
 	out := []Message{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		query := `SELECT id,turn,json_set(value,'$.role',role) FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
+		query := `SELECT id,turn,content,json_set(value,'$.role',role) FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
 			WHERE account_id=? AND id=?) AND id > ? ORDER BY id LIMIT 101`
 		args := []any{account, id, after}
 		if history {
-			query = `SELECT id,turn,json_set(value,'$.role',role) FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
+			query = `SELECT id,turn,content,json_set(value,'$.role',role) FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
 				WHERE account_id=? AND id=?) AND id >= COALESCE((SELECT id FROM chat_messages
 				WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 1 OFFSET 11),0) ORDER BY id`
 			args = []any{account, id, id}
@@ -87,7 +87,7 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 		out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) {
 			var m Message
 			var raw string
-			if err := rows.Scan(&m.ID, &m.Turn, &raw); err != nil {
+			if err := rows.Scan(&m.ID, &m.Turn, &m.Content, &raw); err != nil {
 				return m, err
 			}
 			if err := json.Unmarshal([]byte(raw), &m); err != nil {
@@ -103,16 +103,18 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Message) ([]Message, error) {
 	out := make([]Message, 0, len(items))
 	for _, m := range items {
+		rest := m.ChatMessage
+		rest.Content = ""
 		data, err := json.Marshal(struct {
 			radiance.ChatMessage
 			Images []int64 `json:"images,omitempty"`
-		}{m.ChatMessage, m.Images})
+		}{rest, m.Images})
 		if err != nil {
 			return nil, err
 		}
 		m.Turn = c.Turn
-		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,value) VALUES (?,?,?,json_remove(?,'$.role'))
-			RETURNING id`, c.ID, c.Turn, m.Role, string(data)).Scan(&m.ID)
+		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value) VALUES (?,?,?,?,json_remove(?,'$.role'))
+			RETURNING id`, c.ID, c.Turn, m.Role, m.Content, string(data)).Scan(&m.ID)
 		if err != nil {
 			return nil, err
 		}

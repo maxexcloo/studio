@@ -25,7 +25,7 @@ import { setHandover } from "../chat/links";
 import { animate, recreate } from "../composer/draft";
 import { viewerPath } from "../viewer/link";
 import { openAsk } from "./ask";
-import { modelOf, sourceLabel } from "./card";
+import { aiScore, modelOf, sourceLabel } from "./card";
 
 const Row = (props: { label: string; children: string | undefined }) => (
   <Show when={props.children}>
@@ -70,7 +70,7 @@ export function Details(props: {
           <Row label="Project">{props.project?.name}</Row>
           <Row label="Person">{props.project?.person}</Row>
           <Row label="Model">{modelOf(props.card)}</Row>
-          <Row label="Score">{props.card.reviewScore?.toFixed(2)}</Row>
+          <Row label="Score">{aiScore(props.card)}</Row>
         </dl>
         <Show when={props.card.sourceId}>
           {(id) => (

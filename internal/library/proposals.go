@@ -44,7 +44,7 @@ func (l library) proposals(w http.ResponseWriter, r *http.Request, a store.Accou
 		err := l.Store.Read(ctx, func(tx *sql.Tx) error {
 			rows, err := tx.QueryContext(ctx, `SELECT id,owner_id,entry,status,version,created_at
 				FROM library_proposals WHERE (owner_id=? OR ?) AND
-				(? OR coalesce(json_extract(entry,'$.uncensored'),0)=0) AND (?='' OR status=?)
+				(? OR uncensored=0) AND (?='' OR status=?)
 				ORDER BY created_at DESC,id DESC LIMIT 100`, a.ID, a.Role == store.Administrator, a.Access.Features["uncensoredModels"], status, status)
 			if err != nil {
 				return err
@@ -120,7 +120,7 @@ func (l library) decide(w http.ResponseWriter, r *http.Request, a store.Account)
 	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
 		p, err = scanProposal(tx.QueryRowContext(ctx, `UPDATE library_proposals SET status=?,version=version+1
-			WHERE id=? AND status='pending' AND version=? AND (? OR coalesce(json_extract(entry,'$.uncensored'),0)=0)
+			WHERE id=? AND status='pending' AND version=? AND (? OR uncensored=0)
 			RETURNING id,owner_id,entry,status,version,created_at`,
 			status, r.PathValue("id"), form.Version, a.Access.Features["uncensoredModels"]))
 		if errors.Is(err, sql.ErrNoRows) {

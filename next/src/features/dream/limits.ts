@@ -25,7 +25,8 @@ export function limitBadges(c: DreamConstraints, modelName: (id: string) => stri
     ...(c.models ?? []).map(modelName),
     ...(c.noLoras ? ["No LoRAs"] : (c.loras ?? []).map((n) => `LoRA ${n}`)),
     ...(c.aspects ?? []).map((a) => ASPECTS[a] ?? a),
-    ...(c.resolutions ?? []),
+    ...(c.resolutions?.image ?? []),
+    ...(c.resolutions?.video ?? []),
     ...(c.transparent === undefined ? [] : [c.transparent ? "Transparent" : "Opaque"]),
     ...RANGES.flatMap(range),
   ];

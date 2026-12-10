@@ -2408,7 +2408,7 @@ export interface StudioEventMap {
   "civitai.updates.checked": Record<string, never>;
   "compare.changed": CompareChange;
   "descriptions.progress": GalleryStatus;
-  "dream.card": { "error": string; "id": number; "status": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; "verdict": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "galleryRemoved": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "id": number; "notes": string; } | { "id": number; "reviewNote": string; "reviewScore": number | null; } | { "id": number; "reviewScore": number; "reviewed": number; } | { "id": number; "status": string; };
+  "dream.card": { "aiScore": number; "id": number; "reviewed": number; } | { "error": string; "id": number; "status": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; "verdict": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "galleryRemoved": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "id": number; "notes": string; } | { "id": number; "personNote": string; "personScore": number | null; } | { "id": number; "status": string; };
   "dream.project": { "action": string; "id": number; } | { "action": string; "project": DreamProject | null; } | { "action": string; "project": DreamProject; };
   "dream.proposal": DreamProposal | { "cleared": number; };
   "dream.quota": { "allocation": DreamAllocation; } | { "kind": string; "quota": DreamQuota; } | { "policy": DreamPolicy; };
@@ -2595,15 +2595,15 @@ export type DreamBrief = { "avoid"?: string; "description": string; "loras"?: Ar
 
 export type DreamBriefInput = { "avoid"?: string; "description": string; "loras"?: Array<string> | null; "styles"?: string; };
 
-export type DreamCard = { "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "reviewNote"?: string; "reviewScore"?: number; "source": string; "sourceId"?: number; "status": string; "verdict"?: string; };
+export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "personNote"?: string; "personScore"?: number; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "source": string; "sourceId"?: number; "status": string; "subject"?: string; "verdict"?: string; };
 
 export type DreamCardJob = { "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "progress": number; "status": string; };
 
 export type DreamCardPage = { "cards": Array<DreamCard> | null; "nextCursor"?: string; };
 
-export type DreamConstraints = { "aspects"?: Array<string>; "loras"?: Array<string>; "models"?: Array<string>; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpan>; "resolutions"?: Array<string>; "transparent"?: boolean; };
+export type DreamConstraints = { "aspects"?: Array<string>; "loras"?: Array<string>; "models"?: Array<string>; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpan>; "resolutions"?: DreamSizes; "transparent"?: boolean; };
 
-export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?: Array<string> | null; "models"?: Array<string> | null; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpanInput> | null; "resolutions"?: Array<string> | null; "transparent"?: boolean | null; };
+export type DreamConstraintsInput = { "aspects"?: Array<string> | null; "loras"?: Array<string> | null; "models"?: Array<string> | null; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpanInput> | null; "resolutions"?: DreamSizesInput; "transparent"?: boolean | null; };
 
 export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount; };
 
@@ -2613,7 +2613,7 @@ export type DreamKeepRate = { "decided": number; "kept": number; "name": string;
 
 export type DreamKindCount = { "comparisons": number; "failed": number; "pending": number; "ready": number; };
 
-export type DreamMemberState = { "choice"?: string; "mediaId": number; "reviewNote"?: string; "reviewScore"?: number; };
+export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 
 export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; };
 
@@ -2640,6 +2640,10 @@ export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft"
 export type DreamQuota = { "admitted": number; "ceiling": number; "hard": boolean; "limit": number; "used": number; };
 
 export type DreamReasonCount = { "count": number; "reason": string; };
+
+export type DreamSizes = { "image"?: Array<string>; "video"?: Array<string>; };
+
+export type DreamSizesInput = { "image"?: Array<string> | null; "video"?: Array<string> | null; };
 
 export type DreamSpan = { "max"?: number; "min"?: number; };
 
@@ -2797,9 +2801,9 @@ export type StoreLayout = "fixed" | "full";
 
 export type StoreLoRA = { "name": string; "strength": number; "triggers"?: Array<string>; };
 
-export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?: number; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "height": number; "hidden"?: boolean; "id": number; "issue"?: string; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?: number; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "height": number; "hidden"?: boolean; "id": number; "issue"?: string; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "prompt": string; "review": string; "setId": string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
-export type StoreMediaMarksInput = { "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
+export type StoreMediaMarksInput = { "review"?: string | null; "viewed"?: boolean | null; };
 
 export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
@@ -2831,7 +2835,7 @@ export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "s
 
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
 
-export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "served"?: string; "size"?: string; "steps"?: number; };
+export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "served"?: string; "size"?: string; "steps"?: number; };
 
 export type StoreTheme = "cool" | "default" | "neutral" | "warm";
 

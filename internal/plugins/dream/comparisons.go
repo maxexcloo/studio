@@ -717,8 +717,8 @@ func (r subjectRecord) priority() float64 {
 // Like, Dislike All and a tie judge every side alike, as does a comparison Dream skipped as too
 // similar; judging one side differently shows a preference.
 func subjectRecords(ctx context.Context, tx *sql.Tx, account int64) (map[string]subjectRecord, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT c.inputs->>'subject',(SELECT count(DISTINCT m.choice) FROM dream_members m WHERE m.card_id=c.id)>1
-		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' AND c.decided_at>=? AND c.inputs->>'subject'!=''
+	rows, err := tx.QueryContext(ctx, `SELECT c.subject,(SELECT count(DISTINCT m.choice) FROM dream_members m WHERE m.card_id=c.id)>1
+		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' AND c.decided_at>=? AND c.subject!=''
 		ORDER BY c.decided_at DESC,c.id DESC`, account, time.Now().Add(-halfLife).UnixMilli())
 	if err != nil {
 		return nil, err

@@ -26,7 +26,7 @@ func TestStarHideMigrationMapsRatings(t *testing.T) {
 		}
 	}
 	last := len(files) - 1
-	if path.Base(files[last]) != "057_star_hide.sql" {
+	if path.Base(files[last]) != "058_star_hide.sql" {
 		t.Fatalf("the Star and Hide migration is no longer the latest: %s", files[last])
 	}
 	for _, file := range files[:last] {

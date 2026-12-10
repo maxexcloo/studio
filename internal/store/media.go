@@ -10,9 +10,8 @@ import (
 )
 
 type Media struct {
-	ViewedAt   *int64 `json:"viewedAt,omitempty"`
-	Review     string `json:"review"`
-	ReviewNote string `json:"reviewNote,omitempty"`
+	ViewedAt *int64 `json:"viewedAt,omitempty"`
+	Review   string `json:"review"`
 	// Issue is what a report said was wrong with the item.
 	Issue     string  `json:"issue,omitempty"`
 	Hidden    bool    `json:"hidden,omitempty"`
@@ -93,7 +92,7 @@ func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, er
 // mediaColumns names each column by table, as json_each joins share some names.
 const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.width, media.height, media.duration, media.mime,
 	media.prompt, media.model, media.settings, media.source_metadata, media.fallback, media.parent_id, media.set_id, media.created_at, media.deleted_at, media.title, media.notes,
-	media.verdict, media.hidden, media.viewed_at, media.review, media.review_note, media.issue, media.origin,
+	media.verdict, media.hidden, media.viewed_at, media.review, media.issue, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id, media.thumbhash,
 	coalesce((SELECT title FROM set_titles WHERE account_id = media.account_id AND set_id = media.set_id), ''),
 	` + comparisonID
@@ -112,7 +111,7 @@ func scanMedia(row scanner) (Media, error) {
 	var m Media
 	var settings, metadata, tags string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
-		&m.MIME, &m.Prompt, &m.Model, &settings, &metadata, &m.Fallback, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.ViewedAt, &m.Review, &m.ReviewNote, &m.Issue,
+		&m.MIME, &m.Prompt, &m.Model, &settings, &metadata, &m.Fallback, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.ViewedAt, &m.Review, &m.Issue,
 		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.ComparisonID)
 	if err != nil {
 		return m, err

@@ -23,7 +23,10 @@ type Settings struct {
 	Resolution string   `json:"resolution,omitempty"`
 	Background string   `json:"background,omitempty"`
 	// Served is the pool member that ran the work, when it isn't the model asked for.
-	Served     string      `json:"served,omitempty"`
+	Served string `json:"served,omitempty"`
+	// Sent is the prompt Radiance ran where it differs from the one typed: enhanced, with trigger
+	// words and people filled in.
+	Sent       string      `json:"sent,omitempty"`
 	LoRAs      []LoRA      `json:"loras,omitempty"`
 	References []Reference `json:"references,omitempty"`
 }

@@ -78,8 +78,8 @@ func (a API) markMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !plugin.Decode(w, r, &marks) {
 		return
 	}
-	if marks.Review != nil && !validReview(*marks.Review) || marks.ReviewNote != nil && len(*marks.ReviewNote) > 4096 {
-		plugin.Problem(w, 400, "Supply a valid review state and a note under 4 KiB")
+	if marks.Review != nil && !validReview(*marks.Review) {
+		plugin.Problem(w, 400, "Supply a valid review state")
 		return
 	}
 	m, err := a.DB.MarkMedia(r.Context(), session.Account.ID, n, marks)

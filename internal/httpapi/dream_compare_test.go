@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -55,6 +56,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	type run struct {
 		ID       int64
 		WinnerID *int64
+		Seed     *int64
 		Status   string
 		Variants []struct {
 			Media []struct{ ID int64 }
@@ -63,6 +65,12 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	got := readJSON[run](t, request(t, f, "GET", path, "", nil, 200))
 	if got.Status != "ready" || len(got.Variants) != 2 || len(got.Variants[1].Media) != 1 {
 		t.Fatalf("incomplete comparison: %+v", got)
+	}
+	var seeds string
+	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT group_concat(seed ORDER BY position) FROM comparison_variants WHERE comparison_id=?", got.ID).Scan(&seeds)
+	}); err != nil || seeds != "7,8" || got.Seed != nil {
+		t.Fatalf("variant seeds = %q, shared %v: %v", seeds, got.Seed, err)
 	}
 	winner := got.Variants[1].Media[0].ID
 	ref := strconv.FormatInt(started.ID, 10)
@@ -253,10 +261,10 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	result := readJSON[struct {
 		Cards []struct {
 			Notes       string
-			ReviewScore *int
+			PersonScore *int
 		}
 	}](t, request(t, f, "GET", project+"/results", "", nil, 200))
-	if len(result.Cards) != 1 || result.Cards[0].Notes != "keep the glow" || result.Cards[0].ReviewScore == nil || *result.Cards[0].ReviewScore != 9 {
+	if len(result.Cards) != 1 || result.Cards[0].Notes != "keep the glow" || result.Cards[0].PersonScore == nil || *result.Cards[0].PersonScore != 9 {
 		t.Fatalf("project sheet did not include review: %+v", result)
 	}
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()

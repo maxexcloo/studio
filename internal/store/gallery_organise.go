@@ -13,9 +13,8 @@ import (
 )
 
 type MediaMarks struct {
-	Viewed     *bool   `json:"viewed,omitempty"`
-	Review     *string `json:"review,omitempty"`
-	ReviewNote *string `json:"reviewNote,omitempty"`
+	Viewed *bool   `json:"viewed,omitempty"`
+	Review *string `json:"review,omitempty"`
 }
 
 func (s *Store) MarkMedia(ctx context.Context, account, id int64, marks MediaMarks) (Media, error) {
@@ -26,9 +25,9 @@ func markMedia(ctx context.Context, db interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, account, id int64, marks MediaMarks) (Media, error) {
 	return scanMedia(db.QueryRowContext(ctx, `UPDATE media SET viewed_at=CASE ?1 WHEN true THEN coalesce(viewed_at,?2) WHEN false THEN NULL ELSE viewed_at END,
-		review=coalesce(?3,review),review_note=coalesce(?4,review_note)
-		WHERE account_id=?5 AND id=?6 AND deleted_at IS NULL RETURNING `+mediaColumns,
-		marks.Viewed, time.Now().UnixMilli(), marks.Review, marks.ReviewNote, account, id))
+		review=coalesce(?3,review)
+		WHERE account_id=?4 AND id=?5 AND deleted_at IS NULL RETURNING `+mediaColumns,
+		marks.Viewed, time.Now().UnixMilli(), marks.Review, account, id))
 }
 
 type GalleryPeriod struct {
