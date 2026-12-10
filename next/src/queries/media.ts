@@ -18,8 +18,15 @@ import { queryClient } from "./client";
 import { onEvent } from "./events";
 import { useVisionModel } from "./models";
 
+/**
+ * The projection that holds a query's data skips re-merging a page object it merged before, so
+ * returning to a cached list kept showing the last one; fresh page objects defeat that.
+ */
 export const useMediaList = (filter: () => MediaFilter) =>
-  useInfiniteQuery(() => queries.media(filter()));
+  useInfiniteQuery(() => ({
+    ...queries.media(filter()),
+    select: (data) => ({ ...data, pages: data.pages.map((page) => ({ ...page })) }),
+  }));
 /**
  * The chosen items, in the order given, read in full. No IDs answers none at once rather than
  * disabling the query, which would hold its reader in `<Loading>`.
