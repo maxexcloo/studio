@@ -75,7 +75,7 @@ func TestComparisonsWithoutAPreferenceSettleTheirSubject(t *testing.T) {
 	db, a := dreamStore(t)
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		for i, choices := range [][]string{{"pass", "pass"}, {"keep", "keep"}, {"pass", "pass"}, {"keep", "pass"}} {
-			card := comparisonCard(t, tx, a.ID, "decided", `{"subject":"lora:ink"}`, int64(i+1)*60000, nil)
+			card := comparisonCard(t, tx, a.ID, "decided", "lora:ink", int64(i+1)*60000, nil)
 			for _, choice := range choices {
 				if _, err := tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)", card, mediaRow(t, tx, a.ID, nil), choice); err != nil {
 					return err
@@ -104,12 +104,12 @@ func TestComparisonsWithoutAPreferenceSettleTheirSubject(t *testing.T) {
 
 // comparisonCard adds a comparison card; with sides, a job made each side's result, with its vector
 // where it has one.
-func comparisonCard(t *testing.T, tx *sql.Tx, account int64, status, inputs string, age int64, sides [][]float32) int64 {
+func comparisonCard(t *testing.T, tx *sql.Tx, account int64, status, subject string, age int64, sides [][]float32) int64 {
 	t.Helper()
 	var card int64
-	if err := tx.QueryRow(`INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,decided_at,source,inputs)
+	if err := tx.QueryRow(`INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,decided_at,source,subject)
 		VALUES (?1,'pair',?2,'image',?3,'reef','x',0,iif(?3='decided',?4,NULL),'comparison',?5) RETURNING id`,
-		account, max(2, len(sides)), status, time.Now().UnixMilli()-age, inputs).Scan(&card); err != nil {
+		account, max(2, len(sides)), status, time.Now().UnixMilli()-age, subject).Scan(&card); err != nil {
 		t.Fatal(err)
 	}
 	for _, vector := range sides {

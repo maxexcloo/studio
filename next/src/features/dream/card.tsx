@@ -26,9 +26,14 @@ export const modelOf = (card: DreamCard) => card.jobs?.[0]?.model;
 /** The caption under a card's prompt: its model and why it is here. */
 export const captionOf = (card: DreamCard, project?: string) =>
   [modelOf(card), whyLine(card, project)].filter(Boolean).join(" · ");
+/** Dream's own review of the card's results against its project brief: their mean score out of 10. */
+export const aiScore = (card: DreamCard) => {
+  const scores = (card.choices ?? []).flatMap((c) => c.aiScore ?? []);
+  return scores.length ? (scores.reduce((a, b) => a + b) / scores.length).toFixed(1) : undefined;
+};
 /** The one-line Why: source, project and Dream's own score. */
 export const whyLine = (card: DreamCard, project?: string) =>
-  [sourceLabel(card), project, card.reviewScore?.toFixed(2)].filter(Boolean).join(" · ");
+  [sourceLabel(card), project, aiScore(card)].filter(Boolean).join(" · ");
 
 type FaceProps = {
   prompt: string;

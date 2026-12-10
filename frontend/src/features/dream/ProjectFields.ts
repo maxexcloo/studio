@@ -54,12 +54,6 @@ export const aspectLabels: Record<string, string> = {
   square: "Square",
 };
 
-/** A Radiance size as its aspect and resolution read, for images or videos. */
-export const resolutionLabel = (size: string) => {
-  const image = sizeLabel(size, "image");
-  return image.includes("·") ? image : sizeLabel(size, "video");
-};
-
 /** The limits a project sets, as badges: models, LoRAs, aspects, sizes, transparency, ranges. */
 export function constraintBadges(c: DreamConstraints, modelName: (id: string) => string) {
   const range = ([key, label]: (typeof rangeFields)[number]) => {
@@ -73,7 +67,8 @@ export function constraintBadges(c: DreamConstraints, modelName: (id: string) =>
     ...(c.models ?? []).map(modelName),
     ...(c.noLoras ? ["No LoRAs"] : (c.loras ?? []).map((name) => `LoRA ${name}`)),
     ...(c.aspects ?? []).map((aspect) => aspectLabels[aspect] ?? aspect),
-    ...(c.resolutions ?? []).map(resolutionLabel),
+    ...(c.resolutions?.image ?? []).map((size) => sizeLabel(size, "image")),
+    ...(c.resolutions?.video ?? []).map((size) => sizeLabel(size, "video")),
     ...(c.transparent === undefined ? [] : [c.transparent ? "Transparent" : "Opaque"]),
     ...rangeFields.flatMap(range),
   ];

@@ -181,7 +181,7 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 	}
 	itemPath := fmt.Sprint("/api/media/", item.ID)
 	marked := readJSON[store.Media](t, request(t, f, "PATCH", itemPath+"/marks",
-		`{"favourite":true,"viewed":true,"review":"reviewed","reviewNote":"Check the crop"}`, nil, 200))
+		`{"favourite":true,"viewed":true,"review":"reviewed"}`, nil, 200))
 	if !marked.Favourite || marked.ViewedAt == nil || marked.Review != "reviewed" {
 		t.Fatalf("review marks not saved: %+v", marked)
 	}

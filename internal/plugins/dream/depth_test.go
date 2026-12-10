@@ -216,7 +216,9 @@ func TestProjectLimits(t *testing.T) {
 		{"seconds skip images", constraints{Ranges: map[string]span{"seconds": {Min: f(6)}}}, "image", map[string]any{}, "seconds", nil},
 		{"count stays", constraints{Ranges: map[string]span{"count": {Min: f(3)}}}, "image", map[string]any{"n": 1.0}, "n", 1.0},
 		{"transparent", constraints{Transparent: &yes}, "image", map[string]any{}, "background", "transparent"},
-		{"resolution", constraints{Resolutions: []string{"640x480"}}, "image", map[string]any{"size": "1024x1024"}, "size", "640x480"},
+		{"resolution", constraints{Resolutions: sizes{Image: []string{"640x480"}, Video: []string{"848x480"}}}, "image", map[string]any{"size": "1024x1024"}, "size", "640x480"},
+		{"video resolution", constraints{Resolutions: sizes{Image: []string{"640x480"}, Video: []string{"848x480"}}}, "video", map[string]any{"size": "1280x720"}, "size", "848x480"},
+		{"image resolutions skip videos", constraints{Resolutions: sizes{Image: []string{"640x480"}}}, "video", map[string]any{"size": "1280x720"}, "size", "1280x720"},
 		{"aspect", constraints{Aspects: []string{"portrait"}}, "image", map[string]any{"size": "1024x1024"}, "size", "832x1264"},
 		{"no loras", constraints{NoLoRAs: true}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}}}, "loras", nil},
 		{"allowed loras", constraints{LoRAs: []string{"b"}}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"}}}, "loras",
@@ -494,7 +496,7 @@ func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
 	var attempts int
 	var due int64
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT review_attempts,review_due FROM dream_members WHERE card_id=?", card).Scan(&attempts, &due)
+		return tx.QueryRowContext(ctx, "SELECT ai_attempts,ai_due FROM dream_members WHERE card_id=?", card).Scan(&attempts, &due)
 	}); err != nil {
 		t.Fatal(err)
 	}

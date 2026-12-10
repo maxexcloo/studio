@@ -253,10 +253,10 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	result := readJSON[struct {
 		Cards []struct {
 			Notes       string
-			ReviewScore *int
+			PersonScore *int
 		}
 	}](t, request(t, f, "GET", project+"/results", "", nil, 200))
-	if len(result.Cards) != 1 || result.Cards[0].Notes != "keep the glow" || result.Cards[0].ReviewScore == nil || *result.Cards[0].ReviewScore != 9 {
+	if len(result.Cards) != 1 || result.Cards[0].Notes != "keep the glow" || result.Cards[0].PersonScore == nil || *result.Cards[0].PersonScore != 9 {
 		t.Fatalf("project sheet did not include review: %+v", result)
 	}
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()

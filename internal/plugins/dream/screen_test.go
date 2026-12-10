@@ -26,7 +26,7 @@ func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
 	// Twenty comparisons that showed a preference, their sides between 0.50 and 0.88 alike.
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		for i := range screenSamples {
-			card := comparisonCard(t, tx, a.ID, "decided", `{}`, int64(i+1)*60000, nil)
+			card := comparisonCard(t, tx, a.ID, "decided", "", int64(i+1)*60000, nil)
 			for j, choice := range []string{"keep", "pass"} {
 				media := mediaRow(t, tx, a.ID, angled(float64(j)*math.Acos(.5+float64(i)*.02)))
 				if _, err := tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)", card, media, choice); err != nil {
@@ -41,9 +41,9 @@ func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
 	}
 	var alike, distinct, waiting int64
 	err = db.Write(ctx, func(tx *sql.Tx) error {
-		alike = comparisonCard(t, tx, a.ID, "ready", `{}`, 0, [][]float32{angled(0), angled(.01)})
-		distinct = comparisonCard(t, tx, a.ID, "ready", `{}`, 0, [][]float32{angled(0), angled(1)})
-		waiting = comparisonCard(t, tx, a.ID, "ready", `{}`, 0, [][]float32{angled(0), nil})
+		alike = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0), angled(.01)})
+		distinct = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0), angled(1)})
+		waiting = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0), nil})
 		return otherModel(tx, alike)
 	})
 	if err != nil {
@@ -79,7 +79,7 @@ func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
 		t.Errorf("a comparison the screen passed should teach nothing: %v", got)
 	}
 	err = db.Write(ctx, func(tx *sql.Tx) error {
-		own := comparisonCard(t, tx, a.ID, "ready", `{}`, 0, [][]float32{angled(0), angled(.01)})
+		own := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0), angled(.01)})
 		if err := otherModel(tx, own); err != nil {
 			return err
 		}

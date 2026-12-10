@@ -30,13 +30,12 @@ func labels(c card) []string {
 	return out
 }
 
-// makeJobs builds a card's jobs, keeping a project card within its project's limits, and the
-// inputs it adds to the card's Why.
-func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, seconds int, catalogue map[string][]string) ([]store.Job, string, error) {
+// makeJobs builds a card's jobs, keeping a project card within its project's limits.
+func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, seconds int, catalogue map[string][]string) ([]store.Job, error) {
 	var in inputs
 	if len(c.Inputs) > 0 {
 		if err := json.Unmarshal(c.Inputs, &in); err != nil {
-			return nil, "", err
+			return nil, err
 		}
 	}
 	var p *project
@@ -44,7 +43,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	var loras library.LoRAs
 	families, err := s.families(ctx)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -65,29 +64,29 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		return err
 	})
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	if p != nil && len(p.Constraints.Models) > 0 {
 		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
 		if len(models) == 0 {
-			return nil, "", errLimits
+			return nil, errLimits
 		}
 	}
 	// A remaster's model is its point; a side's model is what its comparison asks about; an extend
 	// continues its clip on the clip's own model.
-	fixed := in.Idea == "remaster" || in.Idea == "comparison" || in.Idea == "extend"
+	fixed := c.Source == "remaster" || c.Source == "comparison" || c.Source == "extend"
 	if in.Model != "" && fixed && !slices.Contains(models, in.Model) {
-		return nil, "", errLimits
+		return nil, errLimits
 	}
-	if in.Idea == "extend" {
+	if c.Source == "extend" {
 		// The clip is extended from its real last frame, kept in the gallery as its reference.
 		clip, err := s.Store.Media(ctx, a.ID, in.SourceID)
 		if err != nil || clip.DeletedAt != nil {
-			return nil, "", errSource
+			return nil, errSource
 		}
 		frame, err := s.Media.SaveFrame(ctx, clip, -0.1)
 		if err != nil {
-			return nil, "", errSource
+			return nil, errSource
 		}
 		in.References = []int64{frame.ID}
 	}
@@ -95,12 +94,11 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	seed := rand.Uint32()
 	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	// What comparisons taught steers ideas only while Dream's taste is on.
-	learnt := steering.On && (in.Idea == "taste" || in.Idea == "explore")
+	learnt := steering.On && (c.Source == "taste" || c.Source == "explore")
 	model := pickModel(models, scores)
-	used := []string{}
 	for i := range c.Members {
 		params := map[string]any{}
 		maps.Copy(params, in.Params)
@@ -117,7 +115,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			memberSeed = uint64(seed)
 			if in.Sides[i].Model != "" {
 				if !slices.Contains(models, in.Sides[i].Model) {
-					return nil, "", errLimits
+					return nil, errLimits
 				}
 				memberModel = in.Sides[i].Model
 			}
@@ -136,7 +134,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 		request, err := json.Marshal(params)
 		if err != nil {
-			return nil, "", fmt.Errorf("encode Dream input: %w", err)
+			return nil, fmt.Errorf("encode Dream input: %w", err)
 		}
 		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID), Origin: "dream",
 			Action: cardActions[c.Source]}
@@ -148,16 +146,12 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 		if p != nil {
 			if job, err = s.constrain(ctx, a, job, *p, i); err != nil {
-				return nil, "", err
+				return nil, err
 			}
 		}
 		jobs = append(jobs, job)
-		if !slices.Contains(used, memberModel) {
-			used = append(used, memberModel)
-		}
 	}
-	why, _ := json.Marshal(map[string]any{"models": used, "seed": seed})
-	return jobs, string(why), nil
+	return jobs, nil
 }
 
 // constrain keeps a project card's request within the project's limits.
@@ -231,11 +225,12 @@ func applyLimits(params map[string]any, p project, kind string, loraAccess bool,
 			params[key] = math.Round(value)
 		}
 	}
-	if len(c.Resolutions) > 0 || len(c.Aspects) > 0 {
+	resolutions := c.Resolutions.of(kind)
+	if len(resolutions) > 0 || len(c.Aspects) > 0 {
 		delete(params, "target")
 	}
-	if len(c.Resolutions) > 0 {
-		params["size"] = c.Resolutions[index%len(c.Resolutions)]
+	if len(resolutions) > 0 {
+		params["size"] = resolutions[index%len(resolutions)]
 	} else if len(c.Aspects) > 0 {
 		size, _ := params["size"].(string)
 		width, height := radiance.Size(size)

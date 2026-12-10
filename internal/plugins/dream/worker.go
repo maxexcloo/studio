@@ -367,7 +367,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	jobs, inputs, err := s.makeJobs(ctx, a, pending, selected, state.work.VideoSeconds, catalogue)
+	jobs, err := s.makeJobs(ctx, a, pending, selected, state.work.VideoSeconds, catalogue)
 	if errors.Is(err, errLimits) || errors.Is(err, errSource) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}
@@ -401,9 +401,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return errQuota
 		}
 		var actual int64
-		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='',inputs=json_patch(inputs,?1) WHERE id=?2 AND account_id=?3
-		    AND status='pending' AND (?4=0 OR (SELECT count(*) FROM dream_cards WHERE account_id=?3 AND status IN ('generating','ready')
-		    AND (source='comparison')=?5) < ?4) RETURNING id`, inputs, pending.ID, id, lane, comparison).Scan(&actual)
+		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='' WHERE id=?1 AND account_id=?2
+		    AND status='pending' AND (?3=0 OR (SELECT count(*) FROM dream_cards WHERE account_id=?2 AND status IN ('generating','ready')
+		    AND (source='comparison')=?4) < ?3) RETURNING id`, pending.ID, id, lane, comparison).Scan(&actual)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errConflict
 		}

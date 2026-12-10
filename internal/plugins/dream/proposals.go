@@ -428,8 +428,8 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 				continue
 			}
 			m := miss{project: p}
-			notes, err := tx.QueryContext(ctx, `SELECT m.media_id,m.review_note FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-				WHERE c.account_id=? AND c.project_id=? AND m.review_score<=? ORDER BY c.id DESC LIMIT 12`, a.ID, p.ID, missScore)
+			notes, err := tx.QueryContext(ctx, `SELECT m.media_id,m.ai_note FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+				WHERE c.account_id=? AND c.project_id=? AND m.ai_score<=? ORDER BY c.id DESC LIMIT 12`, a.ID, p.ID, missScore)
 			if err != nil {
 				return err
 			}
@@ -565,7 +565,7 @@ const (
 // (result) and x (media) for an account ?1 at time ?2.
 var unreviewed = `c.account_id=?1 AND c.project_id IS NOT NULL AND c.status IN ('ready','decided') AND c.kind='image'
 	AND NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.media_id=x.id
-		AND (m.review_score IS NOT NULL OR m.review_attempts>=` + strconv.Itoa(reviewAttempts) + ` OR m.review_due>?2))`
+		AND (m.ai_score IS NOT NULL OR m.ai_attempts>=` + strconv.Itoa(reviewAttempts) + ` OR m.ai_due>?2))`
 
 // reviewStartup queues accounts whose project results still wait for a review.
 func (s *service) reviewStartup(ctx context.Context) error {
@@ -573,7 +573,7 @@ func (s *service) reviewStartup(ctx context.Context) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.account_id FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
 			JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
 			WHERE c.project_id IS NOT NULL AND c.status IN ('ready','decided') AND c.kind='image' AND NOT EXISTS(SELECT 1 FROM dream_members m
-				WHERE m.card_id=c.id AND m.media_id=x.id AND (m.review_score IS NOT NULL OR m.review_attempts>=?))`, reviewAttempts)
+				WHERE m.card_id=c.id AND m.media_id=x.id AND (m.ai_score IS NOT NULL OR m.ai_attempts>=?))`, reviewAttempts)
 		if err != nil {
 			return err
 		}
@@ -603,7 +603,7 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var backfilled int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-			WHERE c.account_id=? AND m.reviewed_at>=? AND c.created_at<?`, account, day.UnixMilli(), now.Add(-24*time.Hour).UnixMilli()).Scan(&backfilled); err != nil {
+			WHERE c.account_id=? AND m.ai_reviewed_at>=? AND c.created_at<?`, account, day.UnixMilli(), now.Add(-24*time.Hour).UnixMilli()).Scan(&backfilled); err != nil {
 			return err
 		}
 		// Past results wait for tomorrow's budget once today's is spent; new ones go ahead.
@@ -618,8 +618,8 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 			Scan(&cardID, &mediaID, &b.Description, &b.Styles, &b.Avoid)
 		if errors.Is(err, sql.ErrNoRows) {
 			// Wake for the earliest retry, or tomorrow's backfill.
-			return tx.QueryRowContext(ctx, `SELECT min(m.review_due) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-				WHERE c.account_id=? AND m.review_score IS NULL AND m.review_attempts<? AND m.review_due>?`, account, reviewAttempts, now.UnixMilli()).Scan(&next)
+			return tx.QueryRowContext(ctx, `SELECT min(m.ai_due) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+				WHERE c.account_id=? AND m.ai_score IS NULL AND m.ai_attempts<? AND m.ai_due>?`, account, reviewAttempts, now.UnixMilli()).Scan(&next)
 		}
 		return err
 	})
@@ -665,15 +665,15 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	}
 	note := radiance.Truncate(strings.TrimSpace(reply.Note), 300)
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,review_score,review_note,reviewed_at) VALUES (?,?,?,?,?)
-			ON CONFLICT(card_id,media_id) DO UPDATE SET review_score=excluded.review_score,review_note=excluded.review_note,reviewed_at=excluded.reviewed_at`,
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,ai_score,ai_note,ai_reviewed_at) VALUES (?,?,?,?,?)
+			ON CONFLICT(card_id,media_id) DO UPDATE SET ai_score=excluded.ai_score,ai_note=excluded.ai_note,ai_reviewed_at=excluded.ai_reviewed_at`,
 			cardID, item.ID, reply.Score, note, now.UnixMilli())
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	s.Publish(account, "card", map[string]any{"id": cardID, "reviewed": item.ID, "reviewScore": reply.Score})
+	s.Publish(account, "card", map[string]any{"id": cardID, "reviewed": item.ID, "aiScore": reply.Score})
 	if reply.Score <= missScore {
 		s.proposals.signal(account)
 	}
@@ -686,9 +686,9 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 func (s *service) reviewFailed(ctx context.Context, account, card, media int64) error {
 	var attempts int
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `INSERT INTO dream_members(card_id,media_id,review_attempts,review_due) VALUES (?,?,1,?)
-			ON CONFLICT(card_id,media_id) DO UPDATE SET review_attempts=review_attempts+1,
-			review_due=?3+60000*(1<<review_attempts) RETURNING review_attempts`, card, media, time.Now().Add(time.Minute).UnixMilli()).Scan(&attempts)
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_members(card_id,media_id,ai_attempts,ai_due) VALUES (?,?,1,?)
+			ON CONFLICT(card_id,media_id) DO UPDATE SET ai_attempts=ai_attempts+1,
+			ai_due=?3+60000*(1<<ai_attempts) RETURNING ai_attempts`, card, media, time.Now().Add(time.Minute).UnixMilli()).Scan(&attempts)
 	})
 	if err == nil {
 		s.reviews.signal(account)
