@@ -47,9 +47,10 @@ function Picker(props: { cat: Catalogue; segs: string[] }) {
     texts.some((t) => t.toLowerCase().includes(q().trim().toLowerCase()));
   const packs = () => props.cat.packs.filter((p) => match(p.name, ...p.parts.map((x) => x.phrase)));
   const has = (phrase: string) => props.segs.some((s) => s.toLowerCase() === phrase.toLowerCase());
+  let root!: HTMLDivElement;
   return (
     // About half the screen, with search and the prompt held above the phrases as they scroll.
-    <div class="flex max-h-[min(50dvh,30rem)] flex-col gap-3">
+    <div ref={root} tabindex={-1} class="flex max-h-[min(50dvh,30rem)] flex-col gap-3 outline-none">
       <div class="flex items-end gap-2">
         <TextField
           label="Search Phrases"
@@ -65,7 +66,7 @@ function Picker(props: { cat: Catalogue; segs: string[] }) {
           <Icon of={Dices} />
         </Button>
       </div>
-      <Prompt cat={props.cat} segs={props.segs} />
+      <Prompt cat={props.cat} segs={props.segs} onRemove={() => root.focus()} />
       <div class="-mx-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 pb-1">
         <Show when={packs().length}>
           <Group title="Packs">
@@ -126,7 +127,7 @@ const Group = (props: { title: string; children: import("@solidjs/web").JSX.Elem
 );
 
 /** The prompt as it stands: the person's own words, then each Library phrase with a way out. */
-function Prompt(props: { cat: Catalogue; segs: string[] }) {
+function Prompt(props: { cat: Catalogue; segs: string[]; onRemove: () => void }) {
   return (
     <Show when={props.segs.length}>
       <div
@@ -141,9 +142,11 @@ function Prompt(props: { cat: Catalogue; segs: string[] }) {
                 type="button"
                 aria-label={`Remove ${s}`}
                 title={s}
-                onClick={() =>
-                  toggle(props.cat, { label: s, phrase: s, section: sectionOf(props.cat, s) })
-                }
+                // The button goes with its phrase, so focus stays in the popup for Escape.
+                onClick={() => {
+                  props.onRemove();
+                  toggle(props.cat, { label: s, phrase: s, section: sectionOf(props.cat, s) });
+                }}
                 class="chip chip--default max-w-full min-w-0 gap-1 max-md:min-h-9"
               >
                 <span class="truncate">{props.cat.label.get(s.toLowerCase()) ?? s}</span>

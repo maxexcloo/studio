@@ -1,4 +1,4 @@
-import { expect, open, test, unique } from "../fixtures";
+import { expect, isPhone, open, test, unique } from "../fixtures";
 
 test("Build adds phrases by label, applies a pack over their sections and removes one", async ({
   page,
@@ -11,7 +11,8 @@ test("Build adds phrases by label, applies a pack over their sections and remove
   await build.getByRole("button", { name: "Golden Hour", exact: true }).click();
   await build.getByRole("button", { name: "Film Noir", exact: true }).click();
   await build.getByRole("button", { name: "Remove low angle", exact: true }).click();
-  await page.keyboard.press("Escape");
+  if (isPhone(page)) await build.getByRole("button", { name: "Close", exact: true }).click();
+  else await page.keyboard.press("Escape");
   await expect(build).toBeHidden();
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     `${own}, in a neon-lit alley, cinematic still, high-contrast chiaroscuro`,
