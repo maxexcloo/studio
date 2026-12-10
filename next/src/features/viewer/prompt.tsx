@@ -1,13 +1,9 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
-import {} from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
 import { paramsOf } from "../../api/media";
-import {} from "../../lib/persisted";
-import {} from "../../queries/chat";
-import {} from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
@@ -15,7 +11,6 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
 import { chatAbout } from "../chat/links";
-import {} from "../composer/proposal";
 import { type useItemActions } from "../gallery/actions";
 import { askText } from "../gallery/dialogs";
 import { drafts, requestChange, review, saveReview, useChangeWriter } from "./change";

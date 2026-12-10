@@ -41,8 +41,11 @@ export function Gallery(props: { kind: Kind }) {
     () => scroller,
     () => JSON.stringify([c().view, c().runSort, filterOf(props.kind, c(), transient(props.kind))]),
   );
+  // Runs and comparisons count their own records, not the gallery's items.
   const total = () =>
-    timeline.isSuccess ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0) : undefined;
+    c().view !== "runs" && c().view !== "comparisons" && timeline.isSuccess
+      ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0)
+      : undefined;
   const [filtersOpen, setFiltersOpen] = createSignal(false);
   // The sheet's code loads on the first open and stays mounted after, so it can animate closed.
   const [filtersOpened, setFiltersOpened] = createSignal(false);

@@ -43,8 +43,11 @@ export function Toolbar(props: {
     clearTimeout(timer);
     timer = window.setTimeout(() => choose(props.kind, { q: v }), 250);
   };
+  const grouped = () => c().view === "runs" || c().view === "comparisons";
+  // An empty gallery has nothing to search, sort or select; runs and comparisons take no filters or selection.
+  const empty = () => props.count === 0 && !c().q && !activeCount(c());
   const sortItems = (): MenuItem[] =>
-    c().view === "runs"
+    grouped()
       ? (Object.entries(RUN_SORTS) as [keyof typeof RUN_SORTS, string][]).map(([v, l]) => ({
           label: c().view === "comparisons" ? l.replace("Items", "Variants") : l,
           checked: c().runSort === v,
@@ -63,6 +66,7 @@ export function Toolbar(props: {
         type="search"
         enterkeyhint="search"
         autofocus={autofocus}
+        disabled={empty()}
         placeholder={`Search ${noun()}`}
         aria-label={`Search ${noun()}`}
         value={text()}
@@ -80,7 +84,7 @@ export function Toolbar(props: {
   );
 
   return (
-    <div class="flex h-14 items-center gap-1 px-2 md:gap-2 md:px-0">
+    <div class="flex h-12 items-center gap-1 px-2 md:h-14 md:gap-2 md:px-0">
       <Show
         when={!searching()}
         fallback={
@@ -98,14 +102,12 @@ export function Toolbar(props: {
           </>
         }
       >
-        <ViewMenu kind={props.kind} />
-        <Show when={props.count !== undefined}>
-          <span class="hidden text-sm text-muted tabular-nums sm:inline">{props.count}</span>
-        </Show>
+        <ViewMenu kind={props.kind} count={props.count} />
         <div class="ml-auto flex items-center gap-0.5 md:gap-1">
           <div class="hidden md:flex">{field(false)}</div>
           <Button
             class="md:hidden"
+            disabled={empty()}
             variant={c().q ? "secondary" : "ghost"}
             label="Search"
             onClick={() => setSearching(true)}
@@ -116,7 +118,7 @@ export function Toolbar(props: {
             label="Sort"
             items={sortItems()}
             trigger={(p) => (
-              <Button {...p} variant="ghost" label="Sort">
+              <Button {...p} variant="ghost" label="Sort" disabled={empty()}>
                 <Icon of={ArrowDownUp} />
               </Button>
             )}
@@ -125,6 +127,7 @@ export function Toolbar(props: {
             variant={activeCount(c()) ? "secondary" : "ghost"}
             label="Filters"
             class="relative"
+            disabled={grouped() || empty()}
             onClick={() => props.onFilters()}
           >
             <Icon of={SlidersHorizontal} />
@@ -137,6 +140,7 @@ export function Toolbar(props: {
           <Button
             variant={selecting(props.kind) ? "secondary" : "ghost"}
             label={selecting(props.kind) ? "Done Selecting" : "Select"}
+            disabled={grouped() || empty()}
             onClick={() => setSelecting(props.kind, !selecting(props.kind))}
           >
             <Icon of={selecting(props.kind) ? X : SquareCheck} />
