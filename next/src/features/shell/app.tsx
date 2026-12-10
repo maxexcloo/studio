@@ -107,7 +107,10 @@ function Shell(props: { children: JSX.Element }) {
   ]);
   return (
     <>
-      <div class="fixed inset-x-0 top-0 flex h-(--visual-viewport-height) translate-y-(--vvtop) flex-col pt-[env(safe-area-inset-top)]">
+      <div
+        data-shell
+        class="fixed inset-x-0 top-0 flex h-(--visual-viewport-height) translate-y-(--vvtop) flex-col pt-[env(safe-area-inset-top)]"
+      >
         <TopBar />
         <UpdateBanner />
         <div class="relative flex min-h-0 flex-1 flex-col">

@@ -19,7 +19,7 @@ import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { local } from "../settings/local";
 import { ViewerChrome, PANEL } from "./chrome";
 import { viewerPath } from "./link";
-import { slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
+import { modal, slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
 
 const [layout, saveLayout] = persisted("viewer", { panel: true });
 const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
@@ -110,7 +110,6 @@ export default function Viewer() {
     viewer.on("change", () => {
       navigate(viewerPath(items[viewer.currIndex]), { replace: true, scroll: false });
       setLast(viewer.currIndex === items.length - 1);
-      // Stepping near the end pages more of the gallery in.
       if (viewer.currIndex > items.length - 4 && source.hasNextPage && !source.isFetchingNextPage)
         void source.fetchNextPage();
     });
@@ -165,6 +164,7 @@ export default function Viewer() {
     });
     viewer.init();
     viewer.element?.classList.add("pswp--ui-visible");
+    modal(viewer);
     placeArrow(wide());
     return () => {
       const open = pswp;
