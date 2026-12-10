@@ -3,6 +3,7 @@ import { For, Show } from "solid-js";
 
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
@@ -12,6 +13,7 @@ import { draft, updateDraft } from "./draft";
 import { lengths } from "./profile";
 import { useCurrent } from "./submit";
 
+const COUNTS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: String(n) }));
 const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 
 /** Count 1–8 for local image models; cloud models make one at a time. */
@@ -21,26 +23,19 @@ export function CountChip() {
       label="Count"
       floating
       text={`${draft().count} Image${draft().count > 1 ? "s" : ""}`}
-      class="w-60"
+      class="w-80"
     >
       {(close) => (
-        <div class="grid grid-cols-4 gap-1.5">
-          <For each={[1, 2, 3, 4, 5, 6, 7, 8]}>
-            {(n) => (
-              <button
-                type="button"
-                aria-pressed={draft().count === n ? "true" : "false"}
-                onClick={() => {
-                  updateDraft({ count: n });
-                  close();
-                }}
-                class="button button--secondary button--md tabular-nums aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-              >
-                {n}
-              </button>
-            )}
-          </For>
-        </div>
+        <Segmented
+          label="Count"
+          value={String(draft().count)}
+          onChange={(n) => {
+            updateDraft({ count: Number(n) });
+            close();
+          }}
+          options={COUNTS}
+          class="w-full tabular-nums"
+        />
       )}
     </Chip>
   );
