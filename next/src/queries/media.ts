@@ -2,6 +2,7 @@
 // list, item and family in place as media events arrive.
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal } from "solid-js";
+import { api } from "studio-web/client";
 import {
   cachedMedia as cached,
   marksMutation,
@@ -13,7 +14,6 @@ import {
 } from "studio-web/core";
 import type { StoreMedia } from "studio-web/types";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
 import { useVisionModel } from "./models";
@@ -58,6 +58,8 @@ export const useTimeline = (filter: () => MediaFilter) =>
   useQuery(() =>
     queries.timeline({ ...filter(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   );
+/** An item by ID: the cached copy, else read from Studio. */
+export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id));
 /** The cached copy of an item, from its own query or whichever list holds it. */
 export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryClient, id);
 

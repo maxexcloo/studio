@@ -3,14 +3,13 @@ import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import { api } from "../../api/client";
 import { viewerGestures } from "../../lib/gestures";
 import { persisted } from "../../lib/persisted";
 import { useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
-import { cachedMedia, lastCreated, useMarks, useMediaList } from "../../queries/media";
+import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
@@ -85,9 +84,9 @@ export default function Viewer() {
     const start = pages.find((m) => m.id === untrack(id)) ?? cachedMedia(untrack(id));
     if (start) return show(start, pages);
     let close: (() => void) | undefined;
-    api.request("GET /api/media/{id}", { params: { id: String(untrack(id)) } }).then(
+    fetchItem(untrack(id)).then(
       (m) => {
-        close = show(m as StoreMedia, pages);
+        close = show(m, pages);
       },
       () => navigate(kind() === "video" ? "/videos" : "/images", { replace: true }),
     );

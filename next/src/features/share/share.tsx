@@ -1,6 +1,7 @@
 import { useParams } from "@solidjs/router";
 import { Download } from "lucide";
 import { Errored, Loading, Show } from "solid-js";
+import { api } from "studio-web/client";
 
 import { dayLabel, duration } from "../../lib/format";
 import { useSharedItem } from "../../queries/media";

@@ -1,33 +1,20 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
 import { libraryKeys, libraryQueries } from "studio-web/library";
 import type { LibraryFleetChangeInput } from "studio-web/types";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
 import { gated } from "./gate";
 import { isAdmin, useDeployment, useMe } from "./settings";
 
-/** Radiance's fleet file entries; answers empty without an administrator or a fleet file to edit. */
+/** Radiance's fleet file entries: none without an administrator or a fleet file to edit, or while it can't be read. */
 export const useFleet = () => {
   const me = useMe();
   const deployment = useDeployment();
-  const options = libraryQueries.fleet();
-  return useQuery(() =>
-    gated(
-      {
-        queryKey: options.queryKey,
-        queryFn: async (context) => {
-          try {
-            return await options.queryFn!(context);
-          } catch {
-            return null;
-          }
-        },
-      },
-      isAdmin(me) && !!deployment.data?.agent,
-      null,
-    ),
+  const fleet = useQuery(() =>
+    gated(libraryQueries.fleet(), isAdmin(me) && !!deployment.data?.agent, null),
   );
+  return () => (fleet.isSuccess ? fleet.data : null);
 };
 /** Radiance checks and reloads the file on save, and a refusal leaves it as it was. */
 export const useSaveFleetModel = () =>

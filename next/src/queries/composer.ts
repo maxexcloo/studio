@@ -1,6 +1,8 @@
 // The composer's own data: recent prompts, the prompt assistant, the estimate and server pre-check,
 // reference uploads and comparison runs.
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
+import { composerQueries } from "studio-web/core";
 import { libraryQueries } from "studio-web/library";
 import type {
   ChatAssistantInputInput,
@@ -9,25 +11,14 @@ import type {
   StorePromptRecord,
 } from "studio-web/types";
 
-import { api } from "../api/client";
-import { queryClient } from "./client";
-
 type Job = { kind: string; model: string; request: JSONValue };
-const recentKey = (q: string) => ["prompts", q];
 
 export const useRecent = (q: () => string) =>
-  useQuery(() => ({
-    queryKey: recentKey(q()),
-    queryFn: async () =>
-      (await api.request("GET /api/prompts", { query: q() ? { q: q() } : {} })) ?? [],
-    staleTime: 0,
-  }));
-const refreshRecent = () => queryClient.invalidateQueries({ queryKey: ["prompts"] });
+  useQuery(() => ({ ...composerQueries.prompts("prompt", q()), select: (r) => r ?? [] }));
 export const useForget = () =>
   useMutation(() => ({
     mutationFn: (p: StorePromptRecord) =>
       api.request("DELETE /api/prompts/{id}", { params: { id: String(p.id) } }),
-    onSuccess: refreshRecent,
   }));
 export const usePin = () =>
   useMutation(() => ({
@@ -36,11 +27,10 @@ export const usePin = () =>
         params: { id: String(p.id) },
         body: { pinned: !p.pinned },
       }),
-    onSuccess: refreshRecent,
   }));
 /** Records a prompt's use on submit, so Recent counts it. */
 export const recordPrompt = (prompt: string) =>
-  api.request("POST /api/prompts", { body: { prompt } }).then(refreshRecent);
+  api.request("POST /api/prompts", { body: { prompt } });
 
 /** Library styles of one kind: the assistant's Improve Prompt styles or its change styles. */
 export const useStyles = (kind: "change" | "improve") =>
@@ -80,7 +70,6 @@ export const useUpload = () =>
       files.forEach((f) => form.append("file", f));
       return api.request("POST /api/reference-assets/upload", { body: form });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["media"] }),
   }));
 
 export const useCompareRun = () =>

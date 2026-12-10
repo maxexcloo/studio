@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect } from "solid-js";
+import { api } from "studio-web/client";
 import { libraryKeys, libraryQueries } from "studio-web/library";
 import type { LibraryEntry, LibraryLoraRating, StudioResponse } from "studio-web/types";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
 import { gated } from "./gate";
 import { isAdmin, useDeployment, useMe } from "./settings";

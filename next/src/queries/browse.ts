@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { civitaiKeys, civitaiQueries, type CivitaiModelQuery } from "studio-web/civitai";
+import { api } from "studio-web/client";
 import { redditKeys, redditQueries } from "studio-web/reddit";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
 
 /** A Reddit listing path such as `/r/EarthPorn/top?t=week`, paged by `after`. */

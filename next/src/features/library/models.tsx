@@ -50,7 +50,7 @@ export function Models() {
     return guides.data?.find((e) => e.id === g)?.name;
   };
   const [edit, setEdit] = createSignal<FleetEdit>();
-  const entryOf = (id: string) => fleet.data?.models?.find((e) => e.name === id);
+  const entryOf = (id: string) => fleet()?.models?.find((e) => e.name === id);
   const cards = () =>
     (models.data ?? [])
       .map((row) => row.model as unknown as Card)
@@ -109,7 +109,7 @@ export function Models() {
                         label: "Edit Radiance…",
                         divider: true,
                         onSelect: () =>
-                          setEdit({ version: fleet.data!.version, entry: entryOf(m.id)! }),
+                          setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
                       },
                     ]
                   : []),

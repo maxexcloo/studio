@@ -83,13 +83,13 @@ export function Files() {
                     name={f.name}
                     meta={`${bytes(f.size)} · ${f.family ?? "Unknown family"} · ${dayLabel(f.modified)}`}
                     menu={[
-                      ...(f.directory === "models" && fleet.data
+                      ...(f.directory === "models" && fleet()
                         ? [
                             {
                               label: "Add to Radiance…",
                               onSelect: () =>
                                 setFleetEdit({
-                                  version: fleet.data!.version,
+                                  version: fleet()!.version,
                                   file: { name: f.name, path: f.path },
                                 }),
                             },

@@ -1,16 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
 // Saved views and collections: the gallery's named ways of narrowing the list.
-import { keys, queries } from "studio-web/core";
+import { queries } from "studio-web/core";
 import type { StoreGalleryFilterInput } from "studio-web/types";
-
-import { api } from "../api/client";
-import { queryClient } from "./client";
 
 export const useViews = () => useQuery(() => queries.views());
 export const useCollections = () => useQuery(() => queries.collections());
 
-const refreshViews = () => queryClient.invalidateQueries({ queryKey: keys.views });
-const refreshCollections = () => queryClient.invalidateQueries({ queryKey: keys.collections });
 export const useSaveView = () =>
   useMutation(() => ({
     mutationFn: ({
@@ -28,13 +24,11 @@ export const useSaveView = () =>
             body: { name, filters },
           })
         : api.request("POST /api/gallery/views", { body: { name, filters } }),
-    onSuccess: refreshViews,
   }));
 export const useDeleteView = () =>
   useMutation(() => ({
     mutationFn: (id: string) =>
       api.request("DELETE /api/gallery/views/{view}", { params: { view: id } }),
-    onSuccess: refreshViews,
   }));
 export const useAddToCollection = () =>
   useMutation(() => ({
@@ -53,5 +47,4 @@ export const useAddToCollection = () =>
             body: { ids },
           })
         : api.request("POST /api/gallery/collections", { body: { name: name!, mediaIds: ids } }),
-    onSuccess: refreshCollections,
   }));

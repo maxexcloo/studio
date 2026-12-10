@@ -1,10 +1,10 @@
 // Dream's projects, suggestions and past results.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
 import { dreamViews, type DreamPastChoice } from "studio-web/dream";
 import { dreamKeys, type DreamKind } from "studio-web/dream/queries";
 import type { DreamProjectInputInput } from "studio-web/types";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
 
 export const useProjects = () =>

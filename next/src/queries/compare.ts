@@ -1,5 +1,6 @@
 // Comparisons from the Compare plugin; studio-web's sync refreshes the list and the open one.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
 import {
   compareKeys,
   compareQueries,
@@ -15,7 +16,6 @@ import type {
   StudioRequest,
 } from "studio-web/types";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
 import { hasPlugin, useMe } from "./settings";
 

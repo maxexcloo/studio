@@ -15,6 +15,7 @@
     "./dream/queries": "./src/plugins/dream/queries.ts",
     "./library": "./src/plugins/library/queries.ts",
     "./mcp": "./src/plugins/mcp/queries.ts",
+    "./push": "./src/pwa/push.ts",
     "./pwa": "./src/pwa/register.ts",
     "./reddit": "./src/plugins/reddit/queries.ts",
     "./stream": "./src/events/stream.ts",

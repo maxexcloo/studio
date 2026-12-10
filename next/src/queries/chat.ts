@@ -9,10 +9,10 @@ import {
   type Drafts,
   type Thread,
 } from "studio-web/chat";
+import { api } from "studio-web/client";
 import { queries } from "studio-web/core";
 import type { ChatConversation, ChatMessage } from "studio-web/types";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
 

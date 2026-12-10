@@ -1,7 +1,7 @@
 import { toast } from "solid-sonner";
+import { api } from "studio-web/client";
 import type { StoreMedia } from "studio-web/types";
 
-import { api } from "../../api/client";
 import { persisted } from "../../lib/persisted";
 import { useChatModels } from "../../queries/chat";
 import { askAssistant } from "../../queries/composer";

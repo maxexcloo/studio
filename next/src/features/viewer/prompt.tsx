@@ -4,7 +4,6 @@ import { createSignal, Show, untrack } from "solid-js";
 import {} from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
-import {} from "../../api/client";
 import { paramsOf } from "../../api/media";
 import {} from "../../lib/persisted";
 import {} from "../../queries/chat";

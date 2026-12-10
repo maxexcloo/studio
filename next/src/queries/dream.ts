@@ -1,6 +1,8 @@
 // Dream: deck counts and state and the card deck per kind.
 // Verdicts leave the deck at once and come back on failure or Undo.
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
+import { queries } from "studio-web/core";
 import { dreamKeys, dreamQueries, type DreamCards, type DreamKind } from "studio-web/dream/queries";
 import type {
   DreamCard,
@@ -9,14 +11,11 @@ import type {
   StoreMedia,
 } from "studio-web/types";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
+import { fetchItem } from "./media";
 
 export type { DreamKind };
-const media = {
-  cards: (ids: number[]) => ["dream-media", ids.join(",")],
-  parent: (id: number | undefined) => ["dream-parent", id],
-};
+const cardMediaKey = (ids: number[]) => ["dream-media", ids.join(",")];
 const refreshCounts = () =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: dreamKeys.count }),
@@ -33,14 +32,8 @@ export const useCards = (kind: () => DreamKind) =>
   }));
 
 const cardMedia = (ids: number[]) => ({
-  queryKey: media.cards(ids),
-  queryFn: () =>
-    Promise.all(
-      ids.map(
-        (id) =>
-          api.request("GET /api/media/{id}", { params: { id: String(id) } }) as Promise<StoreMedia>,
-      ),
-    ),
+  queryKey: cardMediaKey(ids),
+  queryFn: () => Promise.all(ids.map(fetchItem)),
 });
 export const takeIds = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.mediaIds ?? []);
 /** The gallery items behind a card's takes, in take order. */
@@ -49,7 +42,7 @@ export const useCardMedia = (ids: () => number[]) => useQuery(() => cardMedia(id
 export function prefetchCards(next: DreamCard[]) {
   for (const card of next)
     void queryClient.prefetchQuery(cardMedia(takeIds(card))).then(() => {
-      for (const m of queryClient.getQueryData<StoreMedia[]>(media.cards(takeIds(card))) ?? [])
+      for (const m of queryClient.getQueryData<StoreMedia[]>(cardMediaKey(takeIds(card))) ?? [])
         new Image().src = api.url(
           m.kind === "video" ? "GET /api/media/{id}/frame" : "GET /api/media/{id}/file",
           { params: { id: String(m.id) } },
@@ -110,12 +103,7 @@ export const useVariations = () =>
   }));
 /** The item a result was made from, for Original and Current. */
 export const useParent = (id: () => number | undefined) =>
-  useQuery(() => ({
-    enabled: id() !== undefined,
-    queryKey: media.parent(id()),
-    queryFn: () =>
-      api.request("GET /api/media/{id}", { params: { id: String(id()) } }) as Promise<StoreMedia>,
-  }));
+  useQuery(() => ({ ...queries.item(id()!), enabled: id() !== undefined }));
 export const askCard = (
   card: DreamCard,
   question: string,
