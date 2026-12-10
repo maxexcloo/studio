@@ -14,7 +14,7 @@ test("Like and Dislike wait while a new version of the item is made @shared", as
     const version = {
       ...{ createdAt: at, updatedAt: at, groupId: 0, id: 2 ** 31 - 1, kind: "image" },
       ...{ model: "fixture-image", parentId: media, progress: 0, queuePosition: 1 },
-      ...{ resultIds: null, retryable: false, status: "queued" },
+      ...{ results: null, retryable: false, status: "queued" },
     };
     await route.fulfill({
       response,

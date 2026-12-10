@@ -37,8 +37,8 @@ type Media struct {
 	CreatedAt int64           `json:"createdAt"`
 	// SetTitle is the set's own title, when it has one.
 	SetTitle string `json:"setTitle,omitempty"`
-	// Compared says a comparison includes this item.
-	Compared bool `json:"compared,omitempty"`
+	// ComparisonID is the newest comparison that includes this item or the job that made it.
+	ComparisonID *int64 `json:"comparisonId,omitempty"`
 	// Thumbhash is the thumbnail's ThumbHash in base64, a placeholder to show while it loads; empty
 	// until Studio has made one.
 	Thumbhash string `json:"thumbhash,omitempty"`
@@ -94,11 +94,13 @@ const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.
 	media.verdict, media.hidden, media.favourite, media.viewed_at, media.review, media.review_note, media.issue, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id, media.thumbhash,
 	coalesce((SELECT title FROM set_titles WHERE account_id = media.account_id AND set_id = media.set_id), ''),
-	` + compared
+	` + comparisonID
 
 // compared says a comparison includes the item or the job that made it.
 const compared = `(EXISTS (SELECT 1 FROM compared_media WHERE media_id = media.id)
 	OR EXISTS (SELECT 1 FROM compared_media WHERE job_id = media.job_id))`
+
+const comparisonID = `(SELECT max(comparison_id) FROM compared_media WHERE media_id = media.id OR job_id = media.job_id)`
 
 type scanner interface {
 	Scan(...any) error
@@ -109,7 +111,7 @@ func scanMedia(row scanner) (Media, error) {
 	var params, tags string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
 		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote, &m.Issue,
-		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.Compared)
+		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.ComparisonID)
 	m.Params = json.RawMessage(params)
 	m.Fallback = fallback(m.Params)
 	if err == nil {

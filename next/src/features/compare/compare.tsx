@@ -2,13 +2,11 @@ import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { ArrowLeft, Ellipsis } from "lucide";
 import { createMemo, createSignal, Errored, Loading, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import { count } from "../../lib/format";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
-import { useItems } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -75,18 +73,15 @@ function Workspace(props: { id: number; back: () => void }) {
   const sides = createMemo(() =>
     sidesOf(c(), (id) => modelName(models.isSuccess ? models.data : undefined, id)),
   );
-  const media = useItems(() => sides().flatMap((s) => (s.mediaId ? [s.mediaId] : [])));
-  const byId = createMemo(() => new Map((media.data ?? []).map((m) => [m.id, m])));
-  const itemOf = (s: SideOf) => byId().get(s.mediaId ?? -1);
   const winner = usePickWinner(),
     retry = useRetryVariant();
   const menu = useComparisonMenu();
   const [layout, setLayout] = createSignal<Layout>("sides");
   const pick = (s: SideOf) => {
-    if (s.mediaId)
+    if (s.media)
       void winner.mutate({
         id: props.id,
-        mediaId: c().winnerId === s.mediaId ? undefined : s.mediaId,
+        mediaId: c().winnerId === s.media.id ? undefined : s.media.id,
       });
   };
   const summary = () =>
@@ -104,10 +99,7 @@ function Workspace(props: { id: number; back: () => void }) {
     ]
       .filter(Boolean)
       .join(" · ");
-  const first = () =>
-    sides()
-      .map(itemOf)
-      .find((m): m is StoreMedia => !!m);
+  const first = () => sides().find((s) => s.media)?.media;
 
   useShortcuts("Compare", [
     ...Array.from({ length: 9 }, (_, i) => ({
@@ -165,7 +157,6 @@ function Workspace(props: { id: number; back: () => void }) {
       </header>
       <Stage
         sides={sides()}
-        itemOf={itemOf}
         layout={layout()}
         winnerId={c().winnerId}
         onPick={pick}

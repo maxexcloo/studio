@@ -16,8 +16,6 @@ export const popJudged = (kind: DreamKind) =>
   setJudged((j) => ({ ...j, [kind]: j[kind].slice(0, -1) }));
 
 export const [settingsOpen, setSettingsOpen] = createSignal(false);
-/** When Dream was last opened before this visit, so projects can show "N New". */
-export const [since, setSince] = createSignal<number | null>(null);
 
 export const DREAM_VIEWS = [
   { value: "deck", label: "Dream" },

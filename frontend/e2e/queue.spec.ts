@@ -54,7 +54,7 @@ test.describe(() => {
       prompt: "Harbour at dusk",
       queuePosition: 0,
       requestSummary,
-      resultIds: null,
+      results: null,
       retryable: true,
       status,
       updatedAt: id,

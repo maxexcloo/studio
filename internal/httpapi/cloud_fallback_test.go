@@ -51,10 +51,10 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 	}
 	var done store.Job
 	if err := json.Unmarshal(eventOf(t, ev, "job.done").data, &done); err != nil || done.ID != refused.ID ||
-		done.Kind != "image" || done.Model != radiancefake.ImageModel || len(done.ResultIDs) != 1 {
+		done.Kind != "image" || done.Model != radiancefake.ImageModel || len(done.Results) != 1 {
 		t.Fatalf("refused cloud job did not rerun locally: %+v %v", done, err)
 	}
-	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", done.ResultIDs[0]), "", nil, 200))
+	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", done.Results[0].ID), "", nil, 200))
 	if timing := item.Timing; timing == nil || timing.QueuedAt != done.CreatedAt || timing.StartedAt == nil ||
 		*timing.StartedAt < timing.QueuedAt || timing.FinishedAt != done.UpdatedAt || timing.FinishedAt < *timing.StartedAt {
 		t.Fatalf("the result's generation timing is wrong: %+v for %+v", item.Timing, done)
@@ -163,10 +163,10 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	cards := dreamCards(t, f)
-	if len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel || len(cards[0].Jobs[0].MediaIDs) != 1 {
+	if len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel || len(cards[0].Jobs[0].Media) != 1 {
 		t.Fatalf("held cloud work did not run locally: %+v", cards)
 	}
-	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", cards[0].Jobs[0].MediaIDs[0]), "", nil, 200))
+	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", cards[0].Jobs[0].Media[0].ID), "", nil, 200))
 	if item.Fallback != "Grok's weekly credits are nearly used, ran locally on "+radiancefake.ImageModel {
 		t.Fatalf("the hold was not recorded: %q", item.Fallback)
 	}

@@ -6,7 +6,6 @@ import type { CompareComparison, StoreMedia } from "studio-web/types";
 import { thumbUrl } from "../../api/media";
 import { ago, count } from "../../lib/format";
 import { dreamComparison, useComparisonList, useWaitingComparisons } from "../../queries/compare";
-import { useItems } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -24,7 +23,6 @@ const SHOWS = [
   { value: "dislike", label: "Disliked" },
   { value: "archived", label: "Archived" },
 ];
-const ids = (c: CompareComparison) => (c.variants ?? []).flatMap((v) => v.mediaIds ?? []);
 
 /** The Comparisons view: Dream's comparisons waiting for a verdict, then a card per saved one. */
 export function Comparisons(props: { kind: Kind }) {
@@ -38,30 +36,23 @@ export function Comparisons(props: { kind: Kind }) {
     sort: choices(props.kind).runSort === "newest" ? undefined : choices(props.kind).runSort,
     verdict: show() === "like" || show() === "dislike" ? show() : undefined,
     archived: show() === "archived" ? "true" : undefined,
+    kind: props.kind,
   }));
-  const mine = createMemo(() =>
-    (list.data?.pages.flatMap((p) => p.comparisons ?? []) ?? []).filter((c) =>
-      c.variants?.some((v) => v.kind === props.kind),
-    ),
-  );
+  const mine = createMemo(() => list.data?.pages.flatMap((p) => p.comparisons ?? []) ?? []);
   const unfiltered = () => !q() && !show();
   const waiting = useWaitingComparisons(
     () => props.kind === "image" && unfiltered() && hasPlugin(me, "dream"),
   );
   const shown = () =>
     unfiltered() ? (waiting.isSuccess ? (waiting.data ?? []) : []).map(dreamComparison) : [];
-  const covers = useItems(() => [...mine(), ...shown()].flatMap(ids));
-  const byId = createMemo(() => new Map((covers.data ?? []).map((m) => [m.id, m])));
-  const media = (c: CompareComparison) =>
+  const media = (c: CompareComparison): StoreMedia[] =>
     [...(c.variants ?? [])]
       .sort(
         (a, b) =>
-          Number(b.mediaIds?.includes(c.winnerId ?? -1)) -
-          Number(a.mediaIds?.includes(c.winnerId ?? -1)),
+          Number(b.media?.some((m) => m.id === c.winnerId)) -
+          Number(a.media?.some((m) => m.id === c.winnerId)),
       )
-      .flatMap((v) => v.mediaIds ?? [])
-      .map((id) => byId().get(id))
-      .filter((m): m is StoreMedia => !!m);
+      .flatMap((v) => v.media ?? []);
   const Card = (p: { c: CompareComparison; dream?: boolean }) => (
     <div class="group relative space-y-2">
       <button

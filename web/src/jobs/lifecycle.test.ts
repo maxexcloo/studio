@@ -13,7 +13,14 @@ test("a job moves from queued through progress to its final media", () => {
     progress: 40,
   });
   expect(
-    feedEntry(job(4, { progress: 90, resultIds: [7, 8], status: "done" }), previews),
+    feedEntry(
+      job(4, {
+        progress: 90,
+        results: [7, 8].map((id) => ({ id, kind: "image", width: 1, height: 1 })),
+        status: "done",
+      }),
+      previews,
+    ),
   ).toMatchObject({
     mediaIds: [7, 8],
     phase: "done",

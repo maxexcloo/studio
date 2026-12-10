@@ -238,7 +238,7 @@ test.describe(() => {
       comparison.variants[1] = {
         ...comparison.variants[1],
         error: "The model ran out of memory.",
-        mediaIds: [],
+        media: [],
         status: "failed",
       };
       await route.fulfill({ json: { ...comparison, status: "failed" } });

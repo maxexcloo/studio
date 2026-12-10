@@ -21,7 +21,8 @@ export const dislikeReasons = Object.keys(
 ) as (keyof typeof dislikeReasonLabels)[];
 
 /** The card's media, in order; a set has several. */
-export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((job) => job.mediaIds ?? []);
+export const mediaOf = (card: DreamCard) =>
+  (card.jobs ?? []).flatMap((job) => (job.media ?? []).map((m) => m.id));
 
 /** The card's title: its set's name, else the prompt's first phrase. */
 export const cardTitle = (card: DreamCard) =>

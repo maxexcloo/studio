@@ -133,7 +133,7 @@ func TestPluginContributions(t *testing.T) {
 	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"fixture","request":{"prompt":"a gum tree"}}`, nil, 202))
 	done := eventOf(t, stream, "job.done")
 	var result store.Job
-	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
+	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
 		t.Fatalf("unexpected plugin job: %s", done.data)
 	}
 }

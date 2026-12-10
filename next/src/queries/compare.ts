@@ -12,28 +12,12 @@ import type {
   CompareVariantInputInput,
   DreamCard,
   DreamFeedbackInput,
-  StoreMedia,
   StudioRequest,
 } from "studio-web/types";
 
 import { queryClient } from "./client";
-import { hasPlugin, useMe } from "./settings";
 
 export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));
-/** The comparison an item is part of, if it is one and the Compare plugin is on. */
-export const useComparisonOf = (item: () => StoreMedia) => {
-  const me = useMe();
-  return useInfiniteQuery(() => {
-    const options = compareQueries.list({ media: String(item().id) });
-    const asks = item().compared && hasPlugin(me, "compare");
-    return {
-      ...options,
-      queryFn: asks ? options.queryFn : () => ({ comparisons: [], nextCursor: "" }),
-      select: (data) => data.pages[0]?.comparisons?.[0],
-    };
-  });
-};
-
 const param = (id: number) => ({ id: String(id) });
 export const useStartComparison = () =>
   useMutation(() => ({
@@ -126,7 +110,7 @@ export const dreamComparison = (card: DreamCard): Comparison => ({
     jobId: job.id,
     kind: card.kind,
     label: (card.inputs as Inputs | null)?.sides?.[position]?.label || job.label || "",
-    mediaIds: job.mediaIds,
+    media: job.media,
     model: job.model,
     position,
     progress: job.progress,

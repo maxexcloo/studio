@@ -31,10 +31,10 @@ func madeImage(t *testing.T, f fixture, events *bufio.Reader) int64 {
 func doneResult(t *testing.T, events *bufio.Reader) int64 {
 	t.Helper()
 	var done store.Job
-	if err := json.Unmarshal(eventOf(t, events, "job.done").data, &done); err != nil || len(done.ResultIDs) != 1 {
+	if err := json.Unmarshal(eventOf(t, events, "job.done").data, &done); err != nil || len(done.Results) != 1 {
 		t.Fatalf("job result: %+v %v", done, err)
 	}
-	return done.ResultIDs[0]
+	return done.Results[0].ID
 }
 
 // maskURL is a PNG data URL of a black mask with a white square to repaint.

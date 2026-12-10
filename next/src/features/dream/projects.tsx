@@ -1,15 +1,10 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { Ellipsis, Info, Pencil, Plus, Trash2 } from "lucide";
-import { createSignal, For, Loading, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { DreamProject } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
-import {
-  useDeleteProject,
-  useProjectResults,
-  useProjects,
-  useSaveProject,
-} from "../../queries/dream-projects";
+import { useDeleteProject, useProjects, useSaveProject } from "../../queries/dream-projects";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -20,7 +15,6 @@ import { SwitchRow } from "../../ui/switch";
 import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
 import { ProjectSheet } from "./project-sheet";
-import { since } from "./state";
 
 /** Projects A–Z: what Dream works on, how each is going and its share of turns. */
 export function Projects() {
@@ -86,9 +80,11 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
             <Show when={p().favoured}>
               <span class="rounded-full bg-default px-2 py-0.5">Higher Priority</span>
             </Show>
-            <Loading fallback={null}>
-              <NewCount id={p().id} />
-            </Loading>
+            <Show when={p().unseen}>
+              <span class="rounded-full bg-accent px-2 py-0.5 text-accent-foreground">
+                {p().unseen} New
+              </span>
+            </Show>
             <For
               each={limitBadges(
                 p().constraints,
@@ -120,15 +116,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
         />
       </div>
       <p class="line-clamp-2 text-sm text-muted">{p().brief.description}</p>
-      <Loading
-        fallback={
-          <div class="grid h-12 grid-cols-8 gap-1">
-            <For each={Array(8)}>{() => <div class="rounded-sm bg-default" />}</For>
-          </div>
-        }
-      >
-        <Thumbs id={p().id} />
-      </Loading>
+      <Thumbs ids={p().coverIds ?? []} />
       <p class="text-xs text-muted tabular-nums">
         Kept {p().stats.kept} · Liked {p().stats.liked}
         {p().stats.review === null ? "" : ` · Brief Score ${p().stats.review!.toFixed(2)}`} ·{" "}
@@ -149,13 +137,10 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
   );
 }
 
-function Thumbs(props: { id: number }) {
-  const results = useProjectResults(() => props.id);
-  const ids = () =>
-    results.data.flatMap((c) => (c.choices ?? []).map((ch) => ch.mediaId)).slice(0, 8);
+function Thumbs(props: { ids: number[] }) {
   return (
     <div class="grid grid-cols-8 gap-1">
-      <For each={ids()} fallback={<p class="col-span-8 text-xs text-muted">No results yet.</p>}>
+      <For each={props.ids} fallback={<p class="col-span-8 text-xs text-muted">No results yet.</p>}>
         {(id) => (
           <img
             src={thumbUrl({ id })}
@@ -166,16 +151,5 @@ function Thumbs(props: { id: number }) {
         )}
       </For>
     </div>
-  );
-}
-
-function NewCount(props: { id: number }) {
-  const results = useProjectResults(() => props.id);
-  const fresh = () =>
-    results.data.filter((c) => c.status === "ready" && c.createdAt > (since() ?? 0)).length;
-  return (
-    <Show when={fresh()}>
-      <span class="rounded-full bg-accent px-2 py-0.5 text-accent-foreground">{fresh()} New</span>
-    </Show>
   );
 }

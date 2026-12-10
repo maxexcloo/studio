@@ -1,14 +1,13 @@
-import { createEffect, createSignal, createStore, flush, Loading, Show } from "solid-js";
+import { createEffect, createSignal, createStore, flush, Show } from "solid-js";
 
 import { burst, doubleTapper } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import {
   prefetchCards,
+  mediaOf,
   takeIds,
-  useCardMedia,
   useCards,
   useDreamState,
-  useParent,
   useUndoVerdict,
   useVerdict,
 } from "../../queries/dream";
@@ -52,10 +51,12 @@ export function Deck() {
     const c = card();
     return c ? takeIds(c) : [];
   };
-  const media = useCardMedia(ids);
+  const media = () => {
+    const c = card();
+    return c ? mediaOf(c) : [];
+  };
   const [original, setOriginal] = createSignal(false);
-  const parentQuery = useParent(() => (media.isSuccess ? media.data[0]?.parentId : undefined));
-  const parent = () => (parentQuery.isSuccess ? parentQuery.data : undefined);
+  const parent = () => card()?.parent;
   createEffect(() => cards.data.slice(1, 7), prefetchCards);
   const status = () =>
     !state.data.settings.enabled
@@ -129,7 +130,7 @@ export function Deck() {
     reset();
   };
   const report = () => {
-    const m = media.data?.[focus()];
+    const m = media()[focus()];
     if (m) openReport(m);
   };
 
@@ -147,9 +148,7 @@ export function Deck() {
                     inert
                     class="absolute inset-0 grid translate-y-3 scale-[0.94] place-items-center opacity-50"
                   >
-                    <Loading fallback={null}>
-                      <Behind card={n()} />
-                    </Loading>
+                    <Behind card={n()} />
                   </div>
                 )}
               </Show>
@@ -165,21 +164,19 @@ export function Deck() {
                 }}
                 class="absolute inset-0 grid touch-none place-items-center"
               >
-                <Loading fallback={<div class="size-full animate-pulse rounded-lg bg-surface" />}>
-                  <Front
-                    kind={c().kind}
-                    prompt={c().prompt}
-                    caption={captionOf(c(), project(c().projectId))}
-                    media={original() && parent() ? [parent()!] : media.data}
-                    focus={focus()}
-                    marks={marks}
-                    bare={bare()}
-                    onTake={tapTake}
-                    onScrub={setFocus}
-                    onImageTap={tapImage}
-                    onWhy={() => setDetails(true)}
-                  />
-                </Loading>
+                <Front
+                  kind={c().kind}
+                  prompt={c().prompt}
+                  caption={captionOf(c(), project(c().projectId))}
+                  media={original() && parent() ? [parent()!] : media()}
+                  focus={focus()}
+                  marks={marks}
+                  bare={bare()}
+                  onTake={tapTake}
+                  onScrub={setFocus}
+                  onImageTap={tapImage}
+                  onWhy={() => setDetails(true)}
+                />
                 <Show when={parent() && ids().length === 1}>
                   <button
                     type="button"
@@ -200,16 +197,14 @@ export function Deck() {
                   Dislike
                 </Stamp>
               </div>
-              <Loading fallback={null}>
-                <Details
-                  open={details()}
-                  onOpenChange={setDetails}
-                  card={c()}
-                  media={media.data[focus()]}
-                  project={projectOf(c().projectId)}
-                  onReport={report}
-                />
-              </Loading>
+              <Details
+                open={details()}
+                onOpenChange={setDetails}
+                card={c()}
+                media={media()[focus()]}
+                project={projectOf(c().projectId)}
+                onReport={report}
+              />
             </>
           )}
         </Show>

@@ -270,7 +270,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	// Replay from before generation so a fast job completion is visible even if it arrived first.
 	replay := stream(t, f, checkpoint)
 	done := readJSONBytes[store.Job](t, eventOf(t, replay, "job.done").data)
-	if made, err := f.db.Media(t.Context(), 1, done.ResultIDs[0]); err != nil || made.Origin != "chat" || made.OriginRef != conversation.ID ||
+	if made, err := f.db.Media(t.Context(), 1, done.Results[0].ID); err != nil || made.Origin != "chat" || made.OriginRef != conversation.ID ||
 		!strings.HasPrefix(made.SetID, "chat:"+conversation.ID+":") {
 		t.Fatalf("a chat's result should name its conversation and turn: %+v %v", made, err)
 	}

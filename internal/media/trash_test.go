@@ -61,7 +61,7 @@ func TestReapExpiredTrash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expired, err := db.Media(ctx, a.ID, j.ResultIDs[0])
+	expired, err := db.Media(ctx, a.ID, j.Results[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestReapExpiredTrash(t *testing.T) {
 		f.Close()
 		t.Fatalf("expired blob was not removed: %v", err)
 	}
-	if _, err := db.Media(ctx, a.ID, j.ResultIDs[1]); err != nil {
+	if _, err := db.Media(ctx, a.ID, j.Results[1].ID); err != nil {
 		t.Fatal("recent Trash was removed")
 	}
 	select {

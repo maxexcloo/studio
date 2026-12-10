@@ -70,7 +70,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	var plain struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &plain)
 	done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data)
-	made, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+	made, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "mcp" || made.OriginDetail != "LibreChat" ||
 		made.OriginRef != "lc1" || made.SetID != "mcp:lc1:m1" {
 		t.Fatalf("tool-made media should have the MCP origin: %+v %v", made, err)
