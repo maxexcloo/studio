@@ -1,10 +1,11 @@
-import { Match, Show, Switch } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
+import { SECTIONS } from "../composer/phrases";
 import { PersonFields } from "../people/person-fields";
 import type { RecordData } from "./parts";
 
@@ -160,6 +161,37 @@ export function Fields(props: {
           value={d().source ?? ""}
           onChange={(source) => props.set({ source: source || undefined })}
         />
+      </Match>
+      <Match when={props.kind === "phrases"}>
+        <Labelled label="Section">
+          <Select
+            label="Section"
+            value={d().section ?? ""}
+            options={SECTIONS.map((s) => ({ value: s.id, label: s.name }))}
+            onChange={(section) => props.set({ section })}
+          />
+        </Labelled>
+        <TextField
+          label="Phrase"
+          placeholder="What the prompt gets"
+          value={d().phrase ?? ""}
+          onChange={(phrase) => props.set({ phrase })}
+        />
+      </Match>
+      <Match when={props.kind === "packs"}>
+        <For each={SECTIONS}>
+          {(s) => (
+            <TextField
+              label={s.name}
+              placeholder="Leave as it is"
+              value={d().phrases?.[s.id] ?? ""}
+              onChange={(v) => {
+                const { [s.id]: _, ...rest } = d().phrases ?? {};
+                props.set({ phrases: v ? { ...rest, [s.id]: v } : rest });
+              }}
+            />
+          )}
+        </For>
       </Match>
       <Match when={props.kind === "people"}>
         <PersonFields

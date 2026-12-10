@@ -24,8 +24,11 @@ export type RecordData = {
   negative?: string;
   note?: string;
   parts?: string[];
+  phrase?: string;
+  phrases?: Record<string, string>;
   referenceIds?: number[];
   role?: string;
+  section?: string;
   source?: string;
   strength?: number;
   strengthRange?: number[];

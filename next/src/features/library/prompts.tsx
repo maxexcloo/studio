@@ -8,12 +8,36 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Switch } from "../../ui/switch";
+import { SECTIONS } from "../composer/phrases";
 import { Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
 import { dataOf, Heading, RecordRow, Rows, Toolbar } from "./parts";
 
-type Type = "presets" | "styles";
+type Type = "presets" | "styles" | "phrases" | "packs";
+const TYPES: { value: Type; label: string; noun: string; empty: string; data?: JSONValue }[] = [
+  {
+    value: "presets",
+    label: "Presets",
+    noun: "presets",
+    empty: "No presets. Save one from the composer’s Presets.",
+  },
+  {
+    value: "styles",
+    label: "Templates",
+    noun: "templates",
+    empty: "No templates yet.",
+    data: { kind: "improve", instruction: "" },
+  },
+  {
+    value: "phrases",
+    label: "Phrases",
+    noun: "phrases",
+    empty: "No phrases yet.",
+    data: { section: "subject", phrase: "" },
+  },
+  { value: "packs", label: "Packs", noun: "packs", empty: "No packs yet.", data: { phrases: {} } },
+];
 const MENUS = [
   { value: "animate", label: "Animate" },
   { value: "edit", label: "Edit" },
@@ -47,24 +71,41 @@ const flags = (e: LibraryEntry, ...more: (string | false)[]) => [
   ...more.filter((f): f is string => !!f),
 ];
 
-/** Prompts & Templates: saved composer presets and the Animate, Edit & Recreate and Improve Prompt templates. */
+/** Prompts & Templates: composer presets, the Animate, Edit & Recreate and Improve Prompt templates, and the Build chip's phrases and packs. */
 export function Prompts() {
   const [q, setQ] = createSignal("");
   const [type, setType] = createSignal<Type>("presets");
-  const presets = useLibraryItems(() => "presets");
-  const styles = useLibraryItems(() => "styles");
+  const items = useLibraryItems(type);
   const proposals = useProposals();
   const models = useModels();
   const save = useSaveItem();
   const menu = useRecordMenu();
+  const about = () => TYPES.find((t) => t.value === type())!;
   const match = (e: LibraryEntry) =>
-    `${e.name} ${e.id} ${e.description}`.toLowerCase().includes(q().trim().toLowerCase());
-  const rows = createMemo(() => (type() === "presets" ? presets.data : styles.data) ?? []);
+    `${e.name} ${e.id} ${e.description} ${dataOf(e).phrase ?? ""}`
+      .toLowerCase()
+      .includes(q().trim().toLowerCase());
+  const rows = createMemo(() => items.data ?? []);
   const shown = () => rows().filter(match);
+  /** Phrases list by section, in prompt order; the rest in one group. */
+  const groups = () => {
+    const of = (id?: string) => shown().filter((e) => dataOf(e).section === id);
+    const known = (e: LibraryEntry) => SECTIONS.some((s) => s.id === dataOf(e).section);
+    return (
+      type() === "phrases"
+        ? [
+            ...SECTIONS.map((s) => ({ title: s.name, rows: of(s.id) })),
+            { title: "Other", rows: shown().filter((e) => !known(e)) },
+          ]
+        : [{ title: about().label, rows: shown() }]
+    ).filter((g) => g.rows.length);
+  };
   const drafts = () =>
     (proposals.data ?? []).filter((p) => p.status === "pending" && p.entry.kind === type());
   const meta = (e: LibraryEntry) => {
     const d = dataOf(e);
+    if (e.kind === "phrases") return d.phrase;
+    if (e.kind === "packs") return SECTIONS.flatMap((s) => d.phrases?.[s.id] ?? []).join(", ");
     if (e.kind === "presets")
       return [
         d.kind === "video" ? "Video" : "Image",
@@ -90,29 +131,18 @@ export function Prompts() {
     });
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun={type() === "presets" ? "presets" : "templates"}>
-        <Segmented
-          label="Type"
-          value={type()}
-          onChange={setType}
-          options={[
-            { value: "presets", label: "Presets" },
-            { value: "styles", label: "Templates" },
-          ]}
-        />
-        <Show when={type() === "styles"}>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              openEditor({
-                entry: { ...blank("styles"), data: { kind: "improve", instruction: "" } },
-                isNew: true,
-              })
-            }
-          >
-            <Icon of={Plus} class="size-4" />
-            New
-          </Button>
+      <Toolbar q={q()} onQ={setQ} noun={about().noun}>
+        <Segmented label="Type" value={type()} onChange={setType} options={TYPES} />
+        <Show when={about().data}>
+          {(data) => (
+            <Button
+              variant="secondary"
+              onClick={() => openEditor({ entry: { ...blank(type()), data: data() }, isNew: true })}
+            >
+              <Icon of={Plus} class="size-4" />
+              New
+            </Button>
+          )}
         </Show>
       </Toolbar>
       <Pending directories={["library"]} />
@@ -134,40 +164,42 @@ export function Prompts() {
           </For>
         </Rows>
       </Show>
-      <Heading>{type() === "presets" ? "Presets" : "Templates"}</Heading>
-      <Rows>
-        <For
-          each={shown()}
-          fallback={
-            <p class="py-8 text-center text-sm text-muted">
-              {rows().length
-                ? `Nothing matches “${q()}”.`
-                : type() === "presets"
-                  ? "No presets. Save one from the composer’s Presets."
-                  : "No templates yet."}
-            </p>
-          }
-        >
-          {(e) => (
-            <RecordRow
-              name={e.name}
-              flags={flags(e)}
-              meta={meta(e)}
-              onOpen={() => openEditor({ entry: e })}
-              trailing={
-                e.kind === "styles" ? (
-                  <Switch
-                    label={`Enable ${e.name}`}
-                    checked={dataOf(e).enabled !== false}
-                    onChange={(on) => toggle(e, on)}
+      <For
+        each={groups()}
+        fallback={
+          <p class="py-8 text-center text-sm text-muted">
+            {rows().length ? `Nothing matches “${q()}”.` : about().empty}
+          </p>
+        }
+      >
+        {(g) => (
+          <>
+            <Heading>{g.title}</Heading>
+            <Rows>
+              <For each={g.rows}>
+                {(e) => (
+                  <RecordRow
+                    name={e.name}
+                    flags={flags(e)}
+                    meta={meta(e)}
+                    onOpen={() => openEditor({ entry: e })}
+                    trailing={
+                      e.kind === "styles" ? (
+                        <Switch
+                          label={`Enable ${e.name}`}
+                          checked={dataOf(e).enabled !== false}
+                          onChange={(on) => toggle(e, on)}
+                        />
+                      ) : undefined
+                    }
+                    menu={menu(e)}
                   />
-                ) : undefined
-              }
-              menu={menu(e)}
-            />
-          )}
-        </For>
-      </Rows>
+                )}
+              </For>
+            </Rows>
+          </>
+        )}
+      </For>
     </>
   );
 }

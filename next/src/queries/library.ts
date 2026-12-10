@@ -31,7 +31,9 @@ export type LibraryKind =
   | "guides"
   | "loras"
   | "models"
+  | "packs"
   | "people"
+  | "phrases"
   | "presets"
   | "styles";
 
