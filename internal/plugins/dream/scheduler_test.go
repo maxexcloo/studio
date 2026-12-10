@@ -11,6 +11,47 @@ import (
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
+func TestFailedCardDoesNotHaltAccount(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings)
+			VALUES (?,0,'exploring','{"pauseAfterUnseen":1,"mixComparisons":0}')`, a.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at)
+			VALUES (?,'single','image','ready','fixture','fixture',0),(?,'single','image','generating','fixture','fixture',0)`, a.ID, a.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,error,created_at,updated_at)
+			VALUES (1,?,'image','fixture','{}','failed','boom',0,0)`, a.ID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) SELECT id,1 FROM dream_cards WHERE status='generating'")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := service{Store: db, Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
+		ImageLimit: 10, ImageModels: []string{"fixture"}, scheduler: newScheduler()}
+	if err := s.step(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	var card, account string
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM dream_cards WHERE id=2").Scan(&card); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, "SELECT status FROM dream_accounts WHERE account_id=?", a.ID).Scan(&account)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if card != "failed" || account == "failed" {
+		t.Errorf("card %q, account %q; want a failed card and a running account", card, account)
+	}
+}
+
 func TestIdleDreamDoesNotReadStore(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	var counts testsqlite.Counts
