@@ -25,16 +25,8 @@ type Fleet struct {
 	// refuse is why reloads and checks fail, empty while they pass; actions and reloads record the
 	// admin calls the fake answered.
 	refuse  string
-	noCheck bool
 	actions []string
 	reloads int
-}
-
-// NoCheck answers /admin/reload/check with 404, as a Radiance without the check does.
-func (f *Fleet) NoCheck() {
-	f.mu.Lock()
-	f.noCheck = true
-	f.mu.Unlock()
 }
 
 // Refuse has reloads and fleet checks refuse with reason, or pass again when it is empty.
@@ -62,15 +54,11 @@ func (f *Fleet) action(w http.ResponseWriter, r *http.Request) {
 func (f *Fleet) reload(check bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
-		reason, missing := f.refuse, check && f.noCheck
+		reason := f.refuse
 		if reason == "" && !check {
 			f.reloads++
 		}
 		f.mu.Unlock()
-		if missing {
-			http.NotFound(w, r)
-			return
-		}
 		if reason != "" {
 			respond(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "reload refused: " + reason}})
 			return

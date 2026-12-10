@@ -2,7 +2,6 @@ package radiance
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"time"
@@ -65,16 +64,11 @@ func (c *Client) ModelAction(ctx context.Context, name, action string) error {
 	return err
 }
 
-// CheckFleet asks Radiance whether it would accept text as its fleet file, changing nothing. An
-// older Radiance without the check answers 404, which passes: its reload still refuses a bad file.
+// CheckFleet asks Radiance whether it would accept text as its fleet file, changing nothing.
 func (c *Client) CheckFleet(ctx context.Context, text string) error {
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), LoadWait)
 	defer cancel()
 	body, err := c.send(ctx, http.MethodPost, "/admin/reload/check", "application/yaml", []byte(text))
-	var refusal *HTTPError
-	if errors.As(err, &refusal) && refusal.Status == http.StatusNotFound {
-		return nil
-	}
 	if err == nil {
 		body.Close()
 	}
