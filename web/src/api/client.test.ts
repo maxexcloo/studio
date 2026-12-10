@@ -24,6 +24,16 @@ test("a read rides out a restart and then succeeds", async () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
+test("a read stops at Studio's own 502", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(Response.json({ error: "Redlib didn't answer." }, { status: 502 }));
+  await expect(createClient(fetcher).request("GET /api/me")).rejects.toThrow(
+    "Redlib didn't answer.",
+  );
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
 test("a read gives up after the retry window with the restart message", async () => {
   vi.useFakeTimers();
   const started = Date.now();
