@@ -59,6 +59,7 @@ func (a API) file(w http.ResponseWriter, r *http.Request, session auth.Session) 
 
 func (a API) thumb(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if item, ok := a.ownMedia(w, r, session); ok {
+		a.Media.EnsureThumbhash(r.Context(), item)
 		a.serveMedia(w, r, item, "thumb", false)
 	}
 }

@@ -13,7 +13,7 @@ import {
 import { createSignal, For, Show } from "solid-js";
 import type { StoreJob } from "studio-web/types";
 
-import { fileUrl, thumbUrl, type Media } from "../../api/media";
+import { fileUrl, placeholderOf, thumbUrl, type Media } from "../../api/media";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -62,7 +62,7 @@ export function Tile(props: {
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
       class="group absolute top-0 cursor-pointer overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      style={place(props.box)}
+      style={{ ...place(props.box), background: placeholderOf(props.item) }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
       onPointerEnter={(e) =>
         props.item.kind === "video" && e.pointerType === "mouse" && setHover(true)

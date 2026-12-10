@@ -42,6 +42,8 @@ type Files struct {
 	queued   []string
 	requests int
 	remote   remoteThumbs
+	// hashing bounds the ThumbHashes made while thumbnails are served.
+	hashing chan struct{}
 }
 
 func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
@@ -61,7 +63,7 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 	}
 	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, display: display,
 		making: map[string]chan struct{}{}, failed: map[string]bool{}, wake: make(chan struct{}, 1),
-		remote: remoteThumbs{warming: make(chan struct{}, 4)}}
+		remote: remoteThumbs{warming: make(chan struct{}, 4)}, hashing: make(chan struct{}, 2)}
 	return f, nil
 }
 
@@ -125,6 +127,8 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 	if err != nil {
 		return item, fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
+	// A placeholder is nice to have; a missing one is made when the thumbnail is first served.
+	item.record.Thumbhash, _ = thumbHash(ctx, item.thumb)
 	thumb, err := os.Stat(item.thumb)
 	item.record.Bytes = size + thumb.Size()
 	return item, err

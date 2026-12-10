@@ -1,0 +1,1 @@
+ALTER TABLE media ADD COLUMN thumbhash TEXT NOT NULL DEFAULT '';
