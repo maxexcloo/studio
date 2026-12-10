@@ -203,8 +203,11 @@ test("A compared result's Details open its comparison", async ({ page, request }
     }
     await expect(openComparison).toBeVisible({ timeout: 1_500 });
   }).toPass();
-  await openComparison.click();
-  await expect(page).toHaveURL(new RegExp(`/compare/${id}$`));
+  // A phone's sheet slides up, so an early tap can miss.
+  await expect(async () => {
+    await openComparison.click({ timeout: 2_000 });
+    await expect(page).toHaveURL(new RegExp(`/compare/${id}$`), { timeout: 1_500 });
+  }).toPass();
   await expect(page.getByText(/ 2 Variants · /)).toBeVisible();
 });
 

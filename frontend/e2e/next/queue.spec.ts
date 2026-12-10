@@ -7,7 +7,8 @@ import { expect, open, test } from "../fixtures";
 
 /** Opens the header's Queue popover. */
 async function openQueue(page: Page) {
-  await open(page, "/images");
+  // WebKit's phone load can be interrupted by the app's own reload to the same address.
+  await expect(() => open(page, "/images")).toPass();
   await page.getByRole("button", { name: "Queue", exact: true }).click();
   const queue = page.getByRole("dialog", { name: /^Queue/ });
   await expect(queue).toBeVisible();
