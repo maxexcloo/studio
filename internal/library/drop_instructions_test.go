@@ -42,10 +42,10 @@ func TestInstructionRecordsAreDeleted(t *testing.T) {
 	}
 	var items, versions int
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM library_items").Scan(&items); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM library_items WHERE kind IN ('instructions','templates','guides')").Scan(&items); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, "SELECT count(*) FROM library_item_versions").Scan(&versions)
+		return tx.QueryRowContext(ctx, "SELECT count(*) FROM library_item_versions WHERE kind IN ('instructions','templates','guides')").Scan(&versions)
 	}); err != nil {
 		t.Fatal(err)
 	}

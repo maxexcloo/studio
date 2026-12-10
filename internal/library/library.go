@@ -91,7 +91,7 @@ func (l library) seed(ctx context.Context) error {
 	return l.Store.Write(ctx, func(tx *sql.Tx) error {
 		var seeded, occupied bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM library_seeded),
-			EXISTS(SELECT 1 FROM library_items)`).Scan(&seeded, &occupied); err != nil {
+			EXISTS(SELECT 1 FROM library_items WHERE kind=?)`, modelKind).Scan(&seeded, &occupied); err != nil {
 			return err
 		}
 		if seeded {
