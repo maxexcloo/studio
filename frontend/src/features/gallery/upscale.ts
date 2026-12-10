@@ -4,7 +4,7 @@
 // compare an image with its upscale.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { api, keys, queries, useCancelJob, useModelName, useSubmitJob } from "studio-web";
+import { api, queries, useCancelJob, useModelName, useSubmitJob } from "studio-web";
 import type { StoreMedia } from "studio-web/types";
 
 import type { Action } from "../../ui/actions";
