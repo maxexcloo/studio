@@ -28,6 +28,7 @@ type Config struct {
 	Assistant  Assistant         `yaml:"assistant" doc:"The chat models that write for Studio itself; each is optional."`
 	Agent      *Agent            `yaml:"agent" doc:"studio-agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
+	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is resident or a card has room for it."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles, guides and people."`
 	Shares     *Shares           `yaml:"shares" doc:"Signs share links so owners can copy an existing link again; without it each link shows only when it is made."`
@@ -77,6 +78,11 @@ type Agent struct {
 type Models struct {
 	Vision    string `yaml:"vision" options:"models:vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and people, and reviews Dream project results." example:"vision-chat" app:"true"`
 	Embedding string `yaml:"embedding" options:"models:embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
+}
+
+type Generation struct {
+	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"How many times Studio runs a failed generation again by itself, when Radiance may serve it later; 0 leaves retries to people." default:"1" app:"true"`
+	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"How long Studio waits before running a failed generation again." default:"30" app:"true"`
 }
 
 type Background struct {

@@ -129,6 +129,9 @@ func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		}
 	}
 	jobs, err := a.DB.ListJobs(r.Context(), session.Account.ID, group, before, limit+1, statuses...)
+	for i := range jobs {
+		a.Queue.Scheduled(&jobs[i])
+	}
 	if lookup(w, err) {
 		page(w, jobs, limit, func(job store.Job) int64 { return job.ID })
 	}
@@ -140,6 +143,7 @@ func (a API) job(w http.ResponseWriter, r *http.Request, session auth.Session) {
 		return
 	}
 	job, err := a.DB.Job(r.Context(), session.Account.ID, n)
+	a.Queue.Scheduled(&job)
 	if lookup(w, err) {
 		plugin.JSON(w, http.StatusOK, job)
 	}

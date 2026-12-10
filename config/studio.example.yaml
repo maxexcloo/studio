@@ -87,6 +87,14 @@
 #   # The embedding model that finds Similar items and that Taste learns with; Taste needs it. (app)
 #   embedding: embedding-model
 
+# # How Studio treats generations that fail.
+# generation:
+#   # How many times Studio runs a failed generation again by itself, when Radiance may serve it
+#   # later; 0 leaves retries to people. (app)
+#   retry-attempts: 1
+#   # How long Studio waits before running a failed generation again. (app)
+#   retry-delay-seconds: 30
+
 # # Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews),
 # # which yields to people and runs only while its model is resident or a card has room for it.
 # background:

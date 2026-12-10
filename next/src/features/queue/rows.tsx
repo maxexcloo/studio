@@ -21,9 +21,8 @@ const STATUS: Record<string, string> = {
   cancelling: "Stopping",
 };
 
-/** Shared context for rows: the automatic retry and which runs are paused. */
+/** Shared context for rows: which runs are paused. */
 export type RowContext = {
-  retry: { enabled: boolean; delay: number };
   held: number[];
   close: () => void;
 };
@@ -45,8 +44,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
     job().requestSummary?.steps ??
     models.data?.find((m) => m.id === job().model)?.capabilities.defaultSteps ??
     20;
-  const retryIn = () =>
-    Math.max(0, Math.round(job().updatedAt / 1000 + props.ctx.retry.delay - now() / 1000));
+  const retryIn = () => Math.max(0, Math.round(((job().retryAt ?? 0) - now()) / 1000));
   const meta = () =>
     [
       held() && job().status === "queued" ? "Paused" : (STATUS[job().status] ?? job().status),
@@ -214,13 +212,11 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
         </Show>
         <Show when={job().status === "failed"}>
           <p class="text-xs text-danger">{job().error ?? "The run failed."}</p>
-          <p class="text-xs text-muted tabular-nums">
-            {props.ctx.retry.enabled
-              ? retryIn()
-                ? `Retrying in ${duration(retryIn())}`
-                : "Retrying…"
-              : "Retry is off in Settings."}
-          </p>
+          <Show when={job().retryAt}>
+            <p class="text-xs text-muted tabular-nums">
+              {retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"}
+            </p>
+          </Show>
         </Show>
         <Show when={job().fallback}>
           <p class="text-xs text-muted">{job().fallback}</p>
