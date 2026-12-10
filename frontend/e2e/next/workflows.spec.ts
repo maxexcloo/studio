@@ -35,13 +35,7 @@ test("The header's tabs switch between Images and Videos", async ({ page }) => {
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("A deleted result moves to Trash and comes back from it", async ({
-  browserName,
-  page,
-  request,
-}) => {
-  // Parity gap: on WebKit phones the gallery stays inert after the viewer closes.
-  test.fixme(browserName === "webkit", "The gallery stays inert after the viewer closes.");
+test("A deleted result moves to Trash and comes back from it", async ({ page, request }) => {
   const [media] = (await generate(request, { prompt: unique("A tin lantern") })).results;
   await open(page, "/images");
   await tile(page, media!).click();
@@ -52,7 +46,8 @@ test("A deleted result moves to Trash and comes back from it", async ({
   await expect(confirm).toContainText("Items stay in Trash until you delete them permanently.");
   await confirm.getByRole("button", { name: "Move to Trash", exact: true }).click();
   await expect(confirm).toBeHidden();
-  await leaveViewer(page);
+  // Deleting leaves the viewer on a neighbour, so the gallery is opened afresh.
+  await open(page, "/images");
   await expect(tile(page, media!)).toBeHidden();
 
   await chooseView(page, "Trash");
@@ -60,7 +55,7 @@ test("A deleted result moves to Trash and comes back from it", async ({
   await viewerReady(page);
   await action(page, "More").click();
   await pick(page, "Restore");
-  await leaveViewer(page);
+  await open(page, "/images");
   await chooseView(page, "All");
   await expect(tile(page, media!)).toBeVisible();
 });
