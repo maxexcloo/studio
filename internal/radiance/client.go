@@ -27,9 +27,9 @@ type Client struct {
 	Silence time.Duration
 }
 
-// LoadWait bounds a call that Radiance answers only after loading a cold model without streaming
+// loadWait bounds a call that Radiance answers only after loading a cold model without streaming
 // keepalives, such as listing LoRAs; it matches the fleet's scheduler.load-timeout in kubelab.
-const LoadWait = 10 * time.Minute
+const loadWait = 10 * time.Minute
 
 type patientKey struct{}
 

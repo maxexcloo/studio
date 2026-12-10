@@ -3,10 +3,8 @@ package httpapi
 import (
 	"cmp"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -17,16 +15,6 @@ import (
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-func decode(w http.ResponseWriter, r *http.Request, target any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10))
-	d.DisallowUnknownFields()
-	if d.Decode(target) != nil || !errors.Is(d.Decode(new(any)), io.EOF) {
-		plugin.Problem(w, http.StatusBadRequest, "Invalid JSON request")
-		return false
-	}
-	return true
-}
 
 func validVerdict(v string) bool { return v == "like" || v == "dislike" || v == "neutral" }
 
@@ -83,16 +71,12 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 	return f, nil
 }
 
-// position reads a page cursor: "time.id" for chronological pages, otherwise an offset.
 func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	query := r.URL.Query()
 	f, err := a.parseGallery(query)
 	if err != nil || (f.Sort == "random" || f.Sort == "variety") && f.Seed == "" {
 		plugin.Problem(w, http.StatusBadRequest, "Invalid gallery filter; random and variety sorts need a seed")
 		return
-	}
-	if set := r.PathValue("set"); set != "" {
-		f.Set = set
 	}
 	// Each id keeps that item, in the order given, such as the media a comparison shows.
 	for _, raw := range query["id"] {

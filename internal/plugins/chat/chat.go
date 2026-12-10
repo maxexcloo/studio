@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -65,7 +66,7 @@ func (Plugin) Settings() any { return &settings{} }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
 	var cfg settings
-	if err := plugin.Settings(values, &cfg); err != nil {
+	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
 	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}}

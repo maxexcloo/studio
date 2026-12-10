@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -52,7 +53,7 @@ func (Plugin) Settings() any { return &settings{} }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
 	var cfg settings
-	if err := plugin.Settings(values, &cfg); err != nil {
+	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
 	client, err := remote.New(cfg.Redlib, "", 60*time.Second)

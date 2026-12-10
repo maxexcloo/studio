@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -18,7 +19,7 @@ const minPassword = 8
 // Local sign-in's failures; a wrong username or password is one error, so neither is revealed.
 var (
 	ErrWrongPassword = errors.New("That username and password don't match")
-	ErrShortPassword = errors.New("Choose a password of at least 8 characters")
+	ErrShortPassword = fmt.Errorf("Choose a password of at least %d characters", minPassword)
 	ErrUsername      = errors.New("Choose a username of letters, digits, dots, dashes or underscores")
 )
 
