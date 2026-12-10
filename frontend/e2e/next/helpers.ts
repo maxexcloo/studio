@@ -63,3 +63,10 @@ export const promptField = (page: Page) => page.getByPlaceholder("Prompt…");
 
 /** Waits for the viewer's actions, which show once the item has loaded. */
 export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBeVisible();
+
+/** Escape until the viewer is gone: on desktop the first one closes the Details panel. */
+export const closeViewer = (page: Page) =>
+  expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/(images|videos)$/, { timeout: 500 });
+  }).toPass();
