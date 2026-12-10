@@ -4,12 +4,13 @@ import type { RedditPost } from "studio-web/types";
 
 import { useRedditFeeds, useRedditListing, useSaveFeeds } from "../../queries/browse";
 import { Button } from "../../ui/button";
-import { Empty, Spinner } from "../../ui/empty";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
+import { Pending } from "./pending";
 import { Post } from "./reddit-post";
 
 const SORTS = ["hot", "new", "top"] as const;
@@ -119,12 +120,8 @@ export default function Reddit() {
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-6 md:px-6">
         <Show
-          when={!listing.isPending}
-          fallback={
-            <div class="flex justify-center py-16">
-              <Spinner />
-            </div>
-          }
+          when={!listing.isPending && !listing.isError}
+          fallback={<Pending what="Reddit" query={listing} />}
         >
           <Show when={posts().length} fallback={<Empty>No posts match “{q()}”.</Empty>}>
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">

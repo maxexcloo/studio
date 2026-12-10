@@ -47,7 +47,8 @@ export function Pager() {
   const location = useLocation();
   const [visited, setVisited] = createSignal<Page[]>([]);
   const [seen, setSeen] = createSignal<Slot>();
-  const current = () => seen() ?? page();
+  // Desktop never swipes, so a stray scroll (a jump while hidden) must not make the shown page inert.
+  const current = () => (desktop() ? page() : (seen() ?? page()));
   let el!: HTMLDivElement;
   const jump = (p: Page) =>
     el.scrollTo({ left: untrack(slots).indexOf(p) * el.clientWidth, behavior: "instant" });
@@ -57,8 +58,14 @@ export function Pager() {
     () => void requestAnimationFrame(() => jump(page())),
   );
   let first = true;
+  // Settings and Library cover the pager, so a link straight to one mounts no page beneath it.
+  createEffect(
+    () => (/^\/(settings|library)(\/|$)/.test(location.pathname) ? undefined : page()),
+    (p) => {
+      if (p) setVisited((v) => (v.includes(p) ? v : [...v, p]));
+    },
+  );
   createEffect(page, (p) => {
-    setVisited((v) => (v.includes(p) ? v : [...v, p]));
     const glide = !first;
     first = false;
     if (slotPage(untrack(slots)[Math.round(el.scrollLeft / el.clientWidth)]) === p) return;

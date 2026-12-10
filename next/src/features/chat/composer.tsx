@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import { ArrowUp, ChevronDown, FileText, Paperclip, Square, X } from "lucide";
 import { createSignal, For, Loading, Show, untrack } from "solid-js";
 import { api } from "studio-web/client";
@@ -19,7 +20,7 @@ import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
-import { chatPrefs, saveChatPrefs, saveDraft, setCurrent } from "./current";
+import { chatPrefs, saveChatPrefs, saveDraft } from "./current";
 import { handover, setHandover } from "./links";
 import { Mentions } from "./mentions";
 import { useChatModel } from "./model";
@@ -37,6 +38,7 @@ export function Composer(props: {
 }) {
   const { models, model } = useChatModel(() => props.conversation);
   const stop = useStop();
+  const navigate = useNavigate();
   const rename = useRenameChat();
   const fresh = () => props.id === "new";
   // Text stays local so typing never re-renders the thread; each chat keeps its draft.
@@ -129,7 +131,8 @@ export function Composer(props: {
           chatKey(c.id),
           (old: object | undefined) => old ?? { conversation: c, messages: [], nextAfter: 0 },
         );
-        setCurrent((id = c.id));
+        id = c.id;
+        navigate(`/chat/${id}`, { replace: true, scroll: false });
       }
       await sendMessage(id, {
         content: body,

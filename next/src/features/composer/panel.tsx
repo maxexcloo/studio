@@ -30,7 +30,7 @@ import { error, label, useGenerate } from "./submit";
 function Estimate(props: { job: { kind: string; model: string; request: JSONValue } }) {
   const estimate = useEstimate(() => props.job);
   const text = () => {
-    const e = estimate.data;
+    const e = estimate.isSuccess ? estimate.data : undefined;
     if (!e) return "";
     const n = draft().compare?.values.length ?? 1,
       s = (e.seconds ?? 0) * n;

@@ -2,6 +2,7 @@
 // settings that differ within its run, labelled in a fixed order ("Detail 0.8 · CFG 4").
 import type { StoreMedia } from "studio-web/types";
 
+import { stepsLabel } from "../../lib/format";
 import { modelName, type Model } from "../../queries/models";
 import type { Cell } from "./layout";
 
@@ -19,7 +20,7 @@ function settings(item: StoreMedia, models: Model[] | undefined) {
       `${l.name.replace(/\.safetensors$/i, "")} ${Number(Number(l.strength).toFixed(2))}`,
     ]),
     ["model", modelName(models, item.model)],
-    ["steps", p.steps ? `${p.steps} steps` : ""],
+    ["steps", stepsLabel(p.steps, modelName(models, item.model))],
     ["cfg", p.guidance && p.guidance > 0 ? `CFG ${p.guidance}` : ""],
     ["size", `${item.width}×${item.height}`],
     ["seed", p.seed == null ? "" : `Seed ${p.seed}`],

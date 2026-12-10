@@ -41,13 +41,15 @@ export function SelectionBar(props: {
     retry = useRetry();
   const actions = useItemActions();
   const ids = () => [...selection(props.kind)];
+  // Media IDs, loaded or not (Select All reaches past the loaded pages); work tiles are negative.
+  const media = () => ids().filter((id) => id > 0);
   const picked = () => props.items.filter((m) => selection(props.kind).has(m.id));
   const pickedJobs = () => props.jobs.filter((j) => selection(props.kind).has(-j.id));
   const failedJobs = () => props.jobs.filter((j) => j.status === "failed");
   const keep = (failed: number[]) => setSelection(props.kind, failed);
 
   const run = (action: "like" | "dislike" | "trash") => {
-    const list = picked().map((m) => m.id);
+    const list = media();
     void bulk.mutate({ action, ids: list }).then((results) => {
       const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
       keep(failed);
@@ -199,7 +201,7 @@ export function SelectionBar(props: {
                   variant="ghost"
                   size="sm"
                   class={[btn, "text-danger"]}
-                  onClick={() => confirmDelete(picked().length, remove)}
+                  onClick={() => confirmDelete(media().length, remove)}
                 >
                   <Icon of={Trash2} />
                   Delete
@@ -213,8 +215,8 @@ export function SelectionBar(props: {
               class={btn}
               onClick={() =>
                 settled(
-                  picked().map((m) => restore.mutate(m.id)),
-                  picked().map((m) => m.id),
+                  media().map((id) => restore.mutate(id)),
+                  media(),
                 )
               }
             >
@@ -226,7 +228,7 @@ export function SelectionBar(props: {
               size="sm"
               class={[btn, "text-danger"]}
               onClick={() => {
-                const list = picked().map((m) => m.id);
+                const list = media();
                 confirmDelete(
                   list.length,
                   () =>

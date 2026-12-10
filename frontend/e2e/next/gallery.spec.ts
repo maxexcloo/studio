@@ -2,6 +2,7 @@ import { expect, generate, open, solidPng, test, unique, upload } from "../fixtu
 import {
   action,
   chooseView,
+  onePage,
   openFilters,
   pick,
   searchGallery,
@@ -24,8 +25,7 @@ test("Search narrows the gallery to matching prompts", async ({ page, request })
   await expect(tile(page, owlTile!)).toBeVisible();
 });
 
-// Parity gap: The viewer's Close button is covered by PhotoSwipe's preloader in CI.
-test.fixme("Star in the viewer, then the Starred filter keeps only starred items", async ({
+test("Star in the viewer, then the Starred filter keeps only starred items", async ({
   page,
   request,
 }) => {
@@ -75,8 +75,7 @@ test("The viewer steps to the next item with the arrow key and back @shared", as
   await expect(page).toHaveURL(new RegExp(`/images/${newer}$`));
 });
 
-// Parity gap: The selection bar's buttons and menus do nothing when clicked.
-test.fixme("Select deletes a selection to Trash", async ({ page, request }) => {
+test("Select deletes a selection to Trash", async ({ page, request }) => {
   const [first] = (await generate(request, { prompt: unique("A selected shell") })).results;
   const [second] = (await generate(request, { prompt: unique("A selected stone") })).results;
   await open(page, "/images");
@@ -92,17 +91,10 @@ test.fixme("Select deletes a selection to Trash", async ({ page, request }) => {
   await expect(tile(page, second!)).toBeHidden();
 });
 
-// Parity gap: The selection bar's buttons and menus do nothing when clicked.
-test.fixme("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
+test("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
   const prompt = unique("A selected cairn");
   const { results } = await generate(request, { prompt, n: 3 });
-  // One page of two that never continues, so the gallery has loaded fewer items than match.
-  await page.route(/\/api\/media\?/, async (route) => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.has("cursor")) return new Promise<void>(() => {});
-    if (!url.searchParams.has("ids")) url.searchParams.set("limit", "2");
-    return route.continue({ url: url.toString() });
-  });
+  await onePage(page);
   await open(page, "/images");
   await searchGallery(page, prompt);
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
@@ -120,11 +112,7 @@ test.fixme("Select All covers matches not loaded yet @shared", async ({ page, re
   expect([...body.ids].sort()).toEqual([...results].sort());
 });
 
-// Parity gap: The selection bar's buttons and menus do nothing when clicked.
-test.fixme("Select All downloads every matching item as one ZIP @shared", async ({
-  page,
-  request,
-}) => {
+test("Select All downloads every matching item as one ZIP @shared", async ({ page, request }) => {
   const prompt = unique("An exported pebble");
   await generate(request, { prompt, n: 2 });
   await open(page, "/images");
@@ -161,7 +149,7 @@ test.fixme("The viewer counts every matching item, not only those loaded @shared
   // The viewer shows no position such as 1 / 3.
 });
 
-// Parity gap: The selection bar's buttons and menus do nothing when clicked.
+// Parity gap: the View menu stays open after a pick on WebKit phones until #2480 lands.
 test.fixme("A selection becomes a new collection the View menu opens", async ({
   page,
   request,
@@ -178,6 +166,8 @@ test.fixme("A selection becomes a new collection the View menu opens", async ({
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
+  // Its banner covers the phone toolbar until it goes.
+  await expect(page.getByText(`Added to ${name}`)).toBeHidden();
 
   await chooseView(page, name);
   await expect(tile(page, kept!)).toBeVisible();

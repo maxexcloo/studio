@@ -4,12 +4,13 @@ import type { CivitaiItem } from "studio-web/types";
 const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 import { useCivitaiBookmarks, useCivitaiMedia, useCivitaiModels } from "../../queries/browse";
 import { Button } from "../../ui/button";
-import { Empty, Spinner } from "../../ui/empty";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { CivitaiMedia, CivitaiModel } from "./civitai-detail";
+import { Pending } from "./pending";
 
 const SORTS: Record<string, string> = {
   "Highest Rated": "Highest Rated",
@@ -45,6 +46,7 @@ export default function Civitai() {
     bookmarks = useCivitaiBookmarks();
   const modelList = () => models.data?.pages.flatMap((p) => p.items ?? []) ?? [];
   const imageList = () => images.data?.pages.flatMap((p) => p.items ?? []) ?? [];
+  const source = () => (tab() === "images" ? images : models);
   const marked = () => new Set((bookmarks.data ?? []).map((b) => b.id));
   const shown = () =>
     tab() === "bookmarks" ? modelList().filter((m) => marked().has(m.id)) : modelList();
@@ -113,12 +115,8 @@ export default function Civitai() {
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-6 md:px-6">
         <Show
-          when={!(tab() === "images" ? images : models).isPending}
-          fallback={
-            <div class="flex justify-center py-16">
-              <Spinner />
-            </div>
-          }
+          when={!source().isPending && !source().isError}
+          fallback={<Pending what="Civitai" query={source()} />}
         >
           <Show
             when={tab() === "images"}

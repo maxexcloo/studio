@@ -72,7 +72,6 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   const viewItems = (): MenuItem[] => [
     ...TILES.map(([v, l], i) => ({
       section: i ? undefined : "Tile Size",
-      keepOpen: true,
       label: l,
       checked: c().tile === v,
       onSelect: () => choose(props.kind, { tile: v }),
