@@ -146,28 +146,6 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Images[ _][\d-]+\.zip$/);
 });
 
-test("The viewer counts every matching item, not only those loaded @shared", async ({
-  page,
-  request,
-}) => {
-  const prompt = unique("A counted reed");
-  await generate(request, { prompt, n: 3 });
-  // One page of two that never continues, so the gallery has loaded fewer items than match.
-  await page.route(/\/api\/media\?/, async (route) => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.has("cursor")) return new Promise<void>(() => {});
-    if (!url.searchParams.has("ids")) url.searchParams.set("limit", "2");
-    return route.continue({ url: url.toString() });
-  });
-  await open(page, "/images");
-  await searchGallery(page, prompt);
-  await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
-  await page.locator('[role="button"][data-id]').first().click();
-  await expect(page.getByRole("status", { name: "Current Result", exact: true })).toHaveText(
-    "1 / 3",
-  );
-});
-
 // Parity gap: the View menu stays open after a pick on WebKit phones until #2480 lands.
 test.fixme("A selection becomes a new collection the View menu opens", async ({
   page,

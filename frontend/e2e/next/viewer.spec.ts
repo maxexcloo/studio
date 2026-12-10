@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique } from "../fixtures";
-import { action, closeViewer, pick, promptField, tile, viewerReady } from "./helpers";
+import { action, closeViewer, pick, promptField, searchGallery, tile, viewerReady } from "./helpers";
 
 /** Opens a new result in the viewer once its actions show. */
 async function view(page: Page, request: APIRequestContext) {
@@ -133,4 +133,26 @@ test("Edit's Model is remembered across items", async ({ page, request }) => {
   await expect(
     page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }),
   ).toBeChecked();
+});
+
+test("The viewer counts every matching item, not only those loaded @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A counted reed");
+  await generate(request, { prompt, n: 3 });
+  // One page of two that fails to continue, so the gallery has loaded fewer items than match.
+  await page.route(/\/api\/media\?/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("cursor")) return route.fulfill({ status: 404, json: {} });
+    if (!url.searchParams.has("ids")) url.searchParams.set("limit", "2");
+    return route.continue({ url: url.toString() });
+  });
+  await open(page, "/images");
+  await searchGallery(page, prompt);
+  await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
+  await page.locator('[role="button"][data-id]').first().click();
+  await expect(page.getByRole("status", { name: "Current Result", exact: true })).toHaveText(
+    "1 / 3",
+  );
 });
