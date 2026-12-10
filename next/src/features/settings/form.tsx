@@ -54,7 +54,7 @@ export const Row = (props: {
       class={[
         "flex shrink-0 items-center gap-2 [&_.number-field>.label]:sr-only",
         {
-          "max-md:w-full max-md:justify-between max-md:[&>.select]:flex-1 max-md:[&>.tabs__list-container]:flex-1":
+          "max-md:w-full max-md:justify-between max-md:[&>.select]:flex-1 max-md:[&>[role=radiogroup]]:flex-1":
             props.stack,
         },
       ]}

@@ -9,8 +9,8 @@ import { Icon } from "../../ui/icon";
 
 /** Radiance's services in Studio's order: Images, Videos, Cloud, Text. */
 export const KINDS: Record<string, string> = {
-  image: "Images",
-  video: "Videos",
+  images: "Images",
+  videos: "Videos",
   cloud: "Cloud",
   text: "Text",
 };
