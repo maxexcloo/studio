@@ -3,11 +3,13 @@ package tools
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
@@ -315,6 +317,9 @@ func refusalText(err error) string {
 	case errors.Is(err, media.ErrFrame), errors.As(err, new(media.EditRefusal)), errors.Is(err, media.ErrEditBusy), errors.Is(err, media.ErrNoVideo),
 		errors.Is(err, media.ErrFramePosition), errors.Is(err, store.ErrDetails), errors.Is(err, store.ErrIssue):
 		return err.Error()
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		slog.Error("gallery tool item", "error", err)
 	}
 	return "Studio could not find or change this item"
 }

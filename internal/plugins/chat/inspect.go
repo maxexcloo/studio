@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -67,7 +68,7 @@ func (s *service) inspectImage(ctx context.Context, model, prompt, image string)
 	var outcome struct {
 		Issue *string `json:"issue"`
 	}
-	if err != nil || json.Unmarshal([]byte(reply), &outcome) != nil || outcome.Issue == nil {
+	if err != nil || radiance.ReplyJSON(reply, &outcome) != nil || outcome.Issue == nil {
 		return inspection{Status: "unavailable", Reason: "The selected model did not return an inspection"}
 	}
 	issue := []rune(strings.TrimSpace(*outcome.Issue))
