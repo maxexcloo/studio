@@ -166,7 +166,8 @@ func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job
 	if !claimed {
 		return old, ErrJobState
 	}
-	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, ParentID: old.ParentID,
+	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
+		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, Fallback: old.Fallback, ParentID: old.ParentID,
 		ResultSet: old.ResultSet, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action})
 	if err != nil {
 		if undo := q.db.Unarchive(context.WithoutCancel(ctx), a.ID, id); undo != nil {

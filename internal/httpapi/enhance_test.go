@@ -14,7 +14,7 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	f := actionStudio(t)
 	events := stream(t, f, "")
 	// The fake writer replies with its system message, so the sent prompt shows the instruction.
-	sent := func(enhance string) (store.Media, map[string]json.RawMessage) {
+	sent := func(enhance string) (store.Media, store.Job) {
 		t.Helper()
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
 			`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:system"`+enhance+`}}`, nil, 202))
@@ -27,7 +27,11 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return item, requestOf(t, f, job.ID)
+		stored, err := f.db.JobRequest(t.Context(), 1, job.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item, stored
 	}
 	prompt := func(item store.Media) string {
 		var params struct{ Prompt string }
@@ -38,9 +42,10 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	if item, _ := sent(`,"enhance":"off"`); prompt(item) != "fixture:system" {
 		t.Fatalf("off should send the prompt as written: %q", prompt(item))
 	}
-	item, stored := sent(`,"enhance":"improve:tidy"`)
-	if !strings.Contains(prompt(item), "Tidy. Fix spelling") || item.Prompt != "fixture:system" || string(stored["enhance"]) != `"improve:tidy"` {
-		t.Fatalf("tidy should send the rewrite and keep the typed prompt: %q %q %s", prompt(item), item.Prompt, stored["enhance"])
+	item, done := sent(`,"enhance":"improve:tidy"`)
+	if !strings.Contains(prompt(item), "Tidy. Fix spelling") || item.Prompt != "fixture:system" || done.Enhance != "improve:tidy" ||
+		requestOf(t, f, done.ID)["enhance"] != nil {
+		t.Fatalf("tidy should send the rewrite and keep the typed prompt and its style: %q %q %q", prompt(item), item.Prompt, done.Enhance)
 	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"change:relight"}}`, nil, 400).Body.Close()
 

@@ -46,10 +46,10 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	}
 	r.run.mu.Lock()
 	moved := r.run.job
-	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.RadianceID = local.Kind, local.Provider, local.Model, local.Request, ""
+	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.Enhance, moved.Fallback = local.Kind, local.Provider, local.Model,
+		local.Request, local.Enhance, local.Fallback
 	updated, err := q.db.RetargetJob(context.WithoutCancel(q.ctx), moved)
 	if err == nil {
-		updated.Request, updated.Prompt, updated.RequestSummary = moved.Request, moved.Prompt, moved.RequestSummary
 		r.run.job = updated
 		q.hub.Publish(job.AccountID, "job.fallback", updated)
 	}

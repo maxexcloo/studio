@@ -145,8 +145,8 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	// A stored job keeps the roles it was given, so a retry sends the same parts.
 	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, radiancefake.FramesVideoModel, reference(street.ID, "end")), nil, 202))
-	if stored := requestOf(t, f, job.ID); string(stored["referenceIds"]) != fmt.Sprintf("[%d]", street.ID) || string(stored["referenceRoles"]) != `["end"]` {
-		t.Fatalf("the job stored its references as %s %s", stored["referenceIds"], stored["referenceRoles"])
+	if stored := referencesOf(t, f, job.ID); !slices.Equal(stored, []store.Reference{{ID: street.ID, Role: "end"}}) {
+		t.Fatalf("the job stored its references as %+v", stored)
 	}
 
 	for _, refused := range []struct{ kind, model, references string }{

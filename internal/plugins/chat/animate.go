@@ -343,7 +343,6 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			}
 			source = frame.ID
 		}
-		params["referenceIds"], _ = json.Marshal([]int64{source})
 		request, err := json.Marshal(params)
 		if err != nil {
 			return result, err
@@ -353,7 +352,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			action = "extend"
 		}
 		result.Jobs = append(result.Jobs, store.Job{Kind: "video", Model: input.GenerationModel,
-			Request: request, ParentID: &item.ID, Action: action})
+			Request: request, References: []store.Reference{{ID: source}}, ParentID: &item.ID, Action: action})
 	}
 	if len(result.Jobs) == 0 {
 		return result, nil

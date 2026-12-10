@@ -63,10 +63,10 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 		Seed         int
 		Size         string
 		AspectRatio  *string `json:"aspect_ratio"`
-		FallbackFrom struct{ Model, Reason, Message string }
+		FallbackFrom struct{ Message string }
 	}
-	if json.Unmarshal(item.Params, &params) != nil || params.FallbackFrom.Model != "grok-imagine-image" ||
-		params.FallbackFrom.Reason != "quota" || params.Seed != 7 || params.AspectRatio != nil || params.Size != "1024x1024" ||
+	if json.Unmarshal(item.Params, &params) != nil || params.FallbackFrom.Message != done.Fallback ||
+		params.Seed != 7 || params.AspectRatio != nil || params.Size != "1024x1024" ||
 		done.Fallback != "Cloud limit reached, ran locally on "+radiancefake.ImageModel || item.Fallback != done.Fallback {
 		t.Fatalf("fallback was not recorded: %s %+v", item.Params, done)
 	}

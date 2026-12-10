@@ -97,7 +97,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	params := requestOf(t, f, queued.Jobs[0].ID)
 	if string(params["size"]) != `"1360x768"` || string(params["n"]) != "2" || string(params["seed"]) != "5" ||
-		string(params["loras"]) != fmt.Sprintf(`["%s:0.6"]`, radiancefake.Adapter) || string(params["referenceIds"]) != fmt.Sprintf("[%d]", uploaded.Media.ID) {
+		string(params["loras"]) != fmt.Sprintf(`["%s:0.6"]`, radiancefake.Adapter) ||
+		!slices.Equal(referencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: uploaded.Media.ID, Role: "reference"}}) {
 		t.Fatalf("generate built the wrong request: %s", params)
 	}
 	var picked struct{ Jobs []struct{ Model string } }

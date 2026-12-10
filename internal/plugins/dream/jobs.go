@@ -134,15 +134,15 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if c.Kind == "video" && seconds > 0 {
 			params["seconds"] = strconv.Itoa(seconds)
 		}
-		if len(in.References) > 0 {
-			params["referenceIds"] = in.References
-		}
 		request, err := json.Marshal(params)
 		if err != nil {
 			return nil, "", fmt.Errorf("encode Dream input: %w", err)
 		}
 		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID), Origin: "dream",
 			Action: cardActions[c.Source]}
+		for _, id := range in.References {
+			job.References = append(job.References, store.Reference{ID: id})
+		}
 		if c.ProjectID != nil {
 			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
 		}

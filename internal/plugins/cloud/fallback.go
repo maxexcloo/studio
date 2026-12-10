@@ -23,12 +23,12 @@ func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, re
 	if model == "" || p.db.CheckModel(ctx, a, model) != nil {
 		return j, false
 	}
-	request, err := localRequest(j, model, reason)
+	request, err := localRequest(j)
 	if err != nil {
 		return j, false
 	}
-	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, ParentID: j.ParentID, ResultSet: j.ResultSet,
-		StagedSet: j.StagedSet, AccountID: j.AccountID}, true
+	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, Enhance: j.Enhance,
+		Fallback: fallbackMessage(model, reason), ParentID: j.ParentID, ResultSet: j.ResultSet, StagedSet: j.StagedSet, AccountID: j.AccountID}, true
 }
 
 // refusal names why the cloud refused a job, or returns "" for a failure a rerun can't avoid.
@@ -74,9 +74,9 @@ func (p provider) refund(ctx context.Context, j store.Job) error {
 	})
 }
 
-// localRequest keeps what a Radiance model takes from a cloud request (prompt, negative, seed and
-// size, from the aspect ratio when no size is set) and records the cloud model it replaces.
-func localRequest(j store.Job, model, reason string) (json.RawMessage, error) {
+// localRequest keeps what a Radiance model takes from a cloud request: prompt, negative, seed and
+// size, from the aspect ratio when no size is set.
+func localRequest(j store.Job) (json.RawMessage, error) {
 	var in map[string]json.RawMessage
 	if err := json.Unmarshal(j.Request, &in); err != nil {
 		return nil, err
@@ -97,15 +97,18 @@ func localRequest(j store.Job, model, reason string) (json.RawMessage, error) {
 	if json.Unmarshal(in["duration"], &seconds) == nil && seconds > 0 && strings.HasSuffix(j.Kind, "video") {
 		out["seconds"], _ = json.Marshal(strconv.FormatFloat(seconds, 'f', -1, 64))
 	}
-	message := "Cloud limit reached, ran locally on " + model
+	return json.Marshal(out)
+}
+
+// fallbackMessage says why a cloud job ran on the local model instead.
+func fallbackMessage(model, reason string) string {
 	switch reason {
 	case "moderation":
-		message = "Grok refused, ran on " + model
+		return "Grok refused, ran on " + model
 	case "credits":
-		message = "Grok's weekly credits are nearly used, ran locally on " + model
+		return "Grok's weekly credits are nearly used, ran locally on " + model
 	}
-	out["fallbackFrom"], _ = json.Marshal(map[string]string{"model": j.Model, "reason": reason, "message": message})
-	return json.Marshal(out)
+	return "Cloud limit reached, ran locally on " + model
 }
 
 // sizeFor keeps an aspect ratio such as 16:9 at about one megapixel, in multiples of 16.
