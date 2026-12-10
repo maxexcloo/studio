@@ -134,7 +134,9 @@ export const useSaveDreamSettings = () =>
 export const recordVisit = () =>
   api
     .request("POST /api/plugins/dream/visit")
-    .then(() => queryClient.invalidateQueries({ queryKey: dreamKeys.projects }));
+    .then(() =>
+      queryClient.invalidateQueries({ queryKey: dreamKeys.projects, refetchType: "none" }),
+    );
 
 export const useKeepRates = (enabled: () => boolean) =>
   useQuery(() => ({ ...dreamQueries.keepRates(), enabled: enabled() }));
