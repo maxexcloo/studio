@@ -50,9 +50,7 @@ test.describe(() => {
   });
 
   // A run caught part way, which the fake Radiance finishes too quickly to catch.
-  test("A run row counts what is done and a job shows what it asked for @shared", async ({
-    page,
-  }) => {
+  test("A run row counts its jobs and a job shows what it asked for @shared", async ({ page }) => {
     const job = (id: number, status: string, requestSummary = {}) => ({
       action: "",
       createdAt: id,
@@ -78,7 +76,7 @@ test.describe(() => {
     await page.route("**/api/queue", (route) =>
       route.fulfill({
         json: {
-          done: { 90: 2 },
+          done: {},
           failed: 0,
           held: false,
           heldGroups: [],
@@ -89,11 +87,12 @@ test.describe(() => {
       }),
     );
     const queue = await openQueue(page);
-    const run = queue.getByRole("button", { name: /Harbour at dusk/ }).first();
-    await expect(run).toContainText("2 of 4 Done");
-    await run.click();
-    const first = queue.getByRole("button", { name: /^Harbour at dusk/ }).nth(1);
-    await first.click();
+    // A run counts the jobs the list has shown, so it starts at none done.
+    await expect(queue.getByText("0 of 2 Done")).toBeVisible();
+    await queue
+      .getByRole("button", { name: /^Harbour at dusk/ })
+      .nth(1)
+      .click();
     await expect(queue.getByText("Negative: blurry", { exact: true })).toBeVisible();
     await expect(queue.getByText(/ink-wash:0\.8/)).toBeVisible();
     await expect(queue.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();

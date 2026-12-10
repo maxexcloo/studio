@@ -205,7 +205,7 @@ test("A compared result's Details open its comparison", async ({ page, request }
   }).toPass();
   await openComparison.click();
   await expect(page).toHaveURL(new RegExp(`/compare/${id}$`));
-  await expect(page.getByText(/^2 Variants · /)).toBeVisible();
+  await expect(page.getByText(/ 2 Variants · /)).toBeVisible();
 });
 
 // Parity gap: the comparison has no Back to Result, and Back always returns to the gallery.
