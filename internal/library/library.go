@@ -148,7 +148,8 @@ func (l library) prepare(ctx context.Context, account store.Account, job store.J
 		}
 		if settings.Kind == job.Kind {
 			for key, value := range settings.Defaults {
-				if _, set := params[key]; !set {
+				// A video's target frames it, which Radiance refuses beside a size.
+				if _, set := params[key]; !set && (key != "size" || params["target"] == nil) {
 					params[key] = value
 				}
 			}
