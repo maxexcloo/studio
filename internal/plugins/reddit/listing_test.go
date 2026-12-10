@@ -1,9 +1,16 @@
 package reddit
 
 import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/remote"
 )
 
 func TestFeedPathsFollowRedlibsRoutes(t *testing.T) {
@@ -44,8 +51,8 @@ func TestFeedsListPostsWithTheirMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Items) != 3 || page.Next != "" {
-		t.Fatalf("posts = %d, next = %q; want three posts with media on a last page", len(page.Items), page.Next)
+	if len(page.Items) != 4 || page.Next != "" {
+		t.Fatalf("posts = %d, next = %q; want four posts with media on a last page", len(page.Items), page.Next)
 	}
 	image, gallery, video := page.Items[0], page.Items[1], page.Items[2]
 	if image.ID != "1yeqa2g" || image.Subreddit != "EarthPorn" || image.Author != "jwoeste" || image.Created == 0 ||
@@ -62,6 +69,11 @@ func TestFeedsListPostsWithTheirMedia(t *testing.T) {
 	if len(video.Media) != 1 || clip.Kind != "video" || clip.Stream == "" || clip.Thumbnail == "" ||
 		clip.File != "/api/plugins/reddit/file"+clip.Path {
 		t.Errorf("video post = %+v", video.Media)
+	}
+	gif := page.Items[3].Media[0]
+	if gif.Kind != "video" || gif.Path != "/redgifs/examplegifid" || gif.File != "/api/plugins/reddit/file/redgifs/examplegifid" ||
+		gif.Thumbnail == "" || !filePath.MatchString(gif.Path) {
+		t.Errorf("redgifs post = %+v", gif)
 	}
 }
 
@@ -81,5 +93,36 @@ func TestAPostsFeedHoldsThePostAndItsComments(t *testing.T) {
 	if len(comments) != 2 || comments[0].Author != "sharthunter" || comments[0].Created == 0 ||
 		!strings.Contains(comments[0].Body, "<p>") {
 		t.Fatalf("comments = %+v", comments)
+	}
+}
+
+func TestRedlibsSameHostRedirectIsFollowed(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "elsewhere") }))
+	defer other.Close()
+	redlib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/redgifs/id":
+			http.Redirect(w, r, "/redgifs/Name.mp4", http.StatusFound)
+		case "/redgifs/Name.mp4":
+			io.WriteString(w, "video")
+		default:
+			http.Redirect(w, r, other.URL, http.StatusFound)
+		}
+	}))
+	defer redlib.Close()
+	client, err := remote.New(redlib.URL, "", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := client.Download(context.Background(), redlib.URL+"/redgifs/id", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Close()
+	if got, _ := io.ReadAll(body); string(got) != "video" {
+		t.Errorf("followed body = %q", got)
+	}
+	if _, err := client.Download(context.Background(), redlib.URL+"/away", nil); err == nil {
+		t.Error("a redirect to another host was followed")
 	}
 }

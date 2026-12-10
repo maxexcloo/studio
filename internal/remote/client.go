@@ -27,13 +27,22 @@ type Error struct {
 
 func (e *Error) Error() string { return fmt.Sprintf("upstream returned HTTP %d", e.Status) }
 
+// FollowSameHost is an http.Client CheckRedirect that follows one redirect within the host that
+// was first asked and returns any other redirect unfollowed.
+func FollowSameHost(req *http.Request, via []*http.Request) error {
+	if len(via) > 1 || req.URL.Host != via[0].URL.Host || req.URL.Scheme != via[0].URL.Scheme {
+		return http.ErrUseLastResponse
+	}
+	return nil
+}
+
 func New(origin, key string, timeout time.Duration) (*Client, error) {
 	u, err := url.Parse(origin)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, fmt.Errorf("provide an HTTP or HTTPS upstream URL")
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
-	return &Client{Base: u, token: key, http: &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Client{Base: u, token: key, http: &http.Client{Timeout: timeout, CheckRedirect: FollowSameHost}}, nil
 }
 
 func (c *Client) JSON(ctx context.Context, method, path string, body []byte, out any) error {

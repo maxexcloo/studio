@@ -66,7 +66,7 @@ func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
 	if query := <-asked; query != "after=t3_abc&t=week" {
 		t.Fatalf("Redlib was asked for %q", query)
 	}
-	if len(page.Items) != 3 || page.Items[0].Media[0].File != r+"/file/img/df4kcustg16i1.jpeg" {
+	if len(page.Items) != 4 || page.Items[0].Media[0].File != r+"/file/img/df4kcustg16i1.jpeg" {
 		t.Fatalf("listing = %+v", page)
 	}
 	request(t, f, "GET", r+"/listing?path=%2Fsettings", "", nil, 400).Body.Close()
