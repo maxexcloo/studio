@@ -1,0 +1,45 @@
+// Locators for the Solid app at /next, whose names differ from the current app's.
+import type { Page } from "@playwright/test";
+
+import { expect, isPhone } from "../fixtures";
+
+/** A gallery tile by its media ID; generated items are named by model and time, not prompt. */
+export const tile = (page: Page, id: number) => page.locator(`[role="button"][data-id="${id}"]`);
+
+/** The gallery search field; phones open it from a button. */
+export async function searchGallery(page: Page, text: string) {
+  if (isPhone(page)) await page.getByRole("button", { name: "Search", exact: true }).click();
+  const field = page.getByRole("searchbox", { name: "Search Images", exact: true });
+  await field.fill(text);
+  return field;
+}
+
+/** The View menu's button, named by the current view. */
+export const viewButton = (page: Page) =>
+  page.getByRole("region", { name: "Images", exact: true }).getByRole("button").first();
+
+/** Picks an entry from the open menu. */
+export const pick = (page: Page, name: string) =>
+  page.getByRole("menu").getByText(name, { exact: true }).click();
+
+export async function chooseView(page: Page, view: string) {
+  await viewButton(page).click();
+  await pick(page, view);
+}
+
+/** Opens the Filters panel. */
+export async function openFilters(page: Page) {
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+export const selectionBar = (page: Page) =>
+  page.getByRole("toolbar", { name: "Selection", exact: true });
+
+/** The viewer's action buttons, which sit over the media rather than inside it. */
+export const action = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+/** Waits for the viewer's actions, which show once the item has loaded. */
+export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBeVisible();

@@ -1,0 +1,133 @@
+import type { APIRequestContext, Page } from "@playwright/test";
+
+import { expect, generate, open, test, unique } from "../fixtures";
+import { action, pick, tile, viewerReady } from "./helpers";
+
+/** Opens a new result in the viewer once its actions show. */
+async function view(page: Page, request: APIRequestContext) {
+  const prompt = unique("A viewed jetty");
+  const [media] = (await generate(request, { prompt })).results;
+  await open(page, `/images/${media}`);
+  await viewerReady(page);
+  return { media: media!, prompt };
+}
+
+const versions = async (request: APIRequestContext, media: number) =>
+  ((await (await request.get(`/api/media/${media}/versions`)).json()) as { prompt: string }[]).map(
+    (each) => each.prompt,
+  );
+
+test("Report's reason fixes the image as a new version and hides the original", async ({
+  page,
+  request,
+}) => {
+  const { media, prompt } = await view(page, request);
+  await action(page, "Report").click();
+  const dialog = page.getByRole("dialog", { name: "Report", exact: true });
+  await dialog.getByRole("radio", { name: "Hands", exact: true }).click();
+  await dialog.getByRole("button", { name: "Fix and Run Again", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const read = async () => (await (await request.get(`/api/media/${media}`)).json()).verdict;
+  await expect.poll(read).toBe("dislike");
+  await expect
+    .poll(async () => versions(request, media))
+    .toContain(`${prompt}, natural hands with five fingers`);
+});
+
+test("R runs the shown image again and P recreates it in the composer @shared", async ({
+  page,
+  request,
+}) => {
+  const { prompt } = await view(page, request);
+  const runs = async () =>
+    (await (await request.get(`/api/media?${new URLSearchParams({ q: prompt })}`)).json()).items
+      .length;
+  expect(await runs()).toBe(1);
+  await page.keyboard.press("r");
+  await expect.poll(runs).toBe(2);
+  await page.keyboard.press("p");
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true }).first()).toHaveValue(
+    prompt,
+  );
+});
+
+test("Escape leaves the prompt, then closes the viewer @shared", async ({ page, request }) => {
+  const { media, prompt } = await view(page, request);
+  await action(page, "Prompt").click();
+  const field = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await field.fill(`${prompt} at dusk`);
+  await page.keyboard.press("Escape");
+  await expect(field).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
+  // The details panel, when shown, closes first.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/images$/, { timeout: 500 });
+  }).toPass();
+  await expect(tile(page, media)).toBeFocused();
+});
+
+test("Share copies the prompt and the details @shared", async ({ context, page, request }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { prompt } = await view(page, request);
+  const copy = async (name: string) => {
+    await action(page, "Share").click();
+    await pick(page, name);
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  await expect.poll(() => copy("Copy Prompt")).toBe(prompt);
+  const copied = await copy("Copy Details");
+  expect(copied.split("\n").slice(0, 2)).toEqual([
+    prompt,
+    expect.stringContaining("fixture-image"),
+  ]);
+});
+
+test("Save as Preset… keeps the viewer open and adds the preset to the Library @shared", async ({
+  page,
+  request,
+}) => {
+  await view(page, request);
+  const name = unique("Jetty preset");
+  await action(page, "Recreate").click();
+  await pick(page, "Save as Preset…");
+  const dialog = page.getByRole("dialog", { name: "Save as Preset", exact: true });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(action(page, "Recreate")).toBeVisible();
+  const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  await expect
+    .poll(async () => (await request.get(`/api/plugins/library/items/presets/${id}`)).ok())
+    .toBe(true);
+});
+
+test("Chat About This starts a chat draft that names the image", async ({ page, request }) => {
+  await view(page, request);
+  await action(page, "More").click();
+  await pick(page, "Chat About This");
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).not.toHaveValue("");
+});
+
+test("The prompt field runs the viewer's edited prompt @shared", async ({ page, request }) => {
+  const { media, prompt } = await view(page, request);
+  await action(page, "Prompt").click();
+  const edited = `${prompt} at dusk`;
+  const field = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await field.fill(edited);
+  await action(page, "Generate").click();
+  await expect.poll(async () => versions(request, media)).toContain(edited);
+});
+
+test("Edit's Model is remembered across items", async ({ page, request }) => {
+  await view(page, request);
+  await action(page, "Edit").click();
+  await page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }).click();
+  await view(page, request);
+  await action(page, "Edit").click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }),
+  ).toBeChecked();
+});
