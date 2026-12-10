@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
 import { createMemo, createSignal } from "solid-js";
-import type { JSONValue } from "studio-web/types";
+import type { StoreJobInputInput } from "studio-web/types";
 
 import { checkJob, recordPrompt, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
@@ -30,9 +30,10 @@ export function useCurrent() {
   return { list, current };
 }
 
-const plain = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
+/** Drops undefined fields, as the JSON request body would. */
+const plain = (v: StoreJobInputInput) => JSON.parse(JSON.stringify(v)) as StoreJobInputInput;
 
-/** Studio's request fields for a draft: Radiance's names, with only what the model takes and the draft changed. */
+/** Studio's request for a draft, with only what the model takes and the draft changed. */
 export function request(d: Draft, p: Profile) {
   const video = p.caps.kind === "video";
   const enhance = previewed() ? "off" : d.enhance;
@@ -42,31 +43,26 @@ export function request(d: Draft, p: Profile) {
       enhance,
       size: d.size || undefined,
       quality: d.quality && p.qualities?.includes(d.quality) ? d.quality : undefined,
-      duration: video ? d.seconds || undefined : undefined,
+      seconds: video ? d.seconds || undefined : undefined,
     });
   const loras = p.caps.loras ? d.loras.filter((l) => l.enabled) : [];
   const roles = slots(p.caps, d.videoMode).map(roleOf);
   const refs = d.references.slice(0, roles.length);
   return plain({
     prompt: d.prompt.trim(),
-    negative_prompt: p.caps.negative ? d.negative.trim() || undefined : undefined,
-    n: video ? undefined : d.count,
+    negative: p.caps.negative ? d.negative.trim() || undefined : undefined,
+    count: video ? undefined : d.count,
     size: d.size || undefined,
-    num_inference_steps: p.caps.fixedSteps ? undefined : d.steps,
-    guidance_scale: d.guidance,
+    steps: p.caps.fixedSteps ? undefined : d.steps,
+    guidance: d.guidance,
     seed: d.seed ? Number(d.seed) : undefined,
     sampler: d.sampler && p.caps.samplers?.includes(d.sampler) ? d.sampler : undefined,
     background: p.caps.transparent && d.transparent ? "transparent" : undefined,
-    seconds: video && d.seconds ? String(d.seconds) : undefined,
-    loras: loras.length ? loras.map((l) => `${l.name}:${l.strength}`) : undefined,
-    loraTriggers: loras.length
-      ? Object.fromEntries(loras.filter((l) => l.triggers).map((l) => [l.name, l.triggers]))
+    seconds: video && d.seconds ? d.seconds : undefined,
+    loras: loras.length
+      ? loras.map(({ name, strength, triggers }) => ({ name, strength, triggers }))
       : undefined,
-    referenceIds: refs.length
-      ? video
-        ? refs.map((id, i) => ({ id, role: roles[i] }))
-        : refs
-      : undefined,
+    references: refs.length ? refs.map((id, i) => ({ id, role: roles[i]! })) : undefined,
     mask: p.caps.inpaint && d.mask ? d.mask : undefined,
     upscaleAfter: !video && d.upscale ? true : undefined,
     enhance,
@@ -141,7 +137,7 @@ export function useGenerate() {
             kind: body.kind,
             model: body.model,
             provider: body.provider,
-            settings: { ...(body.request as Record<string, JSONValue>), n: 1 },
+            settings: { ...body.request, count: 1 },
           },
           values: axis === "seed" || axis === "lora" ? values.map(Number) : values,
         };

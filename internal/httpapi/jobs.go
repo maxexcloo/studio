@@ -56,16 +56,17 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }
 
-// jobInput reads a job submission: a kind, a provider (Radiance when blank), a model, a request object and an optional parent.
+// jobInput reads a job submission: a kind, a provider (Radiance when blank), a model, a request by
+// Studio's names and an optional parent.
 func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	decoder := json.NewDecoder(r.Body)
 	var input struct {
-		Kind     string          `json:"kind"`
-		Provider store.Provider  `json:"provider,omitempty"`
-		Model    string          `json:"model"`
-		Request  json.RawMessage `json:"request"`
-		ParentID *int64          `json:"parentId"`
+		Kind     string         `json:"kind"`
+		Provider store.Provider `json:"provider,omitempty"`
+		Model    string         `json:"model"`
+		Request  store.JobInput `json:"request"`
+		ParentID *int64         `json:"parentId"`
 		// Action is what the job does to its parent, such as edit or animate.
 		Action string `json:"action,omitempty"`
 	}
@@ -74,7 +75,7 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	if err == nil {
 		err = decoder.Decode(new(any))
 	}
-	if !errors.Is(err, io.EOF) || strings.TrimSpace(input.Model) == "" || len(input.Request) == 0 || input.Request[0] != '{' ||
+	if !errors.Is(err, io.EOF) || strings.TrimSpace(input.Model) == "" ||
 		!slices.Contains([]string{"image", "video", "upscale"}, input.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, input.Provider) ||
 		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
@@ -84,7 +85,9 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		plugin.Problem(w, http.StatusBadRequest, "Provide a job kind, model and request object, and a parent for any action")
 		return store.Job{}, false
 	}
-	return store.Job{Kind: input.Kind, Provider: cmp.Or(input.Provider, store.ProviderRadiance), Model: input.Model, Request: input.Request, ParentID: input.ParentID, Action: input.Action}, true
+	job := input.Request.Job(input.Kind, input.Provider)
+	job.Model, job.ParentID, job.Action = input.Model, input.ParentID, input.Action
+	return job, true
 }
 
 func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Session) {

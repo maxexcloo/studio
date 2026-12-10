@@ -2,7 +2,7 @@ import { chooseView, expect, generate, test, tile, unique, upload } from "./fixt
 
 test("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
   const prompt = unique("A selected cairn");
-  await generate(request, { prompt, n: 3 });
+  await generate(request, { prompt, count: 3 });
   // One page of two that never continues, so the gallery has loaded fewer items than match.
   await page.route(/\/api\/media\?/, async (route) => {
     const url = new URL(route.request().url());

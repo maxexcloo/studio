@@ -1,7 +1,9 @@
 package store
 
 import (
+	"cmp"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -154,12 +156,15 @@ func lorasOf(r map[string]json.RawMessage) []LoRA {
 }
 
 // Fields are the settings as the request fields of a job of the kind on the provider, without its
-// references, which Studio sends itself.
+// references, which Studio sends itself. Only the cloud takes an aspect and a resolution.
 func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMessage {
 	out := map[string]json.RawMessage{}
 	set := func(key string, value any) { out[key], _ = json.Marshal(value) }
-	text := map[string]string{"negative_prompt": s.Negative, "size": s.Size, "aspect_ratio": s.Aspect, "sampler": s.Sampler,
-		"scheduler": s.Scheduler, "quality": s.Quality, "resolution": s.Resolution, "background": s.Background}
+	text := map[string]string{"negative_prompt": s.Negative, "size": s.Size, "sampler": s.Sampler, "scheduler": s.Scheduler,
+		"quality": s.Quality, "background": s.Background}
+	if provider == ProviderCloud {
+		text["aspect_ratio"], text["resolution"] = s.Aspect, s.Resolution
+	}
 	for key, value := range text {
 		if value != "" {
 			set(key, value)
@@ -174,7 +179,7 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 	if s.Seed != nil {
 		set("seed", *s.Seed)
 	}
-	if s.Count != nil && kind == "image" && provider == ProviderRadiance {
+	if s.Count != nil && kind == "image" {
 		set("n", *s.Count)
 	}
 	if s.Seconds != nil {
@@ -192,6 +197,46 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 		set("loras", loras)
 	}
 	return out
+}
+
+// JobInput is a job's request as Studio takes it from clients and tools: its settings, prompt and
+// inpainting mask, an upscale's target or scale, and what Studio does around the run. Served and
+// Sent are what a run reports, so a job ignores them.
+type JobInput struct {
+	Settings
+	Prompt string `json:"prompt,omitempty"`
+	// Mask is an image data URL painted where an edit may change its first reference.
+	Mask string `json:"mask,omitempty"`
+	// Target is an upscale's long side to reach; without one, Scale is how many times it grows.
+	Target int `json:"target,omitempty"`
+	Scale  int `json:"scale,omitempty"`
+	// UpscaleAfter queues an upscale of each image the job makes.
+	UpscaleAfter bool `json:"upscaleAfter,omitempty"`
+	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
+	Enhance string `json:"enhance,omitempty"`
+}
+
+// Job is the job the input asks of a kind on a provider (Radiance when blank), with its request
+// in Radiance's fields.
+func (in JobInput) Job(kind string, provider Provider) Job {
+	provider = cmp.Or(provider, ProviderRadiance)
+	request := in.Fields(kind, provider)
+	set := func(key string, value any) { request[key], _ = json.Marshal(value) }
+	if in.Prompt != "" {
+		set("prompt", in.Prompt)
+	}
+	if in.Mask != "" {
+		set("mask", in.Mask)
+	}
+	if in.Target != 0 {
+		set("target", in.Target)
+	}
+	if in.Scale != 0 {
+		set("scale", in.Scale)
+	}
+	body, _ := json.Marshal(request)
+	return Job{Kind: kind, Provider: provider, Request: body, References: slices.Clone(in.References), LoRATriggers: in.Triggers(),
+		UpscaleAfter: in.UpscaleAfter, Enhance: in.Enhance}
 }
 
 // Triggers are the trigger words chosen for the settings' LoRAs.

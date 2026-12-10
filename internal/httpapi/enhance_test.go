@@ -51,7 +51,7 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	if !strings.Contains(item.Settings.Sent, "Tidy. Fix spelling") {
 		t.Fatalf("the result should keep the prompt it was sent: %q", item.Settings.Sent)
 	}
-	item, _, _ = sent(`,"enhance":"improve:tidy","negative_prompt":"fixture:reply blurry, watermark"`)
+	item, _, _ = sent(`,"enhance":"improve:tidy","negative":"fixture:reply blurry, watermark"`)
 	if item.Settings.Negative != "blurry, watermark" {
 		t.Fatalf("a negative prompt should be enhanced at the same level: %q", item.Settings.Negative)
 	}

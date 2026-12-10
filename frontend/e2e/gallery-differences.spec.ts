@@ -7,7 +7,7 @@ test("Related neighbours name what sets each apart under its tile", async ({ pag
   const word = `differences${randomUUID().slice(0, 8)}`;
   const kettle = `A chipped blue kettle ${word}`;
   const run = { prompt: kettle, seed: 5, size: "1024x768" };
-  await generate(request, { prompt: `A misty pine forest ${word}`, n: 2, seed: 6 });
+  await generate(request, { prompt: `A misty pine forest ${word}`, count: 2, seed: 6 });
   await generate(request, { prompt: `A red bicycle ${word}`, seed: 7 });
   await generate(request, run);
   for (const strength of [1.8, 0.8])

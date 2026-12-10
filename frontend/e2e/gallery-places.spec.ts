@@ -25,7 +25,7 @@ test("A new search keeps the current results until its own arrive @shared", asyn
 });
 
 test("Leaving Runs returns to the gallery's place @shared", async ({ page, request }) => {
-  await generate(request, { prompt: unique("A returning gull"), n: 8 });
+  await generate(request, { prompt: unique("A returning gull"), count: 8 });
   await page.goto("/images");
   await expect(page.locator("[data-gallery-view] [data-media-id]").first()).toBeVisible();
   await page.evaluate(() => window.scrollTo({ top: 800 }));

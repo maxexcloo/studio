@@ -26,7 +26,7 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 		{"image", radiancefake.ImageModel, "image/png"},
 		{"video", radiancefake.VideoModel, "video/mp4"},
 	} {
-		body := fmt.Sprintf(`{"kind":%q,"model":%q,"request":{"prompt":"Recorded fixture","seed":42,"size":"64x48","privateProviderOption":"must not appear"}}`, fixture.kind, fixture.model)
+		body := fmt.Sprintf(`{"kind":%q,"model":%q,"request":{"prompt":"Recorded fixture","seed":42,"size":"64x48","sampler":"private-sampler"}}`, fixture.kind, fixture.model)
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
 		assertSummary := func(data []byte) {
 			t.Helper()
@@ -34,7 +34,7 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 			if err := json.Unmarshal(data, &brief); err != nil || brief.Prompt != "Recorded fixture" ||
 				brief.RequestSummary == nil || brief.RequestSummary.Seed == nil || *brief.RequestSummary.Seed != "42" ||
 				brief.RequestSummary.Size == nil || *brief.RequestSummary.Size != "64x48" ||
-				strings.Contains(string(data), "privateProviderOption") {
+				strings.Contains(string(data), "private-sampler") {
 				t.Fatalf("job summary: %s %v", data, err)
 			}
 		}
@@ -97,7 +97,7 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		t.Helper()
 		return request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"surf","seconds":%s}}`, radiancefake.VideoModel, seconds), nil, status)
 	}
-	if body := readJSON[map[string]string](t, job(`"10.1"`, 400)); body["field"] != "request.seconds" {
+	if body := readJSON[map[string]string](t, job(`10.1`, 400)); body["field"] != "request.seconds" {
 		t.Fatalf("refusal: %v", body)
 	}
 	job(`10.0625`, 202).Body.Close()
@@ -230,7 +230,7 @@ func TestEstimateScalesRecentJobs(t *testing.T) {
 		Seconds *float64
 		Samples int
 	}
-	path, body := "/api/estimate", `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","n":2,"num_inference_steps":10}}`
+	path, body := "/api/estimate", `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","count":2,"steps":10}}`
 	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 0 || got.Seconds != nil {
 		t.Fatalf("estimate without history: %+v", got)
 	}
@@ -247,10 +247,6 @@ func TestEstimateScalesRecentJobs(t *testing.T) {
 	}
 	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 1 || got.Seconds == nil || *got.Seconds != 2 {
 		t.Fatalf("estimate should halve the steps of a 4 s run and keep two results in parallel: %+v", got)
-	}
-	unbounded := `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","num_inference_steps":1e308}}`
-	if got := readJSON[estimate](t, request(t, f, "POST", path, unbounded, nil, 200)); got.Seconds != nil {
-		t.Fatalf("estimate should leave out a time it cannot compute: %+v", got)
 	}
 	request(t, f, "POST", path, `{"kind":"sound","model":"fixture-image","request":{}}`, nil, 400).Body.Close()
 }

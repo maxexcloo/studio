@@ -10,7 +10,7 @@ import { durationLabel } from "./ViewerPicture";
 type Params = Record<string, JSONValue>;
 
 /** An item's settings by their Radiance names, as its run's request named them. */
-export function paramsOf({ settings: s }: StoreMedia): Params {
+export function paramsOf({ settings: s }: Pick<StoreMedia, "settings">): Params {
   const params: Record<string, JSONValue | undefined> = {
     aspect_ratio: s.aspect,
     background: s.background,

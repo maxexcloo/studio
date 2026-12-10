@@ -19,7 +19,10 @@ test("a comparison stages along what its variants vary", () => {
       { model: "image-b", settings: {} },
     ]).compare,
   ).toMatchObject({ axis: "model", models: ["image-a", "image-b"] });
-  const loras = run([{ settings: {} }, { settings: { loras: ["detail:0.8"] } }]);
+  const loras = run([
+    { settings: {} },
+    { settings: { loras: [{ name: "detail", strength: 0.8 }] } },
+  ]);
   expect(loras.compare).toMatchObject({
     axis: "lora",
     loras: [{ name: "detail", strengths: [0.8] }],

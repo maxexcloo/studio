@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -35,28 +34,28 @@ type loraArgument struct {
 }
 
 type generateArgs struct {
-	Prompt         string                     `json:"prompt,omitempty"`
-	Prompts        []string                   `json:"prompts,omitempty"`
-	Kind           string                     `json:"kind,omitempty"`
-	Models         []string                   `json:"models,omitempty"`
-	Tier           string                     `json:"tier,omitempty"`
-	Count          int                        `json:"count,omitempty"`
-	NegativePrompt string                     `json:"negative_prompt,omitempty"`
-	References     []int64                    `json:"references,omitempty"`
-	People         []string                   `json:"people,omitempty"`
-	LoRAs          []loraArgument             `json:"loras,omitempty"`
-	Aspect         string                     `json:"aspect,omitempty"`
-	Resolution     string                     `json:"resolution,omitempty"`
-	Size           string                     `json:"size,omitempty"`
-	Seconds        float64                    `json:"seconds,omitempty"`
-	Seed           *int64                     `json:"seed,omitempty"`
-	Steps          int                        `json:"steps,omitempty"`
-	Guidance       *float64                   `json:"guidance,omitempty"`
-	Sampler        string                     `json:"sampler,omitempty"`
-	Scheduler      string                     `json:"scheduler,omitempty"`
-	Settings       map[string]json.RawMessage `json:"settings,omitempty"`
-	Title          string                     `json:"title,omitempty"`
-	Enhance        string                     `json:"enhance,omitempty"`
+	Prompt         string         `json:"prompt,omitempty"`
+	Prompts        []string       `json:"prompts,omitempty"`
+	Kind           string         `json:"kind,omitempty"`
+	Models         []string       `json:"models,omitempty"`
+	Tier           string         `json:"tier,omitempty"`
+	Count          int            `json:"count,omitempty"`
+	NegativePrompt string         `json:"negative_prompt,omitempty"`
+	References     []int64        `json:"references,omitempty"`
+	People         []string       `json:"people,omitempty"`
+	LoRAs          []loraArgument `json:"loras,omitempty"`
+	Aspect         string         `json:"aspect,omitempty"`
+	Resolution     string         `json:"resolution,omitempty"`
+	Size           string         `json:"size,omitempty"`
+	Seconds        float64        `json:"seconds,omitempty"`
+	Seed           *int64         `json:"seed,omitempty"`
+	Steps          int            `json:"steps,omitempty"`
+	Guidance       *float64       `json:"guidance,omitempty"`
+	Sampler        string         `json:"sampler,omitempty"`
+	Scheduler      string         `json:"scheduler,omitempty"`
+	Settings       store.Settings `json:"settings,omitzero"`
+	Title          string         `json:"title,omitempty"`
+	Enhance        string         `json:"enhance,omitempty"`
 }
 
 // enhanceSchema is the enhance argument of the tools that queue prompts.
@@ -82,7 +81,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "guidance":{"type":"number","description":"Guidance scale; leave at the model's default unless asked."},
 "sampler":{"type":"string","description":"A sampler the model lists."},
 "scheduler":{"type":"string","description":"A scheduler the model lists."},
-"settings":{"type":"object","description":"Other Radiance request fields."}`
+"settings":{"type":"object","description":"Other settings by Studio's names, such as quality or background; the named arguments above replace their own."}`
 
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Gallery item IDs."}`
@@ -95,7 +94,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "model":{"type":"string","description":"Recreate on another model."},
 "kind":{"enum":["image","video"],"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"Results per item."},
-"settings":{"type":"object","description":"Radiance request fields to change."},`+enhanceSchema, `"ids"`),
+"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}]."},`+enhanceSchema, `"ids"`),
 			Description: "Run gallery items again: with a new seed, the same seed, a revised prompt, on another model, or as a reference image."},
 		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
 			Description: "List the Radiance models this account may use, with what each accepts, its speed tier and the prompting guides to follow when writing its prompts."},
@@ -175,20 +174,17 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 					prompt = "@" + name + " " + prompt
 				}
 			}
-			params := map[string]json.RawMessage{}
-			maps.Copy(params, settings)
-			params["prompt"], _ = json.Marshal(prompt)
+			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance}
 			for left := count; left > 0; left -= perJob {
 				n := min(left, perJob)
-				delete(params, "n")
+				in.Count = nil
 				if n > 1 {
-					params["n"], _ = json.Marshal(n)
+					batch := int64(n)
+					in.Count = &batch
 				}
-				request, err := json.Marshal(params)
-				if err != nil {
-					return nil, err
-				}
-				jobs = append(jobs, store.Job{Kind: kind, Provider: provider, Model: model, Request: request})
+				job := in.Job(kind, provider)
+				job.Model = model
+				jobs = append(jobs, job)
 				results += n
 			}
 		}
@@ -277,70 +273,73 @@ func (s services) people(ctx context.Context, a store.Account, names []string) (
 	return out, nil
 }
 
-// requestSettings turns the tool's named controls into a Radiance request for one model.
-func (s services) requestSettings(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (map[string]json.RawMessage, error) {
-	settings := map[string]json.RawMessage{}
-	maps.Copy(settings, args.Settings)
-	set := func(key string, value any) { settings[key], _ = json.Marshal(value) }
-	if args.Enhance != "" {
-		set("enhance", args.Enhance)
-	}
+// requestSettings turns the tool's named controls, over its other settings, into one model's.
+func (s services) requestSettings(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (store.Settings, error) {
+	settings := args.Settings
 	if args.NegativePrompt != "" {
-		set("negative_prompt", args.NegativePrompt)
+		settings.Negative = args.NegativePrompt
 	}
 	if len(args.References) > 0 {
-		set("referenceIds", args.References)
+		settings.References = nil
+	}
+	for _, id := range args.References {
+		settings.References = append(settings.References, store.Reference{ID: id})
 	}
 	if len(args.LoRAs) > 0 {
-		loras := []string{}
-		for _, lora := range args.LoRAs {
-			if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
-				return nil, invalid("name each LoRA as the loras tool lists it")
-			}
-			if lora.Strength == nil {
-				loras = append(loras, lora.Name)
-				continue
-			}
-			if *lora.Strength == 0 || *lora.Strength < -2 || *lora.Strength > 2 {
-				return nil, invalid("give each LoRA a non-zero strength from -2 to 2, or leave it out")
-			}
-			loras = append(loras, lora.Name+":"+strconv.FormatFloat(*lora.Strength, 'g', -1, 64))
+		settings.LoRAs = nil
+	}
+	for _, lora := range args.LoRAs {
+		if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
+			return settings, invalid("name each LoRA as the loras tool lists it")
 		}
-		set("loras", loras)
+		// Radiance applies a LoRA at full strength unless told otherwise.
+		strength := 1.0
+		if lora.Strength != nil {
+			strength = *lora.Strength
+		}
+		if strength == 0 || strength < -2 || strength > 2 {
+			return settings, invalid("give each LoRA a non-zero strength from -2 to 2, or leave it out")
+		}
+		settings.LoRAs = append(settings.LoRAs, store.LoRA{Name: lora.Name, Strength: strength})
 	}
 	if args.Seconds < 0 {
-		return nil, invalid("choose a positive video length")
+		return settings, invalid("choose a positive video length")
 	}
 	if args.Seconds > 0 {
-		set("seconds", strconv.FormatFloat(args.Seconds, 'f', -1, 64))
+		settings.Seconds = &args.Seconds
 	}
 	if args.Seed != nil {
-		set("seed", *args.Seed)
+		settings.Seed = nil
+		if *args.Seed >= 0 {
+			seed := uint64(*args.Seed)
+			settings.Seed = &seed
+		}
 	}
 	if args.Steps > 0 {
-		set("num_inference_steps", args.Steps)
+		steps := int64(args.Steps)
+		settings.Steps = &steps
 	}
 	if args.Guidance != nil {
-		set("guidance_scale", *args.Guidance)
+		settings.Guidance = args.Guidance
 	}
 	if args.Sampler != "" {
-		set("sampler", args.Sampler)
+		settings.Sampler = args.Sampler
 	}
 	if args.Scheduler != "" {
-		set("scheduler", args.Scheduler)
+		settings.Scheduler = args.Scheduler
 	}
 	switch {
 	case args.Size != "":
 		if w, h := radiance.Size(args.Size); w <= 0 || h <= 0 {
-			return nil, invalid("give size as WIDTHxHEIGHT")
+			return settings, invalid("give size as WIDTHxHEIGHT")
 		}
-		set("size", args.Size)
+		settings.Size = args.Size
 	case args.Aspect != "" || args.Resolution != "":
 		size, err := s.sizeFor(ctx, args, model, card)
 		if err != nil {
-			return nil, err
+			return settings, err
 		}
-		set("size", size)
+		settings.Size = size
 	}
 	return settings, nil
 }
@@ -536,26 +535,19 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 
 func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		IDs      []int64                    `json:"ids"`
-		Mode     string                     `json:"mode"`
-		Prompt   *string                    `json:"prompt"`
-		Model    string                     `json:"model"`
-		Kind     string                     `json:"kind"`
-		Count    int                        `json:"count"`
-		Settings map[string]json.RawMessage `json:"settings"`
-		Enhance  string                     `json:"enhance"`
+		IDs      []int64        `json:"ids"`
+		Mode     string         `json:"mode"`
+		Prompt   *string        `json:"prompt"`
+		Model    string         `json:"model"`
+		Kind     string         `json:"kind"`
+		Count    int            `json:"count"`
+		Settings store.Settings `json:"settings"`
+		Enhance  string         `json:"enhance"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings}
-	if args.Enhance != "" {
-		r.Settings = maps.Clone(r.Settings)
-		if r.Settings == nil {
-			r.Settings = map[string]json.RawMessage{}
-		}
-		r.Settings["enhance"], _ = json.Marshal(args.Enhance)
-	}
+	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings, Enhance: args.Enhance}
 	switch args.Mode {
 	case "", "again":
 	case "same_seed":

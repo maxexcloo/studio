@@ -2,16 +2,17 @@ import type { Profile } from "studio-web";
 // A comparison from the composer: the draft run as variants that differ along one axis, queued
 // together by the Compare plugin (`POST /api/plugins/compare/comparisons`). Variants share one
 // seed unless the seed is what changes, so only the axis differs.
-import type { JSONValue, StudioRequest } from "studio-web/types";
+import type { StoreJobInputInput, StudioRequest } from "studio-web/types";
 
 import type { CompareSetup, Draft, Lora } from "./draft";
 import { fitsFamily, maxLoras, strengthOf } from "./loraActions";
 import type { LoraInfo } from "./loraData";
-import { jobBody } from "./request";
+import { jobBody, loraInput } from "./request";
 import { fits } from "./size";
 
 export type ComparisonBody = StudioRequest<"POST /api/plugins/compare/comparisons">;
 type Variant = NonNullable<ComparisonBody["variants"]>[number];
+type Settings = StoreJobInputInput;
 
 export const maxVariants = 26;
 
@@ -112,11 +113,11 @@ export function comparisonVariants(
   const setup = draft.compare;
   if (!setup) return [];
   const base = jobBody({ ...draft, settings: { ...draft.settings, n: 1 } }, profile);
-  const settings = (changes: Record<string, JSONValue> = {}) => {
-    const { prompt: _prompt, ...rest } = (base.request ?? {}) as Record<string, JSONValue>;
+  const settings = (changes: Settings = {}) => {
+    const { prompt: _prompt, ...rest } = base.request;
     return { ...rest, ...changes };
   };
-  const variant = (label: string, changes?: Record<string, JSONValue>): Variant => ({
+  const variant = (label: string, changes?: Settings): Variant => ({
     kind: base.kind,
     label,
     model: base.model,
@@ -130,7 +131,7 @@ export function comparisonVariants(
         if (!other) return [];
         const moved = id === profile.id ? draft : onModel(draft, other, catalogue);
         const body = jobBody({ ...moved, settings: { ...moved.settings, n: 1 } }, other);
-        const { prompt: _prompt, ...rest } = (body.request ?? {}) as Record<string, JSONValue>;
+        const { prompt: _prompt, ...rest } = body.request;
         return [
           {
             kind: body.kind,
@@ -166,8 +167,8 @@ export function comparisonVariants(
           mix.length ? mix.map((lora) => `${lora.name} ${lora.strength}`).join(" + ") : "Without",
           {
             loras: [
-              ...others.map((lora) => `${lora.name}:${lora.strength}`),
-              ...mix.map((lora) => `${lora.name}:${lora.strength}`),
+              ...others.map(loraInput),
+              ...mix.map(({ name, strength }) => ({ name, strength })),
             ],
           },
         ),
@@ -180,8 +181,8 @@ export function comparisonVariants(
 function variantProblem(variant: Variant, draft: Draft, profiles: Profile[]) {
   const profile = profiles.find((each) => each.id === variant.model);
   const settings = variant.settings ?? {};
-  const loras = Array.isArray(settings.loras) ? settings.loras.length : 0;
-  const references = Array.isArray(settings.referenceIds) ? settings.referenceIds.length : 0;
+  const loras = settings.loras?.length ?? 0;
+  const references = settings.references?.length ?? 0;
   if (!profile || profile.status === "Failed") return "This model isn't ready.";
   if (loras && profile.cloud) return "This model takes no LoRAs.";
   if (loras > maxLoras) return `This model takes at most ${maxLoras} enabled LoRAs.`;

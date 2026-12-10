@@ -125,7 +125,7 @@ test("Recreate runs the viewer's edited prompt, as many as the original made @sh
   request,
 }) => {
   const prompt = unique("A counted jetty");
-  const [media] = (await generate(request, { prompt, n: 2 })).results;
+  const [media] = (await generate(request, { prompt, count: 2 })).results;
   await page.goto(`/images/${media}`);
   await viewer(page)
     .getByRole("textbox", { name: "Prompt", exact: true })

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"maps"
+	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -14,13 +14,16 @@ import (
 // Reuse describes a new run from gallery items: Run Again, Same Seed, Recreate On another model,
 // Use as Reference and their bulk forms.
 type Reuse struct {
-	Prompt    *string                    `json:"prompt,omitempty"`
-	Model     string                     `json:"model,omitempty"`
-	Kind      string                     `json:"kind,omitempty"`
-	Settings  map[string]json.RawMessage `json:"settings,omitempty"`
-	Reference bool                       `json:"reference,omitempty"`
-	SameSeed  bool                       `json:"sameSeed,omitempty"`
-	Count     int                        `json:"count,omitempty"`
+	Prompt *string `json:"prompt,omitempty"`
+	Model  string  `json:"model,omitempty"`
+	Kind   string  `json:"kind,omitempty"`
+	// Settings change the item's, each one set replacing its own.
+	Settings  store.Settings `json:"settings,omitzero"`
+	Reference bool           `json:"reference,omitempty"`
+	SameSeed  bool           `json:"sameSeed,omitempty"`
+	Count     int            `json:"count,omitempty"`
+	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
+	Enhance string `json:"enhance,omitempty"`
 }
 
 // MaxReuse caps the items one reuse request names.
@@ -51,29 +54,32 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 || model == "" {
 		return store.Job{}, ErrInvalidJob
 	}
-	provider := ReusedProvider(kind, model)
-	params := map[string]json.RawMessage{}
-	var triggers map[string][]string
+	in := store.JobInput{Prompt: prompt, Enhance: r.Enhance}
 	if kind == item.Kind && model == item.Model {
-		params, triggers = item.Settings.Fields(kind, provider), item.Settings.Triggers()
+		in.Settings = item.Settings
+		in.LoRAs, in.References = slices.Clone(item.Settings.LoRAs), nil
 	}
 	if !r.SameSeed {
-		delete(params, "seed")
+		in.Seed = nil
 	}
-	maps.Copy(params, r.Settings)
-	params["prompt"], _ = json.Marshal(prompt)
-	var references []store.Reference
+	// The changes hold only the settings they set, so decoding them over the item's replaces those.
+	changes, err := json.Marshal(r.Settings)
+	if err != nil || json.Unmarshal(changes, &in.Settings) != nil {
+		return store.Job{}, ErrInvalidJob
+	}
 	if r.Reference {
-		references = []store.Reference{{ID: item.ID}}
+		in.References = []store.Reference{{ID: item.ID}}
 	}
+	// The cloud makes one result a job, so Recreate repeats its job instead.
+	provider := ReusedProvider(kind, model)
 	if r.Count > 0 {
-		if kind == "image" && provider == store.ProviderRadiance {
-			params["n"], _ = json.Marshal(r.Count)
-		} else {
-			delete(params, "n")
+		count := int64(r.Count)
+		in.Count = &count
+		if provider == store.ProviderCloud {
+			in.Count = nil
 		}
 	}
-	raw, err := json.Marshal(params)
+	job := in.Job(kind, provider)
 	action := "recreate"
 	switch {
 	case kind == "video" && item.Kind == "image":
@@ -81,8 +87,8 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	case r.Reference:
 		action = "edit"
 	}
-	return store.Job{Kind: kind, Provider: provider, Model: model, Request: raw, References: references, LoRATriggers: triggers,
-		ParentID: &item.ID, Action: action}, err
+	job.Model, job.ParentID, job.Action = model, &item.ID, action
+	return job, nil
 }
 
 // Recreate queues reuse runs of the account's items in one batch, skipping those it can't run again,

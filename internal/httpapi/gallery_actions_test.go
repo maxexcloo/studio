@@ -272,7 +272,7 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 		t.Fatalf("submitting a prompt did not update Recent: %s", changed.data)
 	}
 	// The same prompt in another case counts as another use; the negative prompt keeps its own Recent.
-	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"Fixture Recent ","negative_prompt":"blurry"}}`,
+	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"Fixture Recent ","negative":"blurry"}}`,
 		radiancefake.ImageModel), nil, 202).Body.Close()
 	eventOf(t, events, "prompt.changed")
 	if recent := readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts?q=recent", "", nil, 200)); len(recent) != 1 || recent[0].Uses != 2 {

@@ -5,7 +5,7 @@ test("Comparison Status shows only once a comparison would narrow the gallery @s
   request,
 }) => {
   const prompt = unique("A compared teacup");
-  const { results } = await generate(request, { prompt, n: 3 });
+  const { results } = await generate(request, { prompt, count: 3 });
   // Other specs' comparisons would otherwise count: a collection holds only these three.
   const collection = await request.post("/api/gallery/collections", {
     data: { name: prompt, mediaIds: results },

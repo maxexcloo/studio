@@ -93,7 +93,7 @@ test("Select deletes a selection to Trash", async ({ page, request }) => {
 
 test("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
   const prompt = unique("A selected cairn");
-  const { results } = await generate(request, { prompt, n: 3 });
+  const { results } = await generate(request, { prompt, count: 3 });
   await onePage(page);
   await open(page, "/images");
   await searchGallery(page, prompt);
@@ -114,7 +114,7 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
 
 test("Select All downloads every matching item as one ZIP @shared", async ({ page, request }) => {
   const prompt = unique("An exported pebble");
-  await generate(request, { prompt, n: 2 });
+  await generate(request, { prompt, count: 2 });
   await open(page, "/images");
   await searchGallery(page, prompt);
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
@@ -133,7 +133,7 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   request,
 }) => {
   const prompt = unique("An exported pebble");
-  await generate(request, { prompt, n: 2 });
+  await generate(request, { prompt, count: 2 });
   await open(page, "/images");
   await (await searchGallery(page, prompt)).press("Enter");
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);

@@ -70,16 +70,16 @@ func TestMasksInpaintWhereTheModelCan(t *testing.T) {
 	picture := madeImage(t, f, events)
 	edit := func(mask string, references string, status int) *http.Response {
 		t.Helper()
-		body := fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a red gum tree","referenceIds":%s,"mask":%q}}`,
+		body := fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a red gum tree","references":%s,"mask":%q}}`,
 			radiancefake.ImageModel, references, mask)
 		return request(t, f, "POST", "/api/jobs", body, nil, status)
 	}
-	edit(maskURL(t, 64, 48), fmt.Sprint("[", picture, "]"), 202).Body.Close()
+	edit(maskURL(t, 64, 48), fmt.Sprintf(`[{"id":%d}]`, picture), 202).Body.Close()
 	doneResult(t, events)
 	for _, refused := range []*http.Response{
-		edit(maskURL(t, 32, 32), fmt.Sprint("[", picture, "]"), 400),
+		edit(maskURL(t, 32, 32), fmt.Sprintf(`[{"id":%d}]`, picture), 400),
 		edit(maskURL(t, 64, 48), "[]", 400),
-		edit("not a picture", fmt.Sprint("[", picture, "]"), 400),
+		edit("not a picture", fmt.Sprintf(`[{"id":%d}]`, picture), 400),
 	} {
 		if body := readJSON[map[string]string](t, refused); body["field"] != "request.mask" {
 			t.Fatalf("refusal: %v", body)
@@ -92,7 +92,7 @@ func TestMasksInpaintWhereTheModelCan(t *testing.T) {
 	if len(models.Data) != 1 || models.Data[0].Capabilities.Inpaint {
 		t.Fatalf("an instruction edit model can't inpaint: %+v", models)
 	}
-	if body := readJSON[map[string]string](t, edit(maskURL(t, 64, 48), fmt.Sprint("[", picture, "]"), 400)); !strings.Contains(body["error"], "can't paint within a mask") {
+	if body := readJSON[map[string]string](t, edit(maskURL(t, 64, 48), fmt.Sprintf(`[{"id":%d}]`, picture), 400)); !strings.Contains(body["error"], "can't paint within a mask") {
 		t.Fatalf("refusal: %v", body)
 	}
 }
@@ -122,9 +122,9 @@ func TestModelCardLimitsShapeImageJobs(t *testing.T) {
 		t.Helper()
 		return request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a gum tree",%s}}`, model, settings), nil, status)
 	}
-	three := fmt.Sprintf(`"referenceIds":[%d,%d,%d]`, picture, picture, picture)
+	three := fmt.Sprintf(`"references":[{"id":%d},{"id":%d},{"id":%d}]`, picture, picture, picture)
 	for _, refused := range []struct{ request, field string }{
-		{three, "request.referenceIds"},
+		{three, "request.references"},
 		{`"size":"512x512"`, "request.size"},
 	} {
 		if body := readJSON[map[string]string](t, job(radiancefake.InpaintModel, refused.request, 400)); body["field"] != refused.field {

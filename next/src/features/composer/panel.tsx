@@ -1,7 +1,7 @@
 import { ArrowUp, Check, Film, Image, Undo2, X } from "lucide";
 import { animate } from "motion/mini";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
-import type { JSONValue } from "studio-web/types";
+import type { StudioRequest } from "studio-web/types";
 
 import { desktop } from "../../lib/viewport";
 import { useEstimate } from "../../queries/composer";
@@ -27,7 +27,7 @@ import { SizeChip } from "./size-chip";
 import { error, label, useGenerate } from "./submit";
 
 /** "≈ 25 s · 2 Credits" before spending. */
-function Estimate(props: { job: { kind: string; model: string; request: JSONValue } }) {
+function Estimate(props: { job: StudioRequest<"POST /api/estimate"> }) {
   const estimate = useEstimate(() => props.job);
   const text = () => {
     const e = estimate.isSuccess ? estimate.data : undefined;

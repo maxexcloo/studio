@@ -26,7 +26,7 @@ test("Recent counts a prompt's runs and likes one not yet run @shared", async ({
 
 test("The negative prompt keeps its own Recent @shared", async ({ page, request }) => {
   const negative = unique("lens flare");
-  await generate(request, { prompt: unique("A pier at noon"), negative_prompt: negative });
+  await generate(request, { prompt: unique("A pier at noon"), negative });
   await page.goto("/images");
   const composer = await expandComposer(page);
   await composer.getByRole("textbox", { name: "Prompt", exact: true }).fill("A pier at dusk");

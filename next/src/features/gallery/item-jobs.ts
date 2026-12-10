@@ -1,6 +1,11 @@
-import type { JSONValue, StoreJob, StoreMedia, StudioRequest } from "studio-web/types";
+import type {
+  JSONValue,
+  StoreJob,
+  StoreJobInputInput,
+  StoreMedia,
+  StudioRequest,
+} from "studio-web/types";
 
-import { aspectOf } from "../../api/media";
 import { persisted } from "../../lib/persisted";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
@@ -11,6 +16,7 @@ import { useWorkDefaults } from "../../queries/settings";
 export const noop = () => {};
 /** Drops undefined fields, as the JSON request body would. */
 export const json = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
+const plain = (v: StoreJobInputInput) => json(v) as StoreJobInputInput;
 
 // The menus' own picks, remembered per account; until one is made the choice follows Settings › Work Defaults.
 const [picked, pick] = persisted<{
@@ -61,24 +67,24 @@ export function useItemJobs(options: Options) {
   const choices = useItemChoices();
   const run = (job: StudioRequest<"POST /api/jobs">) =>
     submit.mutate(job).then((j) => options.onJob?.(j), noop);
-  const base = (m: StoreMedia) => {
-    const s = m.settings;
-    return {
-      prompt: m.prompt,
-      aspectRatio: aspectOf(m),
-      steps: s.steps,
-      guidance: s.guidance,
-      negativePrompt: s.negative,
-      loras: s.loras?.map(({ name, strength }) => ({ name, strength })),
-    };
+  /** The item's prompt and settings, without its seed, count, references or serving pool member. */
+  const base = (m: StoreMedia): StoreJobInputInput => {
+    const {
+      seed: _seed,
+      count: _count,
+      references: _references,
+      served: _served,
+      ...s
+    } = m.settings;
+    return { ...s, prompt: m.prompt };
   };
-  const again = (m: StoreMedia, extra: Record<string, unknown> = {}) =>
+  const again = (m: StoreMedia, extra: StoreJobInputInput = {}) =>
     run({
       kind: m.kind,
       model: m.model,
       parentId: m.id,
       action: "recreate",
-      request: json({ ...base(m), count: 1, ...extra }),
+      request: plain({ ...base(m), count: 1, ...extra }),
     });
   const edit = (m: StoreMedia, prompt: string) =>
     run({
@@ -86,7 +92,7 @@ export function useItemJobs(options: Options) {
       model: choices.editModel(),
       parentId: m.id,
       action: "edit",
-      request: { prompt, references: [m.id], count: 1 },
+      request: { prompt, references: [{ id: m.id, role: "reference" }], count: 1 },
     });
   const motion = (m: StoreMedia, prompt: string) =>
     run({
@@ -94,11 +100,10 @@ export function useItemJobs(options: Options) {
       model: choices.videoModel(),
       parentId: m.id,
       action: "animate",
-      request: json({
+      request: plain({
         prompt: `${prompt.toLowerCase()}, ${m.prompt}`,
-        references: [m.id],
+        references: [{ id: m.id, role: "start" }],
         seconds: choices.length() || undefined,
-        aspectRatio: aspectOf(m) ?? "",
       }),
     });
   const upscale = (m: StoreMedia, scale: number) =>
@@ -107,7 +112,7 @@ export function useItemJobs(options: Options) {
       model: choices.engine(m.kind === "video"),
       parentId: m.id,
       action: "upscale",
-      request: { scale, references: [m.id] },
+      request: { scale },
     });
   return { again, base, edit, motion, upscale };
 }

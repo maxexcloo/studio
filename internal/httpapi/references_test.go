@@ -44,7 +44,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	run := func(kind, model string, references ...string) int64 {
 		t.Helper()
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
-			`{"kind":%q,"model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, kind, model, strings.Join(references, ",")), nil, 202))
+			`{"kind":%q,"model":%q,"request":{"prompt":"x","references":[%s]}}`, kind, model, strings.Join(references, ",")), nil, 202))
 		until(t, events, func(ev event) bool {
 			if ev.kind == "job.failed" {
 				t.Fatalf("job failed: %s", ev.data)
@@ -65,7 +65,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	var images []json.RawMessage
 	sent, _ := rec.sent("/v1/images/edits")
 	_ = json.Unmarshal(sent["images"], &images)
-	_, leaked := sent["referenceIds"]
+	_, leaked := sent["references"]
 	if len(images) != 1 || !dataURL(images[0]) || leaked {
 		t.Fatalf("an image reference did not reach Radiance's edit pictures alone: %s", images)
 	}
@@ -110,26 +110,24 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	}
 	// A stored job keeps the roles it was given, so a retry sends the same parts.
 	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
-		`{"kind":"video","model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, radiancefake.FramesVideoModel, reference(street.ID, "end")), nil, 202))
+		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[%s]}}`, radiancefake.FramesVideoModel, reference(street.ID, "end")), nil, 202))
 	if stored := referencesOf(t, f, job.ID); !slices.Equal(stored, []store.Reference{{ID: street.ID, Role: "end"}}) {
 		t.Fatalf("the job stored its references as %+v", stored)
 	}
 
 	for _, refused := range []struct{ kind, model, references string }{
 		{"image", radiancefake.ImageModel, `{"id":%d,"role":"style"}`},
-		{"image", radiancefake.ImageModel, `{"id":%d,"strength":0.8}`},
-		{"image", radiancefake.ImageModel, `{"id":%d,"weight":0.8}`},
 		{"video", radiancefake.VideoModel, `{"id":%d,"role":"end"}`},
 		{"video", radiancefake.VideoModel, `{"id":%d,"role":"reference"}`},
-		{"video", radiancefake.VideoModel, `%d,{"id":%[1]d,"role":"start"}`},
+		{"video", radiancefake.VideoModel, `{"id":%d},{"id":%[1]d,"role":"start"}`},
 		{"video", radiancefake.FramesVideoModel, `{"id":%d,"role":"start"},{"id":%[1]d,"role":"reference"}`},
 		{"video", radiancefake.FramesVideoModel, `{"id":%d,"role":"reference"},{"id":%[1]d,"role":"reference"},{"id":%[1]d,"role":"reference"}`},
 		{"video", radiancefake.FramesVideoModel, `{"id":%d,"role":"style"}`},
 	} {
 		references := fmt.Sprintf(refused.references, face.ID)
 		problem := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
-			`{"kind":%q,"model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, refused.kind, refused.model, references), nil, 400))
-		if problem["field"] != "request.referenceIds" {
+			`{"kind":%q,"model":%q,"request":{"prompt":"x","references":[%s]}}`, refused.kind, refused.model, references), nil, 400))
+		if problem["field"] != "request.references" {
 			t.Fatalf("%s references %s were not refused on their field: %v", refused.kind, references, problem)
 		}
 	}
@@ -166,9 +164,9 @@ func TestPoolReferencesGoToItsRefsMember(t *testing.T) {
 		count int
 		want  string
 	}{{2, radiancefake.PoolModel}, {4, radiancefake.PoolRefs}} {
-		references := strings.TrimSuffix(strings.Repeat(fmt.Sprintf("%d,", item.ID), test.count), ",")
+		references := strings.TrimSuffix(strings.Repeat(fmt.Sprintf(`{"id":%d},`, item.ID), test.count), ",")
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
-			`{"kind":"image","model":%q,"request":{"prompt":"x","referenceIds":[%s]}}`, radiancefake.PoolModel, references), nil, 202))
+			`{"kind":"image","model":%q,"request":{"prompt":"x","references":[%s]}}`, radiancefake.PoolModel, references), nil, 202))
 		until(t, events, func(ev event) bool {
 			if ev.kind == "job.failed" {
 				t.Fatalf("job failed: %s", ev.data)

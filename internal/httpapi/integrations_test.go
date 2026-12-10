@@ -154,7 +154,7 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 	if len(models.Data) != 2 {
 		t.Fatal("gateway catalogue was not filtered")
 	}
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"fixture","n":2}}`, nil, 400).Body.Close()
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"fixture","count":2}}`, nil, 400).Body.Close()
 	ev := stream(t, f, "")
 	for _, kind := range []string{"image", "video"} {
 		body := fmt.Sprintf(`{"kind":"%s","provider":"cloud","model":"grok-imagine-%s","request":{"prompt":"A gum tree","size":"512x512"}}`, kind, kind)
