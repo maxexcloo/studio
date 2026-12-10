@@ -148,6 +148,19 @@ export function Details(props: { item: StoreMedia }) {
               {p().negative}
             </p>
           </Show>
+          <Show when={p().sent}>
+            {(sent) => (
+              <div class="mt-3">
+                <p class="text-xs text-muted">Sent</p>
+                <p class="text-sm leading-relaxed">{sent()}</p>
+                <div class="-ml-3">
+                  <CopyButton text={sent()} label="Copy Sent Prompt">
+                    Copy Sent Prompt
+                  </CopyButton>
+                </div>
+              </div>
+            )}
+          </Show>
         </Section>
       </Show>
       <Show when={props.item.model}>
