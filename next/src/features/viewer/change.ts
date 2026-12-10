@@ -36,10 +36,7 @@ export async function requestChange(
       .request("POST /api/plugins/chat/edit", {
         body: { change, id: m.id, mode: "recreate", model: writer },
       })
-      .then(
-        () => toast("Change queued"),
-        () => {},
-      );
+      .catch((e: Error) => void toast.error(e.message));
     return;
   }
   const out = await askAssistant({

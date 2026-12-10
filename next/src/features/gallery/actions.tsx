@@ -108,7 +108,7 @@ export function useItemActions(options: Options = {}) {
         }
       : {
           divider: true,
-          label: "Delete…",
+          label: "Delete",
           icon: icon(Trash2),
           danger: true,
           onSelect: () => remove(m),
@@ -116,7 +116,7 @@ export function useItemActions(options: Options = {}) {
     ...(m.deletedAt
       ? [
           {
-            label: "Delete Permanently…",
+            label: "Delete Permanently",
             icon: icon(Trash2),
             danger: true,
             onSelect: () => remove(m),

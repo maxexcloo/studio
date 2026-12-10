@@ -1,4 +1,4 @@
-// Each gallery's choices, remembered per output: the view, search, sort, facets and tile size.
+// Each gallery's choices, remembered per output: the view, sort, facets and tile size; search is not.
 // Review keeps its own choices apart. Transient narrowing (Similar, a run) is not remembered.
 import { createSignal } from "solid-js";
 import type { MediaFilter } from "studio-web/core";
@@ -8,9 +8,9 @@ import { persisted } from "../../lib/persisted";
 
 export type Kind = "image" | "video";
 export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";
-export const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
+const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
 export type Sort = "newest" | "oldest" | "liked" | "disliked" | "random" | "variety";
-export type DateRange = "" | "today" | "week" | "month" | "year";
+type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long";
 
 export type Choices = Record<Facet, string[]> & {
@@ -26,7 +26,6 @@ export type Choices = Record<Facet, string[]> & {
   /** Finished leaves unfinished and failed work tiles out. */
   work: "" | "finished";
   comparison: "" | "compared" | "standalone";
-  hidden: boolean;
   originals: boolean;
   length: Length;
   tile: "s" | "m" | "l";
@@ -46,7 +45,6 @@ const fresh = (): Choices => ({
   viewed: "",
   work: "",
   comparison: "",
-  hidden: false,
   originals: false,
   length: "any",
   tile: "m",
@@ -58,8 +56,8 @@ const fresh = (): Choices => ({
   origin: [],
   tag: [],
 });
-const [imageChoices, saveImage] = persisted("gallery-image", fresh());
-const [videoChoices, saveVideo] = persisted("gallery-video", fresh());
+const [imageChoices, saveImage] = persisted("gallery-image", fresh(), false, ["q"]);
+const [videoChoices, saveVideo] = persisted("gallery-video", fresh(), false, ["q"]);
 const stores = { image: [imageChoices, saveImage], video: [videoChoices, saveVideo] } as const;
 export const choices = (kind: Kind) => stores[kind][0];
 /** Changes a choice; changing a filter leaves the saved view it came from. */
@@ -83,7 +81,6 @@ export const clearFilters = (kind: Kind) =>
     viewed: "",
     work: "",
     comparison: "",
-    hidden: false,
     originals: false,
     length: "any",
     model: [],
@@ -108,7 +105,7 @@ export const strictness = () => similarity.strictness;
 export const setStrictness = (strictness: Strictness) => saveSimilarity({ strictness });
 
 /** Similar and run narrowing: kept in memory only, so a reload or Back to All drops them. */
-export type Transient = {
+type Transient = {
   /** Comma-separated ids, as a link from Chat lists them. */
   ids?: string;
   /** Everything from one chat, or another thread of an origin. */
@@ -194,7 +191,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     verdict: c.rating || undefined,
     viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
     comparison: c.comparison || undefined,
-    "exclude-disliked": c.hidden || c.rating || c.view === "trash" ? undefined : "1",
+    "exclude-disliked": c.rating || c.view === "trash" ? undefined : "1",
     originals: c.originals ? "1" : undefined,
     from: c.date ? String(since(c.date)) : undefined,
     "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
@@ -219,7 +216,6 @@ export const activeCount = (c: Choices) =>
   (c.viewed ? 1 : 0) +
   (c.work ? 1 : 0) +
   (c.comparison ? 1 : 0) +
-  (c.hidden ? 1 : 0) +
   (c.originals ? 1 : 0) +
   (c.length !== "any" ? 1 : 0);
 
@@ -231,7 +227,7 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   viewed: c.viewed ? c.viewed === "viewed" : undefined,
   finished: c.work === "finished" || undefined,
   comparison: c.comparison || undefined,
-  excludeDisliked: !c.hidden && !c.rating,
+  excludeDisliked: !c.rating,
   originals: c.originals || undefined,
   models: c.model,
   loras: c.lora,
@@ -256,7 +252,6 @@ export function openView(kind: Kind, view: StoreView) {
     viewed: f.viewed == null ? "" : f.viewed ? "viewed" : "unviewed",
     work: f.finished ? "finished" : "",
     comparison: f.comparison === "compared" || f.comparison === "standalone" ? f.comparison : "",
-    hidden: f.excludeDisliked === false && !f.verdict,
     originals: !!f.originals,
     model: f.models ?? [],
     lora: f.loras ?? [],

@@ -15,11 +15,11 @@ const SHAPES: [number, number][] = [
   [16, 9],
   [21, 9],
 ];
-export const shapeRatio = ([w, h]: [number, number]) => String(Math.round((w / h) * 100) / 100);
+const shapeRatio = ([w, h]: [number, number]) => String(Math.round((w / h) * 100) / 100);
 export const SHAPE_REFS = SHAPES.map((s) => ({ ratio: shapeRatio(s), label: `${s[0]}:${s[1]}` }));
 
 /** A stored ratio as its name; trained buckets round common shapes, such as 1344 × 768 for 16:9. */
-export function shapeName(shape: string) {
+function shapeName(shape: string) {
   const ratio = Number(shape);
   const [near] = SHAPES.filter(([w, h]) => Math.abs(w / h - ratio) < 0.04).sort(
     ([a, b], [c, d]) => Math.abs(a / b - ratio) - Math.abs(c / d - ratio),

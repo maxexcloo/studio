@@ -37,7 +37,7 @@
 }
 
 /* 44px touch targets on phones; HeroUI's own sizes stay on desktop. */
-@media (max-width: 767px) {
+[data-phone] {
   .button,
   .toggle-button,
   .tabs__tab,

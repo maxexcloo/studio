@@ -1,6 +1,6 @@
 import { createSignal, onCleanup } from "solid-js";
 
-export type Shortcut = { keys: string; label: string; run: (e: KeyboardEvent) => void };
+type Shortcut = { keys: string; label: string; run: (e: KeyboardEvent) => void };
 type Scope = { name: string; list: Shortcut[] };
 
 const [scopes, setScopes] = createSignal<Scope[]>([], { ownedWrite: true });

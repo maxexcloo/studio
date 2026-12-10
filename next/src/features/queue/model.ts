@@ -17,7 +17,7 @@ export function useNow() {
 
 const RANK: Record<string, number> = { running: 0, cancelling: 0, queued: 1, failed: 2 };
 /** Running first, then waiting in line order, then failed newest first. */
-export const byQueueOrder = (a: StoreJob, b: StoreJob) =>
+const byQueueOrder = (a: StoreJob, b: StoreJob) =>
   RANK[a.status] - RANK[b.status] ||
   (a.status === "failed" ? b.updatedAt - a.updatedAt : a.queuePosition - b.queuePosition);
 

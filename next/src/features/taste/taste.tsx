@@ -46,7 +46,7 @@ export default function Taste() {
       <Group title="Use My Taste In">
         <div class="py-4">
           <Chips
-            label="Use my taste in"
+            label="Use My Taste In"
             options={AREAS.map(([, l]) => l)}
             value={AREAS.filter(([a]) => prefs().areas?.includes(a)).map(([, l]) => l)}
             onChange={(labels) =>

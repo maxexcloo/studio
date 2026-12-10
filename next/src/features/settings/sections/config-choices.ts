@@ -9,7 +9,7 @@ import { hasPlugin, useMe } from "../../../queries/settings";
 import { type Choice } from "../../../ui/select";
 
 /** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>+cloud`. */
-export function modelSource(options: string) {
+function modelSource(options: string) {
   const spec = options.slice("models:".length);
   const cloudOnly = spec.startsWith("cloud:");
   return {

@@ -15,7 +15,7 @@ export const TITLES: Record<Facet, string> = {
   origin: "Origin",
   tag: "Tag",
 };
-export const KEYS: Record<Facet, "models" | "loras" | "aspects" | "sizes" | "origins" | "tags"> = {
+const KEYS: Record<Facet, "models" | "loras" | "aspects" | "sizes" | "origins" | "tags"> = {
   model: "models",
   lora: "loras",
   aspect: "aspects",
@@ -59,7 +59,7 @@ function Values(props: {
 }
 
 /** A facet's values, grouped by model family for Models. */
-export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFacetValue[] }) {
+function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFacetValue[] }) {
   const models = useModels(),
     cloud = useCloudModels();
   const c = () => choices(props.kind);
