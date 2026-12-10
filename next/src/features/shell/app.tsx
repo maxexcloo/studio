@@ -22,7 +22,7 @@ import { openShortcuts, ShortcutsSheet } from "./shortcuts-sheet";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
 
-/** `?hud=1` before the hash (`/next/images?hud=1`) or the Performance HUD setting turns the HUD on. */
+/** `?hud=1` before the hash (`/images?hud=1`) or the Performance HUD setting turns the HUD on. */
 const search = new URLSearchParams(location.search);
 const hud = search.has("hud") || local.hud;
 /** `?reddit=` or `?civitai=` opens that browser over the page, as Studio's links do. */

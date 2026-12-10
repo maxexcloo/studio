@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "@solidjs/router";
+import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import type { StoreJob } from "studio-web/types";
@@ -27,13 +27,14 @@ const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
 export default function Viewer() {
-  const params = useParams();
-  const navigate = useNavigate();
-  const kind = (): Kind => (location.pathname.startsWith("/next/videos") ? "video" : "image");
-  const source = useMediaList(() => filterOf(kind(), choices(kind()), transient(kind())));
-  const models = useModels(),
+  const location = useLocation(),
+    navigate = useNavigate(),
+    params = useParams(),
+    models = useModels(),
     jobs = useQueueJobs(),
     marks = useMarks();
+  const kind = (): Kind => (location.pathname.startsWith("/videos") ? "video" : "image");
+  const source = useMediaList(() => filterOf(kind(), choices(kind()), transient(kind())));
   const [list, setList] = createSignal<Media[]>([], { ownedWrite: true });
   const [ui, setUi] = createSignal(true);
   const [strip, setStrip] = createSignal(false);
@@ -55,7 +56,6 @@ export default function Viewer() {
   });
   let pswp: PhotoSwipe | undefined,
     items: Media[] = [];
-
   const openMenu = (name: string) =>
     document.querySelector<HTMLElement>(`[data-menu="${name}"]`)?.click();
   const star = (m: Media, x = innerWidth / 2, y = innerHeight / 2) => {

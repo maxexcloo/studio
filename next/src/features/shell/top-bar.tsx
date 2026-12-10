@@ -1,5 +1,5 @@
 import { Tabs } from "@kobalte/core/tabs";
-import { useNavigate } from "@solidjs/router";
+import { useLocation, useNavigate } from "@solidjs/router";
 import { For, Loading, Show } from "solid-js";
 
 import { badge } from "../../lib/format";
@@ -14,6 +14,7 @@ import { preload } from "./preload";
 
 /** The owner's top bar: logo, icon-only tabs with a sliding indicator, the queue and the avatar menu. */
 export function TopBar() {
+  const location = useLocation();
   const navigate = useNavigate();
   const pages = usePages();
   const counts = useDreamCount();
@@ -23,7 +24,7 @@ export function TopBar() {
   });
   // The logo goes to Images, or scrolls Images to the top when it is already there.
   const home = () =>
-    page() === "images" && location.pathname === "/next/images"
+    page() === "images" && location.pathname === "/images"
       ? scrollToTop("images")
       : navigate("/images");
   return (
