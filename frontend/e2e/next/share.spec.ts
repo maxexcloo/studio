@@ -5,10 +5,9 @@ test("Download saves an upload under the name it came with @shared", async ({ pa
   await open(page, `/images/${seeded.uploads[0]}`);
   await viewerReady(page);
   await action(page, "Share").click();
-  await expect(page.getByRole("menuitem", { name: "Download", exact: true })).toHaveAttribute(
-    "download",
-    "Coast.png",
-  );
+  const saved = page.waitForEvent("download");
+  await pick(page, "Download");
+  expect((await saved).suggestedFilename()).toBe("Coast.png");
 });
 
 test("Share on a phone hands the file to the share sheet", async ({ page, seeded }) => {

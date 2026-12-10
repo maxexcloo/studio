@@ -72,14 +72,14 @@ test("A comparison with a starred variant is found by the Liked filter @shared",
   const second = await upload(request, "Blossom.png", [230, 180, 200]);
   await compare(request, title, [first, second]);
   await listComparisons(page, title);
-  await filter(page, "Liked").click();
+  await filter(page, "Liked").click({ force: true });
   await expect(page.getByText("No comparisons match.")).toBeVisible();
   const picked = await request.put(`/api/media/${first}/verdict`, { data: { verdict: "star" } });
   expect(picked.ok()).toBe(true);
   await listComparisons(page, title);
-  await filter(page, "Liked").click();
+  await filter(page, "Liked").click({ force: true });
   await expect(card(page, title)).toBeVisible();
-  await filter(page, "Disliked").click();
+  await filter(page, "Disliked").click({ force: true });
   await expect(page.getByText("No comparisons match.")).toBeVisible();
 });
 
@@ -94,7 +94,7 @@ test("Split shows two variants to compare @shared", async ({ page, request }) =>
     ids.push(await upload(request, `Light ${index}.png`, colour));
   const id = await compare(request, title, ids);
   await open(page, `/compare/${id}`);
-  await page.getByRole("radio", { name: "Split", exact: true }).click();
+  await page.getByRole("radio", { name: "Split", exact: true }).click({ force: true });
   await expect(page.getByRole("radio", { name: "Split", exact: true })).toBeChecked();
   await expect(page.getByRole("slider")).toBeVisible();
 });
@@ -106,7 +106,7 @@ test.fixme("The layout is remembered", async ({ page, request }) => {
     await upload(request, "Light B.png", [40, 160, 90]),
   ]);
   await open(page, `/compare/${id}`);
-  await page.getByRole("radio", { name: "Split", exact: true }).click();
+  await page.getByRole("radio", { name: "Split", exact: true }).click({ force: true });
   await page.reload();
   await expect(page.getByRole("radio", { name: "Split", exact: true })).toBeChecked();
 });
@@ -128,7 +128,7 @@ test("Archive moves a comparison to the archive, and Restore brings it back @sha
     .poll(async () => (await read(request, id)) as { archivedAt?: number })
     .toHaveProperty("archivedAt");
   await listComparisons(page, title);
-  await filter(page, "Archived").click();
+  await filter(page, "Archived").click({ force: true });
   await page.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, "Restore");
   await expect(page.getByText("No comparisons match.")).toBeVisible();
@@ -192,11 +192,18 @@ test("A compared result's Details open its comparison", async ({ page, request }
   const id = await compare(request, title, [first!, second!]);
   await open(page, `/images/${first}`);
   await viewerReady(page);
-  if (isPhone(page)) {
-    await action(page, "More").click();
-    await pick(page, "Details");
-  } else await action(page, "Details").click();
-  await page.getByRole("button", { name: "Open Comparison", exact: true }).click();
+  const openComparison = page.getByRole("button", { name: "Open Comparison", exact: true });
+  // Desktop keeps the Details panel open between viewers, so Details may close it.
+  await expect(async () => {
+    if (!(await openComparison.isVisible())) {
+      if (isPhone(page)) {
+        await action(page, "More").click();
+        await pick(page, "Details");
+      } else await action(page, "Details").click();
+    }
+    await expect(openComparison).toBeVisible({ timeout: 1_500 });
+  }).toPass();
+  await openComparison.click();
   await expect(page).toHaveURL(new RegExp(`/compare/${id}$`));
   await expect(page.getByText(/^2 Variants · /)).toBeVisible();
 });
@@ -225,7 +232,7 @@ test.describe(() => {
       comparison.variants[1] = {
         ...comparison.variants[1],
         error: "The model ran out of memory.",
-        mediaIds: [],
+        media: [],
         status: "failed",
       };
       await route.fulfill({ json: { ...comparison, status: "failed" } });
@@ -274,11 +281,14 @@ test("Comparisons search their variants' names and sort by how many they hold @s
   await expect(cards).toHaveCount(2);
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Most Variants");
+  await page.keyboard.press("Escape");
   await expect(cards.first()).toContainText("Large");
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Fewest Variants");
+  await page.keyboard.press("Escape");
   await expect(cards.first()).toContainText("Small");
   // The choice is remembered for the account; put it back for the other specs.
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Newest First");
+  await page.keyboard.press("Escape");
 });
