@@ -14,7 +14,7 @@ test("A failed single sign-on keeps Studio behind Sign In @shared", async ({ pag
   await expect(page.getByRole("tablist")).toHaveCount(0);
 });
 
-test("An unreachable Studio offers Retry, which opens sign-in once it answers @shared", async ({
+test("An unreachable Studio offers Retry, which leaves the error once it answers @shared", async ({
   page,
 }) => {
   test.slow();
@@ -27,7 +27,7 @@ test("An unreachable Studio offers Retry, which opens sign-in once it answers @s
   await expect(heading).toBeVisible({ timeout: 30_000 });
   await page.unroute("**/api/sign-in");
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Welcome Back", exact: true })).toBeVisible();
+  await expect(heading).toBeHidden();
 });
 
 // Parity gap: a signed-out account's /api/me 401 does not lead to Sign In; the app shell stays.

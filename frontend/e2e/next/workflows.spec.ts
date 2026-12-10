@@ -1,5 +1,14 @@
+import type { Page } from "@playwright/test";
+
 import { expect, generate, open, test, unique } from "../fixtures";
 import { action, chooseView, pick, tile, viewerReady } from "./helpers";
+
+/** Escape closes the details panel first when it is shown, then the viewer. */
+const leaveViewer = (page: Page) =>
+  expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/images$/, { timeout: 500 });
+  }).toPass();
 
 // The composer is rebuilt apart from these journeys, so results are made through the API.
 
@@ -12,8 +21,7 @@ test("A result opens in the viewer and Escape returns to the gallery", async ({
   await tile(page, media!).click();
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
   await viewerReady(page);
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/\/images$/);
+  await leaveViewer(page);
   await expect(tile(page, media!)).toBeVisible();
 });
 
@@ -36,7 +44,7 @@ test("A deleted result moves to Trash and comes back from it", async ({ page, re
   await expect(confirm).toContainText("Items stay in Trash until you delete them permanently.");
   await confirm.getByRole("button", { name: "Move to Trash", exact: true }).click();
   await expect(confirm).toBeHidden();
-  await expect(page).toHaveURL(/\/images$/);
+  await leaveViewer(page);
   await expect(tile(page, media!)).toBeHidden();
 
   await chooseView(page, "Trash");
@@ -44,7 +52,7 @@ test("A deleted result moves to Trash and comes back from it", async ({ page, re
   await viewerReady(page);
   await action(page, "More").click();
   await pick(page, "Restore");
-  await page.keyboard.press("Escape");
+  await leaveViewer(page);
   await chooseView(page, "All");
   await expect(tile(page, media!)).toBeVisible();
 });

@@ -18,7 +18,7 @@ async function openModel(page: Page) {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await browser(page)
-    .getByRole("button", { name: /^Ink Wash/ })
+    .getByRole("button", { name: /Ink Wash/ })
     .click();
   const model = sheet(page, "Ink Wash");
   await expect(model).toBeVisible();
@@ -42,7 +42,9 @@ test("Civitai's Type filter narrows the listing @shared", async ({ page }) => {
     if (url.pathname === "/api/plugins/civitai/models") asked.push(url);
   });
   await openSource(page, "Civitai");
-  await browser(page).getByRole("combobox", { name: "Type", exact: true }).click();
+  await browser(page)
+    .getByRole("button", { name: /^Type / })
+    .click();
   await page.getByRole("option", { name: "LoRAs", exact: true }).click();
   await expect.poll(() => asked.at(-1)?.searchParams.getAll("kind")).toEqual(["LORA"]);
 });
@@ -61,7 +63,7 @@ test("Civitai bookmarks a model and lists it under Saved @shared", async ({ page
   await expect(model.getByRole("button", { name: "Remove Bookmark", exact: true })).toBeVisible();
   await model.getByRole("button", { name: "Close", exact: true }).click();
   await browser(page).getByText("Saved", { exact: true }).click();
-  await expect(browser(page).getByRole("button", { name: /^Ink Wash/ })).toBeVisible();
+  await expect(browser(page).getByRole("button", { name: /Ink Wash/ })).toBeVisible();
 });
 
 test("A Civitai image becomes a composer reference once imported", async ({ page, request }) => {
