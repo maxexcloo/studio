@@ -93,7 +93,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         section: i ? undefined : "Model",
         label: x.name,
         checked: choices.videoModel() === x.id,
-        disabled: x.state === "stopped",
+        disabled: x.state === "parked",
         onSelect: () => setVideoModel(x.id),
       })),
       ...[
