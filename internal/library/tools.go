@@ -23,7 +23,7 @@ const (
 "data":{"type":"object","description":"Its settings, as library returns them."},
 ` + recordVersion
 	queryField = `"query":{"type":"string","description":"Words to search for."}`
-	userKinds  = `"models","styles","guides","guide-bindings","shared-presets","loras"`
+	userKinds  = `"models","styles","guides","guide-bindings","shared-presets","loras","phrases","packs"`
 )
 
 func readAction(actions, about string) string {
@@ -38,7 +38,7 @@ func (l library) tools() map[string]plugin.Tool {
 	}
 	return map[string]plugin.Tool{
 		"library": {Title: "Library", Call: l.tool(nil, l.lookup), InputSchema: lookup(userKinds), AdminSchema: lookup(userKinds + `,"profiles"`),
-			Description: "Search Studio Library or read one record with its history: model definitions, Animate themes, change templates, guides, shared presets and LoRAs."},
+			Description: "Search Studio Library or read one record with its history: model definitions, Animate themes, change templates, guides, shared presets, LoRAs, and the Build chip's prompt phrases (data.section, data.phrase) and packs (data.phrases by section)."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(nil, l.edit),
 			InputSchema: plugin.Schema(readAction(`"save","delete","revert","proposals","accept","decline"`, "save or delete a record at the version you read, restore an older version, or list, accept or decline AI drafts.")+`,
 "kind":{"enum":[`+userKinds+`,"profiles"],"description":"The collection."},
