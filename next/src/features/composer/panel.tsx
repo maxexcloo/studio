@@ -11,6 +11,10 @@ import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
+import Palette from "./builder/palette";
+import Recipe from "./builder/recipe";
+import Sections from "./builder/sections";
+import { variant } from "./builder/variant";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
 import { LorasChip } from "./loras";
@@ -89,11 +93,20 @@ export default function Panel(props: { onSent: () => void }) {
           class="max-h-24 min-h-9 border-0! bg-default/60! text-base! shadow-none! md:text-sm!"
         />
       </Show>
+      <Show when={variant === "a"}>
+        <Sections />
+      </Show>
+      <Show when={variant === "c"}>
+        <Recipe />
+      </Show>
       <div
         role="group"
         aria-label="Generation Inputs"
         class="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] md:flex-wrap"
       >
+        <Show when={variant === "b"}>
+          <Palette />
+        </Show>
         <ModelChip />
         <ReferencesChip />
         <Show when={caps()?.inpaint}>
