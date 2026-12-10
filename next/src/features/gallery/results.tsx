@@ -6,7 +6,7 @@ import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Empty, Loading as Busy } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
 import { differences } from "./differences";
 import { Grid } from "./grid";
@@ -125,7 +125,7 @@ export function Results(props: {
       when={c().view !== "review"}
       fallback={
         <div class="flex h-[calc(100dvh-13rem)] min-h-96 flex-col">
-          <Loading fallback={<Busy label="Loading Review" />}>
+          <Loading fallback={<LoadingState label="Loading Review" />}>
             <ReviewDeck
               items={items()}
               empty={<Empty>All caught up: nothing left to review.</Empty>}
@@ -200,7 +200,7 @@ export function Results(props: {
           />
         </div>
         <Show when={list.isFetchingNextPage}>
-          <Busy label="Loading More" />
+          <LoadingState label="Loading More" />
         </Show>
         <Show when={list.isFetchNextPageError}>
           <Empty

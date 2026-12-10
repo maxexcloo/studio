@@ -1,6 +1,7 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
+import { Show } from "solid-js";
 
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -47,3 +48,13 @@ export function Modal(props: {
     </Dialog>
   );
 }
+
+/** A dialog's one row of actions, right-aligned: secondaries, Cancel, then the primary; `leading` sits at the left edge. */
+export const DialogFooter = (props: { children: JSX.Element; leading?: JSX.Element }) => (
+  <div class="flex flex-wrap items-center justify-end gap-2">
+    <Show when={props.leading}>
+      <div class="mr-auto flex gap-2">{props.leading}</div>
+    </Show>
+    {props.children}
+  </div>
+);

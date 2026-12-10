@@ -6,7 +6,7 @@ import type { ChatConversation } from "studio-web/types";
 import { ago } from "../../lib/format";
 import { chatItems, useChatModels, useChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
-import { Empty, Loading as Busy } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { TextField } from "../../ui/text-field";
@@ -59,7 +59,7 @@ export function ChatList(props: { open?: string }) {
         aria-label="Chats"
         class="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-1"
       >
-        <Loading fallback={<Busy label="Loading Chats" />}>
+        <Loading fallback={<LoadingState label="Loading Chats" />}>
           <Rows q={q()} open={props.open} />
         </Loading>
       </nav>

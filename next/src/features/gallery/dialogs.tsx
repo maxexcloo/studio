@@ -6,7 +6,7 @@ import type { Media } from "../../api/media";
 import { useRename } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
 
 type Ask = {
@@ -134,14 +134,14 @@ function AskDialog(props: { ask: Ask; onClose: () => void }) {
         <Show when={props.ask.hint}>
           <p class="text-xs text-muted">{props.ask.hint}</p>
         </Show>
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button type="submit" disabled={!text().trim()}>
             {props.ask.action}
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Modal>
   );
@@ -178,12 +178,12 @@ function RenameDialog(props: { item: Media; onClose: () => void }) {
           rows={3}
           class="text-base md:text-sm"
         />
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button type="submit">Save</Button>
-        </div>
+        </DialogFooter>
       </form>
     </Modal>
   );

@@ -10,9 +10,9 @@ import {
   useSignInInfo,
 } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Modal } from "../../../ui/modal";
+import { DialogFooter, Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
-import { Field } from "../../auth/field";
+import { TextField } from "../../../ui/text-field";
 import { Group, Row } from "../form";
 
 /** Account: what Studio offers this person, and who is signed in. */
@@ -90,14 +90,14 @@ function ChangePassword(props: { onDone: () => void }) {
   };
   return (
     <form onSubmit={submit} class="space-y-4 px-6 pb-5">
-      <Field
+      <TextField
         label="Current Password"
         type="password"
         autocomplete="current-password"
         value={current()}
         onChange={setCurrent}
       />
-      <Field
+      <TextField
         label="New Password"
         type="password"
         autocomplete="new-password"
@@ -106,14 +106,14 @@ function ChangePassword(props: { onDone: () => void }) {
         error={error()}
       />
       <p class="text-xs text-muted">At least 8 characters. Other devices stay signed in.</p>
-      <div class="flex justify-end gap-2">
+      <DialogFooter>
         <Button variant="tertiary" onClick={() => props.onDone()}>
           Cancel
         </Button>
         <Button type="submit" disabled={!current() || !password() || busy()}>
           Change Password
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

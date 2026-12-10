@@ -8,7 +8,7 @@ import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
 import { Icon } from "../../../ui/icon";
 import { Menu } from "../../../ui/menu";
-import { Modal } from "../../../ui/modal";
+import { DialogFooter, Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { Group } from "../form";
@@ -175,14 +175,14 @@ function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
           />
         </Show>
       </div>
-      <div class="flex justify-end gap-2">
+      <DialogFooter>
         <Button variant="tertiary" onClick={() => props.onDone()}>
           Cancel
         </Button>
         <Button type="submit" disabled={!group.name.trim()}>
           {props.group ? "Save" : "Create Group"}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

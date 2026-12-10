@@ -4,7 +4,7 @@ import { For, Loading, Show } from "solid-js";
 
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
@@ -156,7 +156,7 @@ export function FilterChips(props: { kind: Kind }) {
               title={TITLES[x.f]}
               onRemove={() => choose(props.kind, { [x.f]: c()[x.f].filter((v) => v !== x.v) })}
               edit={() => (
-                <Loading fallback={<Busy label="Counting" />}>
+                <Loading fallback={<LoadingState label="Counting" />}>
                   <FacetEdit kind={props.kind} facet={x.f} />
                 </Loading>
               )}

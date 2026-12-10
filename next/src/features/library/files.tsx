@@ -9,7 +9,7 @@ import { useDeleteFile, useDownload, useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { DownloadRow } from "./downloads";
@@ -176,14 +176,14 @@ function AddFile(props: { onClose: () => void }) {
           />
         </div>
         <TextField label="Name" placeholder="From the link" value={name()} onChange={setName} />
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button type="submit" disabled={!valid()}>
             Download
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Modal>
   );
@@ -217,14 +217,14 @@ function Rename(props: { file: AgentFile; onClose: () => void }) {
               ? "A LoRA may sit in one folder, as folder/name."
               : "")}
         </p>
-        <div class="flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button type="submit" disabled={!changed() || rename.isPending}>
             Rename
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Modal>
   );

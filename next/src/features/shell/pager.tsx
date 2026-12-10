@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Gallery } from "../gallery/gallery";
 import { isPage, page, setPager, TABS, usePages, type Page } from "./pages";
@@ -116,7 +116,9 @@ export function Pager() {
             <Show when={visited().includes(slotPage(s)!)}>
               <Loading
                 fallback={
-                  <Busy label={`Loading ${s === "conversations" ? "Chats" : TABS[s].label}`} />
+                  <LoadingState
+                    label={`Loading ${s === "conversations" ? "Chats" : TABS[s].label}`}
+                  />
                 }
               >
                 <Guard

@@ -11,7 +11,7 @@ import { dreamComparison, useJudge, useWaitingComparisons } from "../../queries/
 import { useItems } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Empty, Loading as Busy } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Screen } from "../../ui/screen";
@@ -67,7 +67,7 @@ export default function DreamComparison() {
   return (
     <Screen label="Comparison" onClose={toList}>
       <Errored fallback={<Empty>Couldn't load the comparison.</Empty>}>
-        <Loading fallback={<Busy label="Loading Comparison" />}>
+        <Loading fallback={<LoadingState label="Loading Comparison" />}>
           <Show when={card()} keyed>
             {(c) => <Judging card={c} back={toList} send={(b, d) => send(c, b, d)} />}
           </Show>

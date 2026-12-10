@@ -4,7 +4,7 @@ import { createSignal, Loading, Show } from "solid-js";
 import type { Media } from "../../api/media";
 import { useItem } from "../../queries/media";
 import { ActionButton } from "../../ui/action-bar";
-import { Loading as Busy } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Screen } from "../../ui/screen";
 import { Split } from "../compare/split";
@@ -35,7 +35,7 @@ function Overlay(props: { original: Media }) {
         </div>
       </div>
       <div class="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
-        <Loading fallback={<Busy label="Loading Upscale" />}>
+        <Loading fallback={<LoadingState label="Loading Upscale" />}>
           <Split
             left={props.original}
             right={upscale.data!}

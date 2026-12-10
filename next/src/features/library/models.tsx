@@ -11,7 +11,7 @@ import {
 } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { Pending } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { GuideDialog } from "./guide-dialog";
@@ -132,9 +132,9 @@ export function Models() {
               <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
                 {JSON.stringify(m(), null, 2)}
               </pre>
-              <div class="flex justify-end">
+              <DialogFooter>
                 <Button onClick={() => setCard(undefined)}>Done</Button>
-              </div>
+              </DialogFooter>
             </div>
           </Modal>
         )}
