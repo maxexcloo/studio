@@ -1,4 +1,4 @@
-// Each gallery's choices, remembered per output: the view, search, sort, facets and tile size.
+// Each gallery's choices, remembered per output: the view, sort, facets and tile size; search is not.
 // Review keeps its own choices apart. Transient narrowing (Similar, a run) is not remembered.
 import { createSignal } from "solid-js";
 import type { MediaFilter } from "studio-web/core";
@@ -58,8 +58,8 @@ const fresh = (): Choices => ({
   origin: [],
   tag: [],
 });
-const [imageChoices, saveImage] = persisted("gallery-image", fresh());
-const [videoChoices, saveVideo] = persisted("gallery-video", fresh());
+const [imageChoices, saveImage] = persisted("gallery-image", fresh(), false, ["q"]);
+const [videoChoices, saveVideo] = persisted("gallery-video", fresh(), false, ["q"]);
 const stores = { image: [imageChoices, saveImage], video: [videoChoices, saveVideo] } as const;
 export const choices = (kind: Kind) => stores[kind][0];
 /** Changes a choice; changing a filter leaves the saved view it came from. */
