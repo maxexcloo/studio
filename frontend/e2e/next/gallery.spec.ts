@@ -24,8 +24,7 @@ test("Search narrows the gallery to matching prompts", async ({ page, request })
   await expect(tile(page, owlTile!)).toBeVisible();
 });
 
-// Parity gap: The viewer's Close button is covered by PhotoSwipe's preloader in CI.
-test.fixme("Star in the viewer, then the Starred filter keeps only starred items", async ({
+test("Star in the viewer, then the Starred filter keeps only starred items", async ({
   page,
   request,
 }) => {
@@ -75,8 +74,7 @@ test("The viewer steps to the next item with the arrow key and back @shared", as
   await expect(page).toHaveURL(new RegExp(`/images/${newer}$`));
 });
 
-// Parity gap: The selection bar's buttons and menus do nothing when clicked.
-test.fixme("Select deletes a selection to Trash", async ({ page, request }) => {
+test("Select deletes a selection to Trash", async ({ page, request }) => {
   const [first] = (await generate(request, { prompt: unique("A selected shell") })).results;
   const [second] = (await generate(request, { prompt: unique("A selected stone") })).results;
   await open(page, "/images");
@@ -92,8 +90,7 @@ test.fixme("Select deletes a selection to Trash", async ({ page, request }) => {
   await expect(tile(page, second!)).toBeHidden();
 });
 
-// Parity gap: The selection bar's buttons and menus do nothing when clicked.
-test.fixme("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
+test("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
   const prompt = unique("A selected cairn");
   const { results } = await generate(request, { prompt, n: 3 });
   // One page of two that never continues, so the gallery has loaded fewer items than match.
@@ -120,11 +117,7 @@ test.fixme("Select All covers matches not loaded yet @shared", async ({ page, re
   expect([...body.ids].sort()).toEqual([...results].sort());
 });
 
-// Parity gap: The selection bar's buttons and menus do nothing when clicked.
-test.fixme("Select All downloads every matching item as one ZIP @shared", async ({
-  page,
-  request,
-}) => {
+test("Select All downloads every matching item as one ZIP @shared", async ({ page, request }) => {
   const prompt = unique("An exported pebble");
   await generate(request, { prompt, n: 2 });
   await open(page, "/images");
@@ -161,11 +154,7 @@ test.fixme("The viewer counts every matching item, not only those loaded @shared
   // The viewer shows no position such as 1 / 3.
 });
 
-// Parity gap: The selection bar's buttons and menus do nothing when clicked.
-test.fixme("A selection becomes a new collection the View menu opens", async ({
-  page,
-  request,
-}) => {
+test("A selection becomes a new collection the View menu opens", async ({ page, request }) => {
   const [kept] = (await generate(request, { prompt: unique("A collected leaf") })).results;
   const [left] = (await generate(request, { prompt: unique("A loose leaf") })).results;
   const name = unique("Leaves");

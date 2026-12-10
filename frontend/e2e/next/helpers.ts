@@ -14,7 +14,7 @@ export async function searchGallery(page: Page, text: string) {
   return field;
 }
 
-/** The View menu's button, named by the current view. */
+/** The View menu's button, named by the current view and its count. */
 export const viewButton = (page: Page) =>
   page.getByRole("region", { name: "Images", exact: true }).getByRole("button").first();
 

@@ -56,11 +56,7 @@ test("R runs the shown image again and P recreates it in the composer @shared", 
   );
 });
 
-// Parity gap: Escape does not leave the viewer's prompt field.
-test.fixme("Escape leaves the prompt, then closes the viewer @shared", async ({
-  page,
-  request,
-}) => {
+test("Escape leaves the prompt, then closes the viewer @shared", async ({ page, request }) => {
   const { media, prompt } = await view(page, request);
   await action(page, "Prompt").click();
   const field = promptField(page);
@@ -117,7 +113,7 @@ test("Chat About This starts a chat draft that names the image", async ({ page, 
   await view(page, request);
   await action(page, "More").click();
   await pick(page, "Chat About This");
-  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page).toHaveURL(/\/chat\/new$/);
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).not.toHaveValue("");
 });
 
