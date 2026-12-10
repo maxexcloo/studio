@@ -41,7 +41,7 @@ func TestCivitaiLoraDuplicatesMergeIntoTheFileRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids []string
-	var name, model, version string
+	var name string
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT id FROM library_items WHERE kind='loras' ORDER BY id")
 		if err != nil {
@@ -55,11 +55,13 @@ func TestCivitaiLoraDuplicatesMergeIntoTheFileRecord(t *testing.T) {
 			}
 			ids = append(ids, id)
 		}
-		return tx.QueryRowContext(ctx, "SELECT name, data->>'modelId', data->>'versionId' FROM library_items WHERE id='canon_krea2'").Scan(&name, &model, &version)
+		return tx.QueryRowContext(ctx, "SELECT name FROM library_items WHERE id='canon_krea2'").Scan(&name)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(ids) != 1 || ids[0] != "canon_krea2" || name != "Canon UltraReal" || model != "42" || version != "38" {
-		t.Fatalf("merged LoRA records: %v %q model %q version %q", ids, name, model, version)
+	keys, err := CivitaiLoras(ctx, db)
+	if err != nil || len(ids) != 1 || ids[0] != "canon_krea2" || name != "Canon UltraReal" ||
+		len(keys) != 1 || keys[0] != (CivitaiLora{ID: "canon_krea2", ModelID: 42, VersionID: 38}) {
+		t.Fatalf("merged LoRA records: %v %q %+v %v", ids, name, keys, err)
 	}
 }

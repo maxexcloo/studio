@@ -15,8 +15,8 @@ func boundGuides(ctx context.Context, db *store.Store, a store.Account, model, t
 		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM library_items g WHERE g.owner_id=0 AND g.kind='guides'
 			AND (g.uncensored=0 OR ?) AND EXISTS (
 				SELECT 1 FROM library_items b WHERE b.owner_id=0 AND b.kind='guide-bindings'
-				AND (b.uncensored=0 OR ?) AND b.data->>'guide'=g.id AND b.data->>'model'=?
-				AND coalesce(b.data->>'task','') IN ('',?)) ORDER BY g.id LIMIT 100`,
+				AND (b.uncensored=0 OR ?) AND b.guide=g.id AND b.model=?
+				AND coalesce(b.task,'') IN ('',?)) ORDER BY g.id LIMIT 100`,
 			a.Access.Features["uncensoredModels"], a.Access.Features["uncensoredModels"], model, task)
 		if err != nil {
 			return err

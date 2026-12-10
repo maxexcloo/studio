@@ -50,7 +50,7 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 	type record struct{ kind, family string }
 	records := map[string]record{}
 	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT kind,id,coalesce(data->>'kind',''),coalesce(data->>'family','')
+		rows, err := tx.QueryContext(ctx, `SELECT kind,id,coalesce(data->>'kind',''),coalesce(family,'')
 			FROM library_items WHERE owner_id=0 AND kind IN ('loras',?)`, modelKind)
 		if err != nil {
 			return err
