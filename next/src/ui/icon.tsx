@@ -14,7 +14,7 @@ export function Icon(props: { of: IconNode; class?: JSX.ClassValue }) {
       stroke-linecap="round"
       stroke-linejoin="round"
       aria-hidden="true"
-      class={props.class}
+      class={["icon", props.class]}
     >
       <For each={props.of}>{([tag, attrs]) => <Dynamic component={tag} {...attrs} />}</For>
     </svg>
