@@ -202,11 +202,8 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 			return job, err
 		}
 	}
-	if err := takeReferences(&job, params); err != nil {
-		return job, FieldError{"request.referenceIds", err}
-	}
-	if err := takeSettings(&job, params); err != nil {
-		return job, err
+	if err := roleReferences(&job); err != nil {
+		return job, FieldError{"request.references", err}
 	}
 	q.frameVideo(ctx, a.ID, job, params)
 	if q.prepareHook != nil {
@@ -215,7 +212,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		}
 	}
 	if err := q.validateReferences(ctx, a.ID, job); err != nil {
-		return job, FieldError{"request.referenceIds", err}
+		return job, FieldError{"request.references", err}
 	}
 	if err := q.validateMask(ctx, a.ID, job, params); err != nil {
 		return job, FieldError{"request.mask", err}
@@ -262,26 +259,6 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	return job, nil
 }
 
-// takeSettings moves the request fields that are Studio's own onto the job: the trigger words
-// chosen for its LoRAs and whether to upscale its results. A fallback is Studio's to record, never
-// a request's.
-func takeSettings(job *store.Job, params map[string]json.RawMessage) error {
-	if raw, ok := params["loraTriggers"]; ok {
-		if err := json.Unmarshal(raw, &job.LoRATriggers); err != nil {
-			return FieldError{"request.loraTriggers", fmt.Errorf("%w: give the trigger words chosen for each LoRA", ErrInvalidJob)}
-		}
-	}
-	if raw, ok := params["upscaleAfter"]; ok {
-		if err := json.Unmarshal(raw, &job.UpscaleAfter); err != nil {
-			return FieldError{"request.upscaleAfter", fmt.Errorf("%w: upscaleAfter is true or false", ErrInvalidJob)}
-		}
-	}
-	for _, key := range []string{"fallbackFrom", "loraTriggers", "upscaleAfter"} {
-		delete(params, key)
-	}
-	return nil
-}
-
 func hasAdapter(raw json.RawMessage) bool {
 	switch string(raw) {
 	case "", "null", `""`, "[]", "{}":
@@ -292,7 +269,7 @@ func hasAdapter(raw json.RawMessage) bool {
 }
 
 // FieldError names the request field a refused job got wrong, as a path such as
-// "request.referenceIds", so the composer can show the blocker beside it.
+// "request.references", so the composer can show the blocker beside it.
 type FieldError struct {
 	Field string
 	Err   error

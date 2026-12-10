@@ -78,7 +78,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if json.Unmarshal(draft.Patch["prompt"], &prompt) != nil || prompt == "" {
 		return editResult{}, plugin.ToolError{Message: "That change doesn't alter what the image shows"}
 	}
-	reuse := queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Settings: map[string]json.RawMessage{"enhance": asWritten}}
+	reuse := queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff}
 	if input.Mode == "edit" {
 		reuse.Reference = true
 	} else {

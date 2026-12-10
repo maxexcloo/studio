@@ -35,7 +35,7 @@ func TestLoRAsNeverReachAModelThatTakesNone(t *testing.T) {
 	f := studio(t, t.TempDir(), upstream.URL)
 	events := stream(t, f, "")
 	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","loras":["`+radiancefake.Adapter+`:0.8"]}}`, nil, 202).Body.Close()
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","loras":[{"name":"`+radiancefake.Adapter+`","strength":0.8}]}}`, nil, 202).Body.Close()
 	eventOf(t, events, "job.done")
 	mu.Lock()
 	defer mu.Unlock()

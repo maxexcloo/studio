@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -28,15 +27,14 @@ const maxModifiers = 3
 // AnimateInput turns gallery items into videos: an image becomes the opening frame and a video is
 // extended from its last frame. Prompt skips the writer with a reviewed prompt for one item.
 type AnimateInput struct {
-	IDs             []int64                    `json:"ids"`
-	Model           string                     `json:"model,omitempty"`
-	GenerationModel string                     `json:"generationModel"`
-	Theme           string                     `json:"theme,omitempty"`
-	Instruction     string                     `json:"instruction,omitempty"`
-	Modifiers       []string                   `json:"modifiers,omitempty"`
-	Seconds         float64                    `json:"seconds,omitempty"`
-	Prompt          string                     `json:"prompt,omitempty"`
-	Settings        map[string]json.RawMessage `json:"settings,omitempty"`
+	IDs             []int64  `json:"ids"`
+	Model           string   `json:"model,omitempty"`
+	GenerationModel string   `json:"generationModel"`
+	Theme           string   `json:"theme,omitempty"`
+	Instruction     string   `json:"instruction,omitempty"`
+	Modifiers       []string `json:"modifiers,omitempty"`
+	Seconds         float64  `json:"seconds,omitempty"`
+	Prompt          string   `json:"prompt,omitempty"`
 }
 
 type motionDraft struct {
@@ -326,12 +324,9 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		if result.Prompts[i].Error != "" {
 			continue
 		}
-		params := map[string]json.RawMessage{}
-		maps.Copy(params, input.Settings)
-		params["enhance"] = asWritten
-		params["prompt"], _ = json.Marshal(result.Prompts[i].Prompt)
+		in := store.JobInput{Prompt: result.Prompts[i].Prompt, Enhance: enhanceOff}
 		if input.Seconds > 0 {
-			params["seconds"], _ = json.Marshal(strconv.FormatFloat(input.Seconds, 'f', -1, 64))
+			in.Seconds = &input.Seconds
 		}
 		source := item.ID
 		if item.Kind == "video" {
@@ -343,16 +338,13 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			}
 			source = frame.ID
 		}
-		request, err := json.Marshal(params)
-		if err != nil {
-			return result, err
-		}
-		action := "animate"
+		in.References = []store.Reference{{ID: source}}
+		job := in.Job("video", store.ProviderRadiance)
+		job.Model, job.ParentID, job.Action = input.GenerationModel, &item.ID, "animate"
 		if item.Kind == "video" {
-			action = "extend"
+			job.Action = "extend"
 		}
-		result.Jobs = append(result.Jobs, store.Job{Kind: "video", Model: input.GenerationModel,
-			Request: request, References: []store.Reference{{ID: source}}, ParentID: &item.ID, Action: action})
+		result.Jobs = append(result.Jobs, job)
 	}
 	if len(result.Jobs) == 0 {
 		return result, nil

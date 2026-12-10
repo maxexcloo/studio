@@ -13,15 +13,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// A job's enhance request field names the Improve Prompt style its prompt is rewritten with just
-// before it runs; "off" sends the prompt as written.
+// A job's Enhance names the Improve Prompt style its prompt is rewritten with just before it
+// runs; "off" sends the prompt as written.
 const enhanceOff = "off"
 
 // tidyStyle is the lightest level, which adds nothing.
 const tidyStyle = "improve:tidy"
-
-// asWritten marks a request whose prompt the assistant has just written, which needs no rewrite.
-var asWritten = json.RawMessage(`"off"`)
 
 // Negative prompts follow the level: Tidy only cleans them up, any other style also extends them.
 const (
@@ -43,21 +40,15 @@ type enhanceKey struct {
 
 type enhancement struct{ prompt, negative string }
 
-// prepareEnhance settles a job's enhancement when it's admitted: the style its request field or a
-// retried job names, else the account's default, which is dropped when the style is gone or the
-// prompt assistant isn't allowed.
+// prepareEnhance settles a job's enhancement when it's admitted: the style the job names, else
+// the account's default, which is dropped when the style is gone or the prompt assistant isn't
+// allowed.
 func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	_ = json.Unmarshal(params["prompt"], &prompt)
-	style := job.Enhance
+	style, chosen := job.Enhance, job.Enhance != ""
 	job.Enhance = ""
-	raw, chosen := params["enhance"]
-	delete(params, "enhance")
-	if chosen {
-		if json.Unmarshal(raw, &style) != nil {
-			return queue.ErrInvalidJob
-		}
-	} else if chosen = style != ""; !chosen && a.Access.Features["promptAssistant"] {
+	if !chosen && a.Access.Features["promptAssistant"] {
 		preferences, err := s.Store.Preferences(ctx, a.ID)
 		if err != nil {
 			return err

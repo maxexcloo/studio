@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -20,12 +19,13 @@ import (
 
 const maxVariants = 26
 
+// variantInput is one side of a comparison. Its settings hold a prompt only when it has its own.
 type variantInput struct {
-	Label    string                     `json:"label,omitempty"`
-	Kind     string                     `json:"kind"`
-	Provider store.Provider             `json:"provider,omitempty"`
-	Model    string                     `json:"model"`
-	Settings map[string]json.RawMessage `json:"settings,omitempty"`
+	Label    string         `json:"label,omitempty"`
+	Kind     string         `json:"kind"`
+	Provider store.Provider `json:"provider,omitempty"`
+	Model    string         `json:"model"`
+	Settings store.JobInput `json:"settings,omitzero"`
 }
 
 type runInput struct {
@@ -132,17 +132,15 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 		respond(w, errInput)
 		return
 	}
-	settings := map[string]json.RawMessage{}
-	if item.Settings.Seed != nil {
-		settings["seed"], _ = json.Marshal(*item.Settings.Seed)
-	}
+	settings := store.Settings{Seed: item.Settings.Seed}
 	if item.Width > 0 && item.Height > 0 {
-		settings["size"], _ = json.Marshal(fmt.Sprintf("%dx%d", item.Width, item.Height))
+		settings.Size = fmt.Sprintf("%dx%d", item.Width, item.Height)
 	}
 	job, err := queue.ReuseJob(item, queue.Reuse{Model: model, Settings: settings, Count: 1})
 	if !respond(w, err) {
 		return
 	}
+	asked := store.JobInput{Settings: store.SettingsOf(job.Request, job.References, job.LoRATriggers), Prompt: item.Prompt}
 	out := submission{JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, []store.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,source_id,created_at) VALUES (?,'Comparison',?,?,?) RETURNING id`,
@@ -155,7 +153,7 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 		if err != nil {
 			return err
 		}
-		return insertVariants(ctx, tx, &out, 1, []json.RawMessage{job.Request}, jobs, []variantInput{{}})
+		return insertVariants(ctx, tx, &out, 1, []store.JobInput{asked}, jobs, []variantInput{{}})
 	})
 	if !respond(w, err) {
 		return
@@ -169,9 +167,9 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 
 // mediaRequest is what a variant of existing media records as its request: its settings and prompt.
 func mediaRequest(item store.Media) string {
-	settings := item.Settings.Fields(item.Kind, queue.ReusedProvider(item.Kind, item.Model))
-	settings["prompt"], _ = json.Marshal(item.Prompt)
-	request, _ := json.Marshal(settings)
+	in := store.JobInput{Settings: item.Settings, Prompt: item.Prompt}
+	in.Served = ""
+	request, _ := json.Marshal(in)
 	return string(request)
 }
 
@@ -195,11 +193,10 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		(input.SourceID != nil && *input.SourceID <= 0) {
 		return submission{}, errInput
 	}
-	jobs, err := comparisonJobs(input)
+	jobs, asked, err := comparisonJobs(input)
 	if err != nil {
 		return submission{}, err
 	}
-	asked := requests(jobs)
 	out := submission{JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,parent_id,source_id,created_at)
@@ -232,11 +229,10 @@ func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Accou
 		return
 	}
 	base.Variants = input.Variants
-	jobs, err := comparisonJobs(base)
+	jobs, asked, err := comparisonJobs(base)
 	if !respond(w, err) {
 		return
 	}
-	asked := requests(jobs)
 	out := submission{ID: id, JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		var count int
@@ -256,54 +252,43 @@ func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Accou
 	}
 }
 
-func comparisonJobs(input runInput) ([]store.Job, error) {
+// comparisonJobs are the variants' jobs and the inputs they asked for, with the shared prompt
+// where a variant has none of its own, which the variants keep to run again.
+func comparisonJobs(input runInput) ([]store.Job, []store.JobInput, error) {
 	if len(input.Variants) == 0 || len(input.Variants) > maxVariants {
-		return nil, errInput
-	}
-	prompt, err := json.Marshal(input.Prompt)
-	if err != nil {
-		return nil, err
+		return nil, nil, errInput
 	}
 	jobs := make([]store.Job, 0, len(input.Variants))
+	asked := make([]store.JobInput, 0, len(input.Variants))
 	for _, variant := range input.Variants {
 		if variant.Kind != "image" && variant.Kind != "video" || variant.Provider != "" && variant.Provider != store.ProviderRadiance && variant.Provider != store.ProviderCloud {
-			return nil, errInput
+			return nil, nil, errInput
 		}
 		model := strings.TrimSpace(variant.Model)
 		if model == "" || len(model) > 256 || utf8.RuneCountInString(variant.Label) > 120 {
-			return nil, errInput
+			return nil, nil, errInput
 		}
 		// Each variant makes at most eight results, the composer's count limit.
-		var n int
-		if raw, ok := variant.Settings["n"]; ok && (json.Unmarshal(raw, &n) != nil || n < 1 || n > 8) {
-			return nil, errInput
+		in := variant.Settings
+		if in.Count != nil && (*in.Count < 1 || *in.Count > 8) {
+			return nil, nil, errInput
 		}
-		params := make(map[string]json.RawMessage, len(variant.Settings)+1)
-		params["prompt"] = prompt
-		maps.Copy(params, variant.Settings)
-		request, err := json.Marshal(params)
+		in.Prompt = cmp.Or(in.Prompt, input.Prompt)
+		job := in.Job(variant.Kind, variant.Provider)
+		job.Model, job.ParentID = model, input.SourceID
+		jobs, asked = append(jobs, job), append(asked, in)
+	}
+	return jobs, asked, nil
+}
+
+func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, asked []store.JobInput, jobs []store.Job, variants []variantInput) error {
+	for i, job := range jobs {
+		request, err := json.Marshal(asked[i])
 		if err != nil {
-			return nil, err
+			return err
 		}
-		jobs = append(jobs, store.Job{Kind: variant.Kind, Provider: variant.Provider, Model: model, Request: request, ParentID: input.SourceID})
-	}
-	return jobs, nil
-}
-
-// requests are the jobs' requests as asked, which their variants keep to run again, before
-// admission moves Studio's settings, such as references, out of them.
-func requests(jobs []store.Job) []json.RawMessage {
-	out := make([]json.RawMessage, len(jobs))
-	for i, job := range jobs {
-		out[i] = job.Request
-	}
-	return out
-}
-
-func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, asked []json.RawMessage, jobs []store.Job, variants []variantInput) error {
-	for i, job := range jobs {
-		_, err := tx.ExecContext(ctx, "INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,job_id) VALUES (?,?,?,?,?,?,?,?)",
-			out.ID, start+i, strings.TrimSpace(variants[i].Label), job.Kind, job.Provider, job.Model, string(asked[i]), job.ID)
+		_, err = tx.ExecContext(ctx, "INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,job_id) VALUES (?,?,?,?,?,?,?,?)",
+			out.ID, start+i, strings.TrimSpace(variants[i].Label), job.Kind, job.Provider, job.Model, string(request), job.ID)
 		if err != nil {
 			return err
 		}
@@ -335,19 +320,24 @@ func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.A
 		return
 	}
 	ctx := r.Context()
-	var job store.Job
-	var old *int64
-	var request string
+	var kind, model, request string
+	var provider store.Provider
+	var old, source *int64
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT v.kind,v.provider,v.model,v.request,v.job_id,c.source_id FROM comparison_variants v
 			JOIN comparisons c ON c.id=v.comparison_id LEFT JOIN jobs j ON j.id=v.job_id
 			WHERE c.account_id=? AND c.id=? AND v.position=? AND c.archived_at IS NULL AND v.media_id IS NULL
-			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, id, position).Scan(&job.Kind, &job.Provider, &job.Model, &request, &old, &job.ParentID)
+			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, id, position).Scan(&kind, &provider, &model, &request, &old, &source)
 	})
 	if !respond(w, err) {
 		return
 	}
-	job.Request = json.RawMessage(request)
+	var in store.JobInput
+	if !respond(w, json.Unmarshal([]byte(request), &in)) {
+		return
+	}
+	job := in.Job(kind, provider)
+	job.Model, job.ParentID = model, source
 	out := submission{ID: id, JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, []store.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		result, err := tx.ExecContext(ctx, "UPDATE comparison_variants SET job_id=? WHERE comparison_id=? AND position=? AND job_id IS ?",
@@ -421,9 +411,8 @@ func (s *service) template(ctx context.Context, account, id int64) (runInput, er
 				return variant, err
 			}
 			// A prompt comparison keeps each variant's own prompt.
-			var prompt string
-			if json.Unmarshal(variant.Settings["prompt"], &prompt) == nil && prompt == input.Prompt {
-				delete(variant.Settings, "prompt")
+			if variant.Settings.Prompt == input.Prompt {
+				variant.Settings.Prompt = ""
 			}
 			return variant, nil
 		})

@@ -1384,7 +1384,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "kind": string; "model": string; "provider"?: StoreProvider; "request": JSONValue; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; };
     response: { "credits"?: number; "samples": number; "seconds"?: number; };
     transport: "json";
   };
@@ -1424,7 +1424,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": JSONValue; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; };
     response: StoreJob;
     transport: "json";
   };
@@ -1432,7 +1432,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": JSONValue; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; };
     response: { "problems": Array<HttpapiSubmitProblem> | null; };
     transport: "json";
   };
@@ -1472,7 +1472,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "count"?: number; "ids": Array<number> | null; "kind"?: string; "model"?: string; "prompt"?: string | null; "reference"?: boolean; "sameSeed"?: boolean; "settings"?: Record<string, JSONValue> | null; };
+    request: { "count"?: number; "enhance"?: string; "ids": Array<number> | null; "kind"?: string; "model"?: string; "prompt"?: string | null; "reference"?: boolean; "sameSeed"?: boolean; "settings"?: StoreSettingsInput; };
     response: { "jobs": Array<StoreJob> | null; "skipped": Array<number> | null; };
     transport: "json";
   };
@@ -2475,7 +2475,7 @@ export type AgentFile = { "directory": string; "family"?: string; "metadata"?: J
 
 export type AgentListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<AgentFile> | null; };
 
-export type ChatAnimateInputInput = { "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "settings"?: Record<string, JSONValue> | null; "theme"?: string; };
+export type ChatAnimateInputInput = { "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "theme"?: string; };
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 
@@ -2565,9 +2565,9 @@ export type CompareSubmission = { "id": number; "jobIds": Array<number> | null; 
 
 export type CompareVariant = { "error"?: string; "jobId"?: number; "kind": string; "label": string; "media": Array<StoreMedia> | null; "model": string; "position": number; "progress": number; "provider": StoreProvider; "status": string; };
 
-export type CompareVariantInput = { "kind": string; "label"?: string; "model": string; "provider"?: StoreProvider; "settings"?: Record<string, JSONValue>; };
+export type CompareVariantInput = { "kind": string; "label"?: string; "model": string; "provider"?: StoreProvider; "settings"?: StoreJobInput; };
 
-export type CompareVariantInputInput = { "kind": string; "label"?: string; "model": string; "provider"?: StoreProvider; "settings"?: Record<string, JSONValue> | null; };
+export type CompareVariantInputInput = { "kind": string; "label"?: string; "model": string; "provider"?: StoreProvider; "settings"?: StoreJobInputInput; };
 
 export type CompareVariation = { "axis": string; "base": CompareVariantInput; "lora"?: string; "values": Array<JSONValue> | null; };
 
@@ -2785,6 +2785,10 @@ export type StoreGroupInput = { "allModels": boolean; "features": Record<string,
 
 export type StoreJob = { "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryable": boolean; "setId"?: string; "status": string; "updatedAt": number; };
 
+export type StoreJobInput = { "aspect"?: string; "background"?: string; "count"?: number; "enhance"?: string; "guidance"?: number; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "served"?: string; "size"?: string; "steps"?: number; "target"?: number; "upscaleAfter"?: boolean; };
+
+export type StoreJobInputInput = { "aspect"?: string; "background"?: string; "count"?: number | null; "enhance"?: string; "guidance"?: number | null; "loras"?: Array<StoreLoRAInput> | null; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "references"?: Array<StoreReferenceInput> | null; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number | null; "seed"?: number | null; "served"?: string; "size"?: string; "steps"?: number | null; "target"?: number; "upscaleAfter"?: boolean; };
+
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "loras"?: Array<string>; "negativePrompt"?: string; "references"?: Array<number>; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
 export type StoreJobResult = { "height": number; "id": number; "kind": string; "width": number; };
@@ -2792,6 +2796,8 @@ export type StoreJobResult = { "height": number; "id": number; "kind": string; "
 export type StoreLayout = "fixed" | "full";
 
 export type StoreLoRA = { "name": string; "strength": number; "triggers"?: Array<string>; };
+
+export type StoreLoRAInput = { "name": string; "strength": number; "triggers"?: Array<string> | null; };
 
 export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?: number; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "favourite": boolean; "fileName"?: string; "fileSize"?: number; "height": number; "hidden"?: boolean; "id": number; "issue"?: string; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "prompt": string; "review": string; "setId": string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
@@ -2821,6 +2827,8 @@ export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "ima
 
 export type StoreReference = { "id": number; "role": string; };
 
+export type StoreReferenceInput = { "id": number; "role": string; };
+
 export type StoreSavedWork = { "version": number; "work": StoreWorkDefaults; };
 
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
@@ -2828,6 +2836,8 @@ export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "s
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
 
 export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "served"?: string; "size"?: string; "steps"?: number; };
+
+export type StoreSettingsInput = { "aspect"?: string; "background"?: string; "count"?: number | null; "guidance"?: number | null; "loras"?: Array<StoreLoRAInput> | null; "negative"?: string; "quality"?: string; "references"?: Array<StoreReferenceInput> | null; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number | null; "seed"?: number | null; "served"?: string; "size"?: string; "steps"?: number | null; };
 
 export type StoreTheme = "cool" | "default" | "neutral" | "warm";
 

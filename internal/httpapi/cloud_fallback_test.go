@@ -44,7 +44,7 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 		t.Fatalf("fallbacks: %+v", fallbacks)
 	}
 	ev := stream(t, f, "")
-	body := `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect_ratio":"1:1"}}`
+	body := `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect":"1:1"}}`
 	refused := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
 	if refused.Route() != "cloud.image" {
 		t.Fatalf("the first job should try the cloud: %+v", refused)

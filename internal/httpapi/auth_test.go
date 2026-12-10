@@ -199,7 +199,7 @@ func TestOIDCCookieSession(t *testing.T) {
 	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"blocked","request":{}}`, nil, 403).Body.Close()
 	request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture","request":{"loras":{"adapter":1},"LoRAs":null}}`, nil, 403).Body.Close()
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture","request":{"loras":[{"name":"adapter","strength":1}]}}`, nil, 403).Body.Close()
 	request(t, f, "POST", "/api/auth/logout", "", map[string]string{"Origin": "https://elsewhere.example"}, 403).Body.Close()
 	f.client.Jar = nil
 	// A session is a cookie; its value sent as a bearer token signs no one in.

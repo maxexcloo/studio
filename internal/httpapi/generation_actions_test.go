@@ -241,7 +241,7 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 		return requestOf(t, f, job.ID), item, sent
 	}
 	typed, item, sent := generateRun("image", radiancefake.ImageModel, "@ann lee waves beside @Annie and mail@Ann Lee", "/v1/images/edits")
-	if typed["referenceIds"] != nil || item.Prompt != "@ann lee waves beside @Annie and mail@Ann Lee" || !strings.Contains(string(sent["prompt"]),
+	if typed["references"] != nil || item.Prompt != "@ann lee waves beside @Annie and mail@Ann Lee" || !strings.Contains(string(sent["prompt"]),
 		"The person from reference image 1, a tall woman with red hair, with the same face, hair and build. the person from reference image 1 waves beside @Annie and mail@Ann Lee") {
 		t.Fatalf("an image edit model did not keep the mentioned face, or the typed prompt was lost: %s %q %s", typed, item.Prompt, sent)
 	}
@@ -260,21 +260,21 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 	if got := check(fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":""}}`, radiancefake.ImageModel)); len(got.Problems) != 1 || got.Problems[0].Field != "request.prompt" {
 		t.Fatalf("empty prompt not flagged: %+v", got)
 	}
-	if got := check(fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"x","referenceIds":[%d,%d]}}`, radiancefake.VideoModel, face.ID, face.ID+1)); len(got.Problems) != 1 || got.Problems[0].Field != "request.referenceIds" {
+	if got := check(fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d},{"id":%d}]}}`, radiancefake.VideoModel, face.ID, face.ID+1)); len(got.Problems) != 1 || got.Problems[0].Field != "request.references" {
 		t.Fatalf("too many references not flagged: %+v", got)
 	}
 	if got := check(fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"x"}}`, radiancefake.ImageModel)); len(got.Problems) != 0 {
 		t.Fatalf("a valid request was blocked: %+v", got)
 	}
 	refused := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs",
-		fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"x","referenceIds":[%d,%d]}}`, radiancefake.VideoModel, face.ID, face.ID), nil, 400))
-	if refused["field"] != "request.referenceIds" {
+		fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d},{"id":%d}]}}`, radiancefake.VideoModel, face.ID, face.ID), nil, 400))
+	if refused["field"] != "request.references" {
 		t.Fatalf("refused job did not name its field: %v", refused)
 	}
 
 	run := readJSON[struct{ JobIDs []int64 }](t, request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
 		`{"prompt":"a gum tree","vary":{"axis":"strength","lora":%q,"values":[0.5,1],
-		"base":{"kind":"image","model":%q,"settings":{"loras":["%s:0.8","other:0.3"]}}}}`,
+		"base":{"kind":"image","model":%q,"settings":{"loras":[{"name":%q,"strength":0.8},{"name":"other","strength":0.3}]}}}}`,
 		radiancefake.Adapter, radiancefake.ImageModel, radiancefake.Adapter), nil, 202))
 	first, second := requestOf(t, f, run.JobIDs[0]), requestOf(t, f, run.JobIDs[1])
 	if len(run.JobIDs) != 2 || string(first["seed"]) == "" || string(first["seed"]) != string(second["seed"]) ||
@@ -317,7 +317,7 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
 	const typed = "Glow  FX, a gum tree"
 	run := readJSON[struct{ JobIDs []int64 }](t, request(t, f, "POST", "/api/plugins/compare/comparisons", fmt.Sprintf(
 		`{"prompt":%q,"vary":{"axis":"strength","lora":%q,"values":[0.5,1],
-		"base":{"kind":"image","model":%q,"settings":{"loras":["%s:0.8","other:0.3"],"loraTriggers":{"other":["Rain"]}}}}}`,
+		"base":{"kind":"image","model":%q,"settings":{"loras":[{"name":%q,"strength":0.8},{"name":"other","strength":0.3,"triggers":["Rain"]}]}}}}`,
 		typed, radiancefake.Adapter, radiancefake.ImageModel, radiancefake.Adapter), nil, 202))
 	// The variants run at once and finish in either order.
 	for finished := 0; finished < len(run.JobIDs); finished++ {

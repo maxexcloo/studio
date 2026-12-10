@@ -1,7 +1,6 @@
 package queue
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
@@ -25,58 +24,15 @@ const MaxReferences = 4
 // pictures and a video's is its first frame.
 var defaultRoles = map[string]string{"image": "reference", "video": "start"}
 
-// takeReferences moves a request's referenceIds, given as bare IDs or as {id, role?, strength?},
-// and its referenceRoles onto the job, refusing a strength Radiance cannot honour rather than
-// dropping it, and gives each of the job's references without a role the kind's default.
-func takeReferences(job *store.Job, params map[string]json.RawMessage) error {
-	raw, ok := params["referenceIds"]
-	roles := params["referenceRoles"]
-	delete(params, "referenceIds")
-	delete(params, "referenceRoles")
-	if ok {
-		if err := readReferences(job, raw, roles); err != nil {
-			return err
-		}
-	}
+// roleReferences checks the job's references name images and gives each without a role the
+// kind's default.
+func roleReferences(job *store.Job) error {
 	fallback, known := defaultRoles[job.Route()]
 	for i, ref := range job.References {
 		if !known || ref.ID <= 0 {
 			return ErrReference
 		}
 		job.References[i].Role = cmp.Or(ref.Role, fallback)
-	}
-	return nil
-}
-
-func readReferences(job *store.Job, raw, roles json.RawMessage) error {
-	var items []json.RawMessage
-	named := []string{}
-	if json.Unmarshal(raw, &items) != nil || roles != nil && (json.Unmarshal(roles, &named) != nil || len(named) != len(items)) {
-		return ErrReference
-	}
-	job.References = make([]store.Reference, len(items))
-	for i, item := range items {
-		var ref store.Reference
-		if i < len(named) {
-			ref.Role = named[i]
-		}
-		if json.Unmarshal(item, &ref.ID) != nil {
-			var object struct {
-				ID       int64    `json:"id"`
-				Role     string   `json:"role"`
-				Strength *float64 `json:"strength"`
-			}
-			decoder := json.NewDecoder(bytes.NewReader(item))
-			decoder.DisallowUnknownFields()
-			if decoder.Decode(&object) != nil {
-				return ErrReference
-			}
-			if object.Strength != nil {
-				return fmt.Errorf("%w: Radiance takes no per-reference strength", ErrInvalidJob)
-			}
-			ref.ID, ref.Role = object.ID, cmp.Or(object.Role, ref.Role)
-		}
-		job.References[i] = ref
 	}
 	return nil
 }

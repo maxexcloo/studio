@@ -204,7 +204,7 @@ func (l library) mentions(ctx context.Context, a store.Account, job *store.Job, 
 			if index < 0 {
 				if len(references) >= queue.MaxReferences {
 					if n == 0 {
-						return queue.FieldError{Field: "request.referenceIds",
+						return queue.FieldError{Field: "request.references",
 							Err: fmt.Errorf("%w: there's no reference slot left for %s", queue.ErrReference, p.name)}
 					}
 					break

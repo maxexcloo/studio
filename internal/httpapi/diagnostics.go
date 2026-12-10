@@ -1,14 +1,12 @@
 package httpapi
 
 import (
-	"cmp"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
@@ -127,20 +125,11 @@ func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session)
 }
 
 func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		Kind     string          `json:"kind"`
-		Provider store.Provider  `json:"provider,omitempty"`
-		Model    string          `json:"model"`
-		Request  json.RawMessage `json:"request"`
-	}
-	if !plugin.Decode(w, r, &form) {
+	job, ok := jobInput(w, r)
+	if !ok {
 		return
 	}
-	if strings.TrimSpace(form.Model) == "" || len(form.Request) == 0 || form.Request[0] != '{' {
-		plugin.Problem(w, 400, "Provide a job kind, model and request object")
-		return
-	}
-	job, err := a.Queue.Prepare(r.Context(), session.Account, store.Job{Kind: form.Kind, Provider: cmp.Or(form.Provider, store.ProviderRadiance), Model: form.Model, Request: form.Request})
+	job, err := a.Queue.Prepare(r.Context(), session.Account, job)
 	if !lookup(w, err) {
 		return
 	}
