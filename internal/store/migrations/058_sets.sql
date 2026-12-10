@@ -53,7 +53,9 @@ LEFT JOIN set_titles t ON t.account_id = m.account_id AND t.set_id = m.old;
 DROP INDEX media_set;
 DROP INDEX media_unembedded;
 ALTER TABLE media ADD COLUMN set_ref INTEGER REFERENCES sets(id) ON DELETE SET NULL;
-UPDATE media SET set_ref = m.id FROM set_moves m WHERE m.account_id = media.account_id AND m.old = media.set_id;
+-- Look each row up by set_moves' index; as a join, SQLite can scan media once per set.
+UPDATE media SET set_ref = (SELECT id FROM set_moves m WHERE m.account_id = media.account_id AND m.old = media.set_id)
+WHERE EXISTS (SELECT 1 FROM set_moves m WHERE m.account_id = media.account_id AND m.old = media.set_id);
 ALTER TABLE media DROP COLUMN set_id;
 ALTER TABLE media RENAME COLUMN set_ref TO set_id;
 CREATE INDEX media_set ON media(set_id, created_at, id) WHERE set_id IS NOT NULL;
@@ -62,9 +64,8 @@ CREATE INDEX media_unembedded ON media(id) WHERE embedded = 0 AND deleted_at IS 
 -- A job's set: the one it joins, else its group's, made when the group's first result arrives.
 DROP TRIGGER prompt_history_job;
 ALTER TABLE jobs ADD COLUMN set_id INTEGER REFERENCES sets(id) ON DELETE SET NULL;
-UPDATE jobs SET set_id = m.id FROM set_moves m
-WHERE m.account_id = jobs.account_id
-    AND m.old = coalesce(nullif(jobs.staged_set, ''), nullif(jobs.result_set, ''), CAST(coalesce(jobs.group_id, jobs.id) AS TEXT));
+UPDATE jobs SET set_id = (SELECT id FROM set_moves m WHERE m.account_id = jobs.account_id
+    AND m.old = coalesce(nullif(jobs.staged_set, ''), nullif(jobs.result_set, ''), CAST(coalesce(jobs.group_id, jobs.id) AS TEXT)));
 ALTER TABLE jobs DROP COLUMN staged_set;
 ALTER TABLE jobs DROP COLUMN result_set;
 CREATE INDEX jobs_set ON jobs(set_id) WHERE set_id IS NOT NULL;
