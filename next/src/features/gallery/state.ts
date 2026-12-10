@@ -160,16 +160,18 @@ export const WORK = { finished: "Finished Only" } as const;
 export const COMPARISONS = { compared: "Comparisons", standalone: "Standalone" } as const;
 export const LENGTHS: Record<
   Exclude<Length, "any">,
-  { label: string; test: (s: number) => boolean }
+  { label: string; min?: number; max?: number }
 > = {
-  short: { label: "Up to 5 s", test: (s) => s <= 5 },
-  medium: { label: "6 to 10 s", test: (s) => s > 5 && s <= 10 },
-  long: { label: "Over 10 s", test: (s) => s > 10 },
+  short: { label: "Up to 5 s", max: 5 },
+  medium: { label: "6 to 10 s", min: 5, max: 10 },
+  long: { label: "Over 10 s", min: 10 },
 };
 
 /** A range's start, to the hour, so the list's query key stays put. */
 const since = (d: Exclude<DateRange, "">) =>
   Math.floor((Date.now() - RANGES[d].days * 86_400_000) / 3_600_000) * 3_600_000;
+
+const span = (l: Length): { min?: number; max?: number } => (l === "any" ? {} : LENGTHS[l]);
 
 /** The choices as list query parameters, as studio-web builds them. */
 export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter {
@@ -195,6 +197,8 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     "exclude-disliked": c.hidden || c.rating || c.view === "trash" ? undefined : "1",
     originals: c.originals ? "1" : undefined,
     from: c.date ? String(since(c.date)) : undefined,
+    "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
+    "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,
     similar: t.similar ? String(t.similar.id) : undefined,
     strictness: t.similar ? similarity.strictness : undefined,
     set: t.set?.id,
@@ -236,6 +240,8 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   origins: c.origin,
   tags: c.tag,
   from: c.date ? since(c.date) : undefined,
+  minDuration: kind === "video" ? span(c.length).min : undefined,
+  maxDuration: kind === "video" ? span(c.length).max : undefined,
 });
 /** Applies a saved view's filters to the gallery. */
 export function openView(kind: Kind, view: StoreView) {
@@ -258,6 +264,10 @@ export function openView(kind: Kind, view: StoreView) {
     size: f.sizes ?? [],
     origin: f.origins ?? [],
     tag: f.tags ?? [],
+    length:
+      (Object.keys(LENGTHS) as (keyof typeof LENGTHS)[]).find(
+        (k) => LENGTHS[k].min === f.minDuration && LENGTHS[k].max === f.maxDuration,
+      ) ?? "any",
     date: !days ? "" : days <= 1.5 ? "today" : days <= 8 ? "week" : days <= 31 ? "month" : "year",
   });
 }
