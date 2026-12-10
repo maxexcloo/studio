@@ -20,7 +20,10 @@ func TestRatingsMoveToVariantMedia(t *testing.T) {
 	files, _ := fs.Sub(migrations, "migrations")
 	names, _ := fs.Glob(files, "*.sql")
 	before := fstest.MapFS{}
-	for _, name := range names[:len(names)-1] {
+	for _, name := range names {
+		if name >= "009" {
+			continue
+		}
 		body, _ := fs.ReadFile(files, name)
 		before[name] = &fstest.MapFile{Data: body}
 	}

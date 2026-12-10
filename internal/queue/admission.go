@@ -113,7 +113,7 @@ func (q *Queue) prepareWithFallback(ctx context.Context, a store.Account, job st
 	if err != nil {
 		return job, nil, err
 	}
-	if q.providers[job.Kind] == nil {
+	if q.providers[job.Route()] == nil {
 		return job, nil, ErrUnknownKind
 	}
 	if local, ok := q.fallback(ctx, a, prepared, FallbackLimit); ok {
@@ -126,7 +126,7 @@ func (q *Queue) prepareWithFallback(ctx context.Context, a store.Account, job st
 // ones use; a cloud job past the limit takes its prepared fallback's place when it has one.
 func (q *Queue) charge(fallbacks []*store.Job) func(context.Context, *sql.Tx, int, store.Job) (store.Job, error) {
 	return func(ctx context.Context, tx *sql.Tx, i int, job store.Job) (store.Job, error) {
-		provider, ok := q.providers[job.Kind].(AccountProvider)
+		provider, ok := q.providers[job.Route()].(AccountProvider)
 		if !ok {
 			return job, nil
 		}
@@ -154,21 +154,21 @@ func (q *Queue) Check(ctx context.Context, a store.Account, job store.Job) error
 
 // Prepare checks a job as Admit does and fills in the model's defaults without queueing it.
 func (q *Queue) Prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
-	if q.providers[job.Kind] == nil {
+	if q.providers[job.Route()] == nil {
 		return job, ErrUnknownKind
 	}
 	return q.prepare(ctx, a, job)
 }
 
 func (q *Queue) Credits(job store.Job) int {
-	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
+	if provider, ok := q.providers[job.Route()].(AccountProvider); ok {
 		return provider.Credits(job)
 	}
 	return 0
 }
 
 func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
-	if provider, ok := q.providers[job.Kind].(AccountProvider); ok {
+	if provider, ok := q.providers[job.Route()].(AccountProvider); ok {
 		if err := provider.Authorize(ctx, a, job.Model); err != nil {
 			return job, FieldError{"model", err}
 		}
@@ -182,12 +182,12 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if params == nil {
 		params = map[string]json.RawMessage{}
 	}
-	if upscale, ok := q.providers[job.Kind].(*Upscale); ok {
+	if upscale, ok := q.providers[job.Route()].(*Upscale); ok {
 		if err := upscale.check(ctx, a, job, params); err != nil {
 			return job, err
 		}
 	}
-	if err := plainReferences(job.Kind, params); err != nil {
+	if err := plainReferences(job.Route(), params); err != nil {
 		return job, FieldError{"request.referenceIds", err}
 	}
 	q.frameVideo(ctx, a.ID, job, params)
@@ -199,7 +199,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if err := q.validateReferences(ctx, a.ID, job, params); err != nil {
 		return job, FieldError{"request.referenceIds", err}
 	}
-	if err := q.validateMask(ctx, a.ID, job.Kind, job.Model, params); err != nil {
+	if err := q.validateMask(ctx, a.ID, job.Route(), job.Model, params); err != nil {
 		return job, FieldError{"request.mask", err}
 	}
 	if err := q.fitSize(ctx, job, params); err != nil {
@@ -221,7 +221,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 			return job, FieldError{"request.loras", store.FeatureError("loras")}
 		}
 	}
-	if job.Kind == "image" || job.Kind == "video" || strings.HasPrefix(job.Kind, "cloud.") {
+	if job.Kind != "upscale" {
 		var prompt string
 		if json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
 			return job, FieldError{"request.prompt", fmt.Errorf("%w: describe what you want to create", ErrInvalidJob)}

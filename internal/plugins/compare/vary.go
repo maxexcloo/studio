@@ -59,7 +59,7 @@ func (v variation) variants() ([]variantInput, error) {
 				return nil, errInput
 			}
 			variant.Model, variant.Label = text, text
-			variant.Kind = queue.ReusedKind(strings.TrimPrefix(variant.Kind, "cloud."), text)
+			variant.Provider = queue.ReusedProvider(variant.Kind, text)
 			// LoRAs belong to the base model's family; Grok takes none.
 			if variant.Model != v.Base.Model {
 				delete(variant.Settings, "loras")

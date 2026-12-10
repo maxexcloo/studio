@@ -7,25 +7,25 @@ import (
 	"strings"
 )
 
-// Backend is where Dream makes a kind of media.
-type Backend string
+// Provider is where a kind of media is made: on Radiance or in the cloud.
+type Provider string
 
 const (
-	BackendCloud    Backend = "cloud"
-	BackendRadiance Backend = "radiance"
+	ProviderCloud    Provider = "cloud"
+	ProviderRadiance Provider = "radiance"
 )
 
 // WorkDefaults are Settings › Defaults: each kind's default model, where Dream runs for
 // every account and the starting video length, Dream's too (0 for each model's own). Blank models
 // leave the choice to the client.
 type WorkDefaults struct {
-	ImageModel        string  `json:"imageModel"`
-	VideoModel        string  `json:"videoModel"`
-	EditModel         string  `json:"editModel"`
-	TextModel         string  `json:"textModel"`
-	DreamImageBackend Backend `json:"dreamImageBackend"`
-	DreamVideoBackend Backend `json:"dreamVideoBackend"`
-	VideoSeconds      int     `json:"videoSeconds"`
+	ImageModel         string   `json:"imageModel"`
+	VideoModel         string   `json:"videoModel"`
+	EditModel          string   `json:"editModel"`
+	TextModel          string   `json:"textModel"`
+	DreamImageProvider Provider `json:"dreamImageProvider"`
+	DreamVideoProvider Provider `json:"dreamVideoProvider"`
+	VideoSeconds       int      `json:"videoSeconds"`
 }
 
 // SavedWork is Settings › Defaults as an administrator saved it, with the version a later save names.
@@ -39,7 +39,7 @@ var ErrWorkDefaults = errors.New("Choose model IDs, radiance or cloud for Dream,
 
 // DefaultWork is Settings › Defaults before an administrator saves it: Dream runs on Radiance.
 func DefaultWork() WorkDefaults {
-	return WorkDefaults{DreamImageBackend: BackendRadiance, DreamVideoBackend: BackendRadiance}
+	return WorkDefaults{DreamImageProvider: ProviderRadiance, DreamVideoProvider: ProviderRadiance}
 }
 
 // Work reads Settings › Defaults and its version.
@@ -49,19 +49,19 @@ func (s *Store) Work(ctx context.Context) (WorkDefaults, int64, error) {
 	return work, version, err
 }
 
-// DreamBackend is where Dream makes kind ("image" or "video").
-func (w WorkDefaults) DreamBackend(kind string) Backend {
+// DreamProvider is where Dream makes kind ("image" or "video").
+func (w WorkDefaults) DreamProvider(kind string) Provider {
 	if kind == "video" {
-		return w.DreamVideoBackend
+		return w.DreamVideoProvider
 	}
-	return w.DreamImageBackend
+	return w.DreamImageProvider
 }
 
-// Valid reports whether the defaults name trimmed model IDs, a Dream backend and a known length.
+// Valid reports whether the defaults name trimmed model IDs, a Dream provider and a known length.
 func (w WorkDefaults) Valid() bool {
 	models := []string{w.ImageModel, w.VideoModel, w.EditModel, w.TextModel}
-	backends := []Backend{BackendRadiance, BackendCloud}
+	providers := []Provider{ProviderRadiance, ProviderCloud}
 	return !slices.ContainsFunc(models, func(m string) bool { return len(m) > 256 || strings.TrimSpace(m) != m }) &&
-		slices.Contains(backends, w.DreamImageBackend) && slices.Contains(backends, w.DreamVideoBackend) &&
+		slices.Contains(providers, w.DreamImageProvider) && slices.Contains(providers, w.DreamVideoProvider) &&
 		slices.Contains([]int{0, 5, 8, 10, 15}, w.VideoSeconds)
 }

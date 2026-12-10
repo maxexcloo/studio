@@ -156,8 +156,8 @@ func (s *service) jobFinished(account int64, value any) {
 	}
 }
 
-func (s *service) models(kind string, provider store.Backend) []string {
-	if provider == store.BackendCloud {
+func (s *service) models(kind string, provider store.Provider) []string {
+	if provider == store.ProviderCloud {
 		switch kind {
 		case "image":
 			return s.CloudImageModels

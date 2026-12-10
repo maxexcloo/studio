@@ -15,7 +15,7 @@ import (
 // refuses one larger than the model makes, once the model's card states its limits.
 func (q *Queue) fitSize(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
 	var size string
-	if job.Kind != "image" || json.Unmarshal(params["size"], &size) != nil {
+	if job.Route() != "image" || json.Unmarshal(params["size"], &size) != nil {
 		return nil
 	}
 	width, height := radiance.Size(size)
@@ -44,7 +44,7 @@ func (q *Queue) fitSize(ctx context.Context, job store.Job, params map[string]js
 // it makes one, since Radiance refuses it on an opaque model.
 func (q *Queue) fitBackground(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
 	var background string
-	if job.Kind != "image" || json.Unmarshal(params["background"], &background) != nil || background != "transparent" {
+	if job.Route() != "image" || json.Unmarshal(params["background"], &background) != nil || background != "transparent" {
 		return nil
 	}
 	card, _, err := q.knownCard(ctx, job.Model)
@@ -78,7 +78,7 @@ func (q *Queue) checkSeconds(ctx context.Context, job store.Job, params map[stri
 		raw = json.RawMessage(text)
 	}
 	seconds, err := strconv.ParseFloat(string(raw), 64)
-	if job.Kind != "video" || err != nil {
+	if job.Route() != "video" || err != nil {
 		return nil
 	}
 	card, _, err := q.knownCard(ctx, job.Model)

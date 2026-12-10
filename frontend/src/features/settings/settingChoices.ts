@@ -51,7 +51,7 @@ export function useSettingChoices(list: Setting[]) {
     const remote = (kind: string): Choice[] => {
       if (kind === "image" || kind === "video")
         return (cloudModels ?? []).flatMap((model) =>
-          model?.id && model.kind === `cloud.${kind}`
+          model?.id && model.kind === kind
             ? [{ value: model.id, label: modelName(model.id), group: "Cloud" }]
             : [],
         );

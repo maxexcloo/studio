@@ -113,7 +113,8 @@ export function useGenerate() {
   const { current } = useCurrent();
   const reasons = () => blockers(draft(), current(), usage.data);
   const job = () => ({
-    kind: current()!.cloud ? `cloud.${composer.kind}` : composer.kind,
+    kind: composer.kind,
+    provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
     model: current()!.id,
     request: request(draft(), current()!),
   });
@@ -136,6 +137,7 @@ export function useGenerate() {
           base: {
             kind: body.kind,
             model: body.model,
+            provider: body.provider,
             settings: { ...(body.request as Record<string, JSONValue>), n: 1 },
           },
           values: axis === "seed" || axis === "lora" ? values.map(Number) : values,
