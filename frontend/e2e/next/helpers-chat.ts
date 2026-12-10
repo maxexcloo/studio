@@ -27,7 +27,7 @@ export async function openChat(page: Page, title: string) {
   await open(page, "/chat");
   if (isPhone(page)) await page.getByRole("button", { name: "Chats", exact: true }).click();
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
-  await chats.getByRole("textbox", { name: "Search Chats", exact: true }).fill(title);
+  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(title);
   await chats.getByText(title, { exact: true }).click();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
 }
