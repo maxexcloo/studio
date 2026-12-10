@@ -40,7 +40,7 @@ test("Library opens on its sections and each one has its own address @shared", a
   await expect(page).not.toHaveURL(/\/library/);
 });
 
-test("A guide is created, saved as a new version and deleted", async ({ page }) => {
+test("A guide is created, saved as a new version and deleted, with an Undo", async ({ page }) => {
   const name = unique("Coastal guide");
   await newGuide(page, name, "Favour sea light.");
   await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
@@ -53,10 +53,6 @@ test("A guide is created, saved as a new version and deleted", async ({ page }) 
 
   await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: /^Delete/ })
-    .getByRole("button", { name: "Delete", exact: true })
-    .click();
   await expect(page.getByRole("button", { name: `More for ${name}`, exact: true })).toHaveCount(0);
 });
 
