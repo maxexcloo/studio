@@ -33,6 +33,7 @@ export default function Viewer() {
     marks = useMarks();
   const kind = (): Kind => (location.pathname.startsWith("/videos") ? "video" : "image");
   const source = useMediaList(() => filterOf(kind(), choices(kind()), transient(kind())));
+  const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
   const [ui, setUi] = createSignal(true);
   const [strip, setStrip] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
