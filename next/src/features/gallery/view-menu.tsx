@@ -36,7 +36,7 @@ const TILES = [
 const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
-/** The View menu: views, saved views, collections, Save View and Tile Size; its button names the view and its count. */
+/** The View menu: views, saved views, collections, Save View and Tile Size; its button shows the view and its count, named by the view alone. */
 export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
   const me = useMe(),
@@ -163,7 +163,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
         >
           <span class="truncate">{label()}</span>
           <Show when={props.count}>
-            <span class="font-normal text-muted tabular-nums">{props.count}</span>
+            <span aria-hidden="true" class="font-normal text-muted tabular-nums">
+              {props.count}
+            </span>
           </Show>
           <Icon of={ChevronDown} class="size-4 shrink-0 text-muted" />
         </Button>
