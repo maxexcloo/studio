@@ -1,6 +1,7 @@
 import { Film, Image, MessageSquare, WandSparkles } from "lucide";
 import { createSignal } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
 
 /** The owner's page order. */
@@ -32,6 +33,6 @@ export const scrollToTop = (p: Page) => scrollers.get(p)?.scrollTo({ top: 0, beh
 
 let pager: HTMLElement | undefined;
 export const setPager = (el: HTMLElement) => (pager = el);
-/** Slides the phone pager between the conversation list and Chat. */
+/** Slides the phone pager between the conversation list and Chat; desktop has no list slot. */
 export const showConversations = (show: boolean) =>
-  pager?.scrollTo({ left: show ? 0 : pager.clientWidth, behavior: "smooth" });
+  !desktop() && pager?.scrollTo({ left: show ? 0 : pager.clientWidth, behavior: "smooth" });

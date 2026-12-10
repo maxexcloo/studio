@@ -1,5 +1,6 @@
+import { useLocation, useNavigate } from "@solidjs/router";
 import { MessageSquarePlus } from "lucide";
-import { createSignal, Errored, Loading, Show } from "solid-js";
+import { createEffect, createSignal, Errored, Loading, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { chatItems, useChats, useDeleteChat, useRenameChat } from "../../queries/chat";
@@ -11,11 +12,12 @@ import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { current, deleting, renaming, setCurrent, setDeleting, setRenaming } from "./current";
 import { handover } from "./links";
-import { ChatList, openChat } from "./list";
+import { ChatList, useOpenChat } from "./list";
 import { Thread } from "./thread";
 
 /** Chat: the list beside the thread on desktop; on phones the list is the pager page to the left. */
 export default function Chat() {
+  const openChat = useOpenChat();
   return (
     <div class="mx-auto flex h-full max-w-6xl gap-6 md:px-6">
       <Show when={desktop()}>
@@ -38,7 +40,25 @@ export default function Chat() {
 /** The open chat: a handed-over draft starts a new one; otherwise the one picked, or the latest. */
 function Open() {
   const chats = useChats(() => "");
-  const id = () => (handover() ? "new" : (current() ?? chatItems(chats.data)[0]?.id ?? "new"));
+  const location = useLocation();
+  const navigate = useNavigate();
+  // `/chat/<id>` opens that chat, which the page keeps while another page shows.
+  const linked = () => {
+    const [, p, chat] = location.pathname.split("/");
+    return p === "chat" ? chat : undefined;
+  };
+  createEffect(linked, (chat) => {
+    if (chat) setCurrent(chat);
+  });
+  const id = () =>
+    handover() ? "new" : (linked() ?? current() ?? chatItems(chats.data)[0]?.id ?? "new");
+  // A bare `/chat` takes the address of the chat it shows.
+  createEffect(
+    () => (location.pathname === "/chat" ? id() : undefined),
+    (chat) => {
+      if (chat) navigate(`/chat/${chat}`, { replace: true, scroll: false });
+    },
+  );
   return (
     <Errored
       fallback={(_e, reset) => (
@@ -48,6 +68,7 @@ function Open() {
             variant="secondary"
             onClick={() => {
               setCurrent(undefined);
+              navigate("/chat", { replace: true });
               reset();
             }}
           >
@@ -64,6 +85,7 @@ function Open() {
 function Dialogs() {
   const rename = useRenameChat();
   const remove = useDeleteChat();
+  const navigate = useNavigate();
   const [title, setTitle] = createSignal(() => renaming()?.title ?? "");
   const save = () => {
     const c = renaming()!;
@@ -108,7 +130,10 @@ function Dialogs() {
         onConfirm={() => {
           const c = deleting()!;
           remove.mutate(c.id);
-          if (current() === c.id) setCurrent(undefined);
+          if (current() === c.id) {
+            setCurrent(undefined);
+            navigate("/chat", { replace: true });
+          }
         }}
       >
         The chat and its messages are deleted. Results it made stay in your gallery.

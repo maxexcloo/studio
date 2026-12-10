@@ -29,6 +29,8 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
     return move(panel.offsetHeight);
   };
   const drag = (down: PointerEvent) => {
+    // The header's buttons aren't handles: WebKit sends a captured pointer's click to the handle, so Close never fired.
+    if ((down.target as Element).closest("button")) return;
     const handle = down.currentTarget as HTMLElement,
       h = panel.offsetHeight,
       start = down.clientY - y;

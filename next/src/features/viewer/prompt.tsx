@@ -119,6 +119,8 @@ export function PromptField(props: {
           class="max-h-32 border-0! bg-transparent! px-0! py-2 text-sm text-white shadow-none!"
           ref={(el) => requestAnimationFrame(() => el.focus())}
           onKeyDown={(e) => {
+            // Shortcuts skip text fields, so Escape leaves the prompt here.
+            if (e.key === "Escape" && !e.isComposing) return props.onDone();
             if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
             e.preventDefault();
             generate();
