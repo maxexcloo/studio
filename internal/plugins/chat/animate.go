@@ -66,7 +66,7 @@ type animateBrief struct {
 }
 
 func (s *service) animateBrief(ctx context.Context, a store.Account, models []radiance.Model, input AnimateInput) (animateBrief, error) {
-	video, err := generation(models, input.GenerationModel)
+	video, err := s.generation(ctx, models, input.GenerationModel)
 	if err != nil || video.Kind != "video" {
 		return animateBrief{}, errGeneration
 	}
