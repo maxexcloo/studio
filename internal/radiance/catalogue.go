@@ -141,12 +141,20 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		if json.Unmarshal(card, &model) != nil || json.Unmarshal(card, &fields) != nil || model.ID == "" || model.Parent != "" {
 			continue
 		}
-		model.Card = card
 		pool, member := poolOf[model.ID]
 		model.Member = member
-		if capabilities := present(fields["capabilities"]); capabilities != nil && !bytes.Equal(capabilities, known[model.ID].Capabilities) {
+		switch capabilities, stored := present(fields["capabilities"]), known[model.ID].Capabilities; {
+		case capabilities != nil && !bytes.Equal(capabilities, stored):
 			seen[model.ID] = capabilities
+		// Radiance forgets a model's capabilities when it restarts until the model opens again, so
+		// its card takes those Radiance last listed.
+		case capabilities == nil && stored != nil:
+			fields["capabilities"] = stored
+			if card, err = json.Marshal(fields); err != nil || json.Unmarshal(stored, &model.Capabilities) != nil {
+				continue
+			}
 		}
+		model.Card = card
 		if account.AllowsModel(model.ID) && !restricted[model.ID] && !restricted[pool] {
 			model.Family = cmp.Or(model.Metadata.Family, known[model.ID].Family)
 			models = append(models, model)
