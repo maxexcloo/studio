@@ -32,7 +32,7 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 		ids = append(ids, item.ID)
 	}
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(t.Context(), "UPDATE media SET parent_id=? WHERE id=?; UPDATE media SET created_at=id*1000", ids[0], ids[2])
+		_, err := tx.ExecContext(t.Context(), "UPDATE media SET parent_id=? WHERE id=?; UPDATE media SET created_at=id*1000, duration=id*4", ids[0], ids[2])
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -55,6 +55,11 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	if len(search.Items) != 1 || search.Items[0].ID != ids[0] {
 		t.Fatalf("wrong search result: %+v", search)
 	}
+	lengths := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?min-duration=5&max-duration=10", "", nil, 200))
+	if len(lengths.Items) != 1 || lengths.Items[0].ID != ids[1] {
+		t.Fatalf("wrong duration result: %+v", lengths)
+	}
+	request(t, f, "GET", "/api/media?min-duration=long", "", nil, 400).Body.Close()
 	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets", "", nil, 200))
 	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo || sets.Items[0].Cover != ids[2] || sets.Items[1].Cover != ids[1] {
 		t.Fatalf("wrong gallery sets: %+v", sets)
@@ -71,6 +76,11 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	if len(versions) != 2 || versions[0].ID != ids[0] || versions[1].ID != ids[2] {
 		t.Fatal("wrong lineage")
 	}
+	mid := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views", `{"name":"Mid","filters":{"minDuration":5,"maxDuration":10}}`, nil, 201))
+	if views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
+		t.Fatalf("view ignores duration: %+v", views)
+	}
+	request(t, f, "DELETE", "/api/gallery/views/"+mid.ID, "", nil, 204).Body.Close()
 	view := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views", `{"name":"Creek","filters":{"q":"Bottlebrush","trash":false}}`, nil, 201))
 	request(t, f, "PUT", "/api/gallery/views/"+view.ID, `{"name":"Streams","filters":{"kind":"video"}}`, nil, 200).Body.Close()
 	views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200))

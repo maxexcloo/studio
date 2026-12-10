@@ -38,11 +38,14 @@ type GalleryFilter struct {
 	ExcludeDisliked bool   `json:"excludeDisliked,omitempty"`
 	From            *int64 `json:"from,omitempty"`
 	Until           *int64 `json:"until,omitempty"`
-	Set             string `json:"set,omitempty"`
-	Video           *bool  `json:"hasVideo,omitempty"`
-	Trash           bool   `json:"trash,omitempty"`
-	Search          string `json:"q,omitempty"`
-	Sort            string `json:"sort,omitempty"`
+	// MinDuration and MaxDuration keep durations over the first and up to the second, in seconds.
+	MinDuration *float64 `json:"minDuration,omitempty"`
+	MaxDuration *float64 `json:"maxDuration,omitempty"`
+	Set         string   `json:"set,omitempty"`
+	Video       *bool    `json:"hasVideo,omitempty"`
+	Trash       bool     `json:"trash,omitempty"`
+	Search      string   `json:"q,omitempty"`
+	Sort        string   `json:"sort,omitempty"`
 	// Seed orders the random and variety sorts.
 	Seed string `json:"seed,omitempty"`
 	// IDs keeps only these items, in this order, such as Similar's ranking.
@@ -297,6 +300,12 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	}
 	if filter.Until != nil {
 		add("created_at < ?", *filter.Until)
+	}
+	if filter.MinDuration != nil {
+		add("duration > ?", *filter.MinDuration)
+	}
+	if filter.MaxDuration != nil {
+		add("duration <= ?", *filter.MaxDuration)
 	}
 	if filter.Set != "" {
 		add("set_id = ?", filter.Set)

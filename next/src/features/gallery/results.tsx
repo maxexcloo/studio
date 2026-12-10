@@ -19,7 +19,6 @@ import {
   choices,
   clearFilters,
   filterOf,
-  LENGTHS,
   selecting,
   setTransient,
   transient,
@@ -67,13 +66,7 @@ export function Results(props: {
           ...(jumped() ? (newer.data?.pages.flatMap((p) => p.items ?? []) ?? []).reverse() : []),
           ...(list.data?.pages.flatMap((p) => p.items ?? []) ?? []),
         ]
-    ).filter(
-      (m) =>
-        (trash() ? !!m.deletedAt : !m.deletedAt) &&
-        (props.kind !== "video" ||
-          c().length === "any" ||
-          LENGTHS[c().length as keyof typeof LENGTHS].test(m.duration)),
-    ),
+    ).filter((m) => (trash() ? !!m.deletedAt : !m.deletedAt)),
   );
   const work = createMemo(() =>
     (c().view === "all" && !c().work && !jumped() && !transient(props.kind).set
