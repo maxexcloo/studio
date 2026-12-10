@@ -37,12 +37,7 @@ export function GuideDialog(props: { model: string; binding?: LibraryEntry; onCl
       .then(done, () => {});
   };
   return (
-    <Modal
-      open
-      onOpenChange={() => props.onClose()}
-      title={`${props.model} Guide`}
-      class="w-[min(26rem,calc(100vw-2rem))]"
-    >
+    <Modal open onOpenChange={() => props.onClose()} title={`${props.model} Guide`} size="sm">
       <div class="space-y-4 px-6 pb-5">
         <div class="space-y-1.5">
           <Select

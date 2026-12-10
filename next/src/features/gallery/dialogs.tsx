@@ -103,12 +103,7 @@ function AskDialog(props: { ask: Ask; onClose: () => void }) {
     props.onClose();
   };
   return (
-    <Modal
-      open
-      onOpenChange={(o) => !o && props.onClose()}
-      title={props.ask.title}
-      class="w-[min(30rem,calc(100vw-2rem))]"
-    >
+    <Modal open onOpenChange={(o) => !o && props.onClose()} title={props.ask.title} size="lg">
       <form onSubmit={submit} class="space-y-4 px-6 pb-5">
         <Show
           when={props.ask.long}
@@ -157,12 +152,7 @@ function RenameDialog(props: { item: StoreMedia; onClose: () => void }) {
     props.onClose();
   };
   return (
-    <Modal
-      open
-      onOpenChange={(o) => !o && props.onClose()}
-      title="Title & Notes"
-      class="w-[min(30rem,calc(100vw-2rem))]"
-    >
+    <Modal open onOpenChange={(o) => !o && props.onClose()} title="Title & Notes" size="lg">
       <form onSubmit={save} class="space-y-4 px-6 pb-5">
         <TextField
           label="Title"

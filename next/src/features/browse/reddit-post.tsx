@@ -119,7 +119,7 @@ export function Post(props: { post?: RedditPost; onClose: () => void }) {
                 target="_blank"
                 rel="noreferrer"
               >
-                Open on Reddit <Icon of={ExternalLink} class="size-4" />
+                Open on Reddit <Icon of={ExternalLink} />
               </a>
             </div>
             <Show when={comments()}>

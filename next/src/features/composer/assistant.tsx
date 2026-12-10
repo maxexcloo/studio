@@ -109,7 +109,7 @@ function Tools() {
                   }
                 >
                   <span class="flex items-center gap-2">
-                    <Icon of={Music} class="size-4" />
+                    <Icon of={Music} />
                     Write Soundtrack
                   </span>
                 </Choice>
@@ -140,12 +140,7 @@ function Tools() {
           </Show>
         )}
       </Chip>
-      <Modal
-        open={custom()}
-        onOpenChange={setCustom}
-        title="Ask for a Change"
-        class="w-[min(28rem,calc(100vw-2rem))]"
-      >
+      <Modal open={custom()} onOpenChange={setCustom} title="Ask for a Change" size="md">
         <form
           class="space-y-3 px-6 pb-5"
           onSubmit={(e) => {

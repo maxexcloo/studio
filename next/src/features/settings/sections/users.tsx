@@ -130,7 +130,7 @@ export default function Users() {
                 dialog()!.kind as "new"
               ]
             }
-            class="w-[min(28rem,calc(100vw-2rem))]"
+            size="md"
           >
             <AccountForm
               dialog={dialog()!}

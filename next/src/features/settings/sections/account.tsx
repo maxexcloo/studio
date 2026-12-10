@@ -85,12 +85,7 @@ export default function Account() {
           </Row>
         </Show>
       </Group>
-      <Modal
-        open={changing()}
-        onOpenChange={setChanging}
-        title="Change Password"
-        class="w-[min(26rem,calc(100vw-2rem))]"
-      >
+      <Modal open={changing()} onOpenChange={setChanging} title="Change Password" size="sm">
         <ChangePassword onDone={() => setChanging(false)} />
       </Modal>
     </>

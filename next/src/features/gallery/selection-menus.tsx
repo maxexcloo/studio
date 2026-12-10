@@ -16,7 +16,7 @@ type Each = (fn: (m: StoreMedia) => void) => () => void;
 const trigger = (label: string) => (p: object) => (
   <Button {...p} variant="ghost" size="sm" class="shrink-0">
     {label}
-    <Icon of={ChevronDown} class="size-4" />
+    <Icon of={ChevronDown} />
   </Button>
 );
 

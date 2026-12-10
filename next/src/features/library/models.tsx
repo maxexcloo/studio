@@ -71,7 +71,7 @@ export function Models() {
     <>
       <Toolbar q={q()} onQ={setQ} noun="Models">
         <Button variant="secondary" onClick={() => setDupes(true)}>
-          <Icon of={Copy} class="size-4" />
+          <Icon of={Copy} />
           Duplicates
         </Button>
       </Toolbar>
@@ -130,12 +130,7 @@ export function Models() {
       </Rows>
       <Show when={card()}>
         {(m) => (
-          <Modal
-            open
-            onOpenChange={() => setCard(undefined)}
-            title={m().id}
-            class="w-[min(30rem,calc(100vw-2rem))]"
-          >
+          <Modal open onOpenChange={() => setCard(undefined)} title={m().id} size="lg">
             <div class="space-y-3 px-6 pb-5 text-sm">
               <p class="text-muted">Radiance owns this card; Studio shows it as it is.</p>
               <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
@@ -168,12 +163,7 @@ function Duplicates(props: { onClose: () => void }) {
   const merge = useMerge();
   const groups = () => Object.entries(dupes.data ?? {});
   return (
-    <Modal
-      open
-      onOpenChange={() => props.onClose()}
-      title="Duplicates"
-      class="w-[min(30rem,calc(100vw-2rem))]"
-    >
+    <Modal open onOpenChange={() => props.onClose()} title="Duplicates" size="lg">
       <div class="space-y-3 px-6 pb-5">
         <For each={groups()} fallback={<p class="text-sm text-muted">No duplicates.</p>}>
           {([name, list]) => (

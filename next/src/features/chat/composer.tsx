@@ -162,7 +162,7 @@ export function Composer(props: {
 
   return (
     <form
-      class="relative shrink-0 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pb-4"
+      class="relative shrink-0 pt-1 pb-(--safe-bottom) md:pb-4"
       onSubmit={(e) => {
         e.preventDefault();
         void send();
@@ -190,7 +190,7 @@ export function Composer(props: {
             <For each={attachments()}>
               {(a) => (
                 <span class="flex h-11 items-center gap-2 rounded-md bg-default pr-1 pl-1 text-xs">
-                  <Show when={a.url} fallback={<Icon of={FileText} class="ml-1 size-4" />}>
+                  <Show when={a.url} fallback={<Icon of={FileText} class="ml-1" />}>
                     <img src={a.url} alt="" class="size-9 rounded-sm object-cover" />
                   </Show>
                   <span class="max-w-32 truncate">{a.name}</span>

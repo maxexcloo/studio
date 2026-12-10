@@ -87,7 +87,7 @@ function Form(props: { request: Request; onClose: () => void }) {
         <div class="flex items-center gap-2">
           <Show when={!isNew()}>
             <Button variant="ghost" onClick={() => setShowVersions((v) => !v)}>
-              <Icon of={History} class="size-4" />
+              <Icon of={History} />
               Versions
             </Button>
           </Show>
@@ -135,7 +135,7 @@ function Form(props: { request: Request; onClose: () => void }) {
       <div class="space-y-4">
         <Show when={props.request.proposal}>
           <p class="flex items-start gap-2 rounded-md bg-default px-3 py-2 text-sm">
-            <Icon of={Sparkles} class="mt-0.5 size-4 shrink-0" />
+            <Icon of={Sparkles} class="mt-0.5 shrink-0" />
             Studio drafted this from your recent work. Approve adds it to Library as it is; Decline
             drops it.
           </p>

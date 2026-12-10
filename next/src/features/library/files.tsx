@@ -39,7 +39,7 @@ export function Files() {
     <>
       <Toolbar q={q()} onQ={setQ} noun="Files">
         <Button variant="secondary" onClick={() => setAdding(true)}>
-          <Icon of={Plus} class="size-4" />
+          <Icon of={Plus} />
           Add File…
         </Button>
       </Toolbar>
@@ -146,12 +146,7 @@ function AddFile(props: { onClose: () => void }) {
   const dir = () => Object.keys(FOLDERS).find((k) => FOLDERS[k] === folder())!;
   const valid = () => /^https?:\/\/\S+$/.test(url());
   return (
-    <Modal
-      open
-      onOpenChange={() => props.onClose()}
-      title="Add File"
-      class="w-[min(28rem,calc(100vw-2rem))]"
-    >
+    <Modal open onOpenChange={() => props.onClose()} title="Add File" size="md">
       <form
         class="space-y-4 px-6 pb-5"
         onSubmit={(e) => {
@@ -195,12 +190,7 @@ function Rename(props: { file: AgentFile; onClose: () => void }) {
   const [error, setError] = createSignal("");
   const changed = () => name().trim() && name().trim() !== props.file.name;
   return (
-    <Modal
-      open
-      onOpenChange={() => props.onClose()}
-      title="File Name"
-      class="w-[min(26rem,calc(100vw-2rem))]"
-    >
+    <Modal open onOpenChange={() => props.onClose()} title="File Name" size="sm">
       <form
         class="space-y-4 px-6 pb-5"
         onSubmit={(e) => {

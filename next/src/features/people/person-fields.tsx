@@ -40,7 +40,7 @@ export function PersonFields(props: {
             disabled={!props.images.length || ideas.isPending}
             onClick={suggest}
           >
-            <Icon of={Sparkles} class="size-4" />
+            <Icon of={Sparkles} />
             Suggest Name
           </Button>
         </Show>
@@ -80,7 +80,7 @@ export function PersonFields(props: {
                     aria-label="Image Actions"
                     class="absolute top-1 right-1 grid size-8 place-items-center rounded-full bg-black/60 text-white"
                   >
-                    <Icon of={Ellipsis} class="size-4" />
+                    <Icon of={Ellipsis} />
                   </button>
                 )}
                 items={[

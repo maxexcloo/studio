@@ -80,7 +80,7 @@ export function Side(props: {
             placement="bottom-start"
             trigger={(p) => (
               <Button {...p} size="sm" variant="ghost">
-                <Icon of={Plus} class="size-4" />
+                <Icon of={Plus} />
                 Add
               </Button>
             )}

@@ -14,12 +14,7 @@ export function Confirm(props: {
   children?: JSX.Element;
 }) {
   return (
-    <Modal
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      title={props.title}
-      class="w-[min(26rem,calc(100vw-2rem))]"
-    >
+    <Modal open={props.open} onOpenChange={props.onOpenChange} title={props.title} size="sm">
       <div class="space-y-4 px-6 pb-5 text-sm text-muted">
         {props.children}
         <DialogFooter>

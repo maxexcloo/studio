@@ -98,7 +98,7 @@ function Dialogs() {
         open={!!renaming()}
         onOpenChange={(open) => !open && setRenaming(undefined)}
         title="Rename Chat"
-        class="w-[min(26rem,calc(100vw-2rem))]"
+        size="sm"
       >
         <form
           class="space-y-4 px-6 pb-5"

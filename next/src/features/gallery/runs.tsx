@@ -56,7 +56,7 @@ function Heading(props: { run: StoreGallerySet; count: number }) {
   return (
     <div class="flex items-center justify-between gap-2 px-2 pt-2 md:px-0">
       <h2 class="flex min-w-0 items-center gap-2 text-sm font-semibold">
-        <Icon of={MessageSquare} class="size-4 shrink-0" />
+        <Icon of={MessageSquare} class="shrink-0" />
         <span class="truncate">
           {originName(props.run.origin)}
           {props.run.originDetail ? ` · ${props.run.originDetail}` : ""}
@@ -138,7 +138,7 @@ export function Runs(props: { kind: Kind }) {
                             })
                           }
                         >
-                          <Icon of={Pencil} class="size-4" />
+                          <Icon of={Pencil} />
                         </Button>
                       }
                       details={[

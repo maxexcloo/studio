@@ -6,6 +6,12 @@ import { Show } from "solid-js";
 import { Button } from "./button";
 import { Icon } from "./icon";
 
+const widths = {
+  sm: "w-[min(26rem,calc(100vw-2rem))]",
+  md: "w-[min(28rem,calc(100vw-2rem))]",
+  lg: "w-[min(30rem,calc(100vw-2rem))]",
+};
+
 /**
  * HeroUI's modal on a Kobalte dialog, scrolling inside. Kobalte has no entering state, so the
  * container carries HeroUI's `data-entering` from mount and plays the enter animation once.
@@ -14,6 +20,7 @@ export function Modal(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  size?: keyof typeof widths;
   class?: string;
   children: JSX.Element;
 }) {
@@ -24,7 +31,11 @@ export function Modal(props: {
         <div class="modal__backdrop pointer-events-none">
           <div class="modal__container" data-entering="true" data-placement="center">
             <Dialog.Content
-              class={["modal__dialog modal__dialog--scroll-inside p-0!", props.class]}
+              class={[
+                "modal__dialog modal__dialog--scroll-inside p-0!",
+                widths[props.size ?? "md"],
+                props.class,
+              ]}
               data-placement="center"
             >
               <div class="modal__header flex-row! items-center px-6 pt-5 pb-2">

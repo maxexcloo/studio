@@ -84,14 +84,11 @@ export function Past() {
               <Show when={r.choice === "like"}>
                 <Icon
                   of={Star}
-                  class="pointer-events-none absolute bottom-1 left-1 size-4 fill-white text-white"
+                  class="pointer-events-none absolute bottom-1 left-1 fill-white text-white"
                 />
               </Show>
               <Show when={r.hidden}>
-                <Icon
-                  of={EyeOff}
-                  class="pointer-events-none absolute bottom-1 left-1 size-4 text-white"
-                />
+                <Icon of={EyeOff} class="pointer-events-none absolute bottom-1 left-1 text-white" />
               </Show>
               <Show when={r.choice === "pass"}>
                 <Button
