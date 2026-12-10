@@ -23,7 +23,7 @@ func TestMessageContentMovesToItsColumn(t *testing.T) {
 	names, _ := fs.Glob(migrations, "*.sql")
 	before := fstest.MapFS{}
 	for _, name := range names {
-		if name < "008" {
+		if name < "009" {
 			body, _ := fs.ReadFile(migrations, name)
 			before[name] = &fstest.MapFile{Data: body}
 		}

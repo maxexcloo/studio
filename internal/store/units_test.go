@@ -38,12 +38,12 @@ func TestMigrationsUseEpochDaysAndMilliseconds(t *testing.T) {
 		pluginsBefore(t, db, p.name, p.dir, "")
 	}
 	for query, want := range map[string]int64{
-		"SELECT day FROM cloud_usage":              20797,
-		"SELECT day FROM dream_quota_resets":       2,
-		"SELECT expires_at FROM mcp_upload_claims": 1700000000000,
-		"SELECT count(*) FROM chat_messages WHERE value->>'$.role' IS NULL AND value->>'$.content'='hi'": 1,
-		"SELECT count(*) FROM pragma_table_info('taste_work') WHERE name='path'":                         0,
-		"SELECT count(*) FROM pragma_table_info('dream_jobs') WHERE name='request'":                      0,
+		"SELECT day FROM cloud_usage":                                                        20797,
+		"SELECT day FROM dream_quota_resets":                                                 2,
+		"SELECT expires_at FROM mcp_upload_claims":                                           1700000000000,
+		"SELECT count(*) FROM chat_messages WHERE value->>'$.role' IS NULL AND content='hi'": 1,
+		"SELECT count(*) FROM pragma_table_info('taste_work') WHERE name='path'":             0,
+		"SELECT count(*) FROM pragma_table_info('dream_jobs') WHERE name='request'":          0,
 	} {
 		var got int64
 		if err := db.read.QueryRowContext(ctx, query).Scan(&got); err != nil || got != want {
