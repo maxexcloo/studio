@@ -10,7 +10,7 @@ import (
 
 func TestMigrationSplitsJobKindFromProvider(t *testing.T) {
 	ctx := t.Context()
-	file := databaseBefore(t, "052",
+	file := databaseBefore(t, "053",
 		"INSERT INTO accounts(subject,name) VALUES ('local','Studio')",
 		`INSERT INTO jobs(id,account_id,kind,model,request,status,progress,created_at,updated_at) VALUES
 			(1,1,'image','fixture','{}','done',100,0,0),(2,1,'cloud.video','grok-imagine-video','{}','done',140,0,0),(7,1,'upscale','fixture','{}','done',0,0,0)`,
