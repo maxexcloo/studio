@@ -69,7 +69,7 @@ export function Results(props: {
     ).filter((m) => (trash() ? !!m.deletedAt : !m.deletedAt)),
   );
   const work = createMemo(() =>
-    (c().view === "all" && !c().work && !jumped() && !transient(props.kind).set
+    (c().view === "all" && !c().rating && !c().work && !jumped() && !transient(props.kind).set
       ? jobs.isSuccess
         ? (jobs.data ?? [])
         : []

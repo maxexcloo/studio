@@ -83,8 +83,8 @@ export function ViewerChrome(props: {
             <p class="truncate text-sm font-medium">
               {it().title}
               <span class="font-normal text-white/60">
-                {" "}
-                · {timeLabel(it().createdAt)}, {dayLabel(it().createdAt)}
+                {it().title ? " · " : ""}
+                {timeLabel(it().createdAt)}, {dayLabel(it().createdAt)}
               </span>
             </p>
             <p class="truncate text-xs text-white/60 tabular-nums">{meta(it(), props.models)}</p>
