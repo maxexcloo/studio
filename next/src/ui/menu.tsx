@@ -20,7 +20,7 @@ export type MenuItem = {
   divider?: boolean;
 };
 
-const row = "menu-item data-disabled:opacity-50 [&_svg]:size-4";
+const row = "menu-item data-disabled:opacity-50";
 
 /** The rows of a menu; Kobalte shares them between dropdown and context menus. */
 export function Items(props: { items: MenuItem[] }) {
@@ -102,7 +102,7 @@ export function Menu(props: {
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           aria-label={props.label}
-          class="dropdown__popover popover z-(--layer-popover) max-h-[min(32rem,70vh)] min-w-52 overflow-y-auto"
+          class="dropdown__popover popover z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52 overflow-y-auto"
         >
           <div class="menu p-1">
             <Show when={props.header}>
