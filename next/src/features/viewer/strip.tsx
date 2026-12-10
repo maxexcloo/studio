@@ -2,7 +2,7 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 import { queueStatuses } from "studio-web/core";
 import type { StoreJob } from "studio-web/types";
 
-import { thumbUrl, type Media } from "../../api/media";
+import { placeholderOf, thumbUrl, type Media } from "../../api/media";
 import { persisted } from "../../lib/persisted";
 import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
@@ -118,6 +118,7 @@ export function Strip(props: {
                 { "ring-2 ring-white": m.id === props.item.id },
               ]}
               style={{
+                background: placeholderOf(m),
                 "aspect-ratio": `${Math.min(1.8, Math.max(0.55, m.width / m.height || 1))}`,
                 "margin-top":
                   source() === "versions" ? `${Math.min(depth()(m), 3) * 4}px` : undefined,
