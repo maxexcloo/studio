@@ -39,7 +39,7 @@ type GalleryFilter struct {
 	// MinDuration and MaxDuration keep durations over the first and up to the second, in seconds.
 	MinDuration *float64 `json:"minDuration,omitempty"`
 	MaxDuration *float64 `json:"maxDuration,omitempty"`
-	Set         string   `json:"set,omitempty"`
+	Set         int64    `json:"set,omitempty"`
 	Video       *bool    `json:"hasVideo,omitempty"`
 	Trash       bool     `json:"trash,omitempty"`
 	Search      string   `json:"q,omitempty"`
@@ -190,7 +190,7 @@ func (s *Store) varietyOrder(ctx context.Context, account int64, filter GalleryF
 	rows, err := s.read.QueryContext(ctx, `WITH picked AS (
 			SELECT id, set_id, origin, model, created_at, `+shuffled+` AS shuffle FROM media WHERE `+clause+`
 		), deep AS (
-			SELECT *, row_number() OVER (PARTITION BY CASE set_id WHEN '' THEN 'item:' || id ELSE set_id END ORDER BY shuffle) AS depth FROM picked
+			SELECT *, row_number() OVER (PARTITION BY coalesce(set_id, -id) ORDER BY shuffle) AS depth FROM picked
 		), laned AS (
 			SELECT *, row_number() OVER (PARTITION BY depth, origin, model, created_at / 7776000000 ORDER BY shuffle) AS position,
 				min(shuffle) OVER (PARTITION BY origin, model, created_at / 7776000000) AS lane FROM deep
@@ -236,7 +236,7 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
 	// Uploads list only when asked for, or in a set, a collection or Trash.
-	case filter.Set == "" && filter.Collection == "" && !filter.Trash:
+	case filter.Set == 0 && filter.Collection == "" && !filter.Trash:
 		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
 	}
 	if filter.OriginRef != "" {
@@ -300,12 +300,12 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	if filter.MaxDuration != nil {
 		add("duration <= ?", *filter.MaxDuration)
 	}
-	if filter.Set != "" {
+	if filter.Set != 0 {
 		add("set_id = ?", filter.Set)
 	}
 	if filter.Video != nil {
-		add(`(kind = 'video' OR (set_id <> '' AND EXISTS (
-			SELECT 1 FROM media AS video WHERE video.account_id = media.account_id AND video.set_id = media.set_id
+		add(`(kind = 'video' OR (set_id IS NOT NULL AND EXISTS (
+			SELECT 1 FROM media AS video WHERE video.set_id = media.set_id
 			AND video.hidden = 0 AND video.kind = 'video' AND (video.deleted_at IS NOT NULL) = (media.deleted_at IS NOT NULL)
 		))) = ?`, *filter.Video)
 	}
@@ -406,11 +406,13 @@ func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *str
 }
 
 type GallerySet struct {
-	ID string `json:"id"`
+	ID int64 `json:"id"`
 	// Name is the set's title, else its earliest item's title or prompt.
 	Name string `json:"name"`
 	// Title is the set's own title, when it has one.
-	Title    string `json:"title,omitempty"`
+	Title string `json:"title,omitempty"`
+	// Run is the name its origin finds the set by, such as a chat turn's "conversation:turn".
+	Run      string `json:"run,omitempty"`
 	Members  int    `json:"members"`
 	HasVideo bool   `json:"hasVideo"`
 	Latest   int64  `json:"latest"`
@@ -424,8 +426,8 @@ type GallerySet struct {
 }
 
 var setOrders = map[string]string{
-	"": "latest DESC", "newest": "latest DESC", "oldest": "latest ASC", "most": "members DESC, latest DESC",
-	"fewest": "members ASC, latest DESC", "name": "lower(name) ASC", "nameReverse": "lower(name) DESC",
+	"": "sets.latest DESC", "newest": "sets.latest DESC", "oldest": "sets.latest ASC", "most": "sets.members DESC, sets.latest DESC",
+	"fewest": "sets.members ASC, sets.latest DESC", "name": "lower(name) ASC", "nameReverse": "lower(name) DESC",
 }
 
 // ValidSetSort reports whether sort orders sets.
@@ -434,52 +436,62 @@ func ValidSetSort(sort string) bool {
 	return ok
 }
 
-// Sets groups the items a filter keeps by set, in filter.Sort's order.
+// Sets lists the sets with an item the filter keeps, in filter.Sort's order. Their counts, times
+// and covers are the whole set's visible items, which the sets table keeps.
 func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
 	where, args := galleryWhere(account, filter)
-	// The earliest visible item names the set and says where it came from. Only the page needs it,
-	// unless the sets are ordered by name.
-	earliest := func(field string) string {
-		return `(SELECT ` + field + ` FROM media AS e WHERE e.account_id = media.account_id AND e.set_id = media.set_id
-			AND e.hidden = 0 AND e.deleted_at IS NULL ORDER BY created_at, id LIMIT 1)`
+	listed := "sets.members > 0 AND "
+	if filter.Trash {
+		listed = ""
 	}
-	name := "coalesce(own, nullif(first->>'$[0]', ''), first->>'$[1]')"
-	byName, first := "", earliest("json_array(title, prompt, origin, origin_ref, origin_detail, model)")
-	if filter.Sort == "name" || filter.Sort == "nameReverse" {
-		byName = ", " + first + " AS first"
-	}
-	page := `SELECT set_id, account_id, (SELECT title FROM set_titles t WHERE t.account_id = media.account_id AND t.set_id = media.set_id) AS own,
-		count(*) AS members, max(kind = 'video') AS video, max(created_at) AS latest` + byName + `
-		FROM media WHERE set_id <> '' AND ` + strings.Join(where, " AND ") + ` GROUP BY set_id`
-	if byName != "" {
-		page = `SELECT *, ` + name + ` AS name FROM (` + page + `)`
-	}
-	page += ` ORDER BY ` + setOrders[filter.Sort] + `, set_id LIMIT ? OFFSET ?`
-	if byName == "" {
-		page = `SELECT *, ` + first + ` AS first FROM (` + page + `) AS media`
-	}
-	rows, err := s.read.QueryContext(ctx, `SELECT set_id, coalesce(own, ''), `+name+`, members, video, latest,
-		(SELECT id FROM media AS cover WHERE cover.account_id = sets.account_id AND cover.set_id = sets.set_id
-			AND cover.hidden = 0 AND cover.deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1),
-		coalesce(first->>'$[2]', ''), coalesce(first->>'$[3]', ''), coalesce(first->>'$[4]', ''), coalesce(first->>'$[5]', '')
-		FROM (`+page+`) AS sets ORDER BY `+setOrders[filter.Sort]+`, set_id`, append(args, limit, offset)...)
+	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
+	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name,
+		sets.members, EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
+		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, '')
+		FROM sets LEFT JOIN media AS f ON f.id = sets.first_id
+		WHERE sets.account_id = ? AND `+listed+`EXISTS (SELECT 1 FROM media INDEXED BY media_set WHERE media.set_id = sets.id AND `+strings.Join(where, " AND ")+`)
+		ORDER BY `+setOrders[filter.Sort]+`, sets.id LIMIT ? OFFSET ?`, append(append([]any{account}, args...), limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
 	return Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
 		var set GallerySet
-		err := rows.Scan(&set.ID, &set.Title, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model)
+		err := rows.Scan(&set.ID, &set.Title, &set.Run, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model)
 		return set, err
 	})
 }
 
 // TitleSet names one of the account's sets; an empty title clears it.
-func (s *Store) TitleSet(ctx context.Context, account int64, set, title string) error {
-	if title == "" {
-		_, err := s.write.ExecContext(ctx, "DELETE FROM set_titles WHERE account_id = ? AND set_id = ?", account, set)
+func (s *Store) TitleSet(ctx context.Context, account, set int64, title string) error {
+	result, err := s.write.ExecContext(ctx, "UPDATE sets SET title = ? WHERE account_id = ? AND id = ?", title, account, set)
+	if err != nil {
 		return err
 	}
-	_, err := s.write.ExecContext(ctx, `INSERT INTO set_titles VALUES (?, ?, ?)
-		ON CONFLICT (account_id, set_id) DO UPDATE SET title = excluded.title`, account, set, title)
-	return err
+	if n, err := result.RowsAffected(); err != nil || n == 0 {
+		return cmp.Or(err, sql.ErrNoRows)
+	}
+	return nil
+}
+
+// NewSet makes an empty set for work that owns it, such as a Dream card (staged) or a comparison.
+func NewSet(ctx context.Context, tx *sql.Tx, account int64, origin string, staged bool) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, "INSERT INTO sets (account_id, origin, staged, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+		account, origin, staged, time.Now().UnixMilli()).Scan(&id)
+	return id, err
+}
+
+// NamedSet finds or makes the account's set an origin names, such as a Reddit post.
+func (s *Store) NamedSet(ctx context.Context, account int64, origin, ref string) (int64, error) {
+	return namedSet(ctx, s.write, account, origin, ref, time.Now().UnixMilli())
+}
+
+func namedSet(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, account int64, origin, ref string, now int64) (int64, error) {
+	var id int64
+	err := db.QueryRowContext(ctx, `INSERT INTO sets (account_id, origin, origin_ref, created_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (account_id, origin, origin_ref) WHERE origin_ref <> '' DO UPDATE SET origin_ref = excluded.origin_ref
+		RETURNING id`, account, origin, ref, now).Scan(&id)
+	return id, err
 }

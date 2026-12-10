@@ -85,7 +85,7 @@ export function ViewerBar(props: {
     props.actions
       .all(props.item)
       .filter((i) =>
-        ["Title & Notes…", "Chat About This", "Delete…", "Restore", "Delete Permanently…"].includes(
+        ["Title & Notes…", "Chat About This", "Delete", "Restore", "Delete Permanently"].includes(
           i.label,
         ),
       )

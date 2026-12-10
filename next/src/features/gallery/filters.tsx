@@ -92,20 +92,15 @@ export function FilterSheet(props: {
           />
         </Show>
         <Single
-          title="Viewed Status"
+          title="Viewed"
           value={c().viewed}
           options={VIEWED}
           onChange={(viewed) => set({ viewed })}
         />
-        <Single
-          title="Work Status"
-          value={c().work}
-          options={WORK}
-          onChange={(work) => set({ work })}
-        />
+        <Single title="Work" value={c().work} options={WORK} onChange={(work) => set({ work })} />
         <Show when={hasPlugin(me, "compare")}>
           <Single
-            title="Comparison Status"
+            title="Comparisons"
             value={c().comparison}
             options={COMPARISONS}
             onChange={(comparison) => set({ comparison })}

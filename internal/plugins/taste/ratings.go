@@ -16,7 +16,7 @@ import (
 type rating struct {
 	WinnerID int64   `json:"winnerId,omitempty"`
 	OtherID  int64   `json:"otherId,omitempty"`
-	SetID    string  `json:"setId,omitempty"`
+	SetID    int64   `json:"setId,omitempty"`
 	Score    float64 `json:"score,omitempty"`
 }
 
@@ -25,8 +25,8 @@ func (s *service) addRating(w http.ResponseWriter, r *http.Request, a store.Acco
 	if !plugin.Decode(w, r, &vote) {
 		return
 	}
-	pair := vote.WinnerID > 0 && vote.OtherID > 0 && vote.WinnerID != vote.OtherID && vote.SetID == "" && vote.Score == 0
-	set := vote.WinnerID == 0 && vote.OtherID == 0 && vote.SetID != "" && math.Abs(vote.Score) > 0 && math.Abs(vote.Score) <= 1
+	pair := vote.WinnerID > 0 && vote.OtherID > 0 && vote.WinnerID != vote.OtherID && vote.SetID == 0 && vote.Score == 0
+	set := vote.WinnerID == 0 && vote.OtherID == 0 && vote.SetID > 0 && math.Abs(vote.Score) > 0 && math.Abs(vote.Score) <= 1
 	if !pair && !set {
 		plugin.Problem(w, 400, "Choose a winner and another item, or provide a set ID and a non-zero score from −1 to 1")
 		return

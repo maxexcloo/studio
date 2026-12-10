@@ -21,7 +21,7 @@ func (f GalleryFilter) Valid(compare bool) bool {
 		slices.Contains([]string{"", "star", "hide", "neutral"}, f.Verdict) &&
 		slices.Contains([]string{"", "pending", "reviewed"}, f.Review) && len(f.Collection) <= 128 &&
 		slices.Contains(GallerySorts, f.Sort) &&
-		(f.From == nil || f.Until == nil || *f.From < *f.Until) && (f.MinDuration == nil || *f.MinDuration >= 0) && (f.MaxDuration == nil || *f.MaxDuration >= 0) && len(f.Search) <= 512 && len(f.OriginRef) <= 2048 && len(f.Set) <= 256 && len(f.Seed) <= 64 &&
+		(f.From == nil || f.Until == nil || *f.From < *f.Until) && (f.MinDuration == nil || *f.MinDuration >= 0) && (f.MaxDuration == nil || *f.MaxDuration >= 0) && len(f.Search) <= 512 && len(f.OriginRef) <= 2048 && len(f.Seed) <= 64 &&
 		len(f.Models)+len(f.LoRAs)+len(f.Tags) <= 50 && all(f.Models, short) && all(f.LoRAs, short) && all(f.Tags, short) &&
 		all(f.Sizes, size) && all(f.Aspects, func(v string) bool { return GalleryAspects[v] != "" }) &&
 		len(f.Origins) <= len(Origins) && all(f.Origins, func(v string) bool { return slices.Contains(Origins, v) }) &&

@@ -43,6 +43,10 @@ func seedLists(t *testing.T, path string) {
 	err = db.Write(ctx, func(tx *sql.Tx) error {
 		for _, statement := range []string{
 			// Blocks of 40 items share an account (80% local) and sets of four share a prompt.
+			`WITH RECURSIVE n(g) AS (VALUES(0) UNION ALL SELECT g+1 FROM n WHERE g+1<?1/4)
+			INSERT INTO sets(id,account_id,origin,title,created_at)
+			SELECT g+1, CASE WHEN (g/10)%10<8 THEN 1 WHEN (g/10)%10=8 THEN 2 ELSE 3 END, 'composer',
+				CASE WHEN g%25=0 THEN 'Series ' || g ELSE '' END, 0 FROM n WHERE g%9<>0`,
 			`WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i+1<?1),
 			s AS (SELECT i, i/4 AS g, CASE WHEN (i/40)%10<8 THEN 1 WHEN (i/40)%10=8 THEN 2 ELSE 3 END AS a,
 				json_extract('["coastal landscape at dusk","city architecture in rain","portrait of a woman in a linen dress","forest path in autumn","still life with fruit and glass","mountain lake under clouds","street market at night","desert dunes with long shadows"]', '$['||((i/4)%8)||']') AS subject,
@@ -59,7 +63,7 @@ func seedLists(t *testing.T, path string) {
 				json_object('seed', i, 'steps', 28, 'size', (size->>0) || 'x' || (size->>1), 'guidance', 4.5,
 					'loras', CASE WHEN g%4=0 THEN json_array(json_object('name', 'style-' || (g%40), 'strength', 0.8),
 						json_object('name', 'detail-' || (g%7), 'strength', 0.5)) ELSE json_array() END),
-				CASE WHEN i%4=3 AND g%5=0 THEN i END, CASE WHEN g%9=0 THEN '' ELSE printf('set-%06d', g) END, created,
+				CASE WHEN i%4=3 AND g%5=0 THEN i END, CASE WHEN g%9<>0 THEN g+1 END, created,
 				CASE WHEN i%33=0 THEN ?2 - (i%20) * 86400000 END,
 				CASE WHEN i%3=0 THEN 'Study ' || g ELSE '' END, i%3=0, CASE WHEN i%17=0 THEN 'Keep for the series' ELSE '' END,
 				CASE WHEN i%10<2 THEN 'star' WHEN i%10=2 THEN 'hide' ELSE 'neutral' END,
@@ -72,20 +76,18 @@ func seedLists(t *testing.T, path string) {
 			FROM s`,
 			`INSERT INTO media_loras(media_id,account_id,name) SELECT m.id, m.account_id, l.value ->> 'name' FROM media m, json_each(m.settings, '$.loras') l`,
 			`INSERT INTO media_verdicts(media_id,previous,created_at) SELECT id,'neutral',created_at+5000 FROM media WHERE verdict<>'neutral'`,
-			`INSERT INTO set_titles SELECT DISTINCT account_id, set_id, 'Series ' || substr(set_id, 5) FROM media
-				WHERE set_id<>'' AND CAST(substr(set_id, 5) AS INTEGER)%25=0`,
 			`INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) SELECT 'share-'||id, hex(randomblob(16)), id, created_at, 'salt'
 				FROM media WHERE id%60=0`,
 			// One job per set: most done, some failed or cancelled, some failures archived.
-			`INSERT INTO jobs(account_id,kind,model,request,status,error,created_at,updated_at,started_at,archived_at,result_set,origin)
+			`INSERT INTO jobs(account_id,kind,model,request,status,error,created_at,updated_at,started_at,archived_at,set_id,origin)
 				SELECT account_id, min(kind), min(model), json_object('prompt', min(prompt), 'size', '1024x1024', 'n', count(*), 'seed', min(id),
 					'num_inference_steps', 28),
 				CASE min(id)%40 WHEN 0 THEN 'failed' WHEN 1 THEN 'failed' WHEN 2 THEN 'cancelled' ELSE 'done' END,
 				CASE WHEN min(id)%40<2 THEN 'Radiance rejected the request' ELSE '' END,
 				min(created_at)-30000, min(created_at), min(created_at)-20000, CASE WHEN min(id)%40=1 THEN min(created_at)+1000 END,
 				set_id, min(origin)
-				FROM media WHERE set_id<>'' AND origin NOT IN ('upload','import') GROUP BY set_id ORDER BY min(id)`,
-			`UPDATE media SET job_id = j.id FROM jobs j WHERE j.status = 'done' AND j.result_set = media.set_id`,
+				FROM media WHERE set_id IS NOT NULL AND origin NOT IN ('upload','import') GROUP BY set_id ORDER BY min(id)`,
+			`UPDATE media SET job_id = j.id FROM jobs j WHERE j.status = 'done' AND j.set_id = media.set_id`,
 			`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,queue_position)
 				SELECT 1, 'image', 'qwen-image', json_object('prompt', 'queued fixture ' || value, 'n', 1), 'queued', ?2, ?2, value
 				FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')`,
@@ -373,7 +375,7 @@ func conditions(t *testing.T, path string, seeded time.Duration) {
 				return err
 			}
 		}
-		for _, table := range []string{"media", "media_tags", "media_loras", "media_verdicts", "media_shares", "set_titles", "jobs",
+		for _, table := range []string{"media", "media_tags", "media_loras", "media_verdicts", "media_shares", "sets", "jobs",
 			"prompt_history", "comparisons", "comparison_variants", "library_items", "model_capabilities"} {
 			var n int
 			if err := tx.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil {

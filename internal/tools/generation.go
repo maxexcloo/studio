@@ -204,8 +204,11 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		return nil, err
 	}
 	if args.Title != "" {
-		set := cmp.Or(jobs[0].ResultSet, strconv.FormatInt(jobs[0].GroupID, 10))
-		if err := s.Store.TitleSet(ctx, a.ID, set, args.Title); err != nil {
+		set, err := s.Store.JobSet(ctx, a.ID, jobs[0].ID)
+		if err == nil {
+			err = s.Store.TitleSet(ctx, a.ID, set, args.Title)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}

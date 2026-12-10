@@ -6,6 +6,6 @@ import { queries, type SetFilter } from "studio-web/core";
 export const useRuns = (filter: () => SetFilter) => useInfiniteQuery(() => queries.sets(filter()));
 export const useRenameRun = () =>
   useMutation(() => ({
-    mutationFn: ({ id, title }: { id: string; title: string }) =>
-      api.request("PUT /api/sets/{set}", { params: { set: id }, body: { title } }),
+    mutationFn: ({ id, title }: { id: number; title: string }) =>
+      api.request("PUT /api/sets/{set}", { params: { set: String(id) }, body: { title } }),
   }));

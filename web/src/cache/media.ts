@@ -43,12 +43,12 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
     !filter.kind || item.kind === filter.kind,
     // Hidden items list only under the Hidden filter.
     filter.verdict ? item.verdict === filter.verdict : item.verdict !== "hide",
-    !filter.set || item.setId === filter.set,
+    !filter.set || String(item.setId) === filter.set,
     models.length === 0 || models.includes(item.model),
     !from || item.createdAt >= from,
     !until || item.createdAt < until,
     // Whether an image's set holds a video is known only to the server.
-    video === null || (item.kind === "video" ? video : item.setId !== "" || !video),
+    video === null || (item.kind === "video" ? video : item.setId !== undefined || !video),
   ];
   if (checks.includes(false)) return false;
   // A list of chosen items keeps their order, which only the server applies.
@@ -60,7 +60,7 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
     until === undefined ||
     SERVER_ONLY.some((key) => filter[key] !== undefined && filter[key] !== "") ||
     !chronological(filter);
-  return unknown || (video !== null && item.kind !== "video" && item.setId !== "")
+  return unknown || (video !== null && item.kind !== "video" && item.setId !== undefined)
     ? undefined
     : true;
 }

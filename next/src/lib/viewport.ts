@@ -1,8 +1,17 @@
 import { createSignal } from "solid-js";
 
-const wide = matchMedia("(min-width: 768px)");
-const [desktop, setDesktop] = createSignal(wide.matches);
-wide.addEventListener("change", () => setDesktop(wide.matches));
+/** Phones: narrow screens, and short touch screens up to 1000 px wide held sideways (not iPads). */
+const phone = matchMedia(
+  "(max-width: 47.99rem), (pointer: coarse) and (max-height: 30em) and (max-width: 62.5em)",
+);
+const [desktop, setDesktop] = createSignal(!phone.matches);
+/** Mirrors the answer on the root, where the `md:` and `max-md:` variants read it. */
+const sync = () => {
+  setDesktop(!phone.matches);
+  document.documentElement.toggleAttribute("data-phone", phone.matches);
+};
+phone.addEventListener("change", sync);
+sync();
 export { desktop };
 
 /**

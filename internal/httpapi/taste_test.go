@@ -95,7 +95,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	put := func(account int64, prompt string) store.Media {
 		t.Helper()
 		item, err := f.files.Ingest(t.Context(), "taste:"+prompt, media.Input{
-			Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image", SetID: "fixture-set"},
+			Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image", SetID: namedSet(t, f, account, "fixture-set")},
 			Body:   io.NopCloser(strings.NewReader(prompt)),
 		})
 		if err != nil {
@@ -175,7 +175,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	}
 
 	request(t, f, "DELETE", fmt.Sprintf("%s/ratings/%d", base, vote.ID), "", nil, 204).Body.Close()
-	set := readJSON[struct{ ID int64 }](t, request(t, f, "POST", base+"/ratings", `{"setId":"fixture-set","score":-0.5}`, nil, 201))
+	set := readJSON[struct{ ID int64 }](t, request(t, f, "POST", base+"/ratings", fmt.Sprintf(`{"setId":%d,"score":-0.5}`, *namedSet(t, f, 1, "fixture-set")), nil, 201))
 	if e := explain(); e.Samples != 4 {
 		t.Fatalf("wrong set evidence: %+v", e)
 	}

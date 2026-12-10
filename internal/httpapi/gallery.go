@@ -25,10 +25,17 @@ func (a API) filterValid(f store.GalleryFilter) bool {
 
 func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 	f := store.GalleryFilter{Kind: values.Get("kind"), Models: values["model"], Verdict: values.Get("verdict"),
-		Set: values.Get("set"), Search: values.Get("q"), Sort: values.Get("sort"), Seed: values.Get("seed"),
+		Search: values.Get("q"), Sort: values.Get("sort"), Seed: values.Get("seed"),
 		OriginRef: values.Get("origin-ref"), Review: values.Get("review"), Collection: values.Get("collection"),
 		LoRAs: values["lora"], Tags: values["tag"], Sizes: values["size"], Aspects: values["aspect"], Origins: values["origin"],
 		Comparison: values.Get("comparison")}
+	if v := values.Get("set"); v != "" {
+		set, err := positive(v)
+		if err != nil {
+			return f, err
+		}
+		f.Set = set
+	}
 	for key, out := range map[string]**int64{"from": &f.From, "until": &f.Until} {
 		if v := values.Get(key); v != "" {
 			n, err := strconv.ParseInt(v, 10, 64)
@@ -290,16 +297,18 @@ func (a API) titleSet(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		plugin.Problem(w, http.StatusBadRequest, "Keep the set title within its length limit")
 		return
 	}
-	filter := store.GalleryFilter{Set: r.PathValue("set")}
-	found, err := a.DB.Sets(r.Context(), session.Account.ID, filter, 0, 1)
-	if err == nil && len(found) == 0 {
-		err = sql.ErrNoRows
+	set, ok := plugin.PathID(w, r, "set", "set")
+	if !ok {
+		return
 	}
-	if err == nil {
-		err = a.DB.TitleSet(r.Context(), session.Account.ID, filter.Set, title)
-	}
+	filter := store.GalleryFilter{Set: set}
+	err := a.DB.TitleSet(r.Context(), session.Account.ID, set, title)
+	var found []store.GallerySet
 	if err == nil {
 		found, err = a.DB.Sets(r.Context(), session.Account.ID, filter, 0, 1)
+	}
+	if err == nil && len(found) == 0 {
+		err = sql.ErrNoRows
 	}
 	if lookup(w, err) {
 		a.Events.Publish(session.Account.ID, "set.updated", found[0])

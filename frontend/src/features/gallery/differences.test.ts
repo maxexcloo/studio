@@ -118,7 +118,6 @@ const listed = (
     sourceMetadata: { typedPrompt: typed },
     prompt,
     review: "",
-    setId: "legacy:job",
     tags: [],
     title: "",
     verdict: "",

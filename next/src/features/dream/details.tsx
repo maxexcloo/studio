@@ -11,7 +11,6 @@ import {
   Wand,
 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import { toast } from "solid-sonner";
 import type { DreamCard, DreamProject, StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
@@ -159,20 +158,14 @@ export function Details(props: {
                   {
                     label: "More Like This",
                     icon: Sparkles,
-                    run: () => {
-                      more.mutate({ card: props.card, mediaId: m().id });
-                      toast("Dream will make more like this.");
-                    },
+                    run: () => more.mutate({ card: props.card, mediaId: m().id }),
                   },
                   ...(m().kind === "image"
                     ? [
                         {
                           label: "4 Variations",
                           icon: Layers,
-                          run: () => {
-                            variations.mutate({ card: props.card, mediaId: m().id });
-                            toast("Making 4 variations.");
-                          },
+                          run: () => variations.mutate({ card: props.card, mediaId: m().id }),
                         },
                       ]
                     : []),

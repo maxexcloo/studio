@@ -45,7 +45,7 @@ func (p principal) origin() (store.Origin, string) {
 	if p.conversation == "" || p.turn == "" {
 		return from, ""
 	}
-	return from, "mcp:" + p.conversation + ":" + p.turn
+	return from, p.conversation + ":" + p.turn
 }
 
 type authKey struct{}

@@ -1,4 +1,4 @@
-// Each gallery's choices, remembered per output: the view, search, sort, facets and tile size.
+// Each gallery's choices, remembered per output: the view, sort, facets and tile size; search is not.
 // Review keeps its own choices apart. Transient narrowing (Similar, a run) is not remembered.
 import { createSignal } from "solid-js";
 import type { MediaFilter } from "studio-web/core";
@@ -8,9 +8,9 @@ import { persisted } from "../../lib/persisted";
 
 export type Kind = "image" | "video";
 export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";
-export const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
+const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
 export type Sort = "newest" | "oldest" | "starred" | "random" | "variety";
-export type DateRange = "" | "today" | "week" | "month" | "year";
+type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long";
 
 export type Choices = Record<Facet, string[]> & {
@@ -56,8 +56,8 @@ const fresh = (): Choices => ({
   origin: [],
   tag: [],
 });
-const [imageChoices, saveImage] = persisted("gallery-image", fresh());
-const [videoChoices, saveVideo] = persisted("gallery-video", fresh());
+const [imageChoices, saveImage] = persisted("gallery-image", fresh(), false, ["q"]);
+const [videoChoices, saveVideo] = persisted("gallery-video", fresh(), false, ["q"]);
 const stores = { image: [imageChoices, saveImage], video: [videoChoices, saveVideo] } as const;
 export const choices = (kind: Kind) => stores[kind][0];
 /** Changes a choice; changing a filter leaves the saved view it came from. */
@@ -105,13 +105,13 @@ export const strictness = () => similarity.strictness;
 export const setStrictness = (strictness: Strictness) => saveSimilarity({ strictness });
 
 /** Similar and run narrowing: kept in memory only, so a reload or Back to All drops them. */
-export type Transient = {
+type Transient = {
   /** Comma-separated ids, as a link from Chat lists them. */
   ids?: string;
   /** Everything from one chat, or another thread of an origin. */
   thread?: { origin: string[]; ref: string };
   similar?: { id: number; title: string };
-  set?: { id: string; title: string };
+  set?: { id: number; title: string };
   /** A date jump: the list starts at that local day (by `until`) and pages newer items in above. */
   jump?: { day: string; until: number; label: string };
 };
@@ -197,7 +197,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,
     similar: t.similar ? String(t.similar.id) : undefined,
     strictness: t.similar ? similarity.strictness : undefined,
-    set: t.set?.id,
+    set: t.set ? String(t.set.id) : undefined,
     until: t.jump ? String(t.jump.until) : undefined,
     "origin-ref": t.thread?.ref,
     ...Object.fromEntries(

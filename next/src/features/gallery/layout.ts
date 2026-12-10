@@ -3,7 +3,7 @@ import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { dayLabel } from "../../lib/format";
 
-export const GAP = 2;
+const GAP = 2;
 /** Day heading heights: [phone, desktop]. */
 export const HEADING = [28, 40] as const;
 /** The height of a tile's Differences line. */
@@ -24,7 +24,7 @@ export type Row =
 const ratioOf = (c: Cell) =>
   Math.min(2.2, Math.max(0.5, (c.type === "media" ? c.item.width / c.item.height : c.ratio) || 1));
 export const cellKey = (c: Cell) => (c.type === "media" ? c.item.id : -(c.job.id * 100 + c.index));
-export const dayKey = (t: number) => {
+const dayKey = (t: number) => {
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };

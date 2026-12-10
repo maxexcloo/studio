@@ -72,7 +72,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data)
 	made, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "mcp" || made.OriginDetail != "LibreChat" ||
-		made.OriginRef != "lc1" || made.SetID != "mcp:lc1:m1" {
+		made.OriginRef != "lc1" || setName(t, f, made.SetID) != "mcp:lc1:m1" {
 		t.Fatalf("tool-made media should have the MCP origin: %+v %v", made, err)
 	}
 

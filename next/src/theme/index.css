@@ -42,3 +42,7 @@
 @import "solid-sonner/styles.css";
 @import "./tokens.css";
 @import "./overrides.css";
+
+/* Phones, which lib/viewport.ts marks on the root, include short touch screens held sideways. */
+@custom-variant md (&:where(:root:not([data-phone]) *));
+@custom-variant max-md (&:where(:root[data-phone] *));

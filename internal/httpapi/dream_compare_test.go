@@ -74,7 +74,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	}
 	winner := got.Variants[1].Media[0].ID
 	ref := strconv.FormatInt(started.ID, 10)
-	if made, err := f.db.Media(t.Context(), 1, winner); err != nil || made.Origin != "compare" || made.OriginRef != ref || made.SetID != "compare:"+ref {
+	if made, err := f.db.Media(t.Context(), 1, winner); err != nil || made.Origin != "compare" || made.OriginRef != ref || setName(t, f, made.SetID) != "compare:" {
 		t.Fatalf("a comparison's result should name it and share its run: %+v %v", made, err)
 	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":999999}`, nil, 404).Body.Close()
