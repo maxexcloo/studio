@@ -55,7 +55,7 @@ export default function Defaults() {
       (m) => m.capabilities.kind === kind && (!edit || m.capabilities.edit),
     );
   const provider = (label: string, value: StoreProvider, onChange: (v: StoreProvider) => void) => (
-    <Row label={label}>
+    <Row label={label} stack>
       <Segmented<StoreProvider>
         label={label}
         value={value}
@@ -72,17 +72,17 @@ export default function Defaults() {
       {(w) => (
         <>
           <Group title="Images">
-            <Row label="Default">
+            <Row label="Model" stack>
               <ModelSelect
-                label="Default image model"
+                label="Image Model"
                 value={w().imageModel}
                 models={of("image")}
                 onChange={(imageModel) => set({ imageModel })}
               />
             </Row>
-            <Row label="Edit Model" hint="Edit, Recreate and masks use it.">
+            <Row label="Edit Model" hint="Edit, Recreate and masks use it." stack>
               <ModelSelect
-                label="Edit model"
+                label="Edit Model"
                 value={w().editModel}
                 models={of("image", true)}
                 onChange={(editModel) => set({ editModel })}
@@ -90,18 +90,18 @@ export default function Defaults() {
             </Row>
           </Group>
           <Group title="Videos">
-            <Row label="Model">
+            <Row label="Model" stack>
               <ModelSelect
-                label="Video model"
+                label="Video Model"
                 value={w().videoModel}
                 models={of("video")}
                 onChange={(videoModel) => set({ videoModel })}
               />
             </Row>
-            <Row label="Clip Length">
+            <Row label="Clip Length" stack>
               <Select
                 class="w-40"
-                label="Clip length"
+                label="Clip Length"
                 value={String(w().videoSeconds)}
                 options={LENGTHS}
                 onChange={(v) => set({ videoSeconds: Number(v) })}
@@ -119,9 +119,9 @@ export default function Defaults() {
             </Group>
           </Show>
           <Group title="Text">
-            <Row label="Model" hint="Chats, prompt writing and captions.">
+            <Row label="Model" hint="Chats, prompt writing and captions." stack>
               <ModelSelect
-                label="Text model"
+                label="Text Model"
                 value={w().textModel}
                 models={of("chat")}
                 onChange={(textModel) => set({ textModel })}
@@ -177,7 +177,7 @@ export function DreamPolicy() {
     <Show when={policy.data}>
       {(p) => (
         <>
-          <Group title="Delays and Limits">
+          <Group title="Delays & Limits">
             <For each={POLICY}>
               {(f) => (
                 <Row label={f.label} hint={f.hint}>

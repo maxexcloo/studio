@@ -24,7 +24,7 @@ export default function Appearance() {
   return (
     <>
       <Group title="Theme">
-        <Row label="Colour Scheme">
+        <Row label="Colour Scheme" stack>
           <Segmented<Theme["mode"]>
             label="Colour Scheme"
             value={theme.mode}
@@ -57,7 +57,7 @@ export default function Appearance() {
             </For>
           </div>
         </RadioGroup>
-        <Row label="Animations" hint="Off also follows your device's Reduce Motion.">
+        <Row label="Animations" hint="Off also follows your device's Reduce Motion." stack>
           <Segmented<StoreMotion>
             label="Animations"
             value={preferences.data?.appearance?.motion ?? "standard"}

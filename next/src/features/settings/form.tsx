@@ -33,7 +33,7 @@ export const Row = (props: {
   hint?: JSX.Element;
   children?: JSX.Element;
   class?: string;
-  /** On phones, the control goes under the label; for wide values and pickers. */
+  /** On phones, the control goes under the label, selects and segmented choices full width. */
   stack?: boolean;
 }) => (
   <div
@@ -53,7 +53,10 @@ export const Row = (props: {
     <div
       class={[
         "flex shrink-0 items-center gap-2 [&_.number-field>.label]:sr-only",
-        { "max-md:w-full max-md:justify-between": props.stack },
+        {
+          "max-md:w-full max-md:justify-between max-md:[&>.select]:flex-1 max-md:[&>[role=radiogroup]]:flex-1":
+            props.stack,
+        },
       ]}
     >
       {props.children}
