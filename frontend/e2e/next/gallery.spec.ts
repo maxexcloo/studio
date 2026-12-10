@@ -167,6 +167,8 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
+  // Its banner covers the phone toolbar until it goes.
+  await expect(page.getByText(`Added to ${name}`)).toBeHidden();
 
   await chooseView(page, name);
   await expect(tile(page, kept!)).toBeVisible();
