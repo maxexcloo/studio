@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { Ellipsis, EyeOff, RotateCcw, Star, Trophy } from "lucide";
 import { createSignal, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { useRating } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -17,8 +17,8 @@ import { viewerPath } from "../viewer/link";
 import type { Side as SideOf } from "./sides";
 import { Fitted, Split } from "./split";
 
-export function SplitView(props: { items: { label: string; m?: Media }[] }) {
-  const ready = () => props.items.filter((x): x is { label: string; m: Media } => !!x.m);
+export function SplitView(props: { items: { label: string; m?: StoreMedia }[] }) {
+  const ready = () => props.items.filter((x): x is { label: string; m: StoreMedia } => !!x.m);
   const [a, setA] = createSignal(0),
     [b, setB] = createSignal(1);
   const names = () => ready().map((x) => x.label);
@@ -62,7 +62,7 @@ export function SplitView(props: { items: { label: string; m?: Media }[] }) {
 export function Side(props: {
   side: SideOf;
   index: number;
-  item?: Media;
+  item?: StoreMedia;
   /** Absent where a side can't be retried. */
   onRetry?: () => void;
   winner: boolean;

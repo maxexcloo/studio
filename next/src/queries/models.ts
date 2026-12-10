@@ -1,10 +1,11 @@
 // Models as studio-web reads them: Radiance's list with Studio's names and states, then the cloud
 // plugin's models, usage and fallbacks.
-import { useQuery, type QueryFunction } from "@tanstack/solid-query";
+import { useQuery } from "@tanstack/solid-query";
 import { cloudQueries } from "studio-web/cloud";
 import { modelName as readable, queries, visionModel } from "studio-web/core";
 import type { StudioResponse } from "studio-web/types";
 
+import { gated } from "./gate";
 import { hasPlugin, useMe } from "./settings";
 
 export type Model = NonNullable<StudioResponse<"GET /api/models">["data"]>[number];
@@ -19,25 +20,17 @@ export const useVisionModel = () => {
 export const useServices = () =>
   useQuery(() => ({ ...queries.services(), select: (services) => services ?? [] }));
 
-/**
- * A cloud query that answers `off` under its own key while the plugin is off, so a reader inside
- * `<Loading>` never waits on a disabled query.
- */
+/** A cloud query that answers `off` while the plugin is off. */
 export function useCloud<T, R = T>(
   options: () => { queryKey: readonly unknown[]; queryFn?: (context: never) => T | Promise<T> },
   off: T,
   select?: (data: T) => R,
 ) {
   const me = useMe();
-  return useQuery(() => {
-    const { queryFn, queryKey } = options();
-    const on = hasPlugin(me, "cloud");
-    return {
-      queryKey: on ? queryKey : [...queryKey, "off"],
-      queryFn: (on ? queryFn! : () => off) as QueryFunction<T>,
-      select,
-    };
-  });
+  return useQuery(() => ({
+    ...gated(options() as Parameters<typeof gated<T, T>>[0], hasPlugin(me, "cloud"), off),
+    select,
+  }));
 }
 export const useCloudModels = () =>
   useCloud(cloudQueries.models, { data: null }, (models) => models.data ?? []);

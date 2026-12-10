@@ -11,9 +11,9 @@ import {
   verdictMutation,
   type MediaFilter,
 } from "studio-web/core";
+import type { StoreMedia } from "studio-web/types";
 
 import { api } from "../api/client";
-import type { Media } from "../api/media";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
 import { useVisionModel } from "./models";
@@ -59,7 +59,7 @@ export const useTimeline = (filter: () => MediaFilter) =>
     queries.timeline({ ...filter(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   );
 /** The cached copy of an item, from its own query or whichever list holds it. */
-export const cachedMedia = (id: number): Media | undefined => cached(queryClient, id);
+export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryClient, id);
 
 export const useVerdict = () => useMutation(() => verdictMutation(queryClient));
 export const useMarks = () => useMutation(() => marksMutation(queryClient));
@@ -83,12 +83,13 @@ export const useRename = () =>
 export function useRating() {
   const verdict = useVerdict();
   return {
-    star: (m: Media) =>
+    star: (m: StoreMedia) =>
       verdict.mutate({ id: m.id, verdict: m.verdict === "like" ? "neutral" : "like" }),
-    hide: (m: Media, on = m.verdict !== "dislike") =>
+    hide: (m: StoreMedia, on = m.verdict !== "dislike") =>
       verdict.mutate({ id: m.id, verdict: on ? "dislike" : "neutral" }),
     /** Studio takes an issue only with a dislike, which also drops any star. */
-    report: (m: Media, issue: string) => verdict.mutate({ id: m.id, verdict: "dislike", issue }),
+    report: (m: StoreMedia, issue: string) =>
+      verdict.mutate({ id: m.id, verdict: "dislike", issue }),
   };
 }
 
@@ -131,5 +132,5 @@ export const useUpload = () =>
     },
   }));
 /** The last new result, so a gallery scrolled down can offer New Results. */
-export const [lastCreated, setLastCreated] = createSignal<Media>();
+export const [lastCreated, setLastCreated] = createSignal<StoreMedia>();
 onEvent("media.created", setLastCreated);

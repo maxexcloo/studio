@@ -2,7 +2,7 @@ import { Alert, Button, Select, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, useProfiles } from "studio-web";
-import { libraryKeys } from "studio-web/library";
+import { libraryQueries } from "studio-web/library";
 import type { JSONValue } from "studio-web/types";
 
 import { DialogFooter } from "../../ui/ConfirmDialog";
@@ -43,15 +43,7 @@ export function LoraTestDialog({
     models.find(({ group }) => group === "Ready")?.id ?? models[0]?.id ?? null,
   );
   const [text, setText] = useState(prompt);
-  const info = useQuery({
-    enabled: Boolean(model),
-    queryFn: ({ signal }) =>
-      api.request("GET /api/plugins/library/loras/info", {
-        query: { id: name, model: model ?? "" },
-        signal,
-      }),
-    queryKey: libraryKeys.loraInfo(name, model),
-  });
+  const info = useQuery({ ...libraryQueries.loraInfo(name, model), enabled: Boolean(model) });
   const activation = useMutation({
     meta: { inlineError: true },
     mutationFn: (load: boolean) =>

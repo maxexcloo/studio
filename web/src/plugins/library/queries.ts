@@ -94,6 +94,16 @@ export const libraryQueries = {
         }),
       queryKey: libraryKeys.items(kind),
     }),
+  /** Whether Radiance offers a LoRA for a model, and whether Studio manages it. */
+  loraInfo: (name: string, model: string | null) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/library/loras/info", {
+          query: { id: name, model: model ?? "" },
+          signal,
+        }),
+      queryKey: libraryKeys.loraInfo(name, model),
+    }),
   /** The account's likes and dislikes of LoRAs. */
   loraRatings: () =>
     queryOptions({
@@ -118,6 +128,13 @@ export const libraryQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/library/proposals", { signal }),
       queryKey: libraryKeys.proposals,
+    }),
+  /** Built-in and Library styles of one kind (Improve Prompt, Animate, change). */
+  styles: (kind: string) =>
+    queryOptions({
+      queryFn: ({ signal }) =>
+        api.request("GET /api/plugins/library/styles/{kind}", { params: { kind }, signal }),
+      queryKey: libraryKeys.styles(kind),
     }),
   /** A record's saved versions, newest first, the current one included. */
   versions: (kind: string, id: string) =>

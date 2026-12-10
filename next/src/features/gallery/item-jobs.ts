@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
-import type { JSONValue, StoreJob, StudioRequest } from "studio-web/types";
+import type { JSONValue, StoreJob, StoreMedia, StudioRequest } from "studio-web/types";
 
-import { paramsOf, type Media } from "../../api/media";
+import { paramsOf } from "../../api/media";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
 import { useModels, type Model } from "../../queries/models";
@@ -58,7 +58,7 @@ export function useItemJobs(options: Options) {
   const choices = useItemChoices();
   const run = (job: StudioRequest<"POST /api/jobs">) =>
     submit.mutate(job).then((j) => options.onJob?.(j), noop);
-  const base = (m: Media) => {
+  const base = (m: StoreMedia) => {
     const p = paramsOf(m);
     return {
       prompt: m.prompt,
@@ -69,7 +69,7 @@ export function useItemJobs(options: Options) {
       loras: p.loras,
     };
   };
-  const again = (m: Media, extra: Record<string, unknown> = {}) =>
+  const again = (m: StoreMedia, extra: Record<string, unknown> = {}) =>
     run({
       kind: m.kind,
       model: m.model,
@@ -77,7 +77,7 @@ export function useItemJobs(options: Options) {
       action: "recreate",
       request: json({ ...base(m), count: 1, ...extra }),
     });
-  const edit = (m: Media, prompt: string) =>
+  const edit = (m: StoreMedia, prompt: string) =>
     run({
       kind: "image",
       model: choices.editModel(),
@@ -85,7 +85,7 @@ export function useItemJobs(options: Options) {
       action: "edit",
       request: { prompt, references: [m.id], count: 1 },
     });
-  const motion = (m: Media, prompt: string) =>
+  const motion = (m: StoreMedia, prompt: string) =>
     run({
       kind: "video",
       model: choices.videoModel(),
@@ -98,7 +98,7 @@ export function useItemJobs(options: Options) {
         aspectRatio: paramsOf(m).aspectRatio ?? "",
       }),
     });
-  const upscale = (m: Media, scale: number) =>
+  const upscale = (m: StoreMedia, scale: number) =>
     run({
       kind: m.kind,
       model: choices.engine(m.kind === "video"),

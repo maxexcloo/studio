@@ -1,7 +1,7 @@
 import { toast } from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
 
 import { api } from "../../api/client";
-import type { Media } from "../../api/media";
 import { persisted } from "../../lib/persisted";
 import { useChatModels } from "../../queries/chat";
 import { askAssistant } from "../../queries/composer";
@@ -25,7 +25,12 @@ export function useChangeWriter() {
  * Asks the assistant for a change to an item's prompt. Resolves to the proposal to review, or
  * undefined when a change on an image was queued at once (Review Prompt off) or couldn't be made.
  */
-export async function requestChange(m: Media, change: string, writer: string, before = m.prompt) {
+export async function requestChange(
+  m: StoreMedia,
+  change: string,
+  writer: string,
+  before = m.prompt,
+) {
   if (!review.first && m.kind === "image") {
     await api
       .request("POST /api/plugins/chat/edit", {

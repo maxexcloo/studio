@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import type { Layout } from "./compare";
 import { Side, SplitView } from "./side";
 import type { Side as SideOf } from "./sides";
@@ -8,7 +8,7 @@ import type { Side as SideOf } from "./sides";
 /** The sides in the chosen layout; only the side last chosen plays its sound. */
 export function Stage(props: {
   sides: SideOf[];
-  itemOf: (s: SideOf) => Media | undefined;
+  itemOf: (s: SideOf) => StoreMedia | undefined;
   layout: Layout;
   winnerId?: number;
   onPick: (s: SideOf) => void;

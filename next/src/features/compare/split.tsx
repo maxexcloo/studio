@@ -1,9 +1,15 @@
 import { createSignal, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import { fileUrl, posterUrl, type Media } from "../../api/media";
+import { fileUrl, posterUrl } from "../../api/media";
 
 /** Media fitted inside its box, on its ThumbHash until it loads. */
-export function Fitted(props: { item: Media; class?: string; play?: boolean; sound?: boolean }) {
+export function Fitted(props: {
+  item: StoreMedia;
+  class?: string;
+  play?: boolean;
+  sound?: boolean;
+}) {
   return (
     <Show
       when={props.item.kind === "video"}
@@ -33,7 +39,12 @@ export function Fitted(props: { item: Media; class?: string; play?: boolean; sou
  * Two items over each other with a draggable divider. The left side is a clipped window moved by
  * transforms (outer one way, inner the other), so dragging never lays out or repaints.
  */
-export function Split(props: { left: Media; right: Media; leftLabel: string; rightLabel: string }) {
+export function Split(props: {
+  left: StoreMedia;
+  right: StoreMedia;
+  leftLabel: string;
+  rightLabel: string;
+}) {
   const [at, setAt] = createSignal(0.5);
   let box!: HTMLDivElement;
   const move = (e: PointerEvent) => {

@@ -104,7 +104,7 @@ export function Tool(props: { name: string; result?: string }) {
   const tools = useChatTools();
   const outcome = () => toolOutcome(props.result);
   const title = () =>
-    (tools.isSuccess ? tools.data[props.name]?.title : undefined) ?? toolTitle(props.name);
+    (tools.isSuccess ? tools.data?.[props.name]?.title : undefined) ?? toolTitle(props.name);
   return (
     <div class="max-w-md space-y-2 rounded-lg border border-border bg-surface p-3">
       <p class="flex items-center gap-2 text-sm font-medium">

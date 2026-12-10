@@ -12,8 +12,8 @@ import {
 } from "lucide";
 import { For, Show } from "solid-js";
 import { queueStatuses } from "studio-web/core";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
 import { ActionBar, ActionButton } from "../../ui/action-bar";
@@ -36,7 +36,7 @@ const NAMED = [
  * trigger carries `data-menu`, so keys can open it.
  */
 export function ViewerBar(props: {
-  item: Media;
+  item: StoreMedia;
   actions: Actions;
   onStar: () => void;
   onDetails: () => void;

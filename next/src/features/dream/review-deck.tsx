@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { Undo2 } from "lucide";
 import { createSignal, flush, Loading, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { useReviewJudge, type ReviewAction } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -16,7 +16,7 @@ import { flyOut, swipe } from "./swipe";
  * Gallery Review: the gallery's unrated, unreviewed results dealt through the deck. Like and
  * Dislike rate an item as the gallery does; Skip leaves it unrated, marked reviewed.
  */
-export function ReviewDeck(props: { items: Media[]; empty: JSX.Element; onLow?: () => void }) {
+export function ReviewDeck(props: { items: StoreMedia[]; empty: JSX.Element; onLow?: () => void }) {
   const judge = useReviewJudge();
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
   const left = () => props.items.filter((m) => !done().some((d) => d.id === m.id));

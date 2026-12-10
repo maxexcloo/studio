@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { cloudQueries } from "studio-web/cloud";
 import { composerKeys, keys, queries, settingsKeys, settingsQueries } from "studio-web/core";
+import { dreamKeys, dreamQueries } from "studio-web/dream/queries";
 import type {
   DreamVersionedPolicyInput,
   StoreGroupInput,
@@ -10,17 +11,11 @@ import type {
 
 import { api } from "../api/client";
 import { queryClient } from "./client";
-import { dreamRoot } from "./dream";
 import { useCloud } from "./models";
 import { optimistic } from "./settings";
 
 export const useAdmin = () => useQuery(() => queries.admin());
-export const useDreamPolicy = () =>
-  useQuery(() => ({
-    queryKey: dreamPolicy,
-    queryFn: () => api.request("GET /api/plugins/dream/policy"),
-  }));
-const dreamPolicy = [...dreamRoot, "policy"];
+export const useDreamPolicy = () => useQuery(() => dreamQueries.policy());
 export const useAdminJobs = () =>
   useQuery(() => ({ ...settingsQueries.jobs(), select: (jobs) => jobs ?? [] }));
 export const useFailed = () => useQuery(() => settingsQueries.failed());
@@ -106,7 +101,7 @@ export const useSaveDreamPolicy = () =>
   useMutation(() => ({
     mutationFn: (body: DreamVersionedPolicyInput) =>
       api.request("PUT /api/plugins/dream/policy", { body }),
-    onSuccess: (p) => queryClient.setQueryData(dreamPolicy, p),
+    onSuccess: (p) => queryClient.setQueryData(dreamKeys.policy, p),
   }));
 export const useAdminJobAction = () =>
   useMutation(() => ({

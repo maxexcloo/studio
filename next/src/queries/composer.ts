@@ -1,6 +1,7 @@
 // The composer's own data: recent prompts, the prompt assistant, the estimate and server pre-check,
 // reference uploads and comparison runs.
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { libraryQueries } from "studio-web/library";
 import type {
   ChatAssistantInputInput,
   CompareRunInputInput,
@@ -43,12 +44,7 @@ export const recordPrompt = (prompt: string) =>
 
 /** Library styles of one kind: the assistant's Improve Prompt styles or its change styles. */
 export const useStyles = (kind: "change" | "improve") =>
-  useQuery(() => ({
-    queryKey: ["styles", kind],
-    queryFn: async () =>
-      (await api.request("GET /api/plugins/library/styles/{kind}", { params: { kind } })).items ??
-      [],
-  }));
+  useQuery(() => ({ ...libraryQueries.styles(kind), select: (r) => r.items ?? [] }));
 export const askAssistant = (input: ChatAssistantInputInput) =>
   api.request("POST /api/plugins/chat/assistant", { body: input });
 /** Suggested changes, or Taste's ideas for an empty prompt; none when the writer fails, so the menu just shows none. */

@@ -1,42 +1,38 @@
-// Comparisons from the Compare plugin; `compare.changed` refreshes the list and the open one.
+// Comparisons from the Compare plugin; studio-web's sync refreshes the list and the open one.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import {
+  compareKeys,
+  compareQueries,
+  type Comparison,
+  type ComparisonFilter,
+} from "studio-web/compare";
+import { dreamQueries } from "studio-web/dream/queries";
 import type {
-  CompareComparison as Comparison,
   CompareVariantInputInput,
   DreamCard,
   DreamFeedbackInput,
+  StoreMedia,
   StudioRequest,
 } from "studio-web/types";
 
 import { api } from "../api/client";
 import { queryClient } from "./client";
-import { onEvent } from "./events";
+import { hasPlugin, useMe } from "./settings";
 
-const keys = {
-  comparison: (id: number) => ["comparison", id],
-  comparisons: ["comparisons"],
-};
-
-export const useComparisons = () =>
-  useQuery(() => ({
-    queryKey: keys.comparisons,
-    queryFn: async () =>
-      (await api.request("GET /api/plugins/compare/comparisons")).comparisons ?? [],
-  }));
-export const useComparison = (id: () => number) =>
-  useQuery(() => {
-    const v = id();
+export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));
+/** The comparison an item is part of, if it is one and the Compare plugin is on. */
+export const useComparisonOf = (item: () => StoreMedia) => {
+  const me = useMe();
+  return useInfiniteQuery(() => {
+    const options = compareQueries.list({ media: String(item().id) });
+    const asks = item().compared && hasPlugin(me, "compare");
     return {
-      queryKey: keys.comparison(v),
-      queryFn: () =>
-        api.request("GET /api/plugins/compare/comparisons/{id}", { params: { id: String(v) } }),
+      ...options,
+      queryFn: asks ? options.queryFn : () => ({ comparisons: [], nextCursor: "" }),
+      select: (data) => data.pages[0]?.comparisons?.[0],
     };
   });
-
-onEvent("compare.changed", ({ id }) => {
-  void queryClient.invalidateQueries({ queryKey: keys.comparisons });
-  void queryClient.invalidateQueries({ queryKey: keys.comparison(id) });
-});
+};
 
 const param = (id: number) => ({ id: String(id) });
 export const useStartComparison = () =>
@@ -65,13 +61,13 @@ export const usePickWinner = () =>
       }),
     // The winner shows at once; the compare.changed event then refetches it.
     onMutate: ({ id, mediaId }) => {
-      const key = keys.comparison(id),
+      const key = compareKeys.comparison(id),
         before = queryClient.getQueryData<Comparison>(key);
       if (before) queryClient.setQueryData(key, { ...before, winnerId: mediaId });
       return before;
     },
     onError: (_e, { id }, before) =>
-      before && queryClient.setQueryData(keys.comparison(id), before),
+      before && queryClient.setQueryData(compareKeys.comparison(id), before),
   }));
 export const useRenameComparison = () =>
   useMutation(() => ({
@@ -100,43 +96,23 @@ export const useAddVariants = () =>
 export const comparisonTemplate = (id: number) =>
   api.request("GET /api/plugins/compare/comparisons/{id}/recreate", { params: param(id) });
 
-export type ComparisonFilter = { q?: string; sort?: string; verdict?: string; archived?: boolean };
 /** The saved comparisons, newest first, with the list's search, verdict filter and archive. */
 export const useComparisonList = (filter: () => ComparisonFilter) =>
-  useInfiniteQuery(() => {
-    const f = filter();
-    return {
-      queryKey: [...keys.comparisons, "list", f],
-      queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
-        api.request("GET /api/plugins/compare/comparisons", {
-          query: {
-            cursor: pageParam,
-            q: f.q || undefined,
-            sort: f.sort,
-            verdict: f.verdict,
-            archived: f.archived ? "true" : undefined,
-          },
-        }),
-      initialPageParam: undefined as string | undefined,
-      getNextPageParam: (page: { nextCursor: string }) => page.nextCursor || undefined,
-    };
-  });
+  useInfiniteQuery(() => compareQueries.list(filter()));
 
 /** Comparisons judged this session, kept out of sight until Dream's events drop them. */
 const decided = new Set<number>();
-const waitingKey = [...keys.comparisons, "dream"];
 /** Dream's comparisons waiting for a verdict, oldest first. */
 export const useWaitingComparisons = (enabled: () => boolean) =>
-  useQuery(() => ({
-    enabled: enabled(),
-    queryKey: waitingKey,
-    queryFn: async () =>
-      (
-        (await api.request("GET /api/plugins/dream/comparisons", { query: { kind: "image" } }))
-          .cards ?? []
-      ).filter((c) => c.status === "ready"),
-    select: (cards: DreamCard[]) => cards.filter((c) => !decided.has(c.id)),
-  }));
+  useQuery(() => {
+    const options = dreamQueries.comparisons("image");
+    return {
+      ...options,
+      enabled: enabled(),
+      select: (data) =>
+        (data.cards ?? []).filter((c) => c.status === "ready" && !decided.has(c.id)),
+    };
+  });
 
 type Inputs = { sides?: { label?: string }[] };
 /** A Dream comparison as Compare shows one: its question, its prompt and a side per run. */
@@ -158,7 +134,8 @@ export const dreamComparison = (card: DreamCard): Comparison => ({
   })),
 });
 
-const refreshWaiting = () => queryClient.invalidateQueries({ queryKey: waitingKey });
+const refreshWaiting = () =>
+  queryClient.invalidateQueries({ queryKey: dreamQueries.comparisons("image").queryKey });
 /** Judges a Dream comparison; it leaves the waiting list at once. Undo returns it. */
 export const useJudge = () => ({
   verdict: (id: number, body: DreamFeedbackInput) => {

@@ -12,6 +12,7 @@
     "./compare": "./src/plugins/compare/queries.ts",
     "./core": "./src/core.ts",
     "./dream": "./src/plugins/dream/views.ts",
+    "./dream/queries": "./src/plugins/dream/queries.ts",
     "./library": "./src/plugins/library/queries.ts",
     "./mcp": "./src/plugins/mcp/queries.ts",
     "./pwa": "./src/pwa/register.ts",

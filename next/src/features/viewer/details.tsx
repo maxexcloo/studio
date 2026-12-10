@@ -1,9 +1,10 @@
 import { useNavigate } from "@solidjs/router";
 import { PenLine } from "lucide";
 import { createSignal, For, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf, thumbUrl, type Media } from "../../api/media";
-import { useComparisons } from "../../queries/compare";
+import { paramsOf, thumbUrl } from "../../api/media";
+import { useComparisonOf } from "../../queries/compare";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -30,16 +31,14 @@ const ORIGINS: Record<string, string> = {
 const link = "underline underline-offset-2";
 
 /** The item's details: title and notes, origin, lineage, prompt, model, settings, file and timing. */
-export function Details(props: { item: Media }) {
+export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const models = useModels(),
     cloud = useCloudModels(),
-    comparisons = useComparisons();
+    comparison = useComparisonOf(() => props.item);
   const p = () => paramsOf(props.item);
   const [more, setMore] = createSignal(false);
   const versions = useVersions(() => props.item.id);
-  const comparison = () =>
-    ready(comparisons)?.find((c) => c.variants?.some((v) => v.mediaIds?.includes(props.item.id)));
   const searchTag = (tag: string) => {
     const kind = props.item.kind as "image" | "video";
     setTransient(kind, {});
@@ -126,7 +125,7 @@ export function Details(props: { item: Media }) {
             )}
           </Show>
         </Row>
-        <Show when={comparison()}>
+        <Show when={ready(comparison)}>
           {(c) => (
             <Row label="Comparison">
               <button type="button" class={link} onClick={() => navigate(`/compare/${c().id}`)}>

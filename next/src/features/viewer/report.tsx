@@ -1,8 +1,9 @@
 import { ScanSearch } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf, type Media } from "../../api/media";
+import { paramsOf } from "../../api/media";
 import { useSubmit } from "../../queries/jobs";
 import { useInspect, useRating } from "../../queries/media";
 import { useVisionModel } from "../../queries/models";
@@ -26,9 +27,9 @@ const REASONS: Record<string, string> = {
   "Wrong Subject": "exactly the subject described",
 };
 
-const [reporting, setReporting] = createSignal<Media>();
+const [reporting, setReporting] = createSignal<StoreMedia>();
 /** Opens Report for an item: reasons that fix and rerun, and Inspect Image. */
-export const openReport = (m: Media) => setReporting(m);
+export const openReport = (m: StoreMedia) => setReporting(m);
 
 /** Mounted once by the shell: Report and the other item dialogs, so they outlive the menus that open them. */
 export function ReportDialog() {
@@ -41,7 +42,7 @@ export function ReportDialog() {
   );
 }
 
-function Report(props: { item: Media; onClose: () => void }) {
+function Report(props: { item: StoreMedia; onClose: () => void }) {
   const rating = useRating(),
     submit = useSubmit(),
     inspect = useInspect(),

@@ -1,7 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { toast } from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf, type Media } from "../../api/media";
+import { paramsOf } from "../../api/media";
 import { useSaveFrame, useUpscalers, useVideoEdit } from "../../queries/edits";
 import { useCancel, useQueueJobs } from "../../queries/jobs";
 import { useLibraryItems } from "../../queries/library";
@@ -51,7 +52,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const queue = useQueueJobs(),
     cancel = useCancel();
   // An upscale of this item that is waiting or running.
-  const running = (m: Media) =>
+  const running = (m: StoreMedia) =>
     (queue.isSuccess ? (queue.data ?? []) : []).find(
       (j) =>
         j.action === "upscale" &&
@@ -81,7 +82,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const instruction = (t: { data: unknown }) => (t.data as { instruction: string }).instruction;
 
   const menus = {
-    animate: (m: Media): MenuItem[] => [
+    animate: (m: StoreMedia): MenuItem[] => [
       ...[0, ...lengths()].map((s, i) => ({
         section: i ? undefined : "Length",
         label: s ? `${s} s` : "Auto",
@@ -118,7 +119,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       },
       { label: "Animate in Composer", onSelect: () => compose(() => animate(m)) },
     ],
-    edit: (m: Media): MenuItem[] =>
+    edit: (m: StoreMedia): MenuItem[] =>
       m.kind === "video"
         ? [
             {
@@ -174,7 +175,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
                 }),
             },
           ],
-    recreate: (m: Media): MenuItem[] => [
+    recreate: (m: StoreMedia): MenuItem[] => [
       { label: "Run Again", disabled: !m.prompt, hint: "R", onSelect: () => again(m) },
       {
         label: "Same Seed",
@@ -207,7 +208,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           }),
       },
     ],
-    upscale: (m: Media): MenuItem[] => [
+    upscale: (m: StoreMedia): MenuItem[] => [
       { section: "Size", label: "2×", onSelect: () => upscale(m, 2) },
       { label: "4×", onSelect: () => upscale(m, 4) },
       ...(ready(upscalers) ?? []).map((e, i) => ({
@@ -230,7 +231,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         onSelect: () => void cancel.mutate(running(m)!.id),
       },
     ],
-    discover: (m: Media): MenuItem[] => [
+    discover: (m: StoreMedia): MenuItem[] => [
       {
         label: "More Like This",
         disabled: !m.prompt,
@@ -246,7 +247,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     share: share.menu,
   };
 
-  const askChange = (m: Media) =>
+  const askChange = (m: StoreMedia) =>
     askText({
       title: "Ask for a Change",
       label: "Change",
@@ -265,7 +266,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         }, noop);
       },
     });
-  const narrow = (m: Media, t: Parameters<typeof setTransient>[1]) => {
+  const narrow = (m: StoreMedia, t: Parameters<typeof setTransient>[1]) => {
     setTransient(m.kind as "image" | "video", t);
     navigate(m.kind === "video" ? "/videos" : "/images");
   };

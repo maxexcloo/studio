@@ -2,9 +2,9 @@ import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 import {} from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
 
 import {} from "../../api/client";
-import type { Media } from "../../api/media";
 import { paramsOf } from "../../api/media";
 import {} from "../../lib/persisted";
 import {} from "../../queries/chat";
@@ -27,7 +27,7 @@ import { drafts, requestChange, review, saveReview, useChangeWriter } from "./ch
  * With Review Prompt off a change on an image queues at once.
  */
 export function PromptField(props: {
-  item: Media;
+  item: StoreMedia;
   actions: ReturnType<typeof useItemActions>;
   onDone: () => void;
 }) {

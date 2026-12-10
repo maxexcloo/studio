@@ -1,9 +1,10 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { ArrowUp, ChevronDown } from "lucide";
 import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
 import { api } from "../../api/client";
-import { thumbUrl, type Media } from "../../api/media";
+import { thumbUrl } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import { useUpload } from "../../queries/composer";
 import { cachedMedia } from "../../queries/media";
@@ -62,7 +63,7 @@ export function Dock() {
   const open = () => location.pathname.startsWith("/create");
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
-    from: Media | undefined,
+    from: StoreMedia | undefined,
     popupOpen = false;
   const close = () => {
     navigate(from ? viewerPath(from) : `/${page()}`);
@@ -81,7 +82,7 @@ export function Dock() {
     void (async () => {
       from =
         cachedMedia(id) ??
-        ((await api.request("GET /api/media/{id}", { params: { id: String(id) } })) as Media);
+        ((await api.request("GET /api/media/{id}", { params: { id: String(id) } })) as StoreMedia);
       recreate(from);
     })();
   });

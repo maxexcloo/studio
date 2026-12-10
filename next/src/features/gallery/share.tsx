@@ -1,8 +1,9 @@
 // Share ▾ and Download: links to a public page, copies, the native share sheet and files.
 import { toast } from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
 
 import { api } from "../../api/client";
-import { fileUrl, paramsOf, type Media } from "../../api/media";
+import { fileUrl, paramsOf } from "../../api/media";
 import { copy } from "../../lib/clipboard";
 import { duration } from "../../lib/format";
 import { shareLink } from "../../queries/media";
@@ -14,8 +15,8 @@ export function save(url: string, name: string) {
   a.click();
 }
 /** An item's download is its upscale when it has one. */
-const fileOf = (m: Media) => fileUrl({ id: m.upscaleId || m.id });
-export const download = (m: Media) =>
+const fileOf = (m: StoreMedia) => fileUrl({ id: m.upscaleId || m.id });
+export const download = (m: StoreMedia) =>
   save(fileOf(m), m.fileName || `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`);
 
 /** One item downloads as itself; several, as ZIPs of up to 100 that Studio streams, upscales in place. */
@@ -38,7 +39,7 @@ export function downloadAll(list: Media[]) {
 const MAX_SELECTION = 100;
 
 /** The details line Copy Details puts on the clipboard. */
-export function details(m: Media) {
+export function details(m: StoreMedia) {
   const p = paramsOf(m);
   return [
     m.title,
@@ -61,7 +62,7 @@ export function details(m: Media) {
 }
 
 /** The phone share sheet with the file itself, or a download where sharing files isn't possible. */
-async function shareFile(m: Media) {
+async function shareFile(m: StoreMedia) {
   try {
     const blob = await (await fetch(fileOf(m))).blob();
     const file = new File([blob], m.fileName || m.title, { type: m.mime });
@@ -81,7 +82,7 @@ export function shareActions() {
         () => toast(`${what} Copied`),
         () => toast.error(`Couldn't copy the ${what.toLowerCase()}.`),
       );
-  const menu = (m: Media): MenuItem[] => [
+  const menu = (m: StoreMedia): MenuItem[] => [
     { label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) },
     { label: "Copy Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
     { label: "Copy Details", onSelect: () => copied("Details", details(m)) },

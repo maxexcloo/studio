@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { burst, doubleTapper } from "../../lib/taps";
 import { useRating } from "../../queries/media";
 import { local } from "../settings/local";
@@ -25,12 +25,12 @@ const HOLD_MS = 700;
  */
 export function useGridInput(
   kind: () => Kind,
-  item: (id: number) => Media | undefined,
+  item: (id: number) => StoreMedia | undefined,
   order: () => number[],
 ) {
   const navigate = useNavigate();
   const rating = useRating();
-  const [target, setTarget] = createSignal<Media>();
+  const [target, setTarget] = createSignal<StoreMedia>();
   const isDouble = doubleTapper(220);
   let timer = 0,
     held = false,
@@ -120,7 +120,7 @@ export function useGridInput(
     }
     if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(hold);
   };
-  const select = (m: Media) => {
+  const select = (m: StoreMedia) => {
     setSelecting(kind(), true);
     toggleSelected(kind(), m.id);
     last = m.id;

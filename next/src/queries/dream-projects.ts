@@ -1,57 +1,29 @@
 // Dream's projects, suggestions and past results.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import { dreamViews, type DreamPastChoice } from "studio-web/dream";
+import { dreamKeys, type DreamKind } from "studio-web/dream/queries";
 import type { DreamProjectInputInput } from "studio-web/types";
 
 import { api } from "../api/client";
 import { queryClient } from "./client";
-import { dreamRoot, type DreamKind } from "./dream";
-import { onEvent } from "./events";
-
-const k = {
-  projects: [...dreamRoot, "projects"],
-  results: (id: number) => [...dreamRoot, "results", id],
-  inbox: [...dreamRoot, "inbox"],
-  past: (kind: DreamKind, choice: string) => [...dreamRoot, "past", kind, choice],
-};
 
 export const useProjects = () =>
-  useQuery(() => ({
-    queryKey: k.projects,
-    queryFn: async () => (await api.request("GET /api/plugins/dream/projects")).projects ?? [],
-  }));
+  useQuery(() => ({ ...dreamViews.projects(), select: (r) => r.projects ?? [] }));
 export const useProjectResults = (id: () => number) =>
-  useQuery(() => ({
-    queryKey: k.results(id()),
-    queryFn: async () =>
-      (
-        await api.request("GET /api/plugins/dream/projects/{id}/results", {
-          params: { id: String(id()) },
-        })
-      ).cards ?? [],
+  useInfiniteQuery(() => ({
+    ...dreamViews.results(id()),
+    select: (data) => data.pages[0]?.cards ?? [],
   }));
-export const useProject = (id: () => number) =>
-  useQuery(() => ({
-    queryKey: [...k.projects, id()],
-    queryFn: () =>
-      api.request("GET /api/plugins/dream/projects/{id}", { params: { id: String(id()) } }),
-  }));
+export const useProject = (id: () => number) => useQuery(() => dreamViews.project(id()));
 export const useProjectChanges = (id: () => number) =>
-  useQuery(() => ({
-    queryKey: [...k.projects, id(), "changes"],
-    queryFn: async () =>
-      (
-        await api.request("GET /api/plugins/dream/projects/{id}/changes", {
-          params: { id: String(id()) },
-        })
-      ).changes ?? [],
-  }));
+  useQuery(() => ({ ...dreamViews.changes(id()), select: (r) => r.changes ?? [] }));
 export const useUndoProjectChange = () =>
   useMutation(() => ({
     mutationFn: (id: number) =>
       api.request("POST /api/plugins/dream/projects/{id}/undo", { params: { id: String(id) } }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: k.projects }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: dreamKeys.projects }),
   }));
-const refreshProjects = () => queryClient.invalidateQueries({ queryKey: k.projects });
+const refreshProjects = () => queryClient.invalidateQueries({ queryKey: dreamKeys.projects });
 export const useSaveProject = () =>
   useMutation(() => ({
     mutationFn: ({ id, input }: { id?: number; input: DreamProjectInputInput }) =>
@@ -71,14 +43,9 @@ export const useDeleteProject = () =>
   }));
 
 export const useProposals = () =>
-  useQuery(() => ({
-    queryKey: k.inbox,
-    queryFn: async () =>
-      (await api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" } }))
-        .proposals ?? [],
-  }));
+  useQuery(() => ({ ...dreamViews.inbox(), select: (r) => r.proposals ?? [] }));
 const refreshInbox = () =>
-  Promise.all([queryClient.invalidateQueries({ queryKey: k.inbox }), refreshProjects()]);
+  Promise.all([queryClient.invalidateQueries({ queryKey: dreamKeys.inbox }), refreshProjects()]);
 export const useSuggest = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/dream/inbox/suggest"),
@@ -115,21 +82,9 @@ export const useUndoDecision = () =>
     onSettled: refreshInbox,
   }));
 
-export const usePast = (kind: () => DreamKind, choice: () => string) =>
-  useInfiniteQuery(() => ({
-    queryKey: k.past(kind(), choice()),
-    initialPageParam: "",
-    queryFn: ({ pageParam }) =>
-      api.request("GET /api/plugins/dream/past", {
-        query: {
-          kind: kind(),
-          ...(choice() && { choice: choice() }),
-          ...(pageParam && { cursor: pageParam }),
-        },
-      }),
-    getNextPageParam: (last) => last.nextCursor || undefined,
-  }));
-const refreshPast = () => queryClient.invalidateQueries({ queryKey: [...dreamRoot, "past"] });
+export const usePast = (kind: () => DreamKind, choice: () => DreamPastChoice) =>
+  useInfiniteQuery(() => dreamViews.past(kind(), choice()));
+const refreshPast = () => queryClient.invalidateQueries({ queryKey: dreamKeys.past });
 export const useAcceptDiscard = () =>
   useMutation(() => ({
     mutationFn: (mediaId: number) =>
@@ -143,9 +98,6 @@ export const useDeleteDiscards = () =>
     mutationFn: () => api.request("DELETE /api/plugins/dream/discarded"),
     onSettled: refreshPast,
   }));
-
-onEvent("dream.project", () => void refreshProjects());
-onEvent("dream.proposal", () => void refreshInbox());
 
 /** AI Suggest for a project's Avoid field, from its brief. */
 export const suggestAvoid = async (brief: string) =>

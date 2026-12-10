@@ -2,8 +2,8 @@ import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { ArrowLeft, Ellipsis } from "lucide";
 import { createMemo, createSignal, Errored, Loading, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { count } from "../../lib/format";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
@@ -95,7 +95,7 @@ function Workspace(props: { id: number; back: () => void }) {
   const first = () =>
     sides()
       .map(itemOf)
-      .find((m): m is Media => !!m);
+      .find((m): m is StoreMedia => !!m);
 
   useShortcuts("Compare", [
     ...Array.from({ length: 9 }, (_, i) => ({
