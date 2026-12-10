@@ -8,7 +8,7 @@ import { Icon } from "../../ui/icon";
 
 const style = [
   "space-y-3 text-base leading-relaxed md:text-sm [overflow-wrap:anywhere]",
-  "[&_ul]:list-disc [&_ol]:list-decimal [&_ul,&_ol]:space-y-1 [&_ul,&_ol]:pl-5 [&_strong]:font-medium [&_a]:underline",
+  "[&_ul]:list-disc [&_ol]:list-decimal [&_ul,&_ol]:space-y-1 [&_ul,&_ol]:pl-5 [&_strong]:font-semibold [&_a]:underline",
   "[&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted",
   "[&_:not(pre)>code]:rounded-xs [&_:not(pre)>code]:bg-default [&_:not(pre)>code]:px-1",
   "[&_table]:block [&_table]:overflow-x-auto [&_table]:text-sm [&_th,&_td]:border-b [&_th,&_td]:border-separator [&_th,&_td]:px-3 [&_th,&_td]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th,&_td]:[overflow-wrap:normal]",
