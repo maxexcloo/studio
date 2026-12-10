@@ -3,7 +3,7 @@
 # that matches the lockfile, so local runs and CI render identically.
 set -eu
 cd "$(dirname "$0")/../.."
-npm run build -w frontend
+npm run build -w frontend -w next
 CGO_ENABLED=0 go build -trimpath -o .studio-ci/e2e/studio ./cmd/studio
 CGO_ENABLED=0 go build -trimpath -o .studio-ci/e2e/fake-radiance ./cmd/fake-radiance
 version="$(node -p 'require("@playwright/test/package.json").version')"
