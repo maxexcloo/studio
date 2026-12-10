@@ -14,18 +14,18 @@ async function search(page: Page, label: string, text: string) {
 
 async function newGuide(page: Page, name: string, instruction: string) {
   await open(page, "/library/guides");
-  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: "New Guide", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New Guide", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("textbox", { name: "Instruction", exact: true }).fill(instruction);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await search(page, "guides", name);
+  await search(page, "Guides", name);
 }
 
 test("Library opens on its sections and each one has its own address @shared", async ({ page }) => {
   await open(page, "/library");
-  const nav = page.getByRole("navigation", { name: "Library sections", exact: true });
+  const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
   await expect(nav).toBeVisible();
   for (const [section, address] of [
     ["Guides", "guides"],
@@ -65,13 +65,13 @@ test("People adds a person and finds them by search @shared", async ({ page }) =
   await dialog.getByRole("textbox", { name: "Description", exact: true }).fill("Short grey hair");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await search(page, "people", name);
+  await search(page, "People", name);
   await expect(page.getByRole("button", { name: `More for ${name}`, exact: true })).toBeVisible();
 });
 
 test("Models lists Radiance's models and opens one's editor @shared", async ({ page }) => {
   await open(page, "/library/models");
-  await search(page, "models", "fixture-image");
+  await search(page, "Models", "fixture-image");
   const row = page.getByRole("button", { name: /^fixture-image image/ });
   await expect(row).toBeVisible();
   await row.click();
@@ -87,7 +87,7 @@ test("LoRAs splits installed from available and outdated @shared", async ({ page
 });
 
 test("Presets, templates, phrases and packs sit in one section @shared", async ({ page }) => {
-  await open(page, "/library/presets");
+  await open(page, "/library/prompts");
   for (const kind of ["Presets", "Templates", "Phrases", "Packs"]) {
     await page.getByRole("radio", { name: kind, exact: true }).click({ force: true });
     await expect(page.getByRole("radio", { name: kind, exact: true })).toBeChecked();

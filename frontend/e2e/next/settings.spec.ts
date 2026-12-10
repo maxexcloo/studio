@@ -40,7 +40,7 @@ test("Every settings section opens at its own address, administrators included @
 
 test("Settings groups You then Studio and switches between sections @shared", async ({ page }) => {
   await open(page, "/settings/account");
-  const nav = page.getByRole("navigation", { name: "Settings sections", exact: true });
+  const nav = page.getByRole("navigation", { name: "Settings Sections", exact: true });
   await expect(nav.getByRole("heading", { level: 3 })).toHaveText(["You", "Studio"]);
   await nav.getByRole("button", { name: "Appearance", exact: true }).click();
   await expect(title(page, "Appearance")).toBeVisible();
