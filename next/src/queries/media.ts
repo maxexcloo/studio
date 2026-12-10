@@ -1,6 +1,6 @@
 // Gallery data on studio-web's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal } from "solid-js";
 import {
   cachedMedia as cached,
@@ -51,7 +51,9 @@ export const useItem = (id: () => number) =>
 export const useVersions = (id: () => number) => useQuery(() => queries.versions(id()));
 export const useDerived = (id: () => number) =>
   useQuery(() => ({ ...queries.derived(id()), select: (items) => items ?? [] }));
-export const useFacets = (filter: () => MediaFilter) => useQuery(() => queries.facets(filter()));
+/** Counts for a changed filter replace the last ones when they land, so the sheet never blanks. */
+export const useFacets = (filter: () => MediaFilter) =>
+  useQuery(() => ({ ...queries.facets(filter()), placeholderData: keepPreviousData }));
 export const useTimeline = (filter: () => MediaFilter) =>
   useQuery(() =>
     queries.timeline({ ...filter(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
