@@ -8,6 +8,7 @@ import {
   useGroupStop,
   usePauseGroup,
 } from "../../queries/jobs";
+import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import type { Entry } from "./model";
@@ -37,14 +38,9 @@ export function GroupRow(props: { entry: Entry; ctx: RowContext }) {
         <Menu
           label="Run Actions"
           trigger={(p) => (
-            <button
-              {...p}
-              type="button"
-              aria-label="Run Actions"
-              class="button button--ghost button--sm button--icon-only"
-            >
-              <Icon of={Ellipsis} class="size-4" />
-            </button>
+            <Button {...p} variant="ghost" size="sm" label="Run Actions">
+              <Icon of={Ellipsis} />
+            </Button>
           )}
           items={[
             {
