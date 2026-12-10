@@ -599,6 +599,7 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
 	var next *int64
+	var mediaID int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var backfilled int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
@@ -610,7 +611,6 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 		if backfilled >= reviewBackfill {
 			oldest = now.Add(-24 * time.Hour).UnixMilli()
 		}
-		var mediaID int64
 		err := tx.QueryRowContext(ctx, `SELECT c.id,x.id,p.description,p.styles,p.avoid FROM dream_cards c
 			JOIN dream_projects p ON p.id=c.project_id JOIN dream_jobs d ON d.card_id=c.id AND d.active
 			JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
@@ -621,14 +621,15 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 			return tx.QueryRowContext(ctx, `SELECT min(m.review_due) FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
 				WHERE c.account_id=? AND m.review_score IS NULL AND m.review_attempts<? AND m.review_due>?`, account, reviewAttempts, now.UnixMilli()).Scan(&next)
 		}
-		if err != nil {
-			return err
-		}
-		item, err = s.Store.Media(ctx, account, mediaID)
 		return err
 	})
 	if err != nil {
 		return err
+	}
+	if cardID != 0 {
+		if item, err = s.Store.Media(ctx, account, mediaID); err != nil {
+			return err
+		}
 	}
 	if cardID == 0 {
 		if next != nil {

@@ -130,8 +130,11 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 	// A placeholder is nice to have; a missing one is made when the thumbnail is first served.
 	item.record.Thumbhash, _ = thumbHash(ctx, item.thumb)
 	thumb, err := os.Stat(item.thumb)
+	if err != nil {
+		return item, err
+	}
 	item.record.Bytes = size + thumb.Size()
-	return item, err
+	return item, nil
 }
 
 type Batch struct {

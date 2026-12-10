@@ -181,11 +181,11 @@ func DecodeVector(raw []byte) []float32 {
 	return out
 }
 
-// QueueIdle reports whether no job is running or waiting to run, so background work leaves the GPU to people.
+// QueueIdle reports whether no job is running or waiting to run unheld, so background work leaves the GPU to people.
 func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 	var busy bool
 	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status IN ('running', 'cancelling')
-		OR (status = 'queued' AND account_id NOT IN (SELECT account_id FROM queue_controls WHERE paused)))`).Scan(&busy)
+		OR (status = 'queued' AND NOT `+heldJob+`))`).Scan(&busy)
 	return !busy, err
 }
 

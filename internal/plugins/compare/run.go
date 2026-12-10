@@ -98,7 +98,7 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		}
 		for i, item := range items {
 			_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,media_id)
-				VALUES (?,?,'',?,?,?,?)`, out.ID, i, item.Kind, item.Model, requests[i], item.ID)
+				VALUES (?,?,'',?,?,?,?)`, out.ID, i, queue.ReusedKind(item.Kind, item.Model), item.Model, requests[i], item.ID)
 			if err != nil {
 				return err
 			}
@@ -152,7 +152,7 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,media_id)
-			VALUES (?,0,'Original',?,?,?,?)`, out.ID, item.Kind, item.Model, mediaRequest(item), item.ID)
+			VALUES (?,0,'Original',?,?,?,?)`, out.ID, queue.ReusedKind(item.Kind, item.Model), item.Model, mediaRequest(item), item.ID)
 		if err != nil {
 			return err
 		}

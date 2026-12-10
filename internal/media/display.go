@@ -54,7 +54,8 @@ func (f *Files) makeDisplay(ctx context.Context, path string, request bool) erro
 		f.displayMu.Unlock()
 		select {
 		case <-done:
-			return nil
+			// The maker may have been cancelled; this call finds the copy or makes it.
+			return f.makeDisplay(ctx, path, request)
 		case <-ctx.Done():
 			return ctx.Err()
 		}
