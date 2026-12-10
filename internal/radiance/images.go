@@ -2,6 +2,7 @@ package radiance
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -52,25 +53,36 @@ func (c *Client) Images(ctx context.Context, path string, request []byte, receiv
 		if raw == "[DONE]" {
 			return nil
 		}
-		var image Image
+		var image struct {
+			Image
+			errorBody
+		}
 		if err := json.Unmarshal([]byte(raw), &image); err != nil {
 			return err
 		}
-		if image.Type == "error" {
-			var body errorBody
-			if err := json.Unmarshal([]byte(raw), &body); err != nil {
-				return err
-			}
-			return errors.New("Radiance: " + body.Error.Message)
+		// Radiance sends a refusal it makes while the model loads as an untyped event.
+		if image.Type == "error" || image.Error.Message != "" {
+			return streamError(image.errorBody)
 		}
 		if strings.HasSuffix(image.Type, ".partial_image") || strings.HasSuffix(image.Type, ".completed") {
 			if image.Base64 == "" {
 				return errors.New("Radiance image event has no image")
 			}
-			if err := receive(image); err != nil {
+			if err := receive(image.Image); err != nil {
 				return err
 			}
 		}
 	}
 	return scanner.Err()
+}
+
+// streamError is an error event as the refusal it reports, with the HTTP status Radiance gives
+// that refusal outside a stream, so it is retried as the refusal would be.
+func streamError(body errorBody) error {
+	statuses := map[string]int{
+		"invalid_request_error": http.StatusBadRequest, "not_found_error": http.StatusNotFound,
+		"rate_limit_error": http.StatusTooManyRequests, "not_implemented_error": http.StatusNotImplemented,
+		"service_unavailable": http.StatusServiceUnavailable,
+	}
+	return &HTTPError{Status: cmp.Or(statuses[body.Error.Type], http.StatusInternalServerError), Message: body.Error.Message}
 }
