@@ -100,7 +100,7 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	}
 	sharePath := strings.Replace(path, "/share/", "/api/shares/", 1)
 	publicMedia := readJSON[map[string]json.RawMessage](t, request(t, public, "GET", sharePath, "", nil, 200))
-	if publicMedia["notes"] != nil || publicMedia["params"] != nil || publicMedia["file"] == nil {
+	if publicMedia["notes"] != nil || publicMedia["params"] != nil || publicMedia["file"] == nil || publicMedia["fileName"] == nil || publicMedia["createdAt"] == nil {
 		t.Fatal("unexpected public metadata")
 	}
 	request(t, public, "GET", sharePath+"/file", "", map[string]string{"Range": "bytes=0-6"}, 206).Body.Close()

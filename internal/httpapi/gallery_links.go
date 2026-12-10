@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -144,8 +145,9 @@ func (a API) publicShare(w http.ResponseWriter, r *http.Request) {
 	case "":
 		base := "/api/shares/" + token
 		plugin.JSON(w, http.StatusOK, map[string]any{
-			"title": item.Title, "kind": item.Kind, "width": item.Width, "height": item.Height, "duration": item.Duration,
-			"mime": item.MIME, "file": base + "/file", "thumbnail": base + "/thumb",
+			"title": sharedTitle(item), "kind": item.Kind, "width": item.Width, "height": item.Height, "duration": item.Duration,
+			"mime": item.MIME, "fileName": media.FileName(item), "createdAt": item.CreatedAt,
+			"file": base + "/file", "thumbnail": base + "/thumb",
 		})
 	default:
 		plugin.Problem(w, http.StatusNotFound, "Share route not found")
