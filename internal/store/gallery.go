@@ -347,7 +347,7 @@ func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, err
 func (s *Store) Derived(ctx context.Context, account, item int64) ([]Media, error) {
 	return s.galleryRows(ctx, `
 		SELECT `+mediaColumns+` FROM media WHERE account_id = ? AND parent_id IS NOT ? AND hidden = 0 AND deleted_at IS NULL
-			AND EXISTS (SELECT 1 FROM json_each(media.params, '$.referenceIds') WHERE value = ?)
+			AND EXISTS (SELECT 1 FROM json_each(media.settings, '$.references') WHERE value ->> 'id' = ?)
 		ORDER BY created_at, id`, account, item, item)
 }
 

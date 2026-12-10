@@ -297,7 +297,7 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 		}
 		return reply, err
 	}
-	reply.Content = content.String()
+	reply.Content = WithoutThinking(content.String())
 	for _, index := range slices.Sorted(maps.Keys(calls)) {
 		reply.Calls = append(reply.Calls, *calls[index])
 	}

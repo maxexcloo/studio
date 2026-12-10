@@ -34,7 +34,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}, "library": {Enabled: true}})
 	item, err := f.files.Ingest(t.Context(), "fixture", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-		Title: "Gum Tree", Params: json.RawMessage("{}")}, Body: io.NopCloser(strings.NewReader("fixture media"))})
+		Title: "Gum Tree"}, Body: io.NopCloser(strings.NewReader("fixture media"))})
 	if err != nil {
 		t.Fatal(err)
 	}

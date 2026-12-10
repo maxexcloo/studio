@@ -252,7 +252,7 @@ func (s *service) thumb(w http.ResponseWriter, r *http.Request, _ store.Account)
 }
 
 // filePath is media the viewer shows through Studio, HLS playlists and their parts included.
-var filePath = regexp.MustCompile(`^/(?:hls|img|packaged|preview|vid)/[^?#]+(?:\?[^#]*)?$`)
+var filePath = regexp.MustCompile(`^/(?:hls|img|packaged|preview|redgifs|vid)/[^?#]+(?:\?[^#]*)?$`)
 
 // fileTypes are the answers passed on; anything else, such as Redlib's error pages, is not.
 var fileTypes = regexp.MustCompile(`^(?:image|video|audio)/|^application/(?:vnd\.apple\.mpegurl|x-mpegurl)`)

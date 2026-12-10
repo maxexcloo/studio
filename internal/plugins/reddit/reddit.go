@@ -40,7 +40,7 @@ var community = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 var postID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
 
 // mediaPath is a post's image or video as Redlib proxies it.
-var mediaPath = regexp.MustCompile(`^/(?:img|packaged|preview|vid)/[^?#]+(?:\?[^#]*)?$`)
+var mediaPath = regexp.MustCompile(`^/(?:img|packaged|preview|redgifs|vid)/[^?#]+(?:\?[^#]*)?$`)
 
 // settings name the plain Redlib, RSS on, that Studio lists Reddit from and downloads post media
 // through.
@@ -67,7 +67,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		}
 	}
 	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"),
-		files: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+		files: &http.Client{CheckRedirect: remote.FollowSameHost}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"},
 		Posts: &plugin.Posts{Import: s.importPost}, Routes: []plugin.Route{
@@ -148,7 +148,7 @@ func (s *service) ingest(ctx context.Context, a store.Account, shown post, index
 	metadata, _ := json.Marshal(map[string]string{"source": source, "author": shown.Author, "subreddit": shown.Subreddit})
 	key := "reddit:" + strconv.FormatInt(a.ID, 10) + ":" + shown.ID + ":" + strconv.Itoa(index)
 	return s.Media.Ingest(ctx, key, media.Input{Record: store.Media{
-		AccountID: a.ID, Kind: kind, Title: strings.TrimSpace(shown.Title), MIME: mime, Params: metadata,
+		AccountID: a.ID, Kind: kind, Title: strings.TrimSpace(shown.Title), MIME: mime, SourceMetadata: metadata,
 		SetID: "reddit:" + shown.ID, Origin: "reddit", OriginRef: source, OriginDetail: "r/" + shown.Subreddit,
 	}, Body: struct {
 		io.Reader

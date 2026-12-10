@@ -26,7 +26,7 @@ func TestStarHideMigrationMapsRatings(t *testing.T) {
 		}
 	}
 	last := len(files) - 1
-	if path.Base(files[last]) != "055_star_hide.sql" {
+	if path.Base(files[last]) != "057_star_hide.sql" {
 		t.Fatalf("the Star and Hide migration is no longer the latest: %s", files[last])
 	}
 	for _, file := range files[:last] {
@@ -36,7 +36,7 @@ func TestStarHideMigrationMapsRatings(t *testing.T) {
 		`CREATE TABLE taste_dirty(account_id INTEGER, media_id INTEGER)`,
 		`CREATE TRIGGER taste_dirty_media_update AFTER UPDATE OF prompt,verdict ON media BEGIN INSERT INTO taste_dirty VALUES (new.account_id, new.id); END`,
 		`INSERT INTO accounts(id,subject,name) VALUES (1,'a','A')`,
-		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,verdict,favourite) VALUES
+		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,settings,set_id,created_at,verdict,favourite) VALUES
 			(1,1,'image','1',1,1,0,'image/png','','m','{}','',0,'like',0), (2,1,'image','2',1,1,0,'image/png','','m','{}','',0,'dislike',1),
 			(3,1,'image','3',1,1,0,'image/png','','m','{}','',0,'neutral',1), (4,1,'image','4',1,1,0,'image/png','','m','{}','',0,'neutral',0)`,
 		`INSERT INTO media_verdicts(media_id,previous,created_at) VALUES (1,'dislike',0),(2,'like',0),(3,'neutral',0)`,

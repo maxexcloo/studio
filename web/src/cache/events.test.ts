@@ -123,13 +123,13 @@ test("a purge removes the item everywhere and refreshes sets only when it had on
 
 test("a new version or derived result refreshes the family it joins", () => {
   const client = new QueryClient();
-  client.setQueryData(keys.versions(1), [media(1)]);
-  client.setQueryData(keys.versions(8), [media(8)]);
+  for (const id of [1, 8]) client.setQueryData(keys.versions(id), [media(id)]);
   client.setQueryData(keys.derived(8), []);
   send(client, { payload: media(2, { parentId: 1 }), type: "media.created" });
   expect(client.getQueryState(keys.versions(1))?.isInvalidated).toBe(true);
   expect(client.getQueryState(keys.versions(8))?.isInvalidated).toBe(false);
-  send(client, { payload: media(3, { params: { referenceIds: [8] } }), type: "media.created" });
+  const reference = { references: [{ id: 8, role: "reference" }] };
+  send(client, { payload: media(3, { settings: reference }), type: "media.created" });
   expect(client.getQueryState(keys.derived(8))?.isInvalidated).toBe(true);
 });
 

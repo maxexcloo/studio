@@ -132,11 +132,9 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 		respond(w, errInput)
 		return
 	}
-	var params map[string]json.RawMessage
-	_ = json.Unmarshal(item.Params, &params)
 	settings := map[string]json.RawMessage{}
-	if seed, ok := params["seed"]; ok {
-		settings["seed"] = seed
+	if item.Settings.Seed != nil {
+		settings["seed"], _ = json.Marshal(*item.Settings.Seed)
 	}
 	if item.Width > 0 && item.Height > 0 {
 		settings["size"], _ = json.Marshal(fmt.Sprintf("%dx%d", item.Width, item.Height))
@@ -157,7 +155,7 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 		if err != nil {
 			return err
 		}
-		return insertVariants(ctx, tx, &out, 1, jobs, []variantInput{{}})
+		return insertVariants(ctx, tx, &out, 1, []json.RawMessage{job.Request}, jobs, []variantInput{{}})
 	})
 	if !respond(w, err) {
 		return
@@ -171,10 +169,7 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 
 // mediaRequest is what a variant of existing media records as its request: its settings and prompt.
 func mediaRequest(item store.Media) string {
-	settings := map[string]json.RawMessage{}
-	if err := json.Unmarshal(item.Params, &settings); err != nil || settings == nil {
-		settings = map[string]json.RawMessage{}
-	}
+	settings := item.Settings.Fields(item.Kind, queue.ReusedProvider(item.Kind, item.Model))
 	settings["prompt"], _ = json.Marshal(item.Prompt)
 	request, _ := json.Marshal(settings)
 	return string(request)
@@ -204,6 +199,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 	if err != nil {
 		return submission{}, err
 	}
+	asked := requests(jobs)
 	out := submission{JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,parent_id,source_id,created_at)
@@ -211,7 +207,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		if err != nil {
 			return err
 		}
-		return insertVariants(ctx, tx, &out, 0, jobs, input.Variants)
+		return insertVariants(ctx, tx, &out, 0, asked, jobs, input.Variants)
 	})
 	if err == nil {
 		s.changed(a.ID, out.ID, "queued")
@@ -240,6 +236,7 @@ func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Accou
 	if !respond(w, err) {
 		return
 	}
+	asked := requests(jobs)
 	out := submission{ID: id, JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		var count int
@@ -251,7 +248,7 @@ func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Accou
 		if count+len(jobs) > maxVariants {
 			return errConflict
 		}
-		return insertVariants(ctx, tx, &out, count, jobs, base.Variants)
+		return insertVariants(ctx, tx, &out, count, asked, jobs, base.Variants)
 	})
 	if respond(w, err) {
 		s.changed(a.ID, id, "variants")
@@ -293,10 +290,20 @@ func comparisonJobs(input runInput) ([]store.Job, error) {
 	return jobs, nil
 }
 
-func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, jobs []store.Job, variants []variantInput) error {
+// requests are the jobs' requests as asked, which their variants keep to run again, before
+// admission moves Studio's settings, such as references, out of them.
+func requests(jobs []store.Job) []json.RawMessage {
+	out := make([]json.RawMessage, len(jobs))
+	for i, job := range jobs {
+		out[i] = job.Request
+	}
+	return out
+}
+
+func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, asked []json.RawMessage, jobs []store.Job, variants []variantInput) error {
 	for i, job := range jobs {
 		_, err := tx.ExecContext(ctx, "INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,job_id) VALUES (?,?,?,?,?,?,?,?)",
-			out.ID, start+i, strings.TrimSpace(variants[i].Label), job.Kind, job.Provider, job.Model, string(job.Request), job.ID)
+			out.ID, start+i, strings.TrimSpace(variants[i].Label), job.Kind, job.Provider, job.Model, string(asked[i]), job.ID)
 		if err != nil {
 			return err
 		}

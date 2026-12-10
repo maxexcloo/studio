@@ -33,8 +33,9 @@ type Video struct {
 
 // StartVideo queues a video. Radiance reads keyframes and reference media only as file parts, so
 // a request carrying them (FilePart, as data URLs) goes as a multipart form and any other as JSON.
+// Radiance answers once the model has loaded, so the call waits up to loadWait.
 func (c *Client) StartVideo(ctx context.Context, request map[string]json.RawMessage) (Video, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), loadWait)
 	defer cancel()
 	var v Video
 	if !slices.ContainsFunc(slices.Collect(maps.Keys(request)), FilePart) {

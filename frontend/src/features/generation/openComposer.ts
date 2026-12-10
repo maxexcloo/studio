@@ -2,6 +2,7 @@ import { useLocation, useNavigate } from "react-router";
 import { type Kind, object } from "studio-web";
 import type { JSONValue, StoreMedia } from "studio-web/types";
 
+import { paramsOf } from "../gallery/MediaDetailsRows";
 import { type GalleryState, galleryKind, galleryPath } from "../gallery/viewerLink";
 import { type Draft, emptyDraft, type Lora, type Reference, setDraft } from "./composer/draft";
 
@@ -111,7 +112,7 @@ export function runDraft(
  * Composer).
  */
 export const itemDraft = (item: StoreMedia, change: Partial<Draft> = {}): Draft =>
-  runDraft(item.kind === "video" ? "video" : "image", item.model, item.prompt, item.params, {
+  runDraft(item.kind === "video" ? "video" : "image", item.model, item.prompt, paramsOf(item), {
     parentId: item.id,
     action: "recreate",
     ...change,

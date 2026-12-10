@@ -1,4 +1,3 @@
-import { object } from "studio-web";
 // Recreate: run the item again, on its seed or another model, with a change, as a preset, or
 // from the composer as a draft or a comparison.
 import type { StoreMedia } from "studio-web/types";
@@ -27,7 +26,7 @@ export function useRecreateAction(item: StoreMedia, context: ItemContext): Actio
   const templates = useStyles("change", access.library && writing && asks);
   // As many as the original made until a count is chosen.
   const [chosen, setCount] = useRemembered("recreate-count", 0);
-  const count = chosen || Number(object(item.params).n) || 1;
+  const count = chosen || (item.settings.count ?? 1);
   const { put } = usePresetChanges();
   const busy = writes.recreate.isPending || writes.edit.isPending;
   const recreate = (body: { model?: string; sameSeed?: boolean }) =>

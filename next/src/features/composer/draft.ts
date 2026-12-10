@@ -3,7 +3,7 @@
 import { createSignal, createStore, snapshot } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf } from "../../api/media";
+import { aspectOf } from "../../api/media";
 import { accountKey } from "../../lib/account";
 import type { VideoMode } from "./profile";
 
@@ -121,22 +121,22 @@ export function clearDraft() {
 
 /** Recreate in Composer: an item's prompt, settings, LoRAs and references, with it as the parent. */
 export function recreate(m: StoreMedia) {
-  const p = paramsOf(m),
+  const p = m.settings,
     kind = m.kind as Kind;
   setComposer((c) => {
     c.kind = kind;
     c[kind] = {
       ...fresh(kind),
       prompt: m.prompt,
-      negative: p.negativePrompt ?? "",
+      negative: p.negative ?? "",
       model: m.model || fresh(kind).model,
-      aspect: p.aspectRatio ?? fresh(kind).aspect,
+      aspect: aspectOf(m) ?? fresh(kind).aspect,
       size: p.size ?? "",
       steps: p.steps,
       guidance: p.guidance,
       seed: p.seed ? String(p.seed) : "",
       sampler: p.sampler,
-      loras: (p.loras ?? []).map((l) => ({ ...l, enabled: true })),
+      loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
       parentId: m.id,
     };
   });

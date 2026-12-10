@@ -95,6 +95,34 @@ func TestDreamNamesTheMissingFeature(t *testing.T) {
 	}
 }
 
+func TestDreamMakesImagesWhileNoVideoModelIsOffered(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			io.WriteString(w, `{"data":[{"id":"fixture-image-a","capabilities":{"image_generation":true}},{"id":"fixture-image-b","capabilities":{"image_generation":true}}]}`)
+		case "/v1/images/generations":
+			dreamImage(w)
+		case "/v1/embeddings":
+			dreamEmbeddings(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := dreamFixture(t, upstream.URL, 2)
+	likedImage(t, f, 2)
+	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
+	// A waiting video card puts videos first.
+	exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'single',1,'video','pending','a wave','New idea',1)`)
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	if cards := dreamComparisons(t, f); len(cards) != 1 || cards[0].Kind != "image" {
+		t.Fatalf("Dream made no image while its video model was away: %+v", cards)
+	}
+}
+
 func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	t.Parallel()
 	var jobs atomic.Int64

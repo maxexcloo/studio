@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"time"
 )
@@ -25,7 +26,7 @@ type Job struct {
 	// Action is what the work does to its parent, one of Actions, which its results keep.
 	Action string `json:"action,omitempty"`
 	// Fallback says why a cloud job ran on a local model instead, such as "Cloud limit reached,
-	// ran locally on qwen-image". The request's fallbackFrom holds it.
+	// ran locally on qwen-image".
 	Fallback       string             `json:"fallback,omitempty"`
 	ID             int64              `json:"id"`
 	AccountID      int64              `json:"-"`
@@ -34,16 +35,34 @@ type Job struct {
 	Model          string             `json:"model"`
 	Prompt         string             `json:"prompt,omitempty"`
 	RequestSummary *JobRequestSummary `json:"requestSummary,omitempty"`
-	Request        json.RawMessage    `json:"-"`
-	ParentID       *int64             `json:"parentId,omitempty"`
-	Status         string             `json:"status"`
-	Progress       int                `json:"progress"`
-	Error          string             `json:"error,omitempty"`
-	RadianceID     string             `json:"-"`
-	ResultIDs      []int64            `json:"-"`
-	Results        []JobResult        `json:"results"`
-	CreatedAt      int64              `json:"createdAt"`
-	UpdatedAt      int64              `json:"updatedAt"`
+	// Request is what Studio sends to Radiance, before Library expands its prompt and its
+	// references join it as pictures.
+	Request json.RawMessage `json:"-"`
+	// References are the gallery images the job sends with its request, in order.
+	References []Reference `json:"-"`
+	// LoRATriggers maps a LoRA to the trigger words chosen for it, none when empty; a LoRA it
+	// leaves out adds all of its words.
+	LoRATriggers map[string][]string `json:"-"`
+	// UpscaleAfter queues an upscale of each image the job makes.
+	UpscaleAfter bool `json:"-"`
+	// Enhance names the Improve Prompt style the prompt is rewritten with just before it runs.
+	Enhance    string      `json:"-"`
+	ParentID   *int64      `json:"parentId,omitempty"`
+	Status     string      `json:"status"`
+	Progress   int         `json:"progress"`
+	Error      string      `json:"error,omitempty"`
+	RadianceID string      `json:"-"`
+	ResultIDs  []int64     `json:"-"`
+	Results    []JobResult `json:"results"`
+	CreatedAt  int64       `json:"createdAt"`
+	UpdatedAt  int64       `json:"updatedAt"`
+}
+
+// Reference is a gallery image a job sends and the role it plays: an image job's are
+// "reference"; a video's are "start", "end" or "reference".
+type Reference struct {
+	ID   int64  `json:"id"`
+	Role string `json:"role"`
 }
 
 // Route is the key a job's provider plugin is registered under: the kind, prefixed by the
@@ -76,40 +95,78 @@ type JobRequestSummary struct {
 	References     []int64  `json:"references,omitempty"`
 }
 
-const jobPrefix = "id, account_id, kind, provider, model, "
-const jobFields = ", parent_id, status, progress, error, radiance_id, (SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id), created_at, updated_at, staged_set, queue_position, result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), coalesce(request->>'$.fallbackFrom.message',''), origin, origin_detail, origin_ref, action"
-const requestSummary = `, coalesce(CASE WHEN json_type(request,'$.prompt')='text' THEN substr(request->>'$.prompt',1,4096) END,''),
-	json_object(
-		'size', CASE WHEN json_type(request,'$.size')='text' THEN substr(request->>'$.size',1,32) END,
-		'aspectRatio', CASE WHEN json_type(request,'$.aspect_ratio')='text' THEN substr(request->>'$.aspect_ratio',1,16) END,
-		'seconds', CASE WHEN json_type(request,'$.seconds') IN ('text','integer','real') THEN substr(request->>'$.seconds',1,16) END,
-		'seed', CASE WHEN json_type(request,'$.seed')='integer' THEN '' || (request->'$.seed') END,
-		'steps', coalesce(CASE WHEN typeof(request->>'$.num_inference_steps')='integer' THEN request->>'$.num_inference_steps' END,
-			CASE WHEN typeof(request->>'$.steps')='integer' THEN request->>'$.steps' END),
-		'count', CASE WHEN typeof(request->>'$.n')='integer' THEN request->>'$.n' END,
-		'negativePrompt', CASE WHEN json_type(request,'$.negative_prompt')='text' THEN substr(request->>'$.negative_prompt',1,4096) END,
-		'loras', json((SELECT json_group_array(value) FROM json_each(request,'$.loras') WHERE type='text')),
-		'references', json((SELECT json_group_array(value) FROM json_each(request,'$.referenceIds') WHERE type='integer')))`
-const jobColumns = jobPrefix + "request" + jobFields + requestSummary
-const jobSummaryColumns = jobPrefix + "'null'" + jobFields + requestSummary
-const jobStateColumns = jobPrefix + "'null'" + jobFields + ", '', 'null'"
+// jobFields are a job's columns but its request and Studio's settings for running it.
+const jobFields = `id, account_id, kind, provider, model, parent_id, status, progress, error, radiance_id,
+	(SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id), created_at, updated_at, staged_set, queue_position,
+	result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), fallback, origin, origin_detail, origin_ref, action,
+	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
+	substr(nullif(negative_prompt, ''), 1, 4096), loras,
+	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id)`
+const jobColumns = jobFields + ", request, lora_triggers, upscale_after, enhance"
+const jobSummaryColumns = jobFields + ", 'null', '{}', 0, ''"
 
 func scanJob(row scanner) (Job, error) {
 	var j Job
-	var request, results, summary string
-	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &request, &j.ParentID, &j.Status,
-		&j.Progress, &j.Error, &j.RadianceID, &results, &j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin, &j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &summary)
-	j.Request = json.RawMessage(request)
-	if err == nil {
-		err = json.Unmarshal([]byte(results), &j.Results)
+	var s JobRequestSummary
+	var results, loras, references, request, triggers string
+	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
+		&j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
+		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
+		&s.NegativePrompt, &loras, &references, &request, &triggers, &j.UpscaleAfter, &j.Enhance)
+	if err != nil {
+		return j, err
 	}
+	j.Request, j.RequestSummary = json.RawMessage(request), &s
+	err = errors.Join(json.Unmarshal([]byte(results), &j.Results), json.Unmarshal([]byte(loras), &s.Loras),
+		json.Unmarshal([]byte(references), &j.References), json.Unmarshal([]byte(triggers), &j.LoRATriggers))
 	for _, r := range j.Results {
 		j.ResultIDs = append(j.ResultIDs, r.ID)
 	}
-	if err == nil {
-		err = json.Unmarshal([]byte(summary), &j.RequestSummary)
+	for _, ref := range j.References {
+		s.References = append(s.References, ref.ID)
 	}
 	return j, err
+}
+
+// listed is what a job's lists show of its request, read once as the job is saved.
+type listed struct {
+	prompt, negative, size, aspect, seconds, loras string
+	seed, steps, count                             *int64
+}
+
+func listedOf(request json.RawMessage) listed {
+	var r map[string]json.RawMessage
+	_ = json.Unmarshal(request, &r)
+	text := func(key string) string {
+		var s string
+		_ = json.Unmarshal(r[key], &s)
+		return s
+	}
+	integer := func(key string) *int64 {
+		var n int64
+		if json.Unmarshal(r[key], &n) != nil {
+			return nil
+		}
+		return &n
+	}
+	l := listed{prompt: text("prompt"), negative: text("negative_prompt"), size: text("size"), aspect: text("aspect_ratio"),
+		seconds: text("seconds"), seed: integer("seed"), steps: cmp.Or(integer("num_inference_steps"), integer("steps")), count: integer("n")}
+	var seconds json.Number
+	if l.seconds == "" && json.Unmarshal(r["seconds"], &seconds) == nil {
+		l.seconds = seconds.String()
+	}
+	var entries []json.RawMessage
+	_ = json.Unmarshal(r["loras"], &entries)
+	loras := []string{}
+	for _, entry := range entries {
+		var lora string
+		if json.Unmarshal(entry, &lora) == nil {
+			loras = append(loras, lora)
+		}
+	}
+	data, _ := json.Marshal(loras)
+	l.loras = string(data)
+	return l
 }
 
 // CreateJobBatch saves jobs as one group in one transaction. admit, when set, checks each job
@@ -147,19 +204,40 @@ func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, admit func(conte
 	return saved, err
 }
 
-func insertJob(ctx context.Context, writer interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, j Job, linked bool) (Job, error) {
+// insertJob saves a queued job with its references, unless its parent is gone.
+func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error) {
 	now := j.CreatedAt
 	if now == 0 {
 		now = time.Now().UnixMilli()
 	}
-	return scanJob(writer.QueryRowContext(ctx, `
-		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked, group_id, origin, origin_detail, origin_ref, action)
-		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?
+	l := listedOf(j.Request)
+	triggers := []byte("{}")
+	if len(j.LoRATriggers) > 0 {
+		var err error
+		if triggers, err = json.Marshal(j.LoRATriggers); err != nil {
+			return j, err
+		}
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx, `
+		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked, group_id,
+			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, enhance, prompt, negative_prompt, size, aspect_ratio,
+			seconds, seed, steps, count, loras)
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
-		RETURNING `+jobColumns, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked, j.GroupID, cmp.Or(j.Origin, OriginComposer), j.OriginDetail, j.OriginRef, j.Action,
-		j.ParentID, j.ParentID, j.AccountID))
+		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked, j.GroupID,
+		cmp.Or(j.Origin, OriginComposer), j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter, j.Enhance, l.prompt, l.negative,
+		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras,
+		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
+		return j, err
+	}
+	for i, ref := range j.References {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO job_references(job_id, position, media_id, role) VALUES (?, ?, ?, ?)",
+			id, i, ref.ID, ref.Role); err != nil {
+			return j, err
+		}
+	}
+	return scanJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE id = ?", id))
 }
 
 func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
@@ -207,21 +285,26 @@ func (s *Store) StartJob(ctx context.Context, id int64) error {
 	return err
 }
 
+// UpdateJob records a job's state; the request it returns is the one it was given.
 func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 	updated, err := scanJob(s.write.QueryRowContext(ctx, `
 		UPDATE jobs SET status = ?, progress = ?, error = ?, radiance_id = ?, updated_at = ?
-		WHERE id = ? AND account_id = ? RETURNING `+jobStateColumns,
+		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
 		j.Status, j.Progress, j.Error, j.RadianceID, time.Now().UnixMilli(), j.ID, j.AccountID))
-	updated.Request, updated.Prompt, updated.RequestSummary = j.Request, j.Prompt, j.RequestSummary
+	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance
 	return updated, err
 }
 
-// RetargetJob moves a running job to another provider, kind, model and request, clearing its remote ID.
+// RetargetJob moves a running job to another provider, kind, model, request, enhancement and
+// fallback, clearing its remote ID.
 func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
+	l := listedOf(j.Request)
 	return scanJob(s.write.QueryRowContext(ctx, `
-		UPDATE jobs SET kind = ?, provider = ?, model = ?, request = ?, radiance_id = '', updated_at = ?
-		WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobStateColumns,
-		j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), time.Now().UnixMilli(), j.ID, j.AccountID))
+		UPDATE jobs SET kind = ?, provider = ?, model = ?, request = ?, enhance = ?, fallback = ?, prompt = ?, negative_prompt = ?, size = ?, aspect_ratio = ?,
+			seconds = ?, seed = ?, steps = ?, count = ?, loras = ?, radiance_id = '', updated_at = ?
+		WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobColumns,
+		j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.Enhance, j.Fallback, l.prompt, l.negative, l.size, l.aspect, l.seconds, l.seed,
+		l.steps, l.count, l.loras, time.Now().UnixMilli(), j.ID, j.AccountID))
 }
 
 func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, error) {
@@ -229,21 +312,19 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var parent *int64
 		var from Origin
-		var action, run string
+		var action, run, typed string
 		var group int64
-		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, coalesce(group_id, id), result_set FROM jobs WHERE account_id = ? AND id = ?",
-			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &group, &run); err != nil {
+		// Results keep the prompt as typed, @-mentions and all, not the expanded one Radiance ran.
+		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, coalesce(group_id, id), result_set, prompt FROM jobs WHERE account_id = ? AND id = ?",
+			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &group, &run, &typed); err != nil {
 			return err
 		}
-		// Results keep the prompt as typed, @-mentions and all, not the expanded one Radiance ran.
-		var typed struct{ Prompt string }
-		_ = json.Unmarshal(j.Request, &typed)
 		ids := make([]int64, 0, len(results))
 		for i := range results {
 			results[i].AccountID = j.AccountID
 			results[i].ParentID = parent
-			if typed.Prompt != "" {
-				results[i].Prompt = typed.Prompt
+			if typed != "" {
+				results[i].Prompt = typed
 			}
 			if results[i].Origin == "" {
 				results[i].Origin, results[i].OriginRef, results[i].OriginDetail = from.Kind, from.Ref, from.Detail
@@ -296,10 +377,10 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		}
 		completed, err = scanJob(tx.QueryRowContext(ctx, `
 			UPDATE jobs SET status = 'done', progress = 100, updated_at = ?
-			WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobStateColumns,
+			WHERE id = ? AND account_id = ? AND status = 'running' RETURNING `+jobSummaryColumns,
 			time.Now().UnixMilli(), j.ID, j.AccountID))
 		return err
 	})
-	completed.Prompt, completed.RequestSummary = j.Prompt, j.RequestSummary
+	completed.Request, completed.LoRATriggers, completed.UpscaleAfter, completed.Enhance = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance
 	return completed, err
 }

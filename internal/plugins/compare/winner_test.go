@@ -33,8 +33,8 @@ func TestClearingWinnerNeedsOwnLiveComparison(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at)
-			VALUES (1,?1,'image','p',1,1,0,'image/png','','m','{}','',0);
+		_, err := tx.ExecContext(ctx, `INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at)
+			VALUES (1,?1,'image','p',1,1,0,'image/png','','m','',0);
 			INSERT INTO comparisons(id,account_id,title,prompt,created_at,winner_id) VALUES (1,?1,'a','',0,1)`, owner.ID)
 		return err
 	})

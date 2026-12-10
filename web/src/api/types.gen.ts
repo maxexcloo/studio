@@ -2795,7 +2795,9 @@ export type StoreJobResult = { "height": number; "id": number; "kind": string; "
 
 export type StoreLayout = "fixed" | "full";
 
-export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?: number; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "height": number; "hidden"?: boolean; "id": number; "issue"?: string; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "params": JSONValue; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreLoRA = { "name": string; "strength": number; "triggers"?: Array<string>; };
+
+export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?: number; "createdAt": number; "deletedAt"?: number; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "height": number; "hidden"?: boolean; "id": number; "issue"?: string; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "prompt": string; "review": string; "reviewNote"?: string; "setId": string; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "review"?: string | null; "reviewNote"?: string | null; "viewed"?: boolean | null; };
 
@@ -2821,11 +2823,15 @@ export type StoreQueueState = { "done": Record<string, number> | null; "failed":
 
 export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "images": number; "videos": number; };
 
+export type StoreReference = { "id": number; "role": string; };
+
 export type StoreSavedWork = { "version": number; "work": StoreWorkDefaults; };
 
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
+
+export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "served"?: string; "size"?: string; "steps"?: number; };
 
 export type StoreTheme = "cool" | "default" | "neutral" | "warm";
 

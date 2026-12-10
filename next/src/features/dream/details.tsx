@@ -14,7 +14,6 @@ import { createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
 import type { DreamCard, DreamProject, StoreMedia } from "studio-web/types";
 
-import { paramsOf } from "../../api/media";
 import { thumbUrl } from "../../api/media";
 import { dateTime } from "../../lib/format";
 import { useCardNotes, useMoreLikeThis, useVariations } from "../../queries/dream";
@@ -102,8 +101,8 @@ export function Details(props: {
             <h3 class="text-xs text-muted">{m().title}</h3>
             <dl class="divide-y divide-separator">
               <Row label="Size">{`${m().width} × ${m().height}`}</Row>
-              <Row label="Seed">{paramsOf(m()).seed?.toString()}</Row>
-              <Row label="Steps">{paramsOf(m()).steps?.toString()}</Row>
+              <Row label="Seed">{m().settings.seed?.toString()}</Row>
+              <Row label="Steps">{m().settings.steps?.toString()}</Row>
               <Row label="Made">{dateTime(m().createdAt)}</Row>
             </dl>
             <div class="flex flex-wrap gap-2 pt-3">

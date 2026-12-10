@@ -25,8 +25,8 @@ func TestUpscaleOfTrashedImageGoesToTrash(t *testing.T) {
 		t.Helper()
 		var image, job int64
 		err := db.Write(ctx, func(tx *sql.Tx) error {
-			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at)
-				VALUES (?,'image','a.png',64,64,0,'image/png','gum','m','{}','',0) RETURNING id`, a.ID).Scan(&image); err != nil {
+			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at)
+				VALUES (?,'image','a.png',64,64,0,'image/png','gum','m','',0) RETURNING id`, a.ID).Scan(&image); err != nil {
 				return err
 			}
 			return tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,parent_id,status,created_at,updated_at)
@@ -46,7 +46,7 @@ func TestUpscaleOfTrashedImageGoesToTrash(t *testing.T) {
 			}
 		}
 		done, err := db.CompleteJob(ctx, Job{ID: job, AccountID: a.ID, Kind: "upscale", Request: []byte("{}")},
-			[]Media{{Kind: "image", Path: "b.png", Width: 128, Height: 128, MIME: "image/png", Params: []byte("{}")}})
+			[]Media{{Kind: "image", Path: "b.png", Width: 128, Height: 128, MIME: "image/png"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -80,15 +80,30 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	asked := `{"prompt":"gum","negative_prompt":"blur","loras":["ink:0.8",3],"referenceIds":[7,"x",9]}`
+	var refs []Reference
+	for range 2 {
+		var id int64
+		if err := db.write.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at)
+			VALUES (?,'image','a.png',1,1,0,'image/png','','m','',0) RETURNING id`, a.ID).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, Reference{id, "reference"})
+	}
+	asked := Job{AccountID: a.ID, Kind: "image", Model: "m", References: refs,
+		Request: []byte(`{"prompt":"gum","negative_prompt":"blur","loras":["ink:0.8",3],"num_inference_steps":8,"seed":42,"seconds":5}`)}
+	if _, err := db.CreateJobBatch(ctx, []Job{asked}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.write.ExecContext(ctx, "UPDATE jobs SET status='done', group_id=1"); err != nil {
+		t.Fatal(err)
+	}
 	// Group 1 has two done and work left; group 2's done job has nothing left to count towards.
 	for _, job := range []struct {
-		status  string
-		group   int
-		request string
-	}{{"done", 1, asked}, {"done", 1, "{}"}, {"running", 1, "{}"}, {"queued", 1, "{}"}, {"done", 2, "{}"}} {
+		status string
+		group  int
+	}{{"done", 1}, {"running", 1}, {"queued", 1}, {"done", 2}} {
 		if _, err := db.write.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,group_id,created_at,updated_at)
-			VALUES (?,'image','m',?,?,?,0,0)`, a.ID, job.request, job.status, job.group); err != nil {
+			VALUES (?,'image','m','{}',?,?,0,0)`, a.ID, job.status, job.group); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -97,8 +112,8 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary := jobs[len(jobs)-1].RequestSummary
-	if summary == nil || summary.NegativePrompt == nil || *summary.NegativePrompt != "blur" ||
-		!slices.Equal(summary.Loras, []string{"ink:0.8"}) || !slices.Equal(summary.References, []int64{7, 9}) {
+	if summary == nil || summary.NegativePrompt == nil || *summary.NegativePrompt != "blur" || *summary.Steps != 8 || *summary.Seed != "42" ||
+		*summary.Seconds != "5" || !slices.Equal(summary.Loras, []string{"ink:0.8"}) || !slices.Equal(summary.References, []int64{refs[0].ID, refs[1].ID}) {
 		t.Fatalf("summary left out what the run asked for: %+v", summary)
 	}
 	state, err := db.QueueState(ctx, a.ID)

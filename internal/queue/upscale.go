@@ -98,12 +98,9 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 }
 
 // upscaleAfter queues a 2× upscale of each image a finished job made, with the account's first
-// upscaler, when the job's request asked for it: the second half of a draft then upscale.
-func (q *Queue) upscaleAfter(job store.Job, submitted json.RawMessage) {
-	var request struct {
-		UpscaleAfter bool `json:"upscaleAfter"`
-	}
-	if job.Route() != "image" || json.Unmarshal(submitted, &request) != nil || !request.UpscaleAfter {
+// upscaler: the second half of a draft then upscale.
+func (q *Queue) upscaleAfter(job store.Job) {
+	if job.Route() != "image" {
 		return
 	}
 	ctx := context.WithoutCancel(q.ctx)
@@ -307,15 +304,9 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 	if err != nil || format != "png" {
 		return errors.New("Radiance returned no PNG upscale")
 	}
-	params, err := json.Marshal(map[string]any{"upscale": map[string]any{
-		"engine": job.Model, "target": request.Target, "scale": math.Round(float64(size.Width)/float64(max(1, source.Width))*100) / 100,
-	}})
-	if err != nil {
-		return err
-	}
 	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
 		AccountID: job.AccountID, Kind: "image", MIME: "image/png", Width: size.Width, Height: size.Height,
-		Prompt: source.Prompt, Model: source.Model, Params: params,
+		Prompt: source.Prompt, Model: source.Model, Settings: source.Settings,
 	}})
 }
 
@@ -340,11 +331,10 @@ func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.
 	return followVideo(ctx, p.client, p.interval, id, submit, reporter, func(video radiance.Video) (store.Media, error) {
 		width, height := radiance.Size(video.Size)
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
-		params, err := json.Marshal(map[string]any{"upscale": map[string]any{"engine": job.Model, "scale": scale}})
 		return store.Media{
 			AccountID: job.AccountID, Kind: "video", MIME: "video/mp4", Width: width, Height: height,
-			Duration: cmp.Or(duration, source.Duration), Prompt: source.Prompt, Model: source.Model, Params: params,
-		}, err
+			Duration: cmp.Or(duration, source.Duration), Prompt: source.Prompt, Model: source.Model, Settings: source.Settings,
+		}, nil
 	})
 }
 

@@ -25,7 +25,7 @@ func TestVideoDownloadsAsGIF(t *testing.T) {
 	path := fmt.Sprintf("/api/media/%d/gif", item)
 	request(t, f, "GET", path, "", nil, 422).Body.Close()
 
-	exec(t, f, `UPDATE media SET kind = 'video', mime = 'video/mp4', params = '{"fileName":"gum tree.mp4"}' WHERE id = ?`, item)
+	exec(t, f, `UPDATE media SET kind = 'video', mime = 'video/mp4', source_metadata = '{"fileName":"gum tree.mp4"}' WHERE id = ?`, item)
 	res := request(t, f, "GET", path, "", nil, 200)
 	body, err := io.ReadAll(res.Body)
 	res.Body.Close()

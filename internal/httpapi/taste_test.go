@@ -95,7 +95,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	put := func(account int64, prompt string) store.Media {
 		t.Helper()
 		item, err := f.files.Ingest(t.Context(), "taste:"+prompt, media.Input{
-			Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image", SetID: "fixture-set", Params: json.RawMessage("{}")},
+			Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image", SetID: "fixture-set"},
 			Body:   io.NopCloser(strings.NewReader(prompt)),
 		})
 		if err != nil {
@@ -233,7 +233,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	like := func(account int64, prompt string) {
 		t.Helper()
 		item, err := f.files.Ingest(t.Context(), "steer:"+prompt, media.Input{
-			Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image", Params: json.RawMessage("{}")},
+			Record: store.Media{AccountID: account, Kind: "image", MIME: "image/png", Prompt: prompt, Model: "fixture-image"},
 			Body:   io.NopCloser(strings.NewReader(prompt)),
 		})
 		if err != nil {

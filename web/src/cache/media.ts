@@ -78,8 +78,7 @@ function lists(client: QueryClient) {
 
 /** Whether an item took `id` as a reference without being made from it (`Store.Derived`). */
 function derivedFrom(item: StoreMedia, id: number) {
-  const { referenceIds } = (item.params ?? {}) as { referenceIds?: number[] };
-  return item.parentId !== id && Boolean(referenceIds?.includes(id));
+  return item.parentId !== id && Boolean(item.settings.references?.some((r) => r.id === id));
 }
 
 /** Records a new state of an item: its own query, every list and any versions or derived results that hold it. */

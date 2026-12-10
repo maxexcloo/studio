@@ -84,8 +84,8 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 
 	var items []store.Media
 	for _, kind := range []string{"image", "video"} {
-		item, err := f.files.Ingest(t.Context(), "fixture-"+kind, media.Input{Record: store.Media{AccountID: 1, Kind: kind, MIME: kind + "/fixture",
-			Params: json.RawMessage("{}")}, Body: io.NopCloser(strings.NewReader("fixture media"))})
+		item, err := f.files.Ingest(t.Context(), "fixture-"+kind, media.Input{Record: store.Media{AccountID: 1, Kind: kind, MIME: kind + "/fixture"},
+			Body: io.NopCloser(strings.NewReader("fixture media"))})
 		if err != nil {
 			t.Fatal(err)
 		}

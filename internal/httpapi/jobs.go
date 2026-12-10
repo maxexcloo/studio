@@ -35,18 +35,13 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		Family       string             `json:"family,omitempty"`
 		FamilyName   string             `json:"familyName,omitempty"`
 	}
-	// Some video models run without a lora-dir, so a video model whose card doesn't say
-	// takes LoRAs only where the Library has LoRAs for its family.
-	families, names, guidance := map[string]bool{}, map[string]string{}, map[string]float64{}
-	if families, err = library.LoRAFamilies(r.Context(), a.DB); err != nil {
-		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's LoRAs")
-		return
-	}
-	if names, err = library.ModelNames(r.Context(), a.DB); err != nil {
+	names, err := library.ModelNames(r.Context(), a.DB)
+	if err != nil {
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 		return
 	}
-	if guidance, err = library.ModelGuidance(r.Context(), a.DB); err != nil {
+	cards, err := library.Capabilities(r.Context(), a.DB, models)
+	if err != nil {
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 		return
 	}
@@ -55,12 +50,8 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		if model.Member {
 			continue
 		}
-		capabilities := queue.ModelCapabilities(model).WithLibraryGuidance(model, guidance[model.ID])
-		if capabilities.Kind == "video" && model.Capabilities.LoRAs == nil && !families[strings.ToLower(model.Family)] {
-			capabilities.LoRAs = false
-		}
 		name := cmp.Or(model.Metadata.Name, names[model.ID], radiance.ModelName(model.ID))
-		entries = append(entries, entry{model.ID, name, model.State, capabilities, model.Family, radiance.FamilyName(model.Family)})
+		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Family, radiance.FamilyName(model.Family)})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }

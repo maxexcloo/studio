@@ -49,16 +49,16 @@ func seedLists(t *testing.T, path string) {
 				json_extract('["oil painting","35mm film photograph","watercolour","studio photograph","digital illustration","charcoal sketch"]', '$['||((i/4)%6)||']') AS style,
 				json_extract('[[1024,1024],[832,1216],[1216,832],[2048,2048],[1536,1024]]', '$['||((i/4)%5)||']') AS size,
 				?2 - (?1 - i) * 790000 + (i%4) * 1000 AS created FROM n)
-			INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,parent_id,set_id,created_at,deleted_at,
+			INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,settings,parent_id,set_id,created_at,deleted_at,
 				title,title_auto,notes,verdict,hidden,viewed_at,review,bytes,origin,caption,tags,described)
 			SELECT a, CASE WHEN g%15=0 THEN 'video' ELSE 'image' END, printf('%d/%08x', a, i), size->>0, size->>1,
 				CASE WHEN g%15=0 THEN 5.0 ELSE 0 END, CASE WHEN g%15=0 THEN 'video/mp4' ELSE 'image/png' END,
 				subject || ', ' || style || CASE WHEN g%97=0 THEN ', with a paper lantern' ELSE '' END ||
 					', soft natural light, shallow depth of field, rich texture and fine detail, balanced composition, muted colours',
 				json_extract('["qwen-image","flux-dev","flux-schnell","sdxl-base","hidream","wan-video","chroma","kolors"]', '$['||(g%8)||']'),
-				json_object('seed', i, 'num_inference_steps', 28, 'width', size->>0, 'height', size->>1, 'guidance_scale', 4.5,
-					'loras', CASE WHEN g%4=0 THEN json_array(json_object('name', 'style-' || (g%40), 'weight', 0.8),
-						json_object('name', 'detail-' || (g%7), 'weight', 0.5)) ELSE json_array() END),
+				json_object('seed', i, 'steps', 28, 'size', (size->>0) || 'x' || (size->>1), 'guidance', 4.5,
+					'loras', CASE WHEN g%4=0 THEN json_array(json_object('name', 'style-' || (g%40), 'strength', 0.8),
+						json_object('name', 'detail-' || (g%7), 'strength', 0.5)) ELSE json_array() END),
 				CASE WHEN i%4=3 AND g%5=0 THEN i END, CASE WHEN g%9=0 THEN '' ELSE printf('set-%06d', g) END, created,
 				CASE WHEN i%33=0 THEN ?2 - (i%20) * 86400000 END,
 				CASE WHEN i%3=0 THEN 'Study ' || g ELSE '' END, i%3=0, CASE WHEN i%17=0 THEN 'Keep for the series' ELSE '' END,
@@ -70,6 +70,7 @@ func seedLists(t *testing.T, path string) {
 				json_array(CASE WHEN g%2=0 THEN 'outdoor' ELSE 'indoor' END, 'colour-' || (i%12), 'subject-' || (g%8), 'mood-' || (i%9), 'detail-' || (i%2300)),
 				CASE WHEN i%10<9 THEN 'fixture' ELSE '' END
 			FROM s`,
+			`INSERT INTO media_loras(media_id,account_id,name) SELECT m.id, m.account_id, l.value ->> 'name' FROM media m, json_each(m.settings, '$.loras') l`,
 			`INSERT INTO media_verdicts(media_id,previous,created_at) SELECT id,'neutral',created_at+5000 FROM media WHERE verdict<>'neutral'`,
 			`INSERT INTO set_titles SELECT DISTINCT account_id, set_id, 'Series ' || substr(set_id, 5) FROM media
 				WHERE set_id<>'' AND CAST(substr(set_id, 5) AS INTEGER)%25=0`,
@@ -89,7 +90,7 @@ func seedLists(t *testing.T, path string) {
 				SELECT 1, 'image', 'qwen-image', json_object('prompt', 'queued fixture ' || value, 'n', 1), 'queued', ?2, ?2, value
 				FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')`,
 			`INSERT INTO queue_hold VALUES (1)`,
-			`INSERT INTO gallery_views VALUES (1, 'starred-outdoor', 'Starred Outdoor', '{"kind":"image","verdict":"star","tags":["outdoor"]}')`,
+			`INSERT INTO gallery_views VALUES (1, 'liked-outdoor', 'Liked Outdoor', '{"kind":"image","verdict":"like","tags":["outdoor"]}')`,
 			`INSERT INTO gallery_collections VALUES (1, 'picks', 'Picks')`,
 			`INSERT INTO gallery_collection_media SELECT 1, 'picks', id FROM media WHERE account_id=1 AND id%150=0`,
 		} {
@@ -220,7 +221,7 @@ func TestStudioListLatency(t *testing.T) {
 		return elapsed, body
 	}
 	get("/api/me")
-	verdicts := []string{"star", "neutral"}
+	verdicts := []string{"like", "neutral"}
 	rate := func(i int) {
 		req, err := http.NewRequest(http.MethodPut, origin+"/api/media/1/verdict", strings.NewReader(`{"verdict":"`+verdicts[i%2]+`"}`))
 		if err != nil {

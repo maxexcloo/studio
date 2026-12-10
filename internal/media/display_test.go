@@ -117,7 +117,7 @@ func TestMakeDisplaysAhead(t *testing.T) {
 	}
 	save := func(files *Files, kind, mime, body string) store.Media {
 		item, err := files.Ingest(ctx, body, Input{
-			Record: store.Media{AccountID: a.ID, Kind: kind, MIME: mime, Params: []byte("{}")},
+			Record: store.Media{AccountID: a.ID, Kind: kind, MIME: mime},
 			Body:   io.NopCloser(strings.NewReader(body)),
 		})
 		if err != nil {
@@ -204,7 +204,7 @@ func TestDisplayRequestWaitsForCopyBeingMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	item, err := files.Ingest(ctx, "image", Input{
-		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Params: []byte("{}")},
+		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"},
 		Body:   io.NopCloser(strings.NewReader("image")),
 	})
 	if err != nil {
@@ -273,7 +273,7 @@ func TestDisplayCopyOfUnreadableImageIsTriedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	item, err := files.Ingest(ctx, "image", Input{
-		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Params: []byte("{}")},
+		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"},
 		Body:   io.NopCloser(strings.NewReader("not an image")),
 	})
 	if err != nil {

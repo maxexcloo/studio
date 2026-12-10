@@ -80,11 +80,11 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 	if !respond(w, err) {
 		return
 	}
-	if c, err := generation(models, model); err != nil || c.Kind != "image" {
+	if c, err := s.generation(ctx, models, model); err != nil || c.Kind != "image" {
 		respond(w, errGeneration)
 		return
 	}
-	description, saved, err := s.recreation(ctx, item.ID)
+	description, saved, err := s.recreation(ctx, item.ID, model)
 	if !respond(w, err) {
 		return
 	}
@@ -115,11 +115,11 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 	plugin.JSON(w, 202, map[string]string{"status": "writing"})
 }
 
-// recreation is an item's saved description and latest recreation.
-func (s *service) recreation(ctx context.Context, media int64) (string, recreation, error) {
+// recreation is an item's saved description and its recreation for a model, if written.
+func (s *service) recreation(ctx context.Context, media int64, model string) (string, recreation, error) {
 	var description, saved string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT description, recreation FROM chat_recreations WHERE media_id=?", media).Scan(&description, &saved)
+		return tx.QueryRowContext(ctx, "SELECT description, recreation FROM chat_recreations WHERE media_id=?1 ORDER BY model=?2 DESC LIMIT 1", media, model).Scan(&description, &saved)
 	})
 	var out recreation
 	if errors.Is(err, sql.ErrNoRows) {
@@ -153,7 +153,7 @@ func (s *service) backgroundRecreation(a store.Account, item store.Media, model,
 // writeRecreation describes the item unless Studio already has, writes the prompt for the model
 // and keeps both.
 func (s *service) writeRecreation(ctx context.Context, a store.Account, item store.Media, model string) (recreation, error) {
-	description, _, err := s.recreation(ctx, item.ID)
+	description, _, err := s.recreation(ctx, item.ID, model)
 	if err != nil {
 		return recreation{}, err
 	}
@@ -173,7 +173,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	if err != nil {
 		return recreation{}, err
 	}
-	capabilities, err := generation(models, model)
+	capabilities, err := s.generation(ctx, models, model)
 	if err != nil {
 		return recreation{}, err
 	}
@@ -187,8 +187,8 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 		return recreation{}, err
 	}
 	return out, s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO chat_recreations VALUES (?,?,?)
-			ON CONFLICT(media_id) DO UPDATE SET description=excluded.description, recreation=excluded.recreation`, item.ID, keep, string(saved))
+		_, err := tx.ExecContext(ctx, `INSERT INTO chat_recreations VALUES (?,?,?,?)
+			ON CONFLICT(media_id,model) DO UPDATE SET description=excluded.description, recreation=excluded.recreation`, item.ID, model, keep, string(saved))
 		return err
 	})
 }
@@ -222,7 +222,7 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 			return "", err
 		}
 	}
-	if reply = radiance.WithoutThinking(reply); reply == "" {
+	if reply == "" {
 		return "", errReply
 	}
 	return reply, nil

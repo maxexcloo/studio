@@ -3,6 +3,7 @@ package media
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"encoding/binary"
 	"encoding/json"
@@ -201,20 +202,18 @@ func keepAIMetadata(record *store.Media, path string) {
 	if !ok {
 		return
 	}
-	params := map[string]any{}
-	_ = json.Unmarshal(record.Params, &params)
-	params["metadata"] = meta.Tool
-	for key, value := range map[string]string{"negative_prompt": meta.Negative, "model_name": meta.Model} {
-		if _, set := params[key]; !set && value != "" {
-			params[key] = value
-		}
+	metadata := map[string]any{}
+	_ = json.Unmarshal(record.SourceMetadata, &metadata)
+	metadata["metadata"] = meta.Tool
+	if _, set := metadata["model_name"]; !set && meta.Model != "" {
+		metadata["model_name"] = meta.Model
 	}
-	// The composer reads a seed as a number.
-	if seed, err := strconv.ParseInt(meta.Seed, 10, 64); err == nil && params["seed"] == nil {
-		params["seed"] = seed
+	if encoded, err := json.Marshal(metadata); err == nil {
+		record.SourceMetadata = encoded
 	}
-	if encoded, err := json.Marshal(params); err == nil {
-		record.Params = encoded
+	record.Settings.Negative = cmp.Or(record.Settings.Negative, meta.Negative)
+	if seed, err := strconv.ParseUint(meta.Seed, 10, 64); err == nil && record.Settings.Seed == nil {
+		record.Settings.Seed = &seed
 	}
 	record.Prompt = meta.Prompt
 }

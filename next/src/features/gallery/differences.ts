@@ -2,7 +2,6 @@
 // settings that differ within its run, labelled in a fixed order ("Detail 0.8 · CFG 4").
 import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf } from "../../api/media";
 import { modelName, type Model } from "../../queries/models";
 import type { Cell } from "./layout";
 
@@ -11,7 +10,7 @@ const REACH = 4;
 
 /** The settings a variant can differ in, by key. */
 function settings(item: StoreMedia, models: Model[] | undefined) {
-  const p = paramsOf(item);
+  const p = item.settings;
   const loras = p.loras ?? [];
   const entries: [string, string][] = [
     ["lora", loras.length ? "" : "No LoRA"],
@@ -30,7 +29,7 @@ function settings(item: StoreMedia, models: Model[] | undefined) {
 
 /** The prompt as typed, so related runs match whichever settings they used. */
 const promptOf = (m: StoreMedia) => {
-  const typed = (paramsOf(m) as { typedPrompt?: string }).typedPrompt?.trim();
+  const typed = (m.sourceMetadata as { typedPrompt?: string } | undefined)?.typedPrompt?.trim();
   return (typed || m.prompt)
     .split(",")
     .map((s) => s.trim())

@@ -23,9 +23,9 @@ func TestUsageCountsStarredAndMarkedOutputs(t *testing.T) {
 		VALUES (?,'image','fixture','{}','running',?,?) RETURNING id`, a.ID, now, now).Scan(&job); err != nil {
 		t.Fatal(err)
 	}
-	results := []Media{{Kind: "image", Path: "a.png", MIME: "image/png", Params: []byte("{}")},
-		{Kind: "image", Path: "b.png", MIME: "image/png", Params: []byte("{}")},
-		{Kind: "image", Path: "c.png", MIME: "image/png", Params: []byte("{}")}}
+	results := []Media{{Kind: "image", Path: "a.png", MIME: "image/png"},
+		{Kind: "image", Path: "b.png", MIME: "image/png"},
+		{Kind: "image", Path: "c.png", MIME: "image/png"}}
 	if _, err := db.CompleteJob(ctx, Job{ID: job, AccountID: a.ID, Kind: "image", Request: []byte("{}")}, results); err != nil {
 		t.Fatal(err)
 	}

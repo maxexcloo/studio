@@ -64,7 +64,7 @@ type exampleJob struct{}
 
 func (exampleJob) Run(ctx context.Context, _ store.Job, r *queue.Reporter) error {
 	return r.Save(ctx, media.Input{
-		Record: store.Media{Kind: "image", Width: 1, Height: 1, MIME: "image/png", Params: json.RawMessage("{}")},
+		Record: store.Media{Kind: "image", Width: 1, Height: 1, MIME: "image/png"},
 		Body:   io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png))),
 	})
 }

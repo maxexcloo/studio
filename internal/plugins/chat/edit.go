@@ -61,7 +61,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		if err != nil {
 			return editResult{}, err
 		}
-		if c, err := generation(models, input.GenerationModel); err != nil || !c.Edit {
+		if c, err := s.generation(ctx, models, input.GenerationModel); err != nil || !c.Edit {
 			return editResult{}, plugin.ToolError{Message: "Choose a model that edits images"}
 		}
 	}

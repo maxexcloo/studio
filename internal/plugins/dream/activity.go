@@ -153,20 +153,14 @@ func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Acco
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `WITH outcomes AS (
-			SELECT m.id,m.model,m.params,dm.choice!='pass' AS kept FROM dream_cards c
+			SELECT m.id,m.model,dm.choice!='pass' AS kept FROM dream_cards c
 			 JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
 			WHERE c.account_id=?1 AND m.account_id=?1 AND c.status='decided' AND dm.choice!=''
 			ORDER BY c.decided_at DESC LIMIT 500
-		), adapters AS (
-			SELECT o.id,o.kept,CAST(json_extract(o.params,'$.lora') AS TEXT) AS name FROM outcomes o
-			 WHERE json_type(o.params,'$.lora')='text'
-			UNION SELECT o.id,o.kept,CASE WHEN typeof(l.key)='text' THEN l.key
-			 WHEN l.type='text' THEN l.value WHEN l.type='object' THEN json_extract(l.value,'$.name') END
-			FROM outcomes o, json_each(o.params,'$.loras') l
 		)
 		SELECT 'model',model,sum(kept),count(*) FROM outcomes GROUP BY model
-		UNION ALL SELECT 'lora',name,sum(kept),count(*) FROM adapters WHERE name IS NOT NULL AND name!=''
-		 GROUP BY name ORDER BY 1,2 LIMIT 500`, a.ID)
+		UNION ALL SELECT 'lora',l.name,sum(o.kept),count(*) FROM outcomes o JOIN media_loras l ON l.media_id=o.id
+		 GROUP BY l.name ORDER BY 1,2 LIMIT 500`, a.ID)
 		if err != nil {
 			return err
 		}

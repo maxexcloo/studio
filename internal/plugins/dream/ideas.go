@@ -400,7 +400,7 @@ func (b builder) idea() (card, error) {
 	}
 	if len(b.prompts) > 0 && !turn(b.count, share) {
 		like := b.prompts[b.count%len(b.prompts)]
-		c := card{Source: "taste", Reason: "Learnt from your stars and hides",
+		c := card{Source: "taste", Reason: "Learnt from your ratings",
 			Prompt: trimPrompt(like) + "\nTry " + framing[b.count%len(framing)] + "."}
 		return withInputs(c, inputs{Idea: "taste", Likes: []string{like}}), err
 	}
@@ -586,11 +586,12 @@ func (b builder) remaster() (card, error) {
 	if b.kind != "video" || b.settings.VideoRemasters != "whenEligible" || !turn(b.kindCount, remasterShare) {
 		return card{}, nil
 	}
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,j.request->'$.referenceIds',
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,
+		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
-		FROM media m JOIN jobs j ON j.id=m.job_id
+		FROM media m
 		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
-		AND json_array_length(j.request,'$.referenceIds')>0
+		AND EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
 			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=c.id AND d.job_id=m.job_id)))
@@ -671,7 +672,7 @@ func (b builder) extend(target int) (card, error) {
 	if target > 0 {
 		since = time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
 	}
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.params,
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.settings,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
 		FROM media m WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
 		AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action!='video-edit'
@@ -686,12 +687,12 @@ func (b builder) extend(target int) (card, error) {
 	var clips []base
 	for rows.Next() {
 		var clip base
-		var params []byte
-		if err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &params, &clip.projectID); err != nil {
+		var settings []byte
+		if err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &settings, &clip.projectID); err != nil {
 			rows.Close()
 			return card{}, err
 		}
-		_ = json.Unmarshal(params, &clip.params)
+		clip.params = requestOf(settings, "video")
 		clips = append(clips, clip)
 	}
 	rows.Close()
