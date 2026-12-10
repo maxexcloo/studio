@@ -63,6 +63,8 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	}
 	delete(params, "referenceIds")
 	delete(params, "referenceRoles")
+	// A run follows the account's enhancement unless it asks for its own.
+	delete(params, "enhance")
 	maps.Copy(params, r.Settings)
 	params["prompt"], _ = json.Marshal(prompt)
 	if r.Reference {

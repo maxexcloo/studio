@@ -202,8 +202,8 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if settings != nil {
 		settings.Check = func(c config.Config) error { return checkPlugins(c, services) }
 	}
-	jobs.SetPrepare(enabled["library"].Prepare)
-	jobs.SetExpand(enabled["library"].Expand)
+	jobs.SetPrepare(enabled["library"].Prepare, enabled["chat"].Prepare)
+	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand)
 	if err := jobs.Resume(); err != nil {
 		return err
 	}

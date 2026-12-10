@@ -77,8 +77,8 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	if cloud := enabled["cloud"].Cloud; cloud != nil {
 		services.Assistant.CloudChat = cloud.Chat
 	}
-	jobs.SetPrepare(enabled["library"].Prepare)
-	jobs.SetExpand(enabled["library"].Expand)
+	jobs.SetPrepare(enabled["library"].Prepare, enabled["chat"].Prepare)
+	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand)
 	plugin.AddProviders(jobsProviders, enabled)
 	var tasks sync.WaitGroup
 	for _, part := range enabled {

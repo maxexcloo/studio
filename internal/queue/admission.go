@@ -27,11 +27,26 @@ var ErrDailyLimit = errors.New("Your daily cloud generation limit has been reach
 // beneath the supplied settings and expands @-mentioned people.
 type Prepare func(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error
 
-func (q *Queue) SetPrepare(prepare Prepare) { q.prepareHook = prepare }
+func (q *Queue) SetPrepare(hooks ...Prepare) { q.prepareHook = chain(hooks) }
 
-// SetExpand sets the hook that rewrites a job's request just before it runs, such as Library
-// turning @-mentions into words and references. The stored request keeps what the person typed.
-func (q *Queue) SetExpand(expand Prepare) { q.expandHook = expand }
+// SetExpand sets the hooks that rewrite a job's request just before it runs, in order, such as
+// Chat enhancing the prompt and Library turning @-mentions into words and references. The stored
+// request keeps what the person typed.
+func (q *Queue) SetExpand(hooks ...Prepare) { q.expandHook = chain(hooks) }
+
+// chain runs the hooks that are set in order, stopping at the first error.
+func chain(hooks []Prepare) Prepare {
+	return func(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+		for _, hook := range hooks {
+			if hook != nil {
+				if err := hook(ctx, a, job, params); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+}
 
 func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
 	if q.expandHook == nil {
