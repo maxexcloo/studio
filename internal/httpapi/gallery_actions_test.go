@@ -96,7 +96,7 @@ func TestUploadOutlastsTheReadDeadline(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := openDB(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -76,7 +76,7 @@ func TestPluginContributions(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := openDB(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

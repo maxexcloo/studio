@@ -125,7 +125,7 @@ func oidcStudio(t *testing.T) (fixture, *atomic.Pointer[url.URL]) {
 	provider.Start()
 	t.Cleanup(provider.Close)
 
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
+	db, err := openDB(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

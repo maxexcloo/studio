@@ -45,7 +45,7 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.sqlite"))
+	db, err := openDB(ctx, filepath.Join(dir, "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

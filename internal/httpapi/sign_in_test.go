@@ -38,7 +38,7 @@ func signInStudio(t *testing.T, db *store.Store, cfg config.Auth) (browser func(
 
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "studio.db"))
+	db, err := openDB(context.Background(), filepath.Join(t.TempDir(), "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +56,7 @@ func TestSingleUserSignsInOnSight(t *testing.T) {
 }
 
 func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
+	t.Parallel()
 	db := openStore(t)
 	browser := signInStudio(t, db, config.Auth{Mode: "local"})
 	admin := browser()

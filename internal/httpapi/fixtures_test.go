@@ -39,7 +39,7 @@ type fixture struct {
 func studio(t *testing.T, dir, upstream string) fixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	db, err := openDB(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -190,6 +190,38 @@ func progress(t *testing.T, reader *bufio.Reader, wanted string) {
 	})
 }
 
+var migratedTemplate = sync.OnceValue(func() string {
+	dir, err := os.MkdirTemp("", "studio-template")
+	if err != nil {
+		panic(err)
+	}
+	path := filepath.Join(dir, "studio.db")
+	db, err := store.Open(context.Background(), path)
+	if err != nil {
+		panic(err)
+	}
+	if err := library.Migrate(context.Background(), db); err != nil {
+		panic(err)
+	}
+	db.Close()
+	return path
+})
+
+// openDB opens a store at path, starting a new one from a copy of one already migrated, since migrating from
+// nothing costs more than the rest of most tests.
+func openDB(ctx context.Context, path string) (*store.Store, error) {
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		data, err := os.ReadFile(migratedTemplate())
+		if err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	return store.Open(ctx, path)
+}
+
 // TestMain gives every test the same stand-in ffmpeg and fixture secrets, so tests can run in
 // parallel instead of each setting the process environment.
 func TestMain(m *testing.M) {
@@ -218,6 +250,7 @@ func TestMain(m *testing.M) {
 	}
 	code := m.Run()
 	os.RemoveAll(root)
+	os.RemoveAll(filepath.Dir(migratedTemplate()))
 	os.Exit(code)
 }
 
