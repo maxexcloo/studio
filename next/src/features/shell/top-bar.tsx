@@ -32,19 +32,22 @@ export function TopBar() {
         if (e.target === e.currentTarget) scrollToTop(page());
       }}
     >
-      <button
-        onClick={home}
-        aria-label="Studio"
-        class="button button--ghost button--md button--icon-only justify-self-start text-foreground md:w-auto! md:px-2!"
-      >
-        <svg viewBox="0 0 24 24" class="size-6" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" fill="currentColor" />
-          <circle cx="12" cy="12" r="4.5" fill="var(--brand)" />
-        </svg>
-        <span class="hidden text-base font-semibold tracking-tight text-foreground md:inline">
-          Studio
-        </span>
-      </button>
+      <div class="flex items-center">
+        <button
+          onClick={home}
+          aria-label="Studio"
+          class="button button--ghost button--md button--icon-only text-foreground md:w-auto! md:px-2!"
+        >
+          <svg viewBox="0 0 24 24" class="size-6" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" fill="currentColor" />
+            <circle cx="12" cy="12" r="4.5" fill="var(--brand)" />
+          </svg>
+          <span class="hidden text-base font-semibold tracking-tight text-foreground md:inline">
+            Studio
+          </span>
+        </button>
+        <Queue />
+      </div>
       <Tabs value={page()} onChange={(p) => navigate(`/${p}`)}>
         <div class="tabs__list-container">
           <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
@@ -76,7 +79,6 @@ export function TopBar() {
         </div>
       </Tabs>
       <div class="flex items-center justify-end">
-        <Queue />
         <AccountMenu />
       </div>
     </header>
