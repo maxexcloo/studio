@@ -234,6 +234,9 @@ func applyLimits(params map[string]any, p project, kind string, loraAccess bool,
 			params[key] = math.Round(value)
 		}
 	}
+	if len(c.Resolutions) > 0 || len(c.Aspects) > 0 {
+		delete(params, "target")
+	}
 	if len(c.Resolutions) > 0 {
 		params["size"] = c.Resolutions[index%len(c.Resolutions)]
 	} else if len(c.Aspects) > 0 {

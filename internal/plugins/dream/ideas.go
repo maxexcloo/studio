@@ -642,7 +642,7 @@ func (b builder) remaster() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "remaster", SourceID: clip.id, Model: target, References: clip.refs}), nil
+		return withInputs(c, inputs{Idea: "remaster", SourceID: clip.id, Model: target, References: clip.refs, Params: sameShape(clip.width, clip.height)}), nil
 	}
 	return card{}, nil
 }
@@ -667,7 +667,7 @@ func (b builder) extend(target int) (card, error) {
 	if target > 0 {
 		since = time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
 	}
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.params,
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.params,m.width,m.height,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
 		FROM media m WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
 		AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action!='video-edit'
@@ -683,7 +683,7 @@ func (b builder) extend(target int) (card, error) {
 	for rows.Next() {
 		var clip base
 		var params []byte
-		if err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &params, &clip.projectID); err != nil {
+		if err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &params, &clip.width, &clip.height, &clip.projectID); err != nil {
 			rows.Close()
 			return card{}, err
 		}
@@ -726,9 +726,33 @@ func (b builder) extend(target int) (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "extend", SourceID: clip.id, Model: clip.model, Params: carried(clip.params)}), nil
+		return withInputs(c, inputs{Idea: "extend", SourceID: clip.id, Model: clip.model, Params: withSize(carried(clip.params), clip.width, clip.height)}), nil
 	}
 	return card{}, nil
+}
+
+// sameShape asks Radiance for a clip framed like its source picture, on the model's own canvas.
+func sameShape(width, height int) map[string]any {
+	if width <= 0 || height <= 0 {
+		return nil
+	}
+	d := gcd(width, height)
+	return map[string]any{"target": map[string]any{"aspect_ratio": fmt.Sprintf("%d:%d", width/d, height/d)}}
+}
+
+// withSize sets a request's size to the clip's own, which its model made.
+func withSize(params map[string]any, width, height int) map[string]any {
+	if width > 0 && height > 0 {
+		params["size"] = fmt.Sprintf("%dx%d", width, height)
+	}
+	return params
+}
+
+func gcd(a, b int) int {
+	for b != 0 {
+		a, b = b, a%b
+	}
+	return a
 }
 
 // animate turns a liked or kept image into a clip, with its project's animation theme, on a
@@ -759,7 +783,7 @@ func (b builder) animate() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Idea: "animate", SourceID: source.id, References: []int64{source.id}}), nil
+		return withInputs(c, inputs{Idea: "animate", SourceID: source.id, References: []int64{source.id}, Params: sameShape(source.width, source.height)}), nil
 	}
 	return card{}, nil
 }
