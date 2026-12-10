@@ -4,6 +4,9 @@ import { defineConfig } from "@playwright/test";
 // as a touch screen (touch targets, no tooltips).
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const screenshots = "screenshots.spec.ts";
+// The Solid app at /next/ has its own specs, which `open` points at its base.
+const nextSpecs = "**/next/**";
+const nextApp = { metadata: { base: "/next" }, testDir: "./e2e/next" };
 // Device- and engine-independent cases run on desktop alone.
 const shared = /(?:^|\s)@shared(?:$|\s)/;
 
@@ -39,14 +42,22 @@ export default defineConfig({
     // Functional specs run apart from the screenshots, on their own Studio (`mise run browser`).
     {
       name: "desktop",
-      testIgnore: screenshots,
+      testIgnore: [screenshots, nextSpecs],
       use: { viewport: { width: 1440, height: 1000 } },
     },
-    { name: "phone", grepInvert: shared, testIgnore: screenshots, use: phone },
+    { name: "phone", grepInvert: shared, testIgnore: [screenshots, nextSpecs], use: phone },
     {
       name: "phone-webkit",
       grepInvert: shared,
-      testIgnore: screenshots,
+      testIgnore: [screenshots, nextSpecs],
+      use: { ...phone, browserName: "webkit" },
+    },
+    { ...nextApp, name: "next-desktop", use: { viewport: { width: 1440, height: 1000 } } },
+    { ...nextApp, name: "next-phone", grepInvert: shared, use: phone },
+    {
+      ...nextApp,
+      name: "next-phone-webkit",
+      grepInvert: shared,
       use: { ...phone, browserName: "webkit" },
     },
   ],

@@ -5,6 +5,7 @@ import type { JSONValue } from "studio-web/types";
 
 import { desktop } from "../../lib/viewport";
 import { useEstimate } from "../../queries/composer";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { SPRING } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -47,7 +48,8 @@ function Estimate(props: { job: { kind: string; model: string; request: JSONValu
  * Clear, Recent, AI tools, the estimate and Generate.
  */
 export default function Panel(props: { onSent: () => void }) {
-  const gen = useGenerate();
+  const me = useMe(),
+    gen = useGenerate();
   const caps = () => gen.current()?.caps;
   const [undo, setUndo] = createSignal<{ run: () => void; at: number } | null>(null);
   const [sent, setSent] = createSignal(false);
@@ -110,7 +112,7 @@ export default function Panel(props: { onSent: () => void }) {
         </Show>
         <SeedChip />
         <SettingsChip />
-        <Show when={composer.kind === "image"}>
+        <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
           <CompareChip />
         </Show>
         <PresetsChip />
@@ -187,7 +189,8 @@ export default function Panel(props: { onSent: () => void }) {
           onClick={generate}
           class={[
             "pointer-events-auto! ml-auto shrink-0 rounded-full",
-            { "opacity-50": !!gen.reasons().length },
+            // Narrower on phones, so it stays on the tools row.
+            { "opacity-50": !!gen.reasons().length, "px-3!": !desktop() },
           ]}
         >
           <Show

@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "studio-web/client";
 import { cancelMutation, keys, queries, submitMutation, type Previews } from "studio-web/core";
 
-import { queryClient } from "./client";
+import { queryClient, withRollback } from "./client";
 
 export const useQueueJobs = () => useQuery(() => queries.queueJobs());
 export const useQueueState = () => useQuery(() => queries.queue());
@@ -20,7 +20,7 @@ const write =
   () =>
     useMutation(() => ({ mutationFn: fn }));
 export const useSubmit = () => useMutation(() => submitMutation(queryClient));
-export const useCancel = () => useMutation(() => cancelMutation(queryClient));
+export const useCancel = () => useMutation(() => withRollback(cancelMutation(queryClient)));
 export const useRetry = write((id: number) =>
   api.request("POST /api/jobs/{id}/retry", { params: { id: String(id) } }),
 );

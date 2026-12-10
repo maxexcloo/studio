@@ -55,6 +55,12 @@ const fresh = (kind: Kind): Draft => ({
   videoMode: "frames",
 });
 
+/** The composer output a job was made for: image or video, cloud or not; nothing for upscales and the like. */
+export const composerKind = (jobKind: string): Kind | undefined => {
+  const kind = jobKind.replace(/^cloud\./, "");
+  return kind === "image" || kind === "video" ? kind : undefined;
+};
+
 const KEY = accountKey("draft");
 const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as {
   kind: Kind;
@@ -62,7 +68,7 @@ const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as {
   video: Draft;
 } | null;
 export const [composer, setComposer] = createStore<{ kind: Kind; image: Draft; video: Draft }>({
-  kind: saved?.kind ?? "image",
+  kind: composerKind(saved?.kind ?? "") ?? "image",
   image: { ...fresh("image"), ...saved?.image },
   video: { ...fresh("video"), ...saved?.video },
 });
@@ -173,7 +179,7 @@ export function fromJob(job: {
     steps?: number;
   };
 }) {
-  const kind = job.kind as Kind,
+  const kind = composerKind(job.kind)!,
     s = job.requestSummary ?? {};
   setComposer((c) => {
     c.kind = kind;

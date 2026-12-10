@@ -11,7 +11,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
-import { fromJob } from "../composer/draft";
+import { composerKind, fromJob } from "../composer/draft";
 import { jobTitle, timeLeft, useNow } from "./model";
 
 const STATUS: Record<string, string> = {
@@ -120,9 +120,11 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
         </button>
         <div class="-my-1 flex shrink-0 items-center">
           <Show when={job().status === "failed"}>
-            <Button size="sm" variant="ghost" label="Edit in Composer" onClick={edit}>
-              <Icon of={PencilLine} />
-            </Button>
+            <Show when={composerKind(job().kind)}>
+              <Button size="sm" variant="ghost" label="Edit in Composer" onClick={edit}>
+                <Icon of={PencilLine} />
+              </Button>
+            </Show>
             <Show when={job().retryable}>
               <Button
                 size="sm"
@@ -170,7 +172,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
                   label: held() ? "Resume Run" : "Pause Run",
                   onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
                 },
-                { label: "Edit in Composer", onSelect: edit },
+                ...(composerKind(job().kind)
+                  ? [{ label: "Edit in Composer", onSelect: edit }]
+                  : []),
                 {
                   label: "Cancel",
                   danger: true,

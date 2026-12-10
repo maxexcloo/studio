@@ -31,7 +31,7 @@ sha256sum studio-* > SHA256SUMS
 '''
 
 [tasks.browser]
-run = "frontend/e2e/container.sh --project desktop --project phone --project phone-webkit"
+run = "frontend/e2e/container.sh --project desktop --project phone --project phone-webkit --project next-desktop --project next-phone --project next-phone-webkit"
 
 [tasks.screenshots]
 run = "frontend/e2e/container.sh --project 'screenshots-*'"

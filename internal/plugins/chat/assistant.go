@@ -42,7 +42,7 @@ const (
 )
 
 var assistantInstructions = map[string]string{
-	"rewrite":  "Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for. Never add subjects or objects, or invent clothing, colors or materials they didn't ask for or clearly imply. Match the effort to the input: expand a short prompt, and only tidy a detailed one. Leave out filler and stacked quality tags (masterpiece, best quality, 8k). Omit generation settings such as size and count. Return only the rewritten prompt.",
+	"rewrite":  "Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for. Never add subjects or objects, or invent clothing, colors or materials they didn't ask for or clearly imply. Keep every @mention, such as @Anna, exactly as written. Write in English, translating any other language, but keep quoted text and any language the person asks for.Match the effort to the input: expand a short prompt, and only tidy a detailed one. Leave out filler and stacked quality tags (masterpiece, best quality, 8k). Omit generation settings such as size and count. Return only the rewritten prompt.",
 	"negative": "Write a negative prompt for the supplied visual generation prompt: a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words. Never list anything the prompt asks for. Return only the negative prompt.",
 	"ideas":    `Write up to ten useful, distinct, standalone visual generation prompts inspired by the supplied prompt, each complete without it. Vary the subject, setting, composition and lighting across them. ` + menuItems + ` Reply with JSON only: {"ideas": [{"label": "<title>", "brief": "<short brief>", "prompt": "<prompt text>"}]}.`,
 	"fix":      "Rewrite the original visual generation prompt to fix the named problem. Preserve the subject, composition and style unless they caused the problem. Return only the revised prompt.",
@@ -204,6 +204,9 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	steering, err := s.taste(ctx, a.ID, area)
 	if err != nil {
 		return assistantDraft{}, err
+	}
+	if steering != "" && input.Action == "rewrite" {
+		steering = "\nWhere the style lets you add details, lean toward the person's taste." + steering
 	}
 	messages := written(instruction+extra+draftContext(input)+steering, text)
 	if writer.Capabilities.ImageInput {

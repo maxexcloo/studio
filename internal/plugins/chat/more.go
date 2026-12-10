@@ -80,7 +80,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		if prompt == "" || len(jobs) == input.Count {
 			continue
 		}
-		job, err := queue.ReuseJob(item, queue.Reuse{Prompt: &prompt})
+		job, err := queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Settings: map[string]json.RawMessage{"enhance": asWritten}})
 		if err != nil {
 			return nil, err
 		}

@@ -104,9 +104,13 @@ function Editor(props: { src: string; onDone: () => void }) {
       ctx.stroke();
     };
     canvas.addEventListener("pointermove", move);
-    canvas.addEventListener("pointerup", () => canvas.removeEventListener("pointermove", move), {
-      once: true,
-    });
+    const end = () => {
+      canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerup", end);
+      canvas.removeEventListener("pointercancel", end);
+    };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
   };
   const invert = () => {
     save();

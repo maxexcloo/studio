@@ -84,14 +84,13 @@ export default function Viewer() {
     );
     const start = pages.find((m) => m.id === untrack(id)) ?? cachedMedia(untrack(id));
     if (start) return show(start, pages);
-    let close: (() => void) | undefined;
+    let close: (() => void) | undefined,
+      stale = false;
     fetchItem(untrack(id)).then(
-      (m) => {
-        close = show(m, pages);
-      },
-      () => navigate(kind() === "video" ? "/videos" : "/images", { replace: true }),
+      (m) => stale || (close = show(m, pages)),
+      () => stale || navigate(kind() === "video" ? "/videos" : "/images", { replace: true }),
     );
-    return () => close?.();
+    return () => ((stale = true), close?.());
   });
 
   function show(start: StoreMedia, pages: StoreMedia[]) {

@@ -15,7 +15,7 @@ import {
 } from "studio-web/core";
 import type { StoreMedia } from "studio-web/types";
 
-import { queryClient } from "./client";
+import { queryClient, withRollback } from "./client";
 import { onEvent } from "./events";
 import { useVisionModel } from "./models";
 
@@ -57,11 +57,11 @@ export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id)
 /** The cached copy of an item, from its own query or whichever list holds it. */
 export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryClient, id);
 
-export const useVerdict = () => useMutation(() => verdictMutation(queryClient));
+export const useVerdict = () => useMutation(() => withRollback(verdictMutation(queryClient)));
 export const useReportMutation = () => useMutation(() => reportMutation());
-export const useMarks = () => useMutation(() => marksMutation(queryClient));
-export const useTrash = () => useMutation(() => trashMutation(queryClient));
-export const useRestore = () => useMutation(() => restoreMutation(queryClient));
+export const useMarks = () => useMutation(() => withRollback(marksMutation(queryClient)));
+export const useTrash = () => useMutation(() => withRollback(trashMutation(queryClient)));
+export const useRestore = () => useMutation(() => withRollback(restoreMutation(queryClient)));
 export const useBulk = () =>
   useMutation(() => ({
     mutationFn: ({ action, ids }: { action: string; ids: number[] }) =>
