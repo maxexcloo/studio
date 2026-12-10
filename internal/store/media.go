@@ -39,6 +39,9 @@ type Media struct {
 	SetTitle string `json:"setTitle,omitempty"`
 	// Compared says a comparison includes this item.
 	Compared bool `json:"compared,omitempty"`
+	// Thumbhash is the thumbnail's ThumbHash in base64, a placeholder to show while it loads; empty
+	// until Studio has made one.
+	Thumbhash string `json:"thumbhash,omitempty"`
 	// Bytes is what the original and its thumbnail take, set as media is stored.
 	Bytes int64 `json:"-"`
 	// Origin is who asked for the item, one of Origins.
@@ -89,7 +92,7 @@ func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, er
 const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.width, media.height, media.duration, media.mime,
 	media.prompt, media.model, media.params, media.parent_id, media.set_id, media.created_at, media.deleted_at, media.title, media.notes,
 	media.verdict, media.hidden, media.favourite, media.viewed_at, media.review, media.review_note, media.issue, media.origin,
-	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id,
+	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id, media.thumbhash,
 	coalesce((SELECT title FROM set_titles WHERE account_id = media.account_id AND set_id = media.set_id), ''),
 	` + compared
 
@@ -106,7 +109,7 @@ func scanMedia(row scanner) (Media, error) {
 	var params, tags string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
 		&m.MIME, &m.Prompt, &m.Model, &params, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.Favourite, &m.ViewedAt, &m.Review, &m.ReviewNote, &m.Issue,
-		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.SetTitle, &m.Compared)
+		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.Compared)
 	m.Params = json.RawMessage(params)
 	m.Fallback = fallback(m.Params)
 	if err == nil {
@@ -138,23 +141,29 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	// A version without a title of its own takes its parent's, which the describer then keeps.
 	return tx.QueryRowContext(ctx, `
 		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, params, parent_id, set_id, created_at, title, notes, hidden, bytes,
-			origin, origin_ref, origin_detail, action)
+			origin, origin_ref, origin_detail, action, thumbhash)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
 			coalesce(nullif(?14, ''), (SELECT title FROM media WHERE id = ?11 AND account_id = ?1), ''),
-			?15, ?16, nullif(?17, 0), ?18, ?19, ?20, ?21) RETURNING id, verdict, review, title`,
+			?15, ?16, nullif(?17, 0), ?18, ?19, ?20, ?21, ?22) RETURNING id, verdict, review, title`,
 		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model, string(m.Params), m.ParentID, m.SetID,
-		m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginRef, m.OriginDetail, m.Action).Scan(&m.ID, &m.Verdict, &m.Review, &m.Title)
+		m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginRef, m.OriginDetail, m.Action, m.Thumbhash).Scan(&m.ID, &m.Verdict, &m.Review, &m.Title)
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
 	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id = ? AND id = ?", account, id))
 }
 
-// MediaFile reads only what serving an item's files needs: its path, kind and MIME type.
+// MediaFile reads only what serving an item's files needs: its path, kind, MIME type and ThumbHash.
 func (s *Store) MediaFile(ctx context.Context, account, id int64) (Media, error) {
 	m := Media{ID: id, AccountID: account}
-	err := s.read.QueryRowContext(ctx, "SELECT path, kind, mime FROM media WHERE account_id = ? AND id = ?", account, id).Scan(&m.Path, &m.Kind, &m.MIME)
+	err := s.read.QueryRowContext(ctx, "SELECT path, kind, mime, thumbhash FROM media WHERE account_id = ? AND id = ?", account, id).Scan(&m.Path, &m.Kind, &m.MIME, &m.Thumbhash)
 	return m, err
+}
+
+// SetThumbhash records the ThumbHash of every item sharing a stored file.
+func (s *Store) SetThumbhash(ctx context.Context, path, hash string) error {
+	_, err := s.write.ExecContext(ctx, "UPDATE media SET thumbhash = ? WHERE path = ?", hash, path)
+	return err
 }
 
 // MaxSelection caps the media one request may select.
