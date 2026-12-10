@@ -16,6 +16,7 @@ export const popJudged = (kind: DreamKind) =>
   setJudged((j) => ({ ...j, [kind]: j[kind].slice(0, -1) }));
 
 export const [settingsOpen, setSettingsOpen] = createSignal(false);
+export const [statusOpen, setStatusOpen] = createSignal(false);
 
 export const DREAM_VIEWS = [
   { value: "deck", label: "Dream" },

@@ -1,51 +1,47 @@
 import { Pause, Play, Undo2 } from "lucide";
 
-import { useDreamCount, useDreamState, usePause } from "../../queries/dream";
+import { useDreamState, usePause, useUndoVerdict } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Segmented } from "../../ui/segmented";
-import { Allocation } from "./allocation";
-import { lastJudged, prefs, savePrefs } from "./state";
+import { Select } from "../../ui/select";
+import { lastJudged, popJudged, prefs, savePrefs } from "./state";
 
-/** Images or Videos with their ready counts, remembered. */
-export function KindSwitch(props: { onKind?: () => void }) {
-  const count = useDreamCount();
-  const option = (value: "image" | "video", label: string) => ({
-    value,
-    label: (
-      <>
-        {label} <span class="text-xs text-muted tabular-nums">{count.data[value].ready}</span>
-      </>
-    ),
-  });
+/** Images or Videos, remembered. */
+export function KindSwitch() {
   return (
-    <Segmented
+    <Select
       label="Kind"
+      class="w-24 shrink-0"
       value={prefs.kind}
-      onChange={(kind) => {
-        props.onKind?.();
-        savePrefs({ kind });
-      }}
-      options={[option("image", "Images"), option("video", "Videos")]}
+      onChange={(kind) => savePrefs({ kind: kind as typeof prefs.kind })}
+      options={[
+        { value: "image", label: "Images" },
+        { value: "video", label: "Videos" },
+      ]}
     />
   );
 }
 
-/** The kind switch, Undo and Pause. */
-export function DeckHead(props: { onUndo: () => void; onKind: () => void }) {
+/** Takes the last judged card back; the deck clears its marks when the card changes. */
+export function useUndoLast() {
+  const undo = useUndoVerdict();
+  return () => {
+    const c = lastJudged(prefs.kind);
+    if (!c) return;
+    popJudged(prefs.kind);
+    undo.mutate(c);
+  };
+}
+
+/** The deck's controls in the Dream header: kind, status, Undo and Pause. */
+export function DeckControls() {
   const state = useDreamState();
   const pause = usePause();
+  const undo = useUndoLast();
   return (
-    <div class="flex h-12 shrink-0 items-center gap-1">
-      <KindSwitch onKind={props.onKind} />
-      <span class="flex-1" />
-      <Allocation />
-      <Button
-        variant="ghost"
-        label="Undo"
-        isDisabled={!lastJudged(prefs.kind)}
-        onClick={props.onUndo}
-      >
+    <>
+      <KindSwitch />
+      <Button variant="ghost" label="Undo" isDisabled={!lastJudged(prefs.kind)} onClick={undo}>
         <Icon of={Undo2} />
       </Button>
       <Button
@@ -55,6 +51,6 @@ export function DeckHead(props: { onUndo: () => void; onKind: () => void }) {
       >
         <Icon of={state.data.paused ? Play : Pause} />
       </Button>
-    </div>
+    </>
   );
 }
