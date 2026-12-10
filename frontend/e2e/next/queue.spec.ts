@@ -25,7 +25,7 @@ test("The queue lists a failure with Radiance's reason", async ({ page }) => {
   await expect(failure).toContainText("Failed");
   await expect(queue.getByText(/fixture image generation failed/)).toBeVisible();
   await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Clear Failed", exact: true })).toBeVisible();
+  await expect(page.getByText("Clear Failed", { exact: true })).toBeVisible();
 });
 
 test("A queue row expands to its details and collapses again @shared", async ({ page }) => {

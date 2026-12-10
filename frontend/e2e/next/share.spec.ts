@@ -27,7 +27,7 @@ test("Share on a phone hands the file to the share sheet", async ({ page, seeded
   await open(page, `/images/${seeded.uploads[0]}`);
   await viewerReady(page);
   await action(page, "Share").click();
-  await pick(page, "Share");
+  await pick(page, "Share…");
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { shared?: string[] }).shared))
     .toEqual(["Coast.png image/png true"]);

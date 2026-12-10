@@ -201,7 +201,10 @@ test("A compared result's Details open its comparison", async ({ page, request }
   const id = await compare(request, title, [first!, second!]);
   await open(page, `/images/${first}`);
   await viewerReady(page);
-  await action(page, "Details").click();
+  if (isPhone(page)) {
+    await action(page, "More").click();
+    await pick(page, "Details");
+  } else await action(page, "Details").click();
   await page.getByRole("button", { name: "Open Comparison", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/compare/${id}$`));
   await expect(page.getByText(/^2 Variants · /)).toBeVisible();
