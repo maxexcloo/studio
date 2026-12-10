@@ -28,7 +28,7 @@ export const LAYOUTS: { value: Layout; label: JSX.Element }[] = LAYOUT_NAMES.map
   ([value, label]) => ({ value, label: <span class="whitespace-nowrap">{label}</span> }),
 );
 /** The layout choice as menu rows, for a phone's More menu. */
-export const layoutItems = (layout: Layout, set: (l: Layout) => void): MenuItem[] =>
+const layoutItems = (layout: Layout, set: (l: Layout) => void): MenuItem[] =>
   LAYOUT_NAMES.map(([value, label], i) => ({
     section: i ? undefined : "Layout",
     label,
