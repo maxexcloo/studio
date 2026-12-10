@@ -12,6 +12,7 @@ import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
+import { BuildChip } from "./build";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
 import { LorasChip } from "./loras";
@@ -43,7 +44,7 @@ function Estimate(props: { job: { kind: string; model: string; request: JSONValu
 }
 
 /**
- * The expanded composer under the prompt: the chip rail in Studio's order (Model, References, Mask,
+ * The expanded composer under the prompt: the chip rail in Studio's order (Build, Model, References, Mask,
  * LoRAs, Size & Aspect, Count or Length, Seed, Settings, Compare, Presets), then the output switch,
  * Clear, Recent, AI tools, the estimate and Generate.
  */
@@ -96,6 +97,7 @@ export default function Panel(props: { onSent: () => void }) {
         aria-label="Generation Inputs"
         class="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] md:flex-wrap"
       >
+        <BuildChip />
         <ModelChip />
         <ReferencesChip />
         <Show when={caps()?.inpaint}>
