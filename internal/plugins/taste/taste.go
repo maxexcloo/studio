@@ -66,7 +66,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Events:     []string{"changed", "vectors", "refreshing"},
 		Tasks:      []func(context.Context){s.worker},
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/discover", Handler: s.discover},
 			{Method: "POST", Path: "/refresh", Handler: s.refresh},
 			{Method: "POST", Path: "/prompts", Handler: s.prompts},
 			{Method: "POST", Path: "/rank", Handler: s.rank},
