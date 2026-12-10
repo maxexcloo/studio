@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide";
 import { Show } from "solid-js";
 
+import { hasPlugin, useMe } from "../../queries/settings";
 import { useCollections, useDeleteView, useSaveView, useViews } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -38,7 +39,8 @@ const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
 /** The View menu: views, saved views, collections, Save View and Tile Size; its button names the view and its count. */
 export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
-  const views = useViews(),
+  const me = useMe(),
+    views = useViews(),
     collections = useCollections(),
     saveView = useSaveView(),
     deleteView = useDeleteView();
@@ -68,7 +70,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       .filter(Boolean)
       .join(" · ") || noun();
   const viewItems = (): MenuItem[] => [
-    ...VIEWS.map(([v, l]) => ({
+    ...VIEWS.filter(([v]) => v !== "comparisons" || hasPlugin(me, "compare")).map(([v, l]) => ({
       label: l === "All" ? `All ${noun()}` : l,
       checked: c().view === v && !c().saved,
       onSelect: () => {

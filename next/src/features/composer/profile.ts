@@ -32,14 +32,14 @@ export function profiles(
         caps: m.capabilities,
       })),
     ...cloud
-      .filter((m) => m.kind === kind)
+      .filter((m) => m.kind === `cloud.${kind}`)
       .map((m) => ({
         id: m.id,
         name: m.name,
         state: "resident",
         cloud: true,
         family: "Cloud",
-        caps: { kind: m.kind },
+        caps: { kind },
         qualities: m.qualities,
       })),
   ];

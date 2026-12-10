@@ -46,7 +46,7 @@ export function SelectionBar(props: {
   const failedJobs = () => props.jobs.filter((j) => j.status === "failed");
   const keep = (failed: number[]) => setSelection(props.kind, failed);
 
-  const run = (action: "like" | "dislike" | "delete") => {
+  const run = (action: "like" | "dislike" | "trash") => {
     const list = picked().map((m) => m.id);
     void bulk.mutate({ action, ids: list }).then((results) => {
       const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
@@ -58,7 +58,7 @@ export function SelectionBar(props: {
             onClick: () => void bulk.mutate({ action: "neutral", ids: list }),
           },
         });
-      if (action === "delete")
+      if (action === "trash")
         toast(`Moved ${count(list.length, "Item")} to Trash`, {
           action: {
             label: "Undo",
@@ -68,7 +68,7 @@ export function SelectionBar(props: {
       if (!failed.length && action !== "like") setSelecting(props.kind, false);
     }, noop);
   };
-  const remove = () => run("delete");
+  const remove = () => run("trash");
   const each = (fn: (m: StoreMedia) => void) => () => {
     picked().forEach(fn);
     keep([]);
