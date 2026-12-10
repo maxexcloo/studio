@@ -18,11 +18,11 @@ function seed(filters: MediaFilter[], data: Pages<StoreMedia>) {
 
 test("a new item joins the lists it matches, in order", () => {
   const all: MediaFilter = {};
-  const liked: MediaFilter = { verdict: "like" };
-  const client = seed([all, liked], pages([[media(9), media(5)]]));
+  const starred: MediaFilter = { verdict: "star" };
+  const client = seed([all, starred], pages([[media(9), media(5)]]));
   send(client, { payload: media(7), type: "media.created" });
   expect(ids(client, keys.media(all))).toEqual([[9, 7, 5]]);
-  expect(ids(client, keys.media(liked))).toEqual([[9, 5]]);
+  expect(ids(client, keys.media(starred))).toEqual([[9, 5]]);
 });
 
 test("an item older than everything loaded waits for its own page", () => {
@@ -38,24 +38,26 @@ test("oldest-first lists take new items at the end once fully loaded", () => {
 });
 
 test("a verdict moves an item between filtered lists and updates its own query", () => {
-  const liked: MediaFilter = { verdict: "like" };
-  const client = seed([{}, liked], pages([[media(9), media(5)]]));
-  client.setQueryData(keys.media(liked), pages([[media(9, { verdict: "like" })]]));
+  const starred: MediaFilter = { verdict: "star" };
+  const client = seed([{}, starred], pages([[media(9), media(5)]]));
+  client.setQueryData(keys.media(starred), pages([[media(9, { verdict: "star" })]]));
   client.setQueryData(keys.item(5), media(5));
-  send(client, { payload: media(5, { verdict: "like" }), type: "media.verdict" });
+  send(client, { payload: media(5, { verdict: "star" }), type: "media.verdict" });
   send(client, { payload: media(9), type: "media.verdict" });
-  expect(ids(client, keys.media(liked))).toEqual([[5]]);
-  expect(client.getQueryData<StoreMedia>(keys.item(5))?.verdict).toBe("like");
+  expect(ids(client, keys.media(starred))).toEqual([[5]]);
+  expect(client.getQueryData<StoreMedia>(keys.item(5))?.verdict).toBe("star");
   expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
 });
 
-test("a dislike leaves lists that exclude disliked items, and Undo brings it back", () => {
-  const all: MediaFilter = { "exclude-disliked": "true" };
-  const client = seed([all], pages([[media(9), media(5)]]));
-  send(client, { payload: media(5, { verdict: "dislike" }), type: "media.verdict" });
-  expect(ids(client, keys.media(all))).toEqual([[9]]);
+test("a hide leaves the gallery for the Hidden filter, and Undo brings it back", () => {
+  const hidden: MediaFilter = { verdict: "hide" };
+  const client = seed([{}, hidden], pages([[media(9), media(5)]]));
+  client.setQueryData(keys.media(hidden), pages([[]]));
+  send(client, { payload: media(5, { verdict: "hide" }), type: "media.verdict" });
+  expect(ids(client, keys.media({}))).toEqual([[9]]);
+  expect(ids(client, keys.media(hidden))).toEqual([[5]]);
   send(client, { payload: media(5), type: "media.verdict" });
-  expect(ids(client, keys.media(all))).toEqual([[9, 5]]);
+  expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
 });
 
 test("a titled set renames its items and refreshes the sets", () => {
@@ -91,7 +93,7 @@ test("filters only the server can evaluate are refetched, not guessed", () => {
   expect(client.getQueryState(keys.media({ kind: "video" }))?.isInvalidated).toBe(false);
   expect(client.getQueryState(chosen)?.isInvalidated).toBe(false);
   expect(ids(client, keys.media(search))).toEqual([[9]]);
-  send(client, { payload: { ...media(9), verdict: "like" }, type: "media.verdict" });
+  send(client, { payload: { ...media(9), verdict: "star" }, type: "media.verdict" });
   expect(client.getQueryState(chosen)?.isInvalidated).toBe(true);
 });
 
@@ -229,7 +231,7 @@ test("media changes refresh gallery facets once they settle", () => {
   vi.useFakeTimers();
   const client = new QueryClient();
   client.setQueryData(keys.facets({}), { aspects: [] });
-  send(client, { payload: media(5, { favourite: true }), type: "media.marked" });
+  send(client, { payload: media(5, { title: "Marked" }), type: "media.marked" });
   expect(client.getQueryState(keys.facets({}))?.isInvalidated).toBe(false);
   vi.advanceTimersByTime(500).useRealTimers();
   expect(client.getQueryState(keys.facets({}))?.isInvalidated).toBe(true);

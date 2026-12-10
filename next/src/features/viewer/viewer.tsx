@@ -58,7 +58,7 @@ export default function Viewer() {
     document.querySelector<HTMLElement>(`[data-menu="${name}"]`)?.click();
   const star = (m: StoreMedia, x = innerWidth / 2, y = innerHeight / 2) => {
     actions.star(m);
-    burst(x, y, m.verdict !== "like");
+    burst(x, y, m.verdict !== "star");
   };
   const showDetails = () => (desktop() ? saveLayout({ panel: !layout.panel }) : setSheet(true));
   const goTo = (m: StoreMedia) => {

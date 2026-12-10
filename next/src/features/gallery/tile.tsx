@@ -46,7 +46,7 @@ export function Tile(props: {
   selected: boolean;
 }) {
   const [hover, setHover] = createSignal(false);
-  const starred = () => props.item.verdict === "like";
+  const starred = () => props.item.verdict === "star";
   const mark = () =>
     ORIGIN_MARKS[props.item.origin] ??
     (props.item.action ? ACTION_MARKS[props.item.action] : undefined);
@@ -77,7 +77,7 @@ export function Tile(props: {
         draggable={false}
         class={[
           "size-full object-cover select-none",
-          { "opacity-40": props.item.verdict === "dislike" },
+          { "opacity-40": props.item.verdict === "hide" },
         ]}
       />
       <Show when={hover()}>
@@ -126,7 +126,7 @@ export function Tile(props: {
         </span>
       </Show>
       <div class="absolute top-1.5 left-1.5 flex gap-1 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)] [&_svg]:size-3.5">
-        <Show when={props.item.verdict === "dislike"}>
+        <Show when={props.item.verdict === "hide"}>
           <Icon of={EyeOff} />
         </Show>
         <Show when={!props.selecting && mark()}>{(m) => <Icon of={m()} />}</Show>

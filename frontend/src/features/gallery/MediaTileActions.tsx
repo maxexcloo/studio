@@ -126,8 +126,13 @@ export function MediaTileActions({
     >
       {!item.deletedAt && (
         <Group className={classes.ratings} data-tile-ratings gap="2xs" wrap="nowrap">
-          {(["like", "dislike"] as const).map((id) => {
-            const pressed = item.verdict === id;
+          {(
+            [
+              ["like", "star"],
+              ["dislike", "hide"],
+            ] as const
+          ).map(([id, verdict]) => {
+            const pressed = item.verdict === verdict;
             const Icon = icons[id];
             const label = ratingLabel(id);
             return (
@@ -141,7 +146,7 @@ export function MediaTileActions({
                   variant="default"
                   size="md"
                   data-touch-target
-                  onClick={() => rate(item, id)}
+                  onClick={() => rate(item, verdict)}
                 >
                   <Icon size={iconSizes.md} fill={pressed ? "currentColor" : "none"} />
                 </ActionIcon>

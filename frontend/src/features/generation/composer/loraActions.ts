@@ -37,9 +37,9 @@ export const newLora = (name: string, info: LoraInfo | undefined): Lora => ({
   triggers: true,
 });
 
-type Rating = "dislike" | "like";
+type Rating = "hide" | "star";
 
-/** Likes and dislikes a LoRA, optimistically; the last tap wins, as ratings are set in order. */
+/** Likes (stars) and dislikes (hides) a LoRA, optimistically; the last tap wins, as ratings are set in order. */
 export function useRateLora() {
   const client = useQueryClient();
   const key = libraryKeys.loraRatings;

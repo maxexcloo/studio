@@ -20,8 +20,7 @@ import { ViewMenu } from "./view-menu";
 const SORTS: [Sort, string][] = [
   ["newest", "Newest"],
   ["oldest", "Oldest"],
-  ["liked", "Starred First"],
-  ["disliked", "Hidden First"],
+  ["starred", "Starred First"],
   ["random", "Random"],
   ["variety", "Variety"],
 ];

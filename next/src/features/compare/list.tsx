@@ -20,8 +20,8 @@ const grid =
   "grid grid-cols-2 gap-3 px-2 md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] md:px-0";
 const SHOWS = [
   { value: "", label: "All" },
-  { value: "like", label: "Liked" },
-  { value: "dislike", label: "Disliked" },
+  { value: "star", label: "Liked" },
+  { value: "hide", label: "Disliked" },
   { value: "archived", label: "Archived" },
 ];
 const ids = (c: CompareComparison) => (c.variants ?? []).flatMap((v) => v.mediaIds ?? []);
@@ -36,7 +36,7 @@ export function Comparisons(props: { kind: Kind }) {
   const list = useComparisonList(() => ({
     q: q() || undefined,
     sort: choices(props.kind).runSort === "newest" ? undefined : choices(props.kind).runSort,
-    verdict: show() === "like" || show() === "dislike" ? show() : undefined,
+    verdict: show() === "star" || show() === "hide" ? show() : undefined,
     archived: show() === "archived" ? "true" : undefined,
   }));
   const mine = createMemo(() =>

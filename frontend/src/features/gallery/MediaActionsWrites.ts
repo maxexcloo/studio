@@ -65,13 +65,15 @@ export function useItemWrites() {
           body: { mediaId: item.id, ...(at !== undefined && { at }) },
         }),
     }),
-    /** Dislikes the item and records what is wrong with it; a fix runs separately. */
+    /** Hides the item and reports what is wrong with it; a fix runs separately. */
     dislike: useMutation({
-      mutationFn: ({ issue, item }: { issue: string; item: StoreMedia }) =>
-        api.request("PUT /api/media/{id}/verdict", {
-          body: { verdict: "dislike", issue },
+      mutationFn: async ({ issue, item }: { issue: string; item: StoreMedia }) => {
+        await api.request("PUT /api/media/{id}/verdict", {
+          body: { verdict: "hide" },
           ...params(item),
-        }),
+        });
+        return api.request("POST /api/media/{id}/report", { body: { issue }, ...params(item) });
+      },
     }),
     /** Asks the prompt assistant to rewrite a prompt so the disliked issue goes away. */
     fix: useMutation({

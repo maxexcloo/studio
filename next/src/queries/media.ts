@@ -9,6 +9,7 @@ import {
   queries,
   restoreMutation,
   trashMutation,
+  reportMutation,
   verdictMutation,
   type MediaFilter,
 } from "studio-web/core";
@@ -57,6 +58,7 @@ export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id)
 export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryClient, id);
 
 export const useVerdict = () => useMutation(() => verdictMutation(queryClient));
+export const useReportMutation = () => useMutation(() => reportMutation());
 export const useMarks = () => useMutation(() => marksMutation(queryClient));
 export const useTrash = () => useMutation(() => trashMutation(queryClient));
 export const useRestore = () => useMutation(() => restoreMutation(queryClient));
@@ -72,19 +74,18 @@ export const useRename = () =>
   }));
 
 /**
- * Star and Hide over Studio's verdicts: Star is Like, Hide is Dislike (which drops any star).
- * Each toggles back to neutral.
+ * Star and Hide over Studio's verdicts; Hide drops any star. Each toggles back to neutral. Report
+ * records an issue on its own.
  */
 export function useRating() {
-  const verdict = useVerdict();
+  const verdict = useVerdict(),
+    report = useReportMutation();
   return {
     star: (m: StoreMedia) =>
-      verdict.mutate({ id: m.id, verdict: m.verdict === "like" ? "neutral" : "like" }),
-    hide: (m: StoreMedia, on = m.verdict !== "dislike") =>
-      verdict.mutate({ id: m.id, verdict: on ? "dislike" : "neutral" }),
-    /** Studio takes an issue only with a dislike, which also drops any star. */
-    report: (m: StoreMedia, issue: string) =>
-      verdict.mutate({ id: m.id, verdict: "dislike", issue }),
+      verdict.mutate({ id: m.id, verdict: m.verdict === "star" ? "neutral" : "star" }),
+    hide: (m: Media, on = m.verdict !== "hide") =>
+      verdict.mutate({ id: m.id, verdict: on ? "hide" : "neutral" }),
+    report: (m: Media, issue: string) => report.mutate({ id: m.id, issue }),
   };
 }
 

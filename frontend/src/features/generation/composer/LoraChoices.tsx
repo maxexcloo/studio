@@ -39,8 +39,8 @@ function LoraRatings({ name, title, rating }: { name: string; title: string; rat
     <Group gap="2xs" wrap="nowrap">
       {(
         [
-          ["like", "Like", icons.like, "var(--mantine-primary-color-filled)"],
-          ["dislike", "Dislike", icons.dislike, "var(--mantine-color-red-filled)"],
+          ["star", "Like", icons.like, "var(--mantine-primary-color-filled)"],
+          ["hide", "Dislike", icons.dislike, "var(--mantine-color-red-filled)"],
         ] as const
       ).map(([value, label, Icon, color]) => (
         <Tooltip key={value} label={`${label} ${title}`}>
@@ -123,7 +123,7 @@ export function LoraChoices({
       : fallback;
   const terms = browsing.query.trim().toLowerCase();
   const title = (id: string) => loraTitle(id, catalogue.get(id));
-  const rank = (id: string) => (ratings.get(id) === "like" ? 0 : ratings.get(id) ? 2 : 1);
+  const rank = (id: string) => (ratings.get(id) === "star" ? 0 : ratings.get(id) ? 2 : 1);
   const shown = available
     .filter(
       (id) =>

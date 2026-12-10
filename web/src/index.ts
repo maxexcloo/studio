@@ -4,10 +4,11 @@
 export { api, createClient, StudioError, type StudioClient, unreachable } from "./api/client.ts";
 export * from "./core.ts";
 export {
-  useFavourite,
   useMarks,
   useMediaList,
+  useReport,
   useRestore,
+  useStar,
   useTrash,
   useVerdict,
 } from "./cache/hooks.ts";

@@ -55,7 +55,7 @@ export function GalleryMediaToolbar({
       sort={
         sort && {
           label: review ? "Sort Review" : "Sort Gallery",
-          groups: review ? sortGroups.filter((group) => !("liked" in group)) : sortGroups,
+          groups: review ? sortGroups.filter((group) => !("starred" in group)) : sortGroups,
           value: sort,
           onChange: onSortChange,
         }

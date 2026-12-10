@@ -138,19 +138,19 @@ function Rating(props: { name: string }) {
     <div class="flex shrink-0">
       <Button
         variant="ghost"
-        label={r() === "like" ? "Unlike" : "Like"}
-        onClick={() => set("like")}
+        label={r() === "star" ? "Unlike" : "Like"}
+        onClick={() => set("star")}
       >
-        <Show when={r() === "like"} fallback={<Icon of={Star} />}>
+        <Show when={r() === "star"} fallback={<Icon of={Star} />}>
           <Icon of={Star} class="pop fill-star text-star" />
         </Show>
       </Button>
       <Button
         variant="ghost"
-        label={r() === "dislike" ? "Clear Dislike" : "Dislike"}
-        onClick={() => set("dislike")}
+        label={r() === "hide" ? "Clear Dislike" : "Dislike"}
+        onClick={() => set("hide")}
       >
-        <Icon of={EyeOff} class={r() === "dislike" ? "text-foreground" : "text-muted"} />
+        <Icon of={EyeOff} class={r() === "hide" ? "text-foreground" : "text-muted"} />
       </Button>
     </div>
   );

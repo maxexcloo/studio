@@ -77,12 +77,6 @@ export function FilterSheet(props: {
       <div class="space-y-6 pt-1 pb-2">
         <section>
           <SwitchRow
-            label="Show Hidden"
-            hint="Hidden items show dimmed"
-            checked={c().hidden}
-            onChange={(hidden) => set({ hidden })}
-          />
-          <SwitchRow
             label="Originals Only"
             hint="Leave out edits, upscales and versions"
             checked={c().originals}

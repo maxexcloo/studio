@@ -1,7 +1,13 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { StoreMedia } from "../api/types.gen.ts";
-import { marksMutation, restoreMutation, trashMutation, verdictMutation } from "./mutations.ts";
+import {
+  marksMutation,
+  reportMutation,
+  restoreMutation,
+  trashMutation,
+  verdictMutation,
+} from "./mutations.ts";
 import { queries, type MediaFilter } from "./queries.ts";
 
 /**
@@ -26,12 +32,17 @@ export function useMarks() {
   return useMutation(marksMutation(useQueryClient()));
 }
 
-export function useFavourite() {
-  const marks = useMarks();
+export function useReport() {
+  return useMutation(reportMutation());
+}
+
+/** Toggles an item's star: a starred item goes back to neutral. */
+export function useStar() {
+  const verdict = useVerdict();
   return {
-    ...marks,
+    ...verdict,
     toggle: (item: StoreMedia) =>
-      marks.mutate({ id: item.id, marks: { favourite: !item.favourite } }),
+      verdict.mutate({ id: item.id, verdict: item.verdict === "star" ? "neutral" : "star" }),
   };
 }
 

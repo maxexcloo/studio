@@ -110,8 +110,8 @@ export function ViewerBar(props: {
     jobs.data.some(
       (j) => j.parentId === props.item.id && queueStatuses.slice(0, 3).includes(j.status),
     );
-  const starred = () => props.item.verdict === "like",
-    hidden = () => props.item.verdict === "dislike";
+  const starred = () => props.item.verdict === "star",
+    hidden = () => props.item.verdict === "hide";
   const icons = () => (
     <>
       <ActionButton

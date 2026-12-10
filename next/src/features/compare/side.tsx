@@ -146,21 +146,21 @@ export function Side(props: {
           <div class="flex items-center gap-1 p-1.5">
             <Button
               variant="ghost"
-              label={m().verdict === "like" ? "Unstar" : "Star"}
+              label={m().verdict === "star" ? "Unstar" : "Star"}
               onClick={() => rating.star(m())}
             >
-              <Icon of={Star} class={{ "pop fill-star text-star": m().verdict === "like" }} />
+              <Icon of={Star} class={{ "pop fill-star text-star": m().verdict === "star" }} />
             </Button>
             <Button
               variant="ghost"
-              label={m().verdict === "dislike" ? "Unhide" : "Hide"}
+              label={m().verdict === "hide" ? "Unhide" : "Hide"}
               onClick={() => rating.hide(m())}
             >
               <Icon
                 of={EyeOff}
                 class={{
-                  "text-foreground": m().verdict === "dislike",
-                  "opacity-60": m().verdict !== "dislike",
+                  "text-foreground": m().verdict === "hide",
+                  "opacity-60": m().verdict !== "hide",
                 }}
               />
             </Button>

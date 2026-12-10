@@ -5,7 +5,7 @@ import type { StoreUsageRecord } from "studio-web/types";
 import { plural } from "../../ui/plural";
 import { useAccount } from "../auth/AccountGate";
 
-export type ModelUse = { runs: number; failed: number; liked: number; rated: number };
+export type ModelUse = { runs: number; failed: number; starred: number; marked: number };
 
 const percent = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
 
@@ -13,11 +13,11 @@ const percent = (part: number, whole: number) => `${Math.round((part / whole) * 
 function totalsByModel(rows: StoreUsageRecord[]) {
   const totals = new Map<string, ModelUse>();
   for (const row of rows) {
-    const total = totals.get(row.model) ?? { runs: 0, failed: 0, liked: 0, rated: 0 };
+    const total = totals.get(row.model) ?? { runs: 0, failed: 0, starred: 0, marked: 0 };
     total.runs += row.completed + row.failed;
     total.failed += row.failed;
-    total.liked += row.liked;
-    total.rated += row.rated;
+    total.starred += row.starred;
+    total.marked += row.marked;
     totals.set(row.model, total);
   }
   return totals;
@@ -29,7 +29,7 @@ export const summary = (use?: ModelUse) =>
     ? [
         plural(use.runs, "Run"),
         use.failed > 0 && `${percent(use.failed, use.runs)} Failed`,
-        use.rated > 0 && `${percent(use.liked, use.rated)} Liked`,
+        use.marked > 0 && `${percent(use.starred, use.marked)} Liked`,
       ]
         .filter(Boolean)
         .join(" · ")
