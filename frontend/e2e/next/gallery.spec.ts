@@ -2,6 +2,7 @@ import { expect, generate, open, solidPng, test, unique, upload } from "../fixtu
 import {
   action,
   chooseView,
+  closeViewer,
   onePage,
   openFilters,
   pick,
@@ -35,7 +36,7 @@ test("Star in the viewer, then the Starred filter keeps only starred items", asy
   await tile(page, starred!).click();
   await action(page, "Star").click();
   await expect(action(page, "Unstar")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await closeViewer(page);
 
   const filters = await openFilters(page);
   await filters.getByText("Starred", { exact: true }).click();
@@ -56,7 +57,7 @@ test("Hide takes an item out of the gallery at once and Undo brings it back", as
   await action(page, "Hide").click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(action(page, "Hide")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await closeViewer(page);
   await expect(tile(page, hidden!)).toBeVisible();
 });
 

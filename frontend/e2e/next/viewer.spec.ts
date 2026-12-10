@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique } from "../fixtures";
-import { action, pick, promptField, tile, viewerReady } from "./helpers";
+import { action, closeViewer, pick, promptField, tile, viewerReady } from "./helpers";
 
 /** Opens a new result in the viewer once its actions show. */
 async function view(page: Page, request: APIRequestContext) {
@@ -65,10 +65,7 @@ test("Escape leaves the prompt, then closes the viewer @shared", async ({ page, 
   await expect(field).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
   // The details panel, when shown, closes first.
-  await expect(async () => {
-    await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/\/images$/, { timeout: 500 });
-  }).toPass();
+  await closeViewer(page);
   await expect(tile(page, media)).toBeFocused();
 });
 
