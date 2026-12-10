@@ -1,5 +1,5 @@
 // Locators for the Solid app at /next, whose names differ from the current app's.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, isPhone } from "../fixtures";
 
@@ -28,7 +28,10 @@ export const onePage = (page: Page) =>
 
 /** The View menu's button, named by the current view. */
 export const viewButton = (page: Page) =>
-  page.getByRole("region", { name: "Images", exact: true }).getByRole("button").first();
+  page
+    .getByRole("region", { name: "Images", exact: true })
+    .locator("button[aria-haspopup]")
+    .first();
 
 /** Picks an entry from the open menu. */
 export const pick = (page: Page, name: string) =>
@@ -49,6 +52,16 @@ export async function openFilters(page: Page) {
   await expect(panel).toBeVisible();
   return panel;
 }
+
+/** Picks one option of a filter category: the category list shows one category's options at a time. */
+export async function pickFilter(panel: Locator, category: string, option: string) {
+  await panel.getByRole("tab", { name: category, exact: true }).click();
+  await panel.getByText(option, { exact: true }).click();
+}
+
+/** Closes the Filters panel through its primary button. */
+export const closeFilters = (panel: Locator) =>
+  panel.getByRole("button", { name: /^(Done|Show \d+)$/ }).click();
 
 export const selectionBar = (page: Page) =>
   page.getByRole("toolbar", { name: "Selection", exact: true });

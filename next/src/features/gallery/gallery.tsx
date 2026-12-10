@@ -23,7 +23,6 @@ import { Results } from "./results";
 import { activeCount, choices, filterOf, selecting, transient, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
 
-const FilterSheet = lazy(() => import("./filters").then((m) => ({ default: m.FilterSheet })));
 const Runs = lazy(() => import("./runs").then((m) => ({ default: m.Runs })));
 const Comparisons = lazy(() => import("../compare/list").then((m) => ({ default: m.Comparisons })));
 
@@ -46,9 +45,6 @@ export function Gallery(props: { kind: Kind }) {
     c().view !== "runs" && c().view !== "comparisons" && timeline.isSuccess
       ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0)
       : undefined;
-  const [filtersOpen, setFiltersOpen] = createSignal(false);
-  // The sheet's code loads on the first open and stays mounted after, so it can animate closed.
-  const [filtersOpened, setFiltersOpened] = createSignal(false);
   const [dragging, setDragging] = createSignal(false);
   const [fresh, setFresh] = createSignal(0, { ownedWrite: true });
   const imports = useImport(() => props.kind);
@@ -93,18 +89,12 @@ export function Gallery(props: { kind: Kind }) {
           <div
             class={[
               "top-0 z-10 bg-background",
-              { sticky: !!(c().q || activeCount(c()) || selecting(props.kind)) },
+              {
+                sticky: !!(c().q || activeCount(c()) || selecting(props.kind)),
+              },
             ]}
           >
-            <Toolbar
-              kind={props.kind}
-              count={total()}
-              onFilters={() => {
-                setFiltersOpened(true);
-                setFiltersOpen(true);
-              }}
-              search={(el) => (search = el)}
-            />
+            <Toolbar kind={props.kind} count={total()} search={(el) => (search = el)} />
             <FilterChips kind={props.kind} />
           </div>
           <Switch
@@ -152,14 +142,6 @@ export function Gallery(props: { kind: Kind }) {
         <div class="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed border-foreground/40 bg-background/70 text-sm font-medium">
           Drop to Import
         </div>
-      </Show>
-      <Show when={filtersOpened()}>
-        <FilterSheet
-          kind={props.kind}
-          open={filtersOpen()}
-          onOpenChange={setFiltersOpen}
-          count={total()}
-        />
       </Show>
     </div>
   );

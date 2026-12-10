@@ -14,7 +14,7 @@ type PopupProps = {
   class?: string;
   /** Phones keep the anchored popover for small choices rather than a sheet. */
   floating?: boolean;
-  footer?: JSX.Element;
+  footer?: JSX.Element | ((close: () => void) => JSX.Element);
   /** Controls on the title's row. */
   actions?: JSX.Element;
 };
@@ -24,6 +24,7 @@ export function Popup(props: PopupProps) {
   const [open, setOpen] = createSignal(false);
   let trigger: HTMLElement | undefined;
   const close = () => setOpen(false);
+  const footer = () => (typeof props.footer === "function" ? props.footer(close) : props.footer);
   return (
     <Show
       when={desktop() || props.floating}
@@ -38,7 +39,7 @@ export function Popup(props: PopupProps) {
             open={open()}
             onOpenChange={setOpen}
             title={props.title}
-            footer={props.footer}
+            footer={footer()}
             actions={props.actions}
           >
             {props.children(close)}
@@ -70,9 +71,9 @@ export function Popup(props: PopupProps) {
                 {props.actions}
               </div>
               {props.children(close)}
-              <Show when={props.footer}>
+              <Show when={footer()}>
                 <div class="mt-3 flex justify-end gap-2 border-t border-separator pt-3">
-                  {props.footer}
+                  {footer()}
                 </div>
               </Show>
             </div>
