@@ -205,10 +205,10 @@ func TestLoRAValidationAndAssistantInspection(t *testing.T) {
 		`{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree"}}`, nil, 202))
 	done := eventOf(t, events, "job.done")
 	var result store.Job
-	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.ResultIDs) != 1 {
+	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
 		t.Fatalf("the run did not complete: %s %v", done.data, err)
 	}
-	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", result.ResultIDs[0]), "", nil, 200))
+	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", result.Results[0].ID), "", nil, 200))
 	fix := readJSON[struct{ Text string }](t, request(t, f, "POST", "/api/plugins/chat/assistant",
 		`{"action":"fix","model":"fixture-chat","prompt":"a gum tree","issue":"The branches are cut off"}`, nil, 200))
 	if fix.Text == "" {

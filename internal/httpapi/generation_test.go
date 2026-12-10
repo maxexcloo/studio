@@ -90,7 +90,7 @@ func TestImageWorkflowAndTrash(t *testing.T) {
 	done := eventOf(t, events, "job.done")
 	request(t, f, "GET", previewPath, "", nil, 404).Body.Close()
 	var complete store.Job
-	if err := json.Unmarshal(done.data, &complete); err != nil || complete.ID != job.ID || len(complete.ResultIDs) != 1 {
+	if err := json.Unmarshal(done.data, &complete); err != nil || complete.ID != job.ID || len(complete.Results) != 1 {
 		t.Fatalf("unexpected result: %s", done.data)
 	}
 	tracker := stream(t, f, queued.id)
@@ -103,7 +103,7 @@ func TestImageWorkflowAndTrash(t *testing.T) {
 		t.Fatalf("unexpected second result: %s", secondDone.data)
 	}
 	latest := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?limit=1", "", nil, 200))
-	if len(latest.Items) != 1 || latest.NextCursor == "" || latest.Items[0].ID != complete.ResultIDs[0] {
+	if len(latest.Items) != 1 || latest.NextCursor == "" || latest.Items[0].ID != complete.Results[0].ID {
 		t.Fatalf("unexpected first page: %+v", latest)
 	}
 	earlier := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?limit=1&cursor="+latest.NextCursor, "", nil, 200))
@@ -182,10 +182,10 @@ func TestVideoResumesAfterRestart(t *testing.T) {
 	finished.Store(true)
 	done := eventOf(t, after, "job.done")
 	var result store.Job
-	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || starts.Load() != 1 || len(result.ResultIDs) != 1 {
+	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || starts.Load() != 1 || len(result.Results) != 1 {
 		t.Fatalf("did not resume existing Radiance job: %s, starts=%d", done.data, starts.Load())
 	}
-	m := readJSON[store.Media](t, request(t, resumed, "GET", fmt.Sprintf("/api/media/%d", result.ResultIDs[0]), "", nil, 200))
+	m := readJSON[store.Media](t, request(t, resumed, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
 	if m.Duration != 2.5 || m.Width != 1280 || m.Height != 720 || m.Kind != "video" {
 		t.Fatalf("unexpected video: %+v", m)
 	}
@@ -248,7 +248,7 @@ func checkVideoCancellation(t *testing.T, response, attempts int, status string)
 		t.Fatalf("got %d upstream cancellation attempts, want %d", got, attempts)
 	}
 	result := readJSON[store.Job](t, request(t, f, "GET", path, "", nil, 200))
-	if result.Status != status || len(result.ResultIDs) != 0 {
+	if result.Status != status || len(result.Results) != 0 {
 		t.Fatalf("unexpected cancellation result: %+v", result)
 	}
 	if status == "failed" && !strings.Contains(result.Error, "after 3 attempts: Radiance returned HTTP 503") {

@@ -35,9 +35,9 @@ test("Details › Model names a result's model by its Library record", async ({ 
   await expect
     .poll(async () => {
       const done = (await (await request.get(`/api/jobs/${job.id}`)).json()) as {
-        resultIds?: number[];
+        results?: { id: number }[];
       };
-      media = done.resultIds?.[0];
+      media = done.results?.[0]?.id;
       return media;
     })
     .toBeDefined();

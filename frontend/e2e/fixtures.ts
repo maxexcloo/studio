@@ -101,11 +101,11 @@ export async function generate(
     }),
   );
   const done = await until(
-    () => json<{ resultIds?: number[]; status: string }>(api.get(`/api/jobs/${queued.id}`)),
+    () => json<{ results?: { id: number }[]; status: string }>(api.get(`/api/jobs/${queued.id}`)),
     (value) => value.status !== "queued" && value.status !== "running",
   );
   if (done.status !== expected) throw new Error(`Job ${queued.id} ended ${done.status}`);
-  return { id: queued.id, results: done.resultIds ?? [] };
+  return { id: queued.id, results: (done.results ?? []).map((r) => r.id) };
 }
 
 export async function upload(

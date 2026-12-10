@@ -506,7 +506,7 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 		t.Fatalf("standalone: %v", got)
 	}
 	page := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media", "", nil, 200))
-	if len(page.Items) != 4 || page.Items[2].Compared || !page.Items[3].Compared {
+	if len(page.Items) != 4 || page.Items[2].ComparisonID != nil || page.Items[3].ComparisonID == nil {
 		t.Fatalf("compared flags: %+v", page.Items)
 	}
 
@@ -526,15 +526,15 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 	created := readJSON[struct{ ID int64 }](t, request(t, f, "POST", url, fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[0]), nil, 201))
 	path := fmt.Sprint(url, "/", created.ID)
 	type variant struct {
-		Status   string
-		MediaIDs []int64
+		Status string
+		Media  []struct{ ID int64 }
 	}
 	got := readJSON[struct {
 		Title, Prompt, Status string
 		Variants              []variant
 	}](t, request(t, f, "GET", path, "", nil, 200))
 	if got.Title != "Comparison" || got.Prompt != "Alone" || got.Status != "ready" || len(got.Variants) != 2 ||
-		!slices.Equal(got.Variants[1].MediaIDs, more[:1]) || got.Variants[0].Status != "done" {
+		!slices.Equal(mediaIDs(got.Variants[1].Media), more[:1]) || got.Variants[0].Status != "done" {
 		t.Fatalf("comparison from media: %+v", got)
 	}
 	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, more[0]), nil, 204).Body.Close()
@@ -669,4 +669,12 @@ func TestOutlinesWaitForAResidentModelWhileTheCloudModelIsOut(t *testing.T) {
 	if item.Title != "Open Book" || len(page.Items) != 2 || page.Items[1].Title != "" || clouds != 1 || !slices.Equal(local, []string{radiancefake.ChatModel}) {
 		t.Fatalf("outlined %q, listed %d items, after asking the cloud model %d times and Radiance %v", item.Title, len(page.Items), clouds, local)
 	}
+}
+
+func mediaIDs(items []struct{ ID int64 }) []int64 {
+	ids := make([]int64, len(items))
+	for i, m := range items {
+		ids[i] = m.ID
+	}
+	return ids
 }

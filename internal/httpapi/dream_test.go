@@ -25,9 +25,9 @@ type dreamCard struct {
 	Format, Kind, Status, Reason, Prompt string
 	ParentCardID, ProjectID              *int64
 	Jobs                                 []struct {
-		ID       int64
-		Model    string
-		MediaIDs []int64
+		ID    int64
+		Model string
+		Media []struct{ ID int64 }
 	}
 }
 
@@ -133,7 +133,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 		t.Fatalf("expected two models compared: %+v", cards)
 	}
 	c := cards[0]
-	mediaID := c.Jobs[0].MediaIDs[0]
+	mediaID := c.Jobs[0].Media[0].ID
 	request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", mediaID), "", nil, 200).Body.Close()
 	if origin := readJSON[struct{ Origin string }](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", mediaID), "", nil, 200)).Origin; origin != "dream" {
 		t.Fatalf("Dream result origin %q", origin)
@@ -173,7 +173,8 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	}
 	// The withdrawn variations' finished results go to Trash rather than staying hidden for good.
 	for _, job := range variation.Jobs {
-		for _, id := range job.MediaIDs {
+		for _, m := range job.Media {
+			id := m.ID
 			if item := readJSON[struct{ DeletedAt *int64 }](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", id), "", nil, 200)); item.DeletedAt == nil {
 				t.Fatalf("a withdrawn variation's result stayed out of Trash: %+v", item)
 			}
@@ -237,7 +238,7 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 		t.Fatalf("retry did not replace the failed set: %+v", cards)
 	}
 	id := cards[0].ID
-	m := cards[0].Jobs[0].MediaIDs[0]
+	m := cards[0].Jobs[0].Media[0].ID
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, id), fmt.Sprintf(`{"action":"rate","ratings":{"%d":-0.5}}`, m), nil, 204).Body.Close()
 	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","videoSeconds":8}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":false,"videos":true}`, nil, 200).Body.Close()
@@ -245,7 +246,7 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 		return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)
 	})
 	cards = dreamCards(t, f)
-	if len(cards) != 1 || cards[0].Kind != "video" || len(cards[0].Jobs) != 1 || len(cards[0].Jobs[0].MediaIDs) != 1 {
+	if len(cards) != 1 || cards[0].Kind != "video" || len(cards[0].Jobs) != 1 || len(cards[0].Jobs[0].Media) != 1 {
 		t.Fatalf("video did not use its separate allowance: %+v", cards)
 	}
 	if got := seconds.Load(); got != "8" {

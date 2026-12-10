@@ -1,10 +1,7 @@
 import { Anchor } from "@mantine/core";
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
-import { compareQueries } from "studio-web/compare";
 import type { StoreMedia } from "studio-web/types";
 
-import { usePlugin } from "../auth/AccountGate";
 import type { CompareState } from "./CompareHeader";
 
 /**
@@ -14,13 +11,9 @@ import type { CompareState } from "./CompareHeader";
 export function ComparisonLink({ item }: { item: StoreMedia }) {
   const { pathname } = useLocation();
   const own = item.origin === "compare" ? Number(item.originRef) || undefined : undefined;
-  const found = useInfiniteQuery({
-    ...compareQueries.list({ media: String(item.id) }),
-    enabled: usePlugin("compare") && !own && Boolean(item.compared),
-  });
-  const id = own ?? found.data?.pages[0]?.comparisons?.[0]?.id;
+  const id = own ?? item.comparisonId;
   const to = `/compare/${id}`;
-  if (!id || !item.compared || pathname === to) return null;
+  if (!id || pathname === to) return null;
   return (
     <Anchor
       component={Link}

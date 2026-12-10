@@ -42,7 +42,7 @@ export function sidesOf(comparison: Comparison, modelName: (id: string) => strin
   const names = variantNames(variants, modelName);
   return variants.flatMap((variant, position) => {
     const name = names[position]!;
-    const media = variant.mediaIds ?? [];
+    const media = (variant.media ?? []).map((m) => m.id);
     if (!media.length) return [{ key: `v${variant.position}`, variant, label: name }];
     return media.map((mediaId, index) => ({
       key: `m${mediaId}`,

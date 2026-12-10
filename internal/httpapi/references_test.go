@@ -103,7 +103,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+	result, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}

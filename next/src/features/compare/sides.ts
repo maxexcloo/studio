@@ -1,10 +1,10 @@
-import type { CompareComparison, CompareVariant } from "studio-web/types";
+import type { CompareComparison, CompareVariant, StoreMedia } from "studio-web/types";
 
 /** One side: a result of a variant, or the variant alone while it has none. */
 export type Side = {
   key: string;
   variant: CompareVariant;
-  mediaId?: number;
+  media?: StoreMedia;
   /** The variant's label or its model's name, numbered where a variant made several results. */
   label: string;
 };
@@ -22,12 +22,12 @@ export function sidesOf(c: CompareComparison, modelName: (id: string) => string)
   const variants = c.variants ?? [];
   const label = names(variants, modelName);
   return variants.flatMap((variant, i) => {
-    const media = variant.mediaIds ?? [];
+    const media = variant.media ?? [];
     if (!media.length) return [{ key: `v${variant.position}`, variant, label: label[i] }];
-    return media.map((mediaId, n) => ({
-      key: `m${mediaId}`,
+    return media.map((m, n) => ({
+      key: `m${m.id}`,
       variant,
-      mediaId,
+      media: m,
       label: media.length > 1 ? `${label[i]} · ${n + 1}` : label[i],
     }));
   });

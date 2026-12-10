@@ -1,5 +1,4 @@
 import { createSignal, For, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import type { Layout } from "./compare";
 import { Side, SideBar, SplitView } from "./side";
@@ -11,7 +10,6 @@ import type { Side as SideOf } from "./sides";
  */
 export function Stage(props: {
   sides: SideOf[];
-  itemOf: (s: SideOf) => StoreMedia | undefined;
   layout: Layout;
   winnerId?: number;
   onPick: (s: SideOf) => void;
@@ -21,9 +19,9 @@ export function Stage(props: {
   const [tapped, setTapped] = createSignal<string>();
   const selected = () =>
     props.sides.find((s) => s.key === tapped()) ??
-    props.sides.find((s) => s.mediaId && s.mediaId === props.winnerId) ??
+    props.sides.find((s) => s.media && s.media.id === props.winnerId) ??
     props.sides[0];
-  const isWinner = (s?: SideOf) => !!s?.mediaId && props.winnerId === s.mediaId;
+  const isWinner = (s?: SideOf) => !!s?.media && props.winnerId === s.media.id;
   return (
     <>
       <div class="min-h-0 flex-1 overflow-y-auto px-2 md:px-4">
@@ -46,7 +44,7 @@ export function Stage(props: {
                 {(s) => (
                   <Side
                     side={s}
-                    item={props.itemOf(s)}
+                    item={s.media}
                     winner={isWinner(s)}
                     selected={props.sides.length > 1 && selected() === s}
                     tall={props.layout === "scroll"}
@@ -62,12 +60,12 @@ export function Stage(props: {
             </div>
           }
         >
-          <SplitView items={props.sides.map((s) => ({ label: s.label, m: props.itemOf(s) }))} />
+          <SplitView items={props.sides.map((s) => ({ label: s.label, m: s.media }))} />
         </Show>
       </div>
       <div class="flex shrink-0 justify-center px-2 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <SideBar
-          item={selected() && props.itemOf(selected()!)}
+          item={selected()?.media}
           winner={isWinner(selected())}
           onPick={() => props.onPick(selected()!)}
         />

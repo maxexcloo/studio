@@ -40,6 +40,8 @@ type card struct {
 	// Inputs records why the card was made: its project, the likes and styles drawn, model choice and seed.
 	Inputs  json.RawMessage `json:"inputs"`
 	Choices []memberState   `json:"choices"`
+	// Parent is what the first result was made from, shown as its original.
+	Parent *store.Media `json:"parent,omitempty"`
 }
 
 // memberState is one result's verdict and Dream's own review of it against a project brief.
@@ -51,12 +53,14 @@ type memberState struct {
 }
 
 type cardJob struct {
-	ID       int64   `json:"id"`
-	Model    string  `json:"model"`
-	Label    string  `json:"label,omitempty"`
-	Status   string  `json:"status"`
-	Progress int     `json:"progress"`
-	MediaIDs []int64 `json:"mediaIds"`
+	ID       int64  `json:"id"`
+	Model    string `json:"model"`
+	Label    string `json:"label,omitempty"`
+	Status   string `json:"status"`
+	Progress int    `json:"progress"`
+	// Media are the job's results in order.
+	Media []store.Media `json:"media"`
+	ids   []int64
 }
 
 type cardPage struct {
@@ -108,7 +112,10 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 			}
 		}
 		out.Cards, err = readCards(r.Context(), tx, a.ID, view, kind, projectID, cursor, limit+1)
-		return err
+		if err != nil {
+			return err
+		}
+		return embedMedia(r.Context(), tx, a.ID, out.Cards)
 	})
 	if replyError(w, err) {
 		if len(out.Cards) > limit {
@@ -146,8 +153,16 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 			return c, err
 		}
 		c.Inputs = inputs
-		if err := json.Unmarshal(jobs, &c.Jobs); err != nil {
+		var jobRows []struct {
+			cardJob
+			MediaIDs []int64 `json:"mediaIds"`
+		}
+		if err := json.Unmarshal(jobs, &jobRows); err != nil {
 			return c, err
+		}
+		c.Jobs = make([]cardJob, len(jobRows))
+		for i, r := range jobRows {
+			c.Jobs[i], c.Jobs[i].ids = r.cardJob, r.MediaIDs
 		}
 		if err := json.Unmarshal(choices, &c.Choices); err != nil {
 			return c, err
@@ -155,4 +170,53 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		return c, nil
 	})
 	return result, err
+}
+
+// embedMedia fills each card job's results, and each card's parent, with one query for the page.
+func embedMedia(ctx context.Context, tx *sql.Tx, account int64, cards []card) error {
+	var ids []int64
+	for _, c := range cards {
+		for _, j := range c.Jobs {
+			ids = append(ids, j.ids...)
+		}
+	}
+	found, err := store.MediaByID(ctx, tx, account, ids)
+	if err != nil {
+		return err
+	}
+	var parents []int64
+	for i, c := range cards {
+		for j, job := range c.Jobs {
+			cards[i].Jobs[j].Media = make([]store.Media, 0, len(job.ids))
+			for _, id := range job.ids {
+				if m, ok := found[id]; ok {
+					cards[i].Jobs[j].Media = append(cards[i].Jobs[j].Media, m)
+				}
+			}
+		}
+		if first := firstMedia(c); first != nil && first.ParentID != nil {
+			parents = append(parents, *first.ParentID)
+		}
+	}
+	found, err = store.MediaByID(ctx, tx, account, parents)
+	if err != nil {
+		return err
+	}
+	for i, c := range cards {
+		if first := firstMedia(c); first != nil && first.ParentID != nil {
+			if m, ok := found[*first.ParentID]; ok {
+				cards[i].Parent = &m
+			}
+		}
+	}
+	return nil
+}
+
+func firstMedia(c card) *store.Media {
+	for _, j := range c.Jobs {
+		if len(j.Media) > 0 {
+			return &j.Media[0]
+		}
+	}
+	return nil
 }

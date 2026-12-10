@@ -43,7 +43,9 @@ type variant struct {
 	Status   string         `json:"status"`
 	Progress int            `json:"progress"`
 	Error    string         `json:"error,omitempty"`
-	MediaIDs []int64        `json:"mediaIds"`
+	// Media are the variant's results, or the media it compares, still visible.
+	Media []store.Media `json:"media"`
+	ids   []int64
 }
 
 // orders are the list's sorts. Newest and oldest page by ID; the rest page by offset.
@@ -185,12 +187,23 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 				&c.ParentID, &c.SourceID, &c.WinnerID, &c.Seed, &data); err != nil {
 				return c, err
 			}
-			if err := json.Unmarshal(data, &c.Variants); err != nil {
+			var variants []struct {
+				variant
+				MediaIDs []int64 `json:"mediaIds"`
+			}
+			if err := json.Unmarshal(data, &variants); err != nil {
 				return c, err
+			}
+			c.Variants = make([]variant, len(variants))
+			for i, v := range variants {
+				c.Variants[i], c.Variants[i].ids = v.variant, v.MediaIDs
 			}
 			return c, nil
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return embedMedia(ctx, tx, account, items)
 	})
 	return items, err
 }
@@ -229,4 +242,29 @@ func (s *service) dreamKept(w http.ResponseWriter, r *http.Request, a store.Acco
 	if respond(w, err) {
 		plugin.JSON(w, http.StatusOK, map[string]any{"results": out})
 	}
+}
+
+// embedMedia fills each variant's media with one query for the page.
+func embedMedia(ctx context.Context, tx *sql.Tx, account int64, items []comparison) error {
+	var ids []int64
+	for _, c := range items {
+		for _, v := range c.Variants {
+			ids = append(ids, v.ids...)
+		}
+	}
+	found, err := store.MediaByID(ctx, tx, account, ids)
+	if err != nil {
+		return err
+	}
+	for _, c := range items {
+		for i, v := range c.Variants {
+			c.Variants[i].Media = make([]store.Media, 0, len(v.ids))
+			for _, id := range v.ids {
+				if m, ok := found[id]; ok {
+					c.Variants[i].Media = append(c.Variants[i].Media, m)
+				}
+			}
+		}
+	}
+	return nil
 }

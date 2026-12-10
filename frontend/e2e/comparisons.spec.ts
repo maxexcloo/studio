@@ -14,7 +14,7 @@ const dreamCard = (id: number, question: string, media: number[]) => ({
   inputs: { sides: sides.map((label) => ({ label })) },
   jobs: media.map((mediaId, index) => ({
     id: id * 10 + index,
-    mediaIds: [mediaId],
+    media: [{ id: mediaId }],
     model: "fixture-image",
     progress: 1,
     status: "done",

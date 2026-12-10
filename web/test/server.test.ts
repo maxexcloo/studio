@@ -132,7 +132,7 @@ test("a submitted job's events reach the cache", { timeout: 30_000 }, async () =
   });
   const cached = () => client.getQueryData<StoreJob>(keys.job(job.id));
   await vi.waitFor(() => expect(cached()).toMatchObject({ status: "done" }), { timeout: 20_000 });
-  const [result] = cached()?.resultIds ?? [];
+  const [result] = (cached()?.results ?? []).map((r) => r.id);
   const gallery = client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items ?? [];
 
   expect(previews).toContain(`/api/jobs/${job.id}/previews/0?step=1`);

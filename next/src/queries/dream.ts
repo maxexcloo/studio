@@ -2,20 +2,12 @@
 // Verdicts leave the deck at once and come back on failure or Undo.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "studio-web/client";
-import { queries } from "studio-web/core";
 import { dreamKeys, dreamQueries, type DreamCards, type DreamKind } from "studio-web/dream/queries";
-import type {
-  DreamCard,
-  DreamFeedbackInput,
-  DreamPersonalInput,
-  StoreMedia,
-} from "studio-web/types";
+import type { DreamCard, DreamFeedbackInput, DreamPersonalInput } from "studio-web/types";
 
 import { queryClient } from "./client";
-import { fetchItem } from "./media";
 
 export type { DreamKind };
-const cardMediaKey = (ids: number[]) => ["dream-media", ids.join(",")];
 const refreshCounts = () =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: dreamKeys.count }),
@@ -31,23 +23,17 @@ export const useCards = (kind: () => DreamKind) =>
     select: (r) => (r.cards ?? []).filter((c) => c.status === "ready"),
   }));
 
-const cardMedia = (ids: number[]) => ({
-  queryKey: cardMediaKey(ids),
-  queryFn: () => Promise.all(ids.map(fetchItem)),
-});
-export const takeIds = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.mediaIds ?? []);
 /** The gallery items behind a card's takes, in take order. */
-export const useCardMedia = (ids: () => number[]) => useQuery(() => cardMedia(ids()));
-/** Loads the cards behind this one, and their first frames, so the next card is instant. */
+export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.media ?? []);
+export const takeIds = (card: DreamCard) => mediaOf(card).map((m) => m.id);
+/** Loads the first frames of the cards behind this one, so the next card is instant. */
 export function prefetchCards(next: DreamCard[]) {
   for (const card of next)
-    void queryClient.prefetchQuery(cardMedia(takeIds(card))).then(() => {
-      for (const m of queryClient.getQueryData<StoreMedia[]>(cardMediaKey(takeIds(card))) ?? [])
-        new Image().src = api.url(
-          m.kind === "video" ? "GET /api/media/{id}/frame" : "GET /api/media/{id}/file",
-          { params: { id: String(m.id) } },
-        );
-    });
+    for (const m of mediaOf(card))
+      new Image().src = api.url(
+        m.kind === "video" ? "GET /api/media/{id}/frame" : "GET /api/media/{id}/file",
+        { params: { id: String(m.id) } },
+      );
 }
 
 const cardsKey = (card: DreamCard) => dreamQueries.cards(card.kind as DreamKind).queryKey;
@@ -101,9 +87,6 @@ export const useVariations = () =>
         body: { count: 4, mediaId },
       }),
   }));
-/** The item a result was made from, for Original and Current. */
-export const useParent = (id: () => number | undefined) =>
-  useQuery(() => ({ ...queries.item(id()!), enabled: id() !== undefined }));
 export const askCard = (
   card: DreamCard,
   question: string,
@@ -147,7 +130,13 @@ export const useSaveDreamSettings = () =>
       api.request("PUT /api/plugins/dream/settings", { body: patch }),
     onSettled: refreshCounts,
   }));
-export const recordVisit = () => api.request("POST /api/plugins/dream/visit");
+/** Notes a visit; projects count what arrived since the visit before. */
+export const recordVisit = () =>
+  api
+    .request("POST /api/plugins/dream/visit")
+    .then(() =>
+      queryClient.invalidateQueries({ queryKey: dreamKeys.projects, refetchType: "none" }),
+    );
 
 export const useKeepRates = (enabled: () => boolean) =>
   useQuery(() => ({ ...dreamQueries.keepRates(), enabled: enabled() }));

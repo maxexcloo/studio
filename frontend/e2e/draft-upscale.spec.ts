@@ -31,7 +31,7 @@ test("Draft Then Upscale makes a one-megapixel draft, then upscales it @shared",
         const jobs = await (await request.get("/api/jobs?status=done&limit=20")).json();
         const made = jobs.items.find((job: { prompt: string }) => job.prompt === prompt);
         if (!made) return undefined;
-        return (await (await request.get(`/api/media/${made.resultIds[0]}`)).json()).upscaleId;
+        return (await (await request.get(`/api/media/${made.results[0].id}`)).json()).upscaleId;
       },
       { timeout: 60_000 },
     )

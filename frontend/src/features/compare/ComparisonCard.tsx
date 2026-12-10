@@ -15,7 +15,9 @@ import classes from "./ComparisonList.module.css";
 
 /** The winner's media, else the first variant's, with the next side's beside it. */
 function coverOf(comparison: Comparison) {
-  const media = (comparison.variants ?? []).flatMap((variant) => variant.mediaIds ?? []);
+  const media = (comparison.variants ?? []).flatMap((variant) =>
+    (variant.media ?? []).map((m) => m.id),
+  );
   const cover = media.find((id) => id === comparison.winnerId) ?? media[0];
   return { cover, companion: media.find((id) => id !== cover) };
 }

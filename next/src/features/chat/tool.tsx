@@ -5,7 +5,7 @@ import type { StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
 import { useChatJob, useChatTools } from "../../queries/chat";
-import { fetchItem, useItem } from "../../queries/media";
+import { fetchItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -36,7 +36,8 @@ function Thumb(props: { id: number; kind?: string }) {
 function Job(props: { id: number }) {
   const navigate = useNavigate();
   const job = useChatJob(() => props.id);
-  const ids = () => (job.data.resultIds ?? []) as number[];
+  const results = () => job.data.results ?? [];
+  const ids = () => results().map((r) => r.id);
   const again = async () => {
     recreate(await fetchItem(ids()[0]));
     navigate("/create");
@@ -64,13 +65,7 @@ function Job(props: { id: number }) {
     >
       <div class="space-y-2">
         <div class="flex flex-wrap gap-1">
-          <For each={ids()}>
-            {(id) => (
-              <Loading fallback={<Spinner />}>
-                <Result id={id} />
-              </Loading>
-            )}
-          </For>
+          <For each={results()}>{(r) => <Thumb id={r.id} kind={r.kind} />}</For>
         </div>
         <Show when={ids().length}>
           <div class="flex flex-wrap gap-2">
@@ -91,11 +86,6 @@ function Job(props: { id: number }) {
       </div>
     </Show>
   );
-}
-
-function Result(props: { id: number }) {
-  const item = useItem(() => props.id);
-  return <Thumb id={props.id} kind={item.data.kind} />;
 }
 
 /** One tool call in a reply: its name, then its outcome once its reply arrives. */

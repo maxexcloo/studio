@@ -4,6 +4,7 @@ import { For, Loading, Show } from "solid-js";
 import type { DreamProject } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import { takeIds } from "../../queries/dream";
 import {
   useProject,
   useProjectResults,
@@ -76,8 +77,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
   const limits = () =>
     limitBadges(p().constraints, (id) => models.data?.find((m) => m.id === id)?.name ?? id);
   const waiting = () => (proposals.data ?? []).filter((x) => x.projectId === p().id).length;
-  const ids = () =>
-    results.data.flatMap((c) => (c.jobs ?? []).flatMap((j) => j.mediaIds ?? [])).slice(0, 60);
+  const ids = () => results.data.flatMap((c) => takeIds(c)).slice(0, 60);
   return (
     <div class="space-y-5">
       <div class="flex items-center gap-2">

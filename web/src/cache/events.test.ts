@@ -158,7 +158,11 @@ test("job events update the job, attach partial previews and drop them when fini
     "/api/jobs/4/previews/1?step=1",
   ]);
   send(client, {
-    payload: job(4, { resultIds: [7], status: "done", updatedAt: 20 }),
+    payload: job(4, {
+      results: [{ id: 7, kind: "image", width: 1, height: 1 }],
+      status: "done",
+      updatedAt: 20,
+    }),
     type: "job.done",
   });
   expect(client.getQueryData<Previews>(keys.previews)?.[4]).toBeUndefined();
