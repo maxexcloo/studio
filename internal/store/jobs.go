@@ -16,6 +16,8 @@ type Job struct {
 	GroupID   int64  `json:"groupId"`
 	StagedSet string `json:"-"`
 	Retryable bool   `json:"retryable"`
+	// RetryAt is when Studio runs a failed job again by itself, in Unix milliseconds; unset when it won't.
+	RetryAt int64 `json:"retryAt,omitempty"`
 	// Origin, OriginRef and OriginDetail say who asked for the work, as on Media, which its results keep.
 	Origin       string `json:"origin"`
 	OriginRef    string `json:"originRef,omitempty"`

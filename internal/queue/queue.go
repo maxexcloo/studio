@@ -36,6 +36,14 @@ type Queue struct {
 	expandHook  Prepare
 	providers   map[string]Provider
 
+	// retries holds the due time of each failed job waiting to run again and attempts how many
+	// automatic retries each job's lineage has had; retryMu guards both.
+	retryMu  sync.Mutex
+	retries  map[int64]int64
+	attempts map[int64]int
+	delay    time.Duration
+	maximum  int
+
 	creating sync.Mutex
 	mu       sync.Mutex
 	active   map[int64]*run
@@ -61,7 +69,8 @@ type run struct {
 var deadlines = map[string]time.Duration{"image": time.Hour, "video": 3 * time.Hour}
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
-	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run)}
+	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
+		retries: map[int64]int64{}, attempts: map[int64]int{}}
 }
 
 func (q *Queue) Resume() error {
@@ -335,7 +344,12 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		return q.ctx.Err()
 	}
 	job.Status, job.Error = "failed", err.Error()
-	return q.update(active, job, "job.failed")
+	if err := q.update(active, job, ""); err != nil {
+		return err
+	}
+	active.job.RetryAt = q.scheduleRetry(active.job, err)
+	q.hub.Publish(job.AccountID, "job.failed", active.job)
+	return nil
 }
 
 func (q *Queue) cancelRemote(provider Provider, job store.Job) error {

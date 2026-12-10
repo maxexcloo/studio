@@ -9,7 +9,7 @@ import {
   useRetryFailed,
   useStopAll,
 } from "../../queries/jobs";
-import { useAppSettings, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -21,15 +21,8 @@ import { JobRow, type RowContext } from "./rows";
 
 function Jobs(props: { close: () => void }) {
   const jobs = useQueueJobs(),
-    settings = useAppSettings(),
     state = useQueueState();
-  const value = <T,>(key: string, fallback: T) =>
-    (settings.data?.find((s) => s.key === key)?.value as T) ?? fallback;
   const ctx = (): RowContext => ({
-    retry: {
-      enabled: value("generation.retryFailed", true),
-      delay: value("generation.retryDelay", 30),
-    },
     held: state.data?.heldGroups ?? [],
     close: props.close,
   });
