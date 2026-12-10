@@ -26,7 +26,7 @@ export const onePage = (page: Page) =>
     return route.continue({ url: url.toString() });
   });
 
-/** The View menu's button, named by the current view and its count. */
+/** The View menu's button, named by the current view. */
 export const viewButton = (page: Page) =>
   page.getByRole("region", { name: "Images", exact: true }).getByRole("button").first();
 
