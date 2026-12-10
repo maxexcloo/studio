@@ -5,9 +5,9 @@ import { browserHistory, createRouter, type LocationChange } from "@solidjs/rout
 import { render } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
 import { lazy } from "solid-js";
+import { registerServiceWorker, reloadForChunk } from "studio-web/pwa";
 
 import { App } from "./features/shell/app";
-import { registerWorker } from "./features/shell/worker";
 import { trackKeyboard } from "./lib/viewport";
 import { queryClient } from "./queries/client";
 
@@ -50,4 +50,8 @@ render(
 );
 // Fetch the viewer chunk once the app is idle, so the first tap opens it at once.
 setTimeout(viewer, 1500);
-registerWorker();
+void registerServiceWorker();
+// A route chunk a newer deploy removed fails to load; reloading picks up the new build.
+window.addEventListener("vite:preloadError", (event) => {
+  if (reloadForChunk()) event.preventDefault();
+});

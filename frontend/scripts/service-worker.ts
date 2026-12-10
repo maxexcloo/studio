@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 import { build } from "vite";
 
-import { entryFiles } from "./entry.ts";
+import { entryFiles } from "../../web/scripts/entry.ts";
 
 const worker = new URL("../../web/src/pwa/", import.meta.url);
 const shell = ["/", ...entryFiles().map((file) => `/${file}`)].sort();

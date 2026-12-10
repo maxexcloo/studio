@@ -9,7 +9,7 @@ Use stock Mantine components with theme defaults; one component per job; no one-
 ### Code & Data
 
 - `ui/` never imports `features/`. Server data comes from `studio-web` (`web/`); account events patch the query cache, so add an event handler in `web/` rather than invalidating or refetching from a screen.
-- Lint and the build enforce no polling, 300 lines per file and the gzip entry budget (`scripts/budget.ts`); split files or lazy-load rather than raising them.
+- Lint and the build enforce no polling, 300 lines per file and the gzip entry budget (`web/scripts/budget.ts`); split files or lazy-load rather than raising them.
 - `ui/icons.ts` gives each meaning one icon; plain glyphs (chevrons, checks, arrows, search, close) may come from `lucide-react` directly.
 - Typing must not rerender unchanged media or history; shared provider commands keep their identity.
 - Keep credentials and private account records out of browser storage and query caches. A generated password shows once, in the view that issued it; an MCP token shows only to its own account, hidden until Show.

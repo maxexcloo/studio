@@ -1,9 +1,14 @@
-import { Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
+import { onUpdateReady } from "studio-web/pwa";
 
 import { Button } from "../../ui/button";
-import { setUpdateReady, updateReady } from "./worker";
 
+/** A newer build's worker has taken control; the banner offers a reload, which never happens by itself. */
 export function UpdateBanner() {
+  const [updateReady, setUpdateReady] = createSignal(
+    new URLSearchParams(location.search).has("update"),
+  );
+  onCleanup(onUpdateReady(() => setUpdateReady(true)));
   return (
     <Show when={updateReady()}>
       <div
