@@ -17,21 +17,27 @@
   --text-base--line-height: 1.5rem;
   --text-lg: 1.25rem;
   --text-lg--line-height: 1.75rem;
+  --text-lg--letter-spacing: -0.01em;
   --text-xl: 1.75rem;
   --text-xl--line-height: 2.125rem;
+  --text-xl--letter-spacing: -0.01em;
   --text-2xl: var(--text-xl);
+  --text-2xl--line-height: var(--text-xl--line-height);
+  --text-2xl--letter-spacing: var(--text-xl--letter-spacing);
   --text-3xl: var(--text-xl);
+  --text-3xl--line-height: var(--text-xl--line-height);
+  --text-3xl--letter-spacing: var(--text-xl--letter-spacing);
 
-  /* Two weights; HeroUI's medium and bold land on them. */
+  /* Controls and row titles are medium, titles semibold. */
   --font-weight-normal: 400;
-  --font-weight-medium: 560;
-  --font-weight-semibold: 560;
-  --font-weight-bold: 560;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
 
-  /* One radius set: thumbnails, controls and tiles, cards, sheets and docks. */
+  /* One ladder, each container its inner radius plus its padding: thumbnails and tiles 6, buttons, fields and menu rows 12, menus and cards 16 (12 + 4), sheets, dialogs and docks 24. */
   --radius-xs: 0.375rem;
   --radius-sm: 0.375rem;
-  --radius-md: 0.625rem;
+  --radius-md: 0.75rem;
   --radius-lg: 1rem;
   --radius-xl: 1.5rem;
   --radius-2xl: 1.5rem;
@@ -43,6 +49,8 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-star: var(--brand);
   --color-media: #000;
+  /* The viewer's dark controls. */
+  --color-chrome: #121212;
 
   /* Spring and ease-out for CSS transitions; theme/motion.ts holds the same spring for Motion. */
   --ease-spring: linear(
@@ -76,7 +84,7 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-fast: 150ms;
   --duration-base: 250ms;
-  --duration-sheet: 400ms;
+  --duration-sheet: 200ms;
 }
 
 :root {
@@ -84,6 +92,10 @@
   --layer-popover: 100001;
   --radius: 0.625rem;
   --field-radius: var(--radius-md);
+  /* Where a screen's content meets its edge. */
+  --page-inset: 1rem;
+  /* The floor under anything that sits at the bottom edge, above the home indicator. */
+  --safe-bottom: max(0.75rem, env(safe-area-inset-bottom));
   --kb: 0px;
   --vvtop: 0px;
   /* Orange is for Generate, stars and progress only. */
