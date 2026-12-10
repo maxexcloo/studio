@@ -54,7 +54,6 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},
 			{Method: "GET", Path: "/loras", Handler: l.loras},
-			{Method: "POST", Path: "/loras/validate", Handler: l.validateLoras},
 			{Method: "GET", Path: "/loras/info", Handler: l.adapterInfo},
 			{Method: "GET", Path: "/loras/ratings", Handler: l.loraRatings},
 			{Method: "PUT", Path: "/loras/ratings", Handler: l.loraRatings},
@@ -70,10 +69,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "PUT", Path: "/fleet/models/{name}", Handler: l.setFleetModel},
 			{Method: "DELETE", Path: "/fleet/models/{name}", Handler: l.removeFleetModel},
 			{Method: "POST", Path: "/radiance/models/{name}/{action}", Handler: l.modelAction},
-			{Method: "POST", Path: "/radiance/reload", Handler: l.reloadRadiance},
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
-			{Method: "GET", Path: "/guides/bound", Handler: l.guides},
-			{Method: "POST", Path: "/imports/media/{id}/describe", Handler: l.describe},
 			{Method: "POST", Path: "/people/describe", Handler: l.personLooks},
 			{Method: "POST", Path: "/people/ideas", Handler: l.personIdeas},
 			{Method: "GET", Path: "/styles/{kind}", Handler: l.styles},

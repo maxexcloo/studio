@@ -113,16 +113,6 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 				return
 			}
 			io.WriteString(w, `{"data":[{"id":"fixture-adapter"}]}`)
-		case "POST /v1/loras/validate":
-			var args struct {
-				Model string
-				LoRAs []string
-			}
-			if json.NewDecoder(r.Body).Decode(&args) != nil || len(args.LoRAs) != 1 || args.Model != "qwen-image-2.1-iq8r" {
-				http.Error(w, "bad adapter request", 400)
-				return
-			}
-			io.WriteString(w, `{"compatibility":"compatible"}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -161,10 +151,6 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	}](t, request(t, f, "GET", base+"/models", "", nil, 200))
 	if len(withPresets.Data) != 1 || len(withPresets.Data[0].Presets) != 1 {
 		t.Fatal("model presets were not merged")
-	}
-	check := readJSON[struct{ Compatibility string }](t, request(t, f, "POST", base+"/loras/validate", `{"model":"qwen-image-2.1-iq8r","loras":["fixture-adapter"]}`, nil, 200))
-	if check.Compatibility != "compatible" {
-		t.Fatal("adapter validation was not forwarded")
 	}
 	request(t, f, "PUT", base+"/items/models/aaa-fixture", `{"name":"Restricted","uncensored":true,"data":{"kind":"image"}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()

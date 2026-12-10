@@ -36,48 +36,6 @@ func (a *adapterCatalogue) list(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, map[string]any{"object": "list", "data": data})
 }
 
-func (a *adapterCatalogue) validate(w http.ResponseWriter, r *http.Request) {
-	var input struct {
-		Model string            `json:"model"`
-		LoRAs []json.RawMessage `json:"loras"`
-	}
-	if !decode(w, r, &input) {
-		return
-	}
-	// Radiance checks adapters only against a loaded model, as it lists them for a cold one.
-	if input.Model == ColdModel {
-		problem(w, http.StatusConflict, "model '"+input.Model+"' is cold")
-		return
-	}
-	if input.Model != ImageModel {
-		problem(w, http.StatusNotFound, "unknown image model")
-		return
-	}
-	if len(input.LoRAs) == 0 {
-		problem(w, http.StatusBadRequest, "expected at least one adapter")
-		return
-	}
-	for _, raw := range input.LoRAs {
-		var name string
-		if json.Unmarshal(raw, &name) != nil {
-			var adapter struct{ Name string }
-			if json.Unmarshal(raw, &adapter) != nil {
-				problem(w, http.StatusBadRequest, "invalid adapter")
-				return
-			}
-			name = adapter.Name
-		}
-		a.mu.Lock()
-		known := a.names[name]
-		a.mu.Unlock()
-		if !known {
-			problem(w, http.StatusNotFound, "unknown fixture adapter")
-			return
-		}
-	}
-	respond(w, http.StatusOK, map[string]string{"model": ImageModel, "compatibility": "compatible"})
-}
-
 func (a *adapterCatalogue) change(w http.ResponseWriter, r *http.Request, load bool) {
 	var input struct {
 		Name string `json:"lora_name"`

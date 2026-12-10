@@ -137,7 +137,6 @@ func TestModelFileDownloads(t *testing.T) {
 	request(t, f, "POST", "/api/plugins/library/files", link, nil, 403).Body.Close()
 	request(t, f, "DELETE", "/api/plugins/library/files/loras/fixture.safetensors", "", nil, 403).Body.Close()
 	request(t, f, "GET", "/api/plugins/library/fleet", "", nil, 403).Body.Close()
-	request(t, f, "POST", "/api/plugins/library/radiance/reload", "", nil, 403).Body.Close()
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 403).Body.Close()
 }
 
