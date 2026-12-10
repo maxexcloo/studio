@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 var (
@@ -52,12 +53,12 @@ func (s *service) vectors(ctx context.Context, account int64, samples []sample) 
 		for rows.Next() {
 			var key string
 			var raw []byte
-			var vector []float64
 			if err := rows.Scan(&key, &raw); err != nil {
 				return err
 			}
-			if err := json.Unmarshal(raw, &vector); err != nil {
-				return err
+			vector := make([]float64, len(raw)/4)
+			for i, v := range store.DecodeVector(raw) {
+				vector[i] = float64(v)
 			}
 			values[key] = vector
 		}
@@ -116,14 +117,12 @@ func (s *service) fill(ctx context.Context, account int64, batch []embedding) er
 			for _, v := range vector {
 				norm = math.Hypot(norm, v)
 			}
-			if norm > 0 {
-				for j := range vector {
-					vector[j] /= norm
+			unit := make([]float32, len(vector))
+			for j, v := range vector {
+				if norm > 0 {
+					v /= norm
 				}
-			}
-			raw, err := json.Marshal(vector)
-			if err != nil {
-				return errProvider
+				unit[j] = float32(v)
 			}
 			saved, err := tx.ExecContext(ctx, "DELETE FROM taste_work WHERE account_id=? AND key=?", account, entry.key)
 			if err != nil {
@@ -136,7 +135,7 @@ func (s *service) fill(ctx context.Context, account int64, batch []embedding) er
 			if n == 0 {
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_vectors VALUES (?, ?, ?)", account, entry.key, raw); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_vectors VALUES (?, ?, ?)", account, entry.key, store.EncodeVector(unit)); err != nil {
 				return err
 			}
 		}
