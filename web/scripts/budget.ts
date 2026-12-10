@@ -1,15 +1,14 @@
 // Fails the build when what the page loads up front (its scripts and stylesheets) exceeds the
-// gzip budget. Lazy route chunks are not counted.
+// gzip budget in KB, given as the argument. Lazy route chunks are not counted. Run from an app's directory.
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
 import { entryFiles } from "./entry.ts";
 
-const BUDGET_KB = 365;
-const dist = new URL("../dist/", import.meta.url);
+const BUDGET_KB = Number(process.argv[2]);
 const sizes = entryFiles().map((file) => ({
   file,
-  kb: gzipSync(readFileSync(new URL(file, dist))).length / 1024,
+  kb: gzipSync(readFileSync(`dist/${file}`)).length / 1024,
 }));
 const total = sizes.reduce((sum, { kb }) => sum + kb, 0);
 
