@@ -39,7 +39,12 @@ export const selectionBar = (page: Page) =>
   page.getByRole("toolbar", { name: "Selection", exact: true });
 
 /** The viewer's action buttons, which sit over the media rather than inside it. */
-export const action = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+// The Details panel repeats some names (Edit); the bar comes first.
+export const action = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).first();
+
+/** The viewer's prompt field, apart from the composer's. */
+export const promptField = (page: Page) => page.getByPlaceholder("Prompt…");
 
 /** Waits for the viewer's actions, which show once the item has loaded. */
 export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBeVisible();
