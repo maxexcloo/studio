@@ -22,6 +22,7 @@ import {
   RecreateMenu,
   UpscaleMenu,
 } from "./selection-menus";
+import { downloadAll } from "./share";
 import { selection, setSelecting, setSelection, type Kind } from "./state";
 
 /**
@@ -182,7 +183,15 @@ export function SelectionBar(props: {
                 </Show>
                 <UpscaleMenu each={each} actions={actions} />
                 <RecreateMenu each={each} actions={actions} />
-                <Button variant="ghost" size="sm" class={btn} onClick={each(actions.download)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class={btn}
+                  onClick={() => {
+                    downloadAll(picked());
+                    keep([]);
+                  }}
+                >
                   <Icon of={Download} />
                   Download
                 </Button>
