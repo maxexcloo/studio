@@ -18,6 +18,25 @@ const fileOf = (m: Media) => fileUrl({ id: m.upscaleId || m.id });
 export const download = (m: Media) =>
   save(fileOf(m), m.fileName || `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`);
 
+/** One item downloads as itself; several, as ZIPs of up to 100 that Studio streams, upscales in place. */
+export function downloadAll(list: Media[]) {
+  if (list.length === 1) return download(list[0]);
+  for (let i = 0; i < list.length; i += MAX_SELECTION)
+    save(
+      api.url("GET /api/gallery/export", {
+        query: {
+          ids: list
+            .slice(i, i + MAX_SELECTION)
+            .map((m) => m.id)
+            .join(","),
+          upscaled: "true",
+        },
+      }),
+      "Studio Export.zip",
+    );
+}
+const MAX_SELECTION = 100;
+
 /** The details line Copy Details puts on the clipboard. */
 export function details(m: Media) {
   const p = paramsOf(m);
