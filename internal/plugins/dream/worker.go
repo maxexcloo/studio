@@ -126,7 +126,6 @@ type snapshot struct {
 	ready      int
 	comparing  int
 	generating int
-	problem    string
 	allowance  map[string]quota
 	ownJob     int64
 }
@@ -142,12 +141,10 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		if v.rules, err = s.readPolicy(ctx, tx); err != nil {
 			return err
 		}
-		// Only generation failures stop the account; a card that could not be made failed on its own.
 		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source!='comparison'),0),
 		    coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
-		    coalesce(max(CASE WHEN status='failed' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=dream_cards.id AND d.active) THEN error END),''),
 		    coalesce((SELECT max(created_at) FROM jobs WHERE account_id=?1 AND staged_set NOT LIKE 'dream:%'),0)
-		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.comparing, &v.generating, &v.problem, &v.ownJob); err != nil {
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.comparing, &v.generating, &v.ownJob); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
@@ -233,8 +230,6 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return nil
 	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, paused, "Dream access is disabled")
-	case v.problem != "":
-		return s.transition(ctx, id, state.Version, failed, v.problem)
 	case v.generating > 0 || state.Status == failed:
 		return nil
 	}

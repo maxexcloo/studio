@@ -228,7 +228,6 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	waitDream(t, events, "dream.state", "offline")
 	offline.Store(false)
 	waitDream(t, events, "dream.card", "failed")
-	waitDream(t, events, "dream.state", "failed")
 	broken.Store(false)
 	request(t, f, "POST", dreamAPI+"/retry", "", nil, 204).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
