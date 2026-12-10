@@ -3,7 +3,7 @@ import { For, Show } from "solid-js";
 import type { DreamConstraints, DreamSpan } from "studio-web/types";
 
 import { useLibraryItems } from "../../queries/library";
-import { useModels } from "../../queries/models";
+import { makes, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
@@ -94,7 +94,7 @@ export function ProjectLimits(props: {
   const set = (patch: Partial<DreamConstraints>) => props.onChange({ ...c(), ...patch });
   const names = () =>
     Object.fromEntries(
-      (models.data ?? []).filter((m) => m.capabilities.kind === "image").map((m) => [m.id, m.name]),
+      (models.data ?? []).filter((m) => makes(m, "image")).map((m) => [m.id, m.name]),
     );
   const range = (key: string, bound: keyof DreamSpan, text: string) => {
     const next: DreamSpan = { ...c().ranges?.[key] };

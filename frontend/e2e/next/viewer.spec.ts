@@ -127,8 +127,7 @@ test("The prompt field runs the viewer's edited prompt @shared", async ({ page, 
   await expect.poll(async () => prompts(request, edited)).toContain(edited);
 });
 
-// Parity gap: The Edit menu lists no Model choice on the fake Radiance.
-test.fixme("Edit's Model is remembered across items", async ({ page, request }) => {
+test("Edit's Model is remembered across items", async ({ page, request }) => {
   await view(page, request);
   await action(page, "Edit").click();
   await page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }).click();

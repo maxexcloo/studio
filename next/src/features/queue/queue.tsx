@@ -81,7 +81,7 @@ export function Queue() {
   const count = () => list().length;
   return (
     <Popup
-      title={`Queue · ${count()} ${count() === 1 ? "Item" : "Items"}`}
+      title={count() ? `Queue · ${count()} ${count() === 1 ? "Item" : "Items"}` : "Queue"}
       placement="bottom-end"
       class="w-[26rem]"
       trigger={(p) => (

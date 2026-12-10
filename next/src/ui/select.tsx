@@ -21,7 +21,8 @@ export function Select(props: {
       value={options().find((o) => o.value === props.value)}
       onChange={(v) => v && props.onChange(v.value)}
       options={options()}
-      optionValue="value"
+      // Kobalte reads an empty key as no selection, so an option valued "" (Everyone, Any) needs a prefix.
+      optionValue={(o) => `=${o.value}`}
       optionTextValue="label"
       disallowEmptySelection
       disabled={props.disabled}
