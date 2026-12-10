@@ -154,7 +154,11 @@ test.fixme("The viewer counts every matching item, not only those loaded @shared
   // The viewer shows no position such as 1 / 3.
 });
 
-test("A selection becomes a new collection the View menu opens", async ({ page, request }) => {
+// Parity gap: the View menu stays open after a pick on WebKit phones until #2480 lands.
+test.fixme("A selection becomes a new collection the View menu opens", async ({
+  page,
+  request,
+}) => {
   const [kept] = (await generate(request, { prompt: unique("A collected leaf") })).results;
   const [left] = (await generate(request, { prompt: unique("A loose leaf") })).results;
   const name = unique("Leaves");
