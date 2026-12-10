@@ -72,7 +72,7 @@ test("People adds a person and finds them by search @shared", async ({ page }) =
 test("Models lists Radiance's models and opens one's editor @shared", async ({ page }) => {
   await open(page, "/library/models");
   await search(page, "Models", "fixture-image");
-  const row = page.getByRole("button", { name: /^fixture-image image/ });
+  const row = page.getByRole("button", { name: /^Fixture Image Image/ });
   await expect(row).toBeVisible();
   await row.click();
   await expect(page.getByRole("dialog", { name: /fixture-image|Fixture Image/ })).toBeVisible();
