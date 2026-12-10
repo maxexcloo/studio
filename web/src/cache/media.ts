@@ -6,6 +6,7 @@ import type { StoreMedia } from "../api/types.gen.ts";
 import { contains, find, insert, patch, remove, replace, type Pages } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 
+const UPLOADS = ["upload", "share"];
 const truthy = (value: string) => ["1", "t", "T", "true", "TRUE", "True"].includes(value);
 
 function instant(value: string | undefined) {
@@ -40,6 +41,9 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
   const video = filter["has-video"] ? truthy(filter["has-video"]) : null;
   const checks = [
     !item.hidden,
+    // Uploads list only when asked for, or in a set, a collection or Trash (the server's rule).
+    Boolean(filter.origin || filter.set || filter.collection || truthy(filter.trash ?? "")) ||
+      !UPLOADS.includes(item.origin),
     (item.deletedAt !== undefined) === truthy(filter.trash ?? ""),
     !filter.kind || item.kind === filter.kind,
     !filter.verdict || item.verdict === filter.verdict,
