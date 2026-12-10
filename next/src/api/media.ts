@@ -1,4 +1,5 @@
 import type { StoreMedia } from "studio-web/types";
+import { thumbHashToDataURL } from "thumbhash";
 
 import { api } from "./client";
 
@@ -30,6 +31,17 @@ export const fileUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/file", params(m));
 export const posterUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/frame", params(m));
+const placeholders = new Map<string, string>();
+/** CSS for an item's ThumbHash as a background, or none until Studio has made one. */
+export function placeholderOf(m: Pick<StoreMedia, "thumbhash">) {
+  if (!m.thumbhash) return undefined;
+  let url = placeholders.get(m.thumbhash);
+  if (!url) {
+    const bytes = Uint8Array.from(atob(m.thumbhash), (c) => c.charCodeAt(0));
+    placeholders.set(m.thumbhash, (url = thumbHashToDataURL(bytes)));
+  }
+  return `url(${url}) center / cover`;
+}
 const ratio = (w: number, h: number): string => (h ? ratio(h, w % h) : `${w}`);
 /** An item's settings; Radiance keeps them under its own names (`num_inference_steps`...). */
 export function paramsOf(m: StoreMedia): MediaParams {
