@@ -1,23 +1,20 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
+import { libraryKeys, libraryQueries } from "studio-web/library";
 import type { LibraryFleetChangeInput } from "studio-web/types";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
+import { gated } from "./gate";
 import { isAdmin, useDeployment, useMe } from "./settings";
 
-const files = ["library", "files"];
-
-/** Radiance's fleet file entries; answers empty without an administrator or a fleet file to edit. */
+/** Radiance's fleet file entries: none without an administrator or a fleet file to edit, or while it can't be read. */
 export const useFleet = () => {
   const me = useMe();
   const deployment = useDeployment();
-  return useQuery(() => ({
-    queryKey: ["library", "fleet"],
-    queryFn: () =>
-      isAdmin(me) && deployment.data?.agent
-        ? api.request("GET /api/plugins/library/fleet").catch(() => null)
-        : Promise.resolve(null),
-  }));
+  const fleet = useQuery(() =>
+    gated(libraryQueries.fleet(), isAdmin(me) && !!deployment.data?.agent, null),
+  );
+  return () => (fleet.isSuccess ? fleet.data : null);
 };
 /** Radiance checks and reloads the file on save, and a refusal leaves it as it was. */
 export const useSaveFleetModel = () =>
@@ -27,7 +24,7 @@ export const useSaveFleetModel = () =>
         params: { name: body.name },
         body,
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["library"] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.all }),
   }));
 /** Renames a file or moves a LoRA into a folder, keeping its metadata with it. */
 export const useRenameFile = () =>
@@ -37,7 +34,7 @@ export const useRenameFile = () =>
         params: { directory: p.directory, name: p.name },
         body: { name: p.to },
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: files }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 export const useVerifyFile = () =>
   useMutation(() => ({

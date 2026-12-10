@@ -2,9 +2,8 @@ import { Portal } from "@solidjs/web";
 import { ChevronDown, Download, EyeOff, RotateCcw, Star, Trash2, X } from "lucide";
 import { Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { StoreJob } from "studio-web/types";
+import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { count } from "../../lib/format";
 import { useCancel, useRetry } from "../../queries/jobs";
 import { useBulk, usePurge, useRestore } from "../../queries/media";
@@ -31,7 +30,7 @@ import { selection, setSelecting, setSelection, type Kind } from "./state";
  */
 export function SelectionBar(props: {
   kind: Kind;
-  items: Media[];
+  items: StoreMedia[];
   jobs: StoreJob[];
   trash: boolean;
 }) {
@@ -70,7 +69,7 @@ export function SelectionBar(props: {
     }, noop);
   };
   const remove = () => run("delete");
-  const each = (fn: (m: Media) => void) => () => {
+  const each = (fn: (m: StoreMedia) => void) => () => {
     picked().forEach(fn);
     keep([]);
   };

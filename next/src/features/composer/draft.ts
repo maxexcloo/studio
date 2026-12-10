@@ -1,8 +1,8 @@
 // The composer's one draft per output: the dock's prompt and the chips read and write it.
 // Switching between Image and Video keeps each output's own draft; both survive a reload.
 import { createSignal, createStore, snapshot } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { paramsOf } from "../../api/media";
 import { accountKey } from "../../lib/account";
 import type { VideoMode } from "./profile";
@@ -114,7 +114,7 @@ export function clearDraft() {
 }
 
 /** Recreate in Composer: an item's prompt, settings, LoRAs and references, with it as the parent. */
-export function recreate(m: Media) {
+export function recreate(m: StoreMedia) {
   const p = paramsOf(m),
     kind = m.kind as Kind;
   setComposer((c) => {
@@ -146,7 +146,7 @@ export function addReference(id: number) {
 }
 
 /** Animate in Composer: the video draft starts from the item as its first frame. */
-export function animate(m: Media) {
+export function animate(m: StoreMedia) {
   setComposer((c) => {
     c.kind = "video";
     c.video = {

@@ -1,8 +1,8 @@
 import { createEffect, createMemo, For, Show } from "solid-js";
 import { queueStatuses } from "studio-web/core";
-import type { StoreJob } from "studio-web/types";
+import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import { thumbUrl, type Media } from "../../api/media";
+import { thumbUrl } from "../../api/media";
 import { persisted } from "../../lib/persisted";
 import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
@@ -14,13 +14,13 @@ const LABELS: Record<Source, string> = { results: "Results", run: "Run", version
 const [strip, saveStrip] = persisted("viewer-strip", { source: "results" as Source });
 
 /** Each version's generations from the original, marked only where the tree branches. */
-function depths(versions: Media[]) {
+function depths(versions: StoreMedia[]) {
   const byId = new Map(versions.map((v) => [v.id, v]));
-  const depth = (v: Media): number =>
+  const depth = (v: StoreMedia): number =>
     v.parentId && byId.has(v.parentId) ? 1 + depth(byId.get(v.parentId)!) : 0;
   const parents = versions.flatMap((v) => (v.parentId ? [v.parentId] : []));
   const branched = new Set(parents).size < parents.length;
-  return (v: Media) => (branched ? depth(v) : 0);
+  return (v: StoreMedia) => (branched ? depth(v) : 0);
 }
 
 /**
@@ -29,9 +29,9 @@ function depths(versions: Media[]) {
  * ahead of them and branches indented. Thumbnails load lazily.
  */
 export function Strip(props: {
-  list: Media[];
-  item: Media;
-  onPick: (m: Media) => void;
+  list: StoreMedia[];
+  item: StoreMedia;
+  onPick: (m: StoreMedia) => void;
   onRun: (j: StoreJob) => void;
 }) {
   let el!: HTMLDivElement;
@@ -50,7 +50,7 @@ export function Strip(props: {
       : [];
   const run = () =>
     props.item.setId ? props.list.filter((m) => m.setId === props.item.setId) : [props.item];
-  const lists = (): Record<Source, Media[]> => ({
+  const lists = (): Record<Source, StoreMedia[]> => ({
     results: props.list,
     run: run(),
     versions: [...all()].reverse(),

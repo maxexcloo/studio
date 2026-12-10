@@ -1,18 +1,17 @@
-import type { DreamCard } from "studio-web/types";
+import type { DreamCard, StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { takeIds, useCardMedia } from "../../queries/dream";
 import { CardFace, captionOf } from "./card";
 import type { Mark } from "./verdict";
 
-const fit = (m?: Media) => (m ? m.width / m.height || 1 : 3 / 4);
+const fit = (m?: StoreMedia) => (m ? m.width / m.height || 1 : 3 / 4);
 
 /** The top card, sized to its shown take so nothing letterboxes; a video card follows each take's own shape. */
 export function Front(props: {
   kind: string;
   prompt: string;
   caption: string;
-  media: Media[];
+  media: StoreMedia[];
   focus: number;
   marks: Record<number, Mark>;
   bare: boolean;

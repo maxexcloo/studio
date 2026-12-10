@@ -1,7 +1,7 @@
 import { createMemo, For, Match, Show, Switch } from "solid-js";
 import type { ChatMessage } from "studio-web/types";
 
-import { live, useChat, useRegenerate } from "../../queries/chat";
+import { thoughtSecs, useChat, useDrafts, useRegenerate } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Mine, Reply, Thinking } from "./bubbles";
 import { Markdown } from "./markdown";
@@ -12,6 +12,8 @@ export function Messages(props: { id: string }) {
   const chat = useChat(() => props.id);
   const { model } = useChatModel(() => chat.data.conversation);
   const regenerate = useRegenerate();
+  const drafts = useDrafts();
+  const draft = () => (drafts.isSuccess ? drafts.data[props.id] : undefined);
   const messages = () => chat.data.messages ?? [];
   const running = () => chat.data.conversation.status === "running";
   const lastTurn = () => messages().at(-1)?.turn;
@@ -74,11 +76,11 @@ export function Messages(props: { id: string }) {
           </>
         )}
       </For>
-      <Show when={live[props.id]}>
+      <Show when={draft()}>
         {(r) => (
           <div class="space-y-2">
             <Show when={r().thinking}>
-              <Thinking text={r().thinking} secs={r().thought} />
+              <Thinking text={r().thinking} secs={thoughtSecs(props.id)} />
             </Show>
             <Show when={r().text}>
               <Markdown text={r().text} />
@@ -86,7 +88,7 @@ export function Messages(props: { id: string }) {
           </div>
         )}
       </Show>
-      <Show when={running() && !live[props.id]}>
+      <Show when={running() && !draft()}>
         <p class="animate-pulse text-sm text-muted">Replying…</p>
       </Show>
       <Show when={chat.data.conversation.status === "failed" && chat.data.conversation.error}>

@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/solid-query";
+import { chatQueries } from "studio-web/chat";
 import { modelName } from "studio-web/core";
 import type { HttpapiAppSetting } from "studio-web/types";
 
-import { api } from "../../../api/client";
+import { gated } from "../../../queries/gate";
 import { useCloudModels, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { type Choice } from "../../../ui/select";
@@ -27,11 +28,9 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
   const models = useModels();
   const cloudModels = useCloudModels();
   const chatModels = useQuery(() => ({
-    queryKey: ["chat-models", "configuration"],
-    queryFn: async () =>
-      (hasPlugin(me, "chat")
-        ? ((await api.request("GET /api/plugins/chat/models")).data ?? [])
-        : []) as unknown as {
+    ...gated(chatQueries.models(), hasPlugin(me, "chat"), { data: [] }),
+    select: (r: { data?: unknown[] | null }) =>
+      (r.data ?? []) as {
         id: string;
         name?: string;
         cloud?: boolean;

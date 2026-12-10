@@ -1,8 +1,8 @@
 import { ArrowUp, ChevronDown, FileText, Paperclip, Square, X } from "lucide";
 import { createSignal, For, Loading, Show, untrack } from "solid-js";
+import { api } from "studio-web/client";
 import type { ChatConversation } from "studio-web/types";
 
-import { api } from "../../api/client";
 import { thumbUrl } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import {

@@ -1,8 +1,8 @@
 // Item dialogs opened from menus: they live here, mounted once, so they outlive the menu that
 // opened them. Each asks for one thing and hands it to the action that asked.
 import { createSignal, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { useRename } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -21,7 +21,7 @@ type Ask = {
 };
 type Open =
   | { type: "ask"; ask: Ask }
-  | { type: "rename"; item: Media }
+  | { type: "rename"; item: StoreMedia }
   | {
       type: "confirm";
       title: string;
@@ -34,7 +34,7 @@ type Open =
 const [open, setOpen] = createSignal<Open>();
 /** Asks for a line or a paragraph of text, then runs the action with it. */
 export const askText = (ask: Ask) => setOpen({ type: "ask", ask });
-export const openRename = (item: Media) => setOpen({ type: "rename", item });
+export const openRename = (item: StoreMedia) => setOpen({ type: "rename", item });
 /** A consequential action's confirmation. */
 export const confirmAction = (c: Omit<Extract<Open, { type: "confirm" }>, "type">) =>
   setOpen({ type: "confirm", ...c });
@@ -147,7 +147,7 @@ function AskDialog(props: { ask: Ask; onClose: () => void }) {
   );
 }
 
-function RenameDialog(props: { item: Media; onClose: () => void }) {
+function RenameDialog(props: { item: StoreMedia; onClose: () => void }) {
   const rename = useRename();
   const [title, setTitle] = createSignal(() => props.item.title);
   const [notes, setNotes] = createSignal(() => props.item.notes);

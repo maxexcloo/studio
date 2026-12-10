@@ -1,13 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
+import { tasteKeys, tasteQueries } from "studio-web/taste";
 import type { TastePreferenceEditInput, TasteProfile } from "studio-web/types";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
 
-const key = ["taste"];
+const key = tasteKeys.profile;
 
-export const useTaste = () =>
-  useQuery(() => ({ queryKey: key, queryFn: () => api.request("GET /api/plugins/taste/profile") }));
+export const useTaste = () => useQuery(() => tasteQueries.profile());
 
 /** Saves likes, dislikes and areas as they change; the cache takes the edit at once. */
 export const useSaveTaste = () =>
@@ -37,5 +37,5 @@ export const useTasteAction = () =>
               ? "POST /api/plugins/taste/refresh"
               : "POST /api/plugins/taste/reset",
           ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: tasteKeys.all }),
   }));

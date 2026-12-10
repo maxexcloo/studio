@@ -3,10 +3,9 @@ import { CircleAlert, Images, RotateCcw, Sparkles } from "lucide";
 import { Errored, For, Loading, Show } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
-import { api } from "../../api/client";
 import { thumbUrl } from "../../api/media";
 import { useChatJob, useChatTools } from "../../queries/chat";
-import { useItem } from "../../queries/media";
+import { fetchItem, useItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -39,7 +38,7 @@ function Job(props: { id: number }) {
   const job = useChatJob(() => props.id);
   const ids = () => (job.data.resultIds ?? []) as number[];
   const again = async () => {
-    recreate(await api.request("GET /api/media/{id}", { params: { id: String(ids()[0]) } }));
+    recreate(await fetchItem(ids()[0]));
     navigate("/create");
   };
   return (
@@ -104,7 +103,7 @@ export function Tool(props: { name: string; result?: string }) {
   const tools = useChatTools();
   const outcome = () => toolOutcome(props.result);
   const title = () =>
-    (tools.isSuccess ? tools.data[props.name]?.title : undefined) ?? toolTitle(props.name);
+    (tools.isSuccess ? tools.data?.[props.name]?.title : undefined) ?? toolTitle(props.name);
   return (
     <div class="max-w-md space-y-2 rounded-lg border border-border bg-surface p-3">
       <p class="flex items-center gap-2 text-sm font-medium">

@@ -1,8 +1,8 @@
 import { Check, Play, ThumbsUp, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
-import type { DreamCard } from "studio-web/types";
+import type { DreamCard, StoreMedia } from "studio-web/types";
 
-import { fileUrl, posterUrl, thumbUrl, type Media } from "../../api/media";
+import { fileUrl, posterUrl, thumbUrl } from "../../api/media";
 import { duration } from "../../lib/format";
 import { Icon } from "../../ui/icon";
 import { prefs, savePrefs } from "./state";
@@ -34,7 +34,7 @@ type FaceProps = {
   prompt: string;
   /** The line under the prompt that opens Details. */
   caption: string;
-  media: Media[];
+  media: StoreMedia[];
   /** The top card: it plays, takes are interactive and chrome can hide. */
   front?: boolean;
   focus?: number;
@@ -49,7 +49,7 @@ type FaceProps = {
 /** A card: the shown take fills it, with the prompt and Why above and the takes over the bottom edge. */
 export function CardFace(props: FaceProps) {
   const shown = () => props.media[Math.min(props.focus ?? 0, props.media.length - 1)];
-  const mark = (m: Media): Mark => props.marks?.[m.id] ?? {};
+  const mark = (m: StoreMedia): Mark => props.marks?.[m.id] ?? {};
   const scrub = (e: PointerEvent) => {
     if (!e.buttons) return;
     const take = document
@@ -136,7 +136,7 @@ export function CardFace(props: FaceProps) {
   );
 }
 
-const Still = (props: { media: Media }) => (
+const Still = (props: { media: StoreMedia }) => (
   <img
     src={props.media.kind === "video" ? posterUrl(props.media) : fileUrl(props.media)}
     alt={props.media.title}
@@ -147,7 +147,7 @@ const Still = (props: { media: Media }) => (
 );
 
 /** The shown take's video. Switching takes keeps the playhead, so takes play in step; sound follows the remembered mute. */
-function Clip(props: { media: Media }) {
+function Clip(props: { media: StoreMedia }) {
   let video!: HTMLVideoElement;
   const [blocked, setBlocked] = createSignal(false);
   const play = () =>

@@ -1,57 +1,39 @@
 // Dream: deck counts and state and the card deck per kind.
 // Verdicts leave the deck at once and come back on failure or Undo.
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import type { DreamCard, DreamFeedbackInput, DreamPersonalInput } from "studio-web/types";
+import { api } from "studio-web/client";
+import { queries } from "studio-web/core";
+import { dreamKeys, dreamQueries, type DreamCards, type DreamKind } from "studio-web/dream/queries";
+import type {
+  DreamCard,
+  DreamFeedbackInput,
+  DreamPersonalInput,
+  StoreMedia,
+} from "studio-web/types";
 
-import { api } from "../api/client";
-import type { Media } from "../api/media";
 import { queryClient } from "./client";
-import { onEvent } from "./events";
+import { fetchItem } from "./media";
 
-export type DreamKind = "image" | "video";
-/** Every Dream query sits under this key. */
-export const dreamRoot = ["dream"];
-const k = {
-  count: [...dreamRoot, "count"],
-  state: [...dreamRoot, "state"],
-  cards: (kind: DreamKind) => [...dreamRoot, "cards", kind],
-  cardMedia: (ids: number[]) => [...dreamRoot, "media", ids.join(",")],
-};
+export type { DreamKind };
+const cardMediaKey = (ids: number[]) => ["dream-media", ids.join(",")];
 const refreshCounts = () =>
   Promise.all([
-    queryClient.invalidateQueries({ queryKey: k.count }),
-    queryClient.invalidateQueries({ queryKey: k.state }),
+    queryClient.invalidateQueries({ queryKey: dreamKeys.count }),
+    queryClient.invalidateQueries({ queryKey: dreamKeys.state }),
   ]);
 
 /** Cards ready and comparisons waiting, for the tab badges. */
-export const useDreamCount = () =>
-  useQuery(() => ({
-    queryKey: k.count,
-    queryFn: () => api.request("GET /api/plugins/dream/count"),
-  }));
-export const useDreamState = () =>
-  useQuery(() => ({
-    queryKey: k.state,
-    queryFn: () => api.request("GET /api/plugins/dream/state"),
-  }));
+export const useDreamCount = () => useQuery(() => dreamQueries.count());
+export const useDreamState = () => useQuery(() => dreamQueries.state());
 export const useCards = (kind: () => DreamKind) =>
   useQuery(() => ({
-    queryKey: k.cards(kind()),
-    queryFn: async () =>
-      (
-        (await api.request("GET /api/plugins/dream/cards", { query: { kind: kind() } })).cards ?? []
-      ).filter((c) => c.status === "ready"),
+    ...dreamQueries.cards(kind()),
+    select: (r) => (r.cards ?? []).filter((c) => c.status === "ready"),
   }));
 
 const cardMedia = (ids: number[]) => ({
-  queryKey: k.cardMedia(ids),
-  queryFn: () =>
-    Promise.all(
-      ids.map(
-        (id) =>
-          api.request("GET /api/media/{id}", { params: { id: String(id) } }) as Promise<Media>,
-      ),
-    ),
+  queryKey: cardMediaKey(ids),
+  queryFn: () => Promise.all(ids.map(fetchItem)),
 });
 export const takeIds = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.mediaIds ?? []);
 /** The gallery items behind a card's takes, in take order. */
@@ -60,7 +42,7 @@ export const useCardMedia = (ids: () => number[]) => useQuery(() => cardMedia(id
 export function prefetchCards(next: DreamCard[]) {
   for (const card of next)
     void queryClient.prefetchQuery(cardMedia(takeIds(card))).then(() => {
-      for (const m of queryClient.getQueryData<Media[]>(k.cardMedia(takeIds(card))) ?? [])
+      for (const m of queryClient.getQueryData<StoreMedia[]>(cardMediaKey(takeIds(card))) ?? [])
         new Image().src = api.url(
           m.kind === "video" ? "GET /api/media/{id}/frame" : "GET /api/media/{id}/file",
           { params: { id: String(m.id) } },
@@ -68,15 +50,16 @@ export function prefetchCards(next: DreamCard[]) {
     });
 }
 
-const dropCard = (card: DreamCard) =>
-  queryClient.setQueryData<DreamCard[]>(k.cards(card.kind as DreamKind), (list) =>
-    list?.filter((c) => c.id !== card.id),
+const cardsKey = (card: DreamCard) => dreamQueries.cards(card.kind as DreamKind).queryKey;
+const patchCards = (card: DreamCard, change: (cards: DreamCard[]) => DreamCard[]) =>
+  queryClient.setQueryData<DreamCards>(
+    cardsKey(card),
+    (list) => list && { ...list, cards: change(list.cards ?? []) },
   );
+const dropCard = (card: DreamCard) =>
+  patchCards(card, (cards) => cards.filter((c) => c.id !== card.id));
 const restoreCard = (card: DreamCard) =>
-  queryClient.setQueryData<DreamCard[]>(k.cards(card.kind as DreamKind), (list = []) => [
-    card,
-    ...list.filter((c) => c.id !== card.id),
-  ]);
+  patchCards(card, (cards) => [card, ...cards.filter((c) => c.id !== card.id)]);
 
 /** Accept or Hide All: the card leaves at once and returns if Studio refuses. */
 export const useVerdict = () =>
@@ -120,12 +103,7 @@ export const useVariations = () =>
   }));
 /** The item a result was made from, for Original and Current. */
 export const useParent = (id: () => number | undefined) =>
-  useQuery(() => ({
-    enabled: id() !== undefined,
-    queryKey: [...dreamRoot, "parent", id()],
-    queryFn: () =>
-      api.request("GET /api/media/{id}", { params: { id: String(id()) } }) as Promise<Media>,
-  }));
+  useQuery(() => ({ ...queries.item(id()!), enabled: id() !== undefined }));
 export const askCard = (
   card: DreamCard,
   question: string,
@@ -172,17 +150,7 @@ export const useSaveDreamSettings = () =>
 export const recordVisit = () => api.request("POST /api/plugins/dream/visit");
 
 export const useKeepRates = (enabled: () => boolean) =>
-  useQuery(() => ({
-    enabled: enabled(),
-    queryKey: [...dreamRoot, "keep-rates"],
-    queryFn: () => api.request("GET /api/plugins/dream/keep-rates"),
-  }));
-
-onEvent("dream.state", () => void refreshCounts());
-onEvent("dream.card", () => {
-  void refreshCounts();
-  void queryClient.invalidateQueries({ queryKey: [...dreamRoot, "cards"] });
-});
+  useQuery(() => ({ ...dreamQueries.keepRates(), enabled: enabled() }));
 
 export type ReviewAction = "like" | "dislike" | "skip";
 /** Gallery Review: Like and Dislike rate an item as the gallery does; Skip leaves it unrated and marks it reviewed. Undo puts it back. */

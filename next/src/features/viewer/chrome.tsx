@@ -1,9 +1,9 @@
 import { Portal } from "@solidjs/web";
 import { PanelRightClose, X } from "lucide";
 import { Show } from "solid-js";
-import type { StoreJob } from "studio-web/types";
+import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import { paramsOf, type Media } from "../../api/media";
+import { paramsOf } from "../../api/media";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
@@ -28,7 +28,7 @@ const ORIGINS: Record<string, string> = {
   upload: "Upload",
 };
 
-const meta = (m: Media, models: Parameters<typeof modelName>[0]) =>
+const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) =>
   [
     ORIGINS[m.origin],
     m.model && modelName(models, m.model),
@@ -41,8 +41,8 @@ const meta = (m: Media, models: Parameters<typeof modelName>[0]) =>
 
 /** The viewer's controls over the media: header, run progress, strip, actions and details. */
 export function ViewerChrome(props: {
-  item: Media;
-  list: Media[];
+  item: StoreMedia;
+  list: StoreMedia[];
   models: Parameters<typeof modelName>[0];
   actions: ReturnType<typeof useItemActions>;
   job?: StoreJob;
@@ -53,7 +53,7 @@ export function ViewerChrome(props: {
   sheet: boolean;
   onClose: () => void;
   onHidePanel: () => void;
-  onPick: (m: Media) => void;
+  onPick: (m: StoreMedia) => void;
   onRun: (j: StoreJob) => void;
   onSheet: (open: boolean) => void;
   onStar: () => void;

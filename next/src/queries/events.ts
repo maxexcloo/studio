@@ -26,8 +26,8 @@ void queryClient
     (plugins) =>
       sync.setRegistry({
         handle: (client, event) => {
-          plugins.handle(client, event);
           own(event);
+          plugins.handle(client, event);
         },
       }),
     () => {},

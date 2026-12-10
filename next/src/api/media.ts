@@ -1,10 +1,7 @@
+import { api } from "studio-web/client";
 import type { StoreMedia } from "studio-web/types";
 import { thumbHashToDataURL } from "thumbhash";
 
-import { api } from "./client";
-
-/** A gallery item. */
-export type Media = StoreMedia;
 export type MediaParams = {
   /** Radiance's settings by their friendly names, read from its own keys. */
   steps?: number;

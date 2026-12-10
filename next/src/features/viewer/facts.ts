@@ -1,4 +1,6 @@
-import { paramsOf, type Media } from "../../api/media";
+import type { StoreMedia } from "studio-web/types";
+
+import { paramsOf } from "../../api/media";
 import { bytes, dateTime, duration } from "../../lib/format";
 
 type Row = [string, string | undefined];
@@ -8,7 +10,7 @@ const elapsed = (ms: number) => {
 };
 
 /** Generation settings, where the item has them; a single result goes without saying. */
-export function settingRows(m: Media): Row[] {
+export function settingRows(m: StoreMedia): Row[] {
   const p = paramsOf(m);
   return [
     ["Guidance", p.guidance?.toString()],
@@ -24,7 +26,7 @@ export function settingRows(m: Media): Row[] {
 }
 
 /** The file shown; `original` is what an upscale was made from. */
-export const outputRows = (m: Media, original?: Media): Row[] => [
+export const outputRows = (m: StoreMedia, original?: StoreMedia): Row[] => [
   ["Dimensions", `${m.width} × ${m.height}`],
   ["Original Size", original && `${original.width} × ${original.height}`],
   ["Length", m.duration ? duration(m.duration) : undefined],
@@ -34,7 +36,7 @@ export const outputRows = (m: Media, original?: Media): Row[] => [
   ["Made", dateTime(m.createdAt)],
 ];
 
-export function timingRows({ timing: t }: Media): Row[] {
+export function timingRows({ timing: t }: StoreMedia): Row[] {
   if (!t) return [];
   return [
     ["Queue", t.startedAt ? elapsed(t.startedAt - t.queuedAt) : undefined],
@@ -44,7 +46,7 @@ export function timingRows({ timing: t }: Media): Row[] {
 }
 
 /** An item's references with a video's start and end frames named. */
-export function referencesOf(m: Media) {
+export function referencesOf(m: StoreMedia) {
   const p = paramsOf(m);
   return (p.referenceIds ?? []).flatMap((r, i) => {
     const id = typeof r === "number" ? r : r.id,

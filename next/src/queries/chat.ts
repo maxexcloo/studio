@@ -1,184 +1,91 @@
-// Chat: conversations and their messages, kept current by Studio's chat events. Streaming text and
-// reasoning live in a small store beside the cache, so each delta touches only the reply being written.
+// Chat on studio-web's keys and queries; its sync keeps conversations, threads and the streaming
+// drafts current. What is added here is how long each reply thought and the reasoning kept above it.
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createStore } from "solid-js";
-import type { ChatConversation, ChatMessage, StoreJob, StudioRoutes } from "studio-web/types";
+import {
+  chatKeys,
+  chatQueries,
+  type ConversationPage,
+  type Drafts,
+  type Thread,
+} from "studio-web/chat";
+import { api } from "studio-web/client";
+import { queries } from "studio-web/core";
+import type { ChatConversation, ChatMessage } from "studio-web/types";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
 
 export type ChatModel = { id: string; name: string; cloud: boolean };
-export type Thread = StudioRoutes["GET /api/plugins/chat/conversations/{id}"]["response"];
-type Page = StudioRoutes["GET /api/plugins/chat/conversations"]["response"];
-type Pages = InfiniteData<Page, string | undefined>;
-const keys = { chats: (q = "") => ["chats", q] };
+export type { Thread };
 /** An open conversation's query key. */
-export const chatKey = (id: string) => ["chat", id];
+export const chatKey = chatKeys.conversation;
 
-export const useChats = (q: () => string) =>
-  useInfiniteQuery(() => ({
-    queryKey: keys.chats(q()),
-    queryFn: ({ pageParam }) =>
-      api.request("GET /api/plugins/chat/conversations", {
-        query: { after: pageParam, q: q() || undefined },
-      }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page) => page.nextAfter || undefined,
-  }));
-export const chatItems = (pages: InfiniteData<Page, unknown>) =>
+export const useChats = (q: () => string) => useInfiniteQuery(() => chatQueries.conversations(q()));
+export const chatItems = (pages: InfiniteData<ConversationPage, unknown>) =>
   pages.pages.flatMap((p) => p.items ?? []);
 
-/** The conversation with every message, read a page at a time. */
+/** The conversation with every message; a new one has none to read. */
 export const useChat = (id: () => string) =>
-  useQuery(() => ({
-    enabled: id() !== "new",
-    queryKey: chatKey(id()),
-    queryFn: async ({ signal }) => {
-      const read = (after?: number) =>
-        api.request("GET /api/plugins/chat/conversations/{id}", {
-          params: { id: id() },
-          query: { after: after ? String(after) : undefined },
-          signal,
-        });
-      const thread = await read();
-      const messages = thread.messages ?? [];
-      for (let after = thread.nextAfter; after;) {
-        const page = await read(after);
-        messages.push(...(page.messages ?? []));
-        after = page.nextAfter;
-      }
-      return { ...thread, messages, nextAfter: 0 };
-    },
-  }));
+  useQuery(() => {
+    const options = chatQueries.conversation(id());
+    return { ...options, enabled: id() !== "new" };
+  });
 /** Radiance's chat models, then the Cloud plugin's. */
 export const useChatModels = () =>
   useQuery(() => ({
-    queryKey: ["chat-models"],
-    queryFn: async () =>
-      ((await api.request("GET /api/plugins/chat/models")).data ?? []).flatMap((card) => {
+    ...chatQueries.models(),
+    select: (r) =>
+      (r.data ?? []).flatMap((card) => {
         const c = card as { id?: string; name?: string; cloud?: boolean } | null;
         return c?.id ? [{ id: c.id, name: c.name || c.id, cloud: c.cloud === true }] : [];
       }) as ChatModel[],
   }));
 /** The tools chat offers, by name, with their titles. */
-export const useChatTools = () =>
-  useQuery(() => ({
-    queryKey: ["chat-tools"],
-    queryFn: async () => (await api.request("GET /api/plugins/chat/tools")) ?? {},
-    staleTime: Infinity,
-  }));
+export const useChatTools = () => useQuery(() => chatQueries.tools());
+/** Text and reasoning streaming in for each conversation's running turn. */
+export const useDrafts = () => useQuery(() => chatQueries.drafts());
 /** A job a tool queued; job events keep it current. */
-export const useChatJob = (id: () => number) =>
-  useQuery(() => ({
-    queryKey: ["chat-job", id()],
-    queryFn: () => api.request("GET /api/jobs/{id}", { params: { id: String(id()) } }),
-  }));
+export const useChatJob = (id: () => number) => useQuery(() => queries.job(id()));
 
-/** Text and reasoning arriving for each conversation's running turn, and how long each finished reply thought. */
-export const [live, setLive] = createStore<
-  Record<
-    string,
-    { text: string; thinking: string; turn: string; started: number; thought?: number }
-  >
+/** How long each running reply has thought, and the reasoning kept above each finished one. */
+const [timing, setTiming] = createStore<
+  Record<string, { turn: string; started: number; secs?: number }>
 >({});
 export const [thoughts, setThoughts] = createStore<Record<number, { secs: number; text: string }>>(
   {},
 );
+export const thoughtSecs = (id: string) => timing[id]?.secs;
 
-const patchThread = (id: string, patch: (t: Thread) => Thread) =>
-  queryClient.setQueryData<Thread>(chatKey(id), (t) => t && patch(t));
-const patchLists = (change: (items: ChatConversation[]) => ChatConversation[]) =>
-  queryClient.setQueriesData<Pages>(
-    { queryKey: ["chats"] },
-    (list) =>
-      list && { ...list, pages: list.pages.map((p) => ({ ...p, items: change(p.items ?? []) })) },
-  );
-const stream = (id: string, turn: string, part: "text" | "thinking", text: string) =>
-  setLive((l) => {
-    if (l[id]?.turn !== turn) l[id] = { text: "", thinking: "", turn, started: Date.now() };
-    const r = l[id];
-    if (part === "text" && r.thinking && r.thought === undefined)
-      r.thought = Math.max(1, Math.round((Date.now() - r.started) / 1000));
-    r[part] += text;
-  });
-
-onEvent("chat.thinking", ({ conversationId, text, turn }) =>
-  stream(conversationId, turn, "thinking", text),
+// These run before studio-web's handlers, which clear the draft a saved reply replaces.
+onEvent("chat.thinking", ({ conversationId, turn }) =>
+  setTiming((t) => {
+    if (t[conversationId]?.turn !== turn) t[conversationId] = { turn, started: Date.now() };
+  }),
 );
-onEvent("chat.delta", ({ conversationId, text, turn }) =>
-  stream(conversationId, turn, "text", text),
+onEvent("chat.delta", ({ conversationId }) =>
+  setTiming((t) => {
+    const r = t[conversationId];
+    if (r && r.secs === undefined)
+      r.secs = Math.max(1, Math.round((Date.now() - r.started) / 1000));
+  }),
 );
 onEvent("chat.message", ({ conversationId, message }) => {
-  patchThread(conversationId, (t) => {
-    const list = t.messages ?? [];
-    return list.some((m) => m.id === message.id) ? t : { ...t, messages: [...list, message] };
+  const thinking = queryClient.getQueryData<Drafts>(chatKeys.drafts)?.[conversationId]?.thinking;
+  setTiming((t) => {
+    if (message.role === "assistant" && thinking)
+      setThoughts((all) => {
+        all[message.id] = { secs: t[conversationId]?.secs ?? 1, text: thinking };
+      });
+    delete t[conversationId];
   });
-  // The saved reply replaces the streamed text; its reasoning stays folded above it.
-  if (message.role === "assistant")
-    setLive((l) => {
-      const r = l[conversationId];
-      if (r?.thinking)
-        setThoughts((t) => {
-          t[message.id] = { secs: r.thought ?? 1, text: r.thinking };
-        });
-      delete l[conversationId];
-    });
 });
-onEvent("chat.messages.removed", ({ conversationId, after }) =>
-  patchThread(conversationId, (t) => ({
-    ...t,
-    messages: (t.messages ?? []).filter((m) => m.id <= after),
-  })),
-);
-onEvent("chat.turn", ({ conversationId, error, status, turn }) => {
+onEvent("chat.turn", ({ conversationId, status }) => {
   if (status !== "running")
-    setLive((l) => {
-      delete l[conversationId];
+    setTiming((t) => {
+      delete t[conversationId];
     });
-  const settle = (c: ChatConversation) =>
-    c.id === conversationId && c.turn === turn ? { ...c, error, status } : c;
-  patchLists((items) => items.map(settle));
-  patchThread(conversationId, (t) => ({ ...t, conversation: settle(t.conversation) }));
 });
-onEvent("chat.conversation.changed", (c) => {
-  patchThread(c.id, (t) => ({ ...t, conversation: c }));
-  // Changed conversations lead the list; searches keep their own order.
-  queryClient.setQueryData<Pages>(keys.chats(), (list) => {
-    if (!list) return list;
-    const pages = list.pages.map((p) => ({
-      ...p,
-      items: (p.items ?? []).filter((x) => x.id !== c.id),
-    }));
-    pages[0] = { ...pages[0], items: [c, ...(pages[0].items ?? [])] };
-    return { ...list, pages };
-  });
-  queryClient.setQueriesData<Pages>(
-    { queryKey: ["chats"], predicate: (q) => q.queryKey[1] !== "" },
-    (list) =>
-      list && {
-        ...list,
-        pages: list.pages.map((p) => ({
-          ...p,
-          items: (p.items ?? []).map((x) => (x.id === c.id ? c : x)),
-        })),
-      },
-  );
-});
-onEvent("chat.conversation.deleted", ({ id }) => {
-  patchLists((items) => items.filter((c) => c.id !== id));
-  queryClient.removeQueries({ queryKey: chatKey(id) });
-});
-for (const type of [
-  "job.queued",
-  "job.progress",
-  "job.done",
-  "job.failed",
-  "job.cancelled",
-] as const)
-  onEvent(type, (job) =>
-    queryClient.setQueryData<StoreJob>(["chat-job", job.id], (old) => old && job),
-  );
 
 /** Starts a chat; its first message follows straight away. */
 export const createChat = (model: string, title: string) =>

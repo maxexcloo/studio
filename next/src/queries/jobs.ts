@@ -1,9 +1,9 @@
 // The queue: jobs that are waiting, running, stopping or failed, and the queue's state, from
 // studio-web, whose sync keeps both current; finished jobs leave the list.
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api } from "studio-web/client";
 import { cancelMutation, keys, queries, submitMutation, type Previews } from "studio-web/core";
 
-import { api } from "../api/client";
 import { queryClient } from "./client";
 
 export const useQueueJobs = () => useQuery(() => queries.queueJobs());

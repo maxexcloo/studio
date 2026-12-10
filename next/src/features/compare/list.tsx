@@ -1,9 +1,9 @@
 import { useNavigate } from "@solidjs/router";
 import { Ellipsis, Trophy } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { CompareComparison } from "studio-web/types";
+import type { CompareComparison, StoreMedia } from "studio-web/types";
 
-import { thumbUrl, type Media } from "../../api/media";
+import { thumbUrl } from "../../api/media";
 import { ago, count } from "../../lib/format";
 import { dreamComparison, useComparisonList, useWaitingComparisons } from "../../queries/compare";
 import { useItems } from "../../queries/media";
@@ -34,10 +34,10 @@ export function Comparisons(props: { kind: Kind }) {
   const [show, setShow] = createSignal("");
   const q = () => choices(props.kind).q.trim();
   const list = useComparisonList(() => ({
-    q: q(),
+    q: q() || undefined,
     sort: choices(props.kind).runSort === "newest" ? undefined : choices(props.kind).runSort,
     verdict: show() === "like" || show() === "dislike" ? show() : undefined,
-    archived: show() === "archived",
+    archived: show() === "archived" ? "true" : undefined,
   }));
   const mine = createMemo(() =>
     (list.data?.pages.flatMap((p) => p.comparisons ?? []) ?? []).filter((c) =>
@@ -61,7 +61,7 @@ export function Comparisons(props: { kind: Kind }) {
       )
       .flatMap((v) => v.mediaIds ?? [])
       .map((id) => byId().get(id))
-      .filter((m): m is Media => !!m);
+      .filter((m): m is StoreMedia => !!m);
   const Card = (p: { c: CompareComparison; dream?: boolean }) => (
     <div class="group relative space-y-2">
       <button

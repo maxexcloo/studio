@@ -12,9 +12,9 @@ import {
 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { DreamCard, DreamProject } from "studio-web/types";
+import type { DreamCard, DreamProject, StoreMedia } from "studio-web/types";
 
-import { paramsOf, type Media } from "../../api/media";
+import { paramsOf } from "../../api/media";
 import { thumbUrl } from "../../api/media";
 import { dateTime } from "../../lib/format";
 import { useCardNotes, useMoreLikeThis, useVariations } from "../../queries/dream";
@@ -42,7 +42,7 @@ export function Details(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   card: DreamCard;
-  media?: Media;
+  media?: StoreMedia;
   project?: DreamProject;
   onReport: () => void;
 }) {

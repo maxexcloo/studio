@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { api, StudioError } from "studio-web/client";
 import {
   composerQueries,
   keys,
@@ -7,6 +8,7 @@ import {
   settingsKeys,
   settingsQueries,
 } from "studio-web/core";
+import { disablePush } from "studio-web/push";
 import type {
   HttpapiAppSetting,
   StorePreferences,
@@ -14,9 +16,7 @@ import type {
   StudioResponse,
 } from "studio-web/types";
 
-import { api, StudioError } from "../api/client";
 import { adopt, forget } from "../lib/account";
-import { disablePush } from "../lib/push";
 import { queryClient } from "./client";
 
 type Me = StudioResponse<"GET /api/me">;
@@ -138,5 +138,4 @@ export const useSignOutSession = () =>
       id
         ? api.request("DELETE /api/sessions/{id}", { params: { id } })
         : api.request("DELETE /api/sessions"),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: settingsKeys.sessions }),
   }));

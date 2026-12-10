@@ -1,7 +1,6 @@
 import justifiedLayout from "justified-layout";
-import type { StoreJob } from "studio-web/types";
+import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { dayLabel } from "../../lib/format";
 
 export const GAP = 2;
@@ -13,7 +12,7 @@ export const TARGET = { s: [100, 160], m: [150, 240], l: [220, 360] } as const;
 
 /** A grid tile: a result, or one result of a job that is waiting, running or failed. */
 export type Cell =
-  | { type: "media"; item: Media }
+  | { type: "media"; item: StoreMedia }
   | { type: "work"; job: StoreJob; index: number; ratio: number };
 export type Box = { left: number; width: number; height: number };
 export type Row =

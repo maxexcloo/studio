@@ -1,6 +1,7 @@
 import { toast } from "solid-sonner";
+import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf, type Media } from "../../api/media";
+import { paramsOf } from "../../api/media";
 import { useSaveItem } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { json, noop, type useItemJobs } from "./item-jobs";
@@ -16,7 +17,7 @@ export function useItemSaves(base: ReturnType<typeof useItemJobs>["base"]) {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
-  const savePerson = (m: Media, name: string) =>
+  const savePerson = (m: StoreMedia, name: string) =>
     saveItem
       .mutate({
         kind: "people",
@@ -28,7 +29,7 @@ export function useItemSaves(base: ReturnType<typeof useItemJobs>["base"]) {
         version: 1,
       })
       .then(() => toast(`Saved ${name}`), noop);
-  const savePreset = (m: Media, name: string) =>
+  const savePreset = (m: StoreMedia, name: string) =>
     saveItem
       .mutate({
         kind: "presets",

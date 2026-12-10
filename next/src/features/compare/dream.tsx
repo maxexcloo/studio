@@ -2,9 +2,8 @@ import { useNavigate, useParams } from "@solidjs/router";
 import { ArrowLeft, ChevronDown, Star } from "lucide";
 import { createEffect, createMemo, createSignal, Errored, Loading, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { DreamCard, DreamFeedbackInput } from "studio-web/types";
+import type { DreamCard, DreamFeedbackInput, StoreMedia } from "studio-web/types";
 
-import type { Media } from "../../api/media";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { dreamComparison, useJudge, useWaitingComparisons } from "../../queries/compare";
@@ -91,7 +90,7 @@ function Judging(props: {
   );
   const media = useItems(() => sides().flatMap((s) => (s.mediaId ? [s.mediaId] : [])));
   const byId = createMemo(() => new Map((media.data ?? []).map((m) => [m.id, m])));
-  const itemOf = (s: Side): Media | undefined => byId().get(s.mediaId ?? -1);
+  const itemOf = (s: Side): StoreMedia | undefined => byId().get(s.mediaId ?? -1);
   const [layout, setLayout] = createSignal<Layout>("sides");
   const [active, setActive] = createSignal(0);
   const pick = (s: Side) =>
