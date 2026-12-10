@@ -22,7 +22,7 @@ export const slide = (m: StoreMedia): SlideData =>
 const preview = (m: StoreMedia) =>
   (!document.querySelector(`[data-id="${m.id}"]`) && placeholderUrl(m)) || thumbUrl(m);
 
-/** Videos as plain elements that play on the active slide, and the open animation from the tile. */
+/** Videos as plain elements that play on the active slide, and the thumbnail PhotoSwipe takes its image from. */
 export function slideContent(
   viewer: PhotoSwipe,
   items: () => StoreMedia[],
@@ -77,9 +77,9 @@ export const viewerOptions = (
   bgOpacity: 1,
   loop: false,
   preload: [2, 2],
-  showHideAnimationType: "zoom",
-  showAnimationDuration: 250,
-  hideAnimationDuration: 250,
+  showHideAnimationType: "none",
+  showAnimationDuration: 0,
+  hideAnimationDuration: 0,
   tapAction: false,
   doubleTapAction: false,
   imageClickAction: false,
@@ -97,7 +97,7 @@ export const viewerOptions = (
   escKey: false,
   paddingFn: () =>
     desktop()
-      ? { top: 72, bottom: 212, left: 24, right: inset() + 24 }
+      ? { top: 64, bottom: 204, left: 24, right: inset() + 24 }
       : { top: 0, bottom: 0, left: 0, right: 0 },
 });
 

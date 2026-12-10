@@ -36,6 +36,8 @@
   --radius-xl: 1.5rem;
   --radius-2xl: 1.5rem;
   --radius-3xl: 1.5rem;
+  /* Menus, selects and popovers. */
+  --radius-overlay: var(--radius-lg);
 
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
