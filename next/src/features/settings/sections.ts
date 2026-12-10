@@ -43,7 +43,7 @@ const usage = () => import("./sections/usage");
 const upkeep = () => import("./sections/upkeep");
 const configuration = () => import("./sections/configuration");
 
-/** Settings' sections in order: You, then Studio for admins, then Shortcuts and About apart. */
+/** Settings' sections: You, then Studio for admins, each A–Z with the Danger Zone last, then Shortcuts and About apart. */
 export const SECTIONS: Section[] = [
   {
     id: "account",
@@ -53,13 +53,6 @@ export const SECTIONS: Section[] = [
     view: lazy(() => import("./sections/account")),
   },
   {
-    id: "sessions",
-    title: "Sessions",
-    group: "You",
-    icon: MonitorSmartphone,
-    view: lazy(() => import("./sections/sessions")),
-  },
-  {
     id: "appearance",
     title: "Appearance",
     group: "You",
@@ -67,11 +60,26 @@ export const SECTIONS: Section[] = [
     view: lazy(() => import("./sections/appearance")),
   },
   {
+    id: "mcp",
+    title: "MCP",
+    group: "You",
+    icon: Plug,
+    plugin: "mcp",
+    view: lazy(() => import("./sections/mcp")),
+  },
+  {
     id: "notifications",
     title: "Notifications",
     group: "You",
     icon: Bell,
     view: lazy(() => import("./sections/notifications")),
+  },
+  {
+    id: "sessions",
+    title: "Sessions",
+    group: "You",
+    icon: MonitorSmartphone,
+    view: lazy(() => import("./sections/sessions")),
   },
   {
     id: "taste",
@@ -82,12 +90,22 @@ export const SECTIONS: Section[] = [
     view: lazy(() => import("../taste/taste")),
   },
   {
-    id: "mcp",
-    title: "MCP",
-    group: "You",
-    icon: Plug,
-    plugin: "mcp",
-    view: lazy(() => import("./sections/mcp")),
+    id: "civitai",
+    title: "Civitai",
+    group: "Studio",
+    icon: Box,
+    admin: true,
+    plugin: "civitai",
+    view: of(configuration, (m) => m.Civitai),
+  },
+  {
+    id: "cloud-credits",
+    title: "Cloud Credits",
+    group: "Studio",
+    icon: Cloud,
+    admin: true,
+    plugin: "cloud",
+    view: of(usage, (m) => m.CloudCredits),
   },
   {
     id: "configuration",
@@ -115,12 +133,12 @@ export const SECTIONS: Section[] = [
     view: of(defaults, (m) => m.DreamPolicy),
   },
   {
-    id: "users",
-    title: "Users",
+    id: "upkeep",
+    title: "Gallery Upkeep",
     group: "Studio",
-    icon: Users,
+    icon: Images,
     admin: true,
-    view: lazy(() => import("./sections/users")),
+    view: of(upkeep, (m) => m.default),
   },
   {
     id: "groups",
@@ -139,12 +157,13 @@ export const SECTIONS: Section[] = [
     view: of(defaults, (m) => m.ModelPolicy),
   },
   {
-    id: "workers",
-    title: "Workers",
+    id: "reddit",
+    title: "Reddit",
     group: "Studio",
-    icon: Server,
+    icon: Rss,
     admin: true,
-    view: of(workers, (m) => m.default),
+    plugin: "reddit",
+    view: of(configuration, (m) => m.Reddit),
   },
   {
     id: "unfinished",
@@ -155,15 +174,6 @@ export const SECTIONS: Section[] = [
     view: of(workers, (m) => m.Unfinished),
   },
   {
-    id: "cloud-credits",
-    title: "Cloud Credits",
-    group: "Studio",
-    icon: Cloud,
-    admin: true,
-    plugin: "cloud",
-    view: of(usage, (m) => m.CloudCredits),
-  },
-  {
     id: "usage",
     title: "Usage",
     group: "Studio",
@@ -172,30 +182,20 @@ export const SECTIONS: Section[] = [
     view: of(usage, (m) => m.default),
   },
   {
-    id: "reddit",
-    title: "Reddit",
+    id: "users",
+    title: "Users",
     group: "Studio",
-    icon: Rss,
+    icon: Users,
     admin: true,
-    plugin: "reddit",
-    view: of(configuration, (m) => m.Reddit),
+    view: lazy(() => import("./sections/users")),
   },
   {
-    id: "civitai",
-    title: "Civitai",
+    id: "workers",
+    title: "Workers",
     group: "Studio",
-    icon: Box,
+    icon: Server,
     admin: true,
-    plugin: "civitai",
-    view: of(configuration, (m) => m.Civitai),
-  },
-  {
-    id: "upkeep",
-    title: "Gallery Upkeep",
-    group: "Studio",
-    icon: Images,
-    admin: true,
-    view: of(upkeep, (m) => m.default),
+    view: of(workers, (m) => m.default),
   },
   {
     id: "danger",

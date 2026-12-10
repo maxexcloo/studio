@@ -29,7 +29,7 @@ export default function Mcp() {
         title="Tokens"
         action={
           <Button size="sm" variant="tertiary" onClick={() => setCreating(true)}>
-            New Token…
+            New Token
           </Button>
         }
       >

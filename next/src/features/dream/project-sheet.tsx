@@ -139,7 +139,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
             {(id) => (
               <button
                 type="button"
-                aria-label="Open result"
+                aria-label="Open Result"
                 class="aspect-square overflow-hidden rounded-sm bg-default focus-visible:status-focused"
                 onClick={() => navigate(viewerPath({ id, kind: "image" }))}
               >

@@ -48,7 +48,10 @@ const showLabels: Record<Show, string> = { results: "Results", set: "Run", versi
  */
 export function useViewerShow(item: StoreMedia, results: StoreMedia[]) {
   const { versions, runs } = useVersions(item);
-  const set = useInfiniteQuery({ ...queries.media({ set: item.setId }), enabled: !!item.setId });
+  const set = useInfiniteQuery({
+    ...queries.media({ set: item.setId ? String(item.setId) : undefined }),
+    enabled: !!item.setId,
+  });
   const members = useMemo(
     () => (item.setId ? (set.data?.pages ?? []).flatMap((page) => page.items ?? []) : []),
     [item.setId, set.data],

@@ -23,7 +23,7 @@ export function chatMenu(c: ChatConversation, navigate: (to: string) => void): M
       onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
     },
     { label: "Rename…", icon: <Icon of={Pencil} />, onSelect: () => setRenaming(c) },
-    { label: "Delete…", icon: <Icon of={Trash2} />, danger: true, onSelect: () => setDeleting(c) },
+    { label: "Delete", icon: <Icon of={Trash2} />, danger: true, onSelect: () => setDeleting(c) },
   ];
 }
 
@@ -51,7 +51,7 @@ export function ChatList(props: { open?: string }) {
         hideLabel
         value={typed()}
         onChange={search}
-        placeholder="Search chats"
+        placeholder="Search Chats"
         icon={<Icon of={Search} />}
         class="[&_input]:text-base md:[&_input]:text-sm"
       />

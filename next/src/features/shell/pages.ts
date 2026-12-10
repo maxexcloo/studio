@@ -4,7 +4,7 @@ import { createSignal } from "solid-js";
 import { hasPlugin, useMe } from "../../queries/settings";
 
 /** The owner's page order. */
-export const PAGES = ["chat", "images", "videos", "dream"] as const;
+const PAGES = ["chat", "images", "videos", "dream"] as const;
 export type Page = (typeof PAGES)[number];
 export const isPage = (name: string): name is Page => (PAGES as readonly string[]).includes(name);
 export const TABS: Record<Page, { icon: typeof Image; label: string }> = {

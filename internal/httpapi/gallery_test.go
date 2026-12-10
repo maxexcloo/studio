@@ -20,9 +20,9 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	var ids []int64
 	for index, kind := range []string{"image", "video", "image"} {
 		record := store.Media{AccountID: 1, Kind: kind, MIME: kind + "/png", Prompt: "River with gum trees", Model: "fixture",
-			SetID: "generation", Verdict: "neutral", CreatedAt: int64(index+1) * 1000}
+			SetID: namedSet(t, f, 1, "generation"), Verdict: "neutral", CreatedAt: int64(index+1) * 1000}
 		if index == 2 {
-			record.SetID = "another"
+			record.SetID = namedSet(t, f, 1, "another")
 			record.Prompt = "City streets"
 		}
 		item, err := f.files.Ingest(t.Context(), fmt.Sprint(index), media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media"))})
@@ -64,11 +64,11 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	if len(sets.Items) != 2 || sets.Items[1].Members != 2 || !sets.Items[1].HasVideo || sets.Items[0].Cover != ids[2] || sets.Items[1].Cover != ids[1] {
 		t.Fatalf("wrong gallery sets: %+v", sets)
 	}
-	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?set=generation&sort=oldest&limit=1", "", nil, 200))
+	first := readJSON[pages[store.Media]](t, request(t, f, "GET", fmt.Sprintf("/api/media?set=%d&sort=oldest&limit=1", *namedSet(t, f, 1, "generation")), "", nil, 200))
 	if len(first.Items) != 1 || first.Items[0].ID != ids[0] || first.NextCursor == "" {
 		t.Fatalf("wrong first set page: %+v", first)
 	}
-	next := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?set=generation&sort=oldest&limit=1&cursor="+first.NextCursor, "", nil, 200))
+	next := readJSON[pages[store.Media]](t, request(t, f, "GET", fmt.Sprintf("/api/media?set=%d&sort=oldest&limit=1&cursor=%s", *namedSet(t, f, 1, "generation"), first.NextCursor), "", nil, 200))
 	if len(next.Items) != 1 || next.Items[0].ID != ids[1] || next.NextCursor != "" {
 		t.Fatalf("wrong second set page: %+v", next)
 	}

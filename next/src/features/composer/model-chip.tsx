@@ -75,7 +75,7 @@ export function ModelChip() {
             hideLabel
             value={q()}
             onChange={setQ}
-            placeholder="Search models"
+            placeholder="Search Models"
             icon={<Icon of={Search} />}
             inputmode="search"
             class="text-base md:text-sm"

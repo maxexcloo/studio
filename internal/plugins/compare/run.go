@@ -301,9 +301,24 @@ func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int,
 }
 
 // claim marks a job as the comparison's: the comparison asked for the work, and its variants'
-// results are one run.
+// results are one set, made with the first.
 func claim(ctx context.Context, tx *sql.Tx, comparison, job int64) error {
-	_, err := tx.ExecContext(ctx, "UPDATE jobs SET origin='compare', origin_ref=?1, result_set='compare:'||?1 WHERE id=?2", strconv.FormatInt(comparison, 10), job)
+	var account int64
+	var set *int64
+	if err := tx.QueryRowContext(ctx, "SELECT account_id,set_id FROM comparisons WHERE id=?", comparison).Scan(&account, &set); err != nil {
+		return err
+	}
+	if set == nil {
+		created, err := store.NewSet(ctx, tx, account, "compare", false)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE comparisons SET set_id=? WHERE id=?", created, comparison); err != nil {
+			return err
+		}
+		set = &created
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE jobs SET origin='compare', origin_ref=?, set_id=? WHERE id=?", strconv.FormatInt(comparison, 10), *set, job)
 	return err
 }
 

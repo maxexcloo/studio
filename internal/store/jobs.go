@@ -6,17 +6,22 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"time"
 )
 
 type Job struct {
-	ResultSet     string `json:"setId,omitempty"`
+	// SetID is the set the job's results join: a named or staged one it was admitted into, else
+	// its group's, made when the group's first result arrives.
+	SetID *int64 `json:"setId,omitempty"`
+	// Staged says the set is Dream's, whose results stay hidden until kept.
+	Staged bool `json:"-"`
+	// Run names the set the job joins within its origin, such as a chat turn; admission finds or
+	// makes it.
+	Run           string `json:"-"`
 	QueuePosition int    `json:"queuePosition"`
 	// GroupID joins jobs admitted together; a lone job is its own group.
-	GroupID   int64  `json:"groupId"`
-	StagedSet string `json:"-"`
-	Retryable bool   `json:"retryable"`
+	GroupID   int64 `json:"groupId"`
+	Retryable bool  `json:"retryable"`
 	// RetryAt is when Studio runs a failed job again by itself, in Unix milliseconds; unset when it won't.
 	RetryAt int64 `json:"retryAt,omitempty"`
 	// Origin, OriginRef and OriginDetail say who asked for the work, as on Media, which its results keep.
@@ -97,8 +102,8 @@ type JobRequestSummary struct {
 
 // jobFields are a job's columns but its request and Studio's settings for running it.
 const jobFields = `id, account_id, kind, provider, model, parent_id, status, progress, error, radiance_id,
-	(SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id), created_at, updated_at, staged_set, queue_position,
-	result_set, status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), fallback, origin, origin_detail, origin_ref, action,
+	(SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id), created_at, updated_at, set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), queue_position,
+	status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), fallback, origin, origin_detail, origin_ref, action,
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id)`
@@ -110,7 +115,7 @@ func scanJob(row scanner) (Job, error) {
 	var s JobRequestSummary
 	var results, loras, references, request, triggers string
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
-		&j.CreatedAt, &j.UpdatedAt, &j.StagedSet, &j.QueuePosition, &j.ResultSet, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
+		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.QueuePosition, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
 		&s.NegativePrompt, &loras, &references, &request, &triggers, &j.UpscaleAfter, &j.Enhance)
 	if err != nil {
@@ -210,6 +215,14 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	if now == 0 {
 		now = time.Now().UnixMilli()
 	}
+	j.Origin = cmp.Or(j.Origin, OriginComposer)
+	if j.SetID == nil && j.Run != "" {
+		set, err := namedSet(ctx, tx, j.AccountID, j.Origin, j.Run, now)
+		if err != nil {
+			return Job{}, err
+		}
+		j.SetID = &set
+	}
 	l := listedOf(j.Request)
 	triggers := []byte("{}")
 	if len(j.LoRATriggers) > 0 {
@@ -220,13 +233,13 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	}
 	var id int64
 	if err := tx.QueryRowContext(ctx, `
-		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, staged_set, result_set, linked, group_id,
+		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, set_id, linked, group_id,
 			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, enhance, prompt, negative_prompt, size, aspect_ratio,
 			seconds, seed, steps, count, loras)
-		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
-		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.StagedSet, j.ResultSet, linked, j.GroupID,
-		cmp.Or(j.Origin, OriginComposer), j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter, j.Enhance, l.prompt, l.negative,
+		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
+		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter, j.Enhance, l.prompt, l.negative,
 		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras,
 		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
 		return j, err
@@ -238,6 +251,37 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 		}
 	}
 	return scanJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE id = ?", id))
+}
+
+// JobSet returns the set a job's results join, making its group's when it has none yet.
+func (s *Store) JobSet(ctx context.Context, account, job int64) (int64, error) {
+	var set int64
+	err := s.Write(ctx, func(tx *sql.Tx) (err error) {
+		set, _, err = jobSet(ctx, tx, account, job)
+		return err
+	})
+	return set, err
+}
+
+// jobSet reads a job's set and whether it is staged. A run is what was submitted together,
+// unless the job joins a set of its own, so a job without one makes its group's.
+func jobSet(ctx context.Context, tx *sql.Tx, account, job int64) (int64, bool, error) {
+	var set *int64
+	var staged bool
+	var group int64
+	var origin string
+	if err := tx.QueryRowContext(ctx, `SELECT set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), coalesce(group_id, id), origin
+		FROM jobs WHERE account_id = ? AND id = ?`, account, job).Scan(&set, &staged, &group, &origin); err != nil {
+		return 0, false, err
+	}
+	if set != nil {
+		return *set, staged, nil
+	}
+	created, err := NewSet(ctx, tx, account, origin, false)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, "UPDATE jobs SET set_id = ? WHERE account_id = ? AND coalesce(group_id, id) = ? AND set_id IS NULL", created, account, group)
+	}
+	return created, false, err
 }
 
 func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
@@ -312,12 +356,19 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var parent *int64
 		var from Origin
-		var action, run, typed string
-		var group int64
+		var action, typed string
 		// Results keep the prompt as typed, @-mentions and all, not the expanded one Radiance ran.
-		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, coalesce(group_id, id), result_set, prompt FROM jobs WHERE account_id = ? AND id = ?",
-			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &group, &run, &typed); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, prompt FROM jobs WHERE account_id = ? AND id = ?",
+			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &typed); err != nil {
 			return err
+		}
+		var set int64
+		var staged bool
+		if j.Kind != "upscale" && len(results) > 0 {
+			var err error
+			if set, staged, err = jobSet(ctx, tx, j.AccountID, j.ID); err != nil {
+				return err
+			}
 		}
 		ids := make([]int64, 0, len(results))
 		for i := range results {
@@ -337,11 +388,8 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			}
 			if j.Kind == "upscale" {
 				results[i].Hidden = true
-			} else if j.StagedSet != "" {
-				results[i].SetID, results[i].Hidden = j.StagedSet, true
 			} else {
-				// A run is what was submitted together, unless the job joins a named one.
-				results[i].SetID = cmp.Or(run, strconv.FormatInt(group, 10))
+				results[i].SetID, results[i].Hidden = &set, staged
 			}
 			if err := insertMedia(ctx, tx, &results[i]); err != nil {
 				return err

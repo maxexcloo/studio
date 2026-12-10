@@ -16,7 +16,7 @@ import type { ChatConversation, ChatMessage } from "studio-web/types";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
 
-export type ChatModel = { id: string; name: string; cloud: boolean };
+type ChatModel = { id: string; name: string; cloud: boolean };
 export type { Thread };
 /** An open conversation's query key. */
 export const chatKey = chatKeys.conversation;

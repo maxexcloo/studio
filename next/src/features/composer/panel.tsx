@@ -15,6 +15,7 @@ import { AssistantChip } from "./assistant";
 import { BuildChip } from "./build";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
+import { EnhanceChip } from "./enhance-chip";
 import { LorasChip } from "./loras";
 import { MaskChip } from "./mask";
 import { ModelChip } from "./model-chip";
@@ -45,7 +46,7 @@ function Estimate(props: { job: StudioRequest<"POST /api/estimate"> }) {
 
 /**
  * The expanded composer under the prompt: the chip rail in Studio's order (Build, Model, References, Mask,
- * LoRAs, Size & Aspect, Count or Length, Seed, Settings, Compare, Presets), then the output switch,
+ * LoRAs, Size & Aspect, Count or Length, Seed, Settings, Enhance, Compare, Presets), then the output switch,
  * Clear, Recent, AI tools, the estimate and Generate.
  */
 export default function Panel(props: { onSent: () => void }) {
@@ -114,6 +115,7 @@ export default function Panel(props: { onSent: () => void }) {
         </Show>
         <SeedChip />
         <SettingsChip />
+        <EnhanceChip />
         <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
           <CompareChip />
         </Show>

@@ -73,11 +73,11 @@ export function PersonFields(props: {
                 </span>
               </Show>
               <Menu
-                label="Image actions"
+                label="Image Actions"
                 trigger={(p) => (
                   <button
                     {...p}
-                    aria-label="Image actions"
+                    aria-label="Image Actions"
                     class="absolute top-1 right-1 grid size-8 place-items-center rounded-full bg-black/60 text-white"
                   >
                     <Icon of={Ellipsis} class="size-4" />
@@ -105,7 +105,7 @@ export function PersonFields(props: {
         <Show when={props.images.length < MAX}>
           <button
             class="grid aspect-square place-items-center rounded-md border border-dashed border-border text-muted hover:text-foreground"
-            aria-label="Add images"
+            aria-label="Add Images"
             aria-expanded={picking() ? "true" : "false"}
             onClick={() => setPicking((p) => !p)}
           >

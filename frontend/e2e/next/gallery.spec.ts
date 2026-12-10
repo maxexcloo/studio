@@ -147,7 +147,7 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   const prompt = unique("An exported pebble");
   await generate(request, { prompt, count: 2 });
   await open(page, "/images");
-  await searchGallery(page, prompt);
+  await (await searchGallery(page, prompt)).press("Enter");
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
   await page.getByRole("button", { name: "Import & Export", exact: true }).click();
   await pick(page, "Export Gallery…");
@@ -215,7 +215,7 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not media") },
   ]);
   await expect(page.getByText("notes.txt couldn't be imported.")).toBeVisible();
-  await expect(viewButton(page)).toHaveText("Uploads");
+  await expect(viewButton(page)).toContainText("Uploads");
   await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
 });
 

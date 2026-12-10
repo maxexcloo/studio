@@ -37,7 +37,7 @@ export function Files() {
     );
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="files">
+      <Toolbar q={q()} onQ={setQ} noun="Files">
         <Button variant="secondary" onClick={() => setAdding(true)}>
           <Icon of={Plus} class="size-4" />
           Add File…
@@ -98,7 +98,7 @@ export function Files() {
                       { label: "Rename…", onSelect: () => setRenaming(f) },
                       { label: "Verify", onSelect: () => check(f) },
                       {
-                        label: "Delete…",
+                        label: "Delete",
                         danger: true,
                         divider: true,
                         onSelect: () => setDeleting(f),

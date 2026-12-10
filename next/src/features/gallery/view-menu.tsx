@@ -70,7 +70,14 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       .filter(Boolean)
       .join(" · ") || noun();
   const viewItems = (): MenuItem[] => [
-    ...VIEWS.filter(([v]) => v !== "comparisons" || hasPlugin(me, "compare")).map(([v, l]) => ({
+    ...TILES.map(([v, l], i) => ({
+      section: i ? undefined : "Tile Size",
+      label: l,
+      checked: c().tile === v,
+      onSelect: () => choose(props.kind, { tile: v }),
+    })),
+    ...VIEWS.filter(([v]) => v !== "comparisons" || hasPlugin(me, "compare")).map(([v, l], i) => ({
+      divider: i === 0,
       label: l === "All" ? `All ${noun()}` : l,
       checked: c().view === v && !c().saved,
       onSelect: () => {
@@ -142,12 +149,6 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           },
         ]
       : []),
-    ...TILES.map(([v, l], i) => ({
-      section: i ? undefined : "Tile Size",
-      label: l,
-      checked: c().tile === v,
-      onSelect: () => choose(props.kind, { tile: v }),
-    })),
   ];
   return (
     <Menu

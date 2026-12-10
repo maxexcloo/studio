@@ -1,5 +1,4 @@
 import { ChevronDown } from "lucide";
-import { toast } from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
 import { useAddToCollection, useCollections } from "../../queries/views";
@@ -92,10 +91,7 @@ export function CollectionMenu(props: { ids: number[] }) {
     ...(collections.isSuccess ? (collections.data ?? []) : []).map((c) => ({
       label: c.name,
       hint: String(c.count),
-      onSelect: () =>
-        void addTo
-          .mutate({ collection: c.id, ids: props.ids })
-          .then(() => toast(`Added to ${c.name}`), noop),
+      onSelect: () => void addTo.mutate({ collection: c.id, ids: props.ids }).catch(noop),
     })),
     {
       divider: true,
@@ -105,8 +101,7 @@ export function CollectionMenu(props: { ids: number[] }) {
           title: "New Collection",
           label: "Name",
           action: "Create",
-          run: (name) =>
-            void addTo.mutate({ name, ids: props.ids }).then(() => toast(`Added to ${name}`), noop),
+          run: (name) => void addTo.mutate({ name, ids: props.ids }).catch(noop),
         }),
     },
   ];

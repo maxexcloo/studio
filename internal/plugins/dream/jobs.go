@@ -90,6 +90,10 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 		in.References = []int64{frame.ID}
 	}
+	set, err := s.cardSet(ctx, a.ID, c.ID)
+	if err != nil {
+		return nil, err
+	}
 	jobs := make([]store.Job, 0, c.Members)
 	seed := rand.Uint32()
 	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
@@ -136,7 +140,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if err != nil {
 			return nil, fmt.Errorf("encode Dream input: %w", err)
 		}
-		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, StagedSet: stagedSet(c.ID), Origin: "dream",
+		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, SetID: &set, Origin: "dream",
 			Action: cardActions[c.Source]}
 		for _, id := range in.References {
 			job.References = append(job.References, store.Reference{ID: id})
@@ -152,6 +156,26 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		jobs = append(jobs, job)
 	}
 	return jobs, nil
+}
+
+// cardSet returns the staged set a card's results join, making it the first time.
+func (s *service) cardSet(ctx context.Context, account, card int64) (int64, error) {
+	var set *int64
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT set_id FROM dream_cards WHERE id=? AND account_id=?", card, account).Scan(&set); err != nil || set != nil {
+			return err
+		}
+		created, err := store.NewSet(ctx, tx, account, "dream", true)
+		if err == nil {
+			set = &created
+			_, err = tx.ExecContext(ctx, "UPDATE dream_cards SET set_id=? WHERE id=?", created, card)
+		}
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return *set, nil
 }
 
 // constrain keeps a project card's request within the project's limits.

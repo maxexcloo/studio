@@ -113,7 +113,7 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 // publishPrompt tells the account's clients about the Recent prompt a job's insert recorded.
 func (q *Queue) publishPrompt(ctx context.Context, job store.Job) {
 	var request struct{ Prompt string }
-	if job.StagedSet != "" || json.Unmarshal(job.Request, &request) != nil || request.Prompt == "" {
+	if job.Staged || json.Unmarshal(job.Request, &request) != nil || request.Prompt == "" {
 		return
 	}
 	if record, err := q.db.RecordedPrompt(ctx, job.AccountID, request.Prompt); err == nil {
@@ -249,8 +249,8 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	job.AccountID, job.Request = a.ID, body
 	if from, ok := ctx.Value(originKey{}).(jobOrigin); ok && job.Origin == "" {
 		job.Origin, job.OriginRef, job.OriginDetail = from.Kind, from.Ref, from.Detail
-		if job.ResultSet == "" && job.StagedSet == "" {
-			job.ResultSet = from.run
+		if job.SetID == nil {
+			job.Run = from.run
 		}
 	}
 	if job.Kind == "upscale" {

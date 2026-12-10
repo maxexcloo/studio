@@ -2,6 +2,7 @@ import { Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { JSONValue, LibraryEntry } from "studio-web/types";
 
+import { count } from "../../lib/format";
 import { useLibraryItems, useProposals, useSaveItem } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -12,31 +13,29 @@ import { SECTIONS } from "../composer/phrases";
 import { Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
-import { dataOf, Heading, RecordRow, Rows, Toolbar } from "./parts";
+import { dataOf, Heading, Nothing, RecordRow, Rows, Toolbar } from "./parts";
 
 type Type = "presets" | "styles" | "phrases" | "packs";
-const TYPES: { value: Type; label: string; noun: string; empty: string; data?: JSONValue }[] = [
+const TYPES: { value: Type; label: string; one: string; empty?: string; data?: JSONValue }[] = [
   {
     value: "presets",
     label: "Presets",
-    noun: "presets",
-    empty: "No presets. Save one from the composer’s Presets.",
+    one: "Preset",
+    empty: "No presets yet. Save one from the composer’s Presets.",
   },
   {
     value: "styles",
     label: "Templates",
-    noun: "templates",
-    empty: "No templates yet.",
+    one: "Template",
     data: { kind: "improve", instruction: "" },
   },
   {
     value: "phrases",
     label: "Phrases",
-    noun: "phrases",
-    empty: "No phrases yet.",
+    one: "Phrase",
     data: { section: "subject", phrase: "" },
   },
-  { value: "packs", label: "Packs", noun: "packs", empty: "No packs yet.", data: { phrases: {} } },
+  { value: "packs", label: "Packs", one: "Pack", data: { phrases: {} } },
 ];
 const MENUS = [
   { value: "animate", label: "Animate" },
@@ -97,7 +96,7 @@ export function Prompts() {
             ...SECTIONS.map((s) => ({ title: s.name, rows: of(s.id) })),
             { title: "Other", rows: shown().filter((e) => !known(e)) },
           ]
-        : [{ title: about().label, rows: shown() }]
+        : [{ title: count(shown().length, about().one), rows: shown() }]
     ).filter((g) => g.rows.length);
   };
   const drafts = () =>
@@ -131,7 +130,7 @@ export function Prompts() {
     });
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun={about().noun}>
+      <Toolbar q={q()} onQ={setQ} noun={about().label}>
         <Segmented label="Type" value={type()} onChange={setType} options={TYPES} />
         <Show when={about().data}>
           {(data) => (
@@ -140,7 +139,7 @@ export function Prompts() {
               onClick={() => openEditor({ entry: { ...blank(type()), data: data() }, isNew: true })}
             >
               <Icon of={Plus} class="size-4" />
-              New
+              New {about().one}
             </Button>
           )}
         </Show>
@@ -167,9 +166,9 @@ export function Prompts() {
       <For
         each={groups()}
         fallback={
-          <p class="py-8 text-center text-sm text-muted">
-            {rows().length ? `Nothing matches “${q()}”.` : about().empty}
-          </p>
+          <Nothing noun={about().label.toLowerCase()} filtered={!!q().trim()}>
+            {about().empty}
+          </Nothing>
         }
       >
         {(g) => (

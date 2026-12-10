@@ -28,8 +28,10 @@ type comparison struct {
 	ParentID   *int64 `json:"parentId,omitempty"`
 	SourceID   *int64 `json:"sourceId,omitempty"`
 	// Seed is the seed every variant shares, if they share one.
-	Seed     *int64    `json:"seed,omitempty"`
-	WinnerID *int64    `json:"winnerId,omitempty"`
+	Seed     *int64 `json:"seed,omitempty"`
+	WinnerID *int64 `json:"winnerId,omitempty"`
+	// SetID is the set the comparison's results share, once it has any.
+	SetID    *int64    `json:"setId,omitempty"`
 	Variants []variant `json:"variants"`
 }
 
@@ -164,7 +166,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			SELECT * FROM runs WHERE ?9='' OR status=?9
 			ORDER BY `+order+` LIMIT ?10 OFFSET ?12
 		)
-		SELECT id,title,prompt,status,created_at,archived_at,parent_id,source_id,winner_id,
+		SELECT id,title,prompt,status,created_at,archived_at,parent_id,source_id,winner_id,set_id,
 		 (SELECT iif(count(*)=count(seed) AND count(DISTINCT seed)=1,min(seed),NULL)
 				FROM comparison_variants WHERE comparison_id=page.id),
 		 (SELECT json_group_array(json_object('position',v.position,'label',v.label,'kind',v.kind,'provider',v.provider,
@@ -183,7 +185,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 			var c comparison
 			var data []byte
 			if err := rows.Scan(&c.ID, &c.Title, &c.Prompt, &c.Status, &c.CreatedAt, &c.ArchivedAt,
-				&c.ParentID, &c.SourceID, &c.WinnerID, &c.Seed, &data); err != nil {
+				&c.ParentID, &c.SourceID, &c.WinnerID, &c.SetID, &c.Seed, &data); err != nil {
 				return c, err
 			}
 			var variants []struct {

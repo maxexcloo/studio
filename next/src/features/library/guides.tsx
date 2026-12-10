@@ -1,13 +1,14 @@
 import { Plus } from "lucide";
 import { createSignal, For } from "solid-js";
 
+import { count } from "../../lib/format";
 import { useLibraryItems } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { blank, openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
-import { dataOf, RecordRow, Rows, Toolbar } from "./parts";
+import { dataOf, Heading, Nothing, RecordRow, Rows, Toolbar } from "./parts";
 
 /** Guides: how to prompt each model family, and which models use each. */
 export function Guides() {
@@ -26,7 +27,7 @@ export function Guides() {
       .map((b) => modelName(models.data, (b.data as { model: string }).model));
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="guides">
+      <Toolbar q={q()} onQ={setQ} noun="Guides">
         <Button
           variant="secondary"
           onClick={() =>
@@ -34,14 +35,12 @@ export function Guides() {
           }
         >
           <Icon of={Plus} class="size-4" />
-          New
+          New Guide
         </Button>
       </Toolbar>
+      <Heading>{count(shown().length, "Guide")}</Heading>
       <Rows>
-        <For
-          each={shown()}
-          fallback={<p class="py-8 text-center text-sm text-muted">No guides match.</p>}
-        >
+        <For each={shown()} fallback={<Nothing noun="guides" filtered={!!q().trim()} />}>
           {(g) => (
             <RecordRow
               name={g.name}

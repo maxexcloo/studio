@@ -38,14 +38,11 @@ export function useRecordMenu() {
           },
         ]
       : []),
-    { label: "Edit…", onSelect: () => openEditor({ entry: e }) },
+    { label: "Edit", onSelect: () => openEditor({ entry: e }) },
     ...extra,
     {
       label: "Copy ID",
-      onSelect: () => {
-        void copy(e.id);
-        toast(`Copied ${e.id}`);
-      },
+      onSelect: () => void copy(e.id),
     },
     { label: "Download", onSelect: () => exportEntry(e) },
     { label: "Duplicate…", onSelect: () => openEditor({ entry: blank(e.kind, e), isNew: true }) },
