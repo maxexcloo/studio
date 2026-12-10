@@ -51,12 +51,10 @@ export function ViewerChrome(props: {
   ui: boolean;
   wide: boolean;
   strip: boolean;
-  sheet: boolean;
   onClose: () => void;
   onHidePanel: () => void;
   onPick: (m: StoreMedia) => void;
   onRun: (j: StoreJob) => void;
-  onSheet: (open: boolean) => void;
   onStar: () => void;
   onDetails: () => void;
   prompting: boolean;
@@ -173,11 +171,21 @@ export function ViewerChrome(props: {
           </aside>
         </Show>
       </div>
-      <Show when={!desktop()}>
-        <Sheet open={props.sheet} onOpenChange={props.onSheet} title="Details" snaps={[0, 0.45]}>
-          <Details item={it()} />
-        </Sheet>
-      </Show>
     </Portal>
+  );
+}
+
+/** A phone's Details sit outside the chrome's portal: a portal within it gets no delegated clicks. */
+export function DetailsSheet(props: {
+  item: StoreMedia;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Show when={!desktop()}>
+      <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Details" snaps={[0, 0.45]}>
+        <Details item={props.item} />
+      </Sheet>
+    </Show>
   );
 }

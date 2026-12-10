@@ -15,14 +15,13 @@ import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { local } from "../settings/local";
-import { ViewerChrome, PANEL } from "./chrome";
+import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { viewerPath } from "./link";
 import { usePosition } from "./position";
+import { ready } from "./rows";
 import { modal, slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
 
 const [layout, saveLayout] = persisted("viewer", { panel: true });
-const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
-  q.isSuccess ? q.data : undefined;
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
 export default function Viewer() {
@@ -269,31 +268,32 @@ export default function Viewer() {
   return (
     <Show when={item()}>
       {(it) => (
-        <ViewerChrome
-          item={it()}
-          list={list()}
-          position={position()}
-          models={ready(models)}
-          actions={actions}
-          job={job()}
-          video={video()}
-          ui={ui()}
-          wide={wide()}
-          strip={strip()}
-          sheet={sheet()}
-          onClose={() => pswp?.close()}
-          onHidePanel={() => saveLayout({ panel: false })}
-          onPick={goTo}
-          onRun={setFollowing}
-          onSheet={setSheet}
-          onStar={() => star(it())}
-          onDetails={showDetails}
-          prompting={prompting()}
-          retry={
-            last() && source.isFetchNextPageError ? () => void source.fetchNextPage() : undefined
-          }
-          onPrompt={setPrompting}
-        />
+        <>
+          <ViewerChrome
+            item={it()}
+            list={list()}
+            position={position()}
+            models={ready(models)}
+            actions={actions}
+            job={job()}
+            video={video()}
+            ui={ui()}
+            wide={wide()}
+            strip={strip()}
+            onClose={() => pswp?.close()}
+            onHidePanel={() => saveLayout({ panel: false })}
+            onPick={goTo}
+            onRun={setFollowing}
+            onStar={() => star(it())}
+            onDetails={showDetails}
+            prompting={prompting()}
+            retry={
+              last() && source.isFetchNextPageError ? () => void source.fetchNextPage() : undefined
+            }
+            onPrompt={setPrompting}
+          />
+          <DetailsSheet item={it()} open={sheet()} onOpenChange={setSheet} />
+        </>
       )}
     </Show>
   );
