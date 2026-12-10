@@ -132,7 +132,7 @@ export const templateTools = (
 });
 
 /** The main Improve Prompt styles, which lead General in this order; the rest sit under Styles. */
-const mainStyles = ["enhance", "guide", "structure", "concise", "fix"].map((id) => `improve:${id}`);
+const mainStyles = ["enhance", "tidy", "structure", "concise", "fix"].map((id) => `improve:${id}`);
 
 /**
  * Improve Prompt's styles, the last used checked; with one style or none it is a single Improve

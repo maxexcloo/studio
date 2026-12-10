@@ -44,6 +44,8 @@ type service struct {
 	libreChatEvery time.Duration
 	// running stops each conversation's running turn, by conversation.
 	running map[string]context.CancelCauseFunc
+	// enhanced keeps the prompts written for jobs that ask for enhancement.
+	enhanced enhanceMemo
 }
 
 var errInput = errors.New("Invalid Chat input")
@@ -87,7 +89,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
-		Migrations: migrations, Init: s.initial, Tools: s.tools(),
+		Migrations: migrations, Init: s.initial, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
 		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation"},
 		Tasks:  tasks,
 		Routes: []plugin.Route{

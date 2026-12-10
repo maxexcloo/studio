@@ -328,6 +328,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		}
 		params := map[string]json.RawMessage{}
 		maps.Copy(params, input.Settings)
+		params["enhance"] = asWritten
 		params["prompt"], _ = json.Marshal(result.Prompts[i].Prompt)
 		if input.Seconds > 0 {
 			params["seconds"], _ = json.Marshal(strconv.FormatFloat(input.Seconds, 'f', -1, 64))

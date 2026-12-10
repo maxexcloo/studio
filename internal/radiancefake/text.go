@@ -120,6 +120,12 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {
 		parts = []string{reply}
 	}
+	// "fixture:system" replies with the system message, so a test can read the instruction sent.
+	if content == "fixture:system" {
+		var system string
+		_ = json.Unmarshal(input.Messages[0].Content, &system)
+		parts = []string{system}
+	}
 	// "fixture:hold <text>" streams the text, then holds the reply open until the request ends.
 	held, hold := strings.CutPrefix(content, "fixture:hold ")
 	if hold {
