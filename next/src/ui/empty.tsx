@@ -8,7 +8,7 @@ import { Icon } from "./icon";
 export const Empty = (props: { children: JSX.Element; action?: JSX.Element; class?: string }) => (
   <div
     class={[
-      "flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-muted",
+      "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-8 text-center text-sm text-muted",
       props.class,
     ]}
   >
