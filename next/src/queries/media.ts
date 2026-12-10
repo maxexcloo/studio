@@ -83,9 +83,9 @@ export function useRating() {
   return {
     star: (m: StoreMedia) =>
       verdict.mutate({ id: m.id, verdict: m.verdict === "star" ? "neutral" : "star" }),
-    hide: (m: Media, on = m.verdict !== "hide") =>
+    hide: (m: StoreMedia, on = m.verdict !== "hide") =>
       verdict.mutate({ id: m.id, verdict: on ? "hide" : "neutral" }),
-    report: (m: Media, issue: string) => report.mutate({ id: m.id, issue }),
+    report: (m: StoreMedia, issue: string) => report.mutate({ id: m.id, issue }),
   };
 }
 
