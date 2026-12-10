@@ -1,7 +1,7 @@
 import { api } from "../../api/client.ts";
 import { queryOptions } from "../../cache/options.ts";
 
-/** Every cloud query sits under one root; `cloud.quota` keeps the day's use current. */
+/** Every cloud query sits under one root. */
 export const cloudKeys = {
   credits: ["plugin", "cloud", "credits"],
   fallbacks: ["plugin", "cloud", "fallbacks"],

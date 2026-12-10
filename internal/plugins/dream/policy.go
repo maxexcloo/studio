@@ -112,16 +112,12 @@ func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind
 	if preferred != nil {
 		q.Limit = min(q.Limit, *preferred)
 	}
-	var extra int
 	err = tx.QueryRowContext(ctx, `SELECT
-		coalesce((SELECT extra FROM dream_quota WHERE account_id=?1 AND kind=?2 AND day=?3),0),
 		count(j.id),
 		count(CASE WHEN j.id>coalesce((SELECT last_job_id FROM dream_quota_resets WHERE account_id=?1 AND kind=?2 AND day=?3),0) THEN 1 END)
 		FROM jobs j JOIN dream_jobs d ON d.job_id=j.id
 		WHERE j.account_id=?1 AND j.kind IN (?2,'cloud.'||?2) AND j.created_at>=?4 AND j.created_at<?5`,
-		account, kind, start.Format(time.DateOnly), start.UnixMilli(), start.Add(24*time.Hour).UnixMilli()).Scan(&extra, &q.Admitted, &q.Used)
-	q.Limit += extra
-	q.Ceiling += extra
+		account, kind, start.Format(time.DateOnly), start.UnixMilli(), start.Add(24*time.Hour).UnixMilli()).Scan(&q.Admitted, &q.Used)
 	return q, err
 }
 
@@ -249,49 +245,5 @@ func (s *service) resetLimit(w http.ResponseWriter, r *http.Request, a store.Acc
 		s.Publish(a.ID, "quota", map[string]any{"kind": input.Kind, "quota": q})
 		s.signal(a.ID)
 		plugin.JSON(w, http.StatusOK, q)
-	}
-}
-
-// raise adds to an account's allowance for today, as an administrator.
-func (s *service) raise(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator {
-		replyError(w, store.ErrForbidden)
-		return
-	}
-	id, ok := plugin.PathID(w, r, "id", "account")
-	if !ok {
-		return
-	}
-	var input struct {
-		Kind       string
-		Additional int
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if len(s.models(input.Kind, store.BackendRadiance))+len(s.models(input.Kind, store.BackendCloud)) == 0 || input.Additional <= 0 || input.Additional > 1000 {
-		plugin.Problem(w, 400, "Choose a configured kind and raise today’s limit by 1 to 1,000")
-		return
-	}
-	ctx := r.Context()
-	if _, err := s.Store.EnabledAccount(ctx, id); !replyError(w, err) {
-		return
-	}
-	now := time.Now()
-	var q quota
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO dream_quota VALUES (?,?,?,?)
-			ON CONFLICT(account_id,day,kind) DO UPDATE SET extra=extra+excluded.extra`,
-			id, now.UTC().Format(time.DateOnly), input.Kind, input.Additional)
-		if err != nil {
-			return err
-		}
-		q, err = s.allowance(ctx, tx, id, input.Kind, now)
-		return err
-	})
-	if replyError(w, err) {
-		s.Publish(id, "quota", map[string]any{"kind": input.Kind, "quota": q})
-		s.signal(id)
-		plugin.JSON(w, 200, q)
 	}
 }

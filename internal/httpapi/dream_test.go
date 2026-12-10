@@ -146,19 +146,17 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	waitDream(t, events, "dream.card", "decided")
 	cards = dreamCards(t, f)
 	if len(cards) != 1 || cards[0].Status != "pending" || cards[0].ParentCardID == nil || *cards[0].ParentCardID != c.ID || jobs.Load() != 3 {
-		t.Fatalf("love variation should wait for quota: %+v, jobs %d", cards, jobs.Load())
+		t.Fatalf("love variation should wait for the limit: %+v, jobs %d", cards, jobs.Load())
 	}
 	variationID := cards[0].ID
 	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 3 {
 		t.Fatalf("love did not contribute feedback: %+v", e)
 	}
-	if q := readJSON[struct{ Limit, Used int }](t, request(t, f, "POST", dreamAPI+"/accounts/1/quota", `{"kind":"image","additional":2}`, nil, 200)); q.Limit != 4 || q.Used != 2 {
-		t.Fatalf("wrong raised quota: %+v", q)
-	}
+	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	cards = dreamCards(t, f)
 	if len(cards) != 1 || cards[0].ID != variationID || len(cards[0].Jobs) != 2 || jobs.Load() != 5 {
-		t.Fatalf("raised quota did not release the variations: %+v", cards)
+		t.Fatalf("a larger limit did not release the variations: %+v", cards)
 	}
 	variation := cards[0]
 	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()

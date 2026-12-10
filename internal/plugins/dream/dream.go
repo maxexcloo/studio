@@ -118,7 +118,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/cards/{id}/variations", Handler: s.access(s.variations)},
 			{Method: "DELETE", Path: "/discarded", Handler: s.access(s.deleteDiscards)},
 			{Method: "POST", Path: "/discarded/{id}/accept", Handler: s.access(s.acceptDiscard)},
-			{Method: "POST", Path: "/accounts/{id}/quota", Handler: s.raise},
 		},
 	}, nil
 }

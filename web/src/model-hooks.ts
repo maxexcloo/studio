@@ -28,7 +28,7 @@ export function useModelName() {
   return useCallback((id: string) => names.get(id) || modelName(id), [names]);
 }
 
-/** The cloud plugin's day of use against the account's limit, which `cloud.quota` keeps current. */
+/** The cloud plugin's day of use against the account's limit. */
 export function useCloudUsage(enabled: boolean) {
   return useQuery({ ...cloudQueries.usage(), enabled }).data;
 }
