@@ -10,7 +10,7 @@ import type {
   StoreWorkDefaultsInput,
 } from "studio-web/types";
 
-import { queryClient } from "./client";
+import { queryClient, withRollback } from "./client";
 import { useCloud } from "./models";
 import { optimistic } from "./settings";
 
@@ -115,11 +115,14 @@ export const useDeleteFailed = () =>
   }));
 /** Holds every account's queue; the queue cache keeps its counts and takes the new hold. */
 export const useHoldQueue = () =>
-  useMutation(() => ({
-    mutationFn: (paused: boolean) => api.request("PUT /api/admin/queue", { body: { paused } }),
-    onMutate: (paused) => optimistic<StoreQueueState>(keys.queue, (q) => ({ ...q, held: paused })),
-    onError: (_e, _p, context) => context?.rollBack(),
-  }));
+  useMutation(() =>
+    withRollback({
+      mutationFn: (paused: boolean) => api.request("PUT /api/admin/queue", { body: { paused } }),
+      onMutate: (paused) =>
+        optimistic<StoreQueueState>(keys.queue, (q) => ({ ...q, held: paused })),
+      onError: (_e, _p, context) => context?.rollBack(),
+    }),
+  );
 export const useInterfaceUsageChange = () =>
   useMutation(() => ({
     mutationFn: (enabled?: boolean): Promise<unknown> =>
