@@ -21,7 +21,7 @@ func TestUnembeddedFollowsVectors(t *testing.T) {
 	items := make([]Media, 3)
 	err = db.Write(ctx, func(tx *sql.Tx) error {
 		for i := range items {
-			items[i] = Media{AccountID: a.ID, Kind: "image", Path: string(rune('a' + i)), MIME: "image/png", Params: []byte("{}")}
+			items[i] = Media{AccountID: a.ID, Kind: "image", Path: string(rune('a' + i)), MIME: "image/png"}
 			if err := insertMedia(ctx, tx, &items[i]); err != nil {
 				return err
 			}
@@ -70,7 +70,7 @@ func TestAVersionKeepsItsGroupsTitle(t *testing.T) {
 	}
 	insert := func(m Media) Media {
 		t.Helper()
-		m.AccountID, m.Kind, m.MIME, m.Params = a.ID, "image", "image/png", []byte("{}")
+		m.AccountID, m.Kind, m.MIME = a.ID, "image", "image/png"
 		if err := db.Write(ctx, func(tx *sql.Tx) error { return insertMedia(ctx, tx, &m) }); err != nil {
 			t.Fatal(err)
 		}

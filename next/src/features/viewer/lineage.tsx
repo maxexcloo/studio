@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf, thumbUrl } from "../../api/media";
+import { aspectOf, thumbUrl } from "../../api/media";
 import { useDerived, useVersions } from "../../queries/media";
 import { viewerPath } from "./link";
 import { Section, ready } from "./rows";
@@ -18,13 +18,12 @@ const ACTIONS: Record<string, string> = {
 
 /** What changed from the parent: the action plus any setting that differs. */
 function changes(m: StoreMedia, parent: StoreMedia) {
-  const a = paramsOf(m),
-    b = paramsOf(parent),
+  const a = { ...m.settings, aspect: aspectOf(m) },
+    b = { ...parent.settings, aspect: aspectOf(parent) },
     out = [m.action ? (ACTIONS[m.action] ?? m.action) : "New version"];
   if (m.model !== parent.model) out.push(`model ${parent.model} → ${m.model}`);
-  for (const k of ["steps", "guidance", "seed", "aspectRatio"] as const)
-    if (a[k] !== undefined && a[k] !== b[k])
-      out.push(`${k === "aspectRatio" ? "aspect" : k} ${b[k] ?? "–"} → ${a[k]}`);
+  for (const k of ["steps", "guidance", "seed", "aspect"] as const)
+    if (a[k] !== undefined && a[k] !== b[k]) out.push(`${k} ${b[k] ?? "–"} → ${a[k]}`);
   if (m.prompt !== parent.prompt && m.action !== "upscale") out.push("prompt changed");
   if (m.width !== parent.width)
     out.push(`${parent.width}×${parent.height} → ${m.width}×${m.height}`);

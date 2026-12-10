@@ -3,7 +3,6 @@ import { ArrowUp, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf } from "../../api/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
@@ -43,7 +42,7 @@ export function PromptField(props: {
     if (!changed()) return;
     props.actions.again(m, {
       prompt: text().trim(),
-      ...(proposal() && { seed: paramsOf(m).seed }),
+      ...(proposal() && { seed: m.settings.seed }),
     });
     drafts.delete(m.id);
     props.onDone();

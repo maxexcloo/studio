@@ -53,17 +53,17 @@ func TestImportsKeepTheirAIMetadata(t *testing.T) {
 	if err := os.WriteFile(path, pngWith([2]string{"tEXt", "parameters\x00a gum tree\nSteps: 9, Seed: 99, Model: sdxl"}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	record := store.Media{Kind: "image", Params: json.RawMessage(`{"source":"https://example.com/p"}`)}
+	record := store.Media{Kind: "image", SourceMetadata: json.RawMessage(`{"source":"https://example.com/p"}`)}
 	keepAIMetadata(&record, path)
-	var params map[string]any
-	_ = json.Unmarshal(record.Params, &params)
-	if record.Prompt != "a gum tree" || params["seed"] != float64(99) || params["model_name"] != "sdxl" ||
-		params["metadata"] != "Automatic1111" || params["source"] != "https://example.com/p" {
-		t.Fatalf("record = %q %v", record.Prompt, params)
+	var metadata map[string]any
+	_ = json.Unmarshal(record.SourceMetadata, &metadata)
+	if record.Prompt != "a gum tree" || record.Settings.Seed == nil || *record.Settings.Seed != 99 || metadata["model_name"] != "sdxl" ||
+		metadata["metadata"] != "Automatic1111" || metadata["source"] != "https://example.com/p" {
+		t.Fatalf("record = %q %+v %v", record.Prompt, record.Settings, metadata)
 	}
 	generated := store.Media{Kind: "image", Prompt: "made here"}
 	keepAIMetadata(&generated, path)
-	if generated.Prompt != "made here" || generated.Params != nil {
+	if generated.Prompt != "made here" || generated.SourceMetadata != nil || generated.Settings.Seed != nil {
 		t.Fatalf("a generated item's settings changed: %+v", generated)
 	}
 }

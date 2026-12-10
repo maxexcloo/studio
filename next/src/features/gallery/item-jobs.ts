@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import type { JSONValue, StoreJob, StoreMedia, StudioRequest } from "studio-web/types";
 
-import { paramsOf } from "../../api/media";
+import { aspectOf } from "../../api/media";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
 import { useModels, type Model } from "../../queries/models";
@@ -59,14 +59,14 @@ export function useItemJobs(options: Options) {
   const run = (job: StudioRequest<"POST /api/jobs">) =>
     submit.mutate(job).then((j) => options.onJob?.(j), noop);
   const base = (m: StoreMedia) => {
-    const p = paramsOf(m);
+    const s = m.settings;
     return {
       prompt: m.prompt,
-      aspectRatio: p.aspectRatio,
-      steps: p.steps,
-      guidance: p.guidance,
-      negativePrompt: p.negativePrompt,
-      loras: p.loras,
+      aspectRatio: aspectOf(m),
+      steps: s.steps,
+      guidance: s.guidance,
+      negativePrompt: s.negative,
+      loras: s.loras?.map(({ name, strength }) => ({ name, strength })),
     };
   };
   const again = (m: StoreMedia, extra: Record<string, unknown> = {}) =>
@@ -95,7 +95,7 @@ export function useItemJobs(options: Options) {
         prompt: `${prompt.toLowerCase()}, ${m.prompt}`,
         references: [m.id],
         seconds: choices.length() || undefined,
-        aspectRatio: paramsOf(m).aspectRatio ?? "",
+        aspectRatio: aspectOf(m) ?? "",
       }),
     });
   const upscale = (m: StoreMedia, scale: number) =>

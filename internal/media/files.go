@@ -234,11 +234,11 @@ func (f *Files) Open(record store.Media, thumb bool) (*os.File, error) {
 	return os.Open(filepath.Join(f.root, record.Path))
 }
 
-// FileName is the name an original arrived with, kept in params.fileName, else the name Download
+// FileName is the name an original arrived with, kept in its source metadata, else the name Download
 // saves it under.
 func FileName(record store.Media) string {
 	var params struct{ FileName string }
-	if json.Unmarshal(record.Params, &params) == nil && params.FileName != "" {
+	if json.Unmarshal(record.SourceMetadata, &params) == nil && params.FileName != "" {
 		return params.FileName
 	}
 	_, subtype, _ := strings.Cut(record.MIME, "/")

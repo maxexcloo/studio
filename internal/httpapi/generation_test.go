@@ -112,7 +112,7 @@ func TestImageWorkflowAndTrash(t *testing.T) {
 	}
 	item := earlier.Items[0]
 	if item.Width != 1 || item.Height != 1 || item.MIME != "image/png" || item.Prompt != "a gum tree" ||
-		!strings.Contains(string(item.Params), `"seed":18446744073709551615`) {
+		item.Settings.Seed == nil || *item.Settings.Seed != 18446744073709551615 {
 		t.Fatalf("unexpected media metadata: %+v", item)
 	}
 	path := fmt.Sprintf("/api/media/%d", item.ID)

@@ -29,7 +29,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	put := func(account int64, kind, body string) store.Media {
 		t.Helper()
 		item, err := f.files.Ingest(t.Context(), "admin:"+body, media.Input{
-			Record: store.Media{AccountID: account, Kind: kind, MIME: "image/png", Prompt: body, Model: "fixture", Params: json.RawMessage("{}")},
+			Record: store.Media{AccountID: account, Kind: kind, MIME: "image/png", Prompt: body, Model: "fixture"},
 			Body:   io.NopCloser(strings.NewReader(body)),
 		})
 		if err != nil {

@@ -71,7 +71,7 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit i
 	if source == "animate" {
 		since = 0
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.prompt,m.model,m.params,
+	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.prompt,m.model,m.settings,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like'))
@@ -85,18 +85,28 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit i
 	}
 	return store.Collect(rows, func(rows *sql.Rows) (base, error) {
 		var b base
-		var params []byte
+		var settings []byte
 		var refs []byte
-		if err := rows.Scan(&b.id, &b.prompt, &b.model, &params, &b.projectID, &refs, &b.dreamKept); err != nil {
+		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &b.dreamKept); err != nil {
 			return b, err
 		}
 		_ = json.Unmarshal(refs, &b.references)
-		_ = json.Unmarshal(params, &b.params)
-		if b.params == nil {
-			b.params = map[string]any{}
-		}
+		b.params = requestOf(settings, "image")
 		return b, nil
 	})
+}
+
+// requestOf reads an item's settings as the request fields of a local job of the kind.
+func requestOf(settings []byte, kind string) map[string]any {
+	var s store.Settings
+	_ = json.Unmarshal(settings, &s)
+	out := map[string]any{}
+	for key, raw := range s.Fields(kind, store.ProviderRadiance) {
+		var value any
+		_ = json.Unmarshal(raw, &value)
+		out[key] = value
+	}
+	return out
 }
 
 // carried is what new work keeps from its source: its LoRAs, size, steps and guidance.

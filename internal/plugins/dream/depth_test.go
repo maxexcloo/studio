@@ -331,8 +331,8 @@ func seedReef(ctx context.Context, tx *sql.Tx, account int64, reports int) error
 		if i < reports {
 			review, note = "reviewed", "Hands are wrong"
 		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at,review,issue)
-			VALUES (?,'image','x',1,1,0,'image/png','reef','m','{}','',?,?,?) RETURNING id`, account, now, review, note).Scan(&media); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at,review,issue)
+			VALUES (?,'image','x',1,1,0,'image/png','reef','m','',?,?,?) RETURNING id`, account, now, review, note).Scan(&media); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,project_id)
@@ -472,8 +472,8 @@ func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
 	s := &service{Store: db, proposals: &proposals, reviews: &reviews}
 	var card, media int64
 	err := db.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,params,set_id,created_at)
-			VALUES (?,'image','x',1,1,0,'image/png','reef','m','{}','',0) RETURNING id`, a.ID).Scan(&media); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,set_id,created_at)
+			VALUES (?,'image','x',1,1,0,'image/png','reef','m','',0) RETURNING id`, a.ID).Scan(&media); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at)

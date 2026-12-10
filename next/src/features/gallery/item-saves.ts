@@ -1,7 +1,7 @@
 import { toast } from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf } from "../../api/media";
+import { aspectOf } from "../../api/media";
 import { useSaveItem } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { json, noop, type useItemJobs } from "./item-jobs";
@@ -35,7 +35,7 @@ export function useItemSaves(base: ReturnType<typeof useItemJobs>["base"]) {
         kind: "presets",
         id: slug(name),
         name,
-        description: `${modelName(ready(models), m.model)} · ${paramsOf(m).aspectRatio ?? ""}`,
+        description: `${modelName(ready(models), m.model)} · ${aspectOf(m) ?? ""}`,
         data: json({ output: m.kind, model: m.model, ...base(m), cover: m.id }),
         uncensored: false,
         version: 1,

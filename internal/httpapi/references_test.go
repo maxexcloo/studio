@@ -22,37 +22,8 @@ import (
 
 func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	t.Parallel()
-	var mu sync.Mutex
-	// sent holds each POST's fields as JSON and, for a multipart form, its file parts' bytes.
-	sent := map[string]map[string]json.RawMessage{}
-	files := map[string]map[string][]byte{}
-	fake := radiancefake.New()
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			body, _ := io.ReadAll(r.Body)
-			fields, parts := map[string]json.RawMessage{}, map[string][]byte{}
-			if kind, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind == "multipart/form-data" {
-				form := multipart.NewReader(bytes.NewReader(body), params["boundary"])
-				for part, err := form.NextPart(); err == nil; part, err = form.NextPart() {
-					data, _ := io.ReadAll(part)
-					if part.FileName() != "" {
-						parts[part.FormName()] = data
-					} else {
-						fields[part.FormName()], _ = json.Marshal(string(data))
-					}
-				}
-			} else {
-				_ = json.Unmarshal(body, &fields)
-			}
-			mu.Lock()
-			sent[r.URL.Path], files[r.URL.Path] = fields, parts
-			mu.Unlock()
-			r.Body = io.NopCloser(bytes.NewReader(body))
-		}
-		fake.ServeHTTP(w, r)
-	}))
-	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
+	rec, url := recordingRadiance(t)
+	f := studio(t, t.TempDir(), url)
 	// Listing the models records their cards, which say how each takes references.
 	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 	pixel, _ := base64.StdEncoding.DecodeString(png)
@@ -61,7 +32,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 		t.Helper()
 		data := append(append([]byte{}, pixel...), marker...)
 		item, err := f.files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-			Model: radiancefake.ImageModel, Prompt: marker, Params: json.RawMessage(`{}`)}, Body: io.NopCloser(bytes.NewReader(data))})
+			Model: radiancefake.ImageModel, Prompt: marker}, Body: io.NopCloser(bytes.NewReader(data))})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,10 +63,9 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 
 	edit := run("image", radiancefake.ImageModel, reference(face.ID, "reference"))
 	var images []json.RawMessage
-	mu.Lock()
-	_ = json.Unmarshal(sent["/v1/images/edits"]["images"], &images)
-	_, leaked := sent["/v1/images/edits"]["referenceIds"]
-	mu.Unlock()
+	sent, _ := rec.sent("/v1/images/edits")
+	_ = json.Unmarshal(sent["images"], &images)
+	_, leaked := sent["referenceIds"]
 	if len(images) != 1 || !dataURL(images[0]) || leaked {
 		t.Fatalf("an image reference did not reach Radiance's edit pictures alone: %s", images)
 	}
@@ -107,15 +77,13 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var recorded struct{ ReferenceIDs []int64 }
-	if _ = json.Unmarshal(result.Params, &recorded); !slices.Equal(recorded.ReferenceIDs, []int64{face.ID}) {
-		t.Fatalf("the result should record its references: %s", result.Params)
+	if !slices.Equal(result.Settings.References, []store.Reference{{ID: face.ID, Role: "reference"}}) {
+		t.Fatalf("the result should record its references: %+v", result.Settings)
 	}
 
 	run("video", radiancefake.VideoModel, reference(face.ID, "start"))
-	mu.Lock()
-	first, parts := sent["/v1/videos"]["input_reference"], len(files["/v1/videos"])
-	mu.Unlock()
+	sent, files := rec.sent("/v1/videos")
+	first, parts := sent["input_reference"], len(files)
 	if !dataURL(first) || parts != 0 {
 		t.Fatalf("a video's start reference did not reach Radiance's JSON input_reference: %s, %d file parts", first, parts)
 	}
@@ -130,9 +98,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 		{[]string{reference(face.ID, "reference"), reference(street.ID, "reference")}, map[string][]byte{"ref_image_1": faceData, "ref_image_2": streetData}, `"ref2va"`},
 	} {
 		run("video", radiancefake.FramesVideoModel, test.references...)
-		mu.Lock()
-		got, fields := files["/v1/videos"], sent["/v1/videos"]
-		mu.Unlock()
+		fields, got := rec.sent("/v1/videos")
 		if len(got) != len(test.want) || fields["input_reference"] != nil || string(fields["task"]) != test.task {
 			t.Fatalf("references %v reached Radiance as file parts %v and fields %v", test.references, got, fields)
 		}
@@ -191,7 +157,7 @@ func TestPoolReferencesGoToItsRefsMember(t *testing.T) {
 	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 	pixel, _ := base64.StdEncoding.DecodeString(png)
 	item, err := f.files.Ingest(t.Context(), "pool", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-		Model: radiancefake.PoolModel, Prompt: "pool", Params: json.RawMessage(`{}`)}, Body: io.NopCloser(bytes.NewReader(pixel))})
+		Model: radiancefake.PoolModel, Prompt: "pool"}, Body: io.NopCloser(bytes.NewReader(pixel))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,4 +186,51 @@ func TestPoolReferencesGoToItsRefsMember(t *testing.T) {
 			t.Fatalf("the job should keep the pool as its model: %v %q", err, done.Model)
 		}
 	}
+}
+
+// sentRadiance is a fake Radiance that records each POST's fields as JSON and, for a multipart
+// form, its file parts' bytes, by path.
+type sentRadiance struct {
+	mu     sync.Mutex
+	fields map[string]map[string]json.RawMessage
+	files  map[string]map[string][]byte
+}
+
+func recordingRadiance(t *testing.T) (*sentRadiance, string) {
+	t.Helper()
+	rec := &sentRadiance{fields: map[string]map[string]json.RawMessage{}, files: map[string]map[string][]byte{}}
+	fake := radiancefake.New()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			body, _ := io.ReadAll(r.Body)
+			fields, parts := map[string]json.RawMessage{}, map[string][]byte{}
+			if kind, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind == "multipart/form-data" {
+				form := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+				for part, err := form.NextPart(); err == nil; part, err = form.NextPart() {
+					data, _ := io.ReadAll(part)
+					if part.FileName() != "" {
+						parts[part.FormName()] = data
+					} else {
+						fields[part.FormName()], _ = json.Marshal(string(data))
+					}
+				}
+			} else {
+				_ = json.Unmarshal(body, &fields)
+			}
+			rec.mu.Lock()
+			rec.fields[r.URL.Path], rec.files[r.URL.Path] = fields, parts
+			rec.mu.Unlock()
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	return rec, upstream.URL
+}
+
+// sent is the last POST to path: its fields and its file parts.
+func (r *sentRadiance) sent(path string) (map[string]json.RawMessage, map[string][]byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.fields[path], r.files[path]
 }

@@ -8,7 +8,34 @@ import { formatDateTime } from "../../ui/dates";
 import { durationLabel } from "./ViewerPicture";
 
 type Params = Record<string, JSONValue>;
-export const paramsOf = (item: StoreMedia): Params => object(item.params);
+
+/** An item's settings by their Radiance names, as its run's request named them. */
+export function paramsOf({ settings: s }: StoreMedia): Params {
+  const params: Record<string, JSONValue | undefined> = {
+    aspect_ratio: s.aspect,
+    background: s.background,
+    guidance_scale: s.guidance,
+    n: s.count,
+    negative_prompt: s.negative,
+    num_inference_steps: s.steps,
+    quality: s.quality,
+    resolution: s.resolution,
+    sampler: s.sampler,
+    scheduler: s.scheduler,
+    seconds: s.seconds,
+    seed: s.seed,
+    served: s.served,
+    size: s.size,
+    loraTriggers: Object.fromEntries(
+      (s.loras ?? []).flatMap(({ name, triggers }) => (triggers ? [[name, triggers]] : [])),
+    ),
+    loras: s.loras?.map(({ name, strength }) => ({ name, strength })),
+    referenceIds: s.references,
+  };
+  return Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== undefined),
+  ) as Params;
+}
 
 /** Generation settings worth showing, by their Radiance names. */
 const settings: [string, string][] = [

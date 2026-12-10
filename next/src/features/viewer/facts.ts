@@ -1,6 +1,5 @@
 import type { StoreMedia } from "studio-web/types";
 
-import { paramsOf } from "../../api/media";
 import { bytes, dateTime, duration } from "../../lib/format";
 
 type Row = [string, string | undefined];
@@ -11,10 +10,10 @@ const elapsed = (ms: number) => {
 
 /** Generation settings, where the item has them; a single result goes without saying. */
 export function settingRows(m: StoreMedia): Row[] {
-  const p = paramsOf(m);
+  const p = m.settings;
   return [
     ["Guidance", p.guidance?.toString()],
-    ["Count", p.n && p.n > 1 ? String(p.n) : undefined],
+    ["Count", p.count && p.count > 1 ? String(p.count) : undefined],
     ["Steps", p.steps?.toString()],
     ["Quality", p.quality],
     ["Resolution", p.resolution],
@@ -47,17 +46,8 @@ export function timingRows({ timing: t }: StoreMedia): Row[] {
 
 /** An item's references with a video's start and end frames named. */
 export function referencesOf(m: StoreMedia) {
-  const p = paramsOf(m);
-  return (p.referenceIds ?? []).flatMap((r, i) => {
-    const id = typeof r === "number" ? r : r.id,
-      role = typeof r === "number" ? p.referenceRoles?.[i] : r.role;
-    return typeof id === "number"
-      ? [
-          {
-            id,
-            role: role === "start" ? "Start Frame" : role === "end" ? "End Frame" : "Reference",
-          },
-        ]
-      : [];
-  });
+  return (m.settings.references ?? []).map(({ id, role }) => ({
+    id,
+    role: role === "start" ? "Start Frame" : role === "end" ? "End Frame" : "Reference",
+  }));
 }

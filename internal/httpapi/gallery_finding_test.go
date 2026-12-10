@@ -44,7 +44,7 @@ func addItems(t *testing.T, f fixture, items []fixtureItem) []int64 {
 	var ids []int64
 	for i, item := range items {
 		record := store.Media{AccountID: 1, Kind: item.kind, MIME: item.kind + "/png", Prompt: item.prompt, Model: "fixture",
-			SetID: item.set, Verdict: "neutral", Params: []byte(item.params), Width: item.width, Height: item.height, CreatedAt: item.created}
+			SetID: item.set, Verdict: "neutral", Settings: store.SettingsOf([]byte(item.params), nil, nil), Width: item.width, Height: item.height, CreatedAt: item.created}
 		key := fmt.Sprintf("finding-%d", i)
 		created, err := f.files.Ingest(t.Context(), key, media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media " + key))})
 		if err != nil {

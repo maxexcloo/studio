@@ -34,7 +34,13 @@ func actionStudio(t *testing.T) fixture {
 	t.Helper()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	return pluginStudio(t, upstream.URL,
+	return actionStudioAt(t, upstream.URL)
+}
+
+// actionStudioAt is actionStudio on the given Radiance.
+func actionStudioAt(t *testing.T, url string) fixture {
+	t.Helper()
+	return pluginStudio(t, url,
 		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
 			"taste": {Enabled: true}})
@@ -43,7 +49,7 @@ func actionStudio(t *testing.T) fixture {
 func generated(t *testing.T, f fixture, prompt string) store.Media {
 	t.Helper()
 	item, err := f.files.Ingest(t.Context(), prompt, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-		Model: radiancefake.ImageModel, Prompt: prompt, Width: 64, Height: 64, Params: json.RawMessage(`{"seed":7,"size":"64x64","num_inference_steps":4}`)},
+		Model: radiancefake.ImageModel, Prompt: prompt, Width: 64, Height: 64, Settings: store.SettingsOf([]byte(`{"seed":7,"size":"64x64","num_inference_steps":4}`), nil, nil)},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
 	if err != nil {
 		t.Fatal(err)
@@ -205,14 +211,15 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 
 func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 	t.Parallel()
-	f := actionStudio(t)
+	rec, url := recordingRadiance(t)
+	f := actionStudioAt(t, url)
 	face := generated(t, f, "a portrait")
 	request(t, f, "PUT", "/api/plugins/library/items/people/ann", fmt.Sprintf(
 		`{"name":"Ann Lee","description":"a tall woman with red hair","data":{"referenceIds":[%d]}}`, face.ID), nil, 201).Body.Close()
 	events := stream(t, f, "")
-	// run queues a job and returns its typed request and its result, whose params hold the
-	// request Radiance received.
-	generateRun := func(kind, model, prompt string) (map[string]json.RawMessage, store.Media, map[string]json.RawMessage) {
+	// run queues a job and returns its typed request, its result and the request Radiance received
+	// at path.
+	generateRun := func(kind, model, prompt, path string) (map[string]json.RawMessage, store.Media, map[string]json.RawMessage) {
 		t.Helper()
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
 			fmt.Sprintf(`{"kind":%q,"model":%q,"request":{"prompt":%q}}`, kind, model, prompt), nil, 202))
@@ -230,16 +237,15 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var sent map[string]json.RawMessage
-		_ = json.Unmarshal(item.Params, &sent)
+		sent, _ := rec.sent(path)
 		return requestOf(t, f, job.ID), item, sent
 	}
-	typed, item, sent := generateRun("image", radiancefake.ImageModel, "@ann lee waves beside @Annie and mail@Ann Lee")
+	typed, item, sent := generateRun("image", radiancefake.ImageModel, "@ann lee waves beside @Annie and mail@Ann Lee", "/v1/images/edits")
 	if typed["referenceIds"] != nil || item.Prompt != "@ann lee waves beside @Annie and mail@Ann Lee" || !strings.Contains(string(sent["prompt"]),
 		"The person from reference image 1, a tall woman with red hair, with the same face, hair and build. the person from reference image 1 waves beside @Annie and mail@Ann Lee") {
 		t.Fatalf("an image edit model did not keep the mentioned face, or the typed prompt was lost: %s %q %s", typed, item.Prompt, sent)
 	}
-	_, _, sent = generateRun("video", radiancefake.VideoModel, "@Ann Lee walks")
+	_, _, sent = generateRun("video", radiancefake.VideoModel, "@Ann Lee walks", "/v1/videos")
 	if string(sent["prompt"]) != `"Ann Lee, a tall woman with red hair walks"` {
 		t.Fatalf("a video model did not get the person in words: %s", sent)
 	}
@@ -297,7 +303,8 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 
 func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
 	t.Parallel()
-	f := actionStudio(t)
+	rec, url := recordingRadiance(t)
+	f := actionStudioAt(t, url)
 	err := library.Import(t.Context(), f.db, []library.Entry{
 		{Kind: "loras", ID: radiancefake.Adapter, Name: "Glow", Data: []byte(`{"triggers":["ohwx","glow fx","OHWX"]}`)},
 		{Kind: "loras", ID: "other", Name: "Weather", Data: []byte(`{"versionId":2,"civitai":{"modelVersions":[{"id":1,"trainedWords":["old"]},{"id":2,"trainedWords":["mist","rain"]}]}}`)},
@@ -330,10 +337,12 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var sent struct{ Prompt string }
-		_ = json.Unmarshal(item.Params, &sent)
-		if sent.Prompt != "ohwx, rain, "+typed || item.Prompt != typed || string(requestOf(t, f, id)["prompt"]) != fmt.Sprintf("%q", typed) {
-			t.Fatalf("the run should lead with each missing chosen trigger once and keep the typed prompt: %q %q %s", sent.Prompt, item.Prompt, requestOf(t, f, id)["prompt"])
+		sent, _ := rec.sent("/v1/images/generations")
+		if string(sent["prompt"]) != fmt.Sprintf("%q", "ohwx, rain, "+typed) || item.Prompt != typed || string(requestOf(t, f, id)["prompt"]) != fmt.Sprintf("%q", typed) ||
+			!slices.EqualFunc(item.Settings.LoRAs, []store.LoRA{{Name: radiancefake.Adapter, Strength: 0}, {Name: "other", Strength: 0.3, Triggers: []string{"Rain"}}},
+				func(a, b store.LoRA) bool { return a.Name == b.Name && slices.Equal(a.Triggers, b.Triggers) }) {
+			t.Fatalf("the run should lead with each missing chosen trigger once and keep the typed prompt and triggers: %s %q %s %+v",
+				sent["prompt"], item.Prompt, requestOf(t, f, id)["prompt"], item.Settings.LoRAs)
 		}
 	}
 	usage := readJSON[struct {

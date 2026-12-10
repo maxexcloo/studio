@@ -20,7 +20,7 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	var ids []int64
 	for index, kind := range []string{"image", "video", "image"} {
 		record := store.Media{AccountID: 1, Kind: kind, MIME: kind + "/png", Prompt: "River with gum trees", Model: "fixture",
-			SetID: "generation", Verdict: "neutral", Params: []byte("{}"), CreatedAt: int64(index+1) * 1000}
+			SetID: "generation", Verdict: "neutral", CreatedAt: int64(index+1) * 1000}
 		if index == 2 {
 			record.SetID = "another"
 			record.Prompt = "City streets"

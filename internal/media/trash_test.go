@@ -51,7 +51,7 @@ func TestReapExpiredTrash(t *testing.T) {
 	defer batch.Close()
 	for _, value := range []string{"expired fixture", "recent fixture"} {
 		if err := batch.Add(ctx, Input{
-			Record: store.Media{Kind: "image", MIME: "image/png", Params: []byte("{}")},
+			Record: store.Media{Kind: "image", MIME: "image/png"},
 			Body:   io.NopCloser(strings.NewReader(value)),
 		}); err != nil {
 			t.Fatal(err)

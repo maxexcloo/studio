@@ -3,7 +3,7 @@ import { toast } from "solid-sonner";
 import { api } from "studio-web/client";
 import type { StoreMedia } from "studio-web/types";
 
-import { fileUrl, paramsOf } from "../../api/media";
+import { fileUrl } from "../../api/media";
 import { copy } from "../../lib/clipboard";
 import { duration } from "../../lib/format";
 import { shareLink } from "../../queries/media";
@@ -40,11 +40,11 @@ const MAX_SELECTION = 100;
 
 /** The details line Copy Details puts on the clipboard. */
 export function details(m: StoreMedia) {
-  const p = paramsOf(m);
+  const p = m.settings;
   return [
     m.title,
     m.prompt,
-    p.negativePrompt && `Negative: ${p.negativePrompt}`,
+    p.negative && `Negative: ${p.negative}`,
     [
       m.model,
       p.steps && `${p.steps} steps`,

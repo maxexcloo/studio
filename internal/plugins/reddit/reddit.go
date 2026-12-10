@@ -148,7 +148,7 @@ func (s *service) ingest(ctx context.Context, a store.Account, shown post, index
 	metadata, _ := json.Marshal(map[string]string{"source": source, "author": shown.Author, "subreddit": shown.Subreddit})
 	key := "reddit:" + strconv.FormatInt(a.ID, 10) + ":" + shown.ID + ":" + strconv.Itoa(index)
 	return s.Media.Ingest(ctx, key, media.Input{Record: store.Media{
-		AccountID: a.ID, Kind: kind, Title: strings.TrimSpace(shown.Title), MIME: mime, Params: metadata,
+		AccountID: a.ID, Kind: kind, Title: strings.TrimSpace(shown.Title), MIME: mime, SourceMetadata: metadata,
 		SetID: "reddit:" + shown.ID, Origin: "reddit", OriginRef: source, OriginDetail: "r/" + shown.Subreddit,
 	}, Body: struct {
 		io.Reader

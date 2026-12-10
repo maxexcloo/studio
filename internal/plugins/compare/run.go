@@ -132,11 +132,9 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 		respond(w, errInput)
 		return
 	}
-	var params map[string]json.RawMessage
-	_ = json.Unmarshal(item.Params, &params)
 	settings := map[string]json.RawMessage{}
-	if seed, ok := params["seed"]; ok {
-		settings["seed"] = seed
+	if item.Settings.Seed != nil {
+		settings["seed"], _ = json.Marshal(*item.Settings.Seed)
 	}
 	if item.Width > 0 && item.Height > 0 {
 		settings["size"], _ = json.Marshal(fmt.Sprintf("%dx%d", item.Width, item.Height))
@@ -171,10 +169,7 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 
 // mediaRequest is what a variant of existing media records as its request: its settings and prompt.
 func mediaRequest(item store.Media) string {
-	settings := map[string]json.RawMessage{}
-	if err := json.Unmarshal(item.Params, &settings); err != nil || settings == nil {
-		settings = map[string]json.RawMessage{}
-	}
+	settings := item.Settings.Fields(item.Kind, queue.ReusedProvider(item.Kind, item.Model))
 	settings["prompt"], _ = json.Marshal(item.Prompt)
 	request, _ := json.Marshal(settings)
 	return string(request)

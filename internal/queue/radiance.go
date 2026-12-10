@@ -255,47 +255,20 @@ func parameters(job store.Job) (map[string]json.RawMessage, error) {
 }
 
 func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64, served string) (store.Media, error) {
-	params := make(map[string]json.RawMessage, len(request))
-	for key, value := range request {
-		switch {
-		case radiance.FilePart(key):
-		case key == "image", key == "images", key == "mask", key == "input_reference", key == "task", key == "conditions",
-			key == "guide_frame", key == "stream", key == "partial_images":
-		default:
-			params[key] = value
-		}
-	}
+	sent, err := json.Marshal(request)
+	settings := store.SettingsOf(sent, job.References, job.LoRATriggers)
 	if seed != nil {
-		params["seed"] = json.RawMessage(strconv.FormatUint(*seed, 10))
+		settings.Seed = seed
 	}
 	if served != "" && served != job.Model {
-		params["served"], _ = json.Marshal(served)
-	}
-	// A result's params record Studio's settings beside Radiance's.
-	if len(job.References) > 0 {
-		ids, roles, plain := make([]int64, len(job.References)), make([]string, len(job.References)), true
-		for i, ref := range job.References {
-			ids[i], roles[i] = ref.ID, ref.Role
-			plain = plain && ref.Role == defaultRoles[job.Kind]
-		}
-		params["referenceIds"], _ = json.Marshal(ids)
-		if !plain {
-			params["referenceRoles"], _ = json.Marshal(roles)
-		}
-	}
-	if len(job.LoRATriggers) > 0 {
-		params["loraTriggers"], _ = json.Marshal(job.LoRATriggers)
-	}
-	if job.Fallback != "" {
-		params["fallbackFrom"], _ = json.Marshal(map[string]string{"message": job.Fallback})
+		settings.Served = served
 	}
 	var prompt string
 	_ = json.Unmarshal(request["prompt"], &prompt)
-	data, err := json.Marshal(params)
 	width, height := radiance.Size(size)
 	return store.Media{
 		AccountID: job.AccountID, Kind: kind, MIME: mime, Width: width, Height: height,
-		Duration: duration, Prompt: prompt, Model: job.Model, Params: data,
+		Duration: duration, Prompt: prompt, Model: job.Model, Settings: settings, Fallback: job.Fallback,
 		ParentID: job.ParentID,
 	}, err
 }
