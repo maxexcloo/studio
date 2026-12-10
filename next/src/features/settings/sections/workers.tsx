@@ -10,14 +10,8 @@ import { Button } from "../../../ui/button";
 import { Icon } from "../../../ui/icon";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
+import { KINDS, running, ServiceState } from "../../queue/health";
 import { Group, Preview, Row } from "../form";
-
-const NAMES: Record<string, string> = {
-  cloud: "Cloud",
-  image: "Images",
-  text: "Text",
-  video: "Videos",
-};
 
 /** Workers: each Radiance service's health and load, and the queue-wide hold. */
 export default function Workers() {
@@ -44,20 +38,15 @@ export default function Workers() {
           </Button>
         }
       >
-        <For each={services.data}>
+        <For each={running(services.data ?? undefined)}>
           {(s) => (
             <Row
-              label={
-                <span class="flex items-center gap-2">
-                  {NAMES[s.id] ?? s.id}
-                  <Show when={s.state !== "idle" && s.state !== "busy"}>
-                    <span class="chip chip--sm chip--warning">{s.state}</span>
-                  </Show>
-                </span>
-              }
+              label={KINDS[s.id] ?? s.id}
               hint={`${s.running} running · ${s.queued} queued${s.failed ? ` · ${s.failed} failed` : ""} · ${s.resident} of ${s.models} models loaded`}
             >
-              <span class="text-sm text-muted">{s.state === "busy" ? "Busy" : "Idle"}</span>
+              <span class="text-sm text-muted">
+                <ServiceState service={s} />
+              </span>
             </Row>
           )}
         </For>

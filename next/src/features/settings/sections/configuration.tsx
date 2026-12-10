@@ -15,11 +15,20 @@ import { Group, Locked, Row } from "../form";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
 
-const ACRONYMS = new Set(["mcp", "url"]);
+/** Words a key spells differently from its label. */
+const WORDS: Record<string, string> = {
+  api: "API",
+  dir: "Directory",
+  id: "ID",
+  lora: "LoRA",
+  loras: "LoRAs",
+  mcp: "MCP",
+  url: "URL",
+};
 const title = (words: string[]) =>
   words
     .flatMap((w) => w.split("-"))
-    .map((w) => (ACRONYMS.has(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)))
+    .map((w) => WORDS[w] ?? w[0].toUpperCase() + w.slice(1))
     .join(" ");
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
 const names = (key: string) => {
@@ -31,7 +40,7 @@ const names = (key: string) => {
 /** A value as text, for settings without a control of their own. */
 const shown = (s: HttpapiAppSetting) => {
   const v = s.value ?? s.default;
-  if (v === undefined || v === null) return "Not set";
+  if (v === undefined || v === null) return "Not Set";
   if (Array.isArray(v)) return v.length ? v.join(", ") : "None";
   return String(v);
 };
@@ -158,7 +167,7 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
                         disabled={locked()}
                         onClick={() => setEditing(true)}
                       >
-                        Edit…
+                        Edit
                       </Button>
                     </>
                   }
@@ -168,7 +177,7 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
                     label={label()}
                     disabled={locked()}
                     value={typeof s().value === "string" ? (s().value as string) : NONE}
-                    options={[{ value: NONE, label: "Not set" }, ...props.choices!]}
+                    options={[{ value: NONE, label: "Not Set" }, ...props.choices!]}
                     onChange={(v) => set(v === NONE ? null : v)}
                   />
                 </Show>

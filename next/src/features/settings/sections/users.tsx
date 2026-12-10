@@ -2,6 +2,7 @@ import { Ellipsis } from "lucide";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { StoreAdminAccount } from "studio-web/types";
 
+import { count } from "../../../lib/format";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
@@ -33,10 +34,10 @@ export default function Users() {
   return (
     <>
       <Group
-        title={`${admin.data?.accounts?.length ?? 0} People`}
+        title={count(admin.data?.accounts?.length ?? 0, "Person", "People")}
         action={
           <Button size="sm" variant="tertiary" onClick={() => setDialog({ kind: "new" })}>
-            New User…
+            New User
           </Button>
         }
       >
@@ -95,7 +96,7 @@ export default function Users() {
                     onSelect: () => change.mutate({ op: "taste", id: a.id }),
                   },
                   {
-                    label: "Delete Gallery…",
+                    label: "Delete Gallery",
                     danger: true,
                     onSelect: () => setDialog({ kind: "gallery", account: a }),
                   },
@@ -105,7 +106,7 @@ export default function Users() {
                       change.mutate({ op: "update", id: a.id, account: { disabled: !a.disabled } }),
                   },
                   {
-                    label: "Delete…",
+                    label: "Delete",
                     danger: true,
                     onSelect: () => setDialog({ kind: "delete", account: a }),
                   },

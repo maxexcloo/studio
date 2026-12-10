@@ -44,7 +44,7 @@ export default function Settings() {
         >
           <Show when={desktop() || !current()}>
             <nav
-              aria-label="Settings sections"
+              aria-label="Settings Sections"
               class="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:w-60 md:flex-none md:pt-0"
             >
               <For each={["You", "Studio", ""] as const}>

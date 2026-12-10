@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 
-import { timeLabel } from "../../../lib/format";
+import { count, timeLabel } from "../../../lib/format";
 import { useAdmin, useDeleteFailed, useFailed, useUpkeep } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
@@ -53,7 +53,7 @@ export function DangerZone() {
         >
           {(o) => (
             <Row label={name(o.accountId)}>
-              <span class="text-sm text-muted tabular-nums">{o.count}</span>
+              <span class="text-sm text-muted tabular-nums">{count(o.count, "Failed Item")}</span>
             </Row>
           )}
         </For>

@@ -9,29 +9,29 @@ const GROUPS: [string, [string, string][]][] = [
     [
       ["?", "Keyboard Shortcuts"],
       ["1 – 4", "Chat, Images, Videos, Dream"],
-      ["N", "Open the composer"],
-      ["Esc", "Close the topmost layer"],
+      ["N", "Open Composer"],
+      ["Esc", "Close Topmost Layer"],
     ],
   ],
   [
     "Gallery",
     [
       ["/ or Mod+F", "Search"],
-      ["Mod+A", "Select all"],
-      ["Delete", "Move the selection to Trash"],
-      ["Shift+F10", "Item menu"],
+      ["Mod+A", "Select All"],
+      ["Delete", "Move Selection to Trash"],
+      ["Shift+F10", "Item Menu"],
     ],
   ],
   [
     "Viewer",
     [
-      ["← →", "Previous and next"],
+      ["← →", "Previous & Next"],
       ["F", "Star"],
       ["D", "Hide"],
       ["E", "Edit"],
       ["U", "Upscale"],
-      ["P", "Open in composer"],
-      ["R", "Run again"],
+      ["P", "Open in Composer"],
+      ["R", "Run Again"],
       ["↑", "Details"],
       ["+ − 0", "Zoom"],
     ],
@@ -42,21 +42,21 @@ const GROUPS: [string, [string, string][]][] = [
       ["A", "Accept"],
       ["S", "Skip"],
       ["U", "Undo"],
-      ["F D", "Star and hide"],
+      ["F D", "Star & Hide"],
     ],
   ],
   [
     "Composer",
     [
       ["Mod+Enter", "Generate"],
-      ["Esc", "Close the popup, then the dock"],
+      ["Esc", "Close Popup, Then Dock"],
     ],
   ],
   [
     "Compare",
     [
-      ["1 – 9", "Pick a winner"],
-      ["0", "No winner"],
+      ["1 – 9", "Pick Winner"],
+      ["0", "No Winner"],
     ],
   ],
 ];

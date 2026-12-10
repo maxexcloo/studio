@@ -38,9 +38,6 @@ export default function About() {
             <Row label="Address">
               <span class="truncate text-sm text-muted">{d().publicUrl}</span>
             </Row>
-            <Row label="Radiance">
-              <span class="truncate text-sm text-muted">{d().radianceUrl}</span>
-            </Row>
             <Row label="Sign-In">
               <span class="text-sm text-muted">
                 {d().singleUser

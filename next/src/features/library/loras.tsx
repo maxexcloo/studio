@@ -2,7 +2,7 @@ import { EyeOff, RefreshCw, Star } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { LibraryEntry } from "studio-web/types";
 
-import { ago } from "../../lib/format";
+import { ago, count } from "../../lib/format";
 import {
   useCheckUpdates,
   useLibraryItems,
@@ -17,7 +17,7 @@ import { Pending } from "./downloads";
 import { openEditor } from "./editor";
 import { LoraTest } from "./lora-test";
 import { useRecordMenu } from "./menu";
-import { dataOf, Heading, RecordRow, Rows, Toolbar } from "./parts";
+import { dataOf, Heading, Nothing, RecordRow, Rows, Toolbar } from "./parts";
 
 type View = "installed" | "available" | "outdated";
 
@@ -88,15 +88,21 @@ export function Loras() {
           </Show>
         }
       >
-        {shown().length} LoRAs
+        {count(shown().length, "LoRA")}
       </Heading>
       <Rows>
         <For
           each={shown()}
           fallback={
-            <p class="py-8 text-center text-sm text-muted">
-              {view() === "outdated" ? "Every LoRA is up to date." : "No LoRAs match."}
-            </p>
+            <Nothing noun="LoRAs" filtered={!!q().trim()}>
+              {
+                {
+                  installed: "No LoRAs installed yet.",
+                  available: "No LoRAs available.",
+                  outdated: "Every LoRA is up to date.",
+                }[view()]
+              }
+            </Nothing>
           }
         >
           {(l) => (

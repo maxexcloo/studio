@@ -2,6 +2,7 @@ import { Ellipsis, Plus, User } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
+import { count } from "../../lib/format";
 import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -9,7 +10,7 @@ import { Menu } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { blank, openEditor } from "../library/editor";
 import { useRecordMenu } from "../library/menu";
-import { dataOf, Toolbar } from "../library/parts";
+import { dataOf, Heading, Nothing, Toolbar } from "../library/parts";
 
 /** People look most alike in results with at least this many reference images. */
 const ENOUGH = 4;
@@ -28,7 +29,7 @@ export function People() {
       .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="people">
+      <Toolbar q={q()} onQ={setQ} noun="People">
         <Segmented
           label="Images"
           value={filter()}
@@ -46,13 +47,14 @@ export function People() {
           New Person
         </Button>
       </Toolbar>
-      <div class="grid grid-cols-2 gap-3 pt-2 sm:grid-cols-3 lg:grid-cols-4">
+      <Heading>{count(shown().length, "Person", "People")}</Heading>
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         <For
           each={shown()}
           fallback={
-            <p class="col-span-full py-12 text-center text-sm text-muted">
+            <Nothing noun="people" filtered={!!q().trim() || filter() === "short"}>
               No people yet. Add one, then use them in the composer.
-            </p>
+            </Nothing>
           }
         >
           {(p) => {
@@ -91,7 +93,7 @@ export function People() {
                   </span>
                 </button>
                 <Menu
-                  label={`${p.name} actions`}
+                  label={`${p.name} Actions`}
                   trigger={(t) => (
                     <button
                       {...t}

@@ -76,6 +76,8 @@ export function Toolbar(props: {
             setSearching(false);
             e.currentTarget.blur();
           }
+          // A phone's Search key keeps the query and gives the toolbar back.
+          if (e.key === "Enter") setSearching(false);
         }}
         class="input w-full pl-9 text-base md:text-sm"
       />
