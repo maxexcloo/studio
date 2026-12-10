@@ -1,47 +1,16 @@
 {
   "$schema": "../node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "import", "oxc", "typescript", "unicorn"],
-  "ignorePatterns": ["dist"],
+  "extends": ["../.oxlintrc.json"],
+  "env": {
+    "browser": true,
+    "es2024": true
+  },
   "rules": {
-    "eslint/max-lines": [
-      "error",
-      {
-        "max": 300
-      }
-    ],
-    "eslint/no-console": "error",
-    "eslint/no-restricted-globals": [
-      "error",
-      {
-        "name": "setInterval",
-        "message": "No polling: react to events or schedule one-shot work."
-      }
-    ],
-    "eslint/no-restricted-properties": [
-      "error",
-      {
-        "object": "globalThis",
-        "property": "setInterval",
-        "message": "No polling."
-      },
-      {
-        "object": "self",
-        "property": "setInterval",
-        "message": "No polling."
-      },
-      {
-        "object": "window",
-        "property": "setInterval",
-        "message": "No polling."
-      }
-    ],
-    "eslint/no-unused-vars": [
-      "error",
-      {
-        "argsIgnorePattern": "^_",
-        "varsIgnorePattern": "^_"
-      }
-    ],
+    // The root config carries React's compiler rules, which misread Solid's refs, timers and components.
+    "react/globals": "off",
+    "react/immutability": "off",
+    "react/refs": "off",
+    "react/static-components": "off",
     "solid/components-return-once": "warn",
     "solid/event-handlers": "warn",
     "solid/jsx-no-duplicate-props": "error",
