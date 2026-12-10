@@ -38,8 +38,6 @@ type base struct {
 	id         int64
 	prompt     string
 	model      string
-	width      int
-	height     int
 	params     map[string]any
 	projectID  *int64
 	references []int64
@@ -73,7 +71,7 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit i
 	if source == "animate" {
 		since = 0
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.prompt,m.model,m.params,m.width,m.height,
+	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.prompt,m.model,m.params,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
 		coalesce((SELECT j.request->'$.referenceIds' FROM jobs j WHERE j.id=m.job_id),'[]'),
 		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like'))
@@ -89,7 +87,7 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit i
 		var b base
 		var params []byte
 		var refs []byte
-		if err := rows.Scan(&b.id, &b.prompt, &b.model, &params, &b.width, &b.height, &b.projectID, &refs, &b.dreamKept); err != nil {
+		if err := rows.Scan(&b.id, &b.prompt, &b.model, &params, &b.projectID, &refs, &b.dreamKept); err != nil {
 			return b, err
 		}
 		_ = json.Unmarshal(refs, &b.references)

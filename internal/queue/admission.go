@@ -190,6 +190,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	if err := plainReferences(job.Kind, params); err != nil {
 		return job, FieldError{"request.referenceIds", err}
 	}
+	q.frameVideo(ctx, a.ID, job, params)
 	if q.prepareHook != nil {
 		if err := q.prepareHook(ctx, a, job, params); err != nil {
 			return job, err
