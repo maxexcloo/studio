@@ -186,18 +186,51 @@ func ValidSelection(ids []int64) bool {
 
 // VisibleMedia reads the account's selected media and fails with sql.ErrNoRows if any is missing, trashed or hidden.
 func (s *Store) VisibleMedia(ctx context.Context, account int64, ids []int64) ([]Media, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id WHERE media.account_id = ? AND media.deleted_at IS NULL AND media.hidden = 0",
+		jsonIDs(ids), account)
+	if err != nil {
+		return nil, err
+	}
+	found, err := Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]Media, len(found))
+	for _, m := range found {
+		byID[m.ID] = m
+	}
 	items := make([]Media, 0, len(ids))
 	for _, id := range ids {
-		m, err := s.Media(ctx, account, id)
-		if err == nil && (m.DeletedAt != nil || m.Hidden) {
-			err = sql.ErrNoRows
-		}
-		if err != nil {
-			return nil, err
+		m, ok := byID[id]
+		if !ok {
+			return nil, sql.ErrNoRows
 		}
 		items = append(items, m)
 	}
 	return items, nil
+}
+
+// MediaByID reads the account's media in one query for embedding, keyed by ID; missing items are absent.
+func MediaByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) (map[int64]Media, error) {
+	byID := make(map[int64]Media, len(ids))
+	if len(ids) == 0 {
+		return byID, nil
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id WHERE media.account_id = ?",
+		jsonIDs(ids), account)
+	if err != nil {
+		return nil, err
+	}
+	found, err := Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
+	for _, m := range found {
+		byID[m.ID] = m
+	}
+	return byID, err
+}
+
+func jsonIDs(ids []int64) string {
+	b, _ := json.Marshal(ids)
+	return string(b)
 }
 
 func (s *Store) TrashMedia(ctx context.Context, account, id int64) (Media, error) {

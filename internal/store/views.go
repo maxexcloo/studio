@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 )
 
 type View struct {
@@ -31,14 +32,26 @@ func (s *Store) Views(ctx context.Context, account int64) ([]View, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i, v := range views {
+	if len(views) == 0 {
+		return views, nil
+	}
+	var counts []string
+	var args []any
+	for _, v := range views {
 		var filter GalleryFilter
 		if err := json.Unmarshal(v.Filters, &filter); err != nil {
 			return nil, err
 		}
-		if views[i].Count, err = s.CountGallery(ctx, account, filter); err != nil {
-			return nil, err
-		}
+		where, a := galleryWhere(account, filter)
+		counts = append(counts, "(SELECT count(*) FROM media WHERE "+strings.Join(where, " AND ")+")")
+		args = append(args, a...)
+	}
+	dest := make([]any, len(views))
+	for i := range views {
+		dest[i] = &views[i].Count
+	}
+	if err := s.read.QueryRowContext(ctx, "SELECT "+strings.Join(counts, ","), args...).Scan(dest...); err != nil {
+		return nil, err
 	}
 	return views, nil
 }
