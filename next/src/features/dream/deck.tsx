@@ -2,15 +2,7 @@ import { createEffect, createSignal, createStore, flush, Show } from "solid-js";
 
 import { burst, doubleTapper } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
-import {
-  prefetchCards,
-  mediaOf,
-  takeIds,
-  useCards,
-  useDreamState,
-  useUndoVerdict,
-  useVerdict,
-} from "../../queries/dream";
+import { prefetchCards, mediaOf, takeIds, useCards, useVerdict } from "../../queries/dream";
 import { useProjects } from "../../queries/dream-projects";
 import { page } from "../shell/pages";
 import { openReport } from "../viewer/report";
@@ -18,29 +10,19 @@ import { AskSheet } from "./ask";
 import { captionOf } from "./card";
 import { DeckBar } from "./deck-bar";
 import { DeckEmpty } from "./deck-empty";
-import { DeckHead } from "./deck-head";
+import { useUndoLast } from "./deck-head";
 import { DeckKeys } from "./deck-keys";
 import { Behind, Front } from "./deck-stage";
 import { Details } from "./details";
-import { lastJudged, popJudged, prefs, pushJudged } from "./state";
+import { lastJudged, prefs, pushJudged } from "./state";
 import { flyOut, swipe } from "./swipe";
 import { feedback, type Mark, type Reason, type Verdict } from "./verdict";
 
-const STATUS: Record<string, string> = {
-  exploring: "Exploring",
-  learning: "Making something",
-  offline: "Waiting for models",
-  quota_reached: "Limit reached",
-  waiting: "Waiting for the queue",
-};
-
-/** The deck: judge the top card with Dislike, Like or Accept; on a set, pick the takes to keep. */
+/** The deck: judge the top card with Hide, Star or Accept; on a set, pick the takes to keep. */
 export function Deck() {
-  const state = useDreamState();
   const cards = useCards(() => prefs.kind);
   const projects = useProjects();
   const verdict = useVerdict();
-  const undo = useUndoVerdict();
   // Handlers and the media query read the settled deck; JSX reads `cards.data` and waits for it.
   const card = () => (cards.isSuccess ? cards.data[0] : undefined);
   const [focus, setFocus] = createSignal(0);
@@ -58,12 +40,6 @@ export function Deck() {
   const [original, setOriginal] = createSignal(false);
   const parent = () => card()?.parent;
   createEffect(() => cards.data.slice(1, 7), prefetchCards);
-  const status = () =>
-    !state.data.settings.enabled
-      ? "Off"
-      : state.data.paused
-        ? "Paused"
-        : (STATUS[state.data.status] ?? STATUS.waiting);
   const projectOf = (id?: number) => projects.data.find((p) => p.id === id);
   const project = (id?: number) => projectOf(id)?.name;
 
@@ -122,13 +98,8 @@ export function Deck() {
     for (const el of [front, stamps.accept, stamps.dislike]) el?.style.removeProperty("opacity");
     leaving = false;
   };
-  const undoLast = () => {
-    const c = lastJudged(prefs.kind);
-    if (!c) return;
-    popJudged(prefs.kind);
-    undo.mutate(c);
-    reset();
-  };
+  const undoLast = useUndoLast();
+  createEffect(() => [prefs.kind, lastJudged(prefs.kind)], reset);
   const report = () => {
     const m = media()[focus()];
     if (m) openReport(m);
@@ -136,7 +107,6 @@ export function Deck() {
 
   return (
     <div class="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6">
-      <DeckHead onUndo={undoLast} onKind={reset} />
       <div class="relative min-h-0 flex-1" style={{ "container-type": "size" }}>
         <Show when={cards.data[0]} fallback={<DeckEmpty />}>
           {(c) => (
@@ -194,7 +164,7 @@ export function Deck() {
                   Accept
                 </Stamp>
                 <Stamp ref={(el) => (stamps.dislike = el)} class="right-6 rotate-12">
-                  Dislike
+                  Hide
                 </Stamp>
               </div>
               <Details
@@ -209,15 +179,12 @@ export function Deck() {
           )}
         </Show>
       </div>
-      <p class="truncate pt-2 text-center text-xs text-muted tabular-nums">
-        <Show
-          when={picked() > 0 && picked() < ids().length}
-          fallback={`${status()} · ${state.data.image.used}/${state.data.image.limit} images · ${state.data.video.used}/${state.data.video.limit} videos today`}
-        >
+      <Show when={picked() > 0 && picked() < ids().length}>
+        <p class="truncate pt-2 text-center text-xs text-muted tabular-nums">
           {desktop() ? `1–${ids().length} to pick · ` : ""}Accept discards the other{" "}
           {ids().length - picked()}
-        </Show>
-      </p>
+        </p>
+      </Show>
       <div class="flex shrink-0 justify-center pt-2">
         <DeckBar
           disabled={!card()}

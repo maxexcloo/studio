@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Check, EyeOff, ThumbsUp, Trash2 } from "lucide";
+import { Check, EyeOff, Star, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -83,7 +83,7 @@ export function Past() {
               </button>
               <Show when={r.choice === "like"}>
                 <Icon
-                  of={ThumbsUp}
+                  of={Star}
                   class="pointer-events-none absolute bottom-1 left-1 size-4 fill-white text-white"
                 />
               </Show>

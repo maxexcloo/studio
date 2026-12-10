@@ -1,4 +1,4 @@
-import { Check, Play, ThumbsUp, Volume2, VolumeX } from "lucide";
+import { Check, Play, Star, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { DreamCard, StoreMedia } from "studio-web/types";
 
@@ -123,7 +123,7 @@ export function CardFace(props: FaceProps) {
                 </Show>
                 <Show when={mark(m).liked}>
                   <Icon
-                    of={ThumbsUp}
+                    of={Star}
                     class="pop absolute bottom-0.5 left-0.5 size-3.5 fill-white text-white"
                   />
                 </Show>

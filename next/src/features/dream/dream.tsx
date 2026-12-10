@@ -1,19 +1,23 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { Ellipsis, Settings2, Sparkles } from "lucide";
-import { Loading, Match, onSettled, Switch } from "solid-js";
+import { Ellipsis, Gauge, Settings2, Sparkles } from "lucide";
+import { Loading, Match, onSettled, Show, Switch } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { recordVisit } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { Select } from "../../ui/select";
 import { TabList } from "../../ui/tabs";
 import { scrollers } from "../shell/pages";
+import { DreamStatus } from "./allocation";
 import { Deck } from "./deck";
+import { DeckControls } from "./deck-head";
 import { Past } from "./past";
 import { Projects } from "./projects";
 import { DreamSettings } from "./settings-sheet";
-import { DREAM_VIEWS, setSettingsOpen, type DreamView } from "./state";
+import { DREAM_VIEWS, setSettingsOpen, setStatusOpen, type DreamView } from "./state";
 import { Suggestions } from "./suggestions";
 
 /** Dream: the deck to judge, and the projects, suggestions and past results behind it (`/dream/:view`). */
@@ -31,14 +35,26 @@ export default function Dream() {
   return (
     <div class="flex h-full flex-col">
       <div class="mx-auto flex h-12 w-full max-w-5xl shrink-0 items-center gap-1 px-2 md:px-6">
-        <TabList
-          label="Dream Views"
-          value={view()}
-          onChange={show}
-          options={[...DREAM_VIEWS]}
-          class="min-w-0 flex-1 md:flex-none max-md:[&_[role=tab]]:px-2.5!"
-        />
-        <span class="hidden flex-1 md:block" />
+        <Show
+          when={desktop()}
+          fallback={
+            <Select
+              label="Dream Views"
+              class="w-30 shrink-0"
+              value={view()}
+              onChange={(v) => show(v as DreamView)}
+              options={[...DREAM_VIEWS]}
+            />
+          }
+        >
+          <TabList label="Dream Views" value={view()} onChange={show} options={[...DREAM_VIEWS]} />
+        </Show>
+        <span class="flex-1" />
+        <Show when={view() === "deck"}>
+          <Loading>
+            <DeckControls />
+          </Loading>
+        </Show>
         <Menu
           trigger={(p) => (
             <Button {...p} variant="ghost" label="Dream Menu">
@@ -50,6 +66,11 @@ export default function Dream() {
               label: "Dream Settings…",
               icon: <Icon of={Settings2} />,
               onSelect: () => setSettingsOpen(true),
+            },
+            {
+              label: "Dream Status…",
+              icon: <Icon of={Gauge} />,
+              onSelect: () => setStatusOpen(true),
             },
             {
               label: "Taste",
@@ -84,6 +105,7 @@ export default function Dream() {
         </Loading>
       </div>
       <DreamSettings />
+      <DreamStatus />
     </div>
   );
 }

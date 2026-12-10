@@ -14,8 +14,8 @@ type Keys = {
 export function DeckKeys(props: Keys) {
   useShortcuts("Dream", [
     { keys: "a", label: "Accept", run: () => props.accept() },
-    { keys: "f", label: "Like", run: () => props.like() },
-    { keys: "d", label: "Dislike", run: () => props.dislike() },
+    { keys: "f", label: "Star", run: () => props.like() },
+    { keys: "d", label: "Hide", run: () => props.dislike() },
     { keys: "u", label: "Undo", run: () => props.undo() },
     { keys: "c", label: "Media Alone", run: () => props.chrome() },
     { keys: "i", label: "Details", run: () => props.details() },
