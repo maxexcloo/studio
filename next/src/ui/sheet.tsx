@@ -5,6 +5,7 @@ import { onSettled, Show } from "solid-js";
 
 import { createSheetMotion } from "../lib/sheet";
 import { desktop } from "../lib/viewport";
+import { tapOut } from "./backdrop";
 import { Button } from "./button";
 import { Icon } from "./icon";
 
@@ -47,8 +48,7 @@ export function Sheet(props: SheetProps) {
     >
       <Dialog.Portal>
         <Dialog.Overlay
-          // A native listener, since iOS sends no click for a tap on a non-interactive element unless it listens itself and has a pointer cursor.
-          ref={[motion.backdrop, (el: HTMLElement) => el.addEventListener("click", dismiss)]}
+          ref={[motion.backdrop, tapOut(() => dismiss())]}
           class="drawer__backdrop drawer__backdrop--opaque top-(--vvtop)! cursor-pointer"
         />
         <Panel {...props} placement={placement()} motion={motion} dismiss={dismiss} />

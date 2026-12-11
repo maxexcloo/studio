@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { Show } from "solid-js";
 
+import { tapOut } from "./backdrop";
 import { Button } from "./button";
 import { Icon } from "./icon";
 
@@ -30,7 +31,7 @@ export function Modal(props: {
     <Dialog open={props.open} modal={props.modal} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay
-          ref={(el: HTMLElement) => el.addEventListener("click", () => props.onOpenChange(false))}
+          ref={tapOut(() => props.onOpenChange(false))}
           class="modal__backdrop modal__backdrop--opaque cursor-pointer"
         />
         <div class="modal__backdrop pointer-events-none">

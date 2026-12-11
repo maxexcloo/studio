@@ -21,7 +21,7 @@
 
 ### Dismissing
 
-- Every sheet, modal and layer closes on a tap or click on its backdrop, which never reaches the page beneath. A backdrop needs `cursor-pointer` and its own native click listener, because iOS sends no click for a tap on a non-interactive element.
+- Every sheet, modal and layer closes on a tap or click on its backdrop, which never reaches the page beneath. A backdrop needs `cursor-pointer` and its own native tap listener (`ui/backdrop.ts`), because iOS sends no click for a tap on a non-interactive element.
 
 ### Solid 2 Quirks
 
