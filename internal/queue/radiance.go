@@ -88,6 +88,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	var completed int
 	var seen map[int]bool
 	reporter.Submitted()
+	first := time.Now()
 	for {
 		completed, seen = 0, map[int]bool{}
 		err = p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
@@ -118,9 +119,10 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 			}
 			return reporter.Progress(100 * (previews*n + completed) / ((previews + 1) * n))
 		})
-		// A request Radiance couldn't take yet goes again, unless some images were already saved.
+		// A request Radiance couldn't take yet goes again, unless some images were already saved or
+		// Radiance has refused it for refusalLimit.
 		delay, again := radiance.Again(err)
-		if !again || completed > 0 {
+		if !again || completed > 0 || time.Since(first) > refusalLimit {
 			break
 		}
 		if err := wait(ctx, delay); err != nil {
@@ -157,9 +159,14 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	})
 }
 
+// refusalLimit is how long Studio sends a request again while Radiance refuses it, longer than
+// Radiance takes to load a model; past it the job fails with Radiance's last refusal.
+const refusalLimit = 15 * time.Minute
+
 // submitVideo is a video job's submit, which tries again while Radiance is loading or unreachable.
 func submitVideo(ctx context.Context, reporter *Reporter, start func(context.Context) (radiance.Video, error)) func() (string, error) {
 	return func() (string, error) {
+		first := time.Now()
 		for {
 			id, err := reporter.Submit(func(ctx context.Context) (string, error) {
 				video, err := start(ctx)
@@ -169,7 +176,7 @@ func submitVideo(ctx context.Context, reporter *Reporter, start func(context.Con
 				return video.ID, err
 			})
 			delay, again := radiance.Again(err)
-			if !again {
+			if !again || time.Since(first) > refusalLimit {
 				return id, err
 			}
 			if err := wait(ctx, delay); err != nil {
