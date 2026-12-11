@@ -232,3 +232,37 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));
   await expect(sides).toHaveCount(0);
 });
+
+/** Drags with the mouse from a point by `dx` and `dy`. */
+async function drag(page: Page, [x, y]: [number, number], dx: number, dy: number) {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 10 });
+  await page.mouse.up();
+}
+
+test("Swipes move between items and down closes the viewer", async ({ page, request }) => {
+  test.skip(!isPhone(page), "Desktop moves with arrows and closes with Escape");
+  await generate(request, { prompt: unique("An older swiped pier") });
+  const { media } = await view(page, request);
+  const { width, height } = page.viewportSize()!;
+  const centre: [number, number] = [width / 2, height / 2];
+  await drag(page, centre, -250, 0);
+  await expect(page).not.toHaveURL(new RegExp(`/images/${media}$`));
+  await drag(page, centre, 250, 0);
+  await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
+  await drag(page, centre, 0, 300);
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("Dragging the Details sheet's handle down closes it", async ({ page, request }) => {
+  test.skip(!isPhone(page), "Desktop shows Details as a panel");
+  await view(page, request);
+  await action(page, "More").click();
+  await pick(page, "Details");
+  const sheet = page.getByRole("dialog", { name: "Details", exact: true });
+  await expect(sheet).toBeVisible();
+  const box = (await sheet.getByRole("heading", { name: "Details" }).boundingBox())!;
+  await drag(page, [box.x + box.width / 2, box.y + box.height / 2], 0, 400);
+  await expect(sheet).toBeHidden();
+});
