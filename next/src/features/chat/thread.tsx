@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Ellipsis, MessageSquarePlus, PanelLeft } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
-import { useChat } from "../../queries/chat";
+import { useChat, useChatModels } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -16,6 +16,13 @@ import { Messages } from "./messages";
 /** One conversation: header, messages and the message box. Follows new text only while the end is in view. */
 export function Thread(props: { id: string }) {
   const chat = useChat(() => props.id);
+  const models = useChatModels();
+  const noModels = () =>
+    models.isError
+      ? "Chat models are unavailable."
+      : models.isSuccess && models.data.length === 0
+        ? "No chat models are available."
+        : undefined;
   const conversation = () => (chat.isSuccess ? chat.data.conversation : undefined);
   const navigate = useNavigate();
   const openChat = useOpenChat();
@@ -93,6 +100,13 @@ export function Thread(props: { id: string }) {
               <Loading fallback={<LoadingState label="Loading Chat" />}>
                 <Messages id={props.id} />
               </Loading>
+            </Show>
+            <Show when={noModels()}>
+              {(m) => (
+                <p role="alert" class="text-center text-sm text-muted">
+                  {m()}
+                </p>
+              )}
             </Show>
             <Show when={failure()}>
               {(f) => (

@@ -180,9 +180,7 @@ test("A chat's Results From This Chat lead to what it made", async ({ page, requ
   await expect(tiles).toHaveCount(2);
 });
 
-// Parity gap: a chat result shows only Recreate in Composer and Show in Gallery, without the
-// viewer's Like, Run Again and the rest of its actions.
-test.fixme("A chat result takes the viewer's actions, to tweak, run again and rate", async ({
+test("A chat result takes the viewer's actions, to tweak, run again and rate", async ({
   page,
   request,
 }) => {
@@ -192,6 +190,9 @@ test.fixme("A chat result takes the viewer's actions, to tweak, run again and ra
   await openChat(page, title);
   const actions = page.getByRole("group", { name: `Actions for ${prompt}`, exact: true });
   await actions.getByRole("button", { name: "Like", exact: true }).click();
+  await expect(actions.getByRole("button", { name: "Unlike", exact: true })).toBeVisible();
+  await actions.getByRole("button", { name: "More Result Actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
 });
 
 test("A chat result's Recreate in Composer opens the composer", async ({ page, request }) => {
