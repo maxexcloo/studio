@@ -14,24 +14,29 @@ var ErrJobState = errors.New("The job cannot be changed in its current state")
 
 var ErrLinkedJob = errors.New("This job belongs to a Dream card or comparison; run it again there")
 
-// dispatch starts a committed job unless a pause or hold keeps it waiting. When the hold can't be
-// read, the job stays queued: a later resume or release starts it.
+// dispatch starts a committed job unless a pause, hold or busy model keeps it waiting. When the
+// hold can't be read, the job stays queued: a later resume or release starts it.
 func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 	held, err := q.db.JobHeld(ctx, job.AccountID, job.GroupID)
 	if err != nil {
 		slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
 	}
-	if held || err != nil {
+	if held || err != nil || q.launch(job, true) == nil {
 		q.hub.Publish(job.AccountID, "job.queued", job)
-		return
 	}
-	q.launch(job, true)
 }
 
-// releaseJobs starts waiting jobs in the order given. It takes q.creating only to start each job,
-// never while a provider takes it, and each job reaches its provider before the next starts, so
-// providers receive queue order.
-func (q *Queue) releaseJobs(ctx context.Context, jobs []store.Job) error {
+// releaseJobs starts the waiting jobs list reads, in its order. One release runs at a time, so a
+// run finishing during another can't start a later job first. It takes q.creating only to start
+// each job, never while a provider takes it, and each job reaches its provider before the next
+// starts, so providers receive queue order.
+func (q *Queue) releaseJobs(ctx context.Context, list func(context.Context) ([]store.Job, error)) error {
+	q.releasing.Lock()
+	defer q.releasing.Unlock()
+	jobs, err := list(ctx)
+	if err != nil {
+		return err
+	}
 	for _, job := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -67,10 +72,7 @@ func (q *Queue) releaseJobs(ctx context.Context, jobs []store.Job) error {
 
 // release starts the account's waiting jobs that nothing holds, then publishes its queue state.
 func (q *Queue) release(ctx context.Context, account int64) (store.QueueState, error) {
-	waiting, err := q.db.Releasable(ctx, account)
-	if err == nil {
-		err = q.releaseJobs(ctx, waiting)
-	}
+	err := q.releaseJobs(ctx, func(ctx context.Context) ([]store.Job, error) { return q.db.Releasable(ctx, account) })
 	if err != nil {
 		return store.QueueState{}, err
 	}
@@ -117,11 +119,7 @@ func (q *Queue) Hold(ctx context.Context, held bool) error {
 		return err
 	}
 	if !held {
-		waiting, err := q.db.ReleasableAll(ctx)
-		if err == nil {
-			err = q.releaseJobs(ctx, waiting)
-		}
-		if err != nil {
+		if err := q.releaseJobs(ctx, q.db.ReleasableAll); err != nil {
 			return err
 		}
 	}

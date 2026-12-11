@@ -19,3 +19,15 @@ func TestResultRecordsTheServedMemberOnlyWhenItDiffers(t *testing.T) {
 		}
 	}
 }
+
+func TestDreamAsksRadianceForLowerPriority(t *testing.T) {
+	for origin, want := range map[string]string{"dream": "-1", "": ""} {
+		request, err := parameters(store.Job{Model: "m", Origin: origin, Request: []byte(`{"prompt":"x"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(request["priority"]); got != want {
+			t.Errorf("origin %q sent priority %q, want %q", origin, got, want)
+		}
+	}
+}

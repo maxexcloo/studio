@@ -251,6 +251,10 @@ func parameters(job store.Job) (map[string]json.RawMessage, error) {
 	}
 	model, err := json.Marshal(job.Model)
 	request["model"] = model
+	if job.Origin == "dream" {
+		// Radiance admits Dream's requests after what people wait for.
+		request["priority"] = json.RawMessage("-1")
+	}
 	return request, err
 }
 
