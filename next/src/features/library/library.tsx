@@ -37,6 +37,7 @@ type Section = {
   view: Component;
   admin?: boolean;
   agent?: boolean;
+  feature?: string;
 };
 const SECTIONS: Section[] = [
   {
@@ -48,9 +49,9 @@ const SECTIONS: Section[] = [
     agent: true,
   },
   { id: "guides", title: "Guides", icon: BookOpen, view: Guides },
-  { id: "loras", title: "LoRAs", icon: Layers, view: Loras },
+  { id: "loras", title: "LoRAs", icon: Layers, view: Loras, feature: "loras" },
   { id: "models", title: "Models", icon: Cpu, view: Models, admin: true },
-  { id: "people", title: "People", icon: Users, view: People },
+  { id: "people", title: "People", icon: Users, view: People, feature: "characters" },
   {
     id: "prompts",
     title: "Prompts & Templates",
@@ -69,7 +70,9 @@ export default function Library() {
   const visible = () =>
     SECTIONS.filter(
       (s) =>
-        (!s.admin || me.data?.role === "administrator") && (!s.agent || deployment.data?.agent),
+        (!s.admin || me.data?.role === "administrator") &&
+        (!s.agent || deployment.data?.agent) &&
+        (!s.feature || me.data?.access.features?.[s.feature] !== false),
     );
   const current = createMemo(
     () => visible().find((s) => s.id === (params.section ?? last.section)) ?? visible()[0],

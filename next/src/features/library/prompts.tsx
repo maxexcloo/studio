@@ -180,6 +180,7 @@ export function Prompts() {
                   <RecordRow
                     name={e.name}
                     flags={flags(e)}
+                    cover={dataOf(e).cover}
                     meta={meta(e)}
                     onOpen={() => openEditor({ entry: e })}
                     trailing={

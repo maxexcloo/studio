@@ -2,7 +2,8 @@ import { Copy } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
-import { useFleet } from "../../queries/fleet";
+import { useUsage } from "../../queries/admin";
+import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import {
   useDuplicates,
   useLibraryItems,
@@ -11,7 +12,9 @@ import {
   useRadianceAction,
 } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Pending } from "./downloads";
@@ -60,7 +63,31 @@ export function Models() {
     return guides.data?.find((e) => e.id === g)?.name;
   };
   const [edit, setEdit] = createSignal<FleetEdit>();
+  const [removing, setRemoving] = createSignal<string>();
+  const removeEntry = useRemoveFleetModel();
+  const me = useMe();
+  const usage = useUsage(
+    () => 30,
+    () => String(me.data?.id ?? ""),
+  );
+  const useOf = (id: string) => {
+    let runs = 0;
+    let failed = 0;
+    for (const u of usage.data ?? [])
+      if (u.model === id) {
+        runs += u.completed + u.failed;
+        failed += u.failed;
+      }
+    return runs ? { runs, failed } : undefined;
+  };
+  const familyOf = (id: string) => names.data?.find((m) => m.id === id)?.familyName;
   const entryOf = (id: string) => fleet()?.models?.find((e) => e.name === id);
+  const usedOf = (id: string) => {
+    const u = useOf(id);
+    if (!u) return "No Runs";
+    const failed = u.failed ? ` · ${Math.round((u.failed / u.runs) * 100)}% Failed` : "";
+    return `${count(u.runs, "Run")}${failed}`;
+  };
   const cards = () =>
     (models.data ?? [])
       .map((row) => row.model as unknown as Card)
@@ -83,7 +110,9 @@ export function Models() {
             <RecordRow
               name={modelName(names.data, m.id)}
               flags={m.pinned ? ["Pinned"] : []}
-              meta={[kindOf(m), guideOf(m.id)].filter(Boolean).join(" · ")}
+              meta={[kindOf(m), familyOf(m.id), guideOf(m.id), usedOf(m.id)]
+                .filter(Boolean)
+                .join(" · ")}
               onOpen={() => setCard(m)}
               trailing={
                 <Show when={m.state && STATE[m.state]}>
@@ -120,6 +149,11 @@ export function Models() {
                         onSelect: () =>
                           setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
                       },
+                      {
+                        label: "Remove from Radiance",
+                        danger: true,
+                        onSelect: () => setRemoving(m.id),
+                      },
                     ]
                   : []),
                 { label: "Radiance Card…", divider: !entryOf(m.id), onSelect: () => setCard(m) },
@@ -151,6 +185,16 @@ export function Models() {
       <Show when={edit()} keyed>
         {(e) => <FleetDialog edit={e} onClose={() => setEdit(undefined)} />}
       </Show>
+      <Confirm
+        open={!!removing()}
+        onOpenChange={() => setRemoving(undefined)}
+        title="Remove from Radiance"
+        action="Remove"
+        danger
+        onConfirm={() => removeEntry.mutate({ name: removing()!, version: fleet()!.version })}
+      >
+        <p>Radiance stops serving {removing()}; its file stays in Library › Files.</p>
+      </Confirm>
       <Show when={dupes()}>
         <Duplicates onClose={() => setDupes(false)} />
       </Show>

@@ -26,6 +26,15 @@ export const useSaveFleetModel = () =>
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.all }),
   }));
+export const useRemoveFleetModel = () =>
+  useMutation(() => ({
+    mutationFn: (p: { name: string; version: string }) =>
+      api.request("DELETE /api/plugins/library/fleet/models/{name}", {
+        params: { name: p.name },
+        query: { version: p.version },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.all }),
+  }));
 /** Renames a file or moves a LoRA into a folder, keeping its metadata with it. */
 export const useRenameFile = () =>
   useMutation(() => ({

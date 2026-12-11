@@ -3,6 +3,7 @@ import { Ellipsis, Search } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import type { LibraryEntry } from "studio-web/types";
 
+import { thumbUrl } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -13,6 +14,7 @@ import { TextField } from "../../ui/text-field";
 export type RecordData = {
   actions?: string[];
   base?: string;
+  cover?: number;
   enabled?: boolean;
   family?: string;
   guidance?: string;
@@ -92,6 +94,8 @@ export function RecordRow(props: {
   onOpen?: () => void;
   trailing?: JSX.Element;
   menu: MenuItem[];
+  /** A media ID shown as the row's thumbnail. */
+  cover?: number;
   dim?: boolean;
 }) {
   return (
@@ -101,6 +105,16 @@ export function RecordRow(props: {
         onClick={() => props.onOpen?.()}
         disabled={!props.onOpen}
       >
+        <Show when={props.cover}>
+          {(id) => (
+            <img
+              src={thumbUrl({ id: id() })}
+              alt=""
+              loading="lazy"
+              class="size-10 shrink-0 rounded-md object-cover"
+            />
+          )}
+        </Show>
         <span class="min-w-0 flex-1">
           <span class="flex items-center gap-2">
             <span class="truncate text-base md:text-sm">{props.name}</span>
