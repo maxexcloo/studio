@@ -67,9 +67,9 @@ export const selectionBar = (page: Page) =>
   page.getByRole("toolbar", { name: "Selection", exact: true });
 
 /** The viewer's action buttons, which sit over the media rather than inside it. */
-// The Details panel repeats some names (Edit); the bar comes first.
+// The Details panel repeats some names (Edit); the bar comes first. Tiles' own buttons don't count.
 export const action = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true }).first();
+  page.getByRole("button", { name, exact: true }).and(page.locator(":not([data-id] *)")).first();
 
 /** The viewer's prompt field, apart from the composer's. */
 export const promptField = (page: Page) => page.getByPlaceholder("Prompt…");
