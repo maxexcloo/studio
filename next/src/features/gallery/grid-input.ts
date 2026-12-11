@@ -26,6 +26,7 @@ export function useGridInput(
   kind: () => Kind,
   item: (id: number) => StoreMedia | undefined,
   order: () => number[],
+  focus: (id: number) => void,
 ) {
   const navigate = useNavigate();
   const rating = useRating();
@@ -58,10 +59,25 @@ export function useGridInput(
     rating.star(m);
     burst(e.clientX, e.clientY, m.verdict !== "star");
   };
+  // Arrow keys step through the tiles in order; Enter and Space act as a tap.
+  const arrows: Record<string, number> = {
+    ArrowLeft: -1,
+    ArrowUp: -1,
+    ArrowRight: 1,
+    ArrowDown: 1,
+  };
   const onKeyDown = (e: KeyboardEvent) => {
-    if ((e.key === "Enter" || e.key === " ") && (e.target as HTMLElement).dataset.id) {
+    const tile = e.target as HTMLElement;
+    if (!tile.dataset.id) return;
+    if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      (e.target as HTMLElement).click();
+      tile.click();
+    } else if (arrows[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      const ids = order(),
+        next = ids[ids.indexOf(Number(tile.dataset.id)) + arrows[e.key]];
+      if (!next) return;
+      e.preventDefault();
+      focus(next);
     }
   };
   // A phone hold opens the item menu (Kobalte's long press); the tap that ends it must not open the viewer.
@@ -78,7 +94,9 @@ export function useGridInput(
   const step = (bigger: boolean) => {
     const sizes = ["s", "m", "l"] as const;
     const at = sizes.indexOf(choices(kind()).tile);
-    choose(kind(), { tile: sizes[Math.min(2, Math.max(0, at + (bigger ? 1 : -1)))] });
+    choose(kind(), {
+      tile: sizes[Math.min(2, Math.max(0, at + (bigger ? 1 : -1)))],
+    });
   };
   let wheeled = 0;
   const onWheel = (e: WheelEvent) => {

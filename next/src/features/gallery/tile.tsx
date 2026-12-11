@@ -20,6 +20,7 @@ const ACTION_MARKS: Record<string, typeof Star> = {
 };
 export const place = (box: Box) => ({
   left: `${box.left}px`,
+  top: `${box.top}px`,
   width: `${box.width}px`,
   height: `${box.height}px`,
 });
@@ -53,7 +54,7 @@ export function Tile(props: {
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
-      class="group absolute top-0 cursor-pointer overflow-hidden rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      class="group absolute cursor-pointer overflow-hidden rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-focus"
       style={{ ...place(props.box), background: placeholderOf(props.item) }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
       onPointerEnter={(e) =>
@@ -159,7 +160,7 @@ export function Lines(props: {
               style={{
                 left: `${t.box.left}px`,
                 width: `${t.box.width}px`,
-                top: `${t.box.height}px`,
+                top: `${t.box.top + t.box.height}px`,
                 "line-height": `${LINE}px`,
               }}
               title={line()}
