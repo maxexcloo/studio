@@ -9,9 +9,20 @@ import { useVersions } from "../../queries/media";
 import { Spinner } from "../../ui/empty";
 import { Segmented } from "../../ui/segmented";
 
-type Source = "results" | "run" | "versions";
-const LABELS: Record<Source, string> = { results: "Results", run: "Run", versions: "Versions" };
-const [strip, saveStrip] = persisted("viewer-strip", { source: "results" as Source });
+type Source = "results" | "run" | "compare" | "versions";
+const LABELS: Record<Source, string> = {
+  results: "Results",
+  run: "Run",
+  compare: "Compare",
+  versions: "Versions",
+};
+const [strip, saveStrip] = persisted("viewer-strip", {
+  source: "results" as Source,
+});
+
+/** Whether the viewer shows the item's comparison instead of its media. */
+export const comparing = (m: StoreMedia) => !!m.comparisonId && strip.source === "compare";
+export const showResults = () => saveStrip({ source: "results" });
 
 /** Each version's generations from the original, marked only where the tree branches. */
 function depths(versions: StoreMedia[]) {
@@ -53,16 +64,21 @@ export function Strip(props: {
   const lists = (): Record<Source, StoreMedia[]> => ({
     results: props.list,
     run: run(),
+    compare: [],
     versions: [...all()].reverse(),
   });
   const available = () =>
     (Object.keys(LABELS) as Source[]).filter((k) =>
-      k === "results"
-        ? props.list.length > 1
-        : lists()[k].length + (k === "versions" ? runs().length : 0) > 1,
+      k === "compare"
+        ? !!props.item.comparisonId
+        : k === "results"
+          ? props.list.length > 1 || !!props.item.comparisonId
+          : lists()[k].length + (k === "versions" ? runs().length : 0) > 1,
     );
   const source = () => (available().includes(strip.source) ? strip.source : available()[0]);
-  const items = createMemo(() => (source() ? lists()[source()!] : props.list));
+  const items = createMemo(() =>
+    source() && source() !== "compare" ? lists()[source()!] : props.list,
+  );
   const depth = createMemo(() => depths(all()));
   createEffect(
     () => items().findIndex((m) => m.id === props.item.id),
@@ -83,12 +99,18 @@ export function Strip(props: {
           class="[&_.tabs__list]:bg-black/60 [&_.tabs__tab]:text-white"
           value={source()!}
           onChange={(s) => saveStrip({ source: s })}
-          options={available().map((value) => ({ value, label: LABELS[value] }))}
+          options={available().map((value) => ({
+            value,
+            label: LABELS[value],
+          }))}
         />
       </Show>
       <div
         ref={el}
-        class="flex w-full gap-1 overflow-x-auto px-3 py-0.5 overscroll-x-contain [scrollbar-width:none]"
+        class={[
+          "flex w-full gap-1 overflow-x-auto px-3 py-0.5 overscroll-x-contain [scrollbar-width:none]",
+          { hidden: source() === "compare" },
+        ]}
       >
         <Show when={source() === "versions"}>
           <For each={runs()}>

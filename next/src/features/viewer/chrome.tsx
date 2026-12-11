@@ -13,10 +13,11 @@ import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import type { useItemActions } from "../gallery/actions";
 import { ViewerBar } from "./bar";
+import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
 import { PromptField } from "./prompt";
 import type { zoomShortcuts } from "./slides";
-import { Strip } from "./strip";
+import { comparing, showResults, Strip } from "./strip";
 import { VideoControls } from "./video";
 import { ZoomControls } from "./zoom";
 
@@ -74,6 +75,17 @@ export function ViewerChrome(props: {
           { "opacity-0 [&_*]:pointer-events-none!": !props.ui },
         ]}
       >
+        <Show when={comparing(it())}>
+          <div class="absolute inset-y-0 left-0" style={{ right: props.wide ? `${PANEL}px` : 0 }}>
+            <CompareSides
+              item={it()}
+              onPick={(m) => {
+                showResults();
+                props.onPick(m);
+              }}
+            />
+          </div>
+        </Show>
         <div
           class="absolute inset-x-0 top-0 flex items-start gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-4 md:pt-3"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
@@ -138,7 +150,7 @@ export function ViewerChrome(props: {
           <Show when={props.video} keyed>
             {(v) => <VideoControls video={v} />}
           </Show>
-          <Show when={props.strip || desktop()}>
+          <Show when={props.strip || desktop() || comparing(it())}>
             <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
           </Show>
           <Show when={props.prompting ? it() : undefined} keyed>

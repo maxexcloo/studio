@@ -212,3 +212,22 @@ test("Star follows the shown item from one to the next and back", async ({
   await expect(page).toHaveURL(new RegExp(`/images/${first}$`));
   await expect(action(page, "Unstar")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("Compare shows the item's comparison, and choosing a side opens it alone @shared", async ({
+  page,
+  request,
+}) => {
+  const { results } = await generate(request, { prompt: unique("A compared quay"), count: 2 });
+  const made = await request.post("/api/plugins/compare/comparisons", {
+    data: { title: unique("Quay"), mediaIds: results },
+  });
+  expect(made.ok()).toBe(true);
+  await open(page, `/images/${results[0]}`);
+  await viewerReady(page);
+  await page.getByRole("radio", { name: "Compare", exact: true }).click();
+  const sides = page.getByRole("button", { name: /^Open / });
+  await expect(sides).toHaveCount(2);
+  await sides.nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));
+  await expect(sides).toHaveCount(0);
+});
