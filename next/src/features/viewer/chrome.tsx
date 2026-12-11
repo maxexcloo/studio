@@ -126,7 +126,7 @@ export function ViewerChrome(props: {
           )}
         </Show>
         <div
-          class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-(--safe-bottom) md:gap-3 md:pb-5"
+          class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-(--safe-bottom) md:pb-3"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
           <Show when={props.video} keyed>
@@ -155,7 +155,7 @@ export function ViewerChrome(props: {
             class="pointer-events-auto absolute inset-y-0 right-0 flex flex-col border-l border-border bg-surface text-foreground"
             style={{ width: `${PANEL}px` }}
           >
-            <div class="flex h-14 shrink-0 items-center justify-between px-4 text-sm font-medium">
+            <div class="flex h-12 shrink-0 items-center justify-between px-4 text-sm font-medium">
               Details
               <ActionButton
                 label="Hide Details"

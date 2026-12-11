@@ -52,7 +52,10 @@ export function Details(props: { item: StoreMedia }) {
         open: () => navigate(`/chat/${ref()}`),
       };
     if (o === "compare" && ref())
-      return { label: "Open Comparison", open: () => navigate(`/compare/${ref()}`) };
+      return {
+        label: "Open Comparison",
+        open: () => navigate(`/compare/${ref()}`),
+      };
     if (o === "reddit" && web()) return { label: "Open Post", href: web() };
     if ((o === "import" || o === "civitai") && web()) return { label: "Open Page", href: web() };
   };
@@ -61,7 +64,7 @@ export function Details(props: { item: StoreMedia }) {
   );
   return (
     <div class="divide-y divide-separator">
-      <section class="pb-3">
+      <section class="pb-2">
         <div class="flex items-start gap-2">
           <div class="min-w-0 flex-1">
             <p class="text-base font-medium">{props.item.title}</p>
@@ -100,22 +103,29 @@ export function Details(props: { item: StoreMedia }) {
           </div>
         </Show>
       </section>
-      <Section title="Origin">
-        <Row label={ORIGINS[props.item.origin] ?? props.item.origin}>
-          <Show when={thread()} fallback={props.item.originDetail ?? ""}>
+      <Section>
+        <Row label="Origin">
+          {ORIGINS[props.item.origin] ?? props.item.origin}
+          <Show
+            when={thread()}
+            fallback={props.item.originDetail ? ` · ${props.item.originDetail}` : ""}
+          >
             {(t) => (
-              <Show
-                when={t().href}
-                fallback={
-                  <button type="button" class={link} onClick={() => t().open?.()}>
+              <>
+                {" · "}
+                <Show
+                  when={t().href}
+                  fallback={
+                    <button type="button" class={link} onClick={() => t().open?.()}>
+                      {t().label}
+                    </button>
+                  }
+                >
+                  <a href={t().href} target="_blank" rel="noreferrer" class={link}>
                     {t().label}
-                  </button>
-                }
-              >
-                <a href={t().href} target="_blank" rel="noreferrer" class={link}>
-                  {t().label}
-                </a>
-              </Show>
+                  </a>
+                </Show>
+              </>
             )}
           </Show>
         </Row>
@@ -159,27 +169,6 @@ export function Details(props: { item: StoreMedia }) {
           </Show>
         </Section>
       </Show>
-      <Show when={props.item.model}>
-        <Section title="Model">
-          <Row label="Model">
-            {modelName(ready(models), props.item.model)}
-            {cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""}
-          </Row>
-          <Show when={p().served && p().served !== props.item.model}>
-            <Row label="Ran On">{modelName(ready(models), p().served!)}</Row>
-          </Show>
-          <Show when={props.item.fallback}>
-            <Row label="Fallback">{props.item.fallback}</Row>
-          </Show>
-          <For each={p().loras}>
-            {(l) => (
-              <Row label="LoRA">
-                {l.name} · {l.strength}
-              </Row>
-            )}
-          </For>
-        </Section>
-      </Show>
       <Show when={referencesOf(props.item).length}>
         <Section title="References">
           <div class="flex flex-wrap gap-2">
@@ -203,7 +192,26 @@ export function Details(props: { item: StoreMedia }) {
         </Section>
       </Show>
       <Show when={props.item.model}>
-        <Section title="Settings">{rows(settingRows(props.item))}</Section>
+        <Section title="Generation">
+          <Row label="Model">
+            {modelName(ready(models), props.item.model)}
+            {cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""}
+          </Row>
+          <Show when={p().served && p().served !== props.item.model}>
+            <Row label="Ran On">{modelName(ready(models), p().served!)}</Row>
+          </Show>
+          <Show when={props.item.fallback}>
+            <Row label="Fallback">{props.item.fallback}</Row>
+          </Show>
+          <For each={p().loras}>
+            {(l) => (
+              <Row label="LoRA">
+                {l.name} · {l.strength}
+              </Row>
+            )}
+          </For>
+          {rows(settingRows(props.item))}
+        </Section>
       </Show>
       <Section title="Output">
         {rows(

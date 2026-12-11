@@ -97,7 +97,7 @@ export const viewerOptions = (
   escKey: false,
   paddingFn: () =>
     desktop()
-      ? { top: 64, bottom: 204, left: 24, right: inset() + 24 }
+      ? { top: 56, bottom: 160, left: 24, right: inset() + 24 }
       : { top: 0, bottom: 0, left: 0, right: 0 },
 });
 
