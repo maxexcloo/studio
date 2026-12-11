@@ -36,13 +36,13 @@ export function TopBar() {
         <button
           onClick={home}
           aria-label="Studio"
-          class="button button--ghost button--md button--icon-only -ml-3 text-foreground md:-ml-2 md:w-auto! md:px-2!"
+          class="button button--ghost button--md button--icon-only -ml-2.5 w-auto! gap-1.5 px-2.5! text-foreground md:-ml-2 md:px-2!"
         >
           <svg viewBox="0 0 24 24" class="size-6" aria-hidden="true">
             <circle cx="12" cy="12" r="10" fill="currentColor" />
             <circle cx="12" cy="12" r="4.5" fill="var(--brand)" />
           </svg>
-          <span class="hidden text-base font-semibold tracking-tight text-foreground md:inline">
+          <span class="text-base font-semibold tracking-tight text-foreground md:text-xl">
             Studio
           </span>
         </button>
