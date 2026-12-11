@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
-import { MutationObserver } from "@tanstack/react-query";
+import { MutationObserver } from "@tanstack/query-core";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia } from "../src/api/types.gen.ts";

@@ -1,8 +1,0 @@
-/* A made result: its thumbnail over the viewer's actions, then anything they queue. */
-.result {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex-basis: 100%;
-  min-width: 0;
-}
