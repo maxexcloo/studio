@@ -47,8 +47,9 @@ export function Sheet(props: SheetProps) {
     >
       <Dialog.Portal>
         <Dialog.Overlay
-          ref={motion.backdrop}
-          class="drawer__backdrop drawer__backdrop--opaque top-(--vvtop)!"
+          // A native listener, since iOS sends no click for a tap on a non-interactive element unless it listens itself and has a pointer cursor.
+          ref={[motion.backdrop, (el: HTMLElement) => el.addEventListener("click", dismiss)]}
+          class="drawer__backdrop drawer__backdrop--opaque top-(--vvtop)! cursor-pointer"
         />
         <Panel {...props} placement={placement()} motion={motion} dismiss={dismiss} />
       </Dialog.Portal>
@@ -69,10 +70,8 @@ function Panel(
   });
   return (
     <div
-      // A native listener, since iOS sends no click for a tap on a non-interactive element unless the element itself listens and has a pointer cursor.
-      ref={(el) => el.addEventListener("click", (e) => e.target === el && props.dismiss())}
       class={[
-        "drawer__content top-(--vvtop)! cursor-pointer",
+        "drawer__content top-(--vvtop)!",
         `drawer__content--${props.placement}`,
         { "md:justify-center": props.placement === "bottom" },
       ]}
@@ -89,7 +88,7 @@ function Panel(
           ).focus();
         }}
         class={[
-          "drawer__dialog cursor-auto p-0!",
+          "drawer__dialog p-0!",
           {
             "max-h-[calc(var(--visual-viewport-height)-2.5rem)]! md:mb-6 md:max-w-xl md:rounded-3xl":
               props.placement === "bottom",
