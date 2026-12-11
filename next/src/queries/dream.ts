@@ -134,6 +134,12 @@ export const useRetryFailed = () =>
     mutationFn: () => api.request("POST /api/plugins/dream/retry"),
     onSettled: refreshCounts,
   }));
+/** Why the newest failed card of a kind failed. */
+export const useFailedReason = (kind: () => DreamKind) =>
+  useQuery(() => ({
+    ...dreamQueries.cards(kind()),
+    select: (r) => r.cards?.find((c) => c.status === "failed")?.error,
+  }));
 export const useSaveDreamSettings = () =>
   useMutation(() => ({
     mutationFn: (patch: Partial<DreamPersonalInput>) =>

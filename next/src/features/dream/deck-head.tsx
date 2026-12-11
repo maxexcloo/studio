@@ -1,6 +1,14 @@
-import { Pause, Play } from "lucide";
+import { Pause, Play, RotateCcw } from "lucide";
+import { Show } from "solid-js";
 
-import { useDreamCount, useDreamState, usePause, useUndoVerdict } from "../../queries/dream";
+import {
+  useDreamCount,
+  useDreamState,
+  useFailedReason,
+  usePause,
+  useRetryFailed,
+  useUndoVerdict,
+} from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { TabList } from "../../ui/tabs";
@@ -39,13 +47,36 @@ export function useUndoLast() {
   };
 }
 
-/** The deck's controls in the Dream header: kind and Pause. */
+/** Retries every failed card, with the newest failure's reason as its tooltip. */
+function RetryFailed() {
+  const count = useDreamCount();
+  const reason = useFailedReason(() => prefs.kind);
+  const retry = useRetryFailed();
+  const failed = () => count.data.image.failed + count.data.video.failed;
+  return (
+    <Show when={failed()}>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Retry ${failed()} Failed`}
+        title={reason.data}
+        onClick={() => retry.mutate()}
+      >
+        <Icon of={RotateCcw} />
+        {failed()} Failed
+      </Button>
+    </Show>
+  );
+}
+
+/** The deck's controls in the Dream header: kind, failed cards and Pause. */
 export function DeckControls() {
   const state = useDreamState();
   const pause = usePause();
   return (
     <>
       <KindSwitch ready />
+      <RetryFailed />
       <Button
         variant="ghost"
         label={state.data.paused ? "Resume Dream" : "Pause Dream"}

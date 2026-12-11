@@ -70,6 +70,7 @@ export function Details(props: {
           <Row label="Person">{props.project?.person}</Row>
           <Row label="Model">{modelOf(props.card)}</Row>
           <Row label="Score">{aiScore(props.card)}</Row>
+          <Row label="Failed">{props.card.error}</Row>
         </dl>
         <Show when={props.card.sourceId}>
           {(id) => (

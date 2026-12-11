@@ -1,12 +1,6 @@
 import { Match, Show, Switch } from "solid-js";
 
-import { count as plural } from "../../lib/format";
-import {
-  useDreamCount,
-  useDreamState,
-  useRetryFailed,
-  useSaveDreamSettings,
-} from "../../queries/dream";
+import { useDreamCount, useDreamState, useSaveDreamSettings } from "../../queries/dream";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -20,7 +14,6 @@ export function DeckEmpty() {
   const count = useDreamCount();
   const me = useMe();
   const save = useSaveDreamSettings();
-  const retry = useRetryFailed();
   const kind = () => count.data[prefs.kind];
   const quota = () => state.data[prefs.kind];
   const other = () => KINDS.find((k) => k.value !== prefs.kind)!;
@@ -56,20 +49,6 @@ export function DeckEmpty() {
           }
         >
           Daily limit reached: {quota().used}/{quota().limit} {own()} today.
-        </Empty>
-      </Match>
-      <Match when={kind().failed > 0}>
-        <Empty
-          action={
-            <>
-              <Button variant="secondary" onClick={() => retry.mutate()}>
-                Retry {plural(kind().failed, "Failed Card")}
-              </Button>
-              {switchKind}
-            </>
-          }
-        >
-          {caughtUp()} {kind().pending} on the way.
         </Empty>
       </Match>
       <Match when>
