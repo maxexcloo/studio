@@ -16,6 +16,7 @@ import { choices, selecting } from "../gallery/state";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { addReference, composer, draft, recreate, switchKind, updateDraft } from "./draft";
+import { PromptMentions } from "./mentions";
 import { busy, proposal, settleProposal, undoProposal } from "./proposal";
 import { useGenerate } from "./submit";
 
@@ -179,6 +180,9 @@ export function Dock() {
             dragging() ? "border-foreground" : "border-border",
           ]}
         >
+          <Show when={open()}>
+            <PromptMentions field={() => prompt} />
+          </Show>
           <Show when={open() && (proposal() || busy())}>
             <p
               role="status"

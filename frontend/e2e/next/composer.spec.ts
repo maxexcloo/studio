@@ -21,3 +21,15 @@ test("Build adds phrases by label, applies a pack over their sections and remove
   await page.keyboard.press("Escape");
   await expect(build).toBeHidden();
 });
+
+test("An @ mention lists saved people and inserts the name", async ({ page, request }) => {
+  const name = unique("Sora").replace(/\W/g, "");
+  await request.put(`/api/plugins/library/items/people/${name.toLowerCase()}`, {
+    data: { name, description: "Silver hair", data: { referenceIds: [] } },
+  });
+  await open(page, "/create");
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await prompt.fill(`a portrait of @${name.slice(0, 4)}`);
+  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+  await expect(prompt).toHaveValue(`a portrait of @${name} `);
+});

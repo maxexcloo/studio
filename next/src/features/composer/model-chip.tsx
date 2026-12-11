@@ -18,7 +18,7 @@ export function ModelChip() {
   const models = useModels(),
     usage = useCloudUsage(),
     fallbacks = useCloudFallbacks();
-  const { list, current } = useCurrent();
+  const { list, current, person } = useCurrent();
   const [q, setQ] = createSignal("");
   const groups = createMemo(() => {
     const out = new Map<string, Profile[]>();
@@ -64,12 +64,16 @@ export function ModelChip() {
         <span class="flex items-center gap-1.5">
           <Dot state={current()?.state ?? ""} />
           {current() ? name(current()!) : "Model"}
+          <Show when={person()}>
+            <span class="text-muted">· keeps faces</span>
+          </Show>
         </span>
       }
       class="w-96"
     >
       {(close) => (
         <div class="space-y-2">
+          <Show when={person()}>{(p) => <p class="px-3 text-xs text-muted">{p().why}</p>}</Show>
           <TextField
             label="Search Models"
             hideLabel
