@@ -1,14 +1,16 @@
 import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
 import { createMemo, createSignal } from "solid-js";
+import { toast } from "solid-sonner";
 import type { StoreJobInputInput } from "studio-web/types";
 
-import { checkJob, recordPrompt, useCompareRun } from "../../queries/composer";
+import { checkJob, recordPrompt, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useCloudModels, useCloudUsage, useModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
+import { choose, choices, clearFilters, listsWork, setTransient } from "../gallery/state";
 import { compareProblem, loraMixes, variantCount } from "./compare";
-import { composer, draft, type Draft } from "./draft";
+import { composer, draft, type Draft, type Kind } from "./draft";
 import { faces, named, usePeople } from "./people";
 import { profiles, roleOf, slots, stateOf, type Profile } from "./profile";
 import { busy, previewed } from "./proposal";
@@ -49,7 +51,13 @@ export function useCurrent() {
     };
   });
   const current = () => person()?.keeper ?? picked();
-  return { list, current, person };
+  // The model asked for, by the draft or Studio's default, when Radiance has no such card to run.
+  const missing = () => {
+    const wanted =
+      draft().model || (composer.kind === "video" ? work.data?.videoModel : work.data?.imageModel);
+    return wanted && picked() && picked()!.id !== wanted ? wanted : "";
+  };
+  return { list, current, person, missing };
 }
 
 /** Drops undefined fields, as the JSON request body would. */
@@ -82,7 +90,11 @@ export function request(d: Draft, p: Profile) {
     background: p.caps.transparent && d.transparent ? "transparent" : undefined,
     seconds: video && d.seconds ? d.seconds : undefined,
     loras: loras.length
-      ? loras.map(({ name, strength, triggers }) => ({ name, strength, triggers }))
+      ? loras.map(({ name, strength, triggers }) => ({
+          name,
+          strength,
+          triggers,
+        }))
       : undefined,
     references: refs.length ? refs.map((id, i) => ({ id, role: roles[i]! })) : undefined,
     mask: p.caps.inpaint && d.mask ? d.mask : undefined,
@@ -108,6 +120,7 @@ function blockers(
         : `${p.name} doesn't take references.`),
     stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
     p.cloud && usage && usage.used >= usage.limit && "Today's cloud limit is used up.",
+    uploading() && "Wait for the reference upload to finish.",
     busy() && "Wait for the assistant to finish.",
     d.compare && compareProblem(d.compare, d, p, all),
   ].filter((r): r is string => !!r);
@@ -116,23 +129,43 @@ function blockers(
 /** The submit label: Generate 4 Images, Edit Image, Generate Video, or Compare · N. */
 export function label(d: Draft, p: Profile | undefined, short: boolean) {
   if (d.compare) return `Compare · ${variantCount(d.compare, d)}`;
-  if (short) return "Generate";
+  const editing = p?.caps.kind !== "video" && !!d.references.length && !!p?.caps.edit;
+  if (short) return editing ? "Edit" : "Generate";
   if (p?.caps.kind === "video") return "Generate Video";
-  if (d.references.length && p?.caps.edit) return "Edit Image";
+  if (editing) return "Edit Image";
   const n = p?.cloud ? 1 : d.count;
   return n > 1 ? `Generate ${n} Images` : "Generate Image";
 }
 
 const [error, setError] = createSignal("");
-export { error };
+const [sending, setSending] = createSignal(false);
+// A signal write applies on flush, so a second tap in the same tick still reads false from it.
+let inFlight = false;
+const [sent, setSent] = createSignal(false);
+export { error, sent };
 
-/** Sends the draft: a pre-check, then the run or the comparison. Resolves true once it's queued. */
+/** Queued work the gallery isn't listing offers to show it, clearing what hides it. */
+function queuedNotice(kind: Kind) {
+  if (listsWork(kind) && choices(kind).generating) return;
+  toast("Queued", {
+    action: {
+      label: "Show",
+      onClick: () => {
+        clearFilters(kind);
+        setTransient(kind, {});
+        choose(kind, { generating: true, view: "all" });
+      },
+    },
+  });
+}
+
+/** Sends the draft as a run or, for a comparison, after a server check. */
 export function useGenerate() {
   const navigate = useNavigate();
   const submit = useSubmit(),
     compare = useCompareRun(),
     usage = useCloudUsage();
-  const { current, list } = useCurrent();
+  const { current, list, missing } = useCurrent();
   const reasons = () => blockers(draft(), current(), list(), usage.data);
   const job = () => ({
     kind: composer.kind,
@@ -140,18 +173,17 @@ export function useGenerate() {
     model: current()!.id,
     request: request(draft(), current()!),
   });
-  const run = async () => {
-    setError("");
-    if (reasons().length) return false;
+  const submitDraft = async () => {
     const d = draft(),
-      body = job();
-    const problems = (await checkJob(body)).problems ?? [];
-    if (problems.length) {
-      setError(problems.map((p) => p.message).join(" "));
-      return false;
-    }
+      body = job(),
+      kind = composer.kind;
     try {
       if (d.compare) {
+        const problems = (await checkJob(body)).problems ?? [];
+        if (problems.length) {
+          setError(problems.map((p) => p.message).join(" "));
+          return false;
+        }
         const { axis, lora, values } = d.compare;
         const base = {
           kind: body.kind,
@@ -182,11 +214,14 @@ export function useGenerate() {
         });
         navigate(`/compare/${id}`);
       } else {
+        // Studio checks the request as it admits it, so a refusal comes back as this call's error.
         await submit.mutate({
           ...body,
           parentId: d.parentId ?? null,
           action: d.parentId ? "recreate" : undefined,
         });
+        queuedNotice(kind);
+        if (missing()) toast(`${missing()} isn't available, so Studio used ${current()!.name}.`);
       }
       if (d.prompt.trim()) void recordPrompt(d.prompt.trim());
       return true;
@@ -195,5 +230,21 @@ export function useGenerate() {
       return false;
     }
   };
-  return { current, reasons, job, run, pending: () => submit.isPending || compare.isPending };
+  /** Sends the draft unless it's blocked or already sending; true once it's queued. */
+  const run = async () => {
+    if (inFlight || reasons().length) return false;
+    setError("");
+    inFlight = true;
+    setSending(true);
+    try {
+      if (!(await submitDraft())) return false;
+    } finally {
+      inFlight = false;
+      setSending(false);
+    }
+    setSent(true);
+    setTimeout(() => setSent(false), 1500);
+    return true;
+  };
+  return { current, reasons, job, run, pending: sending };
 }

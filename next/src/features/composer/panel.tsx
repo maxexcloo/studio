@@ -25,7 +25,7 @@ import { RecentChip } from "./recent";
 import { ReferencesChip } from "./references";
 import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
 import { SizeChip } from "./size-chip";
-import { error, label, useGenerate } from "./submit";
+import { error, label, sent, useGenerate } from "./submit";
 
 /** "≈ 25 s · 2 Credits" before spending. */
 function Estimate(props: { job: StudioRequest<"POST /api/estimate"> }) {
@@ -55,18 +55,12 @@ export default function Panel(props: { onSent: () => void }) {
     gen = useGenerate();
   const caps = () => gen.current()?.caps;
   const [undo, setUndo] = createSignal<{ run: () => void; at: number } | null>(null);
-  const [sent, setSent] = createSignal(false);
   const undoable = createMemo(() => {
     const u = undo();
     return u && u.at === revision() ? u : null;
   });
   const generate = async () => {
-    if (gen.reasons().length || gen.pending()) return;
-    if (await gen.run()) {
-      setSent(true);
-      setTimeout(() => setSent(false), 1500);
-      props.onSent();
-    }
+    if (await gen.run()) props.onSent();
   };
   let el!: HTMLDivElement;
   onSettled(() => {
@@ -74,16 +68,7 @@ export default function Panel(props: { onSent: () => void }) {
   });
 
   return (
-    <div
-      ref={el}
-      class="min-h-0 space-y-2 px-1 pt-1"
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          void generate();
-        }
-      }}
-    >
+    <div ref={el} class="min-h-0 space-y-2 px-1 pt-1">
       <Show when={caps()?.negative}>
         <div class="flex items-start gap-1">
           <TextArea
@@ -199,6 +184,7 @@ export default function Panel(props: { onSent: () => void }) {
         </Show>
         <Button
           variant="brand"
+          data-send
           aria-disabled={gen.reasons().length || gen.pending() ? "true" : undefined}
           title={desktop() ? gen.reasons()[0] : undefined}
           onClick={generate}

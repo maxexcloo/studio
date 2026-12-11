@@ -2,8 +2,6 @@ import { useNavigate } from "@solidjs/router";
 import { createSignal } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
-import { burst, doubleTapper } from "../../lib/taps";
-import { useRating } from "../../queries/media";
 import { viewerPath } from "../viewer/link";
 import {
   choices,
@@ -16,7 +14,8 @@ import {
   type Kind,
 } from "./state";
 
-const HOLD_MS = 700;
+/** A phone hold opens the menu: Kobalte's own long press waits 700 ms, so the hold dispatches the context menu sooner. */
+const HOLD_MS = 400;
 
 /**
  * One delegated set of handlers for every tile: a tap opens the viewer at once (or selects while
@@ -29,11 +28,8 @@ export function useGridInput(
   focus: (id: number) => void,
 ) {
   const navigate = useNavigate();
-  const rating = useRating();
   const [target, setTarget] = createSignal<StoreMedia>();
-  const isDouble = doubleTapper(220);
-  let timer = 0,
-    held = false,
+  let held = false,
     last = 0;
   const onClick = (e: MouseEvent) => {
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
@@ -52,12 +48,7 @@ export function useGridInput(
       last = id;
       return;
     }
-    const m = item(id)!,
-      open = () => navigate(viewerPath(m));
-    clearTimeout(timer);
-    if (!isDouble(id)) return void (timer = window.setTimeout(open, 220));
-    rating.star(m);
-    burst(e.clientX, e.clientY, m.verdict !== "star");
+    navigate(viewerPath(item(id)!));
   };
   // Arrow keys step through the tiles in order; Enter and Space act as a tap.
   const arrows: Record<string, number> = {
@@ -122,7 +113,18 @@ export function useGridInput(
     sx = e.clientX;
     sy = e.clientY;
     setTarget(item(id));
-    hold = window.setTimeout(() => (held = true), HOLD_MS);
+    const tile = e.target as HTMLElement;
+    hold = window.setTimeout(() => {
+      held = true;
+      tile.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: sx,
+          clientY: sy,
+        }),
+      );
+    }, HOLD_MS);
   };
   const onPointerMove = (e: PointerEvent) => {
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });

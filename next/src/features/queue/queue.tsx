@@ -10,7 +10,7 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
-import { summary, UNHEALTHY } from "./model";
+import { stale, summary, UNHEALTHY } from "./model";
 
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));
@@ -22,7 +22,7 @@ const RING = 2 * Math.PI * 17;
 function Glyph() {
   const jobs = useQueueJobs(),
     services = useServices();
-  const list = () => jobs.data ?? [];
+  const list = () => (jobs.data ?? []).filter((j) => !stale(j));
   const running = () => list().find((j) => j.status === "running");
   const failed = () => list().filter((j) => j.status === "failed").length;
   const active = () => list().length - failed();

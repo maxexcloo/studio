@@ -5,6 +5,7 @@ import { api, StudioError } from "studio-web/client";
 import { dreamKeys, dreamQueries, type DreamCards, type DreamKind } from "studio-web/dream/queries";
 import type { DreamCard, DreamFeedbackInput, DreamPersonalInput } from "studio-web/types";
 
+import { displayUrl, posterUrl } from "../api/media";
 import { queryClient } from "./client";
 
 export type { DreamKind };
@@ -30,10 +31,7 @@ export const takeIds = (card: DreamCard) => mediaOf(card).map((m) => m.id);
 export function prefetchCards(next: DreamCard[]) {
   for (const card of next)
     for (const m of mediaOf(card))
-      new Image().src = api.url(
-        m.kind === "video" ? "GET /api/media/{id}/frame" : "GET /api/media/{id}/file",
-        { params: { id: String(m.id) } },
-      );
+      new Image().src = m.kind === "video" ? posterUrl(m) : displayUrl(m);
 }
 
 const cardsKey = (card: DreamCard) => dreamQueries.cards(card.kind as DreamKind).queryKey;

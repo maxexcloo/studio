@@ -43,7 +43,7 @@ export default function Dream() {
           fallback={
             <Select
               label="Dream Views"
-              class="w-30 shrink-0"
+              class="w-26 shrink-0"
               value={view()}
               onChange={(v) => show(v as DreamView)}
               options={[...DREAM_VIEWS]}

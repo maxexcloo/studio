@@ -19,7 +19,7 @@ import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { viewerPath } from "./link";
 import { usePosition } from "./position";
 import { ready } from "./rows";
-import { modal, slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
+import { modal, onSlide, slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
 
 const [layout, saveLayout] = persisted("viewer", { panel: true });
 
@@ -67,7 +67,7 @@ export default function Viewer() {
     let i = items.findIndex((x) => x.id === m.id);
     // An item outside the list (a version, a new result) joins it after the current one.
     if (i < 0 && pswp) {
-      i = pswp.currIndex + 1;
+      i = pswp.potentialIndex + 1;
       items.splice(i, 0, m);
       (pswp.options.dataSource as SlideData[]).splice(i, 0, slide(m));
       setList([...items]);
@@ -106,17 +106,17 @@ export default function Viewer() {
     );
     pswp = viewer;
     slideContent(viewer, () => items, setVideo);
-    viewer.on("change", () => {
-      navigate(viewerPath(items[viewer.currIndex]), { replace: true, scroll: false });
-      setLast(viewer.currIndex === items.length - 1);
-      if (viewer.currIndex > items.length - 4 && source.hasNextPage && !source.isFetchingNextPage)
+    onSlide(viewer, (i) => {
+      navigate(viewerPath(items[i]), { replace: true, scroll: false });
+      setLast(i === items.length - 1);
+      if (i > items.length - 4 && source.hasNextPage && !source.isFetchingNextPage)
         void source.fetchNextPage();
     });
     viewer.on("close", () => {
       if (!pswp) return;
-      const m = items[viewer.currIndex];
+      const m = items[viewer.potentialIndex];
       pswp = undefined;
-      navigate(m.kind === "video" ? "/videos" : "/images");
+      navigate(m.kind === "video" ? "/videos" : "/images", { replace: true });
       // Closing focuses the tile it came from.
       requestAnimationFrame(() => revealTile(m.id));
     });
@@ -148,7 +148,7 @@ export default function Viewer() {
       },
       onDoubleTap: (x, y) => {
         setUi(uiBefore);
-        star(items[viewer.currIndex], x, y);
+        star(items[viewer.potentialIndex], x, y);
       },
       onSwipe: (up) => {
         if (!up) return void setStrip(false);
@@ -189,7 +189,7 @@ export default function Viewer() {
   // Links to another item move the open viewer.
   createEffect(id, (n) => {
     const m = items.find((x) => x.id === n) ?? cachedMedia(n);
-    if (pswp && m && items[pswp.currIndex]?.id !== n) goTo(m);
+    if (pswp && m && items[pswp.potentialIndex]?.id !== n) goTo(m);
   });
   createEffect(ui, (on) => {
     pswp?.element?.classList.toggle("pswp--ui-visible", on);

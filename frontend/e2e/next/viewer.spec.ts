@@ -1,12 +1,13 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, generate, open, test, unique } from "../fixtures";
+import { expect, generate, isPhone, open, test, unique } from "../fixtures";
 import {
   action,
   closeViewer,
   pick,
   promptField,
   searchGallery,
+  swipe,
   tile,
   viewerReady,
 } from "./helpers";
@@ -177,4 +178,37 @@ test("Details has Edit in its header, and the title shows after saving @shared",
   await dialog.getByRole("textbox", { name: "Title", exact: true }).fill(title);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(details.getByText(title, { exact: true })).toBeVisible();
+});
+
+test("Star follows the shown item from one to the next and back", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  const prompt = unique("A starred pier");
+  await generate(request, { prompt, count: 2 });
+  await open(page, "/images");
+  await searchGallery(page, prompt);
+  const tiles = page.locator('[role="button"][data-id]');
+  await expect(tiles).toHaveCount(2);
+  const [first, second] = await tiles.evaluateAll((all) =>
+    all.map((t) => t.getAttribute("data-id")),
+  );
+  await tiles.first().click();
+  await viewerReady(page);
+  // Chromium phones swipe through touch input; elsewhere the arrow keys move.
+  const touch = isPhone(page) && browserName === "chromium";
+  const move = async (onwards: boolean) =>
+    touch
+      ? swipe(page, onwards, page.viewportSize()!.height / 2)
+      : page.keyboard.press(onwards ? "ArrowRight" : "ArrowLeft");
+
+  await action(page, "Star").click();
+  await expect(action(page, "Unstar")).toHaveAttribute("aria-pressed", "true");
+  await move(true);
+  await expect(page).toHaveURL(new RegExp(`/images/${second}$`));
+  await expect(action(page, "Star")).toHaveAttribute("aria-pressed", "false");
+  await move(false);
+  await expect(page).toHaveURL(new RegExp(`/images/${first}$`));
+  await expect(action(page, "Unstar")).toHaveAttribute("aria-pressed", "true");
 });

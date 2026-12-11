@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "studio-web/client";
 import { cancelMutation, keys, queries, submitMutation, type Previews } from "studio-web/core";
+import type { StoreJob, StudioRequest } from "studio-web/types";
 
 import { queryClient, withRollback } from "./client";
 
@@ -10,7 +11,10 @@ export const useQueueJobs = () => useQuery(() => queries.queueJobs());
 export const useQueueState = () => useQuery(() => queries.queue());
 /** A running job's latest partial image of each output, by output index; job events fill them in. */
 export const usePreviews = () => {
-  const previews = useQuery(() => ({ queryKey: keys.previews, queryFn: (): Previews => ({}) }));
+  const previews = useQuery(() => ({
+    queryKey: keys.previews,
+    queryFn: (): Previews => ({}),
+  }));
   return (job: number): Record<number, string> =>
     Object.fromEntries((previews.data?.[job] ?? []).map((p) => [p.index, p.url]));
 };
@@ -19,7 +23,57 @@ const write =
   <T>(fn: (v: T) => Promise<unknown>) =>
   () =>
     useMutation(() => ({ mutationFn: fn }));
-export const useSubmit = () => useMutation(() => submitMutation(queryClient));
+/** The queued job a submit stands in for until Studio answers, so the tile and queue row show at once. */
+const queued = ({ kind, model, provider, request }: StudioRequest<"POST /api/jobs">): StoreJob => {
+  const [w, h] = (request.size ?? "").split("x");
+  const now = Date.now();
+  return {
+    createdAt: now,
+    groupId: 0,
+    id: -now,
+    kind,
+    model,
+    origin: "studio",
+    progress: 0,
+    prompt: request.prompt,
+    provider: provider ?? "radiance",
+    queuePosition: 0,
+    requestSummary: {
+      aspectRatio: w && h ? `${w}:${h}` : undefined,
+      count: request.count ?? undefined,
+    },
+    results: null,
+    retryable: false,
+    status: "queued",
+    updatedAt: now,
+  };
+};
+const swap = (id: number, job?: StoreJob) =>
+  queryClient.setQueryData<StoreJob[]>(keys.queueJobs, (list) =>
+    list?.flatMap((each) => (each.id !== id ? each : job ? [job] : [])),
+  );
+export const useSubmit = () =>
+  useMutation(() => {
+    const base = submitMutation(queryClient);
+    return {
+      ...base,
+      mutationFn: async (
+        job: StudioRequest<"POST /api/jobs">,
+        context: Parameters<NonNullable<typeof base.mutationFn>>[1],
+      ) => {
+        const stand = queued(job);
+        queryClient.setQueryData<StoreJob[]>(keys.queueJobs, (list) => list && [stand, ...list]);
+        try {
+          const saved = await base.mutationFn!(job, context);
+          swap(stand.id, saved);
+          return saved;
+        } catch (e) {
+          swap(stand.id);
+          throw e;
+        }
+      },
+    };
+  });
 export const useCancel = () => useMutation(() => withRollback(cancelMutation(queryClient)));
 export const useRetry = write((id: number) =>
   api.request("POST /api/jobs/{id}/retry", { params: { id: String(id) } }),
@@ -34,8 +88,12 @@ export const usePauseQueue = write((paused: boolean) =>
 );
 export const usePauseGroup = write(({ group, paused }: { group: number; paused: boolean }) =>
   paused
-    ? api.request("POST /api/queue/groups/{group}/pause", { params: { group: String(group) } })
-    : api.request("POST /api/queue/groups/{group}/resume", { params: { group: String(group) } }),
+    ? api.request("POST /api/queue/groups/{group}/pause", {
+        params: { group: String(group) },
+      })
+    : api.request("POST /api/queue/groups/{group}/resume", {
+        params: { group: String(group) },
+      }),
 );
 export const useMove = write((moves: { id: number; position: number }[]) =>
   Promise.all(

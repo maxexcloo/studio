@@ -1,14 +1,14 @@
 import { useShortcuts } from "../../lib/shortcuts";
-import { cachedMedia, useBulk, useRating } from "../../queries/media";
+import { cachedMedia, useRating } from "../../queries/media";
+import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
-import { noop } from "./item-jobs";
 import { selectAll } from "./select-all";
-import { selecting, selection, setSelecting, type Kind } from "./state";
+import { selecting, setSelecting, type Kind } from "./state";
 
 /** Gallery keys, answered only by the gallery on screen. */
 export function GalleryKeys(props: { kind: Kind; search: () => HTMLInputElement | undefined }) {
-  const bulk = useBulk(),
-    rating = useRating();
+  const rating = useRating(),
+    { media, remove } = useBulkRun(() => props.kind);
   const focused = () => {
     const id = Number(document.activeElement?.closest<HTMLElement>("[data-id]")?.dataset.id);
     return id ? cachedMedia(id) : undefined;
@@ -41,15 +41,7 @@ export function GalleryKeys(props: { kind: Kind; search: () => HTMLInputElement 
       keys: "Delete or Backspace",
       label: "Delete Selected",
       run: () => {
-        const ids = [...selection(props.kind)].filter((id) => id > 0);
-        if (selecting(props.kind) && ids.length)
-          confirmDelete(
-            ids.length,
-            () =>
-              void bulk
-                .mutate({ action: "delete", ids })
-                .then(() => setSelecting(props.kind, false), noop),
-          );
+        if (selecting(props.kind) && media().length) confirmDelete(media().length, remove);
       },
     },
   ]);

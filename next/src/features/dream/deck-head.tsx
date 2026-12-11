@@ -1,23 +1,29 @@
 import { Pause, Play } from "lucide";
 
-import { useDreamState, usePause, useUndoVerdict } from "../../queries/dream";
+import { useDreamCount, useDreamState, usePause, useUndoVerdict } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Select } from "../../ui/select";
+import { TabList } from "../../ui/tabs";
 import { lastJudged, popJudged, prefs, savePrefs } from "./state";
 
-/** Images or Videos, remembered. */
-export function KindSwitch() {
+export const KINDS = [
+  { value: "image", label: "Images" },
+  { value: "video", label: "Videos" },
+] as const;
+
+/** Images or Videos, remembered, with the cards ready in each when the deck shows them. */
+export function KindSwitch(props: { ready?: boolean }) {
+  const count = useDreamCount();
   return (
-    <Select
+    <TabList
       label="Kind"
-      class="w-24 shrink-0"
+      compact
       value={prefs.kind}
-      onChange={(kind) => savePrefs({ kind: kind as typeof prefs.kind })}
-      options={[
-        { value: "image", label: "Images" },
-        { value: "video", label: "Videos" },
-      ]}
+      onChange={(kind) => savePrefs({ kind })}
+      options={KINDS.map((k) => ({
+        ...k,
+        count: props.ready ? count.data[k.value].ready : undefined,
+      }))}
     />
   );
 }
@@ -39,7 +45,7 @@ export function DeckControls() {
   const pause = usePause();
   return (
     <>
-      <KindSwitch />
+      <KindSwitch ready />
       <Button
         variant="ghost"
         label={state.data.paused ? "Resume Dream" : "Pause Dream"}
