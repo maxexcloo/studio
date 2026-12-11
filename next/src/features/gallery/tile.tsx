@@ -1,8 +1,8 @@
 import { Check, EyeOff, Maximize2, MessageSquare, Pencil, Plug, Star, WandSparkles } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import { fileUrl, placeholderOf, thumbUrl } from "../../api/media";
+import { displayUrl, fileUrl, placeholderOf, thumbUrl } from "../../api/media";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { Icon } from "../../ui/icon";
 import { LINE, type Box, type Cell } from "./layout";
@@ -19,6 +19,9 @@ const ACTION_MARKS: Record<string, typeof Star> = {
   edit: Pencil,
   upscale: Maximize2,
 };
+/** The widest, in device pixels, a tile shows the 512 px thumbnail before it is soft. */
+const THUMB_REACH = 640;
+const RETRIES = 3;
 export const place = (box: Box) => ({
   left: `${box.left}px`,
   top: `${box.top}px`,
@@ -37,6 +40,8 @@ export function Tile(props: {
   byDay: boolean;
   selecting: boolean;
   selected: boolean;
+  /** On screen at first: it loads first. */
+  eager: boolean;
   /** Its upscale while queued or running. */
   upscale?: StoreJob;
   onStar: (m: StoreMedia) => void;
@@ -45,6 +50,27 @@ export function Tile(props: {
 }) {
   const [hover, setHover] = createSignal(false);
   const [broken, setBroken] = createSignal(false);
+  const [loaded, setLoaded] = createSignal(false);
+  const [attempt, setAttempt] = createSignal(0);
+  const [fallback, setFallback] = createSignal(false);
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(retry));
+  const image = () => props.item.kind === "image";
+  // A tile wider than the thumbnail covers shows the display copy.
+  const large = () => image() && props.box.width * devicePixelRatio > THUMB_REACH;
+  const src = () => {
+    const base = (large() || fallback() ? displayUrl : thumbUrl)(props.item);
+    return attempt() ? `${base}${base.includes("?") ? "&" : "?"}retry=${attempt()}` : base;
+  };
+  // A thumbnail that fails is retried after 1, 2 and 4 s, then the display copy is tried the same way.
+  const failed = () => {
+    if (attempt() < RETRIES)
+      retry = setTimeout(() => setAttempt(attempt() + 1), 1000 * 2 ** attempt());
+    else if (image() && !large() && !fallback()) {
+      setFallback(true);
+      setAttempt(0);
+    } else setBroken(true);
+  };
   const starred = () => props.item.verdict === "star";
   const mark = () =>
     ORIGIN_MARKS[props.item.origin] ??
@@ -70,15 +96,17 @@ export function Tile(props: {
     >
       <Show when={!broken()} fallback={<div class="size-full bg-default" />}>
         <img
-          src={thumbUrl(props.item)}
+          src={src()}
           alt=""
-          loading="lazy"
+          loading={props.eager ? "eager" : "lazy"}
+          fetchpriority={props.eager ? "high" : "auto"}
           decoding="async"
           draggable={false}
-          onError={() => setBroken(true)}
+          onLoad={() => setLoaded(true)}
+          onError={failed}
           class={[
-            "size-full object-cover select-none",
-            { "opacity-40": props.item.verdict === "hide" },
+            "size-full object-cover select-none transition-opacity duration-(--duration-fast)",
+            loaded() ? { "opacity-40": props.item.verdict === "hide" } : "opacity-0",
           ]}
         />
       </Show>

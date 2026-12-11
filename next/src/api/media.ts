@@ -7,6 +7,9 @@ export const thumbUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/thumb", params(m));
 export const fileUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/file", params(m));
+/** The picture sized for the screen; videos and GIFs get their original. Zoom, download and share use `fileUrl`. */
+export const displayUrl = (m: Pick<StoreMedia, "id">) =>
+  api.url("GET /api/media/{id}/file", { ...params(m), query: { size: "display" } });
 export const posterUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/frame", params(m));
 const placeholders = new Map<string, string>();
