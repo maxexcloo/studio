@@ -47,6 +47,7 @@ function Send(props: { expand: () => void }) {
       data-send
       aria-label={gen.reasons().length ? "Open the Composer" : sent() ? "Sent" : "Generate"}
       disabled={gen.pending()}
+      aria-disabled={blocked() ? "true" : undefined}
       onClick={async () => {
         if (gen.reasons().length || !(await gen.run())) props.expand();
       }}

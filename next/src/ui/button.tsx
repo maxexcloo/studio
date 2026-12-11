@@ -2,8 +2,8 @@ import { Button as KButton } from "@kobalte/core/button";
 import { omit, type ComponentProps } from "solid-js";
 
 export type ButtonProps = ComponentProps<typeof KButton> & {
-  /** `brand` is the orange Generate; everything else stays monochrome. */
-  variant?: "primary" | "secondary" | "tertiary" | "outline" | "ghost" | "danger" | "brand";
+  /** `primary` is the one brand-coloured button of a view; the rest stay monochrome. */
+  variant?: "primary" | "secondary" | "tertiary" | "outline" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
   /** Makes the button icon-only, with this as its accessible name and tooltip. */
   label?: string;
@@ -18,9 +18,8 @@ export function Button(props: ButtonProps) {
       {...rest}
       class={[
         "button",
-        props.variant === "brand"
-          ? "button--primary button--brand"
-          : `button--${props.variant ?? "primary"}`,
+        `button--${props.variant ?? "primary"}`,
+        { "button--brand": (props.variant ?? "primary") === "primary" },
         `button--${props.size ?? "md"}`,
         { "button--icon-only": !!props.label },
         props.class,

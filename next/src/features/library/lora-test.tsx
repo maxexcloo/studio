@@ -83,7 +83,7 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
-          <Button variant="brand" disabled={!chosen() || !prompt().trim()} onClick={compare}>
+          <Button disabled={!chosen() || !prompt().trim()} onClick={compare}>
             Compare
           </Button>
         </DialogFooter>

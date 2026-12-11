@@ -183,7 +183,6 @@ export default function Panel(props: { onSent: () => void }) {
           <Estimate job={gen.job()} />
         </Show>
         <Button
-          variant="brand"
           data-send
           aria-disabled={gen.reasons().length || gen.pending() ? "true" : undefined}
           title={desktop() ? gen.reasons()[0] : undefined}
