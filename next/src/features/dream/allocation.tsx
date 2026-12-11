@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 
-import { useDreamCount, useDreamState, useResetLimit } from "../../queries/dream";
+import { useDreamCount, useDreamState, useResetLimit, type DreamKind } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
@@ -19,10 +19,24 @@ const STATUS: Record<string, string> = {
   waiting: "Waiting for the queue",
 };
 
+/** Lifts today's limit for one kind. */
+export function ResetLimit(props: { kind: DreamKind }) {
+  const reset = useResetLimit();
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      disabled={reset.isPending}
+      onClick={() => reset.mutate(props.kind)}
+    >
+      Reset Limit
+    </Button>
+  );
+}
+
 /** What Dream is doing, how much of each kind's daily limit is used and how many cards are ready, and Reset Limit unless the administrator's ceiling is reached. */
 export function DreamStatus() {
   const state = useDreamState();
-  const reset = useResetLimit();
   const count = useDreamCount();
   const status = () =>
     !state.data.settings.enabled
@@ -60,14 +74,7 @@ export function DreamStatus() {
               </Show>
               <Show when={k.capped && !k.hard}>
                 <div class="flex justify-end">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    isDisabled={reset.isPending}
-                    onClick={() => reset.mutate(k.kind)}
-                  >
-                    Reset Limit
-                  </Button>
+                  <ResetLimit kind={k.kind} />
                 </div>
               </Show>
             </div>
