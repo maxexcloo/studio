@@ -122,7 +122,7 @@ function Rows(props: { q: string; open?: string }) {
                 </Show>
               </span>
             </button>
-            <div class="absolute top-1/2 right-1 -translate-y-1/2 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-[[aria-expanded=true]]:opacity-100">
+            <div class="absolute top-1/2 right-1 -translate-y-1/2 md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-[[aria-expanded=true]]:opacity-100">
               <Menu
                 trigger={(t) => (
                   <Button {...t} variant="ghost" size="sm" label={`${c.title} Menu`}>
