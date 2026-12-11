@@ -93,31 +93,6 @@ test("Users creates, renames, disables and deletes an account @shared", async ({
   await expect(row(renamed)).toHaveCount(0);
 });
 
-test("Usage's Collect switch follows at once and settles back after a failed save @shared", async ({
-  page,
-}) => {
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/api/admin/usage-events", async (route) => {
-    if (route.request().method() !== "PUT") return route.fallback();
-    await held;
-    return route.fulfill({ status: 500, json: { error: "The setting could not be saved" } });
-  });
-  await page.goto("/settings#usage");
-  const usage = section(page, "Usage");
-  const collect = usage.getByRole("switch", { name: "Collect Usage Statistics", exact: true });
-  await expect(collect).toBeEnabled();
-  const before = await collect.isChecked();
-  await flip(page, "Collect Usage Statistics");
-  // The switch moves before Studio answers.
-  await expect(collect).toBeChecked({ checked: !before });
-  release();
-  await expect(page.getByText("The setting could not be saved")).toBeVisible();
-  await expect(collect).toBeChecked({ checked: before });
-});
-
 test("Workers offers Delete Failed Items in its Danger Zone @shared", async ({ page }) => {
   await page.goto("/settings#workers");
   // The seeded failed job makes Delete Failed Items available; Cancel leaves it be.
@@ -279,7 +254,6 @@ test("Usage counts each model's results, named on phones", async ({ page }) => {
       /Failed/,
       /GPU Time/,
     ]);
-  await expect(usage.getByRole("region", { name: "Danger Zone", exact: true })).toBeVisible();
 });
 
 test("Usage names upscales as their kind", async ({ page, request }) => {

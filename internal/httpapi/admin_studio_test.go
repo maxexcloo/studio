@@ -113,40 +113,6 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	}
 	request(t, f, "DELETE", "/api/admin/accounts/999/gallery", "", nil, 404).Body.Close()
 
-	type usage struct {
-		Enabled bool
-		Days    int
-		Totals  []store.UsageTotal
-	}
-	event := `{"action":"composer-submitted","surface":"composer","outcome":"accepted","wait":"under-1s"}`
-	request(t, f, "POST", "/api/usage-events", event, nil, 204).Body.Close()
-	if got := readJSON[usage](t, request(t, f, "GET", "/api/admin/usage-events", "", nil, 200)); got.Enabled || len(got.Totals) != 0 || got.Days != 30 {
-		t.Fatalf("usage counted while off: %+v", got)
-	}
-	request(t, f, "PUT", "/api/admin/usage-events", `{"enabled":true}`, nil, 200).Body.Close()
-	request(t, f, "POST", "/api/usage-events", `{"action":"suggestion-picked","surface":"composer","outcome":"selected","wait":"1-to-5s"}`, nil, 400).Body.Close()
-	request(t, f, "POST", "/api/usage-events", event, nil, 204).Body.Close()
-	request(t, f, "POST", "/api/usage-events", event, nil, 204).Body.Close()
-	if got := readJSON[usage](t, request(t, f, "GET", "/api/admin/usage-events", "", nil, 200)); len(got.Totals) != 1 || got.Totals[0].Count != 2 {
-		t.Fatalf("wrong usage totals: %+v", got)
-	}
-	e := store.UsageEvent{Action: "suggestions-opened", Surface: "dream", Outcome: "ready", Wait: "under-1s"}
-	if err := f.db.RecordUsage(t.Context(), e, time.Now().AddDate(0, 0, -40)); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.db.RecordUsage(t.Context(), e, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	var days int
-	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRow("SELECT count(DISTINCT day) FROM usage_statistics").Scan(&days)
-	}); err != nil || days != 1 {
-		t.Fatalf("recording did not prune old days: %d %v", days, err)
-	}
-	if got := readJSON[usage](t, request(t, f, "DELETE", "/api/admin/usage-events", "", nil, 200)); len(got.Totals) != 0 || !got.Enabled {
-		t.Fatalf("clear kept totals or switched off: %+v", got)
-	}
-
 	type work struct {
 		ImageModel, VideoModel, EditModel, TextModel string
 		DreamImageProvider, DreamVideoProvider       string
@@ -176,7 +142,6 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		"owners":  func() error { _, err := f.db.OwnerStats(t.Context(), other.ID); return err },
 		"delete":  func() error { _, err := f.db.PurgeGalleryBatch(t.Context(), other.ID, 1, 10); return err },
 		"failed":  func() error { _, err := f.db.ClearFailed(t.Context(), other.ID, nil); return err },
-		"usage":   func() error { return f.db.ClearUsage(t.Context(), other.ID) },
 		"setting": func() error { return f.db.SaveSetting(t.Context(), other.ID, "work", saved, nil) },
 	} {
 		if err := call(); !errors.Is(err, store.ErrForbidden) {

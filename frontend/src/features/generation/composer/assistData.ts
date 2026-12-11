@@ -6,7 +6,6 @@ import { api, useAccess, useChatModel } from "studio-web";
 import { libraryQueries } from "studio-web/library";
 import type { StudioRequest } from "studio-web/types";
 
-import { recordOpened } from "../../settings/recordUsage";
 import type { Choice } from "./assistMenu";
 import { ideaLabel, splitIdeas } from "./assistStore";
 
@@ -70,12 +69,11 @@ export function useAssistChoices(model: string | undefined, prompt: string) {
     error: query.error,
     load: () => {
       if (!available) return;
-      const loaded = client.fetchQuery({
+      void client.fetchQuery({
         queryFn,
         queryKey,
         staleTime: (state) => fresh(state.state.data ?? []),
       });
-      recordOpened("composer", loaded);
     },
     refresh: () => {
       if (available) void client.fetchQuery({ queryFn, queryKey, staleTime: 0 }).catch(() => {});

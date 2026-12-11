@@ -11,7 +11,6 @@ import type { ChatNextStep, StoreMedia } from "studio-web/types";
 
 import { askAssistant } from "../generation/composer/assistData";
 import { type Choice, choiceActions } from "../generation/composer/assistMenu";
-import { recordOpened } from "../settings/recordUsage";
 
 type Mode = "edit" | "recreate" | "motion";
 const choices = (steps?: ChatNextStep[]): Choice[] =>
@@ -77,7 +76,6 @@ export function useNextSteps(
       fresh ? { ...options, queryFn: refresh, staleTime: 0 } : options,
     );
     if (fresh) void loaded.catch(() => {});
-    else recordOpened(mode === "motion" ? "animate" : "viewer", loaded);
   };
   const data = query.data;
   const pending = !!data && "status" in data;
@@ -95,7 +93,6 @@ export function useNextSteps(
       error: waiting ? "Not available yet." : (failed ?? query.error?.message),
       onPick,
       onRefresh: () => fetch(true),
-      surface: mode === "motion" ? "animate" : "viewer",
     }),
   };
 }

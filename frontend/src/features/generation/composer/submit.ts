@@ -3,7 +3,6 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Profile, submitMutation, useAccess } from "studio-web";
 
-import { recordSubmit } from "../../settings/recordUsage";
 import { type ComparisonBody, comparisonRun } from "./compare";
 import { type Draft, getDraft, useDraft, valueOf } from "./draft";
 import { useLoraCatalogue, useModelLoras } from "./loraData";
@@ -157,12 +156,11 @@ export function useSubmit(onSubmitted: (result: { comparison?: number; job?: num
       if (!profile) return;
       if (draft.compare && access.compare) {
         const run = comparisonRun(draft, profile, profiles, catalogue);
-        if (run.body) recordSubmit(false, compare.mutateAsync(run.body));
+        if (run.body) void compare.mutateAsync(run.body);
       } else {
         const sent = single.mutateAsync(
           person ? personBody(draft, person.profile) : jobBody(draft, profile),
         );
-        recordSubmit(Boolean(draft.parentId), sent);
         sent.then(
           (job) => onSubmitted({ job: job.id }),
           () => {},

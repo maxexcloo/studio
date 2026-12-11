@@ -8,67 +8,8 @@ import (
 	"time"
 )
 
-// UsageDays is how many days of usage statistics Studio keeps.
+// UsageDays is how many days of usage Settings › Users counts.
 const UsageDays = 30
-
-// UsageEvent is one counted action from Studio's interface, without any account or content.
-type UsageEvent struct {
-	Action  string `json:"action"`
-	Surface string `json:"surface"`
-	Outcome string `json:"outcome"`
-	Wait    string `json:"wait"`
-}
-
-type UsageTotal struct {
-	UsageEvent
-	Count int64 `json:"count"`
-}
-
-func usageStart(now time.Time) int64 { return now.UTC().Unix()/86400 - UsageDays + 1 }
-
-// RecordUsage counts an event and drops days that left the window, so statistics prune as they grow.
-func (s *Store) RecordUsage(ctx context.Context, e UsageEvent, now time.Time) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM usage_statistics WHERE day < ?", usageStart(now)); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO usage_statistics(day,action,surface,outcome,wait) VALUES (?,?,?,?,?)
-			ON CONFLICT(day,action,surface,outcome,wait) DO UPDATE SET count=count+1`,
-			now.UTC().Unix()/86400, e.Action, e.Surface, e.Outcome, e.Wait)
-		return err
-	})
-}
-
-func (s *Store) UsageTotals(ctx context.Context, actor int64, now time.Time) ([]UsageTotal, error) {
-	totals := []UsageTotal{}
-	err := s.Read(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, `SELECT action,surface,outcome,wait,sum(count) FROM usage_statistics
-			WHERE day >= ? GROUP BY 1,2,3,4 ORDER BY 1,2,3,4`, usageStart(now))
-		if err != nil {
-			return err
-		}
-		totals, err = Collect(rows, func(rows *sql.Rows) (UsageTotal, error) {
-			var t UsageTotal
-			err := rows.Scan(&t.Action, &t.Surface, &t.Outcome, &t.Wait, &t.Count)
-			return t, err
-		})
-		return err
-	})
-	return totals, err
-}
-
-func (s *Store) ClearUsage(ctx context.Context, actor int64) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM usage_statistics")
-		return err
-	})
-}
 
 // ErrStale is a settings change made over a version that has since changed.
 var ErrStale = errors.New("The setting changed since you read it; read it again")

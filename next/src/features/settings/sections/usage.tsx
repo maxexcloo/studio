@@ -1,29 +1,19 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { resets } from "../../../lib/format";
-import {
-  useAdmin,
-  useInterfaceUsage,
-  useInterfaceUsageChange,
-  useTextCredits,
-  useUsage,
-} from "../../../queries/admin";
+import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
-import { Button } from "../../../ui/button";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
-import { SwitchRow } from "../../../ui/switch";
 import { Group, Row } from "../form";
 
-/** Usage: results by model over a period, and which interface actions people use. */
+/** Usage: results by model over a period. */
 export default function Usage() {
   const [days, setDays] = createSignal("30");
   const [owner, setOwner] = createSignal("");
   const admin = useAdmin();
   const usage = useUsage(() => Number(days()), owner);
   const models = useModels();
-  const ui = useInterfaceUsage();
-  const change = useInterfaceUsageChange();
   const rows = createMemo(() => {
     const by = new Map<
       string,
@@ -93,31 +83,6 @@ export default function Usage() {
           )}
         </For>
       </Group>
-      <Show when={ui.data}>
-        {(u) => (
-          <Group
-            title="Interface Usage"
-            hint={`Counts of what people do, kept for ${u().days} days. No prompts or images.`}
-            action={
-              <Button size="sm" variant="tertiary" onClick={() => change.mutate(undefined)}>
-                Clear
-              </Button>
-            }
-          >
-            <SwitchRow label="Collect" checked={u().enabled} onChange={(on) => change.mutate(on)} />
-            <For
-              each={u().totals}
-              fallback={<p class="py-4 text-sm text-muted">Nothing collected yet.</p>}
-            >
-              {(t) => (
-                <Row label={t.action} hint={t.surface}>
-                  <span class="text-sm text-muted tabular-nums">{t.count}</span>
-                </Row>
-              )}
-            </For>
-          </Group>
-        )}
-      </Show>
     </>
   );
 }

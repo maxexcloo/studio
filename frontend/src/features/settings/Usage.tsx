@@ -13,7 +13,6 @@ import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TableRecord } from "../../ui/TableRecord";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount, useMultiUser } from "../auth/AccountGate";
-import { InterfaceUsage } from "./InterfaceUsage";
 
 type ModelUsage = Omit<StoreUsageRecord, "day">;
 const periods = [7, 30, 90].map((days) => ({ value: String(days), label: `${days} Days` }));
@@ -59,10 +58,7 @@ export function Usage() {
   const [owner, setOwner] = useState<number>();
   const [days, setDays] = useState(30);
   const usage = useQuery(settingsQueries.usage(owner ?? self, days));
-  const refreshing =
-    useIsFetching({ queryKey: settingsKeys.usage }) +
-      useIsFetching({ queryKey: settingsKeys.usageEvents }) >
-    0;
+  const refreshing = useIsFetching({ queryKey: settingsKeys.usage }) > 0;
   const rows = byModel(usage.data ?? []);
   return (
     <Stack gap="lg">
@@ -78,11 +74,7 @@ export function Usage() {
                 icon={icons.refresh}
                 variant="default"
                 disabled={refreshing}
-                onClick={() =>
-                  [settingsKeys.usage, settingsKeys.usageEvents].forEach(
-                    (queryKey) => void client.refetchQueries({ queryKey }),
-                  )
-                }
+                onClick={() => void client.refetchQueries({ queryKey: settingsKeys.usage })}
               />
             }
           />
@@ -168,7 +160,6 @@ export function Usage() {
           ]}
         />
       </SettingGroup>
-      <InterfaceUsage />
     </Stack>
   );
 }

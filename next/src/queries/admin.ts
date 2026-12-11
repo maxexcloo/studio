@@ -25,7 +25,6 @@ export const useUsage = (days: () => number, owner: () => string = () => "") =>
     ...settingsQueries.usage(owner() ? Number(owner()) : undefined, days()),
     select: (usage) => usage ?? [],
   }));
-export const useInterfaceUsage = () => useQuery(() => settingsQueries.usageEvents());
 export const useUpkeep = () => useQuery(() => settingsQueries.descriptions());
 /** Catch Up: retries what the background pass left undescribed and answers with the new status. */
 export const useCatchUp = () =>
@@ -129,13 +128,5 @@ export const useHoldQueue = () =>
       onError: (_e, _p, context) => context?.rollBack(),
     }),
   );
-export const useInterfaceUsageChange = () =>
-  useMutation(() => ({
-    mutationFn: (enabled?: boolean): Promise<unknown> =>
-      enabled === undefined
-        ? api.request("DELETE /api/admin/usage-events")
-        : api.request("PUT /api/admin/usage-events", { body: { enabled } }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: settingsKeys.usageEvents }),
-  }));
 export const useRestart = () =>
   useMutation(() => ({ mutationFn: () => api.request("POST /api/admin/restart") }));

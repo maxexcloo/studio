@@ -2,21 +2,12 @@ import { RadioGroup } from "@kobalte/core/radio-group";
 import { For } from "solid-js";
 import type { StoreMotion } from "studio-web/types";
 
-import { startHud } from "../../../lib/hud";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
 import { useSaveTheme } from "../../../theme/account";
 import { MODES, PRESETS, theme, type Theme } from "../../../theme/presets";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { Group, Row } from "../form";
-import { local, saveLocal } from "../local";
-
-let stopHud: (() => void) | undefined;
-const showHud = (on: boolean) => {
-  saveLocal({ hud: on });
-  stopHud?.();
-  stopHud = on ? startHud() : undefined;
-};
 
 /** Appearance: colour scheme, preset, captions and animations, all saved to the account. */
 export default function Appearance() {
@@ -78,14 +69,6 @@ export default function Appearance() {
           hint="Show each tile's title under it."
           checked={preferences.data?.tileCaptions ?? true}
           onChange={(tileCaptions) => save.mutate({ tileCaptions })}
-        />
-      </Group>
-      <Group title="Performance Probe">
-        <SwitchRow
-          label="Performance HUD"
-          hint="Frame rate, worst frame, long tasks and tap-to-paint. This device only."
-          checked={local.hud}
-          onChange={showHud}
         />
       </Group>
     </>

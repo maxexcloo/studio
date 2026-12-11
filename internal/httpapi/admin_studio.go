@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -31,62 +30,6 @@ func (a API) deleteGallery(w http.ResponseWriter, r *http.Request, session auth.
 	n, err := a.Media.DeleteGallery(r.Context(), session.Account.ID, account)
 	if adminResult(w, err) {
 		plugin.JSON(w, http.StatusOK, map[string]int64{"removed": n})
-	}
-}
-
-var usageChoices = map[string]struct{ surfaces, outcomes, waits []string }{
-	"suggestions-opened": {[]string{"animate", "composer", "draft", "dream", "viewer"}, []string{"ready", "unavailable"}, usageWaits},
-	"suggestion-picked":  {[]string{"animate", "composer", "draft", "dream", "viewer"}, []string{"selected"}, []string{"none"}},
-	"composer-submitted": {[]string{"composer", "iteration"}, []string{"accepted", "failed"}, usageWaits},
-}
-
-var usageWaits = []string{"under-1s", "1-to-5s", "5-to-15s", "15s-plus"}
-
-type usageSetting struct {
-	Enabled bool `json:"enabled"`
-}
-
-// usageEvents counts interface actions while an administrator collects them (POST), and lets
-// administrators read, switch and clear the counts; it never records who acted.
-func (a API) usageEvents(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ctx := r.Context()
-	var setting usageSetting
-	if _, err := a.DB.Setting(ctx, "usage-events", &setting); !lookup(w, err) {
-		return
-	}
-	switch r.Method {
-	case http.MethodPost:
-		var event store.UsageEvent
-		if !plugin.Decode(w, r, &event) {
-			return
-		}
-		choice, known := usageChoices[event.Action]
-		if !known || !slices.Contains(choice.surfaces, event.Surface) || !slices.Contains(choice.outcomes, event.Outcome) ||
-			!slices.Contains(choice.waits, event.Wait) {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid usage event")
-			return
-		}
-		if setting.Enabled && !lookup(w, a.DB.RecordUsage(ctx, event, time.Now())) {
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-		return
-	case http.MethodPut:
-		if !plugin.Decode(w, r, &setting) || !adminResult(w, a.DB.SaveSetting(ctx, session.Account.ID, "usage-events", setting, nil)) {
-			return
-		}
-	case http.MethodDelete:
-		if !adminResult(w, a.DB.ClearUsage(ctx, session.Account.ID)) {
-			return
-		}
-	}
-	totals, err := a.DB.UsageTotals(ctx, session.Account.ID, time.Now())
-	if adminResult(w, err) {
-		plugin.JSON(w, http.StatusOK, struct {
-			Enabled bool               `json:"enabled"`
-			Days    int                `json:"days"`
-			Totals  []store.UsageTotal `json:"totals"`
-		}{setting.Enabled, store.UsageDays, totals})
 	}
 }
 
