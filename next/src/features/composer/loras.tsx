@@ -1,4 +1,4 @@
-import { EyeOff, Layers, Search, Sparkles, Star } from "lucide";
+import { Layers, Search, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
 
@@ -7,7 +7,7 @@ import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, type Lora as LibraryLora } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
@@ -185,10 +185,10 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
                   <span class="shrink-0 text-xs text-muted tabular-nums">Kept {l.kept}%</span>
                 </Show>
                 <Show when={l.rating === "star"}>
-                  <Icon of={Star} class="size-3.5 fill-star text-star" />
+                  <Icon of={LIKE} class="size-3.5 fill-star text-star" />
                 </Show>
                 <Show when={l.rating === "hide"}>
-                  <Icon of={EyeOff} class="size-3.5 text-muted" />
+                  <Icon of={DISLIKE} class="size-3.5 text-muted" />
                 </Show>
               </button>
             </li>

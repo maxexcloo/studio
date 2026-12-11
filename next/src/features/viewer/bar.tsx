@@ -1,15 +1,4 @@
-import {
-  ChevronDown,
-  Compass,
-  Download,
-  Ellipsis,
-  Eye,
-  EyeOff,
-  Flag,
-  Info,
-  Share,
-  Star,
-} from "lucide";
+import { ChevronDown, Compass, Download, Ellipsis, Flag, Info, Share } from "lucide";
 import { For, Show } from "solid-js";
 import { queueStatuses } from "studio-web/core";
 import type { StoreMedia } from "studio-web/types";
@@ -18,7 +7,7 @@ import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import type { useItemActions } from "../gallery/actions";
 import { useNextSteps } from "./next-steps";
@@ -124,24 +113,24 @@ export function ViewerBar(props: {
   const icons = () => (
     <>
       <ActionButton
-        label={starred() ? "Unstar" : "Star"}
+        label={starred() ? "Unlike" : "Like"}
         on={starred()}
         disabled={making()}
         title={making() ? "Waiting for the new version" : undefined}
         onClick={() => props.onStar()}
       >
-        <Show when={starred()} fallback={<Icon of={Star} />}>
-          <Icon of={Star} class="pop fill-star text-star" />
+        <Show when={starred()} fallback={<Icon of={LIKE} />}>
+          <Icon of={LIKE} class="pop fill-star text-star" />
         </Show>
       </ActionButton>
       <ActionButton
-        label={hidden() ? "Unhide" : "Hide"}
+        label={hidden() ? "Undo Dislike" : "Dislike"}
         on={hidden()}
         disabled={making()}
         title={making() ? "Waiting for the new version" : undefined}
         onClick={() => props.actions.hide(props.item)}
       >
-        <Icon of={hidden() ? Eye : EyeOff} />
+        <Icon of={DISLIKE} />
       </ActionButton>
       <ActionButton label="Report" onClick={() => props.actions.report(props.item)}>
         <Icon of={Flag} />

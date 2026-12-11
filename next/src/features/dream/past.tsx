@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Check, EyeOff, Star, Trash2 } from "lucide";
+import { Check, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -7,7 +7,7 @@ import { useAcceptDiscard, useDeleteDiscards, usePast } from "../../queries/drea
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { viewerPath } from "../viewer/link";
 import { KindSwitch } from "./deck-head";
@@ -15,7 +15,7 @@ import { prefs } from "./state";
 import { REASONS } from "./verdict";
 
 type Filter = "all" | "kept" | "discarded";
-const reason = (r: string) => REASONS[r as keyof typeof REASONS] ?? "Hidden";
+const reason = (r: string) => REASONS[r as keyof typeof REASONS] ?? "Disliked";
 
 /** Past: this week's results and what you decided, with discards you can still keep. */
 export function Past() {
@@ -83,12 +83,15 @@ export function Past() {
               </button>
               <Show when={r.choice === "like"}>
                 <Icon
-                  of={Star}
+                  of={LIKE}
                   class="pointer-events-none absolute bottom-1 left-1 fill-white text-white"
                 />
               </Show>
               <Show when={r.hidden}>
-                <Icon of={EyeOff} class="pointer-events-none absolute bottom-1 left-1 text-white" />
+                <Icon
+                  of={DISLIKE}
+                  class="pointer-events-none absolute bottom-1 left-1 text-white"
+                />
               </Show>
               <Show when={r.choice === "pass"}>
                 <Button

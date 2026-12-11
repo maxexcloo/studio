@@ -15,8 +15,8 @@ export function useSelectionMenu(kind: () => Kind) {
     { label: "Exit Selection", onSelect: () => setSelecting(kind(), false) },
     { label: "Select All", onSelect: () => void selectAll(kind()) },
     { label: "Select None", onSelect: () => setSelection(kind(), []) },
-    { divider: true, label: "Star", disabled: !ids().length, onSelect: () => run("star") },
-    { label: "Hide", disabled: !ids().length, onSelect: () => run("hide") },
+    { divider: true, label: "Like", disabled: !ids().length, onSelect: () => run("star") },
+    { label: "Dislike", disabled: !ids().length, onSelect: () => run("hide") },
     {
       label: "Delete",
       danger: true,

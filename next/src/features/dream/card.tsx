@@ -1,11 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Play, Star, Volume2, VolumeX } from "lucide";
+import { Check, Play, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { DreamCard, StoreMedia } from "studio-web/types";
 
 import { displayUrl, fileUrl, posterUrl, thumbUrl } from "../../api/media";
 import { duration } from "../../lib/format";
-import { Icon } from "../../ui/icon";
+import { LIKE, Icon } from "../../ui/icon";
 import { prefs, savePrefs } from "./state";
 import type { Mark } from "./verdict";
 
@@ -138,7 +138,7 @@ export function CardFace(props: FaceProps) {
                     </Show>
                     <Show when={mark(m).liked}>
                       <Icon
-                        of={Star}
+                        of={LIKE}
                         class="pop absolute bottom-0.5 left-0.5 size-3.5 fill-white text-white"
                       />
                     </Show>

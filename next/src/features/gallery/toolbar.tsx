@@ -24,7 +24,7 @@ import { ViewMenu } from "./view-menu";
 const SORTS: [Sort, string][] = [
   ["newest", "Newest"],
   ["oldest", "Oldest"],
-  ["starred", "Starred First"],
+  ["starred", "Liked First"],
   ["shuffle", "Shuffle"],
 ];
 /** Search, the View menu, Zoom, Sort, Filters, Select and Import; search expands over the row on phones. */

@@ -220,8 +220,8 @@ export default function Viewer() {
   useShortcuts("Viewer", [
     { keys: "ArrowLeft", label: "Previous", run: () => pswp?.prev() },
     { keys: "ArrowRight", label: "Next", run: () => pswp?.next() },
-    { keys: "f", label: "Star", run: () => item() && star(item()!) },
-    { keys: "d", label: "Hide", run: () => item() && actions.hide(item()!) },
+    { keys: "f", label: "Like", run: () => item() && star(item()!) },
+    { keys: "d", label: "Dislike", run: () => item() && actions.hide(item()!) },
     { keys: "e", label: "Edit", run: () => openMenu("edit") },
     {
       keys: "u",

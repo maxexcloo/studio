@@ -22,7 +22,7 @@ export function GalleryKeys(props: { kind: Kind; search: () => HTMLInputElement 
     },
     {
       keys: "f",
-      label: "Star the Focused Item",
+      label: "Like the Focused Item",
       run: () => {
         const m = focused();
         if (m) rating.star(m);
@@ -30,7 +30,7 @@ export function GalleryKeys(props: { kind: Kind; search: () => HTMLInputElement 
     },
     {
       keys: "d",
-      label: "Hide the Focused Item",
+      label: "Dislike the Focused Item",
       run: () => {
         const m = focused();
         if (m) rating.hide(m);

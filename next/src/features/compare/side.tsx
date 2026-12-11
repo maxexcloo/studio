@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, EyeOff, RotateCcw, Star, Trophy } from "lucide";
+import { Ellipsis, RotateCcw, Trophy } from "lucide";
 import { createSignal, Show } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
@@ -7,7 +7,7 @@ import { useRating } from "../../queries/media";
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { Segmented } from "../../ui/segmented";
@@ -138,7 +138,7 @@ export function Side(props: {
   );
 }
 
-/** The selected side's actions: Star, Hide, Pick Winner and More. */
+/** The selected side's actions: Like, Dislike, Pick Winner and More. */
 export function SideBar(props: { item?: StoreMedia; winner: boolean; onPick: () => void }) {
   const [details, setDetails] = createSignal(false);
   const navigate = useNavigate();
@@ -148,18 +148,18 @@ export function SideBar(props: { item?: StoreMedia; winner: boolean; onPick: () 
       {(m) => (
         <ActionBar>
           <ActionButton
-            label={m().verdict === "star" ? "Unstar" : "Star"}
+            label={m().verdict === "star" ? "Unlike" : "Like"}
             on={m().verdict === "star"}
             onClick={() => rating.star(m())}
           >
-            <Icon of={Star} class={{ "pop fill-star text-star": m().verdict === "star" }} />
+            <Icon of={LIKE} class={{ "pop fill-star text-star": m().verdict === "star" }} />
           </ActionButton>
           <ActionButton
-            label={m().verdict === "hide" ? "Unhide" : "Hide"}
+            label={m().verdict === "hide" ? "Undo Dislike" : "Dislike"}
             on={m().verdict === "hide"}
             onClick={() => rating.hide(m())}
           >
-            <Icon of={EyeOff} class={{ "opacity-60": m().verdict !== "hide" }} />
+            <Icon of={DISLIKE} class={{ "opacity-60": m().verdict !== "hide" }} />
           </ActionButton>
           <ActionButton
             label={props.winner ? "Winner" : "Pick Winner"}

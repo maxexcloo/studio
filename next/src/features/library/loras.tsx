@@ -1,4 +1,4 @@
-import { EyeOff, RefreshCw, Star } from "lucide";
+import { RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { LibraryEntry } from "studio-web/types";
 
@@ -11,7 +11,7 @@ import {
 } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Pending } from "./downloads";
 import { openEditor } from "./editor";
@@ -147,8 +147,8 @@ function Rating(props: { name: string }) {
         label={r() === "star" ? "Unlike" : "Like"}
         onClick={() => set("star")}
       >
-        <Show when={r() === "star"} fallback={<Icon of={Star} />}>
-          <Icon of={Star} class="pop fill-star text-star" />
+        <Show when={r() === "star"} fallback={<Icon of={LIKE} />}>
+          <Icon of={LIKE} class="pop fill-star text-star" />
         </Show>
       </Button>
       <Button
@@ -156,7 +156,7 @@ function Rating(props: { name: string }) {
         label={r() === "hide" ? "Clear Dislike" : "Dislike"}
         onClick={() => set("hide")}
       >
-        <Icon of={EyeOff} class={r() === "hide" ? "text-foreground" : "text-muted"} />
+        <Icon of={DISLIKE} class={r() === "hide" ? "text-foreground" : "text-muted"} />
       </Button>
     </div>
   );

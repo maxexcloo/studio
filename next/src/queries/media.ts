@@ -74,7 +74,7 @@ export const useRename = () =>
   }));
 
 /**
- * Star and Hide over Studio's verdicts; Hide drops any star. Each toggles back to neutral. Report
+ * Like and Dislike over Studio's verdicts; Dislike drops any like. Each toggles back to neutral. Report
  * records an issue on its own.
  */
 export function useRating() {

@@ -159,7 +159,7 @@ export const RUN_SORTS = {
 } as const;
 /** Tile sizes, small to large. */
 export const TILES = ["s", "m", "l"] as const;
-export const RATINGS = { star: "Starred", neutral: "Unrated", hide: "Hidden" } as const;
+export const RATINGS = { star: "Liked", neutral: "Unrated", hide: "Disliked" } as const;
 export const VIEWED = { unviewed: "Unviewed", viewed: "Viewed" } as const;
 export const COMPARISONS = { compared: "Comparisons", standalone: "Standalone" } as const;
 export const LENGTHS: Record<
