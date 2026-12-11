@@ -35,9 +35,11 @@ export function drag(
     x0 = 0,
     y0 = 0,
     frame = 0,
-    samples: { t: number; x: number; y: number }[] = [];
+    samples: { t: number; x: number; y: number }[] = [],
+    press: AbortController | undefined;
   const d: Drag = { axis: "x", x: 0, y: 0, vx: 0, vy: 0 };
   const stop = () => {
+    press?.abort();
     cancelAnimationFrame(frame);
     frame = 0;
     const was = state;
@@ -54,8 +56,15 @@ export function drag(
     y0 = e.clientY;
     Object.assign(d, { x: 0, y: 0, vx: 0, vy: 0 });
     samples = [{ t: e.timeStamp, x: 0, y: 0 }];
+    // The window hears the press until capture takes it, as a mouse can leave `el` before then.
+    press?.abort();
+    press = new AbortController();
+    const { signal } = press;
+    window.addEventListener("pointermove", move, { signal });
+    window.addEventListener("pointerup", up, { signal });
+    window.addEventListener("pointercancel", lost, { signal });
   });
-  el.addEventListener("pointermove", (e) => {
+  const move = (e: PointerEvent) => {
     if (e.pointerId !== id || state === "idle" || state === "refused") return;
     d.x = e.clientX - x0;
     d.y = e.clientY - y0;
@@ -72,8 +81,8 @@ export function drag(
       frame = 0;
       h.move(d);
     });
-  });
-  el.addEventListener("pointerup", (e) => {
+  };
+  const up = (e: PointerEvent) => {
     if (e.pointerId !== id || !stop()) return;
     const first = samples.find((s) => e.timeStamp - s.t <= RECENT) ?? samples.at(-1)!,
       dt = e.timeStamp - first.t;
@@ -84,11 +93,10 @@ export function drag(
     setTimeout(() => el.removeEventListener("click", swallow, { capture: true }));
     h.move(d);
     h.end(d);
-  });
-  const lost = (e: PointerEvent) => {
-    if (e.pointerId === id && stop()) h.cancel();
   };
-  el.addEventListener("pointercancel", lost);
+  function lost(e: PointerEvent) {
+    if (e.pointerId === id && stop()) h.cancel();
+  }
   // Touch presses start captured by the pressed child, which hands over to `el` with a bubbling lost event.
   el.addEventListener("lostpointercapture", (e) => e.target === el && lost(e));
 }
