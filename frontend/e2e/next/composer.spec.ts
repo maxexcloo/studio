@@ -73,7 +73,7 @@ test("A double tap on the compact Send queues one job", async ({ page }) => {
   const posts = jobPosts(page);
   await open(page, "/create");
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A red kite"));
-  await page.getByRole("button", { name: "Collapse", exact: true }).click();
+  await open(page, "/images");
   const answered = page.waitForResponse(
     (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/jobs",
   );
