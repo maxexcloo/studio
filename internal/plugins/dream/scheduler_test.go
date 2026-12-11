@@ -170,4 +170,8 @@ func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
 	if err := s.step(ctx, a.ID); errors.Is(err, errRetry) {
 		t.Fatalf("Dream should resume once a configured model is offered: %v", err)
 	}
+	s.ImageModels = nil
+	if err := s.step(ctx, a.ID); errors.Is(err, errRetry) {
+		t.Fatalf("Dream should use Radiance's own models when none is configured: %v", err)
+	}
 }

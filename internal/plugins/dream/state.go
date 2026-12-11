@@ -53,7 +53,7 @@ const mixBudget = 100
 func (s *service) defaults(state accountState) personal {
 	return personal{
 		Enabled: true, PauseAfterUnseen: 60, MixNew: 40, MixComparisons: 30, MixExisting: 30, ClipContinuations: 35,
-		Images: len(s.models("image", state.provider("image"))) > 0, Videos: len(s.models("video", state.provider("video"))) > 0,
+		Images: s.runs("image", state.provider("image")), Videos: s.runs("video", state.provider("video")),
 		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible", UpscaleKept: "off",
 	}
 }
@@ -90,7 +90,7 @@ func validUnseen(n int, rules policy) bool {
 // the patch turns it on without a model where Dream runs.
 func (s *service) validSettings(p personal, state accountState, patch map[string]json.RawMessage) string {
 	for _, kind := range []string{"image", "video"} {
-		if _, ok := patch[kind+"s"]; ok && p.makes(kind) && len(s.models(kind, state.provider(kind))) == 0 {
+		if _, ok := patch[kind+"s"]; ok && p.makes(kind) && !s.runs(kind, state.provider(kind)) {
 			return "Dream has no " + string(state.provider(kind)) + " " + kind + " model configured"
 		}
 	}
