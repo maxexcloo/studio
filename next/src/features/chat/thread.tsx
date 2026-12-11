@@ -7,6 +7,7 @@ import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { Page } from "../../ui/page";
 import { scrollers, showConversations } from "../shell/pages";
 import { Composer, type Failure } from "./composer";
 import { chatMenu, useOpenChat } from "./list";
@@ -41,11 +42,11 @@ export function Thread(props: { id: string }) {
     (atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80);
   return (
     <div class="flex min-w-0 flex-1 flex-col">
-      <div class="flex h-12 shrink-0 items-center gap-1 px-1 md:px-0">
+      <Page width="reading" class="flex h-12 shrink-0 items-center gap-1">
         <Button
           variant="ghost"
           label="Chats"
-          class="md:hidden"
+          class="-ml-2 md:hidden"
           onClick={() => showConversations(true)}
         >
           <Icon of={PanelLeft} />
@@ -57,7 +58,7 @@ export function Thread(props: { id: string }) {
           {(c) => (
             <Menu
               trigger={(t) => (
-                <Button {...t} variant="ghost" label="Chat Menu">
+                <Button {...t} variant="ghost" label="Chat Menu" class="md:-mr-2">
                   <Icon of={Ellipsis} />
                 </Button>
               )}
@@ -65,43 +66,50 @@ export function Thread(props: { id: string }) {
             />
           )}
         </Show>
-        <Button variant="ghost" label="New Chat" class="md:hidden" onClick={() => openChat("new")}>
+        <Button
+          variant="ghost"
+          label="New Chat"
+          class="-mr-2 md:hidden"
+          onClick={() => openChat("new")}
+        >
           <Icon of={MessageSquarePlus} />
         </Button>
-      </div>
+      </Page>
       <div
         ref={scroller}
         onScroll={onScroll}
-        class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 md:px-0"
+        class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
       >
-        <div ref={content} class="mx-auto max-w-3xl space-y-5 py-3">
-          <Show
-            when={props.id !== "new"}
-            fallback={
-              <p class="py-20 text-center text-sm text-muted">
-                Ask anything, or describe an image to make.
-              </p>
-            }
-          >
-            <Loading fallback={<LoadingState label="Loading Chat" />}>
-              <Messages id={props.id} />
-            </Loading>
-          </Show>
-          <Show when={failure()}>
-            {(f) => (
-              <div role="alert" class="flex items-center gap-2 text-sm">
-                <span class="flex-1 text-danger">{f().message}</span>
-                <Button variant="secondary" size="sm" onClick={() => f().retry()}>
-                  Retry
-                </Button>
-              </div>
-            )}
-          </Show>
-        </div>
+        <Page width="reading">
+          <div ref={content} class="space-y-4 py-3">
+            <Show
+              when={props.id !== "new"}
+              fallback={
+                <p class="py-20 text-center text-sm text-muted">
+                  Ask anything, or describe an image to make.
+                </p>
+              }
+            >
+              <Loading fallback={<LoadingState label="Loading Chat" />}>
+                <Messages id={props.id} />
+              </Loading>
+            </Show>
+            <Show when={failure()}>
+              {(f) => (
+                <div role="alert" class="flex items-center gap-2 text-sm">
+                  <span class="flex-1 text-danger">{f().message}</span>
+                  <Button variant="secondary" size="sm" onClick={() => f().retry()}>
+                    Retry
+                  </Button>
+                </div>
+              )}
+            </Show>
+          </div>
+        </Page>
       </div>
-      <div class="mx-auto w-full max-w-3xl px-3 md:px-0">
+      <Page width="reading">
         <Composer id={props.id} conversation={conversation()} onFailure={setFailure} />
-      </div>
+      </Page>
     </div>
   );
 }
