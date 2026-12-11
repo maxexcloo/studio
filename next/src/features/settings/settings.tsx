@@ -5,7 +5,7 @@ import { For, Loading, Show } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
-import { useDeployment, useMe } from "../../queries/settings";
+import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
@@ -28,7 +28,7 @@ export default function Settings() {
       (s) =>
         (!s.admin || me.data?.role === "administrator") &&
         (!s.accounts || !deployment.data?.singleUser) &&
-        (!s.plugin || me.data?.enabledPlugins?.includes(s.plugin)),
+        (!s.plugin || hasPlugin(me, s.plugin)),
     );
   const current = () =>
     visible().find((s) => s.id === params.section) ??
