@@ -1,6 +1,6 @@
-import { useNavigate } from "@solidjs/router";
+import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import { Ellipsis, Trophy } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
 import type { CompareComparison, StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
@@ -12,7 +12,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
-import { choices, type Kind } from "../gallery/state";
+import { choices, choose, type Kind } from "../gallery/state";
 import { useComparisonMenu } from "./menu";
 
 const grid =
@@ -29,7 +29,25 @@ export function Comparisons(props: { kind: Kind }) {
   const navigate = useNavigate();
   const me = useMe();
   const menu = useComparisonMenu();
-  const [show, setShow] = createSignal("");
+  // The search and the Show choice live in the address, so a reload or link keeps them.
+  const [params, setParams] = useSearchParams<{ q?: string; show?: string }>();
+  const location = useLocation();
+  const show = () => params.show ?? "";
+  const setShow = (v: string) => setParams({ show: v || undefined }, { replace: true });
+  let first = true;
+  createEffect(
+    () => choices(props.kind).q.trim(),
+    (q) => {
+      const linked = first && params.q;
+      first = false;
+      if (linked) choose(props.kind, { q: linked });
+      else if (q !== (params.q ?? "")) setParams({ q: q || undefined }, { replace: true });
+    },
+  );
+  const path = location.pathname;
+  onCleanup(() => {
+    if (location.pathname === path) setParams({ q: undefined, show: undefined }, { replace: true });
+  });
   const q = () => choices(props.kind).q.trim();
   const list = useComparisonList(() => ({
     q: q() || undefined,
