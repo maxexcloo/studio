@@ -4,7 +4,6 @@ import type { StoreMedia } from "studio-web/types";
 
 import { burst, doubleTapper } from "../../lib/taps";
 import { useRating } from "../../queries/media";
-import { local } from "../settings/local";
 import { viewerPath } from "../viewer/link";
 import {
   choices,
@@ -54,7 +53,6 @@ export function useGridInput(
     }
     const m = item(id)!,
       open = () => navigate(viewerPath(m));
-    if (!local.doubleTapStar) return open();
     clearTimeout(timer);
     if (!isDouble(id)) return void (timer = window.setTimeout(open, 220));
     rating.star(m);

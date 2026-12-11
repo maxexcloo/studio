@@ -28,9 +28,7 @@ import {
 } from "./state";
 
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
-const ReviewDeck = lazy(() =>
-  import("../dream/review-deck").then((m) => ({ default: m.ReviewDeck })),
-);
+const Review = lazy(() => import("../dream/review").then((m) => ({ default: m.Review })));
 const ACTIVE = ["queued", "running", "cancelling", "failed"];
 
 /** The grid of results, with work tiles leading Today, the date scrubber and the selection bar. */
@@ -131,8 +129,9 @@ export function Results(props: {
       fallback={
         <div class="flex h-[calc(100dvh-13rem)] min-h-96 flex-col">
           <Loading fallback={<LoadingState label="Loading Review" />}>
-            <ReviewDeck
+            <Review
               items={items()}
+              page={props.kind === "video" ? "videos" : "images"}
               empty={<Empty>All caught up: nothing left to review.</Empty>}
               onLow={more}
             />

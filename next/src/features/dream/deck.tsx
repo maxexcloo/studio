@@ -1,47 +1,64 @@
+import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createStore, flush, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
 import { burst, doubleTapper } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
-import { prefetchCards, mediaOf, takeIds, useCards, useVerdict } from "../../queries/dream";
-import { useProjects } from "../../queries/dream-projects";
-import { page } from "../shell/pages";
 import { openReport } from "../viewer/report";
-import { AskSheet } from "./ask";
-import { captionOf } from "./card";
 import { DeckBar } from "./deck-bar";
-import { DeckEmpty } from "./deck-empty";
-import { useUndoLast } from "./deck-head";
 import { DeckKeys } from "./deck-keys";
 import { Behind, Front } from "./deck-stage";
-import { Details } from "./details";
-import { lastJudged, prefs, pushJudged } from "./state";
 import { flyOut, swipe } from "./swipe";
-import { feedback, type Mark, type Reason, type Verdict } from "./verdict";
+import type { Mark, Reason, Verdict } from "./verdict";
 
-/** The deck: judge the top card with Hide, Star or Accept; on a set, pick the takes to keep. */
-export function Deck() {
-  const cards = useCards(() => prefs.kind);
-  const projects = useProjects();
-  const verdict = useVerdict();
-  // Handlers and the media query read the settled deck; JSX reads `cards.data` and waits for it.
-  const card = () => (cards.isSuccess ? cards.data[0] : undefined);
+/** A card in the deck: Dream's cards and Review's gallery items both reduce to this. */
+export type DeckCard = {
+  id: number;
+  kind: string;
+  prompt: string;
+  caption: string;
+  media: StoreMedia[];
+  /** The item this one was made from, for the Original toggle. */
+  parent?: StoreMedia;
+};
+
+export type DeckDetails = (p: {
+  card: DeckCard;
+  media?: StoreMedia;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onReport: () => void;
+}) => JSX.Element;
+
+/** What the deck knew when a card was judged. */
+export type Judged = { focus: number; marks: Record<number, Mark>; reason?: Reason };
+
+/**
+ * The deck shared by Dream and gallery Review: judge the top card with Hide, Star or Accept; on a
+ * set, pick the takes to keep. The caller turns each verdict into its own change.
+ */
+export function Deck(props: {
+  cards: DeckCard[];
+  empty: JSX.Element;
+  /** Whether the deck's page is showing, which its keys wait for. */
+  active: boolean;
+  canUndo: boolean;
+  onUndo: () => void;
+  onJudge: (card: DeckCard, verdict: Verdict, judged: Judged) => void;
+  /** Review: Skip in place of Accept, and no reasons for Hide. */
+  review?: boolean;
+  details?: DeckDetails;
+  children?: JSX.Element;
+}) {
+  const card = () => props.cards[0];
   const [focus, setFocus] = createSignal(0);
   const [marks, setMarks] = createStore<Record<number, Mark>>({});
   const [bare, setBare] = createSignal(false);
   const [details, setDetails] = createSignal(false);
-  const ids = () => {
-    const c = card();
-    return c ? takeIds(c) : [];
-  };
-  const media = () => {
-    const c = card();
-    return c ? mediaOf(c) : [];
-  };
+  const media = () => card()?.media ?? [];
+  const ids = () => media().map((m) => m.id);
   const [original, setOriginal] = createSignal(false);
   const parent = () => card()?.parent;
-  createEffect(() => cards.data.slice(1, 7), prefetchCards);
-  const projectOf = (id?: number) => projects.data.find((p) => p.id === id);
-  const project = (id?: number) => projectOf(id)?.name;
 
   const mark = (id: number, patch: Mark) =>
     setMarks((m) => {
@@ -86,10 +103,13 @@ export function Deck() {
     const c = card();
     if (!c || leaving) return;
     leaving = true;
-    const body = feedback(ids(), action, focus(), marks, reason);
+    const judged = {
+      focus: focus(),
+      marks: Object.fromEntries(ids().map((id) => [id, { ...marks[id] }])),
+      reason,
+    };
     if (front) await flyOut(front, action === "dislike" ? -1 : 1);
-    verdict.mutate({ card: c, verdict: body });
-    pushJudged(c);
+    props.onJudge(c, action, judged);
     reset();
     flush();
     front?.getAnimations().forEach((a) => a.cancel());
@@ -98,8 +118,7 @@ export function Deck() {
     for (const el of [front, stamps.accept, stamps.dislike]) el?.style.removeProperty("opacity");
     leaving = false;
   };
-  const undoLast = useUndoLast();
-  createEffect(() => [prefs.kind, lastJudged(prefs.kind)], reset);
+  createEffect(() => card()?.id, reset);
   const report = () => {
     const m = media()[focus()];
     if (m) openReport(m);
@@ -108,10 +127,10 @@ export function Deck() {
   return (
     <div class="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-3 pb-(--safe-bottom) md:px-6">
       <div class="relative min-h-0 flex-1" style={{ "container-type": "size" }}>
-        <Show when={cards.data[0]} fallback={<DeckEmpty />}>
+        <Show when={card()} fallback={props.empty}>
           {(c) => (
             <>
-              <Show when={cards.data[1]}>
+              <Show when={props.cards[1]}>
                 {(n) => (
                   <div
                     ref={back}
@@ -129,7 +148,7 @@ export function Deck() {
                     el,
                     stamps,
                     (dir) => void judge(dir > 0 ? "accept" : "dislike"),
-                    (up) => (up ? setDetails(true) : setBare((b) => !b)),
+                    (up) => (up ? props.details && setDetails(true) : setBare((b) => !b)),
                   );
                 }}
                 class="absolute inset-0 grid touch-none place-items-center"
@@ -137,7 +156,7 @@ export function Deck() {
                 <Front
                   kind={c().kind}
                   prompt={c().prompt}
-                  caption={captionOf(c(), project(c().projectId))}
+                  caption={c().caption}
                   media={original() && parent() ? [parent()!] : media()}
                   focus={focus()}
                   marks={marks}
@@ -167,14 +186,17 @@ export function Deck() {
                   Hide
                 </Stamp>
               </div>
-              <Details
-                open={details()}
-                onOpenChange={setDetails}
-                card={c()}
-                media={media()[focus()]}
-                project={projectOf(c().projectId)}
-                onReport={report}
-              />
+              <Show when={props.details}>
+                {(render) =>
+                  render()({
+                    card: c(),
+                    media: media()[focus()],
+                    open: details(),
+                    onOpenChange: setDetails,
+                    onReport: report,
+                  })
+                }
+              </Show>
             </>
           )}
         </Show>
@@ -187,6 +209,9 @@ export function Deck() {
       </Show>
       <div class="flex shrink-0 justify-center pt-2">
         <DeckBar
+          review={props.review}
+          canUndo={props.canUndo}
+          undo={props.onUndo}
           disabled={!card()}
           liked={!!marks[ids()[focus()]]?.liked}
           dislike={(r) => void judge("dislike", r)}
@@ -195,16 +220,16 @@ export function Deck() {
           report={report}
         />
       </div>
-      <AskSheet />
-      <Show when={page() === "dream"}>
+      {props.children}
+      <Show when={props.active}>
         <DeckKeys
           accept={() => void judge("accept")}
           like={() => void judge("like")}
           dislike={() => void judge("dislike")}
-          undo={undoLast}
+          undo={props.onUndo}
           pick={pick}
           chrome={() => setBare((b) => !b)}
-          details={() => setDetails(true)}
+          details={() => props.details && setDetails(true)}
         />
       </Show>
     </div>

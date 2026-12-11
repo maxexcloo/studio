@@ -1,7 +1,7 @@
-import type { DreamCard, StoreMedia } from "studio-web/types";
+import type { StoreMedia } from "studio-web/types";
 
-import { mediaOf } from "../../queries/dream";
-import { CardFace, captionOf } from "./card";
+import { CardFace } from "./card";
+import type { DeckCard } from "./deck";
 import type { Mark } from "./verdict";
 
 const fit = (m?: StoreMedia) => (m ? m.width / m.height || 1 : 3 / 4);
@@ -48,20 +48,20 @@ export function Front(props: {
   );
 }
 
-export function Behind(props: { card: DreamCard }) {
-  const media = () => mediaOf(props.card);
+export function Behind(props: { card: DeckCard }) {
+  const first = () => props.card.media[0];
   return (
     <div
       class="max-h-full"
       style={{
-        width: `min(100cqw, 100cqh * ${fit(media()[0])})`,
-        "aspect-ratio": String(fit(media()[0])),
+        width: `min(100cqw, 100cqh * ${fit(first())})`,
+        "aspect-ratio": String(fit(first())),
       }}
     >
       <CardFace
         prompt={props.card.prompt}
-        caption={captionOf(props.card)}
-        media={media().slice(0, 1)}
+        caption={props.card.caption}
+        media={props.card.media.slice(0, 1)}
         bare
       />
     </div>

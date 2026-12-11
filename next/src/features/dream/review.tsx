@@ -1,0 +1,59 @@
+import type { JSX } from "@solidjs/web";
+import { createEffect, createSignal } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
+
+import { useReviewJudge, type ReviewAction } from "../../queries/dream";
+import { page } from "../shell/pages";
+import { Deck, type DeckCard } from "./deck";
+
+const deckCard = (m: StoreMedia): DeckCard => ({
+  id: m.id,
+  kind: m.kind,
+  prompt: m.prompt,
+  caption: m.model,
+  media: [m],
+});
+
+const ACTIONS = { accept: "skip", dislike: "dislike", like: "like" } as const;
+
+/**
+ * Gallery Review: the gallery's unrated, unreviewed results dealt through the Dream deck. Star and
+ * Hide rate an item as the gallery does; Skip leaves it unrated, marked reviewed.
+ */
+export function Review(props: {
+  items: StoreMedia[];
+  empty: JSX.Element;
+  /** The gallery page this review sits on, which the deck's keys wait for. */
+  page: "images" | "videos";
+  onLow?: () => void;
+}) {
+  const judge = useReviewJudge();
+  const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
+  const left = () => props.items.filter((m) => !done().some((d) => d.id === m.id));
+  createEffect(
+    () => left().length,
+    (n) => {
+      if (n < 6) props.onLow?.();
+    },
+  );
+  return (
+    <Deck
+      review
+      cards={left().map(deckCard)}
+      empty={props.empty}
+      active={page() === props.page}
+      canUndo={done().length > 0}
+      onJudge={(card, verdict) => {
+        const action = ACTIONS[verdict];
+        judge.mutate({ id: card.id, action });
+        setDone((d) => [...d, { id: card.id, action }]);
+      }}
+      onUndo={() => {
+        const last = done().at(-1);
+        if (!last) return;
+        judge.mutate({ ...last, undo: true });
+        setDone((d) => d.slice(0, -1));
+      }}
+    />
+  );
+}
