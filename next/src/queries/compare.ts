@@ -10,7 +10,7 @@ import {
 import { dreamQueries } from "studio-web/dream/queries";
 import type { CompareVariantInputInput, DreamCard, DreamFeedbackInput } from "studio-web/types";
 
-import { queryClient } from "./client";
+import { queryClient, withRollback } from "./client";
 
 export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));
 const param = (id: number) => ({ id: String(id) });
@@ -27,22 +27,24 @@ export const useRetryVariant = () =>
       }),
   }));
 export const usePickWinner = () =>
-  useMutation(() => ({
-    mutationFn: ({ id, mediaId }: { id: number; mediaId?: number }) =>
-      api.request("PUT /api/plugins/compare/comparisons/{id}/winner", {
-        params: param(id),
-        body: { mediaId: mediaId ?? null },
-      }),
-    // The winner shows at once; the compare.changed event then refetches it.
-    onMutate: ({ id, mediaId }) => {
-      const key = compareKeys.comparison(id),
-        before = queryClient.getQueryData<Comparison>(key);
-      if (before) queryClient.setQueryData(key, { ...before, winnerId: mediaId });
-      return before;
-    },
-    onError: (_e, { id }, before) =>
-      before && queryClient.setQueryData(compareKeys.comparison(id), before),
-  }));
+  useMutation(() =>
+    withRollback({
+      mutationFn: ({ id, mediaId }: { id: number; mediaId?: number }) =>
+        api.request("PUT /api/plugins/compare/comparisons/{id}/winner", {
+          params: param(id),
+          body: { mediaId: mediaId ?? null },
+        }),
+      // The winner shows at once; the compare.changed event then refetches it.
+      onMutate: ({ id, mediaId }) => {
+        const key = compareKeys.comparison(id),
+          before = queryClient.getQueryData<Comparison>(key);
+        if (before) queryClient.setQueryData(key, { ...before, winnerId: mediaId });
+        return before;
+      },
+      onError: (_e, { id }, before) =>
+        before && queryClient.setQueryData(compareKeys.comparison(id), before),
+    }),
+  );
 export const useRenameComparison = () =>
   useMutation(() => ({
     mutationFn: ({ id, title }: { id: number; title: string }) =>

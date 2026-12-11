@@ -33,6 +33,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       // So do the unfinished count, the failed count and each model's usage.
       if (moved)
         for (const queryKey of [
+          keys.models,
           keys.queue,
           keys.services,
           settingsKeys.failed,
@@ -83,6 +84,11 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       if (setId !== undefined) void client.invalidateQueries({ queryKey: keys.sets });
       break;
     }
+    case "gallery.purged":
+      for (const id of event.payload.ids ?? []) purgeMedia(client, id);
+      refreshSummaries(client);
+      void client.invalidateQueries({ queryKey: keys.sets });
+      break;
     case "set.updated": {
       // A set's title shows on its card and on each of its items.
       const { id, title } = event.payload;

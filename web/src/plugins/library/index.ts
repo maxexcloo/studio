@@ -1,6 +1,7 @@
 // Library records change on any device; a change refetches the Library queries in use.
 import type { QueryClient } from "@tanstack/query-core";
 
+import { keys } from "../../cache/queries.ts";
 import type { StudioPlugin } from "../define.ts";
 import { type AgentListing, libraryKeys, withDownload } from "./queries.ts";
 
@@ -24,7 +25,10 @@ export default {
       if (download.state === "done") refresh(download, client);
     },
     "library.file.removed": refresh,
-    "library.fleet.changed": refresh,
+    "library.fleet.changed": (payload, client) => {
+      refresh(payload, client);
+      void client.invalidateQueries({ queryKey: keys.models });
+    },
     "library.item.deleted": refresh,
     "library.item.saved": refresh,
     "library.lora.rated": refresh,

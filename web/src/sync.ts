@@ -18,6 +18,8 @@ export function createQueryClient(onMutationError: (error: Error) => void) {
       },
     }),
     defaultOptions: {
+      // Offline changes fail at once ("You're offline.") and roll back rather than waiting to fire later.
+      mutations: { networkMode: "always" },
       queries: {
         refetchOnReconnect: false,
         refetchOnWindowFocus: false,

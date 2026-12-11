@@ -5,7 +5,7 @@ import { catalogue, loadRegistry, startSync } from "studio-web/core";
 import type { StudioEvent, StudioEventMap } from "studio-web/types";
 
 import { queryClient } from "./client";
-import { meQuery } from "./settings";
+import { isSignedOut, meQuery, toSignIn } from "./settings";
 
 type On<K extends keyof StudioEventMap> = (payload: StudioEventMap[K]) => void;
 const handlers = new Map<string, On<never>[]>();
@@ -39,6 +39,7 @@ export const [connection, setConnection] = createSignal<"live" | "reconnecting" 
 );
 sync.stream.subscribe(() => {
   const { status } = sync.stream.state();
+  if (status === "signed-out") toSignIn();
   setConnection(
     status === "open" || status === "paused"
       ? "live"
@@ -46,4 +47,14 @@ sync.stream.subscribe(() => {
         ? "offline"
         : "reconnecting",
   );
+});
+
+// A session that ended elsewhere shows as a 401 on any request.
+queryClient.getQueryCache().subscribe((event) => {
+  if (event.type === "updated" && event.action.type === "error" && isSignedOut(event.action.error))
+    toSignIn();
+});
+queryClient.getMutationCache().subscribe((event) => {
+  if (event.type === "updated" && event.action.type === "error" && isSignedOut(event.action.error))
+    toSignIn();
 });
