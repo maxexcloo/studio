@@ -7,7 +7,7 @@ test("Build adds phrases by label, applies a pack over their sections and remove
 }) => {
   const own = unique("a cat on a windowsill");
   await open(page, "/create");
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(own);
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).last().fill(own);
   await page.getByRole("button", { name: "Build", exact: true }).click();
   const build = page.getByRole("dialog", { name: "Build", exact: true });
   await build.getByRole("button", { name: "Golden Hour", exact: true }).click();
@@ -30,7 +30,8 @@ test("An @ mention lists saved people and inserts the name", async ({ page, requ
     data: { name, description: "Silver hair", data: { referenceIds: [] } },
   });
   await open(page, "/create");
-  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  // On phones the drawer's prompt comes after the compact bar's.
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true }).last();
   await prompt.fill(`a portrait of @${name.slice(0, 4)}`);
   await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
   await expect(prompt).toHaveValue(`a portrait of @${name} `);
