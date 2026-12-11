@@ -14,7 +14,6 @@ import { useModels } from "../../queries/models";
 import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
-import { local } from "../settings/local";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { viewerPath } from "./link";
 import { usePosition } from "./position";
@@ -122,7 +121,7 @@ export default function Viewer() {
       );
     });
 
-    // A tap toggles the UI at once; a double tap undoes that, then stars or zooms. On desktop a click well
+    // A tap toggles the UI at once; a double tap undoes that, then stars; zoom is the pinch or the wheel. On desktop a click well
     // beside the media closes; near misses within 32 px are ignored.
     let uiBefore = true,
       at = { x: 0, y: 0 };
@@ -149,8 +148,7 @@ export default function Viewer() {
       },
       onDoubleTap: (x, y) => {
         setUi(uiBefore);
-        if (local.doubleTapStar) star(items[viewer.currIndex], x, y);
-        else viewer.currSlide?.toggleZoom({ x, y });
+        star(items[viewer.currIndex], x, y);
       },
       onSwipe: (up) => {
         if (!up) return void setStrip(false);

@@ -77,12 +77,6 @@ export default function Appearance() {
           checked={preferences.data?.tileCaptions ?? true}
           onChange={(tileCaptions) => save.mutate({ tileCaptions })}
         />
-        <SwitchRow
-          label="Double-Tap to Star"
-          hint="A single tap then waits briefly before opening. This device only."
-          checked={local.doubleTapStar}
-          onChange={(doubleTapStar) => saveLocal({ doubleTapStar })}
-        />
       </Group>
       <Group title="Performance Probe">
         <SwitchRow
