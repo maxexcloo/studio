@@ -11,7 +11,6 @@ import { useItemActions } from "./actions";
 import { ContextMenu } from "./context-menu";
 import { useGridInput } from "./grid-input";
 import { BAND, cellKey, HEADING, layout, TARGET, type Box, type Cell } from "./layout";
-import { pinch } from "./pinch";
 import { registerReveal } from "./reveal";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection, type Kind } from "./state";
@@ -24,8 +23,6 @@ type GridProps = {
   days: boolean;
   tile: "s" | "m" | "l";
   captions: boolean;
-  /** A pinch asks for a smaller (-1) or larger (1) tile size. */
-  onZoom: (by: -1 | 1) => void;
   previews: (job: number) => Record<number, string>;
   /** Model names for captions; the line under a tile by item id. */
   models?: Model[];
@@ -174,7 +171,6 @@ export function Grid(props: GridProps) {
       <div
         ref={grid}
         {...input.handlers}
-        {...pinch(props.onZoom)}
         class="relative w-full touch-pan-x touch-pan-y [-webkit-touch-callout:none]"
         style={{ height: `${virtual.total()}px` }}
       >
