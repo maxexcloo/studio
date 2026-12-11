@@ -7,7 +7,7 @@ import { useLibraryItems } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
-import { addReference, animate, recreate, updateDraft } from "../composer/draft";
+import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { drafts, requestChange, useChangeWriter } from "../viewer/change";
 import { viewerPath } from "../viewer/link";
@@ -153,12 +153,12 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
               onSelect: () => {
                 const model = choices.editModel();
                 compose(() => {
-                  addReference(m.id);
+                  void addItemReference(m);
                   updateDraft({ model, prompt: "" });
                 });
               },
             },
-            { label: "Reference in Composer", onSelect: () => compose(() => addReference(m.id)) },
+            { label: "Reference in Composer", onSelect: () => compose(() => addItemReference(m)) },
             {
               label: "Save Person…",
               onSelect: () =>

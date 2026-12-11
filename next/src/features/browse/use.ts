@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { toast } from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
-import { addReference, animate, recreate } from "../composer/draft";
+import { addItemReference, animate, recreate } from "../composer/draft";
 import { setBrowsing } from "./open";
 
 export type Use = "import" | "animate" | "recreate" | "reference";
@@ -20,7 +20,7 @@ export function useImported() {
     if (use === "import") return toast.success("Imported to Images");
     if (use === "animate") animate(item);
     else if (use === "recreate") recreate(item);
-    else addReference(item.id);
+    else void addItemReference(item);
     setBrowsing(undefined);
     navigate("/create");
   };
