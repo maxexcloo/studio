@@ -284,6 +284,38 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	}
 }
 
+func TestDreamRunsATemporarilyFailedMemberOnceMore(t *testing.T) {
+	t.Parallel()
+	var generations atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			dreamModels(w)
+		case "POST /v1/images/generations":
+			if generations.Add(1) == 1 {
+				http.Error(w, "worker lost", 500)
+				return
+			}
+			dreamImage(w)
+		case "POST /v1/embeddings":
+			dreamEmbeddings(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := dreamFixture(t, upstream.URL, 2)
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	waitDream(t, events, "dream.state", "quota_reached")
+	cards := dreamCards(t, f)
+	if len(cards) != 1 || cards[0].Status != "ready" || len(cards[0].Jobs) != 1 || len(cards[0].Jobs[0].Media) != 1 || generations.Load() != 2 {
+		t.Fatalf("the failed member should run once more in its card: %d generations, %+v", generations.Load(), cards)
+	}
+}
+
 func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 	t.Parallel()
 	var starts []bool
