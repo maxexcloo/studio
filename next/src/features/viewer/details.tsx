@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import { useLibraryItems } from "../../queries/library";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -28,6 +29,24 @@ const ORIGINS: Record<string, string> = {
 };
 const link = "underline underline-offset-2";
 
+/** Edits the title and notes; it sits in the header of wherever Details show. */
+export const EditDetails = (props: { item: StoreMedia }) => (
+  <Button size="sm" variant="ghost" onClick={() => openRename(props.item)}>
+    <Icon of={PenLine} />
+    Edit
+  </Button>
+);
+
+/** A LoRA by its Library title, else its adapter name. */
+function LoraRow(props: { name: string; strength: number }) {
+  const loras = useLibraryItems(() => "loras");
+  return (
+    <Row label="LoRA">
+      {loras.data?.find((e) => e.id === props.name)?.name || props.name} · {props.strength}
+    </Row>
+  );
+}
+
 /** The item's details: title and notes, origin, lineage, prompt, model, settings, file and timing. */
 export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
@@ -41,6 +60,11 @@ export function Details(props: { item: StoreMedia }) {
     setTransient(kind, {});
     choose(kind, { view: "all", q: tag });
     navigate(kind === "video" ? "/videos" : "/images");
+  };
+  // An import's embedded generation metadata: its tool and model name (the prompt and seed are its own).
+  const embedded = () => {
+    const m = props.item.sourceMetadata as { metadata?: string; model_name?: string } | undefined;
+    return m?.metadata ? { tool: m.metadata, model: m.model_name } : undefined;
   };
   const ref = () => props.item.originRef ?? "";
   const web = () => (/^https?:\/\//.test(ref()) ? ref() : undefined);
@@ -64,45 +88,43 @@ export function Details(props: { item: StoreMedia }) {
   );
   return (
     <div class="divide-y divide-separator">
-      <section class="pb-2">
-        <div class="flex items-start gap-2">
-          <div class="min-w-0 flex-1">
+      <Show
+        when={props.item.title || props.item.notes || props.item.caption || props.item.tags?.length}
+      >
+        <section class="pb-2">
+          <Show when={props.item.title}>
             <p class="text-base font-medium">{props.item.title}</p>
-            <Show when={props.item.notes}>
-              <p class="mt-1 text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
-            </Show>
-          </div>
-          <Button size="sm" variant="ghost" class="-mr-2" onClick={() => openRename(props.item)}>
-            <Icon of={PenLine} />
-            Edit
-          </Button>
-        </div>
-        <Show when={props.item.caption}>
-          <p class={["mt-2 text-sm text-muted", { "line-clamp-5": !more() }]}>
-            {props.item.caption}
-          </p>
-          <Show when={props.item.caption.length > 240 && !more()}>
-            <button type="button" class="text-sm underline" onClick={() => setMore(true)}>
-              More
-            </button>
           </Show>
-        </Show>
-        <Show when={props.item.tags?.length}>
-          <div class="mt-3 flex flex-wrap gap-1.5">
-            <For each={props.item.tags}>
-              {(t) => (
-                <button
-                  type="button"
-                  onClick={() => searchTag(t)}
-                  class="rounded-full bg-default px-2.5 py-1 text-xs hover:bg-default-hover"
-                >
-                  {t}
-                </button>
-              )}
-            </For>
-          </div>
-        </Show>
-      </section>
+          <Show when={props.item.notes}>
+            <p class="mt-1 text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
+          </Show>
+          <Show when={props.item.caption}>
+            <p class={["mt-2 text-sm text-muted", { "line-clamp-5": !more() }]}>
+              {props.item.caption}
+            </p>
+            <Show when={props.item.caption.length > 240 && !more()}>
+              <button type="button" class="text-sm underline" onClick={() => setMore(true)}>
+                More
+              </button>
+            </Show>
+          </Show>
+          <Show when={props.item.tags?.length}>
+            <div class="mt-3 flex flex-wrap gap-1.5">
+              <For each={props.item.tags}>
+                {(t) => (
+                  <button
+                    type="button"
+                    onClick={() => searchTag(t)}
+                    class="rounded-full bg-default px-2.5 py-1 text-xs hover:bg-default-hover"
+                  >
+                    {t}
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
+        </section>
+      </Show>
       <Section>
         <Row label="Origin">
           {ORIGINS[props.item.origin] ?? props.item.origin}
@@ -203,15 +225,19 @@ export function Details(props: { item: StoreMedia }) {
           <Show when={props.item.fallback}>
             <Row label="Fallback">{props.item.fallback}</Row>
           </Show>
-          <For each={p().loras}>
-            {(l) => (
-              <Row label="LoRA">
-                {l.name} · {l.strength}
-              </Row>
-            )}
-          </For>
+          <For each={p().loras}>{(l) => <LoraRow name={l.name} strength={l.strength} />}</For>
           {rows(settingRows(props.item))}
         </Section>
+      </Show>
+      <Show when={embedded()}>
+        {(e) => (
+          <Section title="Embedded Metadata">
+            {rows([
+              ["Made With", e().tool],
+              ["Model", e().model],
+            ])}
+          </Section>
+        )}
       </Show>
       <Section title="Output">
         {rows(
