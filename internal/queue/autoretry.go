@@ -32,7 +32,7 @@ func (q *Queue) Scheduled(jobs ...*store.Job) {
 func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
 	q.retryMu.Lock()
 	defer q.retryMu.Unlock()
-	if !job.Retryable || !radiance.Temporary(cause) || q.attempts[job.ID] >= q.maximum {
+	if !job.Retryable || !radiance.Temporary(cause) && !errors.Is(cause, errStalled) || q.attempts[job.ID] >= q.maximum {
 		delete(q.attempts, job.ID)
 		return 0
 	}

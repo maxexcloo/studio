@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
@@ -60,12 +61,20 @@ type run struct {
 	job       store.Job
 	finishing bool
 	previews  map[int]Preview
-	// timedOut is set when the run outlived its kind's deadline.
+	// timedOut is set when the run went its kind's deadline without a word from Radiance.
 	timedOut bool
+	// heard is when Radiance last reported on the run, in Unix nanoseconds.
+	heard atomic.Int64
 }
 
-// deadlines are how long a run may take before Studio stops it. Radiance restarts a stalled
-// device and refuses a load it can't make in time, so these only catch a run lost outright.
+func (r *run) hear() { r.heard.Store(time.Now().UnixNano()) }
+
+// errStalled is a run Studio stopped after its deadline passed without a word from Radiance.
+var errStalled = errors.New("Radiance stopped reporting on the run")
+
+// deadlines are how long a run may go without a word from Radiance, waiting in its queue
+// included, before Studio stops it. Radiance restarts a stalled device and refuses a load it
+// can't make in time, so these only catch a run lost outright.
 var deadlines = map[string]time.Duration{"image": time.Hour, "video": 3 * time.Hour}
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
@@ -247,21 +256,34 @@ func (q *Queue) start(active *run) (store.Job, error) {
 	return active.job, nil
 }
 
-// runWithin runs a provider until it finishes or its kind's deadline passes.
+// runWithin runs a provider until it finishes or goes its kind's deadline without a word from Radiance.
 func (q *Queue) runWithin(ctx context.Context, active *run, provider Provider, job store.Job, reporter *Reporter) error {
 	limit := deadlines[job.Route()]
 	if limit == 0 {
 		return provider.Run(ctx, job, reporter)
 	}
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	err := provider.Run(ctx, job, reporter)
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		active.mu.Lock()
-		active.timedOut = true
-		active.mu.Unlock()
-	}
-	return err
+	active.hear()
+	go func() {
+		ticker := time.NewTicker(limit / 60)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if time.Since(time.Unix(0, active.heard.Load())) > limit {
+					active.mu.Lock()
+					active.timedOut = true
+					active.mu.Unlock()
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	return provider.Run(ctx, job, reporter)
 }
 
 func (q *Queue) process(ctx context.Context, active *run) error {
@@ -308,11 +330,16 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		if job.Status == "running" {
 			defer active.mu.Unlock()
 			job.Status = "failed"
-			job.Error = fmt.Sprintf("Radiance didn't finish within %.0f minutes.", deadlines[job.Route()].Minutes())
+			job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes.", deadlines[job.Route()].Minutes())
 			if err != nil {
-				job.Error = fmt.Sprintf("Radiance didn't finish within %.0f minutes, and stopping it failed: %v", deadlines[job.Route()].Minutes(), err)
+				job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes, and stopping it failed: %v", deadlines[job.Route()].Minutes(), err)
 			}
-			return q.update(active, job, "job.failed")
+			if err := q.update(active, job, ""); err != nil {
+				return err
+			}
+			active.job.RetryAt = q.scheduleRetry(active.job, errStalled)
+			q.hub.Publish(job.AccountID, "job.failed", active.job)
+			return nil
 		}
 		defer active.mu.Unlock()
 		if err != nil {
