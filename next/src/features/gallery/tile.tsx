@@ -1,11 +1,12 @@
 import { Check, EyeOff, Maximize2, MessageSquare, Pencil, Plug, Star, WandSparkles } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
+import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { fileUrl, placeholderOf, thumbUrl } from "../../api/media";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { Icon } from "../../ui/icon";
 import { LINE, type Box, type Cell } from "./layout";
+import { TileActions, TileUpscale } from "./tile-actions";
 
 type MediaCell = Extract<Cell, { type: "media" }>;
 
@@ -36,6 +37,11 @@ export function Tile(props: {
   byDay: boolean;
   selecting: boolean;
   selected: boolean;
+  /** Its upscale while queued or running. */
+  upscale?: StoreJob;
+  onStar: (m: StoreMedia) => void;
+  onHide: (m: StoreMedia) => void;
+  onStop: (job: number) => void;
 }) {
   const [hover, setHover] = createSignal(false);
   const [broken, setBroken] = createSignal(false);
@@ -114,7 +120,7 @@ export function Tile(props: {
         </time>
       </div>
       <Show when={props.item.kind === "video"}>
-        <span class="absolute top-1.5 right-1.5 rounded-sm bg-black/60 px-1.5 text-xs leading-5 font-medium text-white tabular-nums">
+        <span class="absolute top-1.5 right-1.5 rounded-sm transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-100 bg-black/60 px-1.5 text-xs leading-5 font-medium text-white tabular-nums">
           {duration(props.item.duration)}
         </span>
       </Show>
@@ -124,6 +130,14 @@ export function Tile(props: {
         </Show>
         <Show when={!props.selecting && mark()}>{(m) => <Icon of={m()} />}</Show>
       </div>
+      <Show when={!props.selecting && !props.upscale}>
+        <TileActions item={props.item} onStar={props.onStar} onHide={props.onHide} />
+      </Show>
+      <Show when={props.upscale}>
+        {(job) => (
+          <TileUpscale job={job()} title={props.item.title} onStop={() => props.onStop(job().id)} />
+        )}
+      </Show>
       <Show when={props.selecting}>
         <span
           class={[

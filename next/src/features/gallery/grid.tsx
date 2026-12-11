@@ -1,5 +1,6 @@
 import { SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import type { StoreJob } from "studio-web/types";
 
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
@@ -28,6 +29,8 @@ type GridProps = {
   /** Model names for captions; the line under a tile by item id. */
   models?: Model[];
   lines: ReadonlyMap<number, string>;
+  /** Upscales in progress, by the item they upscale. */
+  upscaling: ReadonlyMap<number, StoreJob>;
   scroller: HTMLElement;
   /** Asks for the next page as the end comes near. */
   onEnd: () => void;
@@ -222,6 +225,10 @@ export function Grid(props: GridProps) {
                             byDay={props.days}
                             selecting={selecting(props.kind)}
                             selected={selection(props.kind).has(c().item.id)}
+                            upscale={props.upscaling.get(c().item.id)}
+                            onStar={actions.star}
+                            onHide={actions.hide}
+                            onStop={(id) => cancel.mutate(id)}
                           />
                         )}
                       </Show>

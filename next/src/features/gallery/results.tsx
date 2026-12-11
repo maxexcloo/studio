@@ -1,4 +1,5 @@
 import { createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
+import type { StoreJob } from "studio-web/types";
 
 import { dayLabel } from "../../lib/format";
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
@@ -30,6 +31,7 @@ import {
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
 const Review = lazy(() => import("../dream/review").then((m) => ({ default: m.Review })));
 const ACTIVE = ["queued", "running", "cancelling", "failed"];
+const upscaling = (j: StoreJob) => j.action === "upscale" && j.status !== "failed";
 
 /** The grid of results, with work tiles leading Today, the date scrubber and the selection bar. */
 export function Results(props: {
@@ -79,7 +81,16 @@ export function Results(props: {
         ? (jobs.data ?? [])
         : []
       : []
-    ).filter((j) => j.kind === props.kind && ACTIVE.includes(j.status)),
+    ).filter((j) => j.kind === props.kind && ACTIVE.includes(j.status) && !upscaling(j)),
+  );
+  // An upscale shows on the tile it upscales, not as a tile of its own.
+  const upscales = createMemo(
+    () =>
+      new Map(
+        (jobs.isSuccess ? (jobs.data ?? []) : [])
+          .filter((j) => upscaling(j) && j.parentId && ACTIVE.includes(j.status))
+          .map((j) => [j.parentId!, j]),
+      ),
   );
   const cells = createMemo((): Cell[] => [
     ...work().flatMap((job) => {
@@ -199,6 +210,7 @@ export function Results(props: {
             captions={prefs.isSuccess ? prefs.data?.tileCaptions !== false : true}
             models={models.isSuccess ? models.data : undefined}
             lines={lines()}
+            upscaling={upscales()}
             previews={previews}
             scroller={props.scroller}
             onEnd={more}
