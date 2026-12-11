@@ -1,7 +1,6 @@
 import { Bookmark, Search, SquareCheck } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { CivitaiItem } from "studio-web/types";
 
 import {
   useCivitaiBookmark,
@@ -18,9 +17,10 @@ import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
-import { CivitaiMedia, CivitaiModel } from "./civitai-detail";
+import { CivitaiModel } from "./civitai-detail";
 import { NoSaved, SavedPages, SaveSearch } from "./civitai-saved";
 import { MediaTile, ModelTile } from "./civitai-tiles";
+import { CivitaiViewer } from "./civitai-viewer";
 import { Pending } from "./pending";
 
 type Tab = "models" | "images" | "videos" | "saved";
@@ -54,7 +54,7 @@ export default function Civitai() {
     [base, setBase] = createSignal(ALL),
     [period, setPeriod] = createSignal("All Time");
   const [model, setModel] = createSignal<number>(),
-    [media, setMedia] = createSignal<CivitaiItem>();
+    [media, setMedia] = createSignal<number>();
   const [selected, setSelected] = createSignal<Set<number>>();
   const [busy, setBusy] = createSignal(false);
   const bases = useCivitaiEnums(),
@@ -252,11 +252,11 @@ export default function Civitai() {
           >
             <div class="columns-2 gap-2 sm:columns-3 lg:columns-4">
               <For each={mediaList()}>
-                {(m) => (
+                {(m, i) => (
                   <MediaTile
                     item={m}
                     marked={selected()?.has(m.id)}
-                    onClick={pick(m.id, () => setMedia(m))}
+                    onClick={pick(m.id, () => setMedia(i()))}
                   />
                 )}
               </For>
@@ -280,7 +280,16 @@ export default function Civitai() {
         saved={model() !== undefined && marked().has(model()!)}
         onClose={() => setModel(undefined)}
       />
-      <CivitaiMedia item={media()} onClose={() => setMedia(undefined)} />
+      <Show when={media() !== undefined}>
+        <CivitaiViewer
+          items={mediaList()}
+          start={media()!}
+          onMore={() =>
+            images.hasNextPage && !images.isFetchingNextPage && void images.fetchNextPage()
+          }
+          onClose={() => setMedia(undefined)}
+        />
+      </Show>
     </div>
   );
 }

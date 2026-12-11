@@ -21,6 +21,9 @@ export const useRedditPost = (
     ...redditQueries.post(post()?.id ?? "", post()?.subreddit),
     enabled: !!post() && enabled(),
   }));
+/** The generation metadata a post's image carries, once the image is open. */
+export const useRedditMetadata = (path: () => string | undefined) =>
+  useQuery(() => ({ ...redditQueries.metadata(path() ?? ""), enabled: !!path() }));
 export const useRedditFeeds = () =>
   useQuery(() => ({ ...redditQueries.feeds(), select: (r) => r.items ?? [] }));
 export const useSaveFeeds = () =>
@@ -67,6 +70,8 @@ export const useCivitaiModel = (id: () => number | undefined) =>
   useQuery(() => ({ ...civitaiQueries.model(id()!), enabled: id() !== undefined }));
 export const useCivitaiMedia = (query: () => CivitaiMediaQuery) =>
   useInfiniteQuery(() => civitaiQueries.media(query()));
+export const useCivitaiMetadata = (id: () => number) =>
+  useQuery(() => civitaiQueries.metadata(id()));
 export const useCivitaiEnums = () =>
   useQuery(() => ({ ...civitaiQueries.enums(), select: (r) => r.baseModels ?? [] }));
 export const useCivitaiPages = () =>
