@@ -34,7 +34,7 @@ export function Past() {
   const [confirming, setConfirming] = createSignal(false);
   const week = () => past.data.pages[0].week;
   return (
-    <div class="mx-auto max-w-5xl space-y-3 px-3 pb-8 md:px-6">
+    <div class="mx-auto max-w-5xl space-y-3 px-(--page-inset) pb-8">
       <div class="space-y-0.5 py-1">
         <p class="text-sm tabular-nums">
           This week: Made {week().made} · Decided {week().decided} · Kept {week().kept}

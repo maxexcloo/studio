@@ -4,6 +4,7 @@ import type { StoreMedia } from "studio-web/types";
 
 import { burst, doubleTapper } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
+import { Page } from "../../ui/page";
 import { openReport } from "../viewer/report";
 import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
@@ -31,7 +32,11 @@ export type DeckDetails = (p: {
 }) => JSX.Element;
 
 /** What the deck knew when a card was judged. */
-export type Judged = { focus: number; marks: Record<number, Mark>; reason?: Reason };
+export type Judged = {
+  focus: number;
+  marks: Record<number, Mark>;
+  reason?: Reason;
+};
 
 /**
  * The deck shared by Dream and gallery Review: judge the top card with Hide, Star or Accept; on a
@@ -125,8 +130,8 @@ export function Deck(props: {
   };
 
   return (
-    <div class="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-3 pb-(--safe-bottom) md:px-6">
-      <div class="relative min-h-0 flex-1" style={{ "container-type": "size" }}>
+    <Page class="flex min-h-0 max-w-5xl flex-1 flex-col pb-(--safe-bottom)">
+      <div class="relative flex min-h-0 flex-1 flex-col" style={{ "container-type": "size" }}>
         <Show when={card()} fallback={props.empty}>
           {(c) => (
             <>
@@ -135,7 +140,7 @@ export function Deck(props: {
                   <div
                     ref={back}
                     inert
-                    class="absolute inset-0 grid translate-y-3 scale-[0.94] place-items-center opacity-50"
+                    class="absolute inset-0 grid grid-cols-[minmax(0,1fr)] translate-y-3 scale-[0.94] place-items-center opacity-50"
                   >
                     <Behind card={n()} />
                   </div>
@@ -151,7 +156,7 @@ export function Deck(props: {
                     (up) => (up ? props.details && setDetails(true) : setBare((b) => !b)),
                   );
                 }}
-                class="absolute inset-0 grid touch-none place-items-center"
+                class="absolute inset-0 grid touch-none grid-cols-[minmax(0,1fr)] place-items-center"
               >
                 <Front
                   kind={c().kind}
@@ -165,20 +170,21 @@ export function Deck(props: {
                   onScrub={setFocus}
                   onImageTap={tapImage}
                   onWhy={() => setDetails(true)}
-                />
-                <Show when={parent() && ids().length === 1}>
-                  <button
-                    type="button"
-                    aria-pressed={original() ? "true" : "false"}
-                    onClick={() => setOriginal((o) => !o)}
-                    class={[
-                      "absolute bottom-3 left-3 min-h-11 rounded-full bg-black/60 px-4 text-sm text-white transition-opacity duration-(--duration-base)",
-                      { "pointer-events-none opacity-0": bare() },
-                    ]}
-                  >
-                    {original() ? "Original" : "Current"}
-                  </button>
-                </Show>
+                >
+                  <Show when={parent() && ids().length === 1}>
+                    <button
+                      type="button"
+                      aria-pressed={original() ? "true" : "false"}
+                      onClick={() => setOriginal((o) => !o)}
+                      class={[
+                        "absolute bottom-3 left-3 min-h-11 rounded-full bg-black/60 px-4 text-sm text-white transition-opacity duration-(--duration-base)",
+                        { "pointer-events-none opacity-0": bare() },
+                      ]}
+                    >
+                      {original() ? "Original" : "Current"}
+                    </button>
+                  </Show>
+                </Front>
                 <Stamp ref={(el) => (stamps.accept = el)} class="left-6 -rotate-12">
                   Accept
                 </Stamp>
@@ -232,7 +238,7 @@ export function Deck(props: {
           details={() => props.details && setDetails(true)}
         />
       </Show>
-    </div>
+    </Page>
   );
 }
 
