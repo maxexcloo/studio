@@ -190,7 +190,8 @@ func (c *Client) Checksum(ctx context.Context, directory, name string) (string, 
 		return "", err
 	}
 	defer res.Body.Close()
-	return out.SHA256, json.NewDecoder(res.Body).Decode(&out)
+	err = json.NewDecoder(res.Body).Decode(&out)
+	return out.SHA256, err
 }
 
 // PatchLoRAMetadata merges a JSON merge patch into a LoRA's metadata file and answers the result.

@@ -47,6 +47,9 @@ func (s *service) checkUpdates(ctx context.Context) {
 	if err := s.recordUpdates(ctx); err != nil {
 		slog.Warn("Studio could not check Civitai for LoRA updates", "error", err)
 	}
+	if err := s.matchFiles(ctx); err != nil {
+		slog.Warn("Studio could not look its LoRAs up on Civitai", "error", err)
+	}
 	if recipients, err := s.Store.AccessRecipients(ctx, 0, "*"); err == nil {
 		for _, account := range recipients {
 			s.Publish(account, "updates.checked", struct{}{})

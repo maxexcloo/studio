@@ -1596,14 +1596,6 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
-  "POST /api/plugins/civitai/model-versions/{id}/import": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: CivitaiReference;
-    transport: "json";
-  };
   "POST /api/plugins/civitai/model-versions/{id}/install": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2644,11 +2636,11 @@ export type HttpapiSubmitProblem = { "field": string; "message": string; };
 
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
 
-export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
+export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt"?: number; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
 
-export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
+export type LibraryEntryInput = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean | null; "kind": string; "latest"?: LibraryLatestVersionInput | null; "name": string; "outdated"?: boolean; "savedAt"?: number; "source"?: LibrarySourceInput | null; "uncensored": boolean; "version": number; };
 
-export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "savedBy": string; "uncensored": boolean; "version": number; };
+export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
 
 export type LibraryFleetChangeInput = { "aliases"?: Array<string> | null; "loraDir"?: string | null; "maxLoras"?: number | null; "metadata"?: Record<string, JSONValue> | null; "model"?: string; "name": string; "pin"?: boolean | null; "pool"?: Array<string> | null; "priority"?: number | null; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null> | null; "version": string; };
 
@@ -2669,6 +2661,10 @@ export type LibraryLoraUse = { "latest": number; "name": string; "uses": number;
 export type LibraryMergeEntryInput = { "id": string; "version": number; };
 
 export type LibraryProposal = { "accountId": number; "createdAt": number; "entry": LibraryEntry; "id": string; "status": string; "version": number; };
+
+export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string>; "triggerWords"?: Array<string>; "url": string; "version"?: string; };
+
+export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string> | null; "triggerWords"?: Array<string> | null; "url": string; "version"?: string; };
 
 export type LibraryStyle = { "actions"?: Array<string>; "description": string; "group"?: LibraryStyleGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "system"?: boolean; "video"?: string; };
 

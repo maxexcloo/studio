@@ -76,15 +76,6 @@ test("Civitai opens a media listing filtered by a tag @shared", async ({ page })
   ).toBeChecked();
 });
 
-test("Civitai adds a model version to Library for administrators @shared", async ({ page }) => {
-  await civitaiPictures(page);
-  await page.goto(`/images?${new URLSearchParams({ civitai: "/models/7" })}`);
-  await browser(page).getByRole("button", { name: "Add to Library", exact: true }).click();
-  await expect(
-    browser(page).getByRole("button", { name: "In Library", exact: true }),
-  ).toBeDisabled();
-});
-
 test("Civitai's videos open in a player and Recreate loads the prompt into the composer", async ({
   page,
 }) => {
