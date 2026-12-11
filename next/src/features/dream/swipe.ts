@@ -64,12 +64,15 @@ export function swipe(
   card.addEventListener("pointercancel", end);
 }
 
-/** Sends the top card off the side it was judged towards, from wherever a drag left it. */
+/**
+ * Sends the top card off the side it was judged towards, from wherever a drag left it. It stays
+ * gone until the deck cancels the animation: Motion would write the end state onto the card once
+ * its finish event ran, which WebKit runs after the deck has already reset the card for the next one.
+ */
 export async function flyOut(card: HTMLElement, dir: 1 | -1) {
   if (reducedMotion.matches) return;
   const x = new DOMMatrix(getComputedStyle(card).transform).m41;
-  await animate(
-    card,
+  await card.animate(
     {
       transform: [
         `translateX(${x}px) rotate(${x / 24}deg)`,
@@ -77,6 +80,6 @@ export async function flyOut(card: HTMLElement, dir: 1 | -1) {
       ],
       opacity: [1, 0],
     },
-    { duration: 0.28, ease: [0.4, 0, 1, 1] },
-  );
+    { duration: 280, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+  ).finished;
 }

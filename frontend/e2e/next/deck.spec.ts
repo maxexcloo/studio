@@ -5,7 +5,7 @@ import { expect, open, test, unique, upload } from "../fixtures";
 // Dream's cards come from a route: the fake Radiance makes none, and a verdict would change the account.
 test.use({ serviceWorkers: "block" });
 
-async function showCard(page: Page, api: APIRequestContext, kind: string) {
+async function showCard(page: Page, api: APIRequestContext, kind: string, count = 1) {
   const id = await upload(api, `${unique("Swipe")}.png`, [120, 90, 200]);
   const media = { ...(await (await api.get(`/api/media/${id}`)).json()), kind };
   const card = {
@@ -24,7 +24,9 @@ async function showCard(page: Page, api: APIRequestContext, kind: string) {
     status: "ready",
   };
   await page.route("**/api/plugins/dream/cards?*", (route) =>
-    route.fulfill({ json: { cards: [card] } }),
+    route.fulfill({
+      json: { cards: Array.from({ length: count }, (_, i) => ({ ...card, id: 9001 + i })) },
+    }),
   );
   await open(page, "/dream");
   const face = page.getByRole("button", { name: "Details" }).first();
@@ -51,3 +53,39 @@ for (const kind of ["image", "video"]) {
     expect((await verdict).postDataJSON()).toMatchObject({ action: "dislike" });
   });
 }
+
+test.describe("with motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("Each card after a verdict arrives in place, whether swiped or judged by button", async ({
+    page,
+    request,
+  }) => {
+    const front = await showCard(page, request, "image", 4);
+    await page.route("**/api/plugins/dream/cards/*/verdict", (route) =>
+      route.fulfill({ json: {} }),
+    );
+    const swipe = (dx: number) => async () => {
+      const box = (await front.boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y, { steps: 10 });
+      await page.mouse.up();
+    };
+    const button = (name: string) => () => page.getByRole("button", { name, exact: true }).click();
+    for (const [id, judge] of [
+      [9001, swipe(-150)],
+      [9002, button("Accept")],
+      [9003, swipe(150)],
+    ] as const) {
+      const sent = page.waitForRequest((each) =>
+        each.url().includes(`/api/plugins/dream/cards/${id}/verdict`),
+      );
+      await judge();
+      await sent;
+      await expect(front).toHaveCSS("opacity", "1");
+      await expect(front).toHaveCSS("transform", "none");
+    }
+  });
+});
