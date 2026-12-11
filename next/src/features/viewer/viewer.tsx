@@ -13,6 +13,7 @@ import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../
 import { useModels } from "../../queries/models";
 import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
+import { revealTile } from "../gallery/reveal";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { viewerPath } from "./link";
@@ -117,9 +118,7 @@ export default function Viewer() {
       pswp = undefined;
       navigate(m.kind === "video" ? "/videos" : "/images");
       // Closing focuses the tile it came from.
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>(`[data-id="${m.id}"]`)?.focus({ preventScroll: true }),
-      );
+      requestAnimationFrame(() => revealTile(m.id));
     });
 
     // A tap toggles the UI at once; a double tap undoes that, then stars; zoom is the pinch or the wheel. On desktop a click well
