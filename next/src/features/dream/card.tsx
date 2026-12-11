@@ -5,6 +5,7 @@ import type { DreamCard, StoreMedia } from "studio-web/types";
 
 import { fileUrl, posterUrl, thumbUrl } from "../../api/media";
 import { duration } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { Icon } from "../../ui/icon";
 import { prefs, savePrefs } from "./state";
 import type { Mark } from "./verdict";
@@ -83,16 +84,20 @@ export function CardFace(props: FaceProps) {
       <div class="grid min-h-0 flex-1 justify-center" style={{ "container-type": "size" }}>
         <div
           class="relative max-h-full overflow-hidden rounded-lg bg-surface shadow-[0_12px_40px_rgb(0_0_0/0.35)]"
-          style={{
-            width: `min(100cqw, 100cqh * ${props.ratio})`,
-            "aspect-ratio": String(props.ratio),
-          }}
+          style={
+            desktop()
+              ? {
+                  width: `min(100cqw, 100cqh * ${props.ratio})`,
+                  "aspect-ratio": String(props.ratio),
+                }
+              : { width: "100cqw", height: `min(100cqh, 100cqw / ${props.ratio})` }
+          }
         >
           <Show when={shown()}>
             {(m) => (
               <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
                 <Show when={m().kind === "video" && props.front} fallback={<Still media={m()} />}>
-                  <Clip media={m()} />
+                  <Clip media={m()} raised={props.media.length > 1} />
                 </Show>
               </div>
             )}
@@ -169,7 +174,7 @@ const Still = (props: { media: StoreMedia }) => (
 );
 
 /** The shown take's video. Switching takes keeps the playhead, so takes play in step; sound follows the remembered mute. */
-function Clip(props: { media: StoreMedia }) {
+function Clip(props: { media: StoreMedia; raised: boolean }) {
   let video!: HTMLVideoElement;
   const [blocked, setBlocked] = createSignal(false);
   const play = () =>
@@ -200,7 +205,7 @@ function Clip(props: { media: StoreMedia }) {
         playsinline
         class="size-full bg-black object-cover"
       />
-      <div class="absolute right-3 bottom-24 flex gap-2">
+      <div class={["absolute right-3 flex gap-2", props.raised ? "bottom-24" : "bottom-3"]}>
         <Show when={blocked()}>
           <button
             type="button"

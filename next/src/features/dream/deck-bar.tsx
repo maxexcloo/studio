@@ -81,7 +81,7 @@ export function DeckBar(props: {
       <ActionButton
         label={props.review ? "Skip" : "Accept"}
         isDisabled={props.disabled}
-        class="bg-white! text-black! hover:bg-white/90!"
+        class="rounded-full! bg-white! text-black! hover:bg-white/90!"
         onClick={props.accept}
       >
         <Icon of={props.review ? SkipForward : Check} />

@@ -19,6 +19,7 @@ import { DeckKeys } from "./deck-keys";
 import { Behind, Front } from "./deck-stage";
 import { flyOut, swipe } from "./swipe";
 import type { Mark, Reason, Verdict } from "./verdict";
+import { VersionToggle } from "./version-toggle";
 
 /** A card in the deck: Dream's cards and Review's gallery items both reduce to this. */
 export type DeckCard = {
@@ -193,17 +194,12 @@ export function Deck(props: {
                   onWhy={() => setDetails(true)}
                 >
                   <Show when={parent() && ids().length === 1}>
-                    <button
-                      type="button"
-                      aria-pressed={original() ? "true" : "false"}
-                      onClick={() => setOriginal((o) => !o)}
-                      class={[
-                        "absolute bottom-3 left-3 min-h-11 rounded-full bg-black/60 px-4 text-sm text-white transition-opacity duration-(--duration-base)",
-                        { "pointer-events-none opacity-0": bare() },
-                      ]}
-                    >
-                      {original() ? "Original" : "Current"}
-                    </button>
+                    <VersionToggle
+                      original={original()}
+                      onChange={setOriginal}
+                      current={c().kind === "video" ? "Animated" : "Current"}
+                      hidden={bare()}
+                    />
                   </Show>
                 </Front>
                 <Stamp ref={(el) => (stamps.accept = el)} class="left-6 -rotate-12">
