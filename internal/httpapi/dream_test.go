@@ -222,6 +222,8 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	var seconds atomic.Value
 	offline.Store(true)
 	broken.Store(true)
+	// The failing generation waits for Dream to pause, so no other card takes its allowance.
+	arrived, release := make(chan struct{}), make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
@@ -232,6 +234,8 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 			dreamModels(w)
 		case "POST /v1/images/generations":
 			if broken.Load() {
+				close(arrived)
+				<-release
 				http.Error(w, "bad generation", 400)
 				return
 			}
@@ -258,9 +262,13 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "offline")
 	offline.Store(false)
-	waitDream(t, events, "dream.card", "failed")
+	<-arrived
+	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
 	broken.Store(false)
+	close(release)
+	waitDream(t, events, "dream.card", "failed")
 	request(t, f, "POST", dreamAPI+"/retry", "", nil, 204).Body.Close()
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
