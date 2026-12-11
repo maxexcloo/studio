@@ -129,6 +129,9 @@ test("Archive moves a comparison to the archive, and Restore brings it back @sha
     .toHaveProperty("archivedAt");
   await listComparisons(page, title);
   await filter(page, "Archived").click({ force: true });
+  // The search is debounced; until it applies the list holds every archived comparison.
+  await expect(card(page, title)).toBeVisible();
+  await expect(page.getByRole("button", { name: "More", exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, "Restore");
   await expect(page.getByText("No comparisons match.")).toBeVisible();
