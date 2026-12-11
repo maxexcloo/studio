@@ -28,7 +28,9 @@ export function Review(props: {
   onLow?: () => void;
 }) {
   holdSwipes(untrack(() => props.page));
-  const judge = useReviewJudge();
+  const judge = useReviewJudge((id, action, undo) =>
+    setDone((d) => (undo ? [...d, { id, action }] : d.filter((x) => x.id !== id))),
+  );
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
   const left = () => props.items.filter((m) => !done().some((d) => d.id === m.id));
   createEffect(

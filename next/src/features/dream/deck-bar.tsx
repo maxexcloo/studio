@@ -18,12 +18,15 @@ export function DeckBar(props: {
   /** Gallery Review: Skip in place of Accept, and no reasons. */
   review?: boolean;
 }) {
+  // The press that opens Dislike's reasons ends in a click, which must not hide the card.
+  let held = false;
   return (
     <ActionBar>
-      <ActionButton label="Undo" isDisabled={!props.canUndo} onClick={props.undo}>
+      <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
         <Icon of={Undo2} />
       </ActionButton>
       <ContextMenu
+        onOpenChange={(open) => open && (held = true)}
         items={() => [
           ...(props.review
             ? []
@@ -39,16 +42,21 @@ export function DeckBar(props: {
           },
         ]}
       >
-        <ActionButton label="Dislike" isDisabled={props.disabled} onClick={() => props.dislike()}>
+        <ActionButton
+          label="Dislike"
+          disabled={props.disabled}
+          onPointerDown={() => (held = false)}
+          onClick={() => (held ? (held = false) : props.dislike())}
+        >
           <Icon of={DISLIKE} />
         </ActionButton>
       </ContextMenu>
-      <ActionButton label="Like" isDisabled={props.disabled} on={props.liked} onClick={props.like}>
+      <ActionButton label="Like" disabled={props.disabled} on={props.liked} onClick={props.like}>
         <Icon of={LIKE} class={{ "fill-current": props.liked }} />
       </ActionButton>
       <ActionButton
         label={props.review ? "Skip" : "Accept"}
-        isDisabled={props.disabled}
+        disabled={props.disabled}
         class="bg-white! text-black! hover:bg-white/90!"
         onClick={props.accept}
       >

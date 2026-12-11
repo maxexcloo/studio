@@ -125,3 +125,41 @@ test.describe("with motion", () => {
     }
   });
 });
+
+const verdicts = (page: Page, status = 200) => {
+  const sent: unknown[] = [];
+  void page.route("**/api/plugins/dream/cards/9001/verdict", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status, json: {} });
+  });
+  return sent;
+};
+
+test("Holding Dislike offers its reasons and does not hide the card @shared", async ({
+  page,
+  request,
+}) => {
+  await showCard(page, request, "image");
+  const sent = verdicts(page);
+  // An open menu hides the page from role queries, so the button is found by its label.
+  const dislike = page.locator('button[aria-label="Dislike"]');
+  const touch = { button: 0, isPrimary: true, pointerId: 1, pointerType: "touch" };
+  await dislike.dispatchEvent("pointerdown", touch);
+  await expect(page.getByRole("menu")).toBeVisible();
+  await dislike.dispatchEvent("pointerup", touch);
+  await dislike.dispatchEvent("click");
+  await page.getByRole("menuitem", { name: "Glitch" }).click();
+  await expect.poll(() => sent).toEqual([{ action: "dislike", reason: "glitch" }]);
+});
+
+test("A refused verdict brings the card back and leaves nothing to undo @shared", async ({
+  page,
+  request,
+}) => {
+  await showCard(page, request, "image");
+  const sent = verdicts(page, 500);
+  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(page.getByRole("button", { name: "Details" })).toContainText("A swiped card");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+});

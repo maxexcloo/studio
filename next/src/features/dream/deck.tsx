@@ -137,88 +137,86 @@ export function Deck(props: {
       class={`flex min-h-0 flex-1 flex-col pb-(--safe-bottom) ${props.review ? "max-w-none! px-0!" : "max-w-5xl"}`}
     >
       <div class="relative flex min-h-0 flex-1 flex-col" style={{ "container-type": "size" }}>
-        <Show when={card()} fallback={props.empty}>
-          {(c) => (
-            <>
-              <Show when={props.cards[1]}>
-                {(n) => (
-                  <div
-                    ref={back}
-                    inert
-                    class="absolute inset-0 grid grid-cols-[minmax(0,1fr)] translate-y-3 scale-[0.94] place-items-center opacity-50"
-                  >
-                    <Behind card={n()} />
-                  </div>
-                )}
-              </Show>
-              <div
-                ref={(el) => {
-                  front = el;
-                  swipe(
-                    el,
-                    stamps,
-                    (to) => void judge(VERDICTS[to]),
-                    () => props.details && setDetails(true),
-                  );
-                }}
-                class="absolute inset-0 grid touch-none grid-cols-[minmax(0,1fr)] place-items-center select-none [-webkit-touch-callout:none]"
-              >
-                <Front
-                  kind={c().kind}
-                  prompt={c().prompt}
-                  caption={c().caption}
-                  media={original() && parent() ? [parent()!] : media()}
-                  focus={focus()}
-                  marks={marks}
-                  bare={bare()}
-                  onTake={tapTake}
-                  onScrub={setFocus}
-                  onImageTap={tapImage}
-                  onWhy={() => setDetails(true)}
+        <Show when={card()?.id} keyed fallback={props.empty}>
+          <>
+            <Show when={props.cards[1]}>
+              {(n) => (
+                <div
+                  ref={back}
+                  inert
+                  class="absolute inset-0 grid grid-cols-[minmax(0,1fr)] translate-y-3 scale-[0.94] place-items-center opacity-50"
                 >
-                  <Show when={parent() && ids().length === 1}>
-                    <button
-                      type="button"
-                      aria-pressed={original() ? "true" : "false"}
-                      onClick={() => setOriginal((o) => !o)}
-                      class={[
-                        "absolute bottom-3 left-3 min-h-11 rounded-full bg-black/60 px-4 text-sm text-white transition-opacity duration-(--duration-base)",
-                        { "pointer-events-none opacity-0": bare() },
-                      ]}
-                    >
-                      {original() ? "Original" : "Current"}
-                    </button>
-                  </Show>
-                </Front>
-                <Stamp ref={(el) => (stamps.right = el)} class="top-16 left-6 -rotate-12">
-                  {props.review ? "Skip" : "Accept"}
-                </Stamp>
-                <Stamp ref={(el) => (stamps.left = el)} class="top-16 right-6 rotate-12">
-                  Dislike
-                </Stamp>
-                <Stamp ref={(el) => (stamps.up = el)} class="bottom-28 left-1/2 -translate-x-1/2">
-                  Like
-                </Stamp>
-              </div>
-              <Show when={props.details}>
-                {(render) =>
-                  render()({
-                    get card() {
-                      return c();
-                    },
-                    get media() {
-                      return media()[focus()];
-                    },
-                    get open() {
-                      return details();
-                    },
-                    onOpenChange: setDetails,
-                    onReport: report,
-                  })
-                }
-              </Show>
-            </>
-          )}
+                  <Behind card={n()} />
+                </div>
+              )}
+            </Show>
+            <div
+              ref={(el) => {
+                front = el;
+                swipe(
+                  el,
+                  stamps,
+                  (to) => void judge(VERDICTS[to]),
+                  () => props.details && setDetails(true),
+                );
+              }}
+              class="absolute inset-0 grid touch-none grid-cols-[minmax(0,1fr)] place-items-center select-none [-webkit-touch-callout:none]"
+            >
+              <Front
+                kind={card()!.kind}
+                prompt={card()!.prompt}
+                caption={card()!.caption}
+                media={original() && parent() ? [parent()!] : media()}
+                focus={focus()}
+                marks={marks}
+                bare={bare()}
+                onTake={tapTake}
+                onScrub={setFocus}
+                onImageTap={tapImage}
+                onWhy={() => setDetails(true)}
+              >
+                <Show when={parent() && ids().length === 1}>
+                  <button
+                    type="button"
+                    aria-pressed={original() ? "true" : "false"}
+                    onClick={() => setOriginal((o) => !o)}
+                    class={[
+                      "absolute bottom-3 left-3 min-h-11 rounded-full bg-black/60 px-4 text-sm text-white transition-opacity duration-(--duration-base)",
+                      { "pointer-events-none opacity-0": bare() },
+                    ]}
+                  >
+                    {original() ? "Original" : "Current"}
+                  </button>
+                </Show>
+              </Front>
+              <Stamp ref={(el) => (stamps.right = el)} class="top-16 left-6 -rotate-12">
+                {props.review ? "Skip" : "Accept"}
+              </Stamp>
+              <Stamp ref={(el) => (stamps.left = el)} class="top-16 right-6 rotate-12">
+                Dislike
+              </Stamp>
+              <Stamp ref={(el) => (stamps.up = el)} class="bottom-28 left-1/2 -translate-x-1/2">
+                Like
+              </Stamp>
+            </div>
+            <Show when={props.details}>
+              {(render) =>
+                render()({
+                  get card() {
+                    return card()!;
+                  },
+                  get media() {
+                    return media()[focus()];
+                  },
+                  get open() {
+                    return details();
+                  },
+                  onOpenChange: setDetails,
+                  onReport: report,
+                })
+              }
+            </Show>
+          </>
         </Show>
       </div>
       <Show when={picked() > 0 && picked() < ids().length}>

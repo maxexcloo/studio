@@ -150,7 +150,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
                 variant="ghost"
                 size="sm"
                 label="Edit"
-                isDisabled={props.busy}
+                disabled={props.busy}
                 onClick={() => setEditing(true)}
               >
                 <Icon of={Pencil} />
@@ -182,7 +182,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
             >
               Cancel
             </Button>
-            <Button size="sm" isDisabled={!text().trim() || edit.isPending} onClick={save}>
+            <Button size="sm" disabled={!text().trim() || edit.isPending} onClick={save}>
               Send
             </Button>
           </div>

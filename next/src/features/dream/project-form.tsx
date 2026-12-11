@@ -101,7 +101,7 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
-          <Button isDisabled={!form().name.trim() || !form().description.trim()} onClick={submit}>
+          <Button disabled={!form().name.trim() || !form().description.trim()} onClick={submit}>
             Save
           </Button>
         </DialogFooter>
@@ -150,7 +150,7 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
             <Button
               variant="ghost"
               size="sm"
-              isDisabled={busy() || !form().description.trim()}
+              disabled={busy() || !form().description.trim()}
               onClick={() => void suggest()}
             >
               <Icon of={Sparkles} />

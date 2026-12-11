@@ -11,7 +11,7 @@ import {
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { TabList } from "../../ui/tabs";
-import { lastJudged, popJudged, prefs, savePrefs } from "./state";
+import { lastJudged, popJudged, prefs, pushJudged, savePrefs } from "./state";
 
 export const KINDS = [
   { value: "image", label: "Images" },
@@ -37,7 +37,7 @@ export function KindSwitch(props: { ready?: boolean }) {
 
 /** Takes the last judged card back. */
 export function useUndoLast() {
-  const undo = useUndoVerdict();
+  const undo = useUndoVerdict(pushJudged);
   return () => {
     const c = lastJudged(prefs.kind);
     if (!c) return;

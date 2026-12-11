@@ -112,7 +112,7 @@ export function Past() {
         <div class="flex justify-center">
           <Button
             variant="secondary"
-            isDisabled={past.isFetchingNextPage}
+            disabled={past.isFetchingNextPage}
             onClick={() => past.fetchNextPage()}
           >
             Load More

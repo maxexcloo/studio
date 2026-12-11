@@ -61,7 +61,7 @@ function Change(props: { change: DreamProjectChange; project: DreamProject; late
           <Button
             variant="ghost"
             size="sm"
-            isDisabled={undo.isPending}
+            disabled={undo.isPending}
             onClick={() => undo.mutate(props.project.id)}
           >
             <Icon of={Undo2} />

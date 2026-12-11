@@ -11,9 +11,10 @@ export function ContextMenu(props: {
   items: () => MenuItem[];
   children: JSX.Element;
   class?: string;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
-    <KContextMenu slide overflowPadding={8}>
+    <KContextMenu slide overflowPadding={8} onOpenChange={props.onOpenChange}>
       <KContextMenu.Trigger as="div" class={props.class}>
         {props.children}
       </KContextMenu.Trigger>

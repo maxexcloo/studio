@@ -12,6 +12,11 @@ const [judged, setJudged] = createSignal<Record<DreamKind, DreamCard[]>>({ image
 export const lastJudged = (kind: DreamKind) => judged()[kind].at(-1);
 export const pushJudged = (card: DreamCard) =>
   setJudged((j) => ({ ...j, [card.kind]: [...j[card.kind as DreamKind], card] }));
+export const dropJudged = (card: DreamCard) =>
+  setJudged((j) => ({
+    ...j,
+    [card.kind]: j[card.kind as DreamKind].filter((c) => c.id !== card.id),
+  }));
 export const popJudged = (kind: DreamKind) =>
   setJudged((j) => ({ ...j, [kind]: j[kind].slice(0, -1) }));
 
