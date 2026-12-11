@@ -13,8 +13,9 @@ export function Send(props: { expand: () => void }) {
       aria-label={gen.reasons().length ? "Open the Composer" : sent() ? "Sent" : "Generate"}
       disabled={gen.pending()}
       aria-disabled={gen.reasons().length ? "true" : undefined}
-      onClick={async () => {
-        if (gen.reasons().length || !(await gen.run())) props.expand();
+      onClick={async (e) => {
+        if (e.detail > 1) return; // A double tap's second tap sends nothing more.
+        if (gen.reasons().length || (await gen.run()) === false) props.expand();
       }}
       class="button button--primary button--md button--icon-only button--brand mr-0.5 shrink-0"
     >

@@ -230,9 +230,10 @@ export function useGenerate() {
       return false;
     }
   };
-  /** Sends the draft unless it's blocked or already sending; true once it's queued. */
+  /** Sends the draft unless it's blocked or already sending: true once it's queued, false when it can't be, nothing while a send is in flight. */
   const run = async () => {
-    if (inFlight || reasons().length) return false;
+    if (inFlight) return;
+    if (reasons().length) return false;
     setError("");
     inFlight = true;
     setSending(true);
