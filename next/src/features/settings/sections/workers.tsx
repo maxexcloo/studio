@@ -2,8 +2,13 @@ import { useNavigate } from "@solidjs/router";
 import { RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import { ago } from "../../../lib/format";
-import { useAdminJobAction, useAdminJobs, useHoldQueue } from "../../../queries/admin";
+import { ago, count } from "../../../lib/format";
+import {
+  useAdminJobAction,
+  useAdminJobs,
+  useHoldQueue,
+  useMaintenance,
+} from "../../../queries/admin";
 import { useQueueState } from "../../../queries/jobs";
 import { modelName, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
@@ -66,6 +71,7 @@ export default function Workers() {
 export function Unfinished() {
   const jobs = useAdminJobs();
   const act = useAdminJobAction();
+  const maintenance = useMaintenance();
   const models = useModels();
   const [status, setStatus] = createSignal<"waiting" | "failed">("waiting");
   const shown = () =>
@@ -74,6 +80,10 @@ export function Unfinished() {
   return (
     <Group
       title={status() === "failed" ? "Failed" : "Running and Queued"}
+      hint={
+        maintenance.data &&
+        `${count(maintenance.data.unfinished, "item")} waiting or running for everyone`
+      }
       action={
         <Segmented
           label="Show"
