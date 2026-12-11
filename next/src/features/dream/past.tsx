@@ -95,7 +95,7 @@ export function Past() {
                   variant="ghost"
                   size="sm"
                   label="Keep"
-                  class="absolute top-0 right-0 bg-transparent! text-white drop-shadow md:top-1 md:right-1 md:bg-black/50! md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                  class="absolute top-0 right-0 bg-transparent! text-white drop-shadow md:top-1 md:right-1 md:bg-black/50! md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
                   onClick={() => accept.mutate(r.mediaId)}
                 >
                   <Icon of={Check} />
