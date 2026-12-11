@@ -103,9 +103,14 @@ func CheckFrame(item store.Media, seconds float64) error {
 	return nil
 }
 
-// PNG reads an image as PNG, converting any other format.
-func (f *Files) PNG(ctx context.Context, item store.Media) ([]byte, error) {
-	if item.MIME == "image/png" {
+// PNG reads an image upright as PNG, shrunk to at most maxPixels when that is set. A PNG that
+// needs no shrinking is read as it is.
+func (f *Files) PNG(ctx context.Context, item store.Media, maxPixels int) ([]byte, error) {
+	scale := 1.0
+	if pixels := item.Width * item.Height; maxPixels > 0 && pixels > maxPixels {
+		scale = math.Sqrt(float64(maxPixels) / float64(pixels))
+	}
+	if item.MIME == "image/png" && scale == 1 {
 		file, err := f.Open(item, false)
 		if err != nil {
 			return nil, err
@@ -118,8 +123,12 @@ func (f *Files) PNG(ctx context.Context, item store.Media) ([]byte, error) {
 		return nil, err
 	}
 	var data bytes.Buffer
+	// ffmpeg turns a photo upright from its EXIF orientation before the scale.
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
-		"-threads", "1", "-i", source, "-map", "0:v:0", "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1")
+		"-threads", "1", "-i", source, "-map", "0:v:0", "-frames:v", "1",
+		"-vf", fmt.Sprintf("scale=max(1\\,trunc(iw*%[1]f)):max(1\\,trunc(ih*%[1]f))", scale),
+		"-c:v", "png", "-f", "image2pipe", "pipe:1")
 	cmd.Stdout = &data
-	return data.Bytes(), cmd.Run()
+	err = cmd.Run()
+	return data.Bytes(), err
 }

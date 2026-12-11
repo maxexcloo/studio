@@ -1,13 +1,15 @@
 package queue
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"image"
+	"image/png"
 	"strconv"
 	"strings"
 
@@ -166,25 +168,28 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 	if err != nil {
 		return job, err
 	}
+	card, _, err := q.knownCard(ctx, job.Model)
+	if err != nil {
+		return job, err
+	}
 	images := []map[string]string{}
-	const maxReference = 8 << 20
-	remaining := maxReference
+	var first image.Config
 	for i, ref := range job.References {
 		item, err := q.db.Media(ctx, job.AccountID, ref.ID)
 		if err != nil || item.Kind != "image" || item.DeletedAt != nil {
 			return job, ErrReference
 		}
-		file, err := q.files.Open(item, false)
+		// Radiance reads no EXIF orientation and needs no more pixels than the model makes.
+		data, err := q.files.PNG(ctx, item, card.Capabilities.ImageMaxPixels)
 		if err != nil {
-			return job, ErrReference
+			return job, fmt.Errorf("Studio could not read reference %d: %w", i+1, err)
 		}
-		data, err := io.ReadAll(io.LimitReader(file, int64(remaining)+1))
-		file.Close()
-		if err != nil || len(data) > remaining {
-			return job, ErrReference
+		if _, masked := params["mask"]; masked && i == 0 {
+			if first, err = png.DecodeConfig(bytes.NewReader(data)); err != nil {
+				return job, fmt.Errorf("Studio could not read reference 1: %w", err)
+			}
 		}
-		remaining -= len(data)
-		url := "data:" + item.MIME + ";base64," + base64.StdEncoding.EncodeToString(data)
+		url := "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
 		switch fields[i] {
 		case "images":
 			images = append(images, map[string]string{"image_url": url})
@@ -202,7 +207,7 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 		params["images"], _ = json.Marshal(images)
 	}
 	if raw, ok := params["mask"]; ok {
-		if params["mask"], err = radianceMask(raw); err != nil {
+		if params["mask"], err = radianceMask(raw, image.Pt(first.Width, first.Height)); err != nil {
 			return job, err
 		}
 	}

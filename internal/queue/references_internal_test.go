@@ -65,7 +65,7 @@ func TestRadianceMaskRepaintsWherePaintedWhite(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal("data:image/png;base64," + base64.StdEncoding.EncodeToString(data.Bytes()))
-	sent, err := radianceMask(raw)
+	sent, err := radianceMask(raw, image.Pt(2, 1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,5 +84,42 @@ func TestRadianceMaskRepaintsWherePaintedWhite(t *testing.T) {
 	}
 	if _, _, _, a := mask.At(1, 0).RGBA(); a != 0xffff {
 		t.Fatalf("the unpainted pixel is kept: alpha %d", a)
+	}
+}
+
+func TestRadianceMaskResizesWithItsShrunkPicture(t *testing.T) {
+	painted := image.NewGray(image.Rect(0, 0, 4, 2))
+	for y := range 2 {
+		for x := range 2 {
+			painted.SetGray(x, y, color.Gray{Y: 255})
+		}
+	}
+	var data bytes.Buffer
+	if err := png.Encode(&data, painted); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal("data:image/png;base64," + base64.StdEncoding.EncodeToString(data.Bytes()))
+	sent, err := radianceMask(raw, image.Pt(2, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var field struct {
+		URL string `json:"image_url"`
+	}
+	if err := json.Unmarshal(sent, &field); err != nil {
+		t.Fatal(err)
+	}
+	mask, err := decodeMask(json.RawMessage(strconv.Quote(field.URL)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size := mask.Bounds().Size(); size != image.Pt(2, 1) {
+		t.Fatalf("the mask is %v, not the picture's 2x1", size)
+	}
+	if _, _, _, a := mask.At(0, 0).RGBA(); a != 0 {
+		t.Fatalf("the painted half is repainted: alpha %d", a)
+	}
+	if _, _, _, a := mask.At(1, 0).RGBA(); a != 0xffff {
+		t.Fatalf("the unpainted half is kept: alpha %d", a)
 	}
 }
