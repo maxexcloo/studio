@@ -6,3 +6,6 @@ const chunks: Partial<Record<Page, () => Promise<unknown>>> = {
   dream: () => import("../dream/dream"),
 };
 export const preload = (p: Page) => void chunks[p]?.();
+
+/** Settings' chunk, fetched as the account menu that opens it is reached. */
+export const preloadSettings = () => void import("../settings/settings");

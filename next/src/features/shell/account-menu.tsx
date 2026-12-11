@@ -3,12 +3,13 @@ import { Keyboard, Layers, LogOut, Settings, Smartphone, Users } from "lucide";
 import { Loading } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { isAdmin, signOut, useMe } from "../../queries/settings";
+import { isAdmin, signOut, useDeployment, useMe } from "../../queries/settings";
 import { useSaveTheme } from "../../theme/account";
 import { MODES, PRESETS, theme } from "../../theme/presets";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { openInstall } from "./install";
+import { preloadSettings } from "./preload";
 import { openShortcuts } from "./shortcuts-sheet";
 
 const standalone = matchMedia("(display-mode: standalone)").matches;
@@ -18,6 +19,7 @@ export function AccountMenu(props: { class: string }) {
   const navigate = useNavigate();
   const me = useMe();
   const saveTheme = useSaveTheme();
+  const deployment = useDeployment();
   const items = (): MenuItem[] => [
     ...MODES.map((m, i) => ({
       label: m.label,
@@ -55,7 +57,9 @@ export function AccountMenu(props: { class: string }) {
         : standalone
           ? []
           : [{ label: "Install Studio", icon: <Icon of={Smartphone} />, onSelect: openInstall }]),
-      { label: "Sign Out", icon: <Icon of={LogOut} />, onSelect: () => void signOut() },
+      ...(deployment.data?.singleUser
+        ? []
+        : [{ label: "Sign Out", icon: <Icon of={LogOut} />, onSelect: () => void signOut() }]),
     ].map((item, i) => ({ ...item, divider: i === 0 })),
   ];
   return (
@@ -68,7 +72,15 @@ export function AccountMenu(props: { class: string }) {
         </Loading>
       }
       trigger={(t) => (
-        <button {...t} type="button" aria-label="Account" title="Account" class={props.class}>
+        <button
+          {...t}
+          type="button"
+          aria-label="Account"
+          title="Account"
+          class={props.class}
+          onPointerEnter={preloadSettings}
+          onFocus={preloadSettings}
+        >
           {/* The initial in a ring drawn like the icons beside it. */}
           <span class="grid size-5 place-items-center rounded-full border-[1.5px] border-current text-[0.625rem] leading-none font-semibold">
             <Loading fallback="">{me.data?.name.slice(0, 1)}</Loading>

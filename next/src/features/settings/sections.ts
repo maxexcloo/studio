@@ -31,6 +31,8 @@ export type Section = {
   group: "You" | "Studio" | "";
   icon: IconNode;
   admin?: boolean;
+  /** Hidden when Studio has the one user. */
+  accounts?: boolean;
   plugin?: string;
   view: Component;
 };
@@ -146,6 +148,7 @@ export const SECTIONS: Section[] = [
     group: "Studio",
     icon: UsersRound,
     admin: true,
+    accounts: true,
     view: lazy(() => import("./sections/groups")),
   },
   {
@@ -187,6 +190,7 @@ export const SECTIONS: Section[] = [
     group: "Studio",
     icon: Users,
     admin: true,
+    accounts: true,
     view: lazy(() => import("./sections/users")),
   },
   {
