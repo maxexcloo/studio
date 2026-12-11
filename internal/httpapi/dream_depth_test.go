@@ -438,13 +438,13 @@ func TestDreamInboxDecisions(t *testing.T) {
 
 func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
 	t.Parallel()
-	f := depthFixture(t, dreamUpstream(t, ""), 2, "")
+	// One image a day ends Dream's day on the card after the project's, so nothing follows it.
+	f := depthFixture(t, dreamUpstream(t, ""), 1, "")
 	request(t, f, "POST", dreamAPI+"/projects", `{"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef"},
 		"constraints":{"models":["missing-model"]}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
-	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitDream(t, events, "dream.card", "ready")
+	waitState(t, f, "quota_reached", "")
 	cards := depthCards(t, f, "/cards")
 	if len(cards) != 2 || cards[1].Status != "failed" || !strings.Contains(cards[1].Error, "project") || cards[0].Status != "ready" {
 		t.Fatalf("the project card should fail on its own and Dream move on: %+v", cards)
