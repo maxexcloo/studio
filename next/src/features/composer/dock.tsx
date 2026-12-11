@@ -19,6 +19,7 @@ import { addReference, composer, draft, recreate, switchKind, updateDraft } from
 import { PromptMentions } from "./mentions";
 import { PromptTools } from "./prompt-tools";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
+import { useSharedImage } from "./share";
 import { sent, useGenerate } from "./submit";
 
 const load = () => import("./panel");
@@ -39,15 +40,14 @@ const dropped = (data: DataTransfer) =>
 /** The compact bar's round send: generates at once when nothing blocks it, otherwise, or when it fails, opens the composer. */
 function Send(props: { expand: () => void }) {
   const gen = useGenerate();
-  const blocked = () => gen.reasons().length > 0;
   return (
     <button
       type="button"
       data-send
-      aria-label={blocked() ? "Open the Composer" : sent() ? "Sent" : "Generate"}
+      aria-label={gen.reasons().length ? "Open the Composer" : sent() ? "Sent" : "Generate"}
       disabled={gen.pending()}
       onClick={async () => {
-        if (blocked() || !(await gen.run())) props.expand();
+        if (gen.reasons().length || !(await gen.run())) props.expand();
       }}
       class="button button--primary button--md button--icon-only button--brand mr-0.5 shrink-0 rounded-full"
     >
@@ -66,6 +66,7 @@ export function Dock() {
   const navigate = useNavigate();
   const upload = useUpload();
   const [dragging, setDragging] = createSignal(false);
+  useSharedImage();
   const open = () => location.pathname.startsWith("/create");
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
