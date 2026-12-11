@@ -127,6 +127,16 @@ export const useEditMessage = (onSuccess?: () => void) =>
         },
       }),
   }));
+/** Copies a chat up to a message into a new chat, which `onSuccess` opens. */
+export const useForkChat = (onSuccess: (id: string) => void) =>
+  useMutation(() => ({
+    onSuccess: (c: ChatConversation) => onSuccess(c.id),
+    mutationFn: (v: { id: string; messageId: number }) =>
+      api.request("POST /api/plugins/chat/conversations/{id}/fork", {
+        params: { id: v.id },
+        body: { messageId: v.messageId },
+      }),
+  }));
 export const useRenameChat = () =>
   useMutation(() => ({
     mutationFn: (c: Pick<ChatConversation, "id" | "title" | "model">) =>

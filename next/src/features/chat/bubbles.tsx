@@ -1,18 +1,26 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { Check, Copy, Pencil, RefreshCw } from "lucide";
+import { Check, Copy, Ellipsis, GitFork, Pencil, RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import type { ChatMessage, ChatStats } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
 import { copy } from "../../lib/clipboard";
 import { count } from "../../lib/format";
-import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
+import {
+  thoughts,
+  useChatModels,
+  useEditMessage,
+  useForkChat,
+  useRegenerate,
+} from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
 import { viewerPath } from "../viewer/link";
+import { useOpenChat } from "./list";
 import { Markdown } from "./markdown";
 import { Tool } from "./tool";
 
@@ -44,9 +52,25 @@ function statsLine(stats: ChatStats, model: string) {
     .join(" · ");
 }
 
-/** Copy and the given actions; on desktop they show on hover, below the message unless `inline`. */
-function Actions(props: { text: string; align?: "end"; inline?: boolean; children?: JSX.Element }) {
+/** Copy, the given actions and the message's menu; on desktop they show on hover, below the message unless `inline`. */
+function Actions(props: {
+  id: string;
+  message: ChatMessage;
+  text: string;
+  align?: "end";
+  inline?: boolean;
+  children?: JSX.Element;
+}) {
   const [copied, setCopied] = createSignal(false);
+  const fork = useForkChat(useOpenChat());
+  const menu = (): MenuItem[] => [
+    {
+      label: "Fork Chat Here",
+      icon: <Icon of={GitFork} />,
+      disabled: fork.isPending,
+      onSelect: () => fork.mutate({ id: props.id, messageId: props.message.id }),
+    },
+  ];
   return (
     <div
       class={[
@@ -68,6 +92,16 @@ function Actions(props: { text: string; align?: "end"; inline?: boolean; childre
         <Icon of={copied() ? Check : Copy} />
       </Button>
       {props.children}
+      <Menu
+        label="Message Menu"
+        placement={props.align === "end" ? "bottom-end" : "bottom-start"}
+        trigger={(t) => (
+          <Button {...t} variant="ghost" size="sm" label="More">
+            <Icon of={Ellipsis} />
+          </Button>
+        )}
+        items={menu()}
+      />
     </div>
   );
 }
@@ -109,7 +143,7 @@ export function Reply(props: {
           <Show when={meta()}>
             <p class="text-xs text-muted">{meta()}</p>
           </Show>
-          <Actions text={props.text} inline={!!meta()}>
+          <Actions id={props.id} message={props.message} text={props.text} inline={!!meta()}>
             <Show when={props.last}>
               <Button
                 variant="ghost"
@@ -167,7 +201,12 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
                 {props.message.content}
               </p>
             </Show>
-            <Actions text={props.message.content ?? ""} align="end">
+            <Actions
+              id={props.id}
+              message={props.message}
+              text={props.message.content ?? ""}
+              align="end"
+            >
               <Button
                 variant="ghost"
                 size="sm"
