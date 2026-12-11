@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide";
+import { Globe, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { LibraryEntry } from "studio-web/types";
 
@@ -13,6 +13,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
+import { setBrowsing } from "../browse/open";
 import { Pending } from "./downloads";
 import { openEditor } from "./editor";
 import { LoraTest } from "./lora-test";
@@ -75,6 +76,9 @@ export function Loras() {
           <Button variant="secondary" disabled={check.isPending} onClick={() => check.mutate()}>
             <Icon of={RefreshCw} />
             Check for Updates
+          </Button>
+          <Button variant="ghost" label="Civitai" onClick={() => setBrowsing("civitai")}>
+            <Icon of={Globe} />
           </Button>
         </Show>
       </Toolbar>

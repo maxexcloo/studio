@@ -1,4 +1,5 @@
-import { Copy } from "lucide";
+import { useNavigate } from "@solidjs/router";
+import { Copy, Download, Globe } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
@@ -12,11 +13,13 @@ import {
   useRadianceAction,
 } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
-import { useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
+import { setBrowsing } from "../browse/open";
+import { useModelInComposer } from "./compose";
 import { Pending } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { GuideDialog } from "./guide-dialog";
@@ -40,6 +43,9 @@ const KINDS: Record<string, string> = {
   video: "Video",
   image: "Image",
 };
+/** The composer output a model makes, if it makes one. */
+const output = (m: Card) =>
+  (["image", "video"] as const).find((k) => m.capabilities?.[`${k}_generation`]);
 const kindOf = (m: Card) =>
   KINDS[
     Object.keys(KINDS).find((k) => m.capabilities?.[k] || m.capabilities?.[`${k}_generation`]) ?? ""
@@ -47,6 +53,7 @@ const kindOf = (m: Card) =>
 
 /** Models: Radiance's models with their state; administrators load, park and pin them. */
 export function Models() {
+  const navigate = useNavigate();
   const [q, setQ] = createSignal("");
   const [card, setCard] = createSignal<Card>();
   const [dupes, setDupes] = createSignal(false);
@@ -101,6 +108,18 @@ export function Models() {
           <Icon of={Copy} />
           Duplicates
         </Button>
+        <Button
+          variant="ghost"
+          label="Download All"
+          onClick={() => location.assign("/api/plugins/library/export/models")}
+        >
+          <Icon of={Download} />
+        </Button>
+        <Show when={hasPlugin(me, "civitai")}>
+          <Button variant="ghost" label="Civitai" onClick={() => setBrowsing("civitai")}>
+            <Icon of={Globe} />
+          </Button>
+        </Show>
       </Toolbar>
       <Pending directories={["models"]} />
       <Show when={cards().length}>
@@ -122,6 +141,17 @@ export function Models() {
                 </Show>
               }
               menu={[
+                ...(output(m)
+                  ? [
+                      {
+                        label: "Use in Composer",
+                        onSelect: () => {
+                          useModelInComposer(output(m)!, m.id);
+                          navigate("/create");
+                        },
+                      },
+                    ]
+                  : []),
                 { label: "Guide…", onSelect: () => setGuiding(m.id) },
                 {
                   label: "Load",

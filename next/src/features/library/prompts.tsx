@@ -1,11 +1,12 @@
-import { Plus } from "lucide";
+import { CheckSquare, Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { JSONValue, LibraryEntry } from "studio-web/types";
 
 import { count } from "../../lib/format";
-import { useLibraryItems, useProposals, useSaveItem } from "../../queries/library";
+import { useDeleteItem, useLibraryItems, useProposals, useSaveItem } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Switch } from "../../ui/switch";
@@ -79,6 +80,17 @@ export function Prompts() {
   const models = useModels();
   const save = useSaveItem();
   const menu = useRecordMenu();
+  const remove = useDeleteItem();
+  const [picking, setPicking] = createSignal(false);
+  const [picked, setPicked] = createSignal<LibraryEntry[]>([]);
+  const [deleting, setDeleting] = createSignal(false);
+  const has = (e: LibraryEntry) => picked().some((p) => p.id === e.id);
+  const pick = (e: LibraryEntry) =>
+    setPicked((l) => (has(e) ? l.filter((p) => p.id !== e.id) : [...l, e]));
+  const stopPicking = () => {
+    setPicking(false);
+    setPicked([]);
+  };
   const about = () => TYPES.find((t) => t.value === type())!;
   const match = (e: LibraryEntry) =>
     `${e.name} ${e.id} ${e.description} ${dataOf(e).phrase ?? ""}`
@@ -131,7 +143,24 @@ export function Prompts() {
   return (
     <>
       <Toolbar q={q()} onQ={setQ} noun={about().label}>
-        <Segmented label="Type" value={type()} onChange={setType} options={TYPES} />
+        <Segmented
+          label="Type"
+          value={type()}
+          onChange={(t) => {
+            stopPicking();
+            setType(t);
+          }}
+          options={TYPES}
+        />
+        <Show when={type() === "presets" && rows().length}>
+          <Button
+            variant={picking() ? "secondary" : "ghost"}
+            label={picking() ? "Done Selecting" : "Select Presets"}
+            onClick={() => (picking() ? stopPicking() : setPicking(true))}
+          >
+            <Icon of={CheckSquare} />
+          </Button>
+        </Show>
         <Show when={about().data}>
           {(data) => (
             <Button
@@ -173,7 +202,22 @@ export function Prompts() {
       >
         {(g) => (
           <>
-            <Heading>{g.title}</Heading>
+            <Heading
+              action={
+                <Show when={picking()}>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={!picked().length}
+                    onClick={() => setDeleting(true)}
+                  >
+                    Delete {picked().length || ""}
+                  </Button>
+                </Show>
+              }
+            >
+              {g.title}
+            </Heading>
             <Rows>
               <For each={g.rows}>
                 {(e) => (
@@ -182,9 +226,17 @@ export function Prompts() {
                     flags={flags(e)}
                     cover={dataOf(e).cover}
                     meta={meta(e)}
-                    onOpen={() => openEditor({ entry: e })}
+                    onOpen={() => (picking() ? pick(e) : openEditor({ entry: e }))}
                     trailing={
-                      e.kind === "styles" ? (
+                      picking() ? (
+                        <input
+                          type="checkbox"
+                          class="size-5 shrink-0"
+                          aria-label={`Select ${e.name}`}
+                          checked={has(e)}
+                          onChange={() => pick(e)}
+                        />
+                      ) : e.kind === "styles" ? (
                         <Switch
                           label={`Enable ${e.name}`}
                           checked={dataOf(e).enabled !== false}
@@ -200,6 +252,19 @@ export function Prompts() {
           </>
         )}
       </For>
+      <Confirm
+        open={deleting()}
+        onOpenChange={setDeleting}
+        title="Delete Presets"
+        action="Delete"
+        danger
+        onConfirm={() => {
+          for (const e of picked()) remove.mutate(e);
+          stopPicking();
+        }}
+      >
+        <p>{count(picked().length, "preset")} will be deleted.</p>
+      </Confirm>
     </>
   );
 }

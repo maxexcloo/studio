@@ -210,6 +210,12 @@ export const usePeopleIdeas = () =>
     mutationFn: (p: { assetIds: number[]; avoid: string[] }) =>
       api.request("POST /api/plugins/library/people/ideas", { body: { ...p, request: "" } }),
   }));
+/** The assistant's reading of a person's cover image. */
+export const usePeopleDescribe = () =>
+  useMutation(() => ({
+    mutationFn: (mediaId: number) =>
+      api.request("POST /api/plugins/library/people/describe", { body: { mediaId } }),
+  }));
 /** Whether Radiance offers a LoRA for a model, and whether Studio manages its loading. */
 export const useLoraInfo = (id: () => string, model: () => string) =>
   useQuery(() => libraryQueries.loraInfo(id(), model()));
