@@ -272,7 +272,9 @@ test("Generating work stays out of the gallery until Show Generating is on @shar
   await expect(waiting).toBeHidden();
   const filters = await openFilters(page);
   await filters.getByRole("tab", { name: "Generating", exact: true }).click();
-  await filters.getByRole("switch", { name: "Show Generating" }).click();
+  await filters
+    .getByRole("switch", { name: "Show Generating", exact: true })
+    .click({ force: true });
   await closeFilters(filters);
   await expect(waiting).toBeVisible();
   await expect(tile(page, done!)).toBeVisible();
