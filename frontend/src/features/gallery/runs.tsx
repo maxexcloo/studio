@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { MessageSquare, Pencil } from "lucide";
+import { Film, Image, MessageSquare, Pencil } from "lucide";
 // The Runs view: a card per run, those from one chat, MCP conversation, Dream project or comparison under its heading.
 import { createMemo, For, Show } from "solid-js";
 
@@ -108,8 +108,16 @@ export function Runs(props: { kind: Kind }) {
                       label={`Open ${runTitle(r)}`}
                       onOpen={() => open(r)}
                       cover={
-                        <div class="aspect-4/3 overflow-hidden rounded-md bg-default">
-                          <Show when={r.cover}>
+                        <div class="grid aspect-4/3 place-items-center overflow-hidden rounded-md bg-default">
+                          <Show
+                            when={r.cover}
+                            fallback={
+                              <Icon
+                                of={props.kind === "video" ? Film : Image}
+                                class="size-8 text-muted"
+                              />
+                            }
+                          >
                             {(id) => (
                               <img
                                 src={thumbUrl({ id: id() })}
