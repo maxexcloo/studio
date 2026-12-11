@@ -45,10 +45,11 @@ type Queue struct {
 	delay    time.Duration
 	maximum  int
 
-	creating sync.Mutex
-	mu       sync.Mutex
-	active   map[int64]*run
-	wg       sync.WaitGroup
+	creating  sync.Mutex
+	releasing sync.Mutex
+	mu        sync.Mutex
+	active    map[int64]*run
+	wg        sync.WaitGroup
 }
 
 type run struct {
@@ -267,11 +268,7 @@ func (q *Queue) modelBusy(job store.Job) bool {
 
 // releaseNext starts the waiting jobs whose model is now free, the account's own work first.
 func (q *Queue) releaseNext() {
-	waiting, err := q.db.ReleasableAll(q.ctx)
-	if err == nil {
-		err = q.releaseJobs(q.ctx, waiting)
-	}
-	if err != nil && q.ctx.Err() == nil {
+	if err := q.releaseJobs(q.ctx, q.db.ReleasableAll); err != nil && q.ctx.Err() == nil {
 		slog.Error("start the next waiting job", "error", err)
 	}
 }
