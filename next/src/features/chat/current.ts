@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import type { ChatConversation } from "studio-web/types";
+import type { ChatConversation, ChatMessage } from "studio-web/types";
 
 import { persisted } from "../../lib/persisted";
 
@@ -16,3 +16,5 @@ export const saveDraft = (id: string, text: string) =>
 /** Rename and Delete are asked once, by the dialogs Chat mounts, from both the list and the thread. */
 export const [renaming, setRenaming] = createSignal<ChatConversation>();
 export const [deleting, setDeleting] = createSignal<ChatConversation>();
+/** The message whose Delete is being confirmed in the open thread. */
+export const [deletingMessage, setDeletingMessage] = createSignal<ChatMessage>();

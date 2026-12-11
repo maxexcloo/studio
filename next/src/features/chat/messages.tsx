@@ -1,9 +1,17 @@
 import { createMemo, For, Match, Show, Switch } from "solid-js";
 import type { ChatMessage } from "studio-web/types";
 
-import { thoughtSecs, useChat, useDrafts, useRegenerate } from "../../queries/chat";
+import {
+  thoughtSecs,
+  useChat,
+  useDeleteMessage,
+  useDrafts,
+  useRegenerate,
+} from "../../queries/chat";
 import { Button } from "../../ui/button";
+import { Confirm } from "../../ui/confirm";
 import { Mine, Reply, Thinking } from "./bubbles";
+import { deletingMessage, setDeletingMessage } from "./current";
 import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
 
@@ -12,6 +20,7 @@ export function Messages(props: { id: string }) {
   const chat = useChat(() => props.id);
   const { model } = useChatModel(() => chat.data.conversation);
   const regenerate = useRegenerate();
+  const remove = useDeleteMessage();
   const drafts = useDrafts();
   const draft = () => (drafts.isSuccess ? drafts.data[props.id] : undefined);
   const messages = () => chat.data.messages ?? [];
@@ -70,6 +79,7 @@ export function Messages(props: { id: string }) {
                   model={model()}
                   ends={lastOfTurn(m) && !(running() && m.turn === lastTurn())}
                   last={m.turn === lastTurn()}
+                  busy={running()}
                 />
               </Match>
             </Switch>
@@ -103,6 +113,18 @@ export function Messages(props: { id: string }) {
           </Button>
         </div>
       </Show>
+      <Confirm
+        open={!!deletingMessage()}
+        onOpenChange={(open) => !open && setDeletingMessage(undefined)}
+        title="Delete Message"
+        action="Delete"
+        danger
+        onConfirm={() => remove.mutate({ id: props.id, messageId: deletingMessage()!.id })}
+      >
+        {deletingMessage()?.role === "user"
+          ? "The message and its reply are deleted."
+          : "The reply is deleted."}
+      </Confirm>
     </div>
   );
 }

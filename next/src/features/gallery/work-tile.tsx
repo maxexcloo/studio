@@ -1,9 +1,11 @@
-import { RotateCcw, X } from "lucide";
+import { useNavigate } from "@solidjs/router";
+import { PencilLine, RotateCcw, X } from "lucide";
 import { Show } from "solid-js";
 import type { StoreJob } from "studio-web/types";
 
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { composerKind, fromJob } from "../composer/draft";
 import type { Box } from "./layout";
 import { place } from "./tile";
 
@@ -17,6 +19,7 @@ export function WorkTile(props: {
   onRetry: () => void;
   onClear: () => void;
 }) {
+  const navigate = useNavigate();
   const failed = () => props.job.status === "failed";
   const label = () =>
     failed()
@@ -66,20 +69,38 @@ export function WorkTile(props: {
           </Show>
         </div>
         <Show when={failed()} fallback={<p class="line-clamp-2 text-muted">{props.job.prompt}</p>}>
-          <div class="space-y-2">
-            <p class="line-clamp-3 text-foreground">{props.job.error}</p>
-            <div class="flex justify-center gap-1.5">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  props.onRetry();
-                }}
-                class="button button--secondary button--sm"
-              >
-                <Icon of={RotateCcw} class="size-3.5" />
-                Retry
-              </button>
+          <div class="w-full min-w-0 space-y-2">
+            <p class="line-clamp-3 break-words text-foreground">
+              {props.job.error ?? "The run failed."}
+            </p>
+            <div class="flex flex-wrap justify-center gap-1.5">
+              <Show when={props.job.retryable}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    props.onRetry();
+                  }}
+                  class="button button--secondary button--sm"
+                >
+                  <Icon of={RotateCcw} class="size-3.5" />
+                  Retry
+                </button>
+              </Show>
+              <Show when={composerKind(props.job.kind)}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    fromJob(props.job);
+                    navigate("/create");
+                  }}
+                  class="button button--secondary button--sm"
+                >
+                  <Icon of={PencilLine} class="size-3.5" />
+                  Edit
+                </button>
+              </Show>
               <button
                 type="button"
                 onClick={(e) => {

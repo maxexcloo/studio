@@ -73,10 +73,11 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 	})
 }
 
-// regenerate removes the last turn's reply and answers its user message again, on another model
-// when the form names one.
+// regenerate removes a reply, the last unless the form names one of its messages, with everything
+// after it, and answers its user message again, on another model when the form names one.
 func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
+		MessageID       int64  `json:"messageId,omitempty"`
 		Model           string `json:"model,omitempty"`
 		AllowGeneration bool   `json:"allowGeneration,omitempty"`
 	}
@@ -85,12 +86,53 @@ func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	s.run(w, r, a, form.Model, form.AllowGeneration, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var user int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM chat_messages WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 1`, c.ID).Scan(&user)
+		err := tx.QueryRowContext(ctx, `SELECT id FROM chat_messages WHERE conversation_id=?1 AND role='user'
+			AND (?2=0 OR id<?2 AND EXISTS (SELECT 1 FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND role='assistant'))
+			ORDER BY id DESC LIMIT 1`, c.ID, form.MessageID).Scan(&user)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = errInput
 		}
 		return &user, nil, err
 	})
+}
+
+// remove deletes a user message with its reply, or a reply alone, unless a reply is running.
+func (s *service) remove(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	id, ok := plugin.PathID(w, r, "messageId", "message")
+	if !ok {
+		return
+	}
+	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
+	if err == nil && c.Status == "running" {
+		err = errRunning
+	}
+	if !respond(w, err) {
+		return
+	}
+	removed := []int64{}
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `WITH m AS (SELECT role FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND role IN ('user','assistant'))
+			DELETE FROM chat_messages WHERE conversation_id=?1 AND EXISTS (SELECT 1 FROM m)
+				AND id >= iif((SELECT role FROM m)='user',?2,(SELECT COALESCE(MAX(id),0)+1 FROM chat_messages WHERE conversation_id=?1 AND role='user' AND id<?2))
+				AND id < COALESCE((SELECT MIN(id) FROM chat_messages WHERE conversation_id=?1 AND role='user' AND id>?2),9223372036854775807)
+			RETURNING id`, c.ID, id)
+		if err != nil {
+			return err
+		}
+		removed, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+			var id int64
+			return id, rows.Scan(&id)
+		})
+		if err == nil && len(removed) == 0 {
+			err = errInput
+		}
+		return err
+	})
+	if respond(w, err) {
+		s.Publish(a.ID, "messages.deleted", map[string]any{"conversationId": c.ID, "ids": removed})
+		w.WriteHeader(204)
+	}
 }
 
 func (s *service) stop(w http.ResponseWriter, r *http.Request, a store.Account) {

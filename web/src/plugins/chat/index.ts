@@ -84,6 +84,15 @@ export default {
         return { ...thread, messages: [...(thread.messages ?? []), message] };
       });
     },
+    "chat.messages.deleted": ({ conversationId, ids }, client) =>
+      client.setQueryData<Thread>(
+        chatKeys.conversation(conversationId),
+        (thread) =>
+          thread && {
+            ...thread,
+            messages: thread.messages?.filter((message) => !ids?.includes(message.id)) ?? null,
+          },
+      ),
     // Regenerating or editing replaces a conversation's messages after a point.
     "chat.messages.removed": ({ after, conversationId }, client) =>
       client.setQueryData<Thread>(

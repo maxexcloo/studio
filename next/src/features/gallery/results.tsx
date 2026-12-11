@@ -1,14 +1,16 @@
-import { createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
 import type { StoreJob } from "studio-web/types";
 
 import { dayLabel } from "../../lib/format";
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
-import { usePreferences } from "../../queries/settings";
+import { hasPlugin, useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
+import { stale } from "../queue/model";
 import { page } from "../shell/pages";
+import { warmPages } from "../shell/warm";
 import { differences } from "./differences";
 import { Grid } from "./grid";
 import { GalleryKeys } from "./keys";
@@ -21,6 +23,7 @@ import {
   choose,
   clearFilters,
   filterOf,
+  listsWork,
   selecting,
   setTransient,
   TILES,
@@ -56,6 +59,12 @@ export function Results(props: {
         }
       : filterOf(props.kind, c(), t);
   });
+  const me = useMe();
+  // Once Images has settled and the browser is idle, the other pages' data is fetched.
+  createEffect(
+    () => props.kind === "image" && list.isSuccess && me.isSuccess,
+    (ready) => (ready ? warmPages(hasPlugin(me, "dream")) : undefined),
+  );
   const jobs = useQueueJobs(),
     previews = usePreviews(),
     prefs = usePreferences(),
@@ -71,16 +80,12 @@ export function Results(props: {
     ).filter((m) => (trash() ? !!m.deletedAt : !m.deletedAt)),
   );
   const work = createMemo(() =>
-    (c().view === "all" && !c().q.trim() && !c().rating && !jumped() && !transient(props.kind).set
-      ? jobs.isSuccess
-        ? (jobs.data ?? [])
-        : []
-      : []
-    ).filter(
+    (listsWork(props.kind) ? (jobs.isSuccess ? (jobs.data ?? []) : []) : []).filter(
       (j) =>
         j.kind === props.kind &&
         ACTIVE.includes(j.status) &&
         !upscaling(j) &&
+        !stale(j) &&
         (c().generating || j.status === "failed"),
     ),
   );
@@ -96,11 +101,11 @@ export function Results(props: {
   const cells = createMemo((): Cell[] => [
     ...work().flatMap((job) => {
       const [w, h] = (job.requestSummary?.aspectRatio || "1:1").split(":").map(Number);
-      // A running job shows a tile per result; a waiting one, a single tile.
+      // A job shows a tile per result it will make; a failed one, a single tile.
       return Array.from(
         {
           length:
-            job.kind === "video" || job.status !== "running" ? 1 : (job.requestSummary?.count ?? 1),
+            job.kind === "video" || job.status === "failed" ? 1 : (job.requestSummary?.count ?? 1),
         },
         (_, index) => ({
           type: "work" as const,

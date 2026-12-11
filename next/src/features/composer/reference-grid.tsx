@@ -32,7 +32,11 @@ export function Grid(props: {
     },
   );
   return (
-    <div class="grid max-h-72 grid-cols-4 gap-1.5 overflow-y-auto sm:grid-cols-5">
+    <div
+      role="group"
+      aria-label="Pictures"
+      class="grid max-h-72 grid-cols-4 gap-1.5 overflow-y-auto sm:grid-cols-5"
+    >
       {props.upload}
       <For each={items()} fallback={<Empty class="col-span-3 py-6">Nothing matches.</Empty>}>
         {(m) => {
