@@ -71,17 +71,18 @@ export function Results(props: {
     ).filter((m) => (trash() ? !!m.deletedAt : !m.deletedAt)),
   );
   const work = createMemo(() =>
-    (c().view === "all" &&
-    !c().q.trim() &&
-    !c().rating &&
-    !c().work &&
-    !jumped() &&
-    !transient(props.kind).set
+    (c().view === "all" && !c().q.trim() && !c().rating && !jumped() && !transient(props.kind).set
       ? jobs.isSuccess
         ? (jobs.data ?? [])
         : []
       : []
-    ).filter((j) => j.kind === props.kind && ACTIVE.includes(j.status) && !upscaling(j)),
+    ).filter(
+      (j) =>
+        j.kind === props.kind &&
+        ACTIVE.includes(j.status) &&
+        !upscaling(j) &&
+        (c().generating || j.status === "failed"),
+    ),
   );
   // An upscale shows on the tile it upscales, not as a tile of its own.
   const upscales = createMemo(

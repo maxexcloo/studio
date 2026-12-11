@@ -249,7 +249,7 @@ test.fixme("Uploads and Trash have their own address, which Back leaves @shared"
   // Views are remembered choices, not addresses; /images/uploads and /images/trash do not exist.
 });
 
-test("The Finished Only filter hides unfinished work, leaving finished media @shared", async ({
+test("Generating work stays out of the gallery until Show Generating is on @shared", async ({
   page,
   request,
 }) => {
@@ -269,11 +269,12 @@ test("The Finished Only filter hides unfinished work, leaving finished media @sh
   await open(page, "/images");
   const waiting = page.locator(`[data-job="${2 ** 31 - 1}"]`);
   await expect(tile(page, done!)).toBeVisible();
-  await expect(waiting).toBeVisible();
-  const filters = await openFilters(page);
-  await pickFilter(filters, "Work", "Finished Only");
-  await closeFilters(filters);
   await expect(waiting).toBeHidden();
+  const filters = await openFilters(page);
+  await filters.getByRole("tab", { name: "Generating", exact: true }).click();
+  await filters.getByRole("switch", { name: "Show Generating" }).click();
+  await closeFilters(filters);
+  await expect(waiting).toBeVisible();
   await expect(tile(page, done!)).toBeVisible();
 });
 
