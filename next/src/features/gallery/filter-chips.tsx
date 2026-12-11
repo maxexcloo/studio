@@ -85,7 +85,7 @@ export function FilterChips(props: { kind: Kind }) {
     c().date ||
     c().rating ||
     c().viewed ||
-    c().work ||
+    c().generating ||
     c().comparison ||
     c().originals ||
     c().length !== "any" ||
@@ -216,8 +216,11 @@ export function FilterChips(props: { kind: Kind }) {
             onRemove={() => choose(props.kind, { viewed: "" })}
           />
         </Show>
-        <Show when={c().work}>
-          <Chip label="Finished Only" onRemove={() => choose(props.kind, { work: "" })} />
+        <Show when={c().generating}>
+          <Chip
+            label="Show Generating"
+            onRemove={() => choose(props.kind, { generating: false })}
+          />
         </Show>
         <Show when={c().comparison}>
           <Chip

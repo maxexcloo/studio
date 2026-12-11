@@ -15,7 +15,6 @@ import {
   RANGES,
   RATINGS,
   VIEWED,
-  WORK,
   type Choices,
   type Facet,
   type Kind,
@@ -56,7 +55,7 @@ export function FilterBody(props: { kind: Kind }) {
     { value: "originals", label: "Originals", count: +c().originals },
     ...(c().view !== "review" ? [{ value: "rating", label: "Rating", count: +!!c().rating }] : []),
     { value: "viewed", label: "Viewed", count: +!!c().viewed },
-    { value: "work", label: "Work", count: +!!c().work },
+    { value: "generating", label: "Generating", count: +c().generating },
     ...(hasPlugin(me, "compare")
       ? [
           {
@@ -112,12 +111,12 @@ export function FilterBody(props: { kind: Kind }) {
               onChange={(viewed) => set({ viewed })}
             />
           </Match>
-          <Match when={v === "work"}>
-            <Single
-              title="Work"
-              value={c().work}
-              options={WORK}
-              onChange={(work) => set({ work })}
+          <Match when={v === "generating"}>
+            <SwitchRow
+              label="Show Generating"
+              hint="Queued and running work as tiles; progress stays in the queue"
+              checked={c().generating}
+              onChange={(generating) => set({ generating })}
             />
           </Match>
           <Match when={v === "comparison"}>
