@@ -172,6 +172,7 @@ test("Details has Edit in its header, and the title shows after saving @shared",
 }) => {
   await view(page, request);
   const title = unique("A named jetty");
+  await action(page, "Details").click();
   const details = page.getByRole("complementary", { name: "Details", exact: true });
   await details.getByRole("button", { name: "Edit", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Title & Notes", exact: true });

@@ -30,6 +30,8 @@ export function ViewerBar(props: {
   actions: Actions;
   onStar: () => void;
   onDetails: () => void;
+  /** The desktop Details panel is open. */
+  details: boolean;
   prompting: boolean;
   onPrompt: () => void;
 }) {
@@ -83,9 +85,13 @@ export function ViewerBar(props: {
     props.actions
       .all(props.item)
       .filter((i) =>
-        ["Title & Notes…", "Chat About This", "Delete", "Restore", "Delete Permanently"].includes(
-          i.label,
-        ),
+        [
+          "Title & Notes…",
+          "Chat About This",
+          "Move to Trash",
+          "Restore",
+          "Delete Permanently",
+        ].includes(i.label),
       )
       .map((i, n): MenuItem => ({ ...i, divider: n === 0 ? false : i.divider }))
       .concat(
@@ -159,7 +165,12 @@ export function ViewerBar(props: {
         <Icon of={Download} />
       </ActionButton>
       <Show when={desktop()}>
-        <ActionButton label="Details" onClick={() => props.onDetails()}>
+        <ActionButton
+          label="Details"
+          on={props.details}
+          class="aria-pressed:bg-white/15"
+          onClick={() => props.onDetails()}
+        >
           <Icon of={Info} />
         </ActionButton>
       </Show>

@@ -1,5 +1,5 @@
 import { Portal } from "@solidjs/web";
-import { PanelRightClose, X } from "lucide";
+import { X } from "lucide";
 import { Show } from "solid-js";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
@@ -56,7 +56,6 @@ export function ViewerChrome(props: {
   strip: boolean;
   zoom: ReturnType<typeof zoomShortcuts>;
   onClose: () => void;
-  onHidePanel: () => void;
   onPick: (m: StoreMedia) => void;
   onRun: (j: StoreJob) => void;
   onStar: () => void;
@@ -165,6 +164,7 @@ export function ViewerChrome(props: {
             actions={props.actions}
             onStar={() => props.onStar()}
             onDetails={() => props.onDetails()}
+            details={props.wide}
           />
         </div>
         <Show when={props.wide}>
@@ -177,13 +177,6 @@ export function ViewerChrome(props: {
               Details
               <span class="flex items-center">
                 <EditDetails item={it()} />
-                <ActionButton
-                  label="Hide Details"
-                  class="text-foreground! hover:bg-default!"
-                  onClick={() => props.onHidePanel()}
-                >
-                  <Icon of={PanelRightClose} />
-                </ActionButton>
               </span>
             </div>
             <div class="min-h-0 overflow-y-auto px-4 pb-6">

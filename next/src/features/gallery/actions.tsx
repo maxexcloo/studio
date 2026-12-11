@@ -50,14 +50,12 @@ export function useItemActions(options: Options = {}) {
   const remove = (m: StoreMedia) =>
     m.deletedAt
       ? confirmDelete(1, () => purge.mutate(m.id), true)
-      : confirmDelete(1, () =>
-          trash.mutate(m.id).then(
-            () =>
-              toast("Moved to Trash", {
-                action: { label: "Undo", onClick: () => restore.mutate(m.id) },
-              }),
-            noop,
-          ),
+      : trash.mutate(m.id).then(
+          () =>
+            toast("Moved to Trash", {
+              action: { label: "Undo", onClick: () => restore.mutate(m.id) },
+            }),
+          noop,
         );
 
   /** Every action for one item, as the context menu and the viewer's More menu show them. */
@@ -105,7 +103,7 @@ export function useItemActions(options: Options = {}) {
         }
       : {
           divider: true,
-          label: "Delete",
+          label: "Move to Trash",
           icon: icon(Trash2),
           danger: true,
           onSelect: () => remove(m),
