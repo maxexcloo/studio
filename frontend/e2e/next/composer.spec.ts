@@ -38,6 +38,7 @@ test("The reference picker numbers a pick @shared", async ({ page }) => {
   await open(page, "/create");
   await page.getByRole("button", { name: "References", exact: true }).click();
   const pictures = page.getByRole("group", { name: "Pictures", exact: true });
-  await pictures.getByRole("button", { pressed: false }).first().click();
+  // Skip the Upload tile, whose hidden file input also has the button role.
+  await pictures.locator("button[aria-pressed=false]").first().click();
   await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
 });
