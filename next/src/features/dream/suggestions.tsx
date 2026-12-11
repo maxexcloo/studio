@@ -41,7 +41,7 @@ export function Suggestions() {
         <Button
           size="sm"
           variant="secondary"
-          isDisabled={suggest.isPending}
+          disabled={suggest.isPending}
           onClick={() => suggest.mutate()}
         >
           <Icon of={Sparkles} />

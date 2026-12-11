@@ -57,7 +57,7 @@ export function AskSheet() {
               placeholder={pending() ? "Thinking…" : "Ask about this card"}
             />
           </div>
-          <Button type="submit" isDisabled={!draft().trim() || pending()}>
+          <Button type="submit" disabled={!draft().trim() || pending()}>
             Ask
           </Button>
         </form>

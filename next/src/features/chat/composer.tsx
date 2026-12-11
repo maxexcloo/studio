@@ -247,7 +247,7 @@ export function Composer(props: {
                   {...t}
                   variant="ghost"
                   size="sm"
-                  isDisabled={replying()}
+                  disabled={replying()}
                   class="max-w-48 gap-1 text-muted"
                 >
                   <span class="truncate">
@@ -277,7 +277,7 @@ export function Composer(props: {
                 type="submit"
                 label="Send"
                 class="rounded-full"
-                isDisabled={(!text().trim() && !attachments().length) || !model() || uploading()}
+                disabled={(!text().trim() && !attachments().length) || !model() || uploading()}
                 onPointerDown={(e: PointerEvent) => e.preventDefault()}
               >
                 <Icon of={ArrowUp} />

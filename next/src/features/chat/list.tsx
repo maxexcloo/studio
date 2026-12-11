@@ -139,7 +139,7 @@ function Rows(props: { q: string; open?: string }) {
         <Button
           variant="ghost"
           class="w-full"
-          isDisabled={chats.isFetchingNextPage}
+          disabled={chats.isFetchingNextPage}
           onClick={() => void chats.fetchNextPage()}
         >
           Load More
