@@ -29,9 +29,9 @@ export function Slider(props: {
         {props.label}
       </KSlider.Label>
       <KSlider.ValueLabel class={props.hideLabel ? "sr-only" : "slider__output text-muted"} />
-      <KSlider.Track data-fill-start="true" class="slider__track touch-none">
-        <KSlider.Fill class="slider__fill" />
-        <KSlider.Thumb class="slider__thumb -translate-y-1/2">
+      <KSlider.Track class="slider__track h-1.5 touch-none rounded-full border-0">
+        <KSlider.Fill class="slider__fill rounded-full bg-muted" />
+        <KSlider.Thumb class="slider__thumb size-4 -translate-y-1/2 rounded-full border border-border bg-background shadow-md after:hidden">
           <KSlider.Input />
         </KSlider.Thumb>
       </KSlider.Track>
