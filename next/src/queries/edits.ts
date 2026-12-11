@@ -18,3 +18,9 @@ export const useSaveFrame = () =>
     mutationFn: ({ id, at }: { id: number; at: number }) =>
       api.request("POST /api/media/{id}/frames", { params: { id: String(id) }, body: { at } }),
   }));
+/** The assistant writes variations of the item's prompt and runs them. */
+export const useMoreLikeThis = () =>
+  useMutation(() => ({
+    mutationFn: ({ id, model }: { id: number; model: string }) =>
+      api.request("POST /api/plugins/chat/more", { body: { count: 4, id, model } }),
+  }));
