@@ -80,6 +80,17 @@ export function Dock() {
     if (!open() || form.contains(target) || above(target)) return;
     if (form.querySelector("[aria-expanded='true']")) return;
     close(false);
+    // The press that collapses the dock does nothing else, such as opening the tile under it; one that ends without a click (a scroll) leaves the next gesture its click.
+    const swallow = (click: Event) => {
+      click.preventDefault();
+      click.stopPropagation();
+    };
+    document.addEventListener("click", swallow, { capture: true, once: true });
+    document.addEventListener(
+      "pointerdown",
+      () => document.removeEventListener("click", swallow, true),
+      { capture: true, once: true },
+    );
   };
   document.addEventListener("pointerdown", onPointerDown);
   onCleanup(() => document.removeEventListener("pointerdown", onPointerDown));
