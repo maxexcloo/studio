@@ -1,16 +1,27 @@
 import { createSignal, For, Show } from "solid-js";
+import type { GalleryStatus } from "studio-web/types";
 
 import { count, timeLabel } from "../../../lib/format";
-import { useAdmin, useDeleteFailed, useFailed, useUpkeep } from "../../../queries/admin";
+import {
+  useAdmin,
+  useCatchUp,
+  useDeleteFailed,
+  useFailed,
+  useUpkeep,
+} from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, Row } from "../form";
 
+/** What still waits: captions and vectors only count while their pass is on. */
+const left = (u: GalleryStatus) =>
+  Math.max(u.captionsOn ? u.captions : 0, u.vectorsOn ? u.vectors : 0) + u.failed;
 const n = (v: number) => v.toLocaleString("en-AU");
 
 /** Gallery Upkeep: the background captions and search vectors that keep search working. */
 export default function Upkeep() {
   const upkeep = useUpkeep();
+  const catchUp = useCatchUp();
   return (
     <Show when={upkeep.data}>
       {(u) => (
@@ -26,6 +37,16 @@ export default function Upkeep() {
           </Row>
           <Row label="Couldn't Describe" hint="Retried on the next run.">
             <span class="text-sm text-muted tabular-nums">{n(u().failed)}</span>
+          </Row>
+          <Row label="Catch Up" hint="Describe what is left now, retrying what failed.">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={catchUp.isPending || !left(u())}
+              onClick={() => catchUp.mutate()}
+            >
+              Catch Up
+            </Button>
           </Row>
         </Group>
       )}

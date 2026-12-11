@@ -1,35 +1,74 @@
+import { useQuery } from "@tanstack/solid-query";
+import { ExternalLink } from "lucide";
 import { Show } from "solid-js";
+import { settingsQueries } from "studio-web/core";
 
 import { useDeployment, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { Icon } from "../../../ui/icon";
 import { CopyButton, Group, Row } from "../form";
 
-/** About: version, diagnostics without prompts or images, the deployment and credits. */
+const REPOSITORY = "https://github.com/maxexcloo/studio";
+
+const Link = (props: { href: string; children: string }) => (
+  <a
+    class="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground"
+    href={props.href}
+    target="_blank"
+    rel="noreferrer"
+  >
+    {props.children} <Icon of={ExternalLink} />
+  </a>
+);
+
+/** About: the release, diagnostics without prompts or images, the deployment and credits. */
 export default function About() {
   const me = useMe();
   const deployment = useDeployment();
-  const diagnostics = () =>
-    [
-      `Studio ${me.data?.version}`,
-      `Browser: ${navigator.userAgent}`,
-      `Screen: ${innerWidth}×${innerHeight} @${devicePixelRatio}x`,
-      `Installed: ${matchMedia("(display-mode: standalone)").matches ? "yes" : "no"}`,
-      `Sign-in: ${deployment.data?.signIn}`,
-      `Plugins: ${deployment.data?.plugins?.join(", ")}`,
-    ].join("\n");
+  // Read ahead so copying stays inside the tap, which Safari requires for the clipboard.
+  const diagnostics = useQuery(() => settingsQueries.diagnostics());
+  const text = () =>
+    JSON.stringify(
+      {
+        version: me.data?.version,
+        browser: navigator.userAgent,
+        screen: `${innerWidth}×${innerHeight} @${devicePixelRatio}x`,
+        installed: matchMedia("(display-mode: standalone)").matches,
+        ...diagnostics.data,
+      },
+      null,
+      2,
+    );
+  // "2026.12.4.44 (abc1234)" from a build, or "dev" from a local one.
+  const release = () => /^(\S+) \((\w+)\)$/.exec(me.data?.version ?? "");
   return (
     <>
       <Group title="Studio">
         <Row label="Version">
-          <span class="text-sm text-muted tabular-nums">{me.data?.version}</span>
+          <Show
+            when={release()}
+            fallback={<span class="text-sm text-muted">{me.data?.version}</span>}
+          >
+            {(r) => <Link href={`${REPOSITORY}/releases/tag/v${r()[1]}`}>{r()[1]!}</Link>}
+          </Show>
         </Row>
+        <Show when={release()}>
+          {(r) => (
+            <Row label="Commit">
+              <Link href={`${REPOSITORY}/commit/${r()[2]}`}>{r()[2]!}</Link>
+            </Row>
+          )}
+        </Show>
         <Row label="Diagnostics" hint="For a bug report: no prompts, images or names.">
-          <CopyButton text={diagnostics()} label="Copy Diagnostics" />
+          <CopyButton text={diagnostics.data ? text() : ""} label="Copy Diagnostics" />
         </Row>
         <Row label="Troubleshooting" hint="Loads the newest Studio and clears this page's state.">
           <Button size="sm" variant="secondary" onClick={() => location.reload()}>
             Reload Studio
           </Button>
+        </Row>
+        <Row label="Source">
+          <Link href={REPOSITORY}>GitHub</Link>
         </Row>
       </Group>
       <Show when={deployment.data}>

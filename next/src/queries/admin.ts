@@ -27,6 +27,12 @@ export const useUsage = (days: () => number, owner: () => string = () => "") =>
   }));
 export const useInterfaceUsage = () => useQuery(() => settingsQueries.usageEvents());
 export const useUpkeep = () => useQuery(() => settingsQueries.descriptions());
+/** Catch Up: retries what the background pass left undescribed and answers with the new status. */
+export const useCatchUp = () =>
+  useMutation(() => ({
+    mutationFn: () => api.request("POST /api/admin/gallery/descriptions"),
+    onSuccess: (status) => queryClient.setQueryData(settingsKeys.descriptions, status),
+  }));
 export const useTextCredits = () => useCloud(cloudQueries.credits, null);
 
 type AccountPatch = {
