@@ -4,19 +4,25 @@ import { chatRuns, expect, isPhone, open, test, unique } from "../fixtures";
 
 /** Scrolls the tallest scroller in view down a little and returns a reader of its offset. */
 async function scrollDown(page: Page) {
-  await page.evaluate(() => {
-    const el = [...document.querySelectorAll<HTMLElement>("*")]
-      .filter(
-        (e) =>
-          e.scrollHeight > e.clientHeight + 100 &&
-          e.offsetParent &&
-          !e.closest("[inert]") &&
-          /auto|scroll/.test(getComputedStyle(e).overflowY),
-      )
-      .sort((a, b) => b.scrollHeight - a.scrollHeight)[0]!;
-    el.scrollTop = 100;
-    Object.assign(window, { scrolled: el });
-  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const el = [...document.querySelectorAll<HTMLElement>("*")]
+          .filter(
+            (e) =>
+              e.scrollHeight > e.clientHeight + 100 &&
+              e.offsetParent &&
+              !e.closest("[inert]") &&
+              /auto|scroll/.test(getComputedStyle(e).overflowY),
+          )
+          .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+        if (!el) return false;
+        el.scrollTop = 100;
+        Object.assign(window, { scrolled: el });
+        return true;
+      }),
+    )
+    .toBe(true);
   const offset = () =>
     page.evaluate(() => (window as never as { scrolled: Element }).scrolled.scrollTop);
   await expect.poll(offset).toBeGreaterThan(0);
