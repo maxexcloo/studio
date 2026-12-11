@@ -19,8 +19,8 @@ const grid =
   "grid grid-cols-2 gap-3 px-2 md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] md:px-0";
 const SHOWS = [
   { value: "", label: "All" },
-  { value: "star", label: "Liked" },
-  { value: "hide", label: "Disliked" },
+  { value: "star", label: "Starred" },
+  { value: "hide", label: "Hidden" },
   { value: "archived", label: "Archived" },
 ];
 

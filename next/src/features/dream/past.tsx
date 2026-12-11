@@ -15,7 +15,7 @@ import { prefs } from "./state";
 import { REASONS } from "./verdict";
 
 type Filter = "all" | "kept" | "discarded";
-const reason = (r: string) => REASONS[r as keyof typeof REASONS] ?? "Disliked";
+const reason = (r: string) => REASONS[r as keyof typeof REASONS] ?? "Hidden";
 
 /** Past: this week's results and what you decided, with discards you can still keep. */
 export function Past() {
