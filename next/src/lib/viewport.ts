@@ -14,6 +14,11 @@ phone.addEventListener("change", sync);
 sync();
 export { desktop };
 
+/** iOS and iPadOS, in Safari or installed, where an edge swipe is Back. */
+export const ios =
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
 /**
  * Sizes the app to the visual viewport so composers and sheets sit above the iOS keyboard.
  * `--visual-viewport-height` is the variable HeroUI's drawer already reads.

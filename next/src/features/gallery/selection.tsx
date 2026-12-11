@@ -86,7 +86,7 @@ export function SelectionBar(props: {
       <div
         role="toolbar"
         aria-label="Selection"
-        class="fixed bottom-(--safe-bottom) inset-x-2 z-30 flex md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl border border-border bg-overlay p-1.5 shadow-(--overlay-shadow) [scrollbar-width:none] "
+        class="fixed bottom-(--safe-bottom) inset-x-2 z-30 flex md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-border bg-overlay p-1.5 shadow-(--overlay-shadow) [scrollbar-width:none] "
         style={{ animation: "rise 250ms var(--ease-spring)" }}
       >
         <Button

@@ -8,7 +8,7 @@ import { lazy, onSettled } from "solid-js";
 import { registerServiceWorker, reloadForChunk } from "studio-web/pwa";
 
 import { App } from "./features/shell/app";
-import { trackKeyboard } from "./lib/viewport";
+import { ios, trackKeyboard } from "./lib/viewport";
 import { queryClient } from "./queries/client";
 
 const viewer = () => import("./features/viewer/viewer");
@@ -20,7 +20,10 @@ function ToImages() {
   onSettled(() => navigate("/images", { replace: true }));
   return null;
 }
-/** Router 2 never adds `base` to a "/"-led path, so the router sees paths without the base and the history adds it. */
+/**
+ * Router 2 never adds `base` to a "/"-led path, so the router sees paths without the base and the history adds it.
+ * On iOS every change replaces the entry, leaving the edge swipe no history to go back into.
+ */
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const history = browserHistory();
 const Router = createRouter({
@@ -30,7 +33,7 @@ const Router = createRouter({
       const at = history.get() as LocationChange;
       return { ...at, value: at.value.slice(BASE.length) || "/" };
     },
-    set: (to) => history.set({ ...to, value: BASE + to.value }),
+    set: (to) => history.set({ ...to, value: BASE + to.value, replace: to.replace || ios }),
   },
   routes: [
     { path: "/sign-in", component: lazy(() => import("./features/auth/sign-in")) },

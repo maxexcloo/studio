@@ -16,7 +16,7 @@ import { desktop } from "../../lib/viewport";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Gallery } from "../gallery/gallery";
-import { isPage, page, setPager, TABS, usePages, type Page } from "./pages";
+import { holdsSwipes, isPage, page, setPager, TABS, usePages, type Page } from "./pages";
 
 const VIEWS: Record<Page | "conversations", Component> = {
   chat: lazy(() => import("../chat/chat")),
@@ -49,6 +49,10 @@ export function Pager() {
   const [seen, setSeen] = createSignal<Slot>();
   // Desktop never swipes, so a stray scroll (a jump while hidden) must not make the shown page inert.
   const current = () => (desktop() ? page() : (seen() ?? page()));
+  // The slot the pager last came to rest on: a page that holds swipes stops the pager only once
+  // it has settled there, so a swipe onto it still lands.
+  const [rest, setRest] = createSignal<Slot>();
+  const held = () => holdsSwipes(slotPage(rest() ?? page()));
   let el!: HTMLDivElement;
   const jump = (p: Page) =>
     el.scrollTo({ left: untrack(slots).indexOf(p) * el.clientWidth, behavior: "instant" });
@@ -88,6 +92,7 @@ export function Pager() {
         // page sub-routes such as /dream/projects count, but an open viewer stays put.
         const here = slots()[Math.round(at)];
         setSeen(here);
+        if (Math.abs(at - Math.round(at)) < 0.01) setRest(here);
         const p = slotPage(here);
         if (
           p &&
@@ -117,6 +122,7 @@ export function Pager() {
     <div
       ref={el}
       class="relative flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] md:overflow-x-hidden"
+      style={{ "overflow-x": held() ? "hidden" : undefined }}
     >
       <For each={slots()}>
         {(s) => (
