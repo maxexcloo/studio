@@ -12,7 +12,8 @@ import { LoadingState, Spinner } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
-import { choices, selecting } from "../gallery/state";
+import { selecting } from "../gallery/selection-state";
+import { choices } from "../gallery/state";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import {

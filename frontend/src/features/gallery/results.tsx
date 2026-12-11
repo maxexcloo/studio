@@ -18,13 +18,13 @@ import { GalleryKeys } from "./keys";
 import type { Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
 import { Scrubber } from "./scrubber";
+import { selecting } from "./selection-state";
 import {
   activeCount,
   choices,
   clearFilters,
   filterOf,
   listsWork,
-  selecting,
   setTransient,
   transient,
   type Kind,

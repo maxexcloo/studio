@@ -19,8 +19,9 @@ import {
   RecreateMenu,
   UpscaleMenu,
 } from "./selection-menus";
+import { selection, setSelecting, setSelection } from "./selection-state";
 import { downloadAll } from "./share";
-import { selection, setSelecting, setSelection, type Kind } from "./state";
+import { type Kind } from "./state";
 
 /**
  * The selection bar: the count, quick selects and only the bulk actions that apply. A finished

@@ -4,15 +4,13 @@ import { createSignal } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { viewerPath } from "../viewer/link";
 import {
-  choices,
-  choose,
   selecting,
   selection,
   setSelecting,
   setSelection,
   toggleSelected,
-  type Kind,
-} from "./state";
+} from "./selection-state";
+import { choices, choose, type Kind } from "./state";
 
 /** A phone hold opens the menu: Kobalte's own long press waits 700 ms, so the hold dispatches the context menu sooner. */
 const HOLD_MS = 400;

@@ -3,7 +3,8 @@ import type { MenuItem } from "../../ui/menu";
 import { confirmDelete } from "./dialogs";
 import { noop } from "./item-jobs";
 import { selectAll } from "./select-all";
-import { selection, setSelecting, setSelection, type Kind } from "./state";
+import { selection, setSelecting, setSelection } from "./selection-state";
+import { type Kind } from "./state";
 
 /** The menu a right-click or Shift+F10 opens while selecting: exits, selects and the main bulk actions. */
 export function useSelectionMenu(kind: () => Kind) {

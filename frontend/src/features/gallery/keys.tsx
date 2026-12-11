@@ -3,7 +3,8 @@ import { cachedMedia, useRating } from "../../queries/media";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
 import { selectAll } from "./select-all";
-import { selecting, setSelecting, type Kind } from "./state";
+import { selecting, setSelecting } from "./selection-state";
+import { type Kind } from "./state";
 
 /** Gallery keys, answered only by the gallery on screen. */
 export function GalleryKeys(props: { kind: Kind; search: () => HTMLInputElement | undefined }) {

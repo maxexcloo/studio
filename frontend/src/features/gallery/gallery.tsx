@@ -21,7 +21,8 @@ import { FilterChips } from "./filter-chips";
 import { droppedFiles, useImport } from "./import";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
-import { activeCount, choices, filterOf, selecting, transient, type Kind } from "./state";
+import { selecting } from "./selection-state";
+import { activeCount, choices, filterOf, transient, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
 
 const Runs = lazy(() => import("./runs").then((m) => ({ default: m.Runs })));

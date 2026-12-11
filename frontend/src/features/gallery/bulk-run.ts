@@ -3,7 +3,8 @@ import { toast } from "solid-sonner";
 import { count } from "../../lib/format";
 import { useBulk } from "../../queries/media";
 import { noop } from "./item-jobs";
-import { selection, setSelecting, setSelection, type Kind } from "./state";
+import { selection, setSelecting, setSelection } from "./selection-state";
+import { type Kind } from "./state";
 
 /** The selection's bulk actions: a finished one keeps just the items it failed on selected and ends the selection (Like keeps it). */
 export function useBulkRun(kind: () => Kind) {
