@@ -8,17 +8,23 @@ import { useSubmit } from "../../queries/jobs";
 import { useCloudModels, useCloudUsage, useModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { composer, draft, type Draft } from "./draft";
+import { faces, named, usePeople } from "./people";
 import { profiles, roleOf, slots, stateOf, type Profile } from "./profile";
 import { busy, previewed } from "./proposal";
 
-/** The models for the current output and the one the draft names. */
+/**
+ * The models for the current output and the one the run uses: the draft's, or, while its prompt
+ * names people and that model can't edit, Studio's edit model, which keeps their faces. The draft
+ * keeps its own model, which returns once the prompt names no one.
+ */
 export function useCurrent() {
   const models = useModels(),
     cloud = useCloudModels();
   const work = useWorkDefaults();
+  const people = usePeople();
   const list = createMemo(() => profiles(models.data ?? [], cloud.data ?? [], composer.kind));
   // The model picked, else Studio's default for the output, else the first one that runs at once.
-  const current = createMemo(() => {
+  const picked = createMemo(() => {
     const chosen = composer.kind === "video" ? work.data?.videoModel : work.data?.imageModel;
     return (
       list().find((p) => p.id === draft().model) ??
@@ -27,7 +33,22 @@ export function useCurrent() {
       list()[0]
     );
   });
-  return { list, current };
+  const names = createMemo(() => named(draft().prompt, people()).join("\n"));
+  const person = createMemo(() => {
+    if (composer.kind !== "image" || !picked() || picked()!.caps.references || !names()) return;
+    const editing = list().filter((p) => !p.cloud && p.caps.references);
+    const keeper =
+      editing.find((p) => p.id === work.data?.editModel) ??
+      editing.find((p) => p.state === "resident");
+    if (!keeper) return;
+    const kept = faces(names().split("\n"));
+    return {
+      keeper,
+      why: `${picked()!.name} can't take people, so Studio uses ${keeper.name} for this run to keep ${kept}.`,
+    };
+  });
+  const current = () => person()?.keeper ?? picked();
+  return { list, current, person };
 }
 
 /** Drops undefined fields, as the JSON request body would. */
