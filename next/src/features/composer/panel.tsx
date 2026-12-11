@@ -64,7 +64,11 @@ export default function Panel(props: { onSent: () => void }) {
   };
   let el!: HTMLDivElement;
   onSettled(() => {
-    animate(el, { opacity: [0, 1], transform: ["translateY(12px)", "translateY(0px)"] }, SPRING);
+    animate(
+      el,
+      { opacity: [0, 1], transform: ["translateY(12px)", "translateY(0px)"] },
+      SPRING,
+    ).finished.then(() => (el.style.transform = ""));
   });
 
   return (
