@@ -16,6 +16,7 @@ import { importPost, PostsViewer } from "./reddit-viewer";
 import { redditLink } from "./redlib";
 
 const SORTS = ["hot", "new", "top"] as const;
+const isSort = (s?: string): s is (typeof SORTS)[number] => SORTS.some((x) => x === s);
 const PERIODS: Record<string, string> = {
   Today: "day",
   "This Week": "week",
@@ -55,7 +56,12 @@ export default function Reddit() {
     const link = redditLink(text());
     if (!link) setQ(text().trim());
     else if ("post" in link) setLinked(link.post);
-    else go(link.place);
+    else {
+      go(link.place);
+      if (isSort(link.sort)) setSort(link.sort);
+      const named = Object.keys(PERIODS).find((k) => PERIODS[k] === link.period);
+      if (named) setPeriod(named);
+    }
     if (link) setText("");
   };
   const toggle = (p: RedditPost) =>

@@ -23,7 +23,9 @@ export const placeLabel = (place: string) => {
 };
 
 /** What a pasted Reddit link names: a post, or a place to list. */
-export type Link = { post: { id: string; subreddit?: string } } | { place: string };
+export type Link =
+  | { post: { id: string; subreddit?: string } }
+  | { place: string; sort?: string; period?: string };
 
 /** Reads a pasted reddit.com, redd.it or share link; anything else is a search. */
 export function redditLink(text: string): Link | undefined {
@@ -37,7 +39,14 @@ export function redditLink(text: string): Link | undefined {
   const post = /^\/(?:r\/(\w+)\/)?comments\/([a-z0-9]{1,16})(?:\/|$)/i.exec(path);
   if (post) return { post: { id: post[2]!.toLowerCase(), subreddit: post[1] } };
   const sub = /^\/r\/([\w+]+)/i.exec(path)?.[1];
-  if (sub) return { place: `/r/${sub}` };
+  if (sub) {
+    const sort = /^\/r\/[\w+]+\/(hot|new|top)\/?$/i.exec(path)?.[1]?.toLowerCase();
+    return {
+      place: `/r/${sub}`,
+      sort,
+      period: sort === "top" ? (url.searchParams.get("t") ?? undefined) : undefined,
+    };
+  }
   const user = /^\/u(?:ser)?\/([\w-]{1,20})/i.exec(path)?.[1];
   if (user) return { place: `/user/${user}/submitted` };
   return { place: "" };

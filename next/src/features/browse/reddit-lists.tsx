@@ -31,6 +31,7 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
     bookmarks = useRedditBookmarks(),
     bookmark = useRedditBookmark();
   const [creating, setCreating] = createSignal(false);
+  const [editing, setEditing] = createSignal<RedditFeed>();
   const [name, setName] = createSignal("");
   const [text, setText] = createSignal("");
   const member = () => memberOf(props.place);
@@ -45,6 +46,12 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
     save.mutate(next.filter((f) => f.user || f.subreddits?.length));
   const edit = (f: RedditFeed, subreddits: string[]) =>
     put(all().map((x) => (x.id === f.id ? { ...f, subreddits } : x)));
+  const form = (f?: RedditFeed, subreddits = f?.subreddits ?? []) => {
+    setEditing(f);
+    setName(f?.name ?? "");
+    setText(subreddits.join(", "));
+    setCreating(true);
+  };
   const open = (m: Member): MenuItem => ({
     label: memberLabel(m),
     checked: props.place === memberPath(m),
@@ -59,10 +66,10 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
       items: [
         { label: "Open Feed", onSelect: () => props.onOpen(feedPlace(f)) },
         ...(f.user ? [] : (f.subreddits ?? []).map((s) => open({ kind: "subreddit", name: s }))),
+        ...(f.user ? [] : [{ label: "Edit Feed…", divider: true, onSelect: () => form(f) }]),
         {
           label: "Remove Feed",
           danger: true,
-          divider: true,
           onSelect: () => put(all().filter((x) => x.id !== f.id)),
         },
       ],
@@ -73,7 +80,7 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
       label: "New Feed…",
       icon: <Icon of={Plus} />,
       divider: true,
-      onSelect: () => setCreating(true),
+      onSelect: () => form(),
     },
   ];
   const add = (): MenuItem[] => {
@@ -108,10 +115,7 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
               label: "New Feed…",
               icon: <Icon of={Plus} />,
               divider: true,
-              onSelect: () => {
-                setText(m().name);
-                setCreating(true);
-              },
+              onSelect: () => form(undefined, [m().name]),
             },
           ]
         : []),
@@ -119,6 +123,15 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
   };
   const create = async () => {
     const subreddits = names(text());
+    const feed = editing();
+    if (feed) {
+      if (!name().trim() || !subreddits.length) return;
+      await save.mutate(
+        all().map((x) => (x.id === feed.id ? { ...x, name: name().trim(), subreddits } : x)),
+      );
+      setCreating(false);
+      return;
+    }
     const id = name()
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, "-")
@@ -158,7 +171,11 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
           )}
         />
       </Show>
-      <Modal open={creating()} onOpenChange={setCreating} title="New Feed">
+      <Modal
+        open={creating()}
+        onOpenChange={setCreating}
+        title={editing() ? "Edit Feed" : "New Feed"}
+      >
         <form
           class="flex flex-col gap-3 p-4"
           onSubmit={(e) => {
