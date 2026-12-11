@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from "@solidjs/router";
-import { ArrowLeft, ChevronDown, Star } from "lucide";
+import { ArrowLeft, ChevronDown } from "lucide";
 import { createEffect, createMemo, createSignal, Errored, Loading, Show } from "solid-js";
 import { toast } from "solid-sonner";
 import type { DreamCard, DreamFeedbackInput } from "studio-web/types";
@@ -10,7 +10,7 @@ import { dreamComparison, useJudge, useWaitingComparisons } from "../../queries/
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
+import { LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
@@ -138,7 +138,7 @@ function Judging(props: {
         Tie
       </Button>
       <Button variant="ghost" label="Like" disabled={!sides()[active()]?.media} onClick={like}>
-        <Icon of={Star} />
+        <Icon of={LIKE} />
       </Button>
     </>
   );

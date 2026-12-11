@@ -39,7 +39,7 @@ export type Judged = {
 };
 
 /**
- * The deck shared by Dream and gallery Review: judge the top card with Hide, Star or Accept; on a
+ * The deck shared by Dream and gallery Review: judge the top card with Dislike, Like or Accept; on a
  * set, pick the takes to keep. The caller turns each verdict into its own change.
  */
 export function Deck(props: {
@@ -50,7 +50,7 @@ export function Deck(props: {
   canUndo: boolean;
   onUndo: () => void;
   onJudge: (card: DeckCard, verdict: Verdict, judged: Judged) => void;
-  /** Review: Skip in place of Accept, and no reasons for Hide. */
+  /** Review: Skip in place of Accept, and no reasons for Dislike. */
   review?: boolean;
   details?: DeckDetails;
   children?: JSX.Element;
@@ -192,7 +192,7 @@ export function Deck(props: {
                   Accept
                 </Stamp>
                 <Stamp ref={(el) => (stamps.dislike = el)} class="right-6 rotate-12">
-                  Hide
+                  Dislike
                 </Stamp>
               </div>
               <Show when={props.details}>

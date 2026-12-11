@@ -26,7 +26,7 @@ export function ReferenceFilters(props: {
         onChange={(verdict) => set({ verdict })}
         options={[
           { value: "", label: "Any Rating" },
-          { value: "star", label: "Starred" },
+          { value: "star", label: "Liked" },
         ]}
       />
       <Select
@@ -36,7 +36,7 @@ export function ReferenceFilters(props: {
         options={[
           { value: "newest", label: "Newest" },
           { value: "oldest", label: "Oldest" },
-          { value: "starred", label: "Starred First" },
+          { value: "starred", label: "Liked First" },
         ]}
       />
     </div>

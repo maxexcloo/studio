@@ -17,8 +17,8 @@ const deckCard = (m: StoreMedia): DeckCard => ({
 const ACTIONS = { accept: "skip", dislike: "dislike", like: "like" } as const;
 
 /**
- * Gallery Review: the gallery's unrated, unreviewed results dealt through the Dream deck. Star and
- * Hide rate an item as the gallery does; Skip leaves it unrated, marked reviewed.
+ * Gallery Review: the gallery's unrated, unreviewed results dealt through the Dream deck. Like and
+ * Dislike rate an item as the gallery does; Skip leaves it unrated, marked reviewed.
  */
 export function Review(props: {
   items: StoreMedia[];

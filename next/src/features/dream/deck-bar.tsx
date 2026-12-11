@@ -1,11 +1,11 @@
-import { Check, EyeOff, Flag, SkipForward, Star, Undo2 } from "lucide";
+import { Check, Flag, SkipForward, Undo2 } from "lucide";
 
 import { ActionBar, ActionButton } from "../../ui/action-bar";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { ContextMenu } from "../gallery/context-menu";
 import { REASONS, type Reason } from "./verdict";
 
-/** Undo, Hide, Star and Accept in the viewer's bar; holding or right-clicking Hide offers its reasons. */
+/** Undo, Dislike, Like and Accept in the viewer's bar; holding or right-clicking Dislike offers its reasons. */
 export function DeckBar(props: {
   canUndo: boolean;
   undo: () => void;
@@ -39,12 +39,12 @@ export function DeckBar(props: {
           },
         ]}
       >
-        <ActionButton label="Hide" isDisabled={props.disabled} onClick={() => props.dislike()}>
-          <Icon of={EyeOff} />
+        <ActionButton label="Dislike" isDisabled={props.disabled} onClick={() => props.dislike()}>
+          <Icon of={DISLIKE} />
         </ActionButton>
       </ContextMenu>
-      <ActionButton label="Star" isDisabled={props.disabled} on={props.liked} onClick={props.like}>
-        <Icon of={Star} class={{ "fill-current": props.liked }} />
+      <ActionButton label="Like" isDisabled={props.disabled} on={props.liked} onClick={props.like}>
+        <Icon of={LIKE} class={{ "fill-current": props.liked }} />
       </ActionButton>
       <ActionButton
         label={props.review ? "Skip" : "Accept"}

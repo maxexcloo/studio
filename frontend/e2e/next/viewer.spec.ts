@@ -180,7 +180,7 @@ test("Details has Edit in its header, and the title shows after saving @shared",
   await expect(details.getByText(title, { exact: true })).toBeVisible();
 });
 
-test("Star follows the shown item from one to the next and back", async ({
+test("Like follows the shown item from one to the next and back", async ({
   page,
   request,
   browserName,
@@ -203,12 +203,12 @@ test("Star follows the shown item from one to the next and back", async ({
       ? swipe(page, onwards, page.viewportSize()!.height / 2)
       : page.keyboard.press(onwards ? "ArrowRight" : "ArrowLeft");
 
-  await action(page, "Star").click();
-  await expect(action(page, "Unstar")).toHaveAttribute("aria-pressed", "true");
+  await action(page, "Like").click();
+  await expect(action(page, "Unlike")).toHaveAttribute("aria-pressed", "true");
   await move(true);
   await expect(page).toHaveURL(new RegExp(`/images/${second}$`));
-  await expect(action(page, "Star")).toHaveAttribute("aria-pressed", "false");
+  await expect(action(page, "Like")).toHaveAttribute("aria-pressed", "false");
   await move(false);
   await expect(page).toHaveURL(new RegExp(`/images/${first}$`));
-  await expect(action(page, "Unstar")).toHaveAttribute("aria-pressed", "true");
+  await expect(action(page, "Unlike")).toHaveAttribute("aria-pressed", "true");
 });

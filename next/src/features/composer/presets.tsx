@@ -201,7 +201,7 @@ export function PresetsChip() {
             <Show when={composer.kind === "image"}>
               <SwitchRow
                 label="Draft Then Upscale"
-                hint="Fast drafts; starred ones upscale 2×."
+                hint="Fast drafts; liked ones upscale 2×."
                 checked={draft().upscale}
                 onChange={(upscale) => updateDraft({ upscale })}
               />

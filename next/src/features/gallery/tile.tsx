@@ -1,21 +1,21 @@
-import { Check, EyeOff, Maximize2, MessageSquare, Pencil, Plug, Star, WandSparkles } from "lucide";
+import { Check, Maximize2, MessageSquare, Pencil, Plug, WandSparkles } from "lucide";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { displayUrl, fileUrl, placeholderOf, thumbUrl } from "../../api/media";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { LINE, type Box, type Cell } from "./layout";
 import { TileActions, TileUpscale } from "./tile-actions";
 
 type MediaCell = Extract<Cell, { type: "media" }>;
 
-const ORIGIN_MARKS: Record<string, typeof Star> = {
+const ORIGIN_MARKS: Record<string, typeof Check> = {
   chat: MessageSquare,
   mcp: Plug,
   dream: WandSparkles,
 };
-const ACTION_MARKS: Record<string, typeof Star> = {
+const ACTION_MARKS: Record<string, typeof Check> = {
   edit: Pencil,
   upscale: Maximize2,
 };
@@ -134,7 +134,7 @@ export function Tile(props: {
           </Show>
         </span>
         <Show when={starred()}>
-          <Icon of={Star} class="pop size-3.5 shrink-0 fill-star text-star drop-shadow" />
+          <Icon of={LIKE} class="pop size-3.5 shrink-0 fill-star text-star drop-shadow" />
         </Show>
         <time
           datetime={new Date(props.item.createdAt).toISOString()}
@@ -154,7 +154,7 @@ export function Tile(props: {
       </Show>
       <div class="absolute top-1.5 left-1.5 flex gap-1 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)] [&_svg]:size-3.5">
         <Show when={props.item.verdict === "hide"}>
-          <Icon of={EyeOff} />
+          <Icon of={DISLIKE} />
         </Show>
         <Show when={!props.selecting && mark()}>{(m) => <Icon of={m()} />}</Show>
       </div>

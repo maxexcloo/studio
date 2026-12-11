@@ -48,7 +48,7 @@ const restoreCard = (card: DreamCard) =>
 /** A verdict and its Undo run in order. */
 const judging = { id: "dream-verdicts" };
 /**
- * Accept or Hide All: the card leaves at once and returns if Studio refuses. A card decided
+ * Accept or Dislike All: the card leaves at once and returns if Studio refuses. A card decided
  * elsewhere already (409) stays gone and the deck refreshes.
  */
 export const useVerdict = () =>

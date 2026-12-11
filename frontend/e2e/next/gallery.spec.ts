@@ -28,7 +28,7 @@ test("Search narrows the gallery to matching prompts", async ({ page, request })
   await expect(tile(page, owlTile!)).toBeVisible();
 });
 
-test("Star in the viewer, then the Starred filter keeps only starred items", async ({
+test("Like in the viewer, then the Liked filter keeps only liked items", async ({
   page,
   request,
 }) => {
@@ -36,29 +36,29 @@ test("Star in the viewer, then the Starred filter keeps only starred items", asy
   const [other] = (await generate(request, { prompt: unique("An unrated meadow") })).results;
   await open(page, "/images");
   await tile(page, starred!).click();
-  await action(page, "Star").click();
-  await expect(action(page, "Unstar")).toBeVisible();
+  await action(page, "Like").click();
+  await expect(action(page, "Unlike")).toBeVisible();
   await closeViewer(page);
 
   const filters = await openFilters(page);
-  await pickFilter(filters, "Rating", "Starred");
+  await pickFilter(filters, "Rating", "Liked");
   await closeFilters(filters);
   await expect(tile(page, starred!)).toBeVisible();
   await expect(tile(page, other!)).toBeHidden();
-  await page.getByRole("button", { name: "Remove Starred", exact: true }).click();
+  await page.getByRole("button", { name: "Remove Liked", exact: true }).click();
   await expect(tile(page, other!)).toBeVisible();
 });
 
-test("Hide takes an item out of the gallery at once and Undo brings it back", async ({
+test("Dislike takes an item out of the gallery at once and Undo brings it back", async ({
   page,
   request,
 }) => {
   const [hidden] = (await generate(request, { prompt: unique("A hidden pier") })).results;
   await open(page, "/images");
   await tile(page, hidden!).click();
-  await action(page, "Hide").click();
+  await action(page, "Dislike").click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(action(page, "Hide")).toBeVisible();
+  await expect(action(page, "Dislike")).toBeVisible();
   await closeViewer(page);
   await expect(tile(page, hidden!)).toBeVisible();
 });
@@ -120,7 +120,7 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
   const starred = page.waitForRequest(
     (sent) => sent.method() === "POST" && new URL(sent.url()).pathname === "/api/media/bulk",
   );
-  await bar.getByRole("button", { name: "Star", exact: true }).click();
+  await bar.getByRole("button", { name: "Like", exact: true }).click();
   const body = (await starred).postDataJSON();
   expect(body).toMatchObject({ action: "star" });
   expect([...body.ids].sort()).toEqual([...results].sort());

@@ -26,8 +26,8 @@ const GROUPS: [string, [string, string][]][] = [
     "Viewer",
     [
       ["← →", "Previous & Next"],
-      ["F", "Star"],
-      ["D", "Hide"],
+      ["F", "Like"],
+      ["D", "Dislike"],
       ["E", "Edit"],
       ["U", "Upscale"],
       ["P", "Open in Composer"],
@@ -40,8 +40,8 @@ const GROUPS: [string, [string, string][]][] = [
     "Dream",
     [
       ["A", "Accept"],
-      ["F", "Star"],
-      ["X", "Hide"],
+      ["F", "Like"],
+      ["X", "Dislike"],
       ["U", "Undo"],
       ["D", "Details"],
       ["C", "Media Alone"],

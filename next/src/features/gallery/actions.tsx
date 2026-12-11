@@ -2,15 +2,12 @@ import { useNavigate } from "@solidjs/router";
 import {
   Clapperboard,
   Compass,
-  Eye,
-  EyeOff,
   Flag,
   Maximize2,
   MessageSquare,
   PenLine,
   RefreshCw,
   Share,
-  Star,
   Trash2,
   WandSparkles,
 } from "lucide";
@@ -20,7 +17,7 @@ import { toast } from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
 import { usePurge, useRating, useRestore, useTrash } from "../../queries/media";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { chatAbout } from "../chat/links";
 import { openReport } from "../viewer/report";
@@ -46,7 +43,7 @@ export function useItemActions(options: Options = {}) {
     const on = m.verdict !== "hide";
     rating.hide(m, on);
     if (on)
-      toast("Hidden", {
+      toast("Disliked", {
         action: { label: "Undo", onClick: () => rating.hide({ ...m, verdict: "hide" }, false) },
       });
   };
@@ -78,14 +75,14 @@ export function useItemActions(options: Options = {}) {
     { label: "Share", icon: icon(Share), items: menus.share(m) },
     {
       divider: true,
-      label: m.verdict === "star" ? "Unstar" : "Star",
-      icon: icon(Star),
+      label: m.verdict === "star" ? "Unlike" : "Like",
+      icon: icon(LIKE),
       hint: "F",
       onSelect: () => star(m),
     },
     {
-      label: m.verdict === "hide" ? "Unhide" : "Hide",
-      icon: icon(m.verdict === "hide" ? Eye : EyeOff),
+      label: m.verdict === "hide" ? "Undo Dislike" : "Dislike",
+      icon: icon(DISLIKE),
       hint: "D",
       onSelect: () => hide(m),
     },

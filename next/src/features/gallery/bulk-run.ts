@@ -16,7 +16,7 @@ export function useBulkRun(kind: () => Kind) {
       const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
       setSelection(kind(), failed);
       if (action === "hide")
-        toast(`${count(list.length, "Item")} Hidden`, {
+        toast(`${count(list.length, "Item")} Disliked`, {
           action: {
             label: "Undo",
             onClick: () => void bulk.mutate({ action: "neutral", ids: list }),

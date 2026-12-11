@@ -1,13 +1,13 @@
-import { Ellipsis, Eye, EyeOff, Square, Star } from "lucide";
+import { Ellipsis, Square } from "lucide";
 import { Show } from "solid-js";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 
 const BUTTON =
   "grid size-7 place-items-center rounded-full bg-black/55 text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-focus";
 
-/** Star, Hide and ⋯ over a tile for a pointer that hovers; ⋯ opens the grid's context menu at the button. */
+/** Like, Dislike and ⋯ over a tile for a pointer that hovers; ⋯ opens the grid's context menu at the button. */
 export function TileActions(props: {
   item: StoreMedia;
   onStar: (m: StoreMedia) => void;
@@ -19,8 +19,8 @@ export function TileActions(props: {
       <button
         type="button"
         tabindex="-1"
-        title={props.item.verdict === "star" ? "Unstar" : "Star"}
-        aria-label={props.item.verdict === "star" ? "Unstar" : "Star"}
+        title={props.item.verdict === "star" ? "Unlike" : "Like"}
+        aria-label={props.item.verdict === "star" ? "Unlike" : "Like"}
         class={BUTTON}
         onClick={(e) => {
           e.stopPropagation();
@@ -28,22 +28,22 @@ export function TileActions(props: {
         }}
       >
         <Icon
-          of={Star}
+          of={LIKE}
           class={["size-4", { "fill-star text-star": props.item.verdict === "star" }]}
         />
       </button>
       <button
         type="button"
         tabindex="-1"
-        title={hidden() ? "Unhide" : "Hide"}
-        aria-label={hidden() ? "Unhide" : "Hide"}
+        title={hidden() ? "Undo Dislike" : "Dislike"}
+        aria-label={hidden() ? "Undo Dislike" : "Dislike"}
         class={BUTTON}
         onClick={(e) => {
           e.stopPropagation();
           props.onHide(props.item);
         }}
       >
-        <Icon of={hidden() ? Eye : EyeOff} class="size-4" />
+        <Icon of={DISLIKE} class={["size-4", { "fill-current": hidden() }]} />
       </button>
       <button
         type="button"

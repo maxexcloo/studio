@@ -69,7 +69,7 @@ export default function Usage() {
                 <span class="truncate">{modelName(models.data, r.model)}</span>
                 <span class="text-muted tabular-nums">
                   {r.outputs} results
-                  {r.marked ? ` · ${Math.round((r.starred / r.marked) * 100)}% starred` : ""}
+                  {r.marked ? ` · ${Math.round((r.starred / r.marked) * 100)}% liked` : ""}
                   {r.failed ? ` · ${r.failed} failed` : ""}
                 </span>
               </div>

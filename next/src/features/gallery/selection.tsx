@@ -1,12 +1,12 @@
 import { Portal } from "@solidjs/web";
-import { ChevronDown, Download, EyeOff, RotateCcw, Star, Trash2, X } from "lucide";
+import { ChevronDown, Download, RotateCcw, Trash2, X } from "lucide";
 import { Show } from "solid-js";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { useCancel, useRetry } from "../../queries/jobs";
 import { usePurge, useRestore } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { useItemActions } from "./actions";
 import { useBulkRun } from "./bulk-run";
@@ -143,12 +143,12 @@ export function SelectionBar(props: {
             fallback={
               <>
                 <Button variant="ghost" size="sm" class={btn} onClick={() => run("star")}>
-                  <Icon of={Star} />
-                  Star
+                  <Icon of={LIKE} />
+                  Like
                 </Button>
                 <Button variant="ghost" size="sm" class={btn} onClick={() => run("hide")}>
-                  <Icon of={EyeOff} />
-                  Hide
+                  <Icon of={DISLIKE} />
+                  Dislike
                 </Button>
                 <Show when={props.kind === "image"}>
                   <EditMenu picked={picked()} actions={actions} keep={keep} />

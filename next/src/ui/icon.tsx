@@ -20,3 +20,6 @@ export function Icon(props: { of: IconNode; class?: JSX.ClassValue }) {
     </svg>
   );
 }
+
+/** Like and Dislike's icons everywhere (stored as star and hide). */
+export { ThumbsDown as DISLIKE, ThumbsUp as LIKE } from "lucide";
