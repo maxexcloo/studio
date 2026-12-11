@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide";
+import { Ellipsis, X } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -66,6 +66,14 @@ export function Slots(props: {
                   <span class="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-black/70 text-xs text-white tabular-nums">
                     {i() + 1}
                   </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${role}`}
+                    onClick={() => updateDraft({ references: refs().filter((_, k) => k !== i()) })}
+                    class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-black/60 text-white"
+                  >
+                    <Icon of={X} />
+                  </button>
                   <Menu
                     label={`${role} Actions`}
                     placement="bottom-start"

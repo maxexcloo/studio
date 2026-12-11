@@ -3,9 +3,11 @@ import { PencilLine, RotateCcw, X } from "lucide";
 import { Show } from "solid-js";
 import type { StoreJob } from "studio-web/types";
 
+import { duration } from "../../lib/format";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { composerKind, fromJob } from "../composer/draft";
+import { useNow } from "../queue/model";
 import type { Box } from "./layout";
 import { place } from "./tile";
 
@@ -20,15 +22,21 @@ export function WorkTile(props: {
   onClear: () => void;
 }) {
   const navigate = useNavigate();
+  const now = useNow();
   const failed = () => props.job.status === "failed";
-  const label = () =>
-    failed()
-      ? "Failed"
-      : props.job.status === "running"
-        ? `${Math.round(props.job.progress)}%`
-        : props.job.queuePosition
-          ? `Waiting · ${props.job.queuePosition} in Line`
-          : "Waiting";
+  const stopping = () => props.job.status === "cancelling";
+  const label = () => {
+    const { progress, queuePosition, retryAt, status } = props.job;
+    if (status === "failed") {
+      if (!retryAt) return "Failed";
+      const left = Math.max(0, Math.round((retryAt - now()) / 1000));
+      return left ? `Retrying in ${duration(left)}` : "Retrying…";
+    }
+    if (status === "cancelling") return "Stopping";
+    if (status === "running")
+      return progress >= 100 ? "Saving" : progress > 0 ? `${Math.round(progress)}%` : "Starting";
+    return queuePosition ? `Waiting · ${queuePosition} in Line` : "Waiting";
+  };
   return (
     <div
       data-job={props.job.id}
@@ -53,7 +61,7 @@ export function WorkTile(props: {
             </Show>
             {label()}
           </span>
-          <Show when={!failed()}>
+          <Show when={!failed() && !stopping()}>
             <button
               type="button"
               aria-label="Stop"
