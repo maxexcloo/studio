@@ -104,11 +104,13 @@ export function ViewerChrome(props: {
                 {timeLabel(it().createdAt)}, {dayLabel(it().createdAt)}
               </span>
             </p>
-            <p class="truncate text-xs text-white/60 tabular-nums">{meta(it(), props.models)}</p>
+            <p class="flex gap-2 text-xs text-white/60 tabular-nums">
+              <span class="min-w-0 flex-1 truncate">{meta(it(), props.models)}</span>
+              <span role="status" aria-label="Current Result" class="shrink-0">
+                {props.position}
+              </span>
+            </p>
           </div>
-          <span role="status" aria-label="Current Result" class="sr-only">
-            {props.position}
-          </span>
           <Show when={desktop() && it().kind === "image"}>
             <ZoomControls by={props.zoom} />
           </Show>

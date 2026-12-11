@@ -5,7 +5,7 @@ import { displayUrl, fileUrl, placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
-import { LINE, type Box, type Cell } from "./layout";
+import { LINE, LINE_MIN_WIDTH, type Box, type Cell } from "./layout";
 import { TileActions, TileThumbs, TileUpscale } from "./tile-actions";
 
 type MediaCell = Extract<Cell, { type: "media" }>;
@@ -201,7 +201,13 @@ export function Lines(props: {
   return (
     <For each={props.tiles}>
       {(t) => (
-        <Show when={t.cell.type === "media" && props.lines.get((t.cell as MediaCell).item.id)}>
+        <Show
+          when={
+            t.box.width >= LINE_MIN_WIDTH &&
+            t.cell.type === "media" &&
+            props.lines.get((t.cell as MediaCell).item.id)
+          }
+        >
           {(line) => (
             <span
               class="pointer-events-none absolute truncate px-0.5 text-xs text-muted"

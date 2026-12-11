@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
 
 import { persisted } from "../../lib/persisted";
+import { undoable } from "../../lib/undo";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, type Lora as LibraryLora } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -108,9 +109,9 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
           ...added.map((p) => ({ name: p.name, strength: p.strength, enabled: true })),
         ],
       });
-      toast(added.length === 1 ? "LoRA added" : "LoRAs added", {
-        action: { label: "Undo", onClick: () => updateDraft({ loras: before }) },
-      });
+      undoable(added.length === 1 ? "LoRA added" : "LoRAs added", () =>
+        updateDraft({ loras: before }),
+      );
     } finally {
       setFinding(false);
     }

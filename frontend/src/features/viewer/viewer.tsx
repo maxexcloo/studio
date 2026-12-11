@@ -117,7 +117,8 @@ export default function Viewer() {
       const m = items[viewer.potentialIndex];
       pswp = undefined;
       navigate(m.kind === "video" ? "/videos" : "/images", { replace: true });
-      // Closing focuses the tile it came from.
+      // Closing refreshes a Viewed filter, which what was just viewed now changes, and focuses the tile it came from.
+      if (choices(kind()).viewed) void source.refetch();
       requestAnimationFrame(() => revealTile(m.id));
     });
 

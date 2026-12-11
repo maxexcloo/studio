@@ -6,6 +6,8 @@ const GAP = 2;
 export const HEADING = [28, 40] as const;
 /** The height of a tile's Differences line. */
 export const LINE = 18;
+/** Tiles narrower than this leave the line out. */
+export const LINE_MIN_WIDTH = 150;
 /** The height of a band, the unit the grid virtualises; taller than any tile's reach into the next. */
 export const BAND = 800;
 /** Target lane widths for Small, Medium and Large tiles: [phone, desktop]. */
@@ -73,7 +75,8 @@ export function layout(
     const shortest = Math.min(...lanes);
     const at2 = lanes.findIndex((t) => t <= shortest + GAP);
     const height = lane / ratioOf(cell);
-    const line = cell.type === "media" && lines.has(cell.item.id) ? LINE : 0;
+    const line =
+      cell.type === "media" && lane >= LINE_MIN_WIDTH && lines.has(cell.item.id) ? LINE : 0;
     placed.push({
       cell,
       box: { left: at2 * (lane + GAP), top: lanes[at2], width: lane, height },
