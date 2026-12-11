@@ -108,6 +108,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/chat/conversations/{id}/messages/{messageId}": {
+    params: { "id": string; "messageId": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/civitai/bookmarks/{kind}/{id}": {
     params: { "id": string; "kind": string; };
     query: Record<string, never>;
@@ -1544,7 +1552,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "allowGeneration"?: boolean; "model"?: string; };
+    request: { "allowGeneration"?: boolean; "messageId"?: number; "model"?: string; };
     response: ChatConversation;
     transport: "json";
   };
@@ -2356,6 +2364,7 @@ export interface StudioEventMap {
   "chat.conversation.deleted": { "id": string; };
   "chat.delta": { "conversationId": string; "text": string; "turn": string; };
   "chat.message": { "conversationId": string; "message": ChatMessage; };
+  "chat.messages.deleted": { "conversationId": string; "ids": Array<number> | null; };
   "chat.messages.removed": { "after": number; "conversationId": string; };
   "chat.next-steps": ChatNextStepsWritten;
   "chat.recreation": ChatRecreation;

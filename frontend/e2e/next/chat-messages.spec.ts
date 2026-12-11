@@ -117,6 +117,35 @@ test("Fork Chat Here opens a new chat with the messages up to that reply", async
   await expect(log(page).getByText("Second answer.", { exact: true })).toHaveCount(0);
 });
 
+test("An earlier reply regenerates with a chosen model, and a reply deletes", async ({
+  page,
+  request,
+}) => {
+  const { title } = await createChat(request, "Retrying");
+  await openChat(page, title);
+  const messages = log(page);
+  await say(page, "fixture:reply First answer.");
+  await expect(messages.getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
+  await say(page, "fixture:reply Second answer.");
+  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
+
+  await messages.getByRole("button", { name: "More", exact: true }).nth(1).click();
+  await page.getByRole("menuitem", { name: "Regenerate With", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Fixture Chat", exact: true }).click();
+  await expect(page.getByText("Second answer.", { exact: true })).toHaveCount(0);
+  await expect(messages.getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
+  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(1);
+
+  await messages.getByRole("button", { name: "More", exact: true }).last().click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete Message", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(0);
+  await expect(messages.getByText("fixture:reply First answer.", { exact: true })).toBeVisible();
+});
+
 test("A running reply stops and keeps what it had", async ({ page, request }) => {
   const { title } = await createChat(request, "Stopping");
   await openChat(page, title);
