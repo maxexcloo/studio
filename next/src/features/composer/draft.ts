@@ -13,6 +13,8 @@ export type Compare = {
   axis: "model" | "seed" | "lora" | "prompt" | "size";
   values: string[];
   lora?: string;
+  /** Vary every enabled LoRA's strength together rather than one LoRA's. */
+  mix?: boolean;
 };
 export type Draft = {
   prompt: string;

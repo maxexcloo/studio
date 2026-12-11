@@ -7,6 +7,7 @@ import { checkJob, recordPrompt, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useCloudModels, useCloudUsage, useModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
+import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, type Draft } from "./draft";
 import { faces, named, usePeople } from "./people";
 import { profiles, roleOf, slots, stateOf, type Profile } from "./profile";
@@ -94,6 +95,7 @@ export function request(d: Draft, p: Profile) {
 function blockers(
   d: Draft,
   p: Profile | undefined,
+  all: Profile[],
   usage?: { used: number; limit: number } | null,
 ) {
   if (!p) return ["Loading models…"];
@@ -107,13 +109,13 @@ function blockers(
     stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
     p.cloud && usage && usage.used >= usage.limit && "Today's cloud limit is used up.",
     busy() && "Wait for the assistant to finish.",
-    d.compare && d.compare.values.length < 2 && "Add at least two values to compare.",
+    d.compare && compareProblem(d.compare, d, p, all),
   ].filter((r): r is string => !!r);
 }
 
 /** The submit label: Generate 4 Images, Edit Image, Generate Video, or Compare · N. */
 export function label(d: Draft, p: Profile | undefined, short: boolean) {
-  if (d.compare) return `Compare · ${d.compare.values.length}`;
+  if (d.compare) return `Compare · ${variantCount(d.compare, d)}`;
   if (short) return "Generate";
   if (p?.caps.kind === "video") return "Generate Video";
   if (d.references.length && p?.caps.edit) return "Edit Image";
@@ -130,8 +132,8 @@ export function useGenerate() {
   const submit = useSubmit(),
     compare = useCompareRun(),
     usage = useCloudUsage();
-  const { current } = useCurrent();
-  const reasons = () => blockers(draft(), current(), usage.data);
+  const { current, list } = useCurrent();
+  const reasons = () => blockers(draft(), current(), list(), usage.data);
   const job = () => ({
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
@@ -151,20 +153,32 @@ export function useGenerate() {
     try {
       if (d.compare) {
         const { axis, lora, values } = d.compare;
+        const base = {
+          kind: body.kind,
+          model: body.model,
+          provider: body.provider,
+          settings: { ...body.request, count: 1 },
+        };
+        const mixes = d.compare.axis === "lora" && d.compare.mix ? loraMixes(d.compare, d) : null;
         const vary = {
           axis: axis === "lora" ? "strength" : axis,
           lora,
-          base: {
-            kind: body.kind,
-            model: body.model,
-            provider: body.provider,
-            settings: { ...body.request, count: 1 },
-          },
+          base,
           values: axis === "seed" || axis === "lora" ? values.map(Number) : values,
         };
         const { id } = await compare.mutate({
           prompt: axis === "prompt" ? values[0]! : d.prompt,
-          vary,
+          ...(mixes
+            ? {
+                variants: mixes.map((mix) => ({
+                  ...base,
+                  label: mix.length
+                    ? mix.map((l) => `${l.name} ${l.strength}`).join(" + ")
+                    : "Without",
+                  settings: { ...base.settings, loras: mix },
+                })),
+              }
+            : { vary }),
         });
         navigate(`/compare/${id}`);
       } else {

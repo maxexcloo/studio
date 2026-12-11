@@ -1,5 +1,5 @@
 import { Music, WandSparkles } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { createSignal, flush, Show } from "solid-js";
 import type { ChatAssistantInputInput } from "studio-web/types";
 
 import { askAssistant, useAssistantModel } from "../../queries/composer";
@@ -9,11 +9,12 @@ import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea } from "../../ui/text-field";
+import { review, saveReview } from "../viewer/change";
 import { applyPatch, Ideas, labelOf, Suggested } from "./assistant-parts";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
-import { busy, propose, setBusy } from "./proposal";
-import { useCurrent } from "./submit";
+import { busy, propose, setBusy, stoppable } from "./proposal";
+import { useGenerate } from "./submit";
 
 /** The AI tools (prompt help): ideas for an empty prompt, otherwise suggested and custom changes, a soundtrack and a negative prompt. */
 export function AssistantChip() {
@@ -26,7 +27,8 @@ export function AssistantChip() {
 }
 
 function Tools() {
-  const { current } = useCurrent();
+  const gen = useGenerate();
+  const current = gen.current;
   const model = useAssistantModel();
   const [custom, setCustom] = createSignal(false);
   const [change, setChange] = createSignal("");
@@ -53,7 +55,8 @@ function Tools() {
     close?.();
     setBusy(status);
     try {
-      done(await askAssistant(body));
+      const out = await stoppable((signal) => askAssistant(body, signal));
+      if (out) done(out);
     } finally {
       setBusy("");
     }
@@ -63,7 +66,15 @@ function Tools() {
       "Changing Prompt…",
       input("ask-change", { change: text, ...(mode() && { mode: mode() }) }),
       close,
-      (out) => applyPatch(out.patch ?? {}),
+      (out) => {
+        applyPatch(out.patch ?? {});
+        // With Review Prompt off the change runs at once.
+        if (!review.first) {
+          setBusy("");
+          flush();
+          void gen.run();
+        }
+      },
     );
   return (
     <>
@@ -131,6 +142,9 @@ function Tools() {
                 }}
               >
                 Custom…
+              </Choice>
+              <Choice on={review.first} onClick={() => saveReview({ first: !review.first })}>
+                Review Prompt
               </Choice>
             </div>
           </Show>

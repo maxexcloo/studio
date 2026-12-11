@@ -79,12 +79,8 @@ export function PresetsChip() {
         {(close) => (
           <div class="space-y-2">
             <For
-              each={(presets.data ?? []).filter((e) => data(e).kind === composer.kind)}
-              fallback={
-                <p class="py-2 text-sm text-muted">
-                  No presets for {composer.kind === "video" ? "videos" : "images"} yet.
-                </p>
-              }
+              each={presets.data ?? []}
+              fallback={<p class="py-2 text-sm text-muted">No presets yet.</p>}
             >
               {(e) => (
                 <div class="flex items-center gap-1">
@@ -93,7 +89,15 @@ export function PresetsChip() {
                     fallback={
                       <div class="min-w-0 flex-1">
                         <Choice onClick={() => load(e, close)}>
-                          <span class="block">{e.name}</span>
+                          <span class="block">
+                            {e.name}
+                            <Show when={data(e).kind !== composer.kind}>
+                              <span class="text-xs text-muted">
+                                {" "}
+                                · {data(e).kind === "video" ? "Video" : "Image"}
+                              </span>
+                            </Show>
+                          </span>
                           <span class="block truncate text-xs text-muted">{e.description}</span>
                         </Choice>
                       </div>

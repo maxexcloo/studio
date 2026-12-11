@@ -17,7 +17,7 @@ import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { addReference, composer, draft, recreate, switchKind, updateDraft } from "./draft";
 import { PromptMentions } from "./mentions";
-import { busy, proposal, settleProposal, undoProposal } from "./proposal";
+import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
 import { useGenerate } from "./submit";
 
 const load = () => import("./panel");
@@ -204,7 +204,10 @@ export function Dock() {
                 }
               >
                 <Spinner />
-                {busy()}
+                <span class="min-w-0 flex-1 truncate">{busy()}</span>
+                <button type="button" onClick={stopAssistance} class="font-medium text-foreground">
+                  Stop
+                </button>
               </Show>
             </p>
           </Show>
