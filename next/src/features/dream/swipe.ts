@@ -26,7 +26,7 @@ export function swipe(
     stamps.dislike.style.opacity = String(Math.min(1, Math.max(0, -x / FAR)));
   };
   card.addEventListener("pointerdown", (e) => {
-    if (e.button || (e.target as Element).closest("[data-take], button, video")) return;
+    if (e.button || (e.target as Element).closest("[data-take], button")) return;
     x0 = e.clientX;
     y0 = e.clientY;
     t0 = performance.now();
