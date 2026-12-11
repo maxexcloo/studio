@@ -117,6 +117,57 @@ test("Fork Chat Here opens a new chat with the messages up to that reply", async
   await expect(log(page).getByText("Second answer.", { exact: true })).toHaveCount(0);
 });
 
+test("An earlier reply regenerates with a chosen model, and a reply deletes", async ({
+  page,
+  request,
+}) => {
+  const { title } = await createChat(request, "Retrying");
+  await openChat(page, title);
+  const messages = log(page);
+  await say(page, "fixture:reply First answer.");
+  await expect(messages.getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
+  await say(page, "fixture:reply Second answer.");
+  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
+
+  await messages.getByRole("button", { name: "More", exact: true }).nth(1).click();
+  await page.getByRole("menuitem", { name: "Regenerate With", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Fixture Chat", exact: true }).click();
+  await expect(page.getByText("Second answer.", { exact: true })).toHaveCount(0);
+  await expect(messages.getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
+  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(1);
+
+  await messages.getByRole("button", { name: "More", exact: true }).last().click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete Message", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(0);
+  await expect(messages.getByText("fixture:reply First answer.", { exact: true })).toBeVisible();
+});
+
+test("Scroll to Newest shows once the thread is scrolled up, and jumps back to the end", async ({
+  page,
+  request,
+}) => {
+  const { title } = await createChat(request, "Scrolling");
+  await openChat(page, title);
+  const lines = Array.from({ length: 60 }, (_, line) => `Line ${line + 1} of a long answer.`);
+  await say(page, `fixture:reply ${lines.join("\n\n")}`);
+  const newest = log(page).getByText("Line 60 of a long answer.", { exact: true });
+  await expect(newest).toBeInViewport();
+  const jump = page.getByRole("button", { name: "Scroll to Newest", exact: true });
+  await expect(jump).toBeHidden();
+
+  await log(page).evaluate((element) => {
+    element.closest(".overflow-y-auto")!.scrollTop = 0;
+  });
+  await expect(jump).toBeVisible();
+  await jump.click();
+  await expect(newest).toBeInViewport();
+  await expect(jump).toBeHidden();
+});
+
 test("A running reply stops and keeps what it had", async ({ page, request }) => {
   const { title } = await createChat(request, "Stopping");
   await openChat(page, title);
