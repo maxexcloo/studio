@@ -1,5 +1,6 @@
 import { ImagePlus, Search, Upload } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
 import { fileUrl, thumbUrl } from "../../api/media";
 import { useUpload } from "../../queries/composer";
@@ -11,8 +12,9 @@ import { Segmented } from "../../ui/segmented";
 import { TabList } from "../../ui/tabs";
 import { TextField } from "../../ui/text-field";
 import { Chip } from "./chip";
-import { composer, draft, updateDraft } from "./draft";
+import { addItemReference, composer, draft, referenceOf, updateDraft } from "./draft";
 import { slots, takesBoth, type VideoMode } from "./profile";
+import { fresh, ReferenceFilters, type PickerFilter } from "./reference-filters";
 import { Grid } from "./reference-grid";
 import { Slots } from "./reference-slots";
 import { useCurrent } from "./submit";
@@ -54,20 +56,22 @@ function Picker(props: { roles: string[]; close: () => void }) {
   const upload = useUpload();
   const [tab, setTab] = createSignal<"gallery" | "uploads">("gallery");
   const [q, setQ] = createSignal("");
+  const [filters, setFilters] = createSignal<PickerFilter>(fresh);
   const [replacing, setReplacing] = createSignal<number | null>(null);
   const [preview, setPreview] = createSignal<number | null>(null);
   const refs = () => draft().references;
   const full = () => refs().length >= props.roles.length && replacing() === null;
-  const pick = (id: number) => {
+  const pick = async (m: StoreMedia) => {
     const at = replacing();
     if (at !== null) {
+      const id = await referenceOf(m);
       updateDraft({ references: refs().map((r, i) => (i === at ? id : r)) });
       setReplacing(null);
       return;
     }
-    if (refs().includes(id)) return updateDraft({ references: refs().filter((r) => r !== id) });
+    if (refs().includes(m.id)) return updateDraft({ references: refs().filter((r) => r !== m.id) });
     if (full()) return;
-    updateDraft({ references: [...refs(), id] });
+    await addItemReference(m);
     // Single-picture models are done after one pick.
     if (props.roles.length === 1) props.close();
   };
@@ -159,6 +163,9 @@ function Picker(props: { roles: string[]; close: () => void }) {
             class="text-base md:text-sm"
           />
         </div>
+        <Show when={tab() === "gallery"}>
+          <ReferenceFilters value={filters()} onChange={setFilters} />
+        </Show>
         <Loading
           fallback={
             <p class="flex items-center gap-2 py-6 text-sm text-muted">
@@ -171,7 +178,11 @@ function Picker(props: { roles: string[]; close: () => void }) {
             filter={
               tab() === "uploads"
                 ? { origin: "upload", q: q() || undefined }
-                : { kind: "image", q: q() || undefined }
+                : {
+                    ...filters(),
+                    verdict: filters().verdict || undefined,
+                    q: q() || undefined,
+                  }
             }
             picked={refs()}
             onPick={pick}

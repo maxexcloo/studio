@@ -1,6 +1,8 @@
 // The composer's one draft per output: the dock's prompt and the chips read and write it.
 // Switching between Image and Video keeps each output's own draft; both survive a reload.
 import { createSignal, createStore, snapshot } from "solid-js";
+import { toast } from "solid-sonner";
+import { api } from "studio-web/client";
 import type { ChatRecreation, StoreMedia } from "studio-web/types";
 
 import { aspectOf } from "../../api/media";
@@ -124,7 +126,21 @@ export function clearDraft() {
 /** Recreate in Composer: an item's prompt, settings, LoRAs and references, with it as the parent. */
 export function recreate(m: StoreMedia) {
   const p = m.settings,
-    kind = m.kind as Kind;
+    kind = m.kind as Kind,
+    before = snapshot(composer[kind]);
+  if (before.prompt.trim() && before.prompt !== m.prompt)
+    toast("Draft replaced", {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setComposer((c) => {
+            c[kind] = before;
+          });
+          touch();
+        },
+      },
+    });
+  const roles = p.references ?? [];
   setComposer((c) => {
     c.kind = kind;
     c[kind] = {
@@ -139,6 +155,8 @@ export function recreate(m: StoreMedia) {
       seed: p.seed ? String(p.seed) : "",
       sampler: p.sampler,
       loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
+      references: roles.map((r) => r.id),
+      videoMode: roles.some((r) => r.role === "reference") ? "references" : "frames",
       parentId: m.id,
     };
   });
@@ -169,6 +187,20 @@ export function stageRecreation(id: number, r: ChatRecreation, image: boolean) {
     };
   });
   touch();
+}
+
+/** The picture a reference takes from an item: an image as it is, a video as its last frame. */
+export async function referenceOf(m: StoreMedia) {
+  if (m.kind !== "video") return m.id;
+  const frame = await api.request("POST /api/reference-assets/from-gallery", {
+    body: { mediaId: m.id, at: Math.max(0, m.duration - 0.1) },
+  });
+  return frame.id;
+}
+
+/** Adds an item (a video as a frame) as a reference to the draft. */
+export async function addItemReference(m: StoreMedia) {
+  addReference(await referenceOf(m));
 }
 
 /** Animate in Composer: the video draft starts from the item as its first frame. */
