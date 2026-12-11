@@ -41,11 +41,9 @@ test("A deleted result moves to Trash and comes back from it", async ({ page, re
   await tile(page, media!).click();
   await viewerReady(page);
   await action(page, "More").click();
-  await pick(page, "Delete");
-  const confirm = page.getByRole("dialog", { name: "Move to Trash", exact: true });
-  await expect(confirm).toContainText("Items stay in Trash until you delete them permanently.");
-  await confirm.getByRole("button", { name: "Move to Trash", exact: true }).click();
-  await expect(confirm).toBeHidden();
+  await pick(page, "Move to Trash");
+  await expect(page.getByText("Moved to Trash", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
   // Deleting leaves the viewer on a neighbour, so the gallery is opened afresh.
   await open(page, "/images");
   await expect(tile(page, media!)).toBeHidden();

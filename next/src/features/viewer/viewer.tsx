@@ -21,7 +21,7 @@ import { usePosition } from "./position";
 import { ready } from "./rows";
 import { modal, onSlide, slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
 
-const [layout, saveLayout] = persisted("viewer", { panel: true });
+const [layout, saveLayout] = persisted("viewer", { panel: false });
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
 export default function Viewer() {
@@ -245,7 +245,7 @@ export default function Viewer() {
     { keys: "/", label: "Edit Prompt", run: () => item()?.prompt && setPrompting(true) },
     { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
     { keys: "ArrowUp", label: "Details", run: showDetails },
-    { keys: "Delete", label: "Delete", run: () => item() && actions.remove(item()!) },
+    { keys: "Delete", label: "Move to Trash", run: () => item() && actions.remove(item()!) },
     ...zoom,
     {
       keys: "Escape",
@@ -280,7 +280,6 @@ export default function Viewer() {
             strip={strip()}
             zoom={zoom}
             onClose={() => pswp?.close()}
-            onHidePanel={() => saveLayout({ panel: false })}
             onPick={goTo}
             onRun={setFollowing}
             onStar={() => star(it())}
