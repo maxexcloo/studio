@@ -9,8 +9,11 @@ import { openReport } from "../viewer/report";
 import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
 import { Behind, Front } from "./deck-stage";
-import { flyOut, swipe } from "./swipe";
+import { flyOut, swipe, type Fling, type Stamps } from "./swipe";
 import type { Mark, Reason, Verdict } from "./verdict";
+
+const VERDICTS: Record<Fling, Verdict> = { right: "accept", left: "dislike", up: "like" };
+const FLINGS: Record<Verdict, Fling> = { accept: "right", dislike: "left", like: "up" };
 
 /** A card in the deck: Dream's cards and Review's gallery items both reduce to this. */
 export type DeckCard = {
@@ -95,7 +98,7 @@ export function Deck(props: {
   let front: HTMLDivElement | undefined,
     back: HTMLDivElement | undefined,
     leaving = false;
-  const stamps = {} as { accept: HTMLElement; dislike: HTMLElement };
+  const stamps = {} as Stamps;
   const reset = () => {
     setMarks((m) => {
       for (const id of Object.keys(m)) delete m[Number(id)];
@@ -113,14 +116,13 @@ export function Deck(props: {
       marks: Object.fromEntries(ids().map((id) => [id, { ...marks[id] }])),
       reason,
     };
-    if (front) await flyOut(front, action === "dislike" ? -1 : 1);
+    if (front) await flyOut(front, FLINGS[action]);
     props.onJudge(c, action, judged);
     reset();
     flush();
     front?.getAnimations().forEach((a) => a.cancel());
-    for (const el of [front, back, stamps.accept, stamps.dislike])
-      el?.style.removeProperty("transform");
-    for (const el of [front, stamps.accept, stamps.dislike]) el?.style.removeProperty("opacity");
+    for (const el of [front, back]) el?.style.removeProperty("transform");
+    for (const el of [front, ...Object.values(stamps)]) el?.style.removeProperty("opacity");
     leaving = false;
   };
   createEffect(() => card()?.id, reset);
@@ -155,11 +157,11 @@ export function Deck(props: {
                   swipe(
                     el,
                     stamps,
-                    (dir) => void judge(dir > 0 ? "accept" : "dislike"),
-                    (up) => (up ? props.details && setDetails(true) : setBare((b) => !b)),
+                    (to) => void judge(VERDICTS[to]),
+                    () => props.details && setDetails(true),
                   );
                 }}
-                class="absolute inset-0 grid touch-none grid-cols-[minmax(0,1fr)] place-items-center"
+                class="absolute inset-0 grid touch-none grid-cols-[minmax(0,1fr)] place-items-center select-none [-webkit-touch-callout:none]"
               >
                 <Front
                   kind={c().kind}
@@ -188,19 +190,28 @@ export function Deck(props: {
                     </button>
                   </Show>
                 </Front>
-                <Stamp ref={(el) => (stamps.accept = el)} class="left-6 -rotate-12">
-                  Accept
+                <Stamp ref={(el) => (stamps.right = el)} class="top-16 left-6 -rotate-12">
+                  {props.review ? "Skip" : "Accept"}
                 </Stamp>
-                <Stamp ref={(el) => (stamps.dislike = el)} class="right-6 rotate-12">
+                <Stamp ref={(el) => (stamps.left = el)} class="top-16 right-6 rotate-12">
                   Dislike
+                </Stamp>
+                <Stamp ref={(el) => (stamps.up = el)} class="bottom-28 left-1/2 -translate-x-1/2">
+                  Like
                 </Stamp>
               </div>
               <Show when={props.details}>
                 {(render) =>
                   render()({
-                    card: c(),
-                    media: media()[focus()],
-                    open: details(),
+                    get card() {
+                      return c();
+                    },
+                    get media() {
+                      return media()[focus()];
+                    },
+                    get open() {
+                      return details();
+                    },
                     onOpenChange: setDetails,
                     onReport: report,
                   })
@@ -249,7 +260,7 @@ const Stamp = (props: { ref: (el: HTMLElement) => void; class: string; children:
   <span
     ref={props.ref}
     class={[
-      "pointer-events-none absolute top-16 rounded-md border-2 border-white bg-black/40 px-3 py-1 text-lg font-medium text-white opacity-0",
+      "pointer-events-none absolute rounded-md border-2 border-white bg-black/40 px-3 py-1 text-lg font-medium text-white opacity-0",
       props.class,
     ]}
   >
