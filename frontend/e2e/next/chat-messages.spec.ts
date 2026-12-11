@@ -146,6 +146,28 @@ test("An earlier reply regenerates with a chosen model, and a reply deletes", as
   await expect(messages.getByText("fixture:reply First answer.", { exact: true })).toBeVisible();
 });
 
+test("Scroll to Newest shows once the thread is scrolled up, and jumps back to the end", async ({
+  page,
+  request,
+}) => {
+  const { title } = await createChat(request, "Scrolling");
+  await openChat(page, title);
+  const lines = Array.from({ length: 60 }, (_, line) => `Line ${line + 1} of a long answer.`);
+  await say(page, `fixture:reply ${lines.join("\n\n")}`);
+  const newest = log(page).getByText("Line 60 of a long answer.", { exact: true });
+  await expect(newest).toBeInViewport();
+  const jump = page.getByRole("button", { name: "Scroll to Newest", exact: true });
+  await expect(jump).toBeHidden();
+
+  await log(page).evaluate((element) => {
+    element.closest(".overflow-y-auto")!.scrollTop = 0;
+  });
+  await expect(jump).toBeVisible();
+  await jump.click();
+  await expect(newest).toBeInViewport();
+  await expect(jump).toBeHidden();
+});
+
 test("A running reply stops and keeps what it had", async ({ page, request }) => {
   const { title } = await createChat(request, "Stopping");
   await openChat(page, title);
