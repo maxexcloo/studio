@@ -15,6 +15,7 @@ export type RecordData = {
   actions?: string[];
   base?: string;
   cover?: number;
+  defaults?: Record<string, string | number>;
   enabled?: boolean;
   family?: string;
   guidance?: string;

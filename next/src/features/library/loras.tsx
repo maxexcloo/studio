@@ -2,6 +2,7 @@ import { Globe, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { LibraryEntry } from "studio-web/types";
 
+import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import {
   useCheckUpdates,
@@ -113,10 +114,19 @@ export function Loras() {
             <RecordRow
               name={l.name}
               flags={l.uncensored ? ["Uncensored"] : []}
+              cover={dataOf(l).cover}
               meta={meta(l)}
               onOpen={() => openEditor({ entry: l })}
               trailing={l.installed ? <Rating name={l.id} /> : undefined}
               menu={menu(l, [
+                ...(dataOf(l).triggers?.length
+                  ? [
+                      {
+                        label: "Copy Trigger Words",
+                        onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
+                      },
+                    ]
+                  : []),
                 { label: "Test…", disabled: !l.installed, onSelect: () => setTesting(l) },
                 ...(dataOf(l).source
                   ? [

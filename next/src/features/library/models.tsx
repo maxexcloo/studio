@@ -21,6 +21,7 @@ import { DialogFooter, Modal } from "../../ui/modal";
 import { setBrowsing } from "../browse/open";
 import { useModelInComposer } from "./compose";
 import { Pending } from "./downloads";
+import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { GuideDialog } from "./guide-dialog";
 import { Heading, Nothing, RecordRow, Rows, Toolbar } from "./parts";
@@ -61,6 +62,7 @@ export function Models() {
   const names = useModels();
   const act = useRadianceAction();
   const fleet = useFleet();
+  const records = useLibraryItems(() => "models");
   const bindings = useLibraryItems(() => "guide-bindings");
   const guides = useLibraryItems(() => "guides");
   const [guiding, setGuiding] = createSignal<string>();
@@ -152,6 +154,27 @@ export function Models() {
                       },
                     ]
                   : []),
+                {
+                  label: "Edit",
+                  onSelect: () => {
+                    const saved = records.data?.find((r) => r.id === m.id);
+                    openEditor(
+                      saved
+                        ? { entry: saved }
+                        : {
+                            entry: {
+                              ...blank("models"),
+                              id: m.id,
+                              name: modelName(names.data, m.id),
+                              data: {
+                                kind: output(m) ?? (m.capabilities?.chat ? "chat" : "image"),
+                              },
+                            },
+                            isNew: true,
+                          },
+                    );
+                  },
+                },
                 { label: "Guide…", onSelect: () => setGuiding(m.id) },
                 {
                   label: "Load",

@@ -7,6 +7,7 @@ import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { SECTIONS } from "../composer/phrases";
 import { PersonFields } from "../people/person-fields";
+import { ModelFields } from "./model-fields";
 import type { RecordData } from "./parts";
 
 const TYPES = [
@@ -161,6 +162,9 @@ export function Fields(props: {
           value={d().source ?? ""}
           onChange={(source) => props.set({ source: source || undefined })}
         />
+      </Match>
+      <Match when={props.kind === "models"}>
+        <ModelFields data={d()} set={props.set} />
       </Match>
       <Match when={props.kind === "phrases"}>
         <Labelled label="Section">
