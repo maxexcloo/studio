@@ -19,6 +19,10 @@
 - Phones swipe between the header's pages through the native scroll-snap pager. A page or view whose content swipes sideways (Dream, gallery Review) calls `holdSwipes` while it shows; horizontal scrollers inside pages use `overscroll-x-contain`.
 - On iOS, in Safari or installed, every route change replaces the history entry, so the edge swipe has nothing in Studio to go back into; elsewhere routes push and browser Back steps through pages, the viewer and narrowing. Studio's own Back and Close buttons navigate to their destination, never through history. This replaces the frontend's iOS edge-swipe rule.
 
+### Tiles
+
+- A tap on a gallery tile opens the viewer at once and nothing on a tile waits for a second tap, so a tile has no double-tap; liking there is the thumbs buttons. A phone hold opens the item menu after 400 ms.
+
 ### Dismissing
 
 - Every sheet, modal and layer closes on a tap or click on its backdrop, which never reaches the page beneath. A backdrop needs `cursor-pointer` and its own native tap listener (`ui/backdrop.ts`), because iOS sends no click for a tap on a non-interactive element.

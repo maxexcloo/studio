@@ -116,7 +116,7 @@ export default function Viewer() {
       if (!pswp) return;
       const m = items[viewer.currIndex];
       pswp = undefined;
-      navigate(m.kind === "video" ? "/videos" : "/images");
+      navigate(m.kind === "video" ? "/videos" : "/images", { replace: true });
       // Closing focuses the tile it came from.
       requestAnimationFrame(() => revealTile(m.id));
     });
