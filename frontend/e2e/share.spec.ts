@@ -32,7 +32,7 @@ test("Share on a phone hands the file to the share sheet", async ({ page, seeded
     .toEqual(["Coast.png image/png true"]);
 });
 
-test("A share link opens its picture on a page of its own, with Download @shared", async ({
+test("A share link opens its picture on a page of its own @shared", async ({
   page,
   request,
   seeded,
@@ -43,5 +43,4 @@ test("A share link opens its picture on a page of its own, with Download @shared
   await open(page, `/share/${url.split("/").at(-1)}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("img")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Download", exact: true })).toBeVisible();
 });

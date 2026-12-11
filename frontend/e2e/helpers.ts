@@ -1,4 +1,4 @@
-// Locators for the Solid app at /next, whose names differ from the current app's.
+// Locators and actions the specs share.
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, isPhone } from "./fixtures";
