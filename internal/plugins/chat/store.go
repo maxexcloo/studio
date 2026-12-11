@@ -29,6 +29,17 @@ type Message struct {
 	radiance.ChatMessage
 	// Images are the media IDs of the images a user message carries.
 	Images []int64 `json:"images,omitempty"`
+	Stats  *Stats  `json:"stats,omitempty"`
+}
+
+// Stats is how an assistant message was written: its model, its length in tokens (as the server
+// counted them, else its streamed pieces) and, in milliseconds, how long until its first token
+// and in all.
+type Stats struct {
+	Model        string `json:"model"`
+	OutputTokens int    `json:"outputTokens"`
+	FirstTokenMS int64  `json:"firstTokenMs,omitempty"`
+	DurationMS   int64  `json:"durationMs"`
 }
 
 const fields = "id,title,model,status,error,turn,updated_at,context_from"
@@ -108,7 +119,8 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 		data, err := json.Marshal(struct {
 			radiance.ChatMessage
 			Images []int64 `json:"images,omitempty"`
-		}{rest, m.Images})
+			Stats  *Stats  `json:"stats,omitempty"`
+		}{rest, m.Images, m.Stats})
 		if err != nil {
 			return nil, err
 		}

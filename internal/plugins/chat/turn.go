@@ -287,24 +287,39 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.Publish(account, "thinking", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
 		})
 		var written strings.Builder
+		started, first, pieces := time.Now(), time.Time{}, 0
+		piece := func() {
+			if first.IsZero() {
+				first = time.Now()
+			}
+			pieces++
+		}
 		// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
-		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(ctx, thinking.add), radiance.Uncapped), c.Model, history, offered, func(text string) {
+		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(ctx, func(text string) {
+			piece()
+			thinking.add(text)
+		}), radiance.Uncapped), c.Model, history, offered, func(text string) {
+			piece()
 			written.WriteString(text)
 			deltas.add(text)
 		})
 		thinking.close()
 		deltas.close()
+		stats := &Stats{Model: c.Model, OutputTokens: cmp.Or(reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}
+		if !first.IsZero() {
+			stats.FirstTokenMS = first.Sub(started).Milliseconds()
+		}
 		// A stopped or broken reply keeps the text written so far.
 		if err != nil && written.Len() > 0 {
-			return &Message{Role: "assistant", Content: written.String()}, err
+			return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: written.String()}, Stats: stats}, err
 		}
 		if err != nil {
 			return nil, err
 		}
 		if len(reply.Calls) == 0 {
-			return &Message{ChatMessage: reply}, nil
+			return &Message{ChatMessage: reply, Stats: stats}, nil
 		}
-		items := []Message{{ChatMessage: reply}}
+		items := []Message{{ChatMessage: reply, Stats: stats}}
 		// Images a tool returned follow its results as a message the model sees but chat doesn't keep.
 		var seen []string
 		for _, call := range reply.Calls {
