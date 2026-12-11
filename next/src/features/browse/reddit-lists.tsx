@@ -86,6 +86,7 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
             .map((f) => ({
               label: f.name,
               checked: holds(f, m()),
+              keepOpen: true,
               onSelect: () =>
                 edit(
                   f,
@@ -98,6 +99,7 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
       {
         label: m().kind === "user" ? "Users" : "Subreddits",
         checked: on(),
+        keepOpen: true,
         onSelect: () => bookmark.mutate({ kind: m().kind, name: m().name, saved: on() }),
       },
       ...(m().kind === "subreddit"
