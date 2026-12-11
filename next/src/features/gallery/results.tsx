@@ -23,6 +23,7 @@ import {
   choose,
   clearFilters,
   filterOf,
+  listsWork,
   selecting,
   setTransient,
   TILES,
@@ -79,12 +80,7 @@ export function Results(props: {
     ).filter((m) => (trash() ? !!m.deletedAt : !m.deletedAt)),
   );
   const work = createMemo(() =>
-    (c().view === "all" && !c().q.trim() && !c().rating && !jumped() && !transient(props.kind).set
-      ? jobs.isSuccess
-        ? (jobs.data ?? [])
-        : []
-      : []
-    ).filter(
+    (listsWork(props.kind) ? (jobs.isSuccess ? (jobs.data ?? []) : []) : []).filter(
       (j) =>
         j.kind === props.kind &&
         ACTIVE.includes(j.status) &&
@@ -105,11 +101,11 @@ export function Results(props: {
   const cells = createMemo((): Cell[] => [
     ...work().flatMap((job) => {
       const [w, h] = (job.requestSummary?.aspectRatio || "1:1").split(":").map(Number);
-      // A running job shows a tile per result; a waiting one, a single tile.
+      // A job shows a tile per result it will make; a failed one, a single tile.
       return Array.from(
         {
           length:
-            job.kind === "video" || job.status !== "running" ? 1 : (job.requestSummary?.count ?? 1),
+            job.kind === "video" || job.status === "failed" ? 1 : (job.requestSummary?.count ?? 1),
         },
         (_, index) => ({
           type: "work" as const,

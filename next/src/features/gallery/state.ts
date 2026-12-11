@@ -123,6 +123,12 @@ const transients = {
 } as const;
 export const transient = (kind: Kind) => transients[kind][0]();
 export const setTransient = (kind: Kind, t: Transient) => transients[kind][1](t);
+/** Whether the list can lead with queued work: not under a search, rating, date jump or set. */
+export const listsWork = (kind: Kind) => {
+  const c = choices(kind),
+    t = transient(kind);
+  return c.view === "all" && !c.q.trim() && !c.rating && !t.jump && !t.set;
+};
 
 /** A link's `?ids=` or `?origin=&origin-ref=` narrows the gallery until the chip is removed; true when it did. */
 export function narrowFromLink(kind: Kind, search: string) {

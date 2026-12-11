@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, open, test, unique } from "../fixtures";
 
 test("Build adds phrases by label, applies a pack over their sections and removes one", async ({
@@ -47,4 +49,59 @@ test("The reference picker lists in the chosen order and numbers a pick @shared"
     .first()
     .click();
   await expect(page.getByRole("button", { pressed: true })).toHaveCount(1);
+});
+
+const jobPosts = (page: Page) => {
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname === "/api/jobs") posts.push(r.url());
+  });
+  return posts;
+};
+
+test("Cmd or Ctrl+Enter in the prompt sends the draft @shared", async ({ page }) => {
+  await open(page, "/create");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A lighthouse"));
+  const sent = page.waitForRequest(
+    (r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/jobs",
+  );
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await sent;
+});
+
+test("A double tap on the compact Send queues one job", async ({ page }) => {
+  const posts = jobPosts(page);
+  await open(page, "/create");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A red kite"));
+  await open(page, "/images");
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/jobs",
+  );
+  await page.getByRole("button", { name: "Generate", exact: true }).dblclick();
+  await answered;
+  expect(posts).toHaveLength(1);
+});
+
+test("Generate waits for a reference upload to finish @shared", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/reference-assets/upload", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, "/create");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A paper boat"));
+  await page.getByRole("button", { name: "References", exact: true }).click();
+  await page.locator("input[type=file]").setInputFiles({
+    name: "dot.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  });
+  const generate = page.getByRole("button", { name: /^(Generate|Edit)/, includeHidden: true });
+  await expect(generate).toHaveAttribute("aria-disabled", "true");
+  release();
+  await expect(generate).not.toHaveAttribute("aria-disabled", "true");
 });
