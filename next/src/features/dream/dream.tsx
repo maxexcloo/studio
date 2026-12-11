@@ -8,6 +8,7 @@ import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { Page } from "../../ui/page";
 import { Select } from "../../ui/select";
 import { TabList } from "../../ui/tabs";
 import { scrollers } from "../shell/pages";
@@ -34,7 +35,7 @@ export default function Dream() {
   });
   return (
     <div class="flex h-full flex-col">
-      <div class="mx-auto flex h-12 w-full max-w-5xl shrink-0 items-center gap-1 px-2 md:px-6">
+      <Page class="flex h-12 max-w-5xl shrink-0 items-center gap-1">
         <Show
           when={desktop()}
           fallback={
@@ -79,7 +80,7 @@ export default function Dream() {
             },
           ]}
         />
-      </div>
+      </Page>
       <div
         ref={scroller}
         class={[

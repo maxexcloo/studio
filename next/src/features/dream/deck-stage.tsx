@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import type { StoreMedia } from "studio-web/types";
 
 import { CardFace } from "./card";
@@ -19,6 +20,7 @@ export function Front(props: {
   onScrub: (i: number) => void;
   onImageTap: (e: MouseEvent) => void;
   onWhy: () => void;
+  children?: JSX.Element;
 }) {
   const ratio = () =>
     fit(
@@ -27,12 +29,10 @@ export function Front(props: {
         : props.media[0],
     );
   return (
-    <div
-      class="max-h-full"
-      style={{ width: `min(100cqw, 100cqh * ${ratio()})`, "aspect-ratio": String(ratio()) }}
-    >
+    <div class="size-full">
       <CardFace
         front
+        ratio={ratio()}
         prompt={props.prompt}
         caption={props.caption}
         media={props.media}
@@ -43,7 +43,9 @@ export function Front(props: {
         onScrub={props.onScrub}
         onImageTap={props.onImageTap}
         onWhy={props.onWhy}
-      />
+      >
+        {props.children}
+      </CardFace>
     </div>
   );
 }
@@ -51,14 +53,9 @@ export function Front(props: {
 export function Behind(props: { card: DeckCard }) {
   const first = () => props.card.media[0];
   return (
-    <div
-      class="max-h-full"
-      style={{
-        width: `min(100cqw, 100cqh * ${fit(first())})`,
-        "aspect-ratio": String(fit(first())),
-      }}
-    >
+    <div class="size-full">
       <CardFace
+        ratio={fit(first())}
         prompt={props.card.prompt}
         caption={props.card.caption}
         media={props.card.media.slice(0, 1)}

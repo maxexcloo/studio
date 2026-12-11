@@ -23,7 +23,7 @@ export function Projects() {
   const location = useLocation();
   const open = () => Number(location.pathname.split("/")[3]) || undefined;
   return (
-    <div class="mx-auto max-w-5xl space-y-3 px-3 pb-8 md:px-6">
+    <div class="mx-auto max-w-5xl space-y-3 px-(--page-inset) pb-8">
       <div class="flex items-center gap-2 py-1">
         <p class="flex-1 text-sm text-muted">Dream takes turns between your enabled projects.</p>
         <Button size="sm" onClick={() => setEditing("new")}>

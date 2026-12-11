@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Check, Play, Star, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { DreamCard, StoreMedia } from "studio-web/types";
@@ -37,9 +38,11 @@ export const whyLine = (card: DreamCard, project?: string) =>
 
 type FaceProps = {
   prompt: string;
-  /** The line under the prompt that opens Details. */
+  /** Beside the prompt; the row opens Details. */
   caption: string;
   media: StoreMedia[];
+  /** The shown take's width over height. */
+  ratio: number;
   /** The top card: it plays, takes are interactive and chrome can hide. */
   front?: boolean;
   focus?: number;
@@ -49,9 +52,10 @@ type FaceProps = {
   onScrub?: (i: number) => void;
   onImageTap?: (e: MouseEvent) => void;
   onWhy?: () => void;
+  children?: JSX.Element;
 };
 
-/** A card: the shown take fills it, with the prompt and Why above and the takes over the bottom edge. */
+/** A card: one row above the media with the prompt and Why, the shown take unobstructed below it and the takes over its bottom edge. */
 export function CardFace(props: FaceProps) {
   const shown = () => props.media[Math.min(props.focus ?? 0, props.media.length - 1)];
   const mark = (m: StoreMedia): Mark => props.marks?.[m.id] ?? {};
@@ -63,80 +67,93 @@ export function CardFace(props: FaceProps) {
     if (take) props.onScrub?.(Number(take.dataset.take));
   };
   return (
-    <div class="relative size-full overflow-hidden rounded-lg bg-surface shadow-[0_12px_40px_rgb(0_0_0/0.35)]">
-      <Show when={shown()}>
-        {(m) => (
-          <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
-            <Show when={m().kind === "video" && props.front} fallback={<Still media={m()} />}>
-              <Clip media={m()} />
-            </Show>
-          </div>
-        )}
-      </Show>
-      <div
+    <div class="flex size-full flex-col gap-1">
+      <button
+        type="button"
+        aria-label="Details"
+        onClick={() => props.onWhy?.()}
         class={[
-          "pointer-events-none absolute inset-x-0 top-0 bg-linear-to-b from-black/75 to-transparent px-4 pt-3 pb-10 text-white transition-opacity duration-(--duration-base)",
-          { "opacity-0": props.bare },
+          "flex h-8 w-full shrink-0 items-center gap-2 rounded-sm text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
+          { "pointer-events-none opacity-0": props.bare },
         ]}
       >
-        <p class="line-clamp-2 text-sm leading-snug">{props.prompt}</p>
-        <button
-          type="button"
-          onClick={() => props.onWhy?.()}
-          class="pointer-events-auto -mx-1 mt-0.5 flex min-h-8 max-w-full items-center gap-1 truncate rounded-sm px-1 text-xs text-white/70 hover:text-white focus-visible:status-focused"
-        >
-          {props.caption}
-        </button>
-      </div>
-      <Show when={props.media.length > 1}>
+        <span class="min-w-0 flex-1 truncate">{props.prompt}</span>
+        <span class="max-w-[45%] shrink-0 truncate text-xs text-muted">{props.caption}</span>
+      </button>
+      <div class="grid min-h-0 flex-1 justify-center" style={{ "container-type": "size" }}>
         <div
-          onPointerMove={scrub}
-          class={[
-            "absolute inset-x-0 bottom-0 flex touch-none items-end justify-center gap-1.5 bg-linear-to-t from-black/60 to-transparent px-2 pt-10 pb-3 transition-opacity duration-(--duration-base)",
-            { "pointer-events-none opacity-0": props.bare },
-          ]}
+          class="relative max-h-full overflow-hidden rounded-lg bg-surface shadow-[0_12px_40px_rgb(0_0_0/0.35)]"
+          style={{
+            width: `min(100cqw, 100cqh * ${props.ratio})`,
+            "aspect-ratio": String(props.ratio),
+          }}
         >
-          <For each={props.media}>
-            {(m, i) => (
-              <button
-                type="button"
-                data-take={i()}
-                aria-label={`Take ${i() + 1}`}
-                aria-pressed={mark(m).selected ? "true" : "false"}
-                onClick={() => props.onTake?.(i())}
-                class={[
-                  "relative h-14 overflow-hidden rounded-sm bg-black/40 outline-none focus-visible:status-focused md:h-16",
-                  {
-                    "ring-2 ring-white": !!mark(m).selected,
-                    "outline-2 outline-offset-2 outline-white/60":
-                      props.front && i() === props.focus,
-                  },
-                ]}
-                style={{ "aspect-ratio": `${m.width} / ${m.height}` }}
-              >
-                <img src={thumbUrl(m)} alt="" draggable={false} class="size-full object-cover" />
-                <Show when={mark(m).selected}>
-                  <Icon
-                    of={Check}
-                    class="tick absolute top-0.5 right-0.5 rounded-full bg-white p-0.5 text-black"
-                  />
+          <Show when={shown()}>
+            {(m) => (
+              <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
+                <Show when={m().kind === "video" && props.front} fallback={<Still media={m()} />}>
+                  <Clip media={m()} />
                 </Show>
-                <Show when={mark(m).liked}>
-                  <Icon
-                    of={Star}
-                    class="pop absolute bottom-0.5 left-0.5 size-3.5 fill-white text-white"
-                  />
-                </Show>
-                <Show when={m.kind === "video"}>
-                  <span class="absolute right-0.5 bottom-0.5 rounded-xs bg-black/60 px-1 text-xs text-white tabular-nums">
-                    {duration(m.duration)}
-                  </span>
-                </Show>
-              </button>
+              </div>
             )}
-          </For>
+          </Show>
+          {props.children}
+          <Show when={props.media.length > 1}>
+            <div
+              onPointerMove={scrub}
+              class={[
+                "absolute inset-x-0 bottom-0 flex touch-none items-end justify-center gap-1.5 bg-linear-to-t from-black/60 to-transparent px-2 pt-10 pb-3 transition-opacity duration-(--duration-base)",
+                { "pointer-events-none opacity-0": props.bare },
+              ]}
+            >
+              <For each={props.media}>
+                {(m, i) => (
+                  <button
+                    type="button"
+                    data-take={i()}
+                    aria-label={`Take ${i() + 1}`}
+                    aria-pressed={mark(m).selected ? "true" : "false"}
+                    onClick={() => props.onTake?.(i())}
+                    class={[
+                      "relative h-14 overflow-hidden rounded-sm bg-black/40 outline-none focus-visible:status-focused md:h-16",
+                      {
+                        "ring-2 ring-white": !!mark(m).selected,
+                        "outline-2 outline-offset-2 outline-white/60":
+                          props.front && i() === props.focus,
+                      },
+                    ]}
+                    style={{ "aspect-ratio": `${m.width} / ${m.height}` }}
+                  >
+                    <img
+                      src={thumbUrl(m)}
+                      alt=""
+                      draggable={false}
+                      class="size-full object-cover"
+                    />
+                    <Show when={mark(m).selected}>
+                      <Icon
+                        of={Check}
+                        class="tick absolute top-0.5 right-0.5 rounded-full bg-white p-0.5 text-black"
+                      />
+                    </Show>
+                    <Show when={mark(m).liked}>
+                      <Icon
+                        of={Star}
+                        class="pop absolute bottom-0.5 left-0.5 size-3.5 fill-white text-white"
+                      />
+                    </Show>
+                    <Show when={m.kind === "video"}>
+                      <span class="absolute right-0.5 bottom-0.5 rounded-xs bg-black/60 px-1 text-xs text-white tabular-nums">
+                        {duration(m.duration)}
+                      </span>
+                    </Show>
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
         </div>
-      </Show>
+      </div>
     </div>
   );
 }
