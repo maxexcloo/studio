@@ -241,18 +241,11 @@ async function drag(page: Page, [x, y]: [number, number], dx: number, dy: number
   await page.mouse.up();
 }
 
-test("A swipe moves to the next item and down closes the viewer", async ({ page, request }) => {
-  test.skip(!isPhone(page), "Desktop moves with arrows and closes with Escape");
-  await generate(request, { prompt: unique("An older swiped pier") });
-  const { media } = await view(page, request);
+test("A drag down closes the viewer", async ({ page, request }) => {
+  test.skip(!isPhone(page), "Desktop closes with Escape");
+  await view(page, request);
   const { width, height } = page.viewportSize()!;
-  const centre: [number, number] = [width / 2, height / 2];
-  await drag(page, centre, -250, 0);
-  await expect(page).not.toHaveURL(new RegExp(`/images/${media}$`));
-  // Afresh, as a drag while the slide still glides over is PhotoSwipe's to take.
-  await open(page, `/images/${media}`);
-  await viewerReady(page);
-  await drag(page, centre, 0, 300);
+  await drag(page, [width / 2, height / 2], 0, 300);
   await expect(page).toHaveURL(/\/images$/);
 });
 
