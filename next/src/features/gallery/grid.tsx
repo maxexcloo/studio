@@ -186,12 +186,15 @@ export function Grid(props: GridProps) {
               {(row) => (
                 <div
                   class="absolute inset-x-0 top-0"
-                  style={{ transform: `translateY(${row().top}px)`, height: `${row().height}px` }}
+                  style={{
+                    transform: `translateY(${row().top}px)`,
+                    height: `${row().height}px`,
+                  }}
                 >
                   <Show
                     when={row().type === "tiles" && (row() as Extract<Row, { type: "tiles" }>)}
                     fallback={
-                      <h2 class="flex h-full items-end px-2 pb-1.5 text-sm font-medium md:px-0 md:pb-2">
+                      <h2 class="flex h-full items-end pb-1.5 text-sm font-medium md:pb-2">
                         {(row() as Extract<Row, { type: "heading" }>).label}
                       </h2>
                     }

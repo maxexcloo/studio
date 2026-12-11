@@ -96,7 +96,7 @@ export function FilterChips(props: { kind: Kind }) {
     t().thread;
   return (
     <Show when={any()}>
-      <div class="flex gap-2 overflow-x-auto px-2 pb-3 [scrollbar-width:none] md:flex-wrap md:px-0">
+      <div class="flex gap-2 overflow-x-auto pb-3 [scrollbar-width:none] md:flex-wrap">
         <Show when={t().similar}>
           {(s) => (
             <Chip

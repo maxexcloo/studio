@@ -26,7 +26,7 @@ export function TopBar() {
       : navigate("/images");
   return (
     <header
-      class="grid h-13 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-1.5 md:h-14 md:px-4"
+      class="grid h-13 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-(--page-inset) md:h-14"
       // A tap on the header's empty space scrolls the page to the top, as on iOS.
       onClick={(e) => {
         if (e.target === e.currentTarget) scrollToTop(page());
@@ -36,7 +36,7 @@ export function TopBar() {
         <button
           onClick={home}
           aria-label="Studio"
-          class="button button--ghost button--md button--icon-only text-foreground md:w-auto! md:px-2!"
+          class="button button--ghost button--md button--icon-only -ml-3 text-foreground md:-ml-2 md:w-auto! md:px-2!"
         >
           <svg viewBox="0 0 24 24" class="size-6" aria-hidden="true">
             <circle cx="12" cy="12" r="10" fill="currentColor" />
@@ -78,7 +78,7 @@ export function TopBar() {
           </Tabs.List>
         </div>
       </Tabs>
-      <div class="flex items-center justify-end">
+      <div class="-mr-2 flex items-center justify-end">
         <AccountMenu />
       </div>
     </header>
