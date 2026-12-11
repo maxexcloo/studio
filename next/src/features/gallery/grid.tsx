@@ -110,29 +110,27 @@ export function Grid(props: GridProps) {
     },
   );
 
-  // New results arrive above: keep the first tile in view where it was, so the grid holds its place.
-  let anchor: { key: number; offset: number } | undefined;
+  // New results arrive above: move the view by as much as the first tile in view moved, so the
+  // grid holds its place. Appended pages move nothing, so a fling keeps going.
+  let anchor: { key: number; top: number } | undefined;
   const remember = () => {
     const top = props.scroller.scrollTop - margin(),
       at = Math.floor(top / BAND);
-    let first: { key: number; at: number } | undefined;
+    let first: { key: number; top: number } | undefined;
     for (const row of rows().slice(Math.max(0, at - 1), at + 2))
       for (const t of row.tiles) {
         const y = row.top + t.box.top;
-        if (t.cell.type === "media" && y >= top && (!first || y < first.at))
-          first = { key: t.cell.item.id, at: y };
+        if (t.cell.type === "media" && y >= top && (!first || y < first.top))
+          first = { key: t.cell.item.id, top: y };
       }
-    anchor =
-      first && (top > 0 || props.holdTop) ? { key: first.key, offset: first.at - top } : undefined;
+    anchor = first && (top > 0 || props.holdTop) ? first : undefined;
   };
   createEffect(built, (next) => {
     const a = anchor;
     const y = a && next.tops.get(a.key);
-    if (a && y !== undefined)
-      requestAnimationFrame(() => {
-        const top = y + margin() - a.offset;
-        if (Math.abs(top - props.scroller.scrollTop) > 1) props.scroller.scrollTop = top;
-      });
+    if (!a || y === undefined || y === a.top) return;
+    anchor = { key: a.key, top: y };
+    requestAnimationFrame(() => (props.scroller.scrollTop += y - a.top));
   });
   onSettled(() => {
     props.scroller.addEventListener("scroll", remember, { passive: true });
