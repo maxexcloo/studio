@@ -13,6 +13,8 @@ export type MenuItem = {
   danger?: boolean;
   disabled?: boolean;
   checked?: boolean;
+  /** Stays open after a pick, for rows that toggle independently. */
+  keepOpen?: boolean;
   hint?: string;
   items?: MenuItem[];
   section?: string;
@@ -39,7 +41,7 @@ export function Items(props: { items: MenuItem[] }) {
             fallback={
               <DropdownMenu.Item
                 disabled={item.disabled}
-                closeOnSelect={item.checked === undefined}
+                closeOnSelect={!item.keepOpen}
                 // A checked option is one choice of its section.
                 role={item.checked === undefined ? "menuitem" : "menuitemradio"}
                 aria-checked={

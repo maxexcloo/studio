@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique } from "../fixtures";
-import { closeViewer, tile, viewerReady } from "./helpers";
+import { closeViewer, pick, tile, viewerReady } from "./helpers";
 
 test("Delete on a selection moves it to Trash @shared", async ({ page, request }) => {
   test.skip(isPhone(page), "Phones have no keyboard");
@@ -34,4 +34,12 @@ test("Back after closing the viewer does not reopen it @shared", async ({ page, 
   await closeViewer(page);
   await page.goBack();
   await expect(page).not.toHaveURL(new RegExp(`/images/${media}$`));
+});
+
+test("A single-choice menu closes on pick @shared", async ({ page, request }) => {
+  await generate(request, { prompt: unique("A quiet pond") });
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Sort", exact: true }).click();
+  await pick(page, "Oldest");
+  await expect(page.getByRole("menu")).toBeHidden();
 });
