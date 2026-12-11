@@ -2,6 +2,7 @@ import { createEffect, createMemo, lazy, Loading, Match, Show, Switch } from "so
 
 import type { StoreJob } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
@@ -213,7 +214,7 @@ export function Results(props: {
             cells={cells()}
             days={c().sort === "newest" || c().sort === "oldest"}
             tile={c().tile}
-            captions={prefs.isSuccess ? prefs.data?.tileCaptions !== false : true}
+            captions={!desktop() && prefs.data?.tileCaptions === true}
             models={models.isSuccess ? models.data : undefined}
             lines={lines()}
             upscaling={upscales()}
