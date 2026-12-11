@@ -131,7 +131,10 @@ test("An earlier reply regenerates with a chosen model, and a reply deletes", as
 
   await messages.getByRole("button", { name: "More", exact: true }).nth(1).click();
   await page.getByRole("menuitem", { name: "Regenerate With", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Fixture Chat", exact: true }).click();
+  // Phones tap: a mouse jumping right from the trigger into a submenu flipped to its left reads to
+  // Kobalte as leaving the menu, which closes the submenu.
+  const model = page.getByRole("menuitem", { name: "Fixture Chat", exact: true });
+  await (isPhone(page) ? model.tap() : model.click());
   await expect(page.getByText("Second answer.", { exact: true })).toHaveCount(0);
   await expect(messages.getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
   await expect(page.getByText("First answer.", { exact: true })).toHaveCount(1);

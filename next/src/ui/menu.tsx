@@ -62,7 +62,8 @@ export function Items(props: { items: MenuItem[] }) {
             }
           >
             {(sub) => (
-              <DropdownMenu.Sub gutter={4}>
+              // A phone has no room beside the menu, so the submenu may cover it rather than open off-screen.
+              <DropdownMenu.Sub gutter={4} overlap>
                 <DropdownMenu.SubTrigger
                   disabled={item.disabled}
                   class={[row, "menu-item--default"]}
