@@ -73,7 +73,7 @@ export function Loras() {
         />
         <Show when={hasPlugin(me, "civitai")}>
           <Button variant="secondary" disabled={check.isPending} onClick={() => check.mutate()}>
-            <Icon of={RefreshCw} class="size-4" />
+            <Icon of={RefreshCw} />
             Check for Updates
           </Button>
         </Show>

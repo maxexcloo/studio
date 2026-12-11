@@ -118,7 +118,7 @@ export function CardFace(props: FaceProps) {
                 <Show when={mark(m).selected}>
                   <Icon
                     of={Check}
-                    class="tick absolute top-0.5 right-0.5 size-4 rounded-full bg-white p-0.5 text-black"
+                    class="tick absolute top-0.5 right-0.5 rounded-full bg-white p-0.5 text-black"
                   />
                 </Show>
                 <Show when={mark(m).liked}>

@@ -105,7 +105,7 @@ function Panel(
         </div>
         <div class="drawer__body mx-0 mt-1 px-4 pb-4 text-foreground md:px-5">{props.children}</div>
         <Show when={props.footer}>
-          <div class="drawer__footer mt-0! border-t border-separator px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
+          <div class="drawer__footer mt-0! border-t border-separator px-4 pt-3 pb-(--safe-bottom) md:px-5">
             {props.footer}
           </div>
         </Show>

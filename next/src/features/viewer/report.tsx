@@ -76,12 +76,7 @@ function Report(props: { item: StoreMedia; onClose: () => void }) {
     }, noop);
   const chip = "toggle-button toggle-button--default rounded-full!";
   return (
-    <Modal
-      open
-      onOpenChange={(o) => !o && props.onClose()}
-      title="Report"
-      class="w-[min(30rem,calc(100vw-2rem))]"
-    >
+    <Modal open onOpenChange={(o) => !o && props.onClose()} title="Report" size="lg">
       <div class="space-y-4 px-6 pb-5">
         <p class="text-sm text-muted">
           What's wrong with {props.item.title}? Studio learns from reports and can fix it on another

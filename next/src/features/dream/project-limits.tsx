@@ -52,7 +52,7 @@ function NameChips(props: {
           placement="bottom-start"
           trigger={(p) => (
             <Button {...p} size="sm" variant="ghost">
-              <Icon of={Plus} class="size-4" />
+              <Icon of={Plus} />
               {props.value.length ? "Add" : "Any"}
             </Button>
           )}

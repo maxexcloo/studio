@@ -70,7 +70,7 @@ export function Pager() {
     first = false;
     if (slotPage(untrack(slots)[Math.round(el.scrollLeft / el.clientWidth)]) === p) return;
     if (glide && indicator)
-      indicator.style.transition = "transform var(--duration-sheet) var(--ease-spring)";
+      indicator.style.transition = "transform var(--duration-sheet) var(--ease-out)";
     jump(p);
   });
   onSettled(() => {

@@ -33,7 +33,7 @@ export default function Workers() {
         title="Services"
         action={
           <Button size="sm" variant="tertiary" onClick={() => void services.refetch()}>
-            <Icon of={RefreshCw} class="size-4" />
+            <Icon of={RefreshCw} />
             Refresh
           </Button>
         }

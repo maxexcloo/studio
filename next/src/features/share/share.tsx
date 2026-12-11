@@ -39,7 +39,7 @@ export default function Share() {
                     />
                   </Show>
                 </div>
-                <footer class="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                <footer class="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 pt-3 pb-(--safe-bottom)">
                   <div class="min-w-0 flex-1">
                     <h1 class="truncate text-base font-medium">{s().title}</h1>
                     <p class="text-xs text-muted tabular-nums">

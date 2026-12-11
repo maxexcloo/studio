@@ -34,7 +34,7 @@ export function Guides() {
             openEditor({ entry: { ...blank("guides"), data: { instruction: "" } }, isNew: true })
           }
         >
-          <Icon of={Plus} class="size-4" />
+          <Icon of={Plus} />
           New Guide
         </Button>
       </Toolbar>

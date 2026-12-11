@@ -1,6 +1,6 @@
 import { animate } from "motion/mini";
 
-import { SNAP, SPRING } from "../theme/motion";
+import { SLIDE, SNAP } from "../theme/motion";
 
 /**
  * Motion for a bottom sheet: slides the panel in and out, and drags it from its handle to the
@@ -10,23 +10,23 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
   let panel!: HTMLElement,
     backdrop!: HTMLElement,
     y = 0;
-  const move = (target: number) => {
+  const move = (target: number, transition: typeof SNAP | typeof SLIDE = SNAP) => {
     const from = y;
     y = target;
     return animate(
       panel,
       { transform: [`translateY(${from}px)`, `translateY(${target}px)`] },
-      SNAP,
+      transition,
     );
   };
   const open = () => {
     y = 0;
-    animate(backdrop, { opacity: [0, 1] }, { duration: 0.25 });
-    return animate(panel, { transform: ["translateY(100%)", "translateY(0px)"] }, SPRING);
+    animate(backdrop, { opacity: [0, 1] }, { duration: 0.2 });
+    return animate(panel, { transform: ["translateY(100%)", "translateY(0px)"] }, SLIDE);
   };
   const close = () => {
     animate(backdrop, { opacity: 0 }, { duration: 0.2 });
-    return move(panel.offsetHeight);
+    return move(panel.offsetHeight, SLIDE);
   };
   const drag = (down: PointerEvent) => {
     // The header's buttons aren't handles: WebKit sends a captured pointer's click to the handle, so Close never fired.

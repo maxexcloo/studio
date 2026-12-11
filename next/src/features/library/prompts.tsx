@@ -138,7 +138,7 @@ export function Prompts() {
               variant="secondary"
               onClick={() => openEditor({ entry: { ...blank(type()), data: data() }, isNew: true })}
             >
-              <Icon of={Plus} class="size-4" />
+              <Icon of={Plus} />
               New {about().one}
             </Button>
           )}

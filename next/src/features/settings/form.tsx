@@ -116,7 +116,7 @@ export function CopyButton(props: { text: string; label?: string }) {
       }
     >
       <Button size="sm" variant="secondary" onClick={run}>
-        <Icon of={done() ? Check : Copy} class="size-4" />
+        <Icon of={done() ? Check : Copy} />
         {done() ? "Copied" : props.label}
       </Button>
     </Show>

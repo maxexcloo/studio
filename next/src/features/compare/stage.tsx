@@ -63,7 +63,7 @@ export function Stage(props: {
           <SplitView items={props.sides.map((s) => ({ label: s.label, m: s.media }))} />
         </Show>
       </div>
-      <div class="flex shrink-0 justify-center px-2 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div class="flex shrink-0 justify-center px-2 pt-2 pb-(--safe-bottom)">
         <SideBar
           item={selected()?.media}
           winner={isWinner(selected())}

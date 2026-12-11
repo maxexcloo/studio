@@ -24,7 +24,7 @@ export function Slider(props: {
     >
       <KSlider.Label
         data-slot="label"
-        class={props.hideLabel ? "sr-only" : "text-[15px] font-normal md:text-sm"}
+        class={props.hideLabel ? "sr-only" : "text-base font-normal md:text-sm"}
       >
         {props.label}
       </KSlider.Label>

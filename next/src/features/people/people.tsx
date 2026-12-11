@@ -43,7 +43,7 @@ export function People() {
           variant="secondary"
           onClick={() => openEditor({ entry: blank("people"), isNew: true })}
         >
-          <Icon of={Plus} class="size-4" />
+          <Icon of={Plus} />
           New Person
         </Button>
       </Toolbar>
@@ -100,7 +100,7 @@ export function People() {
                       aria-label={`More for ${p.name}`}
                       class="absolute top-2 right-2 grid size-9 place-items-center rounded-full bg-black/60 text-white"
                     >
-                      <Icon of={Ellipsis} class="size-4" />
+                      <Icon of={Ellipsis} />
                     </button>
                   )}
                   items={menu(p)}

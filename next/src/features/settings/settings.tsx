@@ -45,7 +45,7 @@ export default function Settings() {
           <Show when={desktop() || !current()}>
             <nav
               aria-label="Settings Sections"
-              class="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:w-60 md:flex-none md:pt-0"
+              class="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:pt-0"
             >
               <For each={["You", "Studio", ""] as const}>
                 {(group) => (
@@ -73,7 +73,7 @@ export default function Settings() {
           </Show>
           <Show when={current()} keyed>
             {(s) => (
-              <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-8 md:pt-0">
+              <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pt-4 pb-(--safe-bottom) md:px-8 md:pt-0">
                 <div class="mx-auto max-w-2xl space-y-6">
                   <h2 class="hidden text-lg font-medium md:block">{s.title}</h2>
                   <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>

@@ -133,7 +133,7 @@ export function PresetsChip() {
                         aria-label={`${e.name} Actions`}
                         class="button button--ghost button--sm button--icon-only"
                       >
-                        <Icon of={Ellipsis} class="size-4" />
+                        <Icon of={Ellipsis} />
                       </button>
                     )}
                     items={[

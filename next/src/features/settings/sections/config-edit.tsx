@@ -38,12 +38,7 @@ export function EditSetting(props: {
       () => {},
     );
   return (
-    <Modal
-      open
-      onOpenChange={(open) => !open && props.onClose()}
-      title={props.label}
-      class="w-[min(28rem,calc(100vw-2rem))]"
-    >
+    <Modal open onOpenChange={(open) => !open && props.onClose()} title={props.label} size="md">
       <form
         class="space-y-4 px-6 pb-5"
         onSubmit={(e) => {

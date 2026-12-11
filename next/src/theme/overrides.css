@@ -36,6 +36,31 @@
   background: color-mix(in oklab, var(--brand) 90%, white);
 }
 
+/* Controls, menu rows and tabs share the field shape; menus pack their 32px rows with no gap. */
+.button,
+.toggle-button,
+.tabs__tab,
+.tabs__indicator,
+.menu-item,
+.list-box-item {
+  border-radius: var(--field-radius);
+}
+.tabs__list-container {
+  border-radius: var(--radius-lg);
+}
+.menu {
+  gap: 0;
+}
+:root:not([data-phone]) {
+  .menu-item,
+  .list-box-item {
+    min-height: 2rem;
+  }
+}
+[data-phone] {
+  --page-inset: 0.5rem;
+}
+
 /* 44px touch targets on phones; HeroUI's own sizes stay on desktop. */
 [data-phone] {
   .button,
@@ -75,6 +100,18 @@ body {
 }
 .pswp .pswp__hide-on-close {
   transition: none;
+}
+
+/* An icon is 16px, 20px on phones; a size class on the icon overrides it. */
+@layer components {
+  .icon {
+    width: 1rem;
+    height: 1rem;
+  }
+  [data-phone] .icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
 }
 
 @keyframes fade {

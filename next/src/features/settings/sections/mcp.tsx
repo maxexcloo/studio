@@ -46,12 +46,7 @@ export default function Mcp() {
           )}
         </Preview>
       </Group>
-      <Modal
-        open={creating()}
-        onOpenChange={setCreating}
-        title="New Token"
-        class="w-[min(28rem,calc(100vw-2rem))]"
-      >
+      <Modal open={creating()} onOpenChange={setCreating} title="New Token" size="md">
         <NewToken onDone={() => setCreating(false)} />
       </Modal>
     </>

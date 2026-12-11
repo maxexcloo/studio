@@ -48,7 +48,7 @@ export function Connection() {
           when={connection() === "reconnecting"}
           fallback={
             <>
-              <Icon of={WifiOff} class="size-4" />
+              <Icon of={WifiOff} />
               Offline. The queue updates once you're back online.
             </>
           }

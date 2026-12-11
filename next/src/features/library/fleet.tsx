@@ -57,7 +57,7 @@ export function FleetDialog(props: { edit: FleetEdit; onClose: () => void }) {
       open
       onOpenChange={() => props.onClose()}
       title={entry ? "Edit Radiance" : "Add to Radiance"}
-      class="w-[min(30rem,calc(100vw-2rem))]"
+      size="lg"
     >
       <form class="space-y-4 px-6 pb-5" onSubmit={submit}>
         <TextField label="Model ID" value={name()} onChange={setName} readOnly={!!entry} />

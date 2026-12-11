@@ -60,7 +60,7 @@ export function Slots(props: {
                         aria-label={`${role} Actions`}
                         class="absolute right-0.5 bottom-0.5 grid size-7 place-items-center rounded-full bg-black/60 text-white"
                       >
-                        <Icon of={Ellipsis} class="size-4" />
+                        <Icon of={Ellipsis} />
                       </button>
                     )}
                     items={[

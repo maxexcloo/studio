@@ -77,12 +77,12 @@ export function ViewerChrome(props: {
         >
           <ActionButton
             label="Close"
-            class="pointer-events-auto bg-[#121212]"
+            class="pointer-events-auto bg-chrome"
             onClick={() => props.onClose()}
           >
             <Icon of={X} />
           </ActionButton>
-          <div class="pointer-events-auto min-w-0 rounded-3xl bg-[#121212]/90 px-4 py-1.5">
+          <div class="pointer-events-auto min-w-0 rounded-3xl bg-chrome/90 px-4 py-1.5">
             <p class="truncate text-sm font-medium">
               {it().title}
               <span class="font-normal text-white/60">
@@ -111,7 +111,7 @@ export function ViewerChrome(props: {
         <Show when={props.job}>
           {(j) => (
             <div
-              class="pointer-events-auto absolute top-1/2 left-1/2 w-64 -translate-1/2 space-y-2 rounded-xl bg-[#121212]/90 p-4 text-sm"
+              class="pointer-events-auto absolute top-1/2 left-1/2 w-64 -translate-1/2 space-y-2 rounded-xl bg-chrome/90 p-4 text-sm"
               style={{ "margin-left": props.wide ? `-${PANEL / 2}px` : 0 }}
             >
               <p class="font-medium">
@@ -126,7 +126,7 @@ export function ViewerChrome(props: {
           )}
         </Show>
         <div
-          class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:gap-3 md:pb-5"
+          class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-(--safe-bottom) md:gap-3 md:pb-5"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
           <Show when={props.video} keyed>

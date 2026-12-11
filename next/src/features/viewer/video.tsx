@@ -45,7 +45,7 @@ export function VideoControls(props: { video: HTMLVideoElement }) {
     if (!muted) void props.video.play().catch(() => {});
   };
   return (
-    <div class="pointer-events-auto flex w-full max-w-xl items-center gap-1 rounded-full bg-[#121212] p-1 text-white">
+    <div class="pointer-events-auto flex w-full max-w-xl items-center gap-1 rounded-full bg-chrome p-1 text-white">
       <ActionButton
         label={playing() ? "Pause" : "Play"}
         onClick={() =>

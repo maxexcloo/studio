@@ -182,7 +182,7 @@ export function ViewerBar(props: {
       when={desktop()}
       fallback={
         <div class="flex w-full flex-col items-center gap-2">
-          <div class="pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-full bg-[#121212] p-1 text-white [scrollbar-width:none]">
+          <div class="pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-full bg-chrome p-1 text-white [scrollbar-width:none]">
             {named()}
           </div>
           <ActionBar>{icons()}</ActionBar>

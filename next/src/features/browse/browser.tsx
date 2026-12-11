@@ -58,7 +58,7 @@ export function Browser() {
           <Screen
             label="Browse"
             onClose={close}
-            class="z-30! animate-[rise_var(--duration-sheet)_var(--ease-spring)]"
+            class="z-30! animate-[rise_var(--duration-sheet)_var(--ease-out)]"
           >
             <div class="flex items-center justify-between px-4 py-2">
               <h2 class="text-lg font-semibold">Browse</h2>
