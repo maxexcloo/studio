@@ -16,8 +16,9 @@ import { choices, selecting } from "../gallery/state";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { addReference, composer, draft, recreate, switchKind, updateDraft } from "./draft";
+import { ComposerDrawer } from "./drawer";
 import { PromptMentions } from "./mentions";
-import { PromptTools } from "./prompt-tools";
+import { PromptTools, sendKey } from "./prompt-tools";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
 import { useSharedImage } from "./share";
 import { sent, useGenerate } from "./submit";
@@ -68,6 +69,8 @@ export function Dock() {
   const [dragging, setDragging] = createSignal(false);
   useSharedImage();
   const open = () => location.pathname.startsWith("/create");
+  // Phones open the composer as a drawer above the compact bar; desktops expand the dock itself.
+  const expanded = () => open() && desktop();
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
     from: StoreMedia | undefined,
@@ -84,7 +87,7 @@ export function Dock() {
   // A press outside collapses the dock, unless a popup from inside it is open (that press only dismisses the popup).
   const onPointerDown = (e: PointerEvent) => {
     const target = e.target as Element;
-    if (!open() || form.contains(target) || above(target)) return;
+    if (!expanded() || form.contains(target) || above(target)) return;
     if (form.querySelector("[aria-expanded='true']")) return;
     close(false);
     // The press that collapses the dock does nothing else, such as opening the tile under it; one that ends without a click (a scroll) leaves the next gesture its click.
@@ -143,11 +146,7 @@ export function Dock() {
   const onKeyDown = (e: KeyboardEvent) => {
     // Keys from portalled popups bubble here through Solid's delegation; those popups handle their own Escape.
     if (!form.contains(e.target as Node)) return;
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      form.querySelector<HTMLElement>("[data-send]")?.click();
-      return;
-    }
+    if (sendKey(e, form)) return;
     if (e.key !== "Escape" || !open()) return;
     if (undoProposal()) return e.preventDefault();
     if (!popupOpen) close();
@@ -182,7 +181,7 @@ export function Dock() {
           }}
           onFocusOut={(e) => {
             const to = e.relatedTarget as Element | null;
-            if (open() && to && !e.currentTarget.contains(to) && !above(to)) close();
+            if (expanded() && to && !e.currentTarget.contains(to) && !above(to)) close();
           }}
           onPaste={(e) => {
             const files = [...(e.clipboardData?.files ?? [])];
@@ -204,10 +203,10 @@ export function Dock() {
             dragging() ? "border-foreground" : "border-border",
           ]}
         >
-          <Show when={open()}>
+          <Show when={expanded()}>
             <PromptMentions field={() => prompt} />
           </Show>
-          <Show when={open() && (proposal() || busy())}>
+          <Show when={expanded() && (proposal() || busy())}>
             <p
               role="status"
               class="flex shrink-0 items-center gap-2 px-3 pt-1.5 text-xs text-muted"
@@ -235,8 +234,8 @@ export function Dock() {
               </Show>
             </p>
           </Show>
-          <div class={["flex shrink-0 gap-1", open() ? "items-start" : "items-center"]}>
-            <Show when={!open() && draft().references[0]}>
+          <div class={["flex shrink-0 gap-1", expanded() ? "items-start" : "items-center"]}>
+            <Show when={!expanded() && draft().references[0]}>
               {(id) => (
                 <img
                   src={thumbUrl({ id: id() })}
@@ -255,9 +254,9 @@ export function Dock() {
               }}
               rows={1}
               placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
-              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${open() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden"}`}
+              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${expanded() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden"}`}
             />
-            <Show when={open()}>
+            <Show when={expanded()}>
               <PromptTools />
               <Button
                 variant="ghost"
@@ -268,7 +267,7 @@ export function Dock() {
                 <Icon of={ChevronDown} />
               </Button>
             </Show>
-            <Show when={!open()}>
+            <Show when={!expanded()}>
               <Loading
                 fallback={
                   <span class="mr-0.5 grid size-10 shrink-0 place-items-center">
@@ -282,7 +281,7 @@ export function Dock() {
               </Loading>
             </Show>
           </div>
-          <Show when={open()}>
+          <Show when={expanded()}>
             <Loading fallback={<LoadingState compact label="Loading Models" />}>
               <Guard what="the composer">
                 <Panel
@@ -295,6 +294,9 @@ export function Dock() {
           </Show>
         </form>
       </div>
+      <Show when={open() && !desktop()}>
+        <ComposerDrawer onClose={() => close(false)} />
+      </Show>
     </Show>
   );
 }
