@@ -123,3 +123,25 @@ func TestVisitsCloseTogetherAreOne(t *testing.T) {
 		}
 	}
 }
+
+func TestDeckCountsSayWhyTheNewestCardFailed(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,error)
+			VALUES (?1,'single','image','failed','reef','x',0,'explore','older'),(?1,'single','image','failed','dunes','x',0,'explore','newer')`, a.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db}
+	var counts deckCounts
+	err = db.Read(ctx, func(tx *sql.Tx) error {
+		counts, err = s.deck(ctx, tx, a.ID)
+		return err
+	})
+	if err != nil || counts.Image.Failed != 2 || counts.Image.Error != "newer" || counts.Video.Error != "" {
+		t.Fatalf("the counts should carry the newest failure: %+v, %v", counts, err)
+	}
+}
