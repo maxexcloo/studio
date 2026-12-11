@@ -249,6 +249,9 @@ test("A swipe moves to the next item and down closes the viewer", async ({ page,
   const centre: [number, number] = [width / 2, height / 2];
   await drag(page, centre, -250, 0);
   await expect(page).not.toHaveURL(new RegExp(`/images/${media}$`));
+  // Afresh, as a drag while the slide still glides over is PhotoSwipe's to take.
+  await open(page, `/images/${media}`);
+  await viewerReady(page);
   await drag(page, centre, 0, 300);
   await expect(page).toHaveURL(/\/images$/);
 });
