@@ -2582,7 +2582,7 @@ export type DreamFeedbackInput = { "action": string; "members"?: Record<string, 
 
 export type DreamKeepRate = { "decided": number; "kept": number; "name": string; };
 
-export type DreamKindCount = { "comparisons": number; "failed": number; "pending": number; "ready": number; };
+export type DreamKindCount = { "comparisons": number; "error"?: string; "failed": number; "pending": number; "ready": number; };
 
 export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 

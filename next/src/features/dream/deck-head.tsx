@@ -4,7 +4,6 @@ import { Show } from "solid-js";
 import {
   useDreamCount,
   useDreamState,
-  useFailedReason,
   usePause,
   useRetryFailed,
   useUndoVerdict,
@@ -50,16 +49,17 @@ export function useUndoLast() {
 /** Retries every failed card, with the newest failure's reason as its tooltip. */
 function RetryFailed() {
   const count = useDreamCount();
-  const reason = useFailedReason(() => prefs.kind);
   const retry = useRetryFailed();
   const failed = () => count.data.image.failed + count.data.video.failed;
+  const reason = () =>
+    count.data[prefs.kind].error ?? count.data.image.error ?? count.data.video.error;
   return (
     <Show when={failed()}>
       <Button
         variant="ghost"
         size="sm"
         aria-label={`Retry ${failed()} Failed`}
-        title={reason.data}
+        title={reason()}
         onClick={() => retry.mutate()}
       >
         <Icon of={RotateCcw} />

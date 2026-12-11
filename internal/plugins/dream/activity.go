@@ -16,6 +16,8 @@ type kindCount struct {
 	Pending     int `json:"pending"`
 	Failed      int `json:"failed"`
 	Comparisons int `json:"comparisons"`
+	// Error is why the newest failed card failed.
+	Error string `json:"error,omitempty"`
 }
 
 type deckCounts struct {
@@ -44,7 +46,19 @@ func (s *service) deck(ctx context.Context, tx *sql.Tx, account int64) (deckCoun
 			counts.Video = count
 		}
 	}
-	return counts, rows.Err()
+	if err := rows.Err(); err != nil {
+		return counts, err
+	}
+	for kind, count := range map[string]*kindCount{"image": &counts.Image, "video": &counts.Video} {
+		if count.Failed == 0 {
+			continue
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT error FROM dream_cards WHERE account_id=? AND kind=? AND status='failed'
+			ORDER BY id DESC LIMIT 1`, account, kind).Scan(&count.Error); err != nil {
+			return counts, err
+		}
+	}
+	return counts, nil
 }
 
 // cardCounts counts the header's badges; the deck shows nothing while Dream is off.
