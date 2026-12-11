@@ -20,6 +20,7 @@ import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Layer, NavItem } from "../../ui/layer";
 import { Menu } from "../../ui/menu";
+import { Page } from "../../ui/page";
 import { People } from "../people/people";
 import { page } from "../shell/pages";
 import { Editor } from "./editor";
@@ -38,12 +39,24 @@ type Section = {
   agent?: boolean;
 };
 const SECTIONS: Section[] = [
-  { id: "files", title: "Files", icon: HardDrive, view: Files, admin: true, agent: true },
+  {
+    id: "files",
+    title: "Files",
+    icon: HardDrive,
+    view: Files,
+    admin: true,
+    agent: true,
+  },
   { id: "guides", title: "Guides", icon: BookOpen, view: Guides },
   { id: "loras", title: "LoRAs", icon: Layers, view: Loras },
   { id: "models", title: "Models", icon: Cpu, view: Models, admin: true },
   { id: "people", title: "People", icon: Users, view: People },
-  { id: "prompts", title: "Prompts & Templates", icon: FileText, view: Prompts },
+  {
+    id: "prompts",
+    title: "Prompts & Templates",
+    icon: FileText,
+    view: Prompts,
+  },
 ];
 const [last, saveLast] = persisted("library", { section: "prompts" });
 
@@ -108,7 +121,7 @@ export default function Library() {
           <Show when={desktop()}>
             <nav
               aria-label="Library Sections"
-              class="w-56 shrink-0 space-y-0.5 overflow-y-auto px-3"
+              class="w-60 shrink-0 space-y-0.5 overflow-y-auto px-3"
             >
               <For each={visible()}>
                 {(s) => (
@@ -127,15 +140,15 @@ export default function Library() {
               <Show when={seen(s.id)}>
                 <div
                   class={[
-                    "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pb-(--safe-bottom) md:px-8",
+                    "min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-(--safe-bottom)",
                     { hidden: current().id !== s.id },
                   ]}
                 >
-                  <div class="mx-auto max-w-3xl">
+                  <Page width="reading">
                     <Guard what={s.title}>
                       <Dynamic component={s.view} />
                     </Guard>
-                  </div>
+                  </Page>
                 </div>
               </Show>
             )}

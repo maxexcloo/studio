@@ -15,6 +15,7 @@ export function TextField(props: {
   type?: "text" | "password";
   autocomplete?: string;
   autofocus?: boolean;
+  onBlur?: () => void;
   error?: string;
   class?: string;
 }) {
@@ -39,6 +40,7 @@ export function TextField(props: {
           type={props.type ?? "text"}
           autocomplete={props.autocomplete}
           autofocus={props.autofocus}
+          onBlur={props.onBlur}
           inputmode={props.inputmode}
           placeholder={props.placeholder}
           class={[
