@@ -77,7 +77,8 @@ export function useGridInput(
     sy = 0;
   // Two fingers or Ctrl with the wheel (a trackpad pinch) step the tile size.
   const fingers = new Map<number, { x: number; y: number }>();
-  let span = 0;
+  let span = 0,
+    stepped = false;
   const gap = () => {
     const [a, b] = [...fingers.values()];
     return Math.hypot(a.x - b.x, a.y - b.y);
@@ -102,6 +103,7 @@ export function useGridInput(
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 2) {
       span = gap();
+      stepped = false;
       held = true;
       return void clearTimeout(hold);
     }
@@ -130,9 +132,9 @@ export function useGridInput(
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 2) {
       const ratio = gap() / span;
-      if (ratio > 1.3 || ratio < 0.77) {
+      if (!stepped && (ratio > 1.3 || ratio < 0.77)) {
         step(ratio > 1);
-        span = gap();
+        stepped = true;
       }
       return;
     }
