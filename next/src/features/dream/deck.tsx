@@ -130,7 +130,10 @@ export function Deck(props: {
   };
 
   return (
-    <Page class="flex min-h-0 max-w-5xl flex-1 flex-col pb-(--safe-bottom)">
+    // The gallery's own page already gives Review the inset and width.
+    <Page
+      class={`flex min-h-0 flex-1 flex-col pb-(--safe-bottom) ${props.review ? "max-w-none! px-0!" : "max-w-5xl"}`}
+    >
       <div class="relative flex min-h-0 flex-1 flex-col" style={{ "container-type": "size" }}>
         <Show when={card()} fallback={props.empty}>
           {(c) => (
