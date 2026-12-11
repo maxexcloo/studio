@@ -47,6 +47,7 @@ test("The reference picker lists in the chosen order and numbers a pick @shared"
     .first()
     .click();
   await expect(page.getByRole("button", { pressed: true })).toHaveCount(1);
+});
 
 test("A press outside the composer collapses it without opening the tile beneath", async ({
   page,
