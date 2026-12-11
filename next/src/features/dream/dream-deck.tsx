@@ -40,7 +40,7 @@ export function DreamDeck() {
         onJudge={(card, action, { focus, marks, reason }) => {
           const dream = cards.data.find((c) => c.id === card.id);
           if (!dream) return;
-          verdict.mutate({
+          verdict({
             card: dream,
             verdict: feedback(
               card.media.map((m) => m.id),

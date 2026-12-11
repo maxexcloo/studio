@@ -6,7 +6,7 @@ import { dreamKeys, dreamQueries, type DreamCards, type DreamKind } from "studio
 import type { DreamCard, DreamFeedbackInput, DreamPersonalInput } from "studio-web/types";
 
 import { displayUrl, posterUrl } from "../api/media";
-import { queryClient } from "./client";
+import { optimistic, queryClient } from "./client";
 
 export type { DreamKind };
 const refreshCounts = () =>
@@ -57,41 +57,45 @@ const judging = { id: "dream-verdicts" };
  * card has no verdict of ours, so `onUndecided` takes it off the Undo list.
  */
 export const useVerdict = (onUndecided: (card: DreamCard) => void) =>
-  useMutation(() => ({
-    mutationFn: ({ card, verdict }: { card: DreamCard; verdict: DreamFeedbackInput }) =>
-      api
-        .request("PUT /api/plugins/dream/cards/{id}/verdict", {
-          params: { id: String(card.id) },
-          body: verdict,
-        })
-        .catch((error: unknown) => {
-          if (!isDecided(error)) throw error;
-          onUndecided(card);
-          return queryClient.invalidateQueries({ queryKey: cardsKey(card) });
-        }),
-    scope: judging,
-    onMutate: ({ card }) => dropCard(card),
-    onError: (_e, { card }) => {
-      restoreCard(card);
-      onUndecided(card);
-    },
-    onSettled: refreshCounts,
-  }));
+  optimistic(
+    useMutation(() => ({
+      mutationFn: ({ card, verdict }: { card: DreamCard; verdict: DreamFeedbackInput }) =>
+        api
+          .request("PUT /api/plugins/dream/cards/{id}/verdict", {
+            params: { id: String(card.id) },
+            body: verdict,
+          })
+          .catch((error: unknown) => {
+            if (!isDecided(error)) throw error;
+            onUndecided(card);
+            return queryClient.invalidateQueries({ queryKey: cardsKey(card) });
+          }),
+      scope: judging,
+      onError: (_e, { card }) => {
+        restoreCard(card);
+        onUndecided(card);
+      },
+      onSettled: refreshCounts,
+    })),
+    ({ card }) => dropCard(card),
+  );
 /** `onFail` puts the card back on the Undo list when Studio refuses. */
 export const useUndoVerdict = (onFail: (card: DreamCard) => void) =>
-  useMutation(() => ({
-    mutationFn: (card: DreamCard) =>
-      api.request("DELETE /api/plugins/dream/cards/{id}/verdict", {
-        params: { id: String(card.id) },
-      }),
-    scope: judging,
-    onMutate: restoreCard,
-    onError: (_e, card) => {
-      dropCard(card);
-      onFail(card);
-    },
-    onSettled: refreshCounts,
-  }));
+  optimistic(
+    useMutation(() => ({
+      mutationFn: (card: DreamCard) =>
+        api.request("DELETE /api/plugins/dream/cards/{id}/verdict", {
+          params: { id: String(card.id) },
+        }),
+      scope: judging,
+      onError: (_e, card) => {
+        dropCard(card);
+        onFail(card);
+      },
+      onSettled: refreshCounts,
+    })),
+    restoreCard,
+  );
 /** More Like This steers Dream's next ideas toward the shown take. */
 export const useMoreLikeThis = () =>
   useMutation(() => ({

@@ -163,3 +163,11 @@ test("A refused verdict brings the card back and leaves nothing to undo @shared"
   await expect(page.getByRole("button", { name: "Details" })).toContainText("A swiped card");
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
 });
+
+test("A judged card leaves before Studio answers @shared", async ({ page, request }) => {
+  await showCard(page, request, "image");
+  // Studio never answers, so only a card that leaves at once passes.
+  await page.route("**/api/plugins/dream/cards/9001/verdict", () => {});
+  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Details" })).toHaveCount(0);
+});
