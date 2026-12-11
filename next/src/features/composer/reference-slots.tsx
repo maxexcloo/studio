@@ -1,5 +1,5 @@
 import { Ellipsis } from "lucide";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import { Icon } from "../../ui/icon";
@@ -20,12 +20,28 @@ export function Slots(props: {
   onPreview: (id: number) => void;
 }) {
   const refs = () => draft().references;
+  const [dragging, setDragging] = createSignal(-1);
+  const drop = (to: number) => {
+    const from = dragging();
+    if (from < 0 || from === to || to >= refs().length) return;
+    updateDraft({ references: move(refs(), from, to) });
+    setDragging(to);
+  };
   const replacing = () => props.replacing;
   return (
     <ol class="flex flex-wrap gap-2">
       <For each={props.roles}>
         {(role, i) => (
-          <li class="w-20 text-center">
+          <li
+            class="w-20 text-center"
+            draggable={refs()[i()] !== undefined ? "true" : "false"}
+            onDragStart={(e) => {
+              e.stopPropagation();
+              setDragging(i());
+            }}
+            onDragOver={(e) => (e.preventDefault(), drop(i()))}
+            onDragEnd={() => setDragging(-1)}
+          >
             <Show
               when={refs()[i()]}
               fallback={
