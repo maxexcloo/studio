@@ -1,10 +1,14 @@
 import type PhotoSwipe from "photoswipe";
 import type { PhotoSwipeOptions, SlideData } from "photoswipe";
+import { createSignal } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
 import { fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import { sound } from "./video";
+
+/** The active slide's zoom as a fraction of the media's own size. */
+export const [zoom, setZoom] = createSignal(0, { ownedWrite: true });
 
 export const slide = (m: StoreMedia): SlideData =>
   m.kind === "video"
@@ -47,7 +51,9 @@ export function slideContent(
     e.content.element.append(v);
     e.content.onLoaded();
   });
+  viewer.on("zoomPanUpdate", ({ slide }) => slide.isActive && setZoom(slide.currZoomLevel));
   viewer.on("contentActivate", ({ content }) => {
+    setZoom(content.slide?.currZoomLevel ?? 0);
     const v = content.element?.querySelector("video") ?? undefined;
     if (v) {
       v.muted = sound.muted;

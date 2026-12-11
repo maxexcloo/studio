@@ -15,8 +15,10 @@ import type { useItemActions } from "../gallery/actions";
 import { ViewerBar } from "./bar";
 import { Details, EditDetails } from "./details";
 import { PromptField } from "./prompt";
+import type { zoomShortcuts } from "./slides";
 import { Strip } from "./strip";
 import { VideoControls } from "./video";
+import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;
 const ORIGINS: Record<string, string> = {
@@ -51,6 +53,7 @@ export function ViewerChrome(props: {
   ui: boolean;
   wide: boolean;
   strip: boolean;
+  zoom: ReturnType<typeof zoomShortcuts>;
   onClose: () => void;
   onHidePanel: () => void;
   onPick: (m: StoreMedia) => void;
@@ -95,6 +98,9 @@ export function ViewerChrome(props: {
           <span role="status" aria-label="Current Result" class="sr-only">
             {props.position}
           </span>
+          <Show when={desktop() && it().kind === "image"}>
+            <ZoomControls by={props.zoom} />
+          </Show>
         </div>
         <Show when={props.retry}>
           {(retry) => (

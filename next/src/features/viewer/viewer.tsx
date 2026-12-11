@@ -54,6 +54,7 @@ export default function Viewer() {
   });
   let pswp: PhotoSwipe | undefined,
     items: StoreMedia[] = [];
+  const zoom = zoomShortcuts(() => pswp);
   const openMenu = (name: string) =>
     document.querySelector<HTMLElement>(`[data-menu="${name}"]`)?.click();
   const star = (m: StoreMedia, x = innerWidth / 2, y = innerHeight / 2) => {
@@ -246,7 +247,7 @@ export default function Viewer() {
     { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
     { keys: "ArrowUp", label: "Details", run: showDetails },
     { keys: "Delete", label: "Delete", run: () => item() && actions.remove(item()!) },
-    ...zoomShortcuts(() => pswp),
+    ...zoom,
     {
       keys: "Escape",
       label: "Close Details, Then the Viewer",
@@ -278,6 +279,7 @@ export default function Viewer() {
             ui={ui()}
             wide={wide()}
             strip={strip()}
+            zoom={zoom}
             onClose={() => pswp?.close()}
             onHidePanel={() => saveLayout({ panel: false })}
             onPick={goTo}
