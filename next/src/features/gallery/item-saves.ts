@@ -23,7 +23,7 @@ export function useItemSaves(base: ReturnType<typeof useItemJobs>["base"]) {
         id: slug(name),
         name,
         description: "",
-        data: { images: [m.id] },
+        data: { referenceIds: [m.id] },
         uncensored: false,
         version: 1,
       })
