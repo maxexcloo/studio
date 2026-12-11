@@ -6,7 +6,7 @@ import { displayUrl, fileUrl, placeholderOf, thumbUrl } from "../../api/media";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { LINE, type Box, type Cell } from "./layout";
-import { TileActions, TileUpscale } from "./tile-actions";
+import { TileActions, TileThumbs, TileUpscale } from "./tile-actions";
 
 type MediaCell = Extract<Cell, { type: "media" }>;
 
@@ -134,7 +134,10 @@ export function Tile(props: {
           </Show>
         </span>
         <Show when={starred()}>
-          <Icon of={LIKE} class="pop size-3.5 shrink-0 fill-star text-star drop-shadow" />
+          <Icon
+            of={LIKE}
+            class="pop size-3.5 shrink-0 fill-star text-star drop-shadow [@media(hover:none)]:hidden"
+          />
         </Show>
         <time
           datetime={new Date(props.item.createdAt).toISOString()}
@@ -146,6 +149,9 @@ export function Tile(props: {
           {timeLabel(props.item.createdAt)}
           {props.byDay ? "" : `, ${dayLabel(props.item.createdAt)}`}
         </time>
+        <Show when={!props.selecting && !props.upscale}>
+          <TileThumbs item={props.item} onStar={props.onStar} onHide={props.onHide} />
+        </Show>
       </div>
       <Show when={props.item.kind === "video"}>
         <span class="absolute top-1.5 right-1.5 rounded-sm transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-100 bg-black/60 px-1.5 text-xs leading-5 font-medium text-white tabular-nums">
@@ -159,7 +165,7 @@ export function Tile(props: {
         <Show when={!props.selecting && mark()}>{(m) => <Icon of={m()} />}</Show>
       </div>
       <Show when={!props.selecting && !props.upscale}>
-        <TileActions item={props.item} onStar={props.onStar} onHide={props.onHide} />
+        <TileActions />
       </Show>
       <Show when={props.upscale}>
         {(job) => (

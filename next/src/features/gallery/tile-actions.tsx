@@ -4,53 +4,16 @@ import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 
-const BUTTON =
-  "grid size-7 place-items-center rounded-full bg-black/55 text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-focus";
-
-/** Like, Dislike and ⋯ over a tile for a pointer that hovers; ⋯ opens the grid's context menu at the button. */
-export function TileActions(props: {
-  item: StoreMedia;
-  onStar: (m: StoreMedia) => void;
-  onHide: (m: StoreMedia) => void;
-}) {
-  const hidden = () => props.item.verdict === "hide";
+/** ⋯ over a tile for a pointer that hovers; it opens the grid's context menu at the button. */
+export function TileActions() {
   return (
-    <div class="absolute top-1.5 right-1.5 hidden gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:flex">
-      <button
-        type="button"
-        tabindex="-1"
-        title={props.item.verdict === "star" ? "Unlike" : "Like"}
-        aria-label={props.item.verdict === "star" ? "Unlike" : "Like"}
-        class={BUTTON}
-        onClick={(e) => {
-          e.stopPropagation();
-          props.onStar(props.item);
-        }}
-      >
-        <Icon
-          of={LIKE}
-          class={["size-4", { "fill-star text-star": props.item.verdict === "star" }]}
-        />
-      </button>
-      <button
-        type="button"
-        tabindex="-1"
-        title={hidden() ? "Undo Dislike" : "Dislike"}
-        aria-label={hidden() ? "Undo Dislike" : "Dislike"}
-        class={BUTTON}
-        onClick={(e) => {
-          e.stopPropagation();
-          props.onHide(props.item);
-        }}
-      >
-        <Icon of={DISLIKE} class={["size-4", { "fill-current": hidden() }]} />
-      </button>
+    <div class="absolute top-1.5 right-1.5 hidden opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:flex">
       <button
         type="button"
         tabindex="-1"
         title="Actions"
         aria-label="Actions"
-        class={BUTTON}
+        class="grid size-7 place-items-center rounded-full bg-black/55 text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-focus"
         onClick={(e) => {
           e.stopPropagation();
           const r = e.currentTarget.getBoundingClientRect();
@@ -66,6 +29,56 @@ export function TileActions(props: {
         <Icon of={Ellipsis} class="size-4" />
       </button>
     </div>
+  );
+}
+
+/** Like and Dislike on the caption row: always there on touch, on hover with a mouse. */
+export function TileThumbs(props: {
+  item: StoreMedia;
+  onStar: (m: StoreMedia) => void;
+  onHide: (m: StoreMedia) => void;
+}) {
+  const thumb = (on: boolean, color: string) => [
+    "pointer-events-auto -my-2.5 grid size-8 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus",
+    on
+      ? `${color} [&_svg]:fill-current [&>span]:bg-white`
+      : "text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)]",
+  ];
+  const liked = () => props.item.verdict === "star",
+    disliked = () => props.item.verdict === "hide";
+  return (
+    <span class="-mr-1.5 flex shrink-0 self-center opacity-100 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
+      <button
+        type="button"
+        tabindex="-1"
+        title={liked() ? "Unlike" : "Like"}
+        aria-label={liked() ? "Unlike" : "Like"}
+        class={thumb(liked(), "text-star")}
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onStar(props.item);
+        }}
+      >
+        <span class="grid size-6 place-items-center rounded-full">
+          <Icon of={LIKE} class="size-3.5" />
+        </span>
+      </button>
+      <button
+        type="button"
+        tabindex="-1"
+        title={disliked() ? "Undo Dislike" : "Dislike"}
+        aria-label={disliked() ? "Undo Dislike" : "Dislike"}
+        class={thumb(disliked(), "text-danger")}
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onHide(props.item);
+        }}
+      >
+        <span class="grid size-6 place-items-center rounded-full">
+          <Icon of={DISLIKE} class="size-3.5" />
+        </span>
+      </button>
+    </span>
   );
 }
 
