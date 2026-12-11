@@ -1,12 +1,14 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect } from "solid-js";
 import { api } from "studio-web/client";
+import { keepRateMinimum } from "studio-web/dream/queries";
 import { libraryKeys, libraryQueries } from "studio-web/library";
 import type { LibraryEntry, LibraryLoraRating, StudioResponse } from "studio-web/types";
 
 import { queryClient } from "./client";
+import { useKeepRates } from "./dream";
 import { gated } from "./gate";
-import { isAdmin, useDeployment, useMe } from "./settings";
+import { hasPlugin, isAdmin, useDeployment, useMe } from "./settings";
 
 /** A LoRA Radiance offers, named by its adapter, with what its Library entry and the account's ratings add. */
 export type Lora = {
@@ -14,8 +16,11 @@ export type Lora = {
   family: string;
   strength: number;
   triggers: string[];
-  /** Studio keeps no kept rate; always 0. */
-  kept: number;
+  /** The share of recent Dream verdicts that kept results made with it, once enough back it. */
+  kept: number | null;
+  source?: string;
+  /** Runs the account has made with it. */
+  uses: number;
   rating: string | null;
 };
 type Ratings = StudioResponse<"GET /api/plugins/library/loras/ratings">;
@@ -50,6 +55,16 @@ export const useLibraryItems = (kind: () => LibraryKind) => {
 export const useLoras = (model: () => string | undefined = () => undefined) => {
   const entries = useLibraryItems(() => "loras");
   const ratings = useLoraRatings();
+  const me = useMe();
+  const usage = useQuery(() => ({
+    ...libraryQueries.loraUsage(),
+    select: (r) => new Map((r.items ?? []).map((i) => [i.name, i.uses])),
+  }));
+  const rates = useKeepRates(() => hasPlugin(me, "dream"));
+  const keptOf = (name: string) => {
+    const r = rates.data?.loras?.find((l) => l.name === name);
+    return r && r.decided >= keepRateMinimum ? Math.round((100 * r.kept) / r.decided) : null;
+  };
   return useQuery(() => {
     const chosen = model();
     return {
@@ -66,7 +81,9 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
             family: data.family ?? "",
             strength: data.strength ?? 0.8,
             triggers: data.triggers ?? [],
-            kept: 0,
+            kept: keptOf(name),
+            source: data.source,
+            uses: usage.data?.get(name) ?? 0,
             rating: ratings.data?.get(name) ?? null,
           };
         }),

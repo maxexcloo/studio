@@ -2,9 +2,8 @@ import { Music, WandSparkles } from "lucide";
 import { createSignal, Show } from "solid-js";
 import type { ChatAssistantInputInput } from "studio-web/types";
 
-import { useChatModels } from "../../queries/chat";
-import { askAssistant } from "../../queries/composer";
-import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
+import { askAssistant, useAssistantModel } from "../../queries/composer";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -28,12 +27,9 @@ export function AssistantChip() {
 
 function Tools() {
   const { current } = useCurrent();
-  const work = useWorkDefaults(),
-    models = useChatModels();
+  const model = useAssistantModel();
   const [custom, setCustom] = createSignal(false);
   const [change, setChange] = createSignal("");
-  const model = () =>
-    models.data.find((m) => m.id === work.data?.textModel)?.id ?? models.data[0]?.id ?? "";
   const mode = () =>
     current()?.caps.kind === "video" ? undefined : draft().references.length ? "edit" : "recreate";
   const input = (action: string, extra: Partial<ChatAssistantInputInput> = {}) => ({

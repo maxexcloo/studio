@@ -11,6 +11,9 @@ import type {
   StudioRequest,
 } from "studio-web/types";
 
+import { useChatModels } from "./chat";
+import { useWorkDefaults } from "./settings";
+
 type Job = StudioRequest<"POST /api/jobs/check">;
 
 export const useRecent = (q: () => string) =>
@@ -47,6 +50,13 @@ export const useChoices = (
     queryFn: () => load().catch(() => []),
     staleTime: 10 * 60 * 1000,
   }));
+/** The chat model the assistant uses: Studio's default text model, else the first one. */
+export const useAssistantModel = () => {
+  const work = useWorkDefaults(),
+    models = useChatModels();
+  return () =>
+    models.data.find((m) => m.id === work.data?.textModel)?.id ?? models.data[0]?.id ?? "";
+};
 export const askIdeas = (model: string) =>
   api.request("POST /api/plugins/taste/prompts", { body: { model } });
 
