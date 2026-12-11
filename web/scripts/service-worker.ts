@@ -1,14 +1,15 @@
 // Builds dist/sw.js beside the web app with the shell it precaches: the page and the files it
-// loads up front. Lazy route chunks are cached the first time they load.
+// loads up front. Lazy route chunks are cached the first time they load. Run from an app's directory.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { build } from "vite";
 
-import { entryFiles } from "../../web/scripts/entry.ts";
+import { entryBase, entryFiles } from "./entry.ts";
 
-const worker = new URL("../../web/src/pwa/", import.meta.url);
-const shell = ["/", ...entryFiles().map((file) => `/${file}`)].sort();
+const worker = new URL("../src/pwa/", import.meta.url);
+const base = entryBase();
+const shell = [base, ...entryFiles().map((file) => `${base}${file}`)].sort();
 
 const hash = createHash("sha256").update(shell.join("\n"));
 for (const file of ["sw.ts", "routing.ts"]) hash.update(readFileSync(new URL(file, worker)));
@@ -23,7 +24,7 @@ await build({
       formats: ["iife"],
       name: "studioServiceWorker",
     },
-    outDir: new URL("../dist/", import.meta.url).pathname,
+    outDir: `${process.cwd()}/dist`,
     target: "es2023",
   },
   configFile: false,
