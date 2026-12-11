@@ -13,7 +13,7 @@ import { Progress } from "../../ui/progress";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { recreate } from "../composer/draft";
-import { Details } from "../viewer/details";
+import { Details, EditDetails } from "../viewer/details";
 import { viewerPath } from "../viewer/link";
 import type { Side as SideOf } from "./sides";
 import { Fitted, Split } from "./split";
@@ -187,7 +187,13 @@ export function SideBar(props: { item?: StoreMedia; winner: boolean; onPick: () 
               </ActionButton>
             )}
           />
-          <Sheet open={details()} onOpenChange={setDetails} title="Details" snaps={[0, 0.6]}>
+          <Sheet
+            open={details()}
+            onOpenChange={setDetails}
+            title="Details"
+            actions={<EditDetails item={m()} />}
+            snaps={[0, 0.6]}
+          >
             <Details item={m()} />
           </Sheet>
         </ActionBar>

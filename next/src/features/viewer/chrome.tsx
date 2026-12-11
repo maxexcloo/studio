@@ -13,7 +13,7 @@ import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import type { useItemActions } from "../gallery/actions";
 import { ViewerBar } from "./bar";
-import { Details } from "./details";
+import { Details, EditDetails } from "./details";
 import { PromptField } from "./prompt";
 import { Strip } from "./strip";
 import { VideoControls } from "./video";
@@ -157,13 +157,16 @@ export function ViewerChrome(props: {
           >
             <div class="flex h-12 shrink-0 items-center justify-between px-4 text-sm font-medium">
               Details
-              <ActionButton
-                label="Hide Details"
-                class="text-foreground! hover:bg-default!"
-                onClick={() => props.onHidePanel()}
-              >
-                <Icon of={PanelRightClose} />
-              </ActionButton>
+              <span class="flex items-center">
+                <EditDetails item={it()} />
+                <ActionButton
+                  label="Hide Details"
+                  class="text-foreground! hover:bg-default!"
+                  onClick={() => props.onHidePanel()}
+                >
+                  <Icon of={PanelRightClose} />
+                </ActionButton>
+              </span>
             </div>
             <div class="min-h-0 overflow-y-auto px-4 pb-6">
               <Details item={it()} />
@@ -183,7 +186,13 @@ export function DetailsSheet(props: {
 }) {
   return (
     <Show when={!desktop()}>
-      <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Details" snaps={[0, 0.45]}>
+      <Sheet
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        title="Details"
+        actions={<EditDetails item={props.item} />}
+        snaps={[0, 0.45]}
+      >
         <Details item={props.item} />
       </Sheet>
     </Show>

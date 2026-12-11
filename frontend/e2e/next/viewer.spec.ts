@@ -164,3 +164,17 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
     "1 / 3",
   );
 });
+
+test("Details has Edit in its header, and the title shows after saving @shared", async ({
+  page,
+  request,
+}) => {
+  await view(page, request);
+  const title = unique("A named jetty");
+  const details = page.getByRole("complementary", { name: "Details", exact: true });
+  await details.getByRole("button", { name: "Edit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Title & Notes", exact: true });
+  await dialog.getByRole("textbox", { name: "Title", exact: true }).fill(title);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(details.getByText(title, { exact: true })).toBeVisible();
+});
