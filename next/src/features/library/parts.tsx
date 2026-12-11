@@ -1,8 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { Ellipsis, Search } from "lucide";
-import { For } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { LibraryEntry } from "studio-web/types";
 
+import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -38,30 +39,46 @@ export type RecordData = {
 export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
 
 /** A section's sticky top, one height in every section: search, then the section's own filters and New. */
-export const Toolbar = (props: {
+export function Toolbar(props: {
   q: string;
   onQ: (q: string) => void;
   noun: string;
   children?: JSX.Element;
-}) => (
-  <div class="sticky top-0 z-10 -mx-4 flex min-h-16 flex-wrap items-center gap-2 bg-background px-4 py-3 md:-mx-8 md:bg-overlay md:px-8">
-    <TextField
-      class="min-w-48 flex-1"
-      label={`Search ${props.noun}`}
-      hideLabel
-      placeholder={`Search ${props.noun}`}
-      icon={<Icon of={Search} />}
-      inputmode="search"
-      value={props.q}
-      onChange={props.onQ}
-    />
-    {props.children}
-  </div>
-);
+}) {
+  const [open, setOpen] = createSignal(false);
+  // On phones search is an icon that takes the whole row while open or filled.
+  const field = () => desktop() || open() || !!props.q;
+  return (
+    <div class="sticky top-0 z-10 -mx-(--page-inset) flex min-h-16 flex-wrap items-center gap-2 bg-background px-(--page-inset) py-3 md:min-h-16 md:bg-overlay max-md:min-h-14 max-md:flex-nowrap max-md:py-1.5">
+      <Show
+        when={field()}
+        fallback={
+          <Button variant="ghost" label={`Search ${props.noun}`} onClick={() => setOpen(true)}>
+            <Icon of={Search} />
+          </Button>
+        }
+      >
+        <TextField
+          class="min-w-48 flex-1 max-md:min-w-0"
+          label={`Search ${props.noun}`}
+          hideLabel
+          placeholder={`Search ${props.noun}`}
+          icon={<Icon of={Search} />}
+          inputmode="search"
+          autofocus={!desktop()}
+          value={props.q}
+          onChange={props.onQ}
+          onBlur={() => setOpen(false)}
+        />
+      </Show>
+      <Show when={desktop() || !field()}>{props.children}</Show>
+    </div>
+  );
+}
 
 /** A list's heading: its count, with any note at the right. */
 export const Heading = (props: { children: JSX.Element; action?: JSX.Element }) => (
-  <div class="flex min-h-8 items-end justify-between gap-3 px-1 pt-3 pb-2">
+  <div class="flex min-h-8 items-end justify-between gap-3 px-4 pt-3 pb-2">
     <h3 class="text-xs text-muted">{props.children}</h3>
     {props.action}
   </div>

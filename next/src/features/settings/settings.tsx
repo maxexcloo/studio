@@ -9,8 +9,9 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Layer, NavItem } from "../../ui/layer";
+import { Page } from "../../ui/page";
 import { page } from "../shell/pages";
-import { SECTIONS } from "./sections";
+import { type Section, SECTIONS } from "./sections";
 
 /** Settings: a modal with section navigation on desktop; on phones a list of sections, each its own page. */
 export default function Settings() {
@@ -27,6 +28,15 @@ export default function Settings() {
     visible().find((s) => s.id === params.section) ?? (desktop() ? visible()[0] : undefined);
   const open = (id: string) => navigate(`/settings/${id}`, { replace: desktop() });
   const named = () => (desktop() ? undefined : SECTIONS.find((s) => s.id === params.section));
+  const item = (s: Section) => (
+    <NavItem
+      label={s.title}
+      icon={<Icon of={s.icon} />}
+      current={current()?.id === s.id}
+      onClick={() => open(s.id)}
+      hint={desktop() ? undefined : <Icon of={ChevronRight} />}
+    />
+  );
   return (
     <Layer
       label="Settings"
@@ -45,43 +55,36 @@ export default function Settings() {
           <Show when={desktop() || !current()}>
             <nav
               aria-label="Settings Sections"
-              class="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:pt-0"
+              class="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:overflow-visible md:pt-0 md:pb-3"
             >
-              <For each={["You", "Studio", ""] as const}>
-                {(group) => (
-                  <Show when={visible().some((s) => s.group === group)}>
-                    <div class="space-y-0.5">
-                      <Show when={group}>
+              <div class="space-y-4 md:min-h-0 md:flex-1 md:overflow-y-auto">
+                <For each={["You", "Studio"] as const}>
+                  {(group) => (
+                    <Show when={visible().some((s) => s.group === group)}>
+                      <div class="space-y-0.5">
                         <h3 class="px-3 pb-1 text-xs text-muted">{group}</h3>
-                      </Show>
-                      <For each={visible().filter((s) => s.group === group)}>
-                        {(s) => (
-                          <NavItem
-                            label={s.title}
-                            icon={<Icon of={s.icon} />}
-                            current={current()?.id === s.id}
-                            onClick={() => open(s.id)}
-                            hint={desktop() ? undefined : <Icon of={ChevronRight} />}
-                          />
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-                )}
-              </For>
+                        <For each={visible().filter((s) => s.group === group)}>{item}</For>
+                      </div>
+                    </Show>
+                  )}
+                </For>
+              </div>
+              <div class="mt-4 space-y-0.5 md:mt-0 md:shrink-0 md:border-t md:border-separator md:pt-2">
+                <For each={visible().filter((s) => !s.group)}>{item}</For>
+              </div>
             </nav>
           </Show>
           <Show when={current()} keyed>
             {(s) => (
-              <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pt-4 pb-(--safe-bottom) md:px-8 md:pt-0">
-                <div class="mx-auto max-w-2xl space-y-6">
-                  <h2 class="hidden text-lg font-medium md:block">{s.title}</h2>
+              <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pt-4 pb-(--safe-bottom) md:pt-0">
+                <Page width="reading" class="space-y-6">
+                  <h2 class="hidden px-4 text-lg font-medium md:block">{s.title}</h2>
                   <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
                     <Guard what={s.title}>
                       <Dynamic component={s.view} />
                     </Guard>
                   </Loading>
-                </div>
+                </Page>
               </div>
             )}
           </Show>

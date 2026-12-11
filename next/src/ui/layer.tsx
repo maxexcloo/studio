@@ -74,7 +74,7 @@ export const NavItem = (props: {
   <button
     onClick={() => props.onClick()}
     aria-current={props.current ? "page" : undefined}
-    class="flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base transition-colors hover:bg-default md:min-h-9 md:text-sm aria-[current]:bg-default aria-[current]:font-medium [&_svg]:size-4 [&_svg]:text-muted"
+    class="flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base transition-colors hover:bg-default md:min-h-8 md:text-sm aria-[current]:bg-default aria-[current]:font-medium [&_svg]:size-4 [&_svg]:text-muted"
   >
     {props.icon}
     <span class="min-w-0 flex-1 truncate">{props.label}</span>
