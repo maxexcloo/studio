@@ -14,7 +14,6 @@ export const settingsKeys = {
   owners: ["settings", "owners"],
   sessions: ["settings", "sessions"],
   usage: ["settings", "usage"],
-  usageEvents: ["settings", "usage-events"],
 } as const;
 
 export const settingsQueries = {
@@ -73,11 +72,5 @@ export const settingsQueries = {
           signal,
         }),
       queryKey: [...settingsKeys.usage, owner, days],
-    }),
-  /** Interface action counts, collected only while an administrator has them on. */
-  usageEvents: () =>
-    queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/admin/usage-events", { signal }),
-      queryKey: settingsKeys.usageEvents,
     }),
 };

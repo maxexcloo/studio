@@ -3,7 +3,6 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, Errored, Loading, Show } from "solid-js";
 import { Toaster } from "solid-sonner";
 
-import { startHud } from "../../lib/hud";
 import { useShortcuts } from "../../lib/shortcuts";
 import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -14,7 +13,6 @@ import { Browser } from "../browse/browser";
 import { setBrowsing } from "../browse/open";
 import { Dock } from "../composer/dock";
 import { narrowFromLink } from "../gallery/state";
-import { local } from "../settings/local";
 import { ReportDialog } from "../viewer/report";
 import { InstallSheet } from "./install";
 import { Pager } from "./pager";
@@ -23,12 +21,9 @@ import { openShortcuts, ShortcutsSheet } from "./shortcuts-sheet";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
 
-/** `?hud=1` before the hash (`/images?hud=1`) or the Performance HUD setting turns the HUD on. */
 const search = new URLSearchParams(location.search);
-const hud = search.has("hud") || local.hud;
 
 export function App(props: { children: JSX.Element }) {
-  if (hud) startHud();
   return (
     <Errored
       fallback={(error, reset) => (

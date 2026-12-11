@@ -36,14 +36,6 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "DELETE /api/admin/usage-events": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "days": number; "enabled": boolean; "totals": Array<StoreUsageTotal> | null; };
-    transport: "json";
-  };
   "DELETE /api/gallery/collections/{collection}": {
     params: { "collection": string; };
     query: Record<string, never>;
@@ -356,14 +348,6 @@ export interface StudioRoutes {
     response: Array<HttpapiAppSetting> | null;
     transport: "json";
   };
-  "GET /api/admin/usage-events": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "days": number; "enabled": boolean; "totals": Array<StoreUsageTotal> | null; };
-    transport: "json";
-  };
   "GET /api/auth/callback": {
     params: Record<string, never>;
     query: { "code"?: string; "state"?: string; };
@@ -386,14 +370,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "heapBytes"?: number; "plugins": Array<string> | null; "queue": StoreQueueState; };
-    transport: "json";
-  };
-  "GET /api/diagnostics/performance": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: Array<HttpapiPerformanceReport> | null;
     transport: "json";
   };
   "GET /api/events": {
@@ -1372,14 +1348,6 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "POST /api/diagnostics/performance": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: HttpapiPerformanceSampleInput;
-    response: void;
-    transport: "json";
-  };
   "POST /api/estimate": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2092,14 +2060,6 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "POST /api/usage-events": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: StoreUsageEventInput;
-    response: void | { "days": number; "enabled": boolean; "totals": Array<StoreUsageTotal> | null; };
-    transport: "json";
-  };
   "POST /mcp": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2162,14 +2122,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "value": JSONValue; };
     response: Array<HttpapiAppSetting> | null;
-    transport: "json";
-  };
-  "PUT /api/admin/usage-events": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: HttpapiUsageSettingInput;
-    response: { "days": number; "enabled": boolean; "totals": Array<StoreUsageTotal> | null; };
     transport: "json";
   };
   "PUT /api/admin/work": {
@@ -2667,17 +2619,11 @@ export type HttpapiJobSelectionInput = { "ids": Array<number> | null; };
 
 export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
 
-export type HttpapiPerformanceReport = { "account": string; "at": number; "browser": string; "dropped": number; "frameMax": number; "frameP50": number; "frameP95": number; "frames": number; "longTaskMs": number; "longTasks": number; "path": string; "screen": string; "scrollMs": number; "standalone": boolean; "tapMax": number; "tapP50": number; "taps": number; "version": string; };
-
-export type HttpapiPerformanceSampleInput = { "dropped": number; "frameMax": number; "frameP50": number; "frameP95": number; "frames": number; "longTaskMs": number; "longTasks": number; "path": string; "screen": string; "scrollMs": number; "standalone": boolean; "tapMax": number; "tapP50": number; "taps": number; };
-
 export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "models": number; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
 
 export type HttpapiSubmitProblem = { "field": string; "message": string; };
 
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
-
-export type HttpapiUsageSettingInput = { "enabled": boolean; };
 
 export type LibraryEntry = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt"?: number; "uncensored": boolean; "version": number; };
 
@@ -2851,11 +2797,7 @@ export type StoreTheme = "cool" | "default" | "neutral" | "warm";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 
-export type StoreUsageEventInput = { "action": string; "outcome": string; "surface": string; "wait": string; };
-
 export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "outputs": number; "provider": StoreProvider; "starred": number; };
-
-export type StoreUsageTotal = { "action": string; "count": number; "outcome": string; "surface": string; "wait": string; };
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
 

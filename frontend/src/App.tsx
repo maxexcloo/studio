@@ -9,7 +9,6 @@ import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage } from "./features/gallery/GalleryPage";
 import { viewerPathId } from "./features/gallery/viewerLink";
 import { SettingsPage } from "./features/settings/lazySettings";
-import { usePerformanceProbe } from "./features/settings/usePerformanceProbe";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
 import { lazyLoaded } from "./ui/lazyLoaded";
@@ -86,7 +85,6 @@ function Workspace() {
   const mode = workspaceLocation.pathname;
   const gallery = /^\/(?:images|videos)(?:\/|$)/.test(mode);
   useEffect(() => onUpdateReady(showUpdate), []);
-  usePerformanceProbe();
   // The viewer covers the header, which keeps its last render while the viewer steps.
   const header = useHeldWhile(
     <AppHeader mode={mode} />,
