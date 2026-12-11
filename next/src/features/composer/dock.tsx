@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { ArrowUp, ChevronDown } from "lucide";
+import { ArrowUp, Check, ChevronDown } from "lucide";
 import { createEffect, createSignal, lazy, Loading, onCleanup, Show } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
@@ -17,8 +17,9 @@ import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { addReference, composer, draft, recreate, switchKind, updateDraft } from "./draft";
 import { PromptMentions } from "./mentions";
+import { PromptTools } from "./prompt-tools";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
-import { useGenerate } from "./submit";
+import { sent, useGenerate } from "./submit";
 
 const load = () => import("./panel");
 const Panel = lazy(load);
@@ -35,17 +36,22 @@ const dropped = (data: DataTransfer) =>
       )?.[1],
   );
 
-/** The compact bar's round send: generates at once when nothing blocks it, otherwise opens the composer. */
+/** The compact bar's round send: generates at once when nothing blocks it, otherwise, or when it fails, opens the composer. */
 function Send(props: { expand: () => void }) {
   const gen = useGenerate();
+  const blocked = () => gen.reasons().length > 0;
   return (
     <button
       type="button"
-      aria-label={gen.reasons().length ? "Open the Composer" : "Generate"}
-      onClick={() => (gen.reasons().length ? props.expand() : void gen.run())}
+      data-send
+      aria-label={blocked() ? "Open the Composer" : sent() ? "Sent" : "Generate"}
+      disabled={gen.pending()}
+      onClick={async () => {
+        if (blocked() || !(await gen.run())) props.expand();
+      }}
       class="button button--primary button--md button--icon-only button--brand mr-0.5 shrink-0 rounded-full"
     >
-      <Icon of={ArrowUp} />
+      <Icon of={sent() ? Check : ArrowUp} />
     </button>
   );
 }
@@ -124,7 +130,13 @@ export function Dock() {
   // Escape steps back: an assistant proposal first, then an open popup (which handles its own), then the dock.
   const onKeyDown = (e: KeyboardEvent) => {
     // Keys from portalled popups bubble here through Solid's delegation; those popups handle their own Escape.
-    if (e.key !== "Escape" || !open() || !form.contains(e.target as Node)) return;
+    if (!form.contains(e.target as Node)) return;
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      form.querySelector<HTMLElement>("[data-send]")?.click();
+      return;
+    }
+    if (e.key !== "Escape" || !open()) return;
     if (undoProposal()) return e.preventDefault();
     if (!popupOpen) close();
   };
@@ -234,6 +246,7 @@ export function Dock() {
               class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${open() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden"}`}
             />
             <Show when={open()}>
+              <PromptTools />
               <Button
                 variant="ghost"
                 label="Collapse"
