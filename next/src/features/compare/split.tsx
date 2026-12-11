@@ -19,7 +19,7 @@ export function Fitted(props: {
           alt={props.item.title}
           style={{ background: placeholderOf(props.item) }}
           onLoad={(e) => (e.currentTarget.style.background = "none")}
-          draggable={false}
+          draggable="false"
           class={["size-full object-contain select-none", props.class]}
         />
       }

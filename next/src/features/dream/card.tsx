@@ -127,7 +127,7 @@ export function CardFace(props: FaceProps) {
                     <img
                       src={thumbUrl(m)}
                       alt=""
-                      draggable={false}
+                      draggable="false"
                       class="size-full object-cover"
                     />
                     <Show when={mark(m).selected}>
@@ -162,7 +162,7 @@ const Still = (props: { media: StoreMedia }) => (
   <img
     src={props.media.kind === "video" ? posterUrl(props.media) : displayUrl(props.media)}
     alt={props.media.title}
-    draggable={false}
+    draggable="false"
     decoding="async"
     class="size-full object-cover select-none"
   />

@@ -101,7 +101,7 @@ export function Tile(props: {
           loading={props.eager ? "eager" : "lazy"}
           fetchpriority={props.eager ? "high" : "auto"}
           decoding="async"
-          draggable={false}
+          draggable="false"
           onLoad={() => setLoaded(true)}
           onError={failed}
           class={[
