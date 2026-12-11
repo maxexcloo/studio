@@ -3,7 +3,7 @@ import { Check, Play, Star, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { DreamCard, StoreMedia } from "studio-web/types";
 
-import { fileUrl, posterUrl, thumbUrl } from "../../api/media";
+import { displayUrl, fileUrl, posterUrl, thumbUrl } from "../../api/media";
 import { duration } from "../../lib/format";
 import { Icon } from "../../ui/icon";
 import { prefs, savePrefs } from "./state";
@@ -160,7 +160,7 @@ export function CardFace(props: FaceProps) {
 
 const Still = (props: { media: StoreMedia }) => (
   <img
-    src={props.media.kind === "video" ? posterUrl(props.media) : fileUrl(props.media)}
+    src={props.media.kind === "video" ? posterUrl(props.media) : displayUrl(props.media)}
     alt={props.media.title}
     draggable={false}
     decoding="async"

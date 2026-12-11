@@ -3,7 +3,7 @@ import type { PhotoSwipeOptions, SlideData } from "photoswipe";
 import { createSignal } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
-import { fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
+import { displayUrl, fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import { sound } from "./video";
 
@@ -20,7 +20,7 @@ export const slide = (m: StoreMedia): SlideData =>
         height: m.height,
         alt: m.title,
       }
-    : { src: fileUrl(m), msrc: preview(m), width: m.width, height: m.height, alt: m.title };
+    : { src: displayUrl(m), msrc: preview(m), width: m.width, height: m.height, alt: m.title };
 
 /** The grid's thumbnail, or the ThumbHash where no tile has loaded it. */
 const preview = (m: StoreMedia) =>
@@ -51,7 +51,16 @@ export function slideContent(
     e.content.element.append(v);
     e.content.onLoaded();
   });
-  viewer.on("zoomPanUpdate", ({ slide }) => slide.isActive && setZoom(slide.currZoomLevel));
+  viewer.on("zoomPanUpdate", ({ slide }) => {
+    if (!slide.isActive) return;
+    setZoom(slide.currZoomLevel);
+    // Zooming in swaps the display copy for the original, which stays in place until it loads.
+    const img = slide.content.element;
+    if (slide.currZoomLevel > slide.zoomLevels.initial && img instanceof HTMLImageElement) {
+      const original = fileUrl({ id: items()[slide.index].id });
+      if (!img.src.endsWith(original)) img.src = original;
+    }
+  });
   viewer.on("contentActivate", ({ content }) => {
     setZoom(content.slide?.currZoomLevel ?? 0);
     const v = content.element?.querySelector("video") ?? undefined;

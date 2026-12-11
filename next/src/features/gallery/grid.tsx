@@ -227,6 +227,7 @@ export function Grid(props: GridProps) {
                             byDay={props.days}
                             selecting={selecting(props.kind)}
                             selected={selection(props.kind).has(c().item.id)}
+                            eager={row().top + t().box.top < innerHeight}
                             upscale={props.upscaling.get(c().item.id)}
                             onStar={actions.star}
                             onHide={actions.hide}
