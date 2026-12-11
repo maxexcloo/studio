@@ -20,7 +20,7 @@ import {
   UpscaleMenu,
 } from "./selection-menus";
 import { selection, setSelecting, setSelection } from "./selection-state";
-import { downloadAll } from "./share";
+import { downloadAll, ShareSelected } from "./share";
 import { type Kind } from "./state";
 
 /**
@@ -169,6 +169,7 @@ export function SelectionBar(props: {
                   <Icon of={Download} />
                   Download
                 </Button>
+                <ShareSelected picked={picked()} done={() => keep([])} />
                 <CollectionMenu ids={ids()} />
                 <Button
                   variant="ghost"
