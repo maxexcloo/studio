@@ -5,7 +5,7 @@ import { keepRateMinimum } from "studio-web/dream/queries";
 import { libraryKeys, libraryQueries } from "studio-web/library";
 import type { LibraryEntry, LibraryLoraRating, StudioResponse } from "studio-web/types";
 
-import { queryClient } from "./client";
+import { queryClient, withRollback } from "./client";
 import { useKeepRates } from "./dream";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, useDeployment, useMe } from "./settings";
@@ -172,19 +172,21 @@ export const useRadianceAction = () =>
   }));
 /** Like, Dislike or clear a LoRA's rating, at once, rolling back if Studio refuses. */
 export const useRateLora = () =>
-  useMutation(() => ({
-    mutationFn: (r: LibraryLoraRating) =>
-      api.request("PUT /api/plugins/library/loras/ratings", { body: { ratings: [r] } }),
-    onMutate: (r) => {
-      const previous = queryClient.getQueryData<Ratings>(libraryKeys.loraRatings);
-      queryClient.setQueryData<Ratings>(libraryKeys.loraRatings, {
-        items: [...(previous?.items ?? []).filter((each) => each.name !== r.name), r],
-      });
-      return { previous };
-    },
-    onError: (_e, _r, context) =>
-      queryClient.setQueryData(libraryKeys.loraRatings, context?.previous),
-  }));
+  useMutation(() =>
+    withRollback({
+      mutationFn: (r: LibraryLoraRating) =>
+        api.request("PUT /api/plugins/library/loras/ratings", { body: { ratings: [r] } }),
+      onMutate: (r) => {
+        const previous = queryClient.getQueryData<Ratings>(libraryKeys.loraRatings);
+        queryClient.setQueryData<Ratings>(libraryKeys.loraRatings, {
+          items: [...(previous?.items ?? []).filter((each) => each.name !== r.name), r],
+        });
+        return { previous };
+      },
+      onError: (_e, _r, context) =>
+        queryClient.setQueryData(libraryKeys.loraRatings, context?.previous),
+    }),
+  );
 export const useCheckUpdates = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/civitai/updates/check"),

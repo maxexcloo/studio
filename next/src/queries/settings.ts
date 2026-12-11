@@ -32,8 +32,9 @@ const returnToDestination = () => {
   sessionStorage.removeItem(DESTINATION);
   if (to) location.replace(`${import.meta.env.BASE_URL}${to.slice(1)}`);
 };
+export const isSignedOut = (e: unknown) => e instanceof StudioError && e.status === 401;
 /** An account without a session goes to sign-in, which brings it back to the page it left. */
-const toSignIn = () => {
+export const toSignIn = () => {
   const here = location.pathname.slice(import.meta.env.BASE_URL.length - 1) + location.search;
   if (here.startsWith(`/${SIGN_IN}`)) return;
   forget();
@@ -54,7 +55,7 @@ export const meQuery = queryOptions({
         return me;
       },
       (e: unknown) => {
-        if (e instanceof StudioError && e.status === 401) toSignIn();
+        if (isSignedOut(e)) toSignIn();
         throw e;
       },
     ),
@@ -77,8 +78,25 @@ export const useSignInInfo = () => useQuery(() => ({ ...queries.signIn(), retry:
 /** Applies a patch to a cached value at once and puts it back if Studio refuses. */
 export function optimistic<T>(key: readonly unknown[], apply: (value: T) => T) {
   const previous = queryClient.getQueryData<T>(key);
-  if (previous !== undefined) queryClient.setQueryData(key, apply(previous));
-  return { rollBack: () => queryClient.setQueryData(key, previous) };
+  const applied = previous === undefined ? undefined : apply(previous);
+  if (applied !== undefined) queryClient.setQueryData(key, applied);
+  return {
+    // Puts back only what this edit changed, so an event that arrived meanwhile survives.
+    rollBack: () =>
+      queryClient.setQueryData(key, (current: T | undefined) => {
+        if (current === applied || typeof current !== "object" || current === null) return previous;
+        const merged = (Array.isArray(current) ? [...current] : { ...current }) as Record<
+          string,
+          unknown
+        >;
+        for (const k of Object.keys(previous as object)) {
+          const was = (previous as Record<string, unknown>)[k];
+          const did = (applied as Record<string, unknown>)[k];
+          if (did !== was && merged[k] === did) merged[k] = was;
+        }
+        return merged as T;
+      }),
+  };
 }
 
 /** A switch that applies at once and rolls back if Studio refuses it. */

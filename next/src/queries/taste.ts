@@ -3,7 +3,7 @@ import { api } from "studio-web/client";
 import { tasteKeys, tasteQueries } from "studio-web/taste";
 import type { TastePreferenceEditInput, TasteProfile } from "studio-web/types";
 
-import { queryClient } from "./client";
+import { queryClient, withRollback } from "./client";
 
 const key = tasteKeys.profile;
 
@@ -11,20 +11,22 @@ export const useTaste = () => useQuery(() => tasteQueries.profile());
 
 /** Saves likes, dislikes and areas as they change; the cache takes the edit at once. */
 export const useSaveTaste = () =>
-  useMutation(() => ({
-    mutationFn: (patch: TastePreferenceEditInput) =>
-      api.request("PATCH /api/plugins/taste/profile", { body: patch }),
-    onMutate: (patch) => {
-      const previous = queryClient.getQueryData<TasteProfile>(key);
-      if (previous)
-        queryClient.setQueryData(key, {
-          ...previous,
-          preferences: { ...previous.preferences, ...patch } as TasteProfile["preferences"],
-        });
-      return { previous };
-    },
-    onError: (_e, _p, context) => queryClient.setQueryData(key, context?.previous),
-  }));
+  useMutation(() =>
+    withRollback({
+      mutationFn: (patch: TastePreferenceEditInput) =>
+        api.request("PATCH /api/plugins/taste/profile", { body: patch }),
+      onMutate: (patch) => {
+        const previous = queryClient.getQueryData<TasteProfile>(key);
+        if (previous)
+          queryClient.setQueryData(key, {
+            ...previous,
+            preferences: { ...previous.preferences, ...patch } as TasteProfile["preferences"],
+          });
+        return { previous };
+      },
+      onError: (_e, _p, context) => queryClient.setQueryData(key, context?.previous),
+    }),
+  );
 
 /** Refresh learns from recent ratings, Reset forgets what was learnt, Clear empties the whole profile. */
 export const useTasteAction = () =>

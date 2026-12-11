@@ -27,5 +27,16 @@ export function persisted<T extends object>(
       Object.assign(s, patch);
     });
   };
+  // Another tab's save replaces this tab's copy of the saved keys.
+  addEventListener("storage", (e) => {
+    if (e.key !== k || e.storageArea !== localStorage) return;
+    const stored = JSON.parse(e.newValue ?? "{}");
+    for (const f of unsaved) delete stored[f];
+    const next = { ...init, ...stored };
+    saved = { ...saved, ...next };
+    setState((s) => {
+      Object.assign(s, next);
+    });
+  });
   return [state, save] as const;
 }
