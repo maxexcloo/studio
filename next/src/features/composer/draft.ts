@@ -187,6 +187,8 @@ export function stageRecreation(id: number, r: ChatRecreation, image: boolean) {
     };
   });
   touch();
+}
+
 /** The picture a reference takes from an item: an image as it is, a video as its last frame. */
 export async function referenceOf(m: StoreMedia) {
   if (m.kind !== "video") return m.id;
