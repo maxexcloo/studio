@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { ArrowUp, Check, ChevronDown } from "lucide";
+import { ChevronDown } from "lucide";
 import { createEffect, createSignal, lazy, Loading, onCleanup, Show } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
@@ -20,8 +20,8 @@ import { ComposerDrawer } from "./drawer";
 import { PromptMentions } from "./mentions";
 import { PromptTools, sendKey } from "./prompt-tools";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
+import { Send } from "./send";
 import { useSharedImage } from "./share";
-import { sent, useGenerate } from "./submit";
 
 const load = () => import("./panel");
 const Panel = lazy(load);
@@ -37,26 +37,6 @@ const dropped = (data: DataTransfer) =>
         /(?:images|videos)\/(\d+)/,
       )?.[1],
   );
-
-/** The compact bar's round send: generates at once when nothing blocks it, otherwise, or when it fails, opens the composer. */
-function Send(props: { expand: () => void }) {
-  const gen = useGenerate();
-  return (
-    <button
-      type="button"
-      data-send
-      aria-label={gen.reasons().length ? "Open the Composer" : sent() ? "Sent" : "Generate"}
-      disabled={gen.pending()}
-      aria-disabled={blocked() ? "true" : undefined}
-      onClick={async () => {
-        if (gen.reasons().length || !(await gen.run())) props.expand();
-      }}
-      class="button button--primary button--md button--icon-only button--brand mr-0.5 shrink-0 rounded-full"
-    >
-      <Icon of={sent() ? Check : ArrowUp} />
-    </button>
-  );
-}
 
 /**
  * The composer docked at the bottom of Images and Videos. The same prompt field stays in place as

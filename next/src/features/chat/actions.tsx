@@ -64,7 +64,7 @@ export function Actions(props: {
   return (
     <div
       class={[
-        "flex gap-0.5 text-muted md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100",
+        "flex gap-0.5 text-muted md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100",
         !props.inline && "md:absolute md:top-full md:z-10",
         props.align === "end" ? "md:right-0" : "md:left-0",
       ]}
