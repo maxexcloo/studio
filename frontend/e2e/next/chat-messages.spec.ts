@@ -168,6 +168,21 @@ test("Scroll to Newest shows once the thread is scrolled up, and jumps back to t
   await expect(jump).toBeHidden();
 });
 
+test("Chat keeps the newest reply in view across sends with a growing message box", async ({
+  page,
+  request,
+}) => {
+  const { title } = await createChat(request, "Following");
+  await openChat(page, title);
+  for (const turn of [1, 2, 3, 4]) {
+    // A long message grows the field, and its reply is long too.
+    const lines = Array.from({ length: 12 }, (_, line) => `Line ${turn}.${line + 1}`);
+    await say(page, `fixture:reply ${lines.join("\n")}\n\nReply ${turn} end.`);
+    await expect(log(page).getByText(`Reply ${turn} end.`, { exact: true })).toBeInViewport();
+  }
+  await expect(page.getByRole("button", { name: "Scroll to Newest", exact: true })).toBeHidden();
+});
+
 test("A running reply stops and keeps what it had", async ({ page, request }) => {
   const { title } = await createChat(request, "Stopping");
   await openChat(page, title);

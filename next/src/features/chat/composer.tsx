@@ -35,6 +35,7 @@ export function Composer(props: {
   id: string;
   conversation?: ChatConversation;
   onFailure: (f?: Failure) => void;
+  onSend: () => void;
 }) {
   const { models, model } = useChatModel(() => props.conversation);
   const stop = useStop();
@@ -123,6 +124,7 @@ export function Composer(props: {
     setHandover(undefined);
     saveChatPrefs({ model: model() });
     props.onFailure(undefined);
+    props.onSend();
     let id = props.id;
     try {
       if (fresh()) {

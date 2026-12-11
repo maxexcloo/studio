@@ -32,7 +32,12 @@ export function Thread(props: { id: string }) {
   const [away, setAway] = createSignal(false);
   let scroller!: HTMLDivElement,
     content!: HTMLDivElement,
-    atEnd = true;
+    atEnd = true,
+    seen = "";
+  const toEnd = () => {
+    scroller.scrollTop = scroller.scrollHeight;
+  };
+  const size = () => `${scroller.scrollHeight}x${scroller.clientHeight}`;
   createEffect(
     () => props.id,
     () => {
@@ -44,12 +49,21 @@ export function Thread(props: { id: string }) {
   onSettled(() => {
     scrollers.set("chat", scroller);
     const follow = new ResizeObserver(() => {
-      if (atEnd) scroller.scrollTop = scroller.scrollHeight;
+      seen = size();
+      if (atEnd) toEnd();
     });
     follow.observe(content);
+    follow.observe(scroller);
     return () => follow.disconnect();
   });
+  const sent = () => {
+    atEnd = true;
+    setAway(false);
+    toEnd();
+  };
+  // A scroll that follows a resize is the browser clamping to it, not the reader leaving the end.
   const onScroll = () => {
+    if (size() !== seen) return;
     atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
     setAway(!atEnd);
   };
@@ -92,7 +106,7 @@ export function Thread(props: { id: string }) {
         <div
           ref={scroller}
           onScroll={onScroll}
-          class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+          class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none]"
         >
           <Page width="reading">
             <div ref={content} class="space-y-4 py-3">
@@ -146,7 +160,12 @@ export function Thread(props: { id: string }) {
         </Show>
       </div>
       <Page width="reading">
-        <Composer id={props.id} conversation={conversation()} onFailure={setFailure} />
+        <Composer
+          id={props.id}
+          conversation={conversation()}
+          onFailure={setFailure}
+          onSend={sent}
+        />
       </Page>
     </div>
   );
