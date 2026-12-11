@@ -182,6 +182,9 @@ export function Results(props: {
               </Empty>
             }
           >
+            <Match when={transient(props.kind).similar}>
+              <Empty>No similar items yet.</Empty>
+            </Match>
             <Match when={trash()}>
               <Empty>Trash is empty.</Empty>
             </Match>
