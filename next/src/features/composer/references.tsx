@@ -186,6 +186,7 @@ function Picker(props: { roles: string[]; close: () => void }) {
             }
             picked={refs()}
             onPick={pick}
+            onPreview={setPreview}
             upload={
               <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
                 <span class="flex flex-col items-center gap-1 px-1">

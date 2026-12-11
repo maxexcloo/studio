@@ -11,6 +11,8 @@ export function Grid(props: {
   filter: { kind?: string; origin?: string; q?: string; sort?: string; verdict?: string };
   picked: number[];
   onPick: (m: StoreMedia) => void;
+  /** Space previews a tile. */
+  onPreview: (id: number) => void;
   upload: JSX.Element;
 }) {
   const list = useMediaList(() => props.filter);
@@ -41,6 +43,12 @@ export function Grid(props: {
               aria-label={m.title || `Picture ${m.id}`}
               aria-pressed={at() >= 0 ? "true" : "false"}
               onClick={() => props.onPick(m)}
+              onKeyDown={(e) => {
+                if (e.key !== " ") return;
+                e.preventDefault();
+                props.onPreview(m.id);
+              }}
+              onKeyUp={(e) => e.key === " " && e.preventDefault()}
               class="relative aspect-square overflow-hidden rounded-md outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-foreground"
             >
               <img src={thumbUrl(m)} alt="" loading="lazy" class="size-full object-cover" />
