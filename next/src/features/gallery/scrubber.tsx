@@ -108,7 +108,7 @@ export function Scrubber(props: {
       </For>
       <div
         ref={thumb}
-        class="absolute top-0 right-0.5 h-10 w-1 rounded-full bg-foreground/50 group-hover:bg-foreground"
+        class="absolute top-0 right-0.5 h-10 w-1 rounded-full bg-foreground/50 group-hover:bg-foreground pointer-coarse:hidden"
       />
       <Show when={active() !== undefined && props.days[active()!]}>
         {(d) => (
