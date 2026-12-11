@@ -192,7 +192,7 @@ export default function Panel(props: { onSent: () => void }) {
           title={desktop() ? gen.reasons()[0] : undefined}
           onClick={generate}
           class={[
-            "pointer-events-auto! ml-auto shrink-0 rounded-full",
+            "pointer-events-auto! ml-auto shrink-0",
             // Narrower on phones, so it stays on the tools row.
             { "opacity-50": !!gen.reasons().length, "px-3!": !desktop() },
           ]}

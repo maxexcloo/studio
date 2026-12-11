@@ -94,7 +94,7 @@ export function SeedChip() {
         type="button"
         aria-label={`Clear Seed ${draft().seed}`}
         onClick={() => updateDraft({ seed: "" })}
-        class="button button--secondary button--sm shrink-0 gap-1.5 rounded-full tabular-nums"
+        class="button button--secondary button--sm shrink-0 gap-1.5 tabular-nums"
       >
         Seed {draft().seed}
         <Icon of={X} class="size-3.5 opacity-60" />

@@ -16,7 +16,7 @@ export function Send(props: { expand: () => void }) {
       onClick={async () => {
         if (gen.reasons().length || !(await gen.run())) props.expand();
       }}
-      class="button button--primary button--md button--icon-only button--brand mr-0.5 shrink-0 rounded-full"
+      class="button button--primary button--md button--icon-only button--brand mr-0.5 shrink-0"
     >
       <Icon of={sent() ? Check : ArrowUp} />
     </button>

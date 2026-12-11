@@ -76,7 +76,7 @@ function Picker(props: { cat: Catalogue; segs: string[] }) {
                   <Button
                     variant="tertiary"
                     size="sm"
-                    class="rounded-full max-md:min-h-11"
+                    class="max-md:min-h-11"
                     onClick={() => replace(props.cat, p.parts)}
                   >
                     {p.name}
