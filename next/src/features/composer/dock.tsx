@@ -12,7 +12,7 @@ import { LoadingState, Spinner } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
-import { selecting } from "../gallery/state";
+import { choices, selecting } from "../gallery/state";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { addReference, composer, draft, recreate, switchKind, updateDraft } from "./draft";
@@ -133,7 +133,8 @@ export function Dock() {
       when={
         open() ||
         ((page() === "images" || page() === "videos") &&
-          !selecting(page() === "images" ? "image" : "video"))
+          !selecting(page() === "images" ? "image" : "video") &&
+          choices(page() === "images" ? "image" : "video").view !== "review")
       }
     >
       <div class="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex max-h-[75%] flex-col px-2 pb-[max(0.5rem,calc(env(safe-area-inset-bottom)-var(--kb)))] md:px-4 md:pb-4">
