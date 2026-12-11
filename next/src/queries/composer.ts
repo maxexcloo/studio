@@ -2,7 +2,7 @@
 // reference uploads and comparison runs.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "studio-web/client";
-import { composerQueries } from "studio-web/core";
+import { composerQueries, type PromptField } from "studio-web/core";
 import { libraryQueries } from "studio-web/library";
 import type {
   ChatAssistantInputInput,
@@ -16,8 +16,13 @@ import { useWorkDefaults } from "./settings";
 
 type Job = StudioRequest<"POST /api/jobs/check">;
 
-export const useRecent = (q: () => string) =>
-  useQuery(() => ({ ...composerQueries.prompts("prompt", q()), select: (r) => r ?? [] }));
+export const useRecent = (field: PromptField, q: () => string) =>
+  useQuery(() => ({ ...composerQueries.prompts(field, q()), select: (r) => r ?? [] }));
+/** Forgets every recent prompt of the field that isn't starred. */
+export const useClearRecent = (field: PromptField) =>
+  useMutation(() => ({
+    mutationFn: () => api.request("DELETE /api/prompts", { query: { field } }),
+  }));
 export const useForget = () =>
   useMutation(() => ({
     mutationFn: (p: StorePromptRecord) =>

@@ -6,7 +6,7 @@ import { Icon } from "../../ui/icon";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
-import { abilities, stateOf, type Profile } from "./profile";
+import { abilities, modelLabel, stateOf, type Profile } from "./profile";
 import { useCurrent } from "./submit";
 
 const Dot = (props: { state: string }) => (
@@ -31,7 +31,8 @@ export function ModelChip() {
       .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
       .map(([f, items]) => [f, items.sort((a, b) => a.name.localeCompare(b.name))] as const);
   });
-  const name = (p: Profile) => (p.cloud ? p.name : modelName(models.data, p.id));
+  const name = (p: Profile) =>
+    modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, list());
   const status = (p: Profile) => {
     if (p.cloud) {
       const u = usage.data,

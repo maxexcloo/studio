@@ -118,17 +118,12 @@ export function SettingsChip() {
         <Show
           when={!current()?.cloud}
           fallback={
-            <Show
-              when={current()?.qualities?.length}
-              fallback={<p class="text-sm text-muted">This model has no settings.</p>}
-            >
-              <Select
-                label="Quality"
-                value={draft().quality ?? current()!.qualities![0]}
-                options={current()!.qualities!}
-                onChange={(quality) => updateDraft({ quality })}
-              />
-            </Show>
+            <Select
+              label="Quality"
+              value={draft().quality ?? current()!.qualities![0]}
+              options={current()!.qualities!}
+              onChange={(quality) => updateDraft({ quality })}
+            />
           }
         >
           <div class="space-y-2">

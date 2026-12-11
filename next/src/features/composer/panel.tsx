@@ -84,14 +84,17 @@ export default function Panel(props: { onSent: () => void }) {
       }}
     >
       <Show when={caps()?.negative}>
-        <TextArea
-          label="Negative Prompt"
-          value={draft().negative}
-          onChange={(negative) => updateDraft({ negative })}
-          rows={1}
-          placeholder="Leave out…"
-          class="max-h-24 min-h-9 border-0! bg-default/60! text-base! shadow-none! md:text-sm!"
-        />
+        <div class="flex items-start gap-1">
+          <TextArea
+            label="Negative Prompt"
+            value={draft().negative}
+            onChange={(negative) => updateDraft({ negative })}
+            rows={1}
+            placeholder="Leave out…"
+            class="max-h-24 min-h-9 border-0! bg-default/60! text-base! shadow-none! md:text-sm!"
+          />
+          <RecentChip field="negative" />
+        </div>
       </Show>
       <div
         role="group"
@@ -114,7 +117,9 @@ export default function Panel(props: { onSent: () => void }) {
           </Show>
         </Show>
         <SeedChip />
-        <SettingsChip />
+        <Show when={!gen.current()?.cloud || gen.current()?.qualities?.length}>
+          <SettingsChip />
+        </Show>
         <EnhanceChip />
         <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
           <CompareChip />
