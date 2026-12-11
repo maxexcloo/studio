@@ -1,21 +1,22 @@
+import { Monitor, Moon, Sun, type IconNode } from "lucide";
 import { createEffect, createRoot, createSignal } from "solid-js";
 import type { StorePreset } from "studio-web/types";
 
 import { persisted } from "../lib/persisted";
 
-/** Studio's monochrome look, then HeroUI's default and two HeroUI Theme Builder presets. */
+/** Studio's monochrome look, then HeroUI's default (blue) and two HeroUI Theme Builder presets. */
 export const PRESETS: { value: StorePreset; label: string; swatch: string }[] = [
   { value: "studio", label: "Studio", swatch: "linear-gradient(135deg, #000 50%, #fff 50%)" },
-  { value: "default", label: "HeroUI", swatch: "oklch(0.6204 0.195 253.83)" },
+  { value: "default", label: "Blue", swatch: "oklch(0.6204 0.195 253.83)" },
   { value: "sky", label: "Sky", swatch: "#7dd3fc" },
   { value: "lavender", label: "Lavender", swatch: "#c084fc" },
 ];
 export type Theme = { mode: "auto" | "light" | "dark"; preset: StorePreset };
 /** The colour schemes, in one order wherever they are offered. */
-export const MODES: { value: Theme["mode"]; label: string }[] = [
-  { value: "auto", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
+export const MODES: { value: Theme["mode"]; label: string; icon: IconNode }[] = [
+  { value: "auto", label: "System", icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
 ];
 /** The account's theme, which Studio keeps; this device's copy only tells index.html what to paint first. */
 export const [theme, paintTheme] = persisted<Theme>(
