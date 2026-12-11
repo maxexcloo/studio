@@ -76,6 +76,15 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("tool-made media should have the MCP origin: %+v %v", made, err)
 	}
 
+	var upscaled struct{ Jobs []struct{ ID int64 } }
+	ok("upscale", fmt.Sprintf(`{"id":%d,"scale":4}`, made.ID), &upscaled)
+	if len(upscaled.Jobs) != 1 || string(requestOf(t, f, upscaled.Jobs[0].ID)["scale"]) != "4" {
+		t.Fatalf("upscale queued the wrong job: %+v", upscaled)
+	}
+	if reply := call("upscale", fmt.Sprintf(`{"id":%d,"scale":3}`, made.ID)); !reply.IsError {
+		t.Fatal("upscale accepted a scale the model does not offer")
+	}
+
 	var uploaded struct{ Media store.Media }
 	ok("upload", fmt.Sprintf(`{"content_base64":%q,"filename":"gum.png"}`, png), &uploaded)
 	if uploaded.Media.ID == 0 || uploaded.Media.Kind != "image" {

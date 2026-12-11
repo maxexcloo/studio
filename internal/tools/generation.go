@@ -96,6 +96,9 @@ func (s services) generationTools() map[string]plugin.Tool {
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"Results per item."},
 "settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}]."},`+enhanceSchema, `"ids"`),
 			Description: "Run gallery items again: with a new seed, the same seed, a revised prompt, on another model, or as a reference image."},
+		"upscale": {Title: "Upscale", Generates: true, Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
+"scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
+			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
 		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
 			Description: "List the Radiance models this account may use, with what each accepts, its speed tier and the prompting guides to follow when writing its prompts."},
 	}
@@ -566,4 +569,35 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		out["skipped"] = skipped
 	}
 	return out, err
+}
+
+func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID    int64 `json:"id"`
+		Scale int   `json:"scale"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	source, err := s.Store.Media(ctx, a.ID, args.ID)
+	if err != nil {
+		return nil, invalid("choose an image or video in the gallery")
+	}
+	options, err := s.Queue.UpscaleOptions(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(options.Engines, func(e queue.UpscaleEngine) bool { return source.Kind != "video" || e.Videos })
+	if i < 0 {
+		return nil, invalid("no upscaler is available for this item")
+	}
+	request := json.RawMessage("{}")
+	if args.Scale != 0 {
+		request = json.RawMessage(`{"scale":` + strconv.Itoa(args.Scale) + `}`)
+	}
+	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: "upscale", Model: options.Engines[i].ID, Request: request, ParentID: &args.ID})
+	if err != nil {
+		return nil, err
+	}
+	return s.queued(ctx, a, []store.Job{job})
 }
