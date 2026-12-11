@@ -14,6 +14,8 @@ import { Browser } from "../browse/browser";
 import { setBrowsing } from "../browse/open";
 import { Dock } from "../composer/dock";
 import { narrowFromLink } from "../gallery/state";
+import { ConnectRadiance } from "../settings/connect-radiance";
+import { local } from "../settings/local";
 import { ReportDialog } from "../viewer/report";
 import { InstallSheet } from "./install";
 import { Pager } from "./pager";
@@ -135,6 +137,7 @@ function Shell(props: { children: JSX.Element }) {
         toastOptions={{ class: "studio-toast" }}
       />
       <ShortcutsSheet />
+      <ConnectRadiance />
       <InstallSheet />
       <ReportDialog />
       <Browser />

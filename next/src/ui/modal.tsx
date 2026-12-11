@@ -24,6 +24,8 @@ export function Modal(props: {
   onOpenChange: (open: boolean) => void;
   title: string;
   size?: keyof typeof widths;
+  /** Without the close button, for a question that must be answered. */
+  required?: boolean;
   class?: string;
   children: JSX.Element;
 }) {
@@ -49,14 +51,16 @@ export function Modal(props: {
                 <Dialog.Title class="modal__heading flex-1 text-lg! font-semibold!">
                   {props.title}
                 </Dialog.Title>
-                <Button
-                  variant="ghost"
-                  label="Close"
-                  class="-mr-2"
-                  onClick={() => props.onOpenChange(false)}
-                >
-                  <Icon of={X} />
-                </Button>
+                <Show when={!props.required}>
+                  <Button
+                    variant="ghost"
+                    label="Close"
+                    class="-mr-2"
+                    onClick={() => props.onOpenChange(false)}
+                  >
+                    <Icon of={X} />
+                  </Button>
+                </Show>
               </div>
               <div class="modal__body flex flex-col text-foreground">{props.children}</div>
             </Dialog.Content>

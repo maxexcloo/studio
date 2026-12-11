@@ -3,8 +3,9 @@ import { Dynamic } from "@solidjs/web";
 import { ChevronRight } from "lucide";
 import { For, Loading, Show } from "solid-js";
 
+import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
-import { useMe } from "../../queries/settings";
+import { useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
@@ -13,20 +14,28 @@ import { Page } from "../../ui/page";
 import { page } from "../shell/pages";
 import { type Section, SECTIONS } from "./sections";
 
+const [last, saveLast] = persisted("settings", { section: "account" });
+
 /** Settings: a modal with section navigation on desktop; on phones a list of sections, each its own page. */
 export default function Settings() {
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
   const me = useMe();
+  const deployment = useDeployment();
   const visible = () =>
     SECTIONS.filter(
       (s) =>
         (!s.admin || me.data?.role === "administrator") &&
+        (!s.accounts || !deployment.data?.singleUser) &&
         (!s.plugin || me.data?.enabledPlugins?.includes(s.plugin)),
     );
   const current = () =>
-    visible().find((s) => s.id === params.section) ?? (desktop() ? visible()[0] : undefined);
-  const open = (id: string) => navigate(`/settings/${id}`, { replace: desktop() });
+    visible().find((s) => s.id === params.section) ??
+    (desktop() ? (visible().find((s) => s.id === last.section) ?? visible()[0]) : undefined);
+  const open = (id: string) => {
+    saveLast({ section: id });
+    navigate(`/settings/${id}`, { replace: desktop() });
+  };
   const named = () => (desktop() ? undefined : SECTIONS.find((s) => s.id === params.section));
   const item = (s: Section) => (
     <NavItem
