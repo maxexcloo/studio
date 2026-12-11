@@ -23,6 +23,7 @@ export function AccountMenu(props: { class: string }) {
   const items = (): MenuItem[] => [
     ...MODES.map((m, i) => ({
       label: m.label,
+      icon: <Icon of={m.icon} />,
       section: i === 0 ? "Colour Scheme" : undefined,
       checked: theme.mode === m.value,
       onSelect: () => saveTheme({ mode: m.value }),
