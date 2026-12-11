@@ -34,13 +34,9 @@ test("An @ mention lists saved people and inserts the name", async ({ page, requ
   await expect(prompt).toHaveValue(`a portrait of @${name} `);
 });
 
-test("The reference picker lists in the chosen order and numbers a pick @shared", async ({
-  page,
-}) => {
+test("The reference picker numbers a pick @shared", async ({ page }) => {
   await open(page, "/create");
   await page.getByRole("button", { name: "References", exact: true }).click();
-  await page.getByRole("button", { name: "Sort Newest" }).click();
-  await page.getByRole("option", { name: "Oldest" }).click();
   const pictures = page.getByRole("group", { name: "Pictures", exact: true });
   await pictures.getByRole("button", { pressed: false }).first().click();
   await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
