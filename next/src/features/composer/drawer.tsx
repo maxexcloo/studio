@@ -6,6 +6,7 @@ import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { composer, draft, updateDraft } from "./draft";
 import { PromptMentions } from "./mentions";
+import { PromptTools, sendKey } from "./prompt-tools";
 import { busy, proposal, settleProposal, undoProposal } from "./proposal";
 
 const Panel = lazy(() => import("./panel"));
@@ -24,6 +25,7 @@ export function ComposerDrawer(props: { onClose: () => void }) {
       <form
         aria-label="Composer"
         onSubmit={(e) => e.preventDefault()}
+        onKeyDown={(e) => sendKey(e, e.currentTarget)}
         class="relative -mx-3 -mb-3 flex min-h-[calc(var(--visual-viewport-height)-8rem)] flex-col"
       >
         <Show when={proposal() || busy()}>
@@ -57,6 +59,9 @@ export function ComposerDrawer(props: { onClose: () => void }) {
             placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
             class="min-h-32 border-0! bg-transparent! px-1! text-base! shadow-none! focus:ring-0!"
           />
+        </div>
+        <div class="flex justify-end">
+          <PromptTools />
         </div>
         <PromptMentions below field={() => prompt} />
         <Loading fallback={<LoadingState compact label="Loading Models" />}>

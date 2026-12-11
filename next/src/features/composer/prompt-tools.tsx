@@ -33,3 +33,11 @@ export function PromptTools() {
     </>
   );
 }
+
+/** Cmd or Ctrl+Enter presses the form's send button; true when it did. */
+export function sendKey(e: KeyboardEvent, form: HTMLElement) {
+  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return false;
+  e.preventDefault();
+  form.querySelector<HTMLElement>("[data-send]")?.click();
+  return true;
+}
