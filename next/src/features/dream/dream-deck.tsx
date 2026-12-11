@@ -3,6 +3,7 @@ import type { DreamCard } from "studio-web/types";
 
 import { mediaOf, prefetchCards, useCards, useVerdict } from "../../queries/dream";
 import { useProjects } from "../../queries/dream-projects";
+import { useModels } from "../../queries/models";
 import { page } from "../shell/pages";
 import { AskSheet } from "./ask";
 import { captionOf } from "./card";
@@ -16,6 +17,7 @@ import { feedback } from "./verdict";
 /** Dream's deck: its ready cards, judged into Dream's feedback. */
 export function DreamDeck() {
   const cards = useCards(() => prefs.kind);
+  const models = useModels();
   const projects = useProjects();
   const verdict = useVerdict(dropJudged);
   const undo = useUndoLast();
@@ -24,7 +26,7 @@ export function DreamDeck() {
     id: c.id,
     kind: c.kind,
     prompt: c.prompt,
-    caption: captionOf(c, projectOf(c.projectId)?.name),
+    caption: captionOf(c, models.data, projectOf(c.projectId)?.name),
     media: mediaOf(c),
     parent: c.parent,
   });
