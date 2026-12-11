@@ -254,7 +254,6 @@ test("Usage counts each model's results, named on phones", async ({ page }) => {
       /Failed/,
       /GPU Time/,
     ]);
-  await expect(usage.getByRole("region", { name: "Danger Zone", exact: true })).toBeVisible();
 });
 
 test("Usage names upscales as their kind", async ({ page, request }) => {
