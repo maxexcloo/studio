@@ -1,4 +1,13 @@
-import { ArrowDownUp, Search, SlidersHorizontal, SquareCheck, Upload, X } from "lucide";
+import {
+  ArrowDownUp,
+  Minus,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  SquareCheck,
+  Upload,
+  X,
+} from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -44,6 +53,7 @@ export function Toolbar(props: {
     clearTimeout(timer);
     timer = window.setTimeout(() => choose(props.kind, { q: v }), 250);
   };
+  const zoom = () => TILES.indexOf(c().tile);
   const grouped = () => c().view === "runs" || c().view === "comparisons";
   // An empty gallery has nothing to search, sort or select; runs and comparisons take no filters or selection.
   const empty = () => props.count === 0 && !c().q && !activeCount(c());
@@ -118,16 +128,34 @@ export function Toolbar(props: {
         <ViewMenu kind={props.kind} count={props.count} />
         <div class="ml-auto flex items-center gap-0.5 md:gap-1">
           <Show when={desktop()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Zoom Out"
+              disabled={zoom() === 0}
+              onClick={() => choose(props.kind, { tile: TILES[zoom() - 1] })}
+            >
+              <Icon of={Minus} />
+            </Button>
             <Slider
               label="Zoom"
               hideLabel
-              class="w-24"
+              class="w-20"
               min={0}
-              max={2}
-              value={TILES.indexOf(c().tile)}
+              max={TILES.length - 1}
+              value={zoom()}
               onChange={(i) => choose(props.kind, { tile: TILES[i] })}
               format={(i) => TILES[i]}
             />
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Zoom In"
+              disabled={zoom() === TILES.length - 1}
+              onClick={() => choose(props.kind, { tile: TILES[zoom() + 1] })}
+            >
+              <Icon of={Plus} />
+            </Button>
           </Show>
           <Menu
             label="Sort"
