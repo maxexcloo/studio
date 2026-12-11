@@ -1,7 +1,8 @@
-import { RefreshCw } from "lucide";
+import { Globe, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { LibraryEntry } from "studio-web/types";
 
+import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import {
   useCheckUpdates,
@@ -13,6 +14,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
+import { setBrowsing } from "../browse/open";
 import { Pending } from "./downloads";
 import { openEditor } from "./editor";
 import { LoraTest } from "./lora-test";
@@ -76,6 +78,9 @@ export function Loras() {
             <Icon of={RefreshCw} />
             Check for Updates
           </Button>
+          <Button variant="ghost" label="Civitai" onClick={() => setBrowsing("civitai")}>
+            <Icon of={Globe} />
+          </Button>
         </Show>
       </Toolbar>
       <Pending directories={["loras"]} />
@@ -109,10 +114,19 @@ export function Loras() {
             <RecordRow
               name={l.name}
               flags={l.uncensored ? ["Uncensored"] : []}
+              cover={dataOf(l).cover}
               meta={meta(l)}
               onOpen={() => openEditor({ entry: l })}
               trailing={l.installed ? <Rating name={l.id} /> : undefined}
               menu={menu(l, [
+                ...(dataOf(l).triggers?.length
+                  ? [
+                      {
+                        label: "Copy Trigger Words",
+                        onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
+                      },
+                    ]
+                  : []),
                 { label: "Test…", disabled: !l.installed, onSelect: () => setTesting(l) },
                 ...(dataOf(l).source
                   ? [
