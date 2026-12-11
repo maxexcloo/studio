@@ -83,3 +83,18 @@ export const closeViewer = (page: Page) =>
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/\/(images|videos)$/, { timeout: 500 });
   }).toPass();
+
+/** A one-finger sideways swipe at a height, through Chromium's touch input. */
+export async function swipe(page: Page, leftwards: boolean, y: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const [from, to] = leftwards ? [340, 50] : [50, 340];
+  const touch = (x: number) => [{ x, y, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touch(from) });
+  for (let i = 1; i <= 10; i++)
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: touch(from + ((to - from) * i) / 10),
+    });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
