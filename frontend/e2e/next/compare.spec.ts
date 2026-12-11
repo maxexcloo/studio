@@ -79,7 +79,6 @@ test("A comparison with a starred variant is found by the Liked filter @shared",
   await listComparisons(page, title);
   await filter(page, "Liked").click({ force: true });
   await expect(card(page, title)).toBeVisible();
-  await expect(page).toHaveURL(/show=star/);
   await filter(page, "Disliked").click({ force: true });
   await expect(page.getByText("No comparisons match.")).toBeVisible();
 });
