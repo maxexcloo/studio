@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -218,9 +219,15 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				if err != nil {
 					return err
 				}
+				// A download that drops fetches the same video again; once saved, Radiance's copy goes.
 				body, err := client.VideoContent(ctx, id)
 				if err == nil {
-					return reporter.Save(ctx, media.Input{Record: saved, Body: body})
+					if err = reporter.Save(ctx, media.Input{Record: saved, Body: body}); err == nil {
+						if err := client.CancelVideo(ctx, id); err != nil {
+							slog.Warn("delete a saved video from Radiance", "video", id, "error", err)
+						}
+						return nil
+					}
 				}
 				if !radiance.Temporary(err) {
 					return err
