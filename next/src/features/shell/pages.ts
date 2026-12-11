@@ -3,6 +3,7 @@ import { createSignal, onCleanup } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { reducedMotion } from "../../theme/motion";
 
 /** The owner's page order. */
 const PAGES = ["chat", "images", "videos", "dream"] as const;
@@ -27,9 +28,19 @@ const linked = window.location.pathname.slice(import.meta.env.BASE_URL.length).s
 /** The page under any overlay: the pager shows it and overlays close back to it. Compare counts as Images. */
 export const [page, setPage] = createSignal<Page>(isPage(linked) ? linked : "images");
 
-/** Each page's scroller, so the logo or an empty header tap can scroll it to the top. */
+/** Each page's scroller, so the logo, an empty header tap or the active tab can scroll it to the top. */
 export const scrollers = new Map<Page, HTMLElement>();
-export const scrollToTop = (p: Page) => scrollers.get(p)?.scrollTo({ top: 0, behavior: "smooth" });
+export const scrollTop = (el: HTMLElement | undefined) =>
+  el?.scrollTo({ top: 0, behavior: reducedMotion.matches ? "instant" : "smooth" });
+/**
+ * A bar's tap-to-top, as on iOS: a tap on its empty space, outside any control. A native listener,
+ * because iOS sends no click to a delegated one on a non-interactive element.
+ */
+export const tapToTop = (scroller: () => HTMLElement | undefined) => (el: HTMLElement) =>
+  el.addEventListener("click", (e) => {
+    if (!(e.target as Element).closest("button, a")) scrollTop(scroller());
+  });
+export const scrollToTop = (p: Page) => scrollTop(scrollers.get(p));
 
 const [held, setHeld] = createSignal<Page[]>([]);
 /** Whether a page's own horizontal swipes keep the pager from swiping away from it. */
