@@ -1,4 +1,4 @@
-import { Pause, Play, Undo2 } from "lucide";
+import { Pause, Play } from "lucide";
 
 import { useDreamState, usePause, useUndoVerdict } from "../../queries/dream";
 import { Button } from "../../ui/button";
@@ -22,7 +22,7 @@ export function KindSwitch() {
   );
 }
 
-/** Takes the last judged card back; the deck clears its marks when the card changes. */
+/** Takes the last judged card back. */
 export function useUndoLast() {
   const undo = useUndoVerdict();
   return () => {
@@ -33,17 +33,13 @@ export function useUndoLast() {
   };
 }
 
-/** The deck's controls in the Dream header: kind, status, Undo and Pause. */
+/** The deck's controls in the Dream header: kind and Pause. */
 export function DeckControls() {
   const state = useDreamState();
   const pause = usePause();
-  const undo = useUndoLast();
   return (
     <>
       <KindSwitch />
-      <Button variant="ghost" label="Undo" isDisabled={!lastJudged(prefs.kind)} onClick={undo}>
-        <Icon of={Undo2} />
-      </Button>
       <Button
         variant="ghost"
         label={state.data.paused ? "Resume Dream" : "Pause Dream"}

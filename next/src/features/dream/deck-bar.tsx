@@ -1,12 +1,14 @@
-import { Check, EyeOff, Flag, SkipForward, Star } from "lucide";
+import { Check, EyeOff, Flag, SkipForward, Star, Undo2 } from "lucide";
 
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import { ContextMenu } from "../gallery/context-menu";
 import { REASONS, type Reason } from "./verdict";
 
-/** Hide, Star and Accept in the viewer's bar; holding or right-clicking Hide offers its reasons. */
+/** Undo, Hide, Star and Accept in the viewer's bar; holding or right-clicking Hide offers its reasons. */
 export function DeckBar(props: {
+  canUndo: boolean;
+  undo: () => void;
   disabled: boolean;
   liked: boolean;
   dislike: (reason?: Reason) => void;
@@ -18,6 +20,9 @@ export function DeckBar(props: {
 }) {
   return (
     <ActionBar>
+      <ActionButton label="Undo" isDisabled={!props.canUndo} onClick={props.undo}>
+        <Icon of={Undo2} />
+      </ActionButton>
       <ContextMenu
         items={() => [
           ...(props.review

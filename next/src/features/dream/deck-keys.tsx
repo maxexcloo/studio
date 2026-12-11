@@ -10,9 +10,9 @@ type Keys = {
   details: () => void;
 };
 
-/** Dream's keys while the deck is on screen; 1–4 pick takes here, in place of switching pages. */
+/** The deck's keys while its page is showing; 1–4 pick takes here, in place of switching pages. */
 export function DeckKeys(props: Keys) {
-  useShortcuts("Dream", [
+  useShortcuts("Deck", [
     { keys: "a", label: "Accept", run: () => props.accept() },
     { keys: "f", label: "Star", run: () => props.like() },
     { keys: "d", label: "Hide", run: () => props.dislike() },

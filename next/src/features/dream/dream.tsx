@@ -12,8 +12,8 @@ import { Select } from "../../ui/select";
 import { TabList } from "../../ui/tabs";
 import { scrollers } from "../shell/pages";
 import { DreamStatus } from "./allocation";
-import { Deck } from "./deck";
 import { DeckControls } from "./deck-head";
+import { DreamDeck } from "./dream-deck";
 import { Past } from "./past";
 import { Projects } from "./projects";
 import { DreamSettings } from "./settings-sheet";
@@ -90,7 +90,7 @@ export default function Dream() {
         <Loading fallback={<LoadingState label="Loading Dream" />}>
           <Switch>
             <Match when={view() === "deck"}>
-              <Deck />
+              <DreamDeck />
             </Match>
             <Match when={view() === "projects"}>
               <Projects />
