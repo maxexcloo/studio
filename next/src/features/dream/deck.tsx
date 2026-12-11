@@ -1,9 +1,17 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, createStore, flush, Show } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  createStore,
+  flush,
+  Show,
+  type ComponentProps,
+} from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
 import { burst, doubleTapper } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
+import { markViewed } from "../../queries/dream";
 import { Page } from "../../ui/page";
 import { openReport } from "../viewer/report";
 import { DeckBar } from "./deck-bar";
@@ -22,6 +30,12 @@ export type DeckCard = {
   /** The item this one was made from, for the Original toggle. */
   parent?: StoreMedia;
 };
+
+/** The shown result's menus for the bar. */
+export type DeckMenus = (
+  card: DeckCard,
+  media: StoreMedia,
+) => ComponentProps<typeof DeckBar>["menus"];
 
 export type DeckDetails = (p: {
   card: DeckCard;
@@ -53,6 +67,7 @@ export function Deck(props: {
   /** Review: Skip in place of Accept, and no reasons for Hide. */
   review?: boolean;
   details?: DeckDetails;
+  menus?: DeckMenus;
   children?: JSX.Element;
 }) {
   const card = () => props.cards[0];
@@ -124,6 +139,12 @@ export function Deck(props: {
     leaving = false;
   };
   createEffect(() => card()?.id, reset);
+  createEffect(
+    () => props.active && media()[focus()],
+    (m) => {
+      if (m) markViewed(m);
+    },
+  );
   const report = () => {
     const m = media()[focus()];
     if (m) openReport(m);
@@ -195,9 +216,15 @@ export function Deck(props: {
               <Show when={props.details}>
                 {(render) =>
                   render()({
-                    card: c(),
-                    media: media()[focus()],
-                    open: details(),
+                    get card() {
+                      return c();
+                    },
+                    get media() {
+                      return media()[focus()];
+                    },
+                    get open() {
+                      return details();
+                    },
                     onOpenChange: setDetails,
                     onReport: report,
                   })
@@ -216,6 +243,7 @@ export function Deck(props: {
       <div class="flex shrink-0 justify-center pt-2">
         <DeckBar
           review={props.review}
+          menus={card() && media()[focus()] ? props.menus?.(card()!, media()[focus()]) : undefined}
           canUndo={props.canUndo}
           undo={props.onUndo}
           disabled={!card()}
@@ -234,6 +262,8 @@ export function Deck(props: {
           dislike={() => void judge("dislike")}
           undo={props.onUndo}
           pick={pick}
+          pickAll={pickAll}
+          review={props.review}
           chrome={() => setBare((b) => !b)}
           details={() => props.details && setDetails(true)}
         />

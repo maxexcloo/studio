@@ -3,7 +3,12 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "studio-web/client";
 import { dreamKeys, dreamQueries, type DreamCards, type DreamKind } from "studio-web/dream/queries";
-import type { DreamCard, DreamFeedbackInput, DreamPersonalInput } from "studio-web/types";
+import type {
+  DreamCard,
+  DreamFeedbackInput,
+  DreamPersonalInput,
+  StoreMedia,
+} from "studio-web/types";
 
 import { queryClient } from "./client";
 
@@ -47,6 +52,9 @@ const dropCard = (card: DreamCard) =>
 const restoreCard = (card: DreamCard) =>
   patchCards(card, (cards) => [card, ...cards.filter((c) => c.id !== card.id)]);
 
+/** A verdict and its Undo run in order, so a quick Undo never overtakes the verdict it takes back. */
+const serial = { id: "dream-verdicts" };
+
 /** Accept or Hide All: the card leaves at once and returns if Studio refuses. */
 export const useVerdict = () =>
   useMutation(() => ({
@@ -55,6 +63,7 @@ export const useVerdict = () =>
         params: { id: String(card.id) },
         body: verdict,
       }),
+    scope: serial,
     onMutate: ({ card }) => dropCard(card),
     onError: (_e, { card }) => restoreCard(card),
     onSettled: refreshCounts,
@@ -65,10 +74,23 @@ export const useUndoVerdict = () =>
       api.request("DELETE /api/plugins/dream/cards/{id}/verdict", {
         params: { id: String(card.id) },
       }),
+    scope: serial,
     onMutate: restoreCard,
     onError: (_e, card) => dropCard(card),
     onSettled: refreshCounts,
   }));
+const viewed = new Set<number>();
+/** Marks a result viewed the first time the deck shows it. */
+export function markViewed(media: StoreMedia) {
+  if (media.viewedAt !== undefined || viewed.has(media.id)) return;
+  viewed.add(media.id);
+  void api
+    .request("PATCH /api/media/{id}/marks", {
+      params: { id: String(media.id) },
+      body: { viewed: true },
+    })
+    .catch(() => viewed.delete(media.id));
+}
 /** More Like This steers Dream's next ideas toward the shown take. */
 export const useMoreLikeThis = () =>
   useMutation(() => ({

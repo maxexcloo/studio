@@ -8,7 +8,10 @@ import type { DreamProjectInputInput } from "studio-web/types";
 import { queryClient } from "./client";
 
 export const useProjects = () =>
-  useQuery(() => ({ ...dreamViews.projects(), select: (r) => r.projects ?? [] }));
+  useQuery(() => ({
+    ...dreamViews.projects(),
+    select: (r) => [...(r.projects ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+  }));
 export const useProjectResults = (id: () => number) =>
   useInfiniteQuery(() => ({
     ...dreamViews.results(id()),

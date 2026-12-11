@@ -10,6 +10,7 @@ import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty } from "./deck-empty";
 import { useUndoLast } from "./deck-head";
 import { Details } from "./details";
+import { useDeckMenus } from "./menus";
 import { lastJudged, prefs, pushJudged } from "./state";
 import { feedback } from "./verdict";
 
@@ -19,6 +20,7 @@ export function DreamDeck() {
   const projects = useProjects();
   const verdict = useVerdict();
   const undo = useUndoLast();
+  const deckMenus = useDeckMenus();
   const projectOf = (id?: number) => projects.data.find((p) => p.id === id);
   const deckCard = (c: DreamCard): DeckCard => ({
     id: c.id,
@@ -34,6 +36,10 @@ export function DreamDeck() {
       <Deck
         cards={cards.isSuccess ? cards.data.map(deckCard) : []}
         empty={<DeckEmpty />}
+        menus={(card, media) => {
+          const dream = cards.data.find((c) => c.id === card.id);
+          return dream && deckMenus(dream, media);
+        }}
         active={page() === "dream"}
         canUndo={!!lastJudged(prefs.kind)}
         onUndo={undo}

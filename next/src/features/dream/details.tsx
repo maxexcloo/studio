@@ -1,29 +1,17 @@
 import { useNavigate } from "@solidjs/router";
-import {
-  CircleHelp,
-  Clapperboard,
-  Flag,
-  Layers,
-  Maximize2,
-  MessageSquare,
-  RotateCcw,
-  Sparkles,
-  Wand,
-} from "lucide";
+import { Flag, Maximize2, MessageSquare } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import type { DreamCard, DreamProject, StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
 import { dateTime } from "../../lib/format";
-import { useCardNotes, useMoreLikeThis, useVariations } from "../../queries/dream";
+import { useCardNotes } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { setHandover } from "../chat/links";
-import { animate, recreate } from "../composer/draft";
 import { viewerPath } from "../viewer/link";
-import { openAsk } from "./ask";
 import { aiScore, modelOf, sourceLabel } from "./card";
 
 const Row = (props: { label: string; children: string | undefined }) => (
@@ -46,14 +34,24 @@ export function Details(props: {
 }) {
   const navigate = useNavigate();
   const notes = useCardNotes();
-  const more = useMoreLikeThis();
-  const variations = useVariations();
   const [text, setText] = createSignal(() => props.card.notes ?? "");
   let timer = 0;
   const type = (v: string) => {
     setText(v);
     clearTimeout(timer);
     timer = window.setTimeout(() => notes.mutate({ id: props.card.id, text: v }), 600);
+  };
+  const styles = () => {
+    const inputs = props.card.inputs;
+    return inputs && typeof inputs === "object" && !Array.isArray(inputs)
+      ? (inputs.styles as string | undefined)
+      : undefined;
+  };
+  const review = () => {
+    const c = props.card.choices?.find((x) => x.mediaId === props.media?.id);
+    return c?.aiScore === undefined
+      ? undefined
+      : [`${c.aiScore}/10`, c.aiNote].filter(Boolean).join(" · ");
   };
   const go = (path: string) => {
     props.onOpenChange(false);
@@ -68,8 +66,10 @@ export function Details(props: {
           <Row label="Source">{sourceLabel(props.card)}</Row>
           <Row label="Project">{props.project?.name}</Row>
           <Row label="Person">{props.project?.person}</Row>
+          <Row label="Styles">{styles()}</Row>
           <Row label="Model">{modelOf(props.card)}</Row>
           <Row label="Score">{aiScore(props.card)}</Row>
+          <Row label="Dream's Review">{review()}</Row>
         </dl>
         <Show when={props.card.sourceId}>
           {(id) => (
@@ -109,26 +109,6 @@ export function Details(props: {
                 each={[
                   { label: "Open", icon: Maximize2, run: () => go(viewerPath(m())) },
                   {
-                    label: "Recreate",
-                    icon: RotateCcw,
-                    run: () => {
-                      recreate(m());
-                      go("/create");
-                    },
-                  },
-                  ...(m().kind === "image"
-                    ? [
-                        {
-                          label: "Animate",
-                          icon: Clapperboard,
-                          run: () => {
-                            animate(m());
-                            go("/create");
-                          },
-                        },
-                      ]
-                    : []),
-                  {
                     label: "Ask About This",
                     icon: MessageSquare,
                     run: () => {
@@ -139,36 +119,6 @@ export function Details(props: {
                       go("/chat");
                     },
                   },
-                  {
-                    label: "Why This Card?",
-                    icon: CircleHelp,
-                    run: () => {
-                      props.onOpenChange(false);
-                      openAsk(props.card, "Why This Card?");
-                    },
-                  },
-                  {
-                    label: "What Would Make It Better?",
-                    icon: Wand,
-                    run: () => {
-                      props.onOpenChange(false);
-                      openAsk(props.card, "What Would Make It Better?");
-                    },
-                  },
-                  {
-                    label: "More Like This",
-                    icon: Sparkles,
-                    run: () => more.mutate({ card: props.card, mediaId: m().id }),
-                  },
-                  ...(m().kind === "image"
-                    ? [
-                        {
-                          label: "4 Variations",
-                          icon: Layers,
-                          run: () => variations.mutate({ card: props.card, mediaId: m().id }),
-                        },
-                      ]
-                    : []),
                   {
                     label: "Report…",
                     icon: Flag,
