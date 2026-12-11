@@ -171,9 +171,9 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
-	if len(cards) != 2 || cards[1].Status != "ready" || len(cards[1].Jobs) != 1 || cards[1].Jobs[0].Model != "grok-imagine-image" ||
-		len(cards[1].Jobs[0].Media) != 1 || cards[0].Status != "pending" || len(cards[0].Jobs) != 0 {
-		t.Fatalf("Dream did not run on cloud or reflect the cloud quota: %+v", cards)
+	if waiting := unfinishedCards(t, f); len(cards) != 1 || cards[0].Status != "ready" || len(cards[0].Jobs) != 1 ||
+		cards[0].Jobs[0].Model != "grok-imagine-image" || len(cards[0].Jobs[0].Media) != 1 || len(waiting) != 1 || waiting[0].Status != "pending" {
+		t.Fatalf("Dream did not run on cloud or reflect the cloud quota: %+v, %+v", cards, waiting)
 	}
 
 	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":1}`, nil, 200).Body.Close()

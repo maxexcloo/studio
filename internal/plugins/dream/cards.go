@@ -71,7 +71,8 @@ type cardPage struct {
 	NextCursor string `json:"nextCursor,omitempty"`
 }
 
-// cards is the Dream feed: every active card but comparisons, which wait in their own queue.
+// cards is the Dream feed: the ready cards but comparisons, which wait in their own queue; the
+// unfinished ones are counted apart.
 func (s *service) cards(w http.ResponseWriter, r *http.Request, a store.Account) {
 	s.cardsView(w, r, a, "active", 0)
 }
@@ -141,7 +142,7 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'aiScore',m.ai_score,'aiNote',m.ai_note) ORDER BY m.media_id)
 		FROM dream_members m WHERE m.card_id=c.id)
 		FROM dream_cards c WHERE c.account_id=?1 AND (?2='' OR c.kind=?2)
-		AND (CASE ?3 WHEN 'active' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source!='comparison'
+		AND (CASE ?3 WHEN 'active' THEN c.status='ready' AND c.id>?5 AND c.source!='comparison'
 			WHEN 'comparisons' THEN c.status IN ('pending','generating','ready') AND c.id>?5 AND c.source='comparison'
 			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
 		ORDER BY CASE WHEN ?3='comparisons' THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)

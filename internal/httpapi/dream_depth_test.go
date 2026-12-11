@@ -207,7 +207,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	if learnt["model:"+c.Jobs[0].Model] <= 0 || learnt["model:"+c.Jobs[1].Model] >= 0 {
 		t.Fatalf("the answer should teach which model won: %v", learnt)
 	}
-	pending := depthCards(t, f, "/cards")
+	pending := unfinishedCards(t, f)
 	if len(pending) != 1 || pending[0].Source != "love" || pending[0].SourceID == nil || *pending[0].SourceID != a {
 		t.Fatalf("the liked member should grow a variation card: %+v", pending)
 	}
@@ -445,9 +445,9 @@ func TestDreamFailsAnUnmakeableCardAlone(t *testing.T) {
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitState(t, f, "quota_reached", "")
-	cards := depthCards(t, f, "/cards")
-	if len(cards) != 2 || cards[1].Status != "failed" || !strings.Contains(cards[1].Error, "project") || cards[0].Status != "ready" {
-		t.Fatalf("the project card should fail on its own and Dream move on: %+v", cards)
+	cards, failed := depthCards(t, f, "/cards"), unfinishedCards(t, f)
+	if len(cards) != 1 || len(failed) != 1 || failed[0].Status != "failed" || !strings.Contains(failed[0].Error, "project") || failed[0].ID > cards[0].ID {
+		t.Fatalf("the project card should fail on its own and Dream move on: %+v, %+v", cards, failed)
 	}
 	if state := readJSON[struct{ Status string }](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200)); state.Status == "failed" {
 		t.Fatal("an unmakeable card should not stop the account")
