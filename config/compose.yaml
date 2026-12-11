@@ -9,7 +9,7 @@ volumes:
 
 services:
   radiance:
-    image: ${RADIANCE_IMAGE:-docker.io/stilldeadcode/radiance:2.8.0}
+    image: ${RADIANCE_IMAGE:-docker.io/stilldeadcode/radiance:2.9.0}
     init: true
     restart: unless-stopped
     user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
