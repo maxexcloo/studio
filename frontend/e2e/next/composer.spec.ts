@@ -41,10 +41,7 @@ test("The reference picker lists in the chosen order and numbers a pick @shared"
   await page.getByRole("button", { name: "References", exact: true }).click();
   await page.getByRole("button", { name: "Sort Newest" }).click();
   await page.getByRole("option", { name: "Oldest" }).click();
-  await page
-    .getByRole("button", { pressed: false })
-    .filter({ has: page.locator("img") })
-    .first()
-    .click();
-  await expect(page.getByRole("button", { pressed: true })).toHaveCount(1);
+  const pictures = page.getByRole("group", { name: "Pictures", exact: true });
+  await pictures.getByRole("button", { pressed: false }).first().click();
+  await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
 });
