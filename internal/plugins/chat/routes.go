@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -143,6 +144,47 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 			s.Publish(a.ID, "conversation.deleted", map[string]string{"id": id})
 			w.WriteHeader(204)
 		}
+	}
+}
+
+// fork copies a conversation up to and including a message, with the results of any tool calls it
+// made, into a new conversation on the same model.
+func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	var form struct {
+		MessageID int64 `json:"messageId"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
+	if !respond(w, err) {
+		return
+	}
+	const suffix = " (fork)"
+	f := Conversation{ID: rand.Text(), Title: radiance.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
+		UpdatedAt: time.Now().UnixMilli()}
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `SELECT turn FROM chat_messages WHERE conversation_id=? AND id=? AND role IN ('user','assistant')`,
+			c.ID, form.MessageID).Scan(&f.Turn)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errInput
+		}
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto)
+			VALUES (?,?,?,?,?,'',?,?,0)`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value)
+			SELECT ?1,turn,role,content,value FROM chat_messages WHERE conversation_id=?2 AND id < COALESCE((SELECT MIN(id)
+				FROM chat_messages WHERE conversation_id=?2 AND id>?3 AND role<>'tool'),9223372036854775807) ORDER BY id`, f.ID, c.ID, form.MessageID)
+		return err
+	})
+	if respond(w, err) {
+		s.Publish(a.ID, "conversation.changed", f)
+		plugin.JSON(w, 201, f)
 	}
 }
 

@@ -98,6 +98,25 @@ test("A reply shows its model and length, and keeps them after a reload @shared"
   await expect(stats).toBeVisible();
 });
 
+test("Fork Chat Here opens a new chat with the messages up to that reply", async ({
+  page,
+  request,
+}) => {
+  const { title } = await createChat(request, "Forking");
+  await openChat(page, title);
+  await say(page, "fixture:reply First answer.");
+  await expect(log(page).getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
+  await say(page, "fixture:reply Second answer.");
+  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
+
+  // Each message has a menu: the first message's, then its reply's.
+  await log(page).getByRole("button", { name: "More", exact: true }).nth(1).click();
+  await page.getByRole("menuitem", { name: "Fork Chat Here", exact: true }).click();
+  await expect(page.getByRole("heading", { name: `${title} (fork)`, exact: true })).toBeVisible();
+  await expect(log(page).getByText("First answer.", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("Second answer.", { exact: true })).toHaveCount(0);
+});
+
 test("A running reply stops and keeps what it had", async ({ page, request }) => {
   const { title } = await createChat(request, "Stopping");
   await openChat(page, title);

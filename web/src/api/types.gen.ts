@@ -1524,6 +1524,14 @@ export interface StudioRoutes {
     response: ChatConversation;
     transport: "json";
   };
+  "POST /api/plugins/chat/conversations/{id}/fork": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "messageId": number; };
+    response: ChatConversation;
+    transport: "json";
+  };
   "POST /api/plugins/chat/conversations/{id}/messages": {
     params: { "id": string; };
     query: Record<string, never>;
