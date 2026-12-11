@@ -44,7 +44,7 @@ export function Messages(props: { id: string }) {
       role="log"
       aria-label="Messages"
       aria-busy={running() ? "true" : undefined}
-      class="space-y-5"
+      class="space-y-4"
     >
       <For each={messages()}>
         {(m) => (
