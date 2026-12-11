@@ -8,6 +8,7 @@ import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
+import { variantCount } from "./compare";
 import { composer, draft, updateDraft, type Compare } from "./draft";
 import { dimensions, tiers } from "./profile";
 import { useCurrent } from "./submit";
@@ -50,7 +51,7 @@ export function CompareChip() {
       label="Compare"
       icon={<Icon of={Columns2} />}
       active={!!c()}
-      text={c() ? `Compare · ${c()!.values.length}` : "Compare"}
+      text={c() ? `Compare · ${variantCount(c()!, draft())}` : "Compare"}
       class="w-80"
     >
       {() => (
@@ -101,12 +102,22 @@ export function CompareChip() {
                 <p class="text-sm text-muted">Add a LoRA first, then compare its strengths.</p>
               }
             >
-              <Select
-                label="LoRA"
-                value={c()!.lora ?? draft().loras[0].name}
-                options={draft().loras.map((l) => l.name)}
-                onChange={(lora) => set({ lora })}
-              />
+              <Show when={draft().loras.filter((l) => l.enabled).length > 1}>
+                <SwitchRow
+                  label="Mix Selected LoRAs"
+                  hint="Run every combination of the strengths."
+                  checked={!!c()!.mix}
+                  onChange={(mix) => set({ mix })}
+                />
+              </Show>
+              <Show when={!c()!.mix}>
+                <Select
+                  label="LoRA"
+                  value={c()!.lora ?? draft().loras[0].name}
+                  options={draft().loras.map((l) => l.name)}
+                  onChange={(lora) => set({ lora })}
+                />
+              </Show>
               <TextField
                 label="Strengths"
                 value={c()!
@@ -172,9 +183,9 @@ export function CompareChip() {
           </Show>
           <Show when={c()}>
             <p class="text-xs text-muted">
-              {c()!.values.length < 2
+              {variantCount(c()!, draft()) < 2
                 ? "Pick at least two to compare."
-                : `${c()!.values.length} runs open side by side in Compare.`}
+                : `${variantCount(c()!, draft())} runs open side by side in Compare.`}
             </p>
           </Show>
         </div>

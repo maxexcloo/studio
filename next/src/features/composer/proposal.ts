@@ -12,6 +12,20 @@ const [busy, setBusy] = createSignal("", { ownedWrite: true });
 // The last Enhance preview: while the prompt still says it, it's sent as written.
 const [preview, setPreview] = createSignal("", { ownedWrite: true });
 export { busy, proposal, setBusy };
+
+let controller: AbortController | undefined;
+/** A signal for the assistant request now running, which Stop Assistance ends. */
+export const assistSignal = () => (controller = new AbortController()).signal;
+export const stopAssistance = () => controller?.abort();
+/** Runs a request that Stop Assistance may end; a stopped one answers nothing. */
+export async function stoppable<T>(request: (signal: AbortSignal) => Promise<T>) {
+  try {
+    return await request(assistSignal());
+  } catch (e) {
+    if (controller?.signal.aborted) return undefined;
+    throw e;
+  }
+}
 export const previewed = () => !!preview() && draft().prompt.trim() === preview();
 
 const words = (s: string) => s.match(/[\p{L}\p{N}'’-]+|[^\s\p{L}\p{N}]/gu) ?? [];

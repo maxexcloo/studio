@@ -16,6 +16,7 @@ import { BuildChip } from "./build";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
 import { EnhanceChip } from "./enhance-chip";
+import { FieldClear } from "./field-clear";
 import { LorasChip } from "./loras";
 import { MaskChip } from "./mask";
 import { ModelChip } from "./model-chip";
@@ -92,6 +93,11 @@ export default function Panel(props: { onSent: () => void }) {
             rows={1}
             placeholder="Leave out…"
             class="max-h-24 min-h-9 border-0! bg-default/60! text-base! shadow-none! md:text-sm!"
+          />
+          <FieldClear
+            label="Negative Prompt"
+            value={draft().negative}
+            onChange={(negative) => updateDraft({ negative })}
           />
           <RecentChip field="negative" />
         </div>

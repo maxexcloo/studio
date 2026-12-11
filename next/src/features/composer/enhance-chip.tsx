@@ -9,7 +9,7 @@ import { useChangeWriter } from "../viewer/change";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { LEVELS, OFF, useEnhance } from "./enhance";
-import { busy, previewed, propose, setBusy } from "./proposal";
+import { busy, previewed, propose, setBusy, stoppable } from "./proposal";
 import { useCurrent } from "./submit";
 
 /** Enhance: how Studio rewrites the prompt before it runs; Preview shows the rewrite first. */
@@ -35,18 +35,23 @@ function Picker() {
     close();
     setBusy("Enhancing Prompt…");
     try {
-      const out = await askAssistant({
-        action: "rewrite",
-        model: writer()!,
-        generationModel: current()?.cloud ? undefined : current()?.id,
-        prompt: draft().prompt,
-        templateId: level(),
-        loras: draft()
-          .loras.filter((l) => l.enabled)
-          .map((l) => l.name),
-        referenceIds: draft().references,
-      });
-      if (out.text) propose(out.text.trim(), undefined, true);
+      const out = await stoppable((signal) =>
+        askAssistant(
+          {
+            action: "rewrite",
+            model: writer()!,
+            generationModel: current()?.cloud ? undefined : current()?.id,
+            prompt: draft().prompt,
+            templateId: level(),
+            loras: draft()
+              .loras.filter((l) => l.enabled)
+              .map((l) => l.name),
+            referenceIds: draft().references,
+          },
+          signal,
+        ),
+      );
+      if (out?.text) propose(out.text.trim(), undefined, true);
     } finally {
       setBusy("");
     }

@@ -43,8 +43,8 @@ export const recordPrompt = (prompt: string) =>
 /** Library styles of one kind: the assistant's Improve Prompt styles or its change styles. */
 export const useStyles = (kind: "change" | "improve") =>
   useQuery(() => ({ ...libraryQueries.styles(kind), select: (r) => r.items ?? [] }));
-export const askAssistant = (input: ChatAssistantInputInput) =>
-  api.request("POST /api/plugins/chat/assistant", { body: input });
+export const askAssistant = (input: ChatAssistantInputInput, signal?: AbortSignal) =>
+  api.request("POST /api/plugins/chat/assistant", { body: input, signal });
 /** Suggested changes, or Taste's ideas for an empty prompt; none when the writer fails, so the menu just shows none. */
 export const useChoices = (
   key: () => readonly unknown[],
