@@ -1,9 +1,9 @@
-import { Ellipsis, Plus, Sparkles, X } from "lucide";
+import { Ellipsis, GripVertical, Plus, Sparkles, Upload, X } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import { usePeopleIdeas } from "../../queries/library";
-import { useMediaList } from "../../queries/media";
+import { useMediaList, useUpload } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -23,6 +23,25 @@ export function PersonFields(props: {
     const rest = props.images.filter((x) => x !== id);
     props.onChange([...rest.slice(0, to), id, ...rest.slice(to)]);
   };
+  const upload = useUpload();
+  const [dragging, setDragging] = createSignal(-1);
+  const drag = (to: number) => {
+    const from = dragging();
+    if (from < 0 || from === to) return;
+    const next = [...props.images];
+    next.splice(to, 0, ...next.splice(from, 1));
+    props.onChange(next);
+    setDragging(to);
+  };
+  const add = (input: HTMLInputElement) =>
+    void (
+      input.files?.length &&
+      upload.mutate([...input.files].slice(0, MAX - props.images.length)).then((done) => {
+        input.value = "";
+        const ids = (done ?? []).flatMap((r) => (r.media ? [r.media.id] : []));
+        props.onChange([...props.images, ...ids].slice(0, MAX));
+      })
+    );
   const suggest = () => ideas.mutate({ assetIds: props.images, avoid: tried() });
   return (
     <div class="space-y-3">
@@ -65,7 +84,20 @@ export function PersonFields(props: {
       <div class="grid grid-cols-4 gap-2">
         <For each={props.images}>
           {(id, i) => (
-            <div class="relative aspect-square overflow-hidden rounded-md bg-default">
+            <div
+              draggable={dragging() === i() ? "true" : "false"}
+              onDragOver={(e) => (e.preventDefault(), drag(i()))}
+              onDragEnd={() => setDragging(-1)}
+              class="relative aspect-square overflow-hidden rounded-md bg-default"
+            >
+              <span
+                aria-hidden="true"
+                onPointerDown={() => setDragging(i())}
+                onPointerUp={() => setDragging(-1)}
+                class="absolute top-1 left-1 grid size-8 cursor-grab place-items-center rounded-full bg-black/60 text-white max-md:hidden"
+              >
+                <Icon of={GripVertical} class="size-4" />
+              </span>
               <img src={thumbUrl({ id })} alt="" class="size-full object-cover" />
               <Show when={i() === 0}>
                 <span class="absolute bottom-1 left-1 rounded-sm bg-black/70 px-1.5 text-xs text-white">
@@ -103,6 +135,19 @@ export function PersonFields(props: {
           )}
         </For>
         <Show when={props.images.length < MAX}>
+          <label
+            class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-muted hover:text-foreground has-focus-visible:status-focused"
+            aria-label="Upload Images"
+          >
+            <Icon of={Upload} class="size-5" />
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              class="sr-only"
+              onChange={(e) => add(e.currentTarget)}
+            />
+          </label>
           <button
             class="grid aspect-square place-items-center rounded-md border border-dashed border-border text-muted hover:text-foreground"
             aria-label="Add Images"
