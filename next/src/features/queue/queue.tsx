@@ -109,11 +109,11 @@ export function Queue() {
           </Errored>
         </button>
       )}
-      footer={
+      footer={(close) => (
         <Guard compact what="the services">
-          <Health />
+          <Health close={close} />
         </Guard>
-      }
+      )}
     >
       {(close) => (
         <Loading fallback={<LoadingState compact label="Loading Queue" />}>

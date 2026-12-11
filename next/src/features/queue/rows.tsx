@@ -3,16 +3,17 @@ import { ChevronDown, CircleAlert, Ellipsis, PencilLine, RotateCw, X } from "luc
 import { createSignal, For, Show } from "solid-js";
 import type { StoreJob } from "studio-web/types";
 
-import { thumbUrl } from "../../api/media";
 import { duration } from "../../lib/format";
-import { useCancel, useMove, usePauseGroup, usePreviews, useRetry } from "../../queries/jobs";
+import { useCancel, usePauseGroup, usePreviews, useRetry } from "../../queries/jobs";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { composerKind, fromJob } from "../composer/draft";
+import { Grip, type Drag } from "./drag";
 import { jobTitle, timeLeft, useNow } from "./model";
+import { Sent } from "./sent";
 
 const STATUS: Record<string, string> = {
   running: "Generating",
@@ -24,18 +25,19 @@ const STATUS: Record<string, string> = {
 /** Shared context for rows: which runs are paused. */
 export type RowContext = {
   held: number[];
+  line: Map<number, number>;
+  shift: (id: number, by: -1 | 1) => void;
   close: () => void;
 };
 
 /** One job: title, status line, live progress or failure, and its actions; expands to what was sent. */
-export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean }) {
+export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean; drag?: Drag }) {
   const [open, setOpen] = createSignal(false);
   const now = useNow();
   const models = useModels();
   const previews = usePreviews();
   const cancel = useCancel(),
     retry = useRetry(),
-    move = useMove(),
     pause = usePauseGroup();
   const navigate = useNavigate();
   const job = () => props.job;
@@ -49,7 +51,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
     [
       held() && job().status === "queued" ? "Paused" : (STATUS[job().status] ?? job().status),
       modelName(models.data, job().model),
-      job().status === "queued" && `#${job().queuePosition} in Line`,
+      job().status === "queued" && `#${props.ctx.line.get(job().id)} in Line`,
       job().origin === "dream"
         ? `Dream · ${job().originDetail}`
         : job().origin === "chat"
@@ -58,20 +60,6 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
     ]
       .filter(Boolean)
       .join(" · ");
-  const settings = () => {
-    const s = job().requestSummary ?? {};
-    return [
-      s.count && s.count > 1 && `${s.count} Images`,
-      s.aspectRatio,
-      s.size,
-      s.seconds && `${s.seconds} s`,
-      s.steps && `${s.steps} Steps`,
-      s.seed && `Seed ${s.seed}`,
-      ...(s.loras ?? []),
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  };
   const edit = () => {
     fromJob(job());
     props.ctx.close();
@@ -79,7 +67,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
   };
 
   return (
-    <li class={["py-3", { "pl-4": props.nested }]}>
+    <li class={["py-3", { "pl-4": props.nested }]} {...props.drag?.li}>
       <div class="flex items-start gap-3">
         <button
           type="button"
@@ -151,6 +139,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
             </Button>
           </Show>
           <Show when={job().status === "queued"}>
+            <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
             <Menu
               label="Job Actions"
               trigger={(p) => (
@@ -161,12 +150,12 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
               items={[
                 {
                   label: "Move Earlier",
-                  disabled: job().queuePosition <= 1,
-                  onSelect: () => move.mutate({ id: job().id, position: job().queuePosition - 1 }),
+                  disabled: props.ctx.line.get(job().id) === 1,
+                  onSelect: () => props.ctx.shift(job().id, -1),
                 },
                 {
                   label: "Move Later",
-                  onSelect: () => move.mutate({ id: job().id, position: job().queuePosition + 1 }),
+                  onSelect: () => props.ctx.shift(job().id, 1),
                 },
                 {
                   label: held() ? "Resume Run" : "Pause Run",
@@ -221,28 +210,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
           <p class="text-xs text-muted">{job().fallback}</p>
         </Show>
         <Show when={open()}>
-          <div class="mt-2 space-y-1.5 rounded-md bg-default/60 p-3 text-xs">
-            <p class="text-sm text-foreground select-text">{job().prompt || "No prompt"}</p>
-            <Show when={job().requestSummary?.negativePrompt}>
-              {(n) => <p class="text-muted select-text">Negative: {n()}</p>}
-            </Show>
-            <Show when={settings()}>
-              <p class="text-muted">{settings()}</p>
-            </Show>
-            <Show when={job().requestSummary?.references?.length}>
-              <div class="flex gap-1.5 pt-1">
-                <For each={job().requestSummary?.references}>
-                  {(id) => (
-                    <img
-                      src={thumbUrl({ id })}
-                      alt={`Reference ${id}`}
-                      class="size-10 rounded-sm object-cover"
-                    />
-                  )}
-                </For>
-              </div>
-            </Show>
-          </div>
+          <Sent job={job()} />
         </Show>
       </div>
     </li>

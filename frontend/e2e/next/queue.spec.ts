@@ -98,4 +98,35 @@ test.describe(() => {
     await expect(queue.getByText(/ink-wash:0\.8/)).toBeVisible();
     await expect(queue.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
   });
+
+  test("Dream's jobs group by kind, apart from your own @shared", async ({ page }) => {
+    const job = (id: number, origin: string, groupId: number) => ({
+      action: "",
+      createdAt: id,
+      groupId,
+      id,
+      kind: "image",
+      model: "fixture-image",
+      origin,
+      originDetail: "Harbour",
+      progress: 0,
+      prompt: `Job ${id}`,
+      queuePosition: 0,
+      requestSummary: {},
+      provider: "radiance",
+      results: null,
+      retryable: true,
+      status: "queued",
+      updatedAt: id,
+    });
+    await page.route("**/api/jobs?*", (route) =>
+      route.fulfill({
+        json: { items: [job(1, "dream", 1), job(2, "dream", 2), job(3, "composer", 3)] },
+      }),
+    );
+    const queue = await openQueue(page);
+    await expect(queue.getByText("Dream · Images", { exact: true })).toBeVisible();
+    await expect(queue.getByText("2 Jobs", { exact: true })).toBeVisible();
+    await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
+  });
 });
