@@ -52,7 +52,6 @@ export function Popup(props: PopupProps) {
         onOpenChange={setOpen}
         placement={props.placement ?? "top-start"}
         gutter={8}
-        modal
       >
         <Popover.Trigger
           as={(p: { ref?: unknown }) =>

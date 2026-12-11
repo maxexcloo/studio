@@ -21,7 +21,7 @@
 
 ### Dismissing
 
-- Every sheet, popup, modal and layer closes on a tap or click on its backdrop, which never reaches the page beneath, and a sheet also closes on a downward drag (`lib/sheet.ts`): from its handle and header always, from its body by touch once scrolled to the top. It follows the finger, then closes past halfway or on a flick, otherwise snaps back. Build these only from `src/ui/` so each gets both; a backdrop needs `cursor-pointer` because iOS sends no click for a tap on a non-interactive element.
+- Every sheet, popup, modal and layer closes on a tap or click on its backdrop, which never reaches the page beneath, and a sheet also closes on a downward drag (`lib/sheet.ts`): from its handle and header always, from its body by touch once scrolled to the top. It follows the finger, then closes past halfway or on a flick, otherwise snaps back. Build these only from `src/ui/` so each gets both; a backdrop needs `cursor-pointer` and its own native click listener, because iOS sends no click for a tap on a non-interactive element.
 
 ### Solid 2 Quirks
 

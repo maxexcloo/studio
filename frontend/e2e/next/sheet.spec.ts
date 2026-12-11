@@ -9,7 +9,7 @@ test("A phone sheet closes on a tap outside it", async ({ page }) => {
   await page.getByRole("button", { name: "Queue", exact: true }).click();
   const queue = page.getByRole("dialog", { name: /^Queue/ });
   await expect(queue).toBeVisible();
-  await page.mouse.click(195, 40);
+  await page.touchscreen.tap(195, 40);
   await expect(queue).toBeHidden();
 });
 

@@ -30,7 +30,15 @@ export function Sheet(props: SheetProps) {
     () => props.snaps ?? [0],
     () => dismiss(),
   );
-  const dismiss = () => motion.close().then(() => props.onOpenChange(false));
+  let closing = false;
+  const dismiss = () => {
+    if (closing) return;
+    closing = true;
+    return motion.close().then(() => {
+      closing = false;
+      props.onOpenChange(false);
+    });
+  };
   const placement = () => (desktop() ? (props.placement ?? "bottom") : "bottom");
   return (
     <Dialog
@@ -61,8 +69,9 @@ function Panel(
   });
   return (
     <div
+      // A native listener, since iOS sends no click for a tap on a non-interactive element unless the element itself listens and has a pointer cursor.
+      ref={(el) => el.addEventListener("click", (e) => e.target === el && props.dismiss())}
       class={[
-        // iOS sends no click for a tap on a non-interactive element, so the backdrop needs a pointer cursor to close.
         "drawer__content top-(--vvtop)! cursor-pointer",
         `drawer__content--${props.placement}`,
         { "md:justify-center": props.placement === "bottom" },
