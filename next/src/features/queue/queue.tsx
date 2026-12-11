@@ -1,9 +1,11 @@
 import { ListOrdered } from "lucide";
 import { Errored, lazy, Loading, Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { connection } from "../../queries/events";
 import { useQueueJobs, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
+import { CountBadge } from "../../ui/count-badge";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
@@ -16,13 +18,14 @@ const Health = lazy(() => import("./health").then((m) => ({ default: m.Health })
 
 const RING = 2 * Math.PI * 17;
 
-/** The queue button: count badge, a progress ring while a job runs, a failure mark, and health when idle. */
+/** The queue button: its count, red once a job fails, a progress ring while one runs, and health when idle. */
 function Glyph() {
   const jobs = useQueueJobs(),
     services = useServices();
   const list = () => jobs.data ?? [];
   const running = () => list().find((j) => j.status === "running");
-  const active = () => list().filter((j) => j.status !== "failed").length;
+  const failed = () => list().filter((j) => j.status === "failed").length;
+  const active = () => list().length - failed();
   const unwell = () => !active() && (services.data ?? []).some((s) => UNHEALTHY.includes(s.state));
   return (
     <>
@@ -30,7 +33,7 @@ function Glyph() {
         {(job) => (
           <svg
             viewBox="0 0 40 40"
-            class="pointer-events-none absolute inset-0 m-auto size-10 -rotate-90 text-brand md:size-9"
+            class="pointer-events-none absolute inset-0 m-auto size-8 -rotate-90 text-brand"
             aria-hidden="true"
           >
             <circle
@@ -59,22 +62,17 @@ function Glyph() {
       </Show>
       <Icon
         of={ListOrdered}
-        class={["size-5", { "text-danger": unwell(), "text-muted": connection() !== "live" }]}
+        class={["size-5", { "text-danger": unwell(), "opacity-50": connection() !== "live" }]}
       />
-      <Show when={active()}>
-        <span class="absolute top-0 right-0 min-w-4 rounded-full bg-foreground px-1 text-xs leading-4 font-semibold text-background tabular-nums">
-          {active()}
-        </span>
-      </Show>
-      <Show when={list().some((j) => j.status === "failed")}>
-        <span class="absolute top-1 left-1 size-2 rounded-full bg-danger ring-2 ring-background" />
+      <Show when={active() || failed()}>
+        {(n) => <CountBadge count={n()} danger={failed() > 0} />}
       </Show>
     </>
   );
 }
 
 /** The queue: a popover on desktop and a sheet on phones, titled with its size. */
-export function Queue() {
+export function Queue(props: { class: string }) {
   const jobs = useQueueJobs(),
     state = useQueueState();
   // Status reads don't wait for data, so the title and tooltip never hold up the top bar.
@@ -100,7 +98,7 @@ export function Queue() {
           type="button"
           aria-label="Queue"
           title={summary(state.isSuccess ? state.data : undefined, list())}
-          class="button button--ghost button--md button--icon-only relative"
+          class={props.class}
         >
           <Errored fallback={<Icon of={ListOrdered} class="size-5" />}>
             <Loading fallback={<Icon of={ListOrdered} class="size-5" />}>
@@ -116,11 +114,14 @@ export function Queue() {
       )}
     >
       {(close) => (
-        <Loading fallback={<LoadingState compact label="Loading Queue" />}>
-          <Guard what="the queue">
-            <QueuePanel close={close} />
-          </Guard>
-        </Loading>
+        // On phones the sheet opens at least half the screen tall, with its empty state centred.
+        <div class={["flex flex-col", { "min-h-[45dvh]": !desktop() }]}>
+          <Loading fallback={<LoadingState compact label="Loading Queue" />}>
+            <Guard what="the queue">
+              <QueuePanel close={close} />
+            </Guard>
+          </Loading>
+        </div>
       )}
     </Popup>
   );
