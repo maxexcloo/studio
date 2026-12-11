@@ -142,7 +142,7 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		FROM dream_members m WHERE m.card_id=c.id)
 		FROM dream_cards c WHERE c.account_id=?1 AND (?2='' OR c.kind=?2)
 		AND (CASE ?3 WHEN 'active' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source!='comparison'
-			WHEN 'comparisons' THEN c.status IN ('pending','generating','ready','failed') AND c.id>?5 AND c.source='comparison'
+			WHEN 'comparisons' THEN c.status IN ('pending','generating','ready') AND c.id>?5 AND c.source='comparison'
 			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
 		ORDER BY CASE WHEN ?3='comparisons' THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
 	if err != nil {

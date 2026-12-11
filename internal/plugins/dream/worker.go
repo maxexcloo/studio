@@ -1,10 +1,12 @@
 package dream
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -81,6 +83,9 @@ func (s *service) transition(ctx context.Context, id int64, version int64, statu
 }
 
 func (s *service) reconcile(ctx context.Context, account int64) error {
+	if err := s.rerun(ctx, account); err != nil {
+		return err
+	}
 	type change struct {
 		ID      int64
 		Status  string
@@ -89,8 +94,10 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 	var changes []change
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards AS c
-		  SET status=CASE WHEN EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
-		      WHERE d.card_id=c.id AND d.active=1 AND j.status!='done') THEN 'failed' ELSE 'ready' END,
+		  SET status=CASE WHEN NOT EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		      WHERE d.card_id=c.id AND d.active=1 AND j.status!='done') THEN 'ready'
+		    WHEN c.source!='comparison' AND EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		      WHERE d.card_id=c.id AND d.active=1 AND j.status='done') THEN 'ready' ELSE 'failed' END,
 		      error=coalesce((SELECT coalesce(nullif(j.error,''),'Dream generation was cancelled')
 		      FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		      WHERE d.card_id=c.id AND d.active=1 AND j.status IN ('failed','cancelled') LIMIT 1),'')
@@ -117,6 +124,85 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 		}
 	}
 	return err
+}
+
+// rerun runs each generating card's member that failed for a reason that may pass once more, in
+// its place on the card, while Dream runs and today's allowance has room.
+func (s *service) rerun(ctx context.Context, account int64) error {
+	type member struct {
+		Card, Job    int64
+		Label, Error string
+	}
+	var failed []member
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT d.card_id,d.job_id,d.label,j.error FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+			JOIN dream_cards c ON c.id=d.card_id WHERE c.account_id=? AND c.status='generating' AND d.active=1 AND d.rerun=0
+			AND j.status='failed'`, account)
+		if err != nil {
+			return err
+		}
+		failed, err = store.Collect(rows, func(rows *sql.Rows) (member, error) {
+			var m member
+			err := rows.Scan(&m.Card, &m.Job, &m.Label, &m.Error)
+			return m, err
+		})
+		return err
+	})
+	failed = slices.DeleteFunc(failed, func(m member) bool { return !radiance.TemporaryText(m.Error) })
+	if err != nil || len(failed) == 0 {
+		return err
+	}
+	a, err := s.Store.EnabledAccount(ctx, account)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, m := range failed {
+		old, err := s.Store.JobRequest(ctx, account, m.Job)
+		if err == nil {
+			err = s.readmit(ctx, a, m.Card, m.Label, old)
+		}
+		if err != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
+		// A member Studio can't run again now stays failed with the card.
+		if err != nil && !errors.Is(err, errConflict) {
+			slog.Warn("Dream could not run a failed member again", "card", m.Card, "job", m.Job, "error", err)
+		}
+	}
+	return nil
+}
+
+// readmit queues a failed member's job again in its place on its card.
+func (s *service) readmit(ctx context.Context, a store.Account, card int64, label string, old store.Job) error {
+	jobs := []store.Job{{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
+		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, ParentID: old.ParentID, SetID: old.SetID,
+		GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action}}
+	return s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+		state, err := s.readState(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		allowed, err := s.allowance(ctx, tx, a.ID, old.Kind, time.UnixMilli(jobs[0].CreatedAt))
+		if err != nil {
+			return err
+		}
+		if state.Paused || !state.Effective.Enabled || allowed.available() == 0 {
+			return errConflict
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE dream_jobs SET active=0 WHERE job_id=? AND active=1
+			AND (SELECT status FROM dream_cards WHERE id=?)='generating'`, old.ID, card)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n == 0 {
+			return cmp.Or(err, errConflict)
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id,label,rerun) VALUES (?,?,?,1)", card, jobs[0].ID, label)
+		return err
+	})
 }
 
 // snapshot is what one scheduling step reads before it decides.
