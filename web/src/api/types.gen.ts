@@ -2092,6 +2092,14 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
+  "POST /next/share": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: FormData;
+    response: void;
+    transport: "redirect";
+  };
   "POST /share": {
     params: Record<string, never>;
     query: Record<string, never>;
