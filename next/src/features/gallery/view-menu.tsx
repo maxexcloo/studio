@@ -65,7 +65,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       .filter(Boolean)
       .join(" · ") || noun();
   const viewItems = (): MenuItem[] => [
-    ...VIEWS.filter(([v]) => v !== "comparisons" || hasPlugin(me, "compare")).map(([v, l], i) => ({
+    ...VIEWS.filter(
+      ([v]) => v !== "comparisons" || hasPlugin(me, "compare") || hasPlugin(me, "dream"),
+    ).map(([v, l], i) => ({
       divider: i === 0,
       label: l === "All" ? `All ${noun()}` : l,
       checked: c().view === v && !c().saved,

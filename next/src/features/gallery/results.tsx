@@ -191,7 +191,7 @@ export function Results(props: {
             <Match when={c().view === "review"}>
               <Empty>All caught up: nothing left to review.</Empty>
             </Match>
-            <Match when={!activeCount(c()) && !c().q && !transient(props.kind).similar}>
+            <Match when={!activeCount(c()) && !c().q}>
               <NothingYet noun={props.kind === "video" ? "videos" : "images"} />
             </Match>
           </Switch>
