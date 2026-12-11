@@ -166,6 +166,39 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   );
 });
 
+test("Arrow keys carry the viewer past the loaded pages @shared", async ({ page, request }) => {
+  const prompt = unique("A paged reed");
+  await generate(request, { prompt, count: 5 });
+  const ids = (
+    (await (await request.get(`/api/media?${new URLSearchParams({ q: prompt })}`)).json()) as {
+      items: { id: number }[];
+    }
+  ).items.map((m) => m.id);
+  expect(ids).toHaveLength(5);
+  // Pages of two, and the gallery gets only the first, so the viewer pages in the rest.
+  let paging = false;
+  await page.route(/\/api\/media\?/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("cursor") && !paging) return route.fulfill({ status: 404, json: {} });
+    if (!url.searchParams.has("ids")) url.searchParams.set("limit", "2");
+    return route.continue({ url: url.toString() });
+  });
+  await open(page, "/images");
+  await searchGallery(page, prompt);
+  await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
+  paging = true;
+  await tile(page, ids[0]!).click();
+  await viewerReady(page);
+  for (const id of ids.slice(1)) {
+    const at = new RegExp(`/images/${id}$`);
+    // A step past the loaded end waits for the next page.
+    await expect(async () => {
+      if (!at.test(page.url())) await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(at, { timeout: 1000 });
+    }).toPass();
+  }
+});
+
 test("Details has Edit in its header, and the title shows after saving @shared", async ({
   page,
   request,

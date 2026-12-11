@@ -147,7 +147,13 @@ export function Results(props: {
             <Review
               items={items()}
               page={props.kind === "video" ? "videos" : "images"}
-              empty={<Empty>All caught up: nothing left to review.</Empty>}
+              empty={
+                list.hasNextPage ? (
+                  <LoadingState label="Loading Review" />
+                ) : (
+                  <Empty>All caught up: nothing left to review.</Empty>
+                )
+              }
               onLow={more}
             />
           </Loading>
