@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, open, test, upload } from "../fixtures";
+import { expect, open, test, unique, upload } from "../fixtures";
 import { civitaiMedia } from "../upstream";
 import { browser, openSource, sheet } from "./helpers-browse";
 
@@ -51,7 +51,7 @@ test.fixme("Civitai's Type filter narrows the listing @shared", async ({ page })
     await expect(option).toBeVisible({ timeout: 1_000 });
   }).toPass();
   await option.click();
-  await expect.poll(() => asked.at(-1)?.searchParams.getAll("kind")).toEqual(["LORA"]);
+  await expect.poll(() => asked.at(-1)?.searchParams.getAll("kind")).toEqual(["lora"]);
 });
 
 // Parity gap: Add to Library answers "Model downloads are unavailable" and never shows In Library.
@@ -113,16 +113,39 @@ test.fixme("Civitai's filters narrow the listing by rating and tag @shared", asy
   await expect(browser(page).getByRole("group", { name: "Rating" })).toBeVisible();
 });
 
-// Parity gap: no Videos listing in Civitai.
-test.fixme("Civitai's videos open in a player and Recreate loads the prompt @shared", async ({
-  page,
-}) => {
+test("Civitai lists videos in their own tab", async ({ page }) => {
+  await civitaiPictures(page);
   await openSource(page, "Civitai");
-  await expect(browser(page).getByText("Videos", { exact: true })).toBeVisible();
+  await browser(page).getByText("Videos", { exact: true }).click();
+  await expect(browser(page).getByRole("button", { name: "Video by painter" })).toBeVisible();
 });
 
-// Parity gap: creator pages cannot be bookmarked, and there is no Lists menu.
-test.fixme("Civitai saves a creator's page and opens it from Lists @shared", async ({ page }) => {
+test("Selected Civitai images import together", async ({ page, request }) => {
+  await civitaiPictures(page);
+  const id = await upload(request, "civitai-selected.png", [90, 40, 160]);
+  const imported = await (await request.get(`/api/media/${id}`)).json();
+  let imports = 0;
+  await page.route("**/api/plugins/civitai/media/*/import", (route) => {
+    imports++;
+    return route.fulfill({ json: imported });
+  });
   await openSource(page, "Civitai");
-  await expect(browser(page).getByRole("button", { name: "Lists", exact: true })).toBeVisible();
+  await browser(page).getByText("Images", { exact: true }).click();
+  await browser(page).getByRole("button", { name: "Select", exact: true }).click();
+  await browser(page).getByRole("button", { name: "Image by painter" }).first().click();
+  await browser(page).getByRole("button", { name: "Image by painter" }).nth(1).click();
+  await browser(page).getByRole("button", { name: "Import 2", exact: true }).click();
+  await expect(page.getByText("Imported 2 to Images")).toBeVisible();
+  expect(imports).toBe(2);
+});
+
+test("A saved Civitai search lists under Saved", async ({ page }) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  const name = unique("Moss");
+  await browser(page).getByRole("button", { name: "Save Search", exact: true }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await browser(page).getByRole("radio", { name: "Saved", exact: true }).click({ force: true });
+  await expect(browser(page).getByRole("button", { name, exact: true })).toBeVisible();
 });

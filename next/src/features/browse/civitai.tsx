@@ -1,68 +1,151 @@
-import { Bookmark, Download, Heart, Search, Star } from "lucide";
+import { Bookmark, Search, SquareCheck } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { toast } from "solid-sonner";
 import type { CivitaiItem } from "studio-web/types";
-const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
-import { useCivitaiBookmarks, useCivitaiMedia, useCivitaiModels } from "../../queries/browse";
+
+import {
+  useCivitaiBookmark,
+  useCivitaiBookmarks,
+  useCivitaiEnums,
+  useCivitaiImport,
+  useCivitaiMedia,
+  useCivitaiModels,
+  useCivitaiPages,
+} from "../../queries/browse";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
+import { Empty, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { CivitaiMedia, CivitaiModel } from "./civitai-detail";
+import { NoSaved, SavedPages, SaveSearch } from "./civitai-saved";
+import { MediaTile, ModelTile } from "./civitai-tiles";
 import { Pending } from "./pending";
 
-const SORTS: Record<string, string> = {
-  "Highest Rated": "Highest Rated",
-  "Most Downloaded": "Most Downloaded",
-  Newest: "Newest",
+type Tab = "models" | "images" | "videos" | "saved";
+
+const MODEL_SORTS = ["Highest Rated", "Most Downloaded", "Newest"];
+const MEDIA_SORTS = ["Most Reactions", "Most Comments", "Newest"];
+const PERIODS: Record<string, string> = {
+  "All Time": "AllTime",
+  "This Year": "Year",
+  "This Month": "Month",
+  "This Week": "Week",
+  Today: "Day",
 };
-const TYPES: Record<string, string | undefined> = {
+const KINDS: Record<string, string | undefined> = {
   "All Types": undefined,
-  LoRAs: "LORA",
-  Checkpoints: "Checkpoint",
+  Checkpoints: "model",
+  LoRAs: "lora",
+  LoCons: "locon",
+  VAEs: "vae",
 };
-const BASES = ["All Bases", "Flux.2", "Qwen", "SDXL 1.0", "Wan Video 2.2"];
-const tile =
-  "group overflow-hidden rounded-md bg-surface text-left outline-none focus-visible:ring-2 focus-visible:ring-focus";
+const ALL = "All Bases";
+const named = (map: Record<string, string | undefined>, value: string) =>
+  Object.keys(map).find((k) => map[k] === value);
 
 export default function Civitai() {
-  const [tab, setTab] = createSignal<"models" | "images" | "bookmarks">("models");
+  const [tab, setTab] = createSignal<Tab>("models");
   const [text, setText] = createSignal(""),
     [q, setQ] = createSignal("");
-  const [sort, setSort] = createSignal("Highest Rated"),
+  const [sort, setSort] = createSignal(MODEL_SORTS[0]!),
     [type, setType] = createSignal("All Types"),
-    [base, setBase] = createSignal("All Bases");
+    [base, setBase] = createSignal(ALL),
+    [period, setPeriod] = createSignal("All Time");
   const [model, setModel] = createSignal<number>(),
     [media, setMedia] = createSignal<CivitaiItem>();
-  const query = createMemo(() => ({
-    sort: SORTS[sort()],
+  const [selected, setSelected] = createSignal<Set<number>>();
+  const [busy, setBusy] = createSignal(false);
+  const bases = useCivitaiEnums(),
+    pages = useCivitaiPages(),
+    bookmarks = useCivitaiBookmarks(),
+    bookmark = useCivitaiBookmark(),
+    importer = useCivitaiImport();
+  const filters = () => ({
+    sort: sort(),
+    period: PERIODS[period()]!,
     ...(q() ? { q: q() } : {}),
-    ...(TYPES[type()] ? { kind: TYPES[type()]! } : {}),
-    ...(base() !== "All Bases" ? { baseModel: base() } : {}),
+    ...(base() !== ALL ? { baseModel: base() } : {}),
+  });
+  const models = useCivitaiModels(() => ({
+    ...filters(),
+    ...(KINDS[type()] ? { kind: [KINDS[type()]!] } : {}),
   }));
-  const models = useCivitaiModels(query),
-    images = useCivitaiMedia(q),
-    bookmarks = useCivitaiBookmarks();
+  const kind = () => (tab() === "videos" ? "video" : "image");
+  const images = useCivitaiMedia(() => ({ ...filters(), kind: kind() }));
   const modelList = () => models.data?.pages.flatMap((p) => p.items ?? []) ?? [];
-  const imageList = () => images.data?.pages.flatMap((p) => p.items ?? []) ?? [];
-  const source = () => (tab() === "images" ? images : models);
+  const mediaList = () => images.data?.pages.flatMap((p) => p.items ?? []) ?? [];
+  const isMedia = () => tab() === "images" || tab() === "videos";
+  const source = () => (isMedia() ? images : models);
   const marked = () => new Set((bookmarks.data ?? []).map((b) => b.id));
   const shown = () =>
-    tab() === "bookmarks" ? modelList().filter((m) => marked().has(m.id)) : modelList();
-  const more = () => (tab() === "images" ? images : models);
+    tab() === "saved" ? modelList().filter((m) => marked().has(m.id)) : modelList();
+  const sorts = () => (isMedia() ? MEDIA_SORTS : MODEL_SORTS);
+  const switchTab = (next: Tab) => {
+    setTab(next);
+    setSelected(undefined);
+    const valid = next === "images" || next === "videos" ? MEDIA_SORTS : MODEL_SORTS;
+    if (!valid.includes(sort())) setSort(valid[0]!);
+  };
+  // The listing on screen as a saved page's path, which the plugin takes per kind.
+  const path = createMemo(() => {
+    const f = new URLSearchParams();
+    if (tab() === "models") {
+      if (q()) f.set("query", q());
+      if (KINDS[type()]) f.set("types", KINDS[type()]!);
+    } else if (q()) f.set("prompt", q());
+    if (base() !== ALL) f.set("baseModels", base());
+    f.set("sort", sort());
+    f.set("period", PERIODS[period()]!);
+    return `/${tab() === "saved" ? "models" : tab()}?${f}`;
+  });
+  const openPage = (saved: string) => {
+    const url = new URL(saved, "https://studio.invalid");
+    const p = url.searchParams;
+    setTab(url.pathname.slice(1) as Tab);
+    setQ(p.get("query") ?? p.get("prompt") ?? "");
+    setText(q());
+    setType(named(KINDS, p.get("types") ?? "") ?? "All Types");
+    setBase(p.get("baseModels") ?? ALL);
+    setSort(p.get("sort") ?? sorts()[0]!);
+    setPeriod(named(PERIODS, p.get("period") ?? "") ?? "All Time");
+  };
+  const toggle = (id: number) =>
+    setSelected((s) => {
+      const next = new Set<number>(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const act = async () => {
+    const ids = [...selected()!];
+    setBusy(true);
+    try {
+      for (const id of ids)
+        if (isMedia()) await importer.mutate(id);
+        else await bookmark.mutate({ id, on: true });
+      toast.success(isMedia() ? `Imported ${ids.length} to Images` : `Saved ${ids.length}`);
+      setSelected(undefined);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't finish");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pick = (id: number, open: () => void) => () => (selected() ? toggle(id) : open());
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex flex-wrap items-end gap-2 px-4 pb-3 md:px-6">
+      <div class="flex flex-wrap items-center gap-2 px-4 pb-3 md:px-6">
         <Segmented
           label="Show"
           value={tab()}
-          onChange={setTab}
+          onChange={switchTab}
           options={[
             { value: "models", label: "Models" },
             { value: "images", label: "Images" },
+            { value: "videos", label: "Videos" },
             {
-              value: "bookmarks",
+              value: "saved",
               label: (
                 <>
                   <Icon of={Bookmark} />
@@ -89,83 +172,78 @@ export default function Civitai() {
             inputmode="search"
           />
         </form>
-        <Show when={tab() === "models"}>
+        <Show when={tab() !== "saved"}>
+          <Select label="Sort" class="w-44" value={sort()} options={sorts()} onChange={setSort} />
           <Select
-            label="Sort"
-            class="w-44"
-            value={sort()}
-            options={Object.keys(SORTS)}
-            onChange={setSort}
-          />
-          <Select
-            label="Type"
+            label="Period"
             class="w-36"
-            value={type()}
-            options={Object.keys(TYPES)}
-            onChange={setType}
+            value={period()}
+            options={Object.keys(PERIODS)}
+            onChange={setPeriod}
           />
+          <Show when={tab() === "models"}>
+            <Select
+              label="Type"
+              class="w-36"
+              value={type()}
+              options={Object.keys(KINDS)}
+              onChange={setType}
+            />
+          </Show>
           <Select
             label="Base Model"
             class="w-40"
             value={base()}
-            options={BASES}
+            options={[ALL, ...(bases.data ?? [])]}
             onChange={setBase}
           />
+          <SaveSearch path={path} />
+        </Show>
+        <Show
+          when={selected()}
+          fallback={
+            <Button
+              variant="tertiary"
+              label="Select"
+              onClick={() => setSelected(new Set<number>())}
+            >
+              <Icon of={SquareCheck} />
+            </Button>
+          }
+        >
+          <Button disabled={!selected()!.size || busy()} onClick={act}>
+            {busy() ? <Spinner /> : `${isMedia() ? "Import" : "Save"} ${selected()!.size}`}
+          </Button>
+          <Button variant="tertiary" onClick={() => setSelected(undefined)}>
+            Cancel
+          </Button>
         </Show>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-6 md:px-6">
+        <Show when={tab() === "saved"}>
+          <SavedPages pages={pages.data ?? []} onOpen={openPage} />
+        </Show>
         <Show
           when={!source().isPending && !source().isError}
           fallback={<Pending what="Civitai" query={source()} />}
         >
           <Show
-            when={tab() === "images"}
+            when={isMedia()}
             fallback={
               <Show
                 when={shown().length}
                 fallback={
-                  <Empty>
-                    {tab() === "bookmarks"
-                      ? "Models you save show here."
-                      : "No models match these filters."}
-                  </Empty>
+                  tab() === "saved" ? <NoSaved /> : <Empty>No models match these filters.</Empty>
                 }
               >
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                   <For each={shown()}>
                     {(m) => (
-                      <button type="button" class={tile} onClick={() => setModel(m.id)}>
-                        <div class="relative aspect-[4/5] overflow-hidden bg-default">
-                          <img
-                            src={m.modelVersions?.[0]?.images?.[0]?.thumbnail}
-                            alt=""
-                            loading="lazy"
-                            class="size-full object-cover transition-transform duration-(--duration-base) group-hover:scale-[1.03]"
-                          />
-                          <span class="absolute top-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
-                            {m.type === "LORA" ? "LoRA" : m.type}
-                          </span>
-                          <Show when={m.installed}>
-                            <span class="absolute top-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
-                              In Library
-                            </span>
-                          </Show>
-                        </div>
-                        <div class="p-2">
-                          <p class="truncate text-sm">{m.name}</p>
-                          <p class="flex items-center gap-2 text-xs text-muted tabular-nums">
-                            {m.modelVersions?.[0]?.baseModel}
-                            <span class="flex items-center gap-0.5">
-                              <Icon of={Download} class="size-3" />
-                              {compact(m.stats?.downloadCount ?? 0)}
-                            </span>
-                            <span class="flex items-center gap-0.5">
-                              <Icon of={Star} class="size-3" />
-                              {(m.stats?.rating ?? 0).toFixed(1)}
-                            </span>
-                          </p>
-                        </div>
-                      </button>
+                      <ModelTile
+                        model={m}
+                        marked={selected()?.has(m.id)}
+                        onClick={pick(m.id, () => setModel(m.id))}
+                      />
                     )}
                   </For>
                 </div>
@@ -173,35 +251,23 @@ export default function Civitai() {
             }
           >
             <div class="columns-2 gap-2 sm:columns-3 lg:columns-4">
-              <For each={imageList()}>
+              <For each={mediaList()}>
                 {(m) => (
-                  <button
-                    type="button"
-                    class={[tile, "relative mb-2 block w-full break-inside-avoid"]}
-                    onClick={() => setMedia(m)}
-                  >
-                    <img
-                      src={m.thumbnail}
-                      alt=""
-                      loading="lazy"
-                      style={{ "aspect-ratio": `${m.width} / ${m.height}` }}
-                      class="w-full bg-default object-cover"
-                    />
-                    <span class="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white tabular-nums">
-                      <Icon of={Heart} class="size-3" />
-                      {compact(m.stats?.likeCount ?? 0)}
-                    </span>
-                  </button>
+                  <MediaTile
+                    item={m}
+                    marked={selected()?.has(m.id)}
+                    onClick={pick(m.id, () => setMedia(m))}
+                  />
                 )}
               </For>
             </div>
           </Show>
-          <Show when={tab() !== "bookmarks" && more().hasNextPage}>
+          <Show when={tab() !== "saved" && source().hasNextPage}>
             <div class="flex justify-center pt-4">
               <Button
                 variant="tertiary"
-                disabled={more().isFetchingNextPage}
-                onClick={() => more().fetchNextPage()}
+                disabled={source().isFetchingNextPage}
+                onClick={() => source().fetchNextPage()}
               >
                 Show More
               </Button>
