@@ -1,7 +1,7 @@
 import { Lightbulb, RefreshCw } from "lucide";
 import { createSignal, For, Loading } from "solid-js";
-import type { JSONValue } from "studio-web/types";
 
+import type { JSONValue } from "../../api/types.gen";
 import { askAssistant, askIdeas, useChoices } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";

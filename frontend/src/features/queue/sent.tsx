@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
-import type { StoreJob } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { StoreJob } from "../../api/types.gen";
 
 /** What a job was sent with: prompt, negative prompt, settings and references. */
 export function Sent(props: { job: StoreJob }) {

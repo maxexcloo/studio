@@ -1,9 +1,9 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { Ellipsis, Info, Pencil, Plus, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { DreamProject } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { DreamProject } from "../../api/types.gen";
 import { useDeleteProject, useProjects, useSaveProject } from "../../queries/dream-projects";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";

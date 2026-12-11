@@ -14,8 +14,8 @@ import {
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here. Unavailable actions show greyed rather than hidden.
 import { toast } from "solid-sonner";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { usePurge, useRating, useRestore, useTrash } from "../../queries/media";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";

@@ -1,9 +1,9 @@
 import { useNavigate } from "@solidjs/router";
 import { Pencil } from "lucide";
 import { For, Loading, Show } from "solid-js";
-import type { DreamProject } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { DreamProject } from "../../api/types.gen";
 import { takeIds } from "../../queries/dream";
 import {
   useProject,

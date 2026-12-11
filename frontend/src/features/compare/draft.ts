@@ -1,5 +1,4 @@
-import type { CompareRunInput, StoreJobInput } from "studio-web/types";
-
+import type { CompareRunInput, StoreJobInput } from "../../api/types.gen";
 import { type Compare, switchKind, updateDraft } from "../composer/draft";
 
 type Variant = NonNullable<CompareRunInput["variants"]>[number];

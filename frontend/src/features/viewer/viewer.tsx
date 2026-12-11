@@ -1,8 +1,8 @@
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
-import type { StoreJob, StoreMedia } from "studio-web/types";
 
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { viewerGestures } from "../../lib/gestures";
 import { persisted } from "../../lib/persisted";
 import { useShortcuts } from "../../lib/shortcuts";

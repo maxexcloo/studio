@@ -1,4 +1,4 @@
-import type { CompareComparison, CompareVariant, StoreMedia } from "studio-web/types";
+import type { CompareComparison, CompareVariant, StoreMedia } from "../../api/types.gen";
 
 /** One side: a result of a variant, or the variant alone while it has none. */
 export type Side = {

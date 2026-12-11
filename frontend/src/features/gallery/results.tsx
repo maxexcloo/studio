@@ -1,6 +1,6 @@
 import { createEffect, createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
-import type { StoreJob } from "studio-web/types";
 
+import type { StoreJob } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";

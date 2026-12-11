@@ -1,8 +1,8 @@
 import { ChevronDown, Compass, Download, Ellipsis, Flag, Info, Share } from "lucide";
 import { For, Show } from "solid-js";
-import { queueStatuses } from "studio-web/core";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
+import { queueStatuses } from "../../data/core";
 import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
 import { ActionBar, ActionButton } from "../../ui/action-bar";

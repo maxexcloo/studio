@@ -1,6 +1,6 @@
 import { createSignal, untrack } from "solid-js";
-import type { LibraryEntry } from "studio-web/types";
 
+import type { LibraryEntry } from "../../api/types.gen";
 import { useDeleteItem, useLibraryItems, useSaveItem } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { DialogFooter, Modal } from "../../ui/modal";

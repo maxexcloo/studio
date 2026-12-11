@@ -1,5 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import { api, StudioError } from "studio-web/client";
+
+import { api, StudioError } from "../api/client";
+import type {
+  HttpapiAppSetting,
+  StorePreferences,
+  StorePreferencesInput,
+  StudioResponse,
+} from "../api/types.gen";
 import {
   composerQueries,
   keys,
@@ -7,16 +14,9 @@ import {
   queryOptions,
   settingsKeys,
   settingsQueries,
-} from "studio-web/core";
-import { disablePush } from "studio-web/push";
-import type {
-  HttpapiAppSetting,
-  StorePreferences,
-  StorePreferencesInput,
-  StudioResponse,
-} from "studio-web/types";
-
+} from "../data/core";
 import { adopt, forget } from "../lib/account";
+import { disablePush } from "../pwa/push";
 import { queryClient, withRollback } from "./client";
 
 type Me = StudioResponse<"GET /api/me">;

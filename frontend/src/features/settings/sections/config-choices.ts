@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/solid-query";
-import { chatQueries } from "studio-web/chat";
-import { modelName } from "studio-web/core";
-import type { HttpapiAppSetting } from "studio-web/types";
 
+import type { HttpapiAppSetting } from "../../../api/types.gen";
+import { modelName } from "../../../data/core";
+import { chatQueries } from "../../../data/plugins/chat/queries";
 import { gated } from "../../../queries/gate";
 import { useCloudModels, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";

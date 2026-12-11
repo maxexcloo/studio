@@ -1,7 +1,7 @@
 import { Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { HttpapiAppSetting } from "studio-web/types";
 
+import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { useRestart } from "../../../queries/admin";
 import { useAppSettings, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";

@@ -1,7 +1,7 @@
 import { Ellipsis } from "lucide";
 import { For, Show } from "solid-js";
-import type { DreamKeepRate, TasteRef, TasteTrait } from "studio-web/types";
 
+import type { DreamKeepRate, TasteRef, TasteTrait } from "../../api/types.gen";
 import { useKeepRates } from "../../queries/dream";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";

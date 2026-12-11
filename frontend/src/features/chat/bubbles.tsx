@@ -1,9 +1,9 @@
 import { useNavigate } from "@solidjs/router";
 import { Pencil, RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { ChatMessage } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { ChatMessage } from "../../api/types.gen";
 import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";

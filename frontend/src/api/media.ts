@@ -1,6 +1,7 @@
-import { api } from "studio-web/client";
-import type { StoreMedia } from "studio-web/types";
 import { thumbHashToDataURL } from "thumbhash";
+
+import { api } from "./client";
+import type { StoreMedia } from "./types.gen";
 
 const params = (m: Pick<StoreMedia, "id">) => ({ params: { id: String(m.id) } });
 export const thumbUrl = (m: Pick<StoreMedia, "id">) =>

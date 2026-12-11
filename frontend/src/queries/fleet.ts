@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import { api } from "studio-web/client";
-import { libraryKeys, libraryQueries } from "studio-web/library";
-import type { LibraryFleetChangeInput } from "studio-web/types";
 
+import { api } from "../api/client";
+import type { LibraryFleetChangeInput } from "../api/types.gen";
+import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
 import { queryClient } from "./client";
 import { gated } from "./gate";
 import { isAdmin, useDeployment, useMe } from "./settings";

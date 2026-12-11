@@ -2,9 +2,9 @@ import { useNavigate } from "@solidjs/router";
 import { MessageSquare, Pencil } from "lucide";
 // The Runs view: a card per run, those from one chat, MCP conversation, Dream project or comparison under its heading.
 import { createMemo, For, Show } from "solid-js";
-import type { StoreGallerySet } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { StoreGallerySet } from "../../api/types.gen";
 import { ago, count } from "../../lib/format";
 import { modelName, useModels } from "../../queries/models";
 import { useRenameRun, useRuns } from "../../queries/runs";

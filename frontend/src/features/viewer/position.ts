@@ -1,5 +1,4 @@
-import type { StoreMedia } from "studio-web/types";
-
+import type { StoreMedia } from "../../api/types.gen";
 import { useTimeline } from "../../queries/media";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 

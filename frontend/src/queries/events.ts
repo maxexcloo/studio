@@ -1,9 +1,9 @@
-// The account event stream: studio-web's sync patches the core cache and its plugins' caches, and
+// The account event stream: the data layer's sync patches the core cache and its plugins' caches, and
 // the plugin modules still owned here register their own handlers with `onEvent`.
 import { createSignal } from "solid-js";
-import { catalogue, loadRegistry, startSync } from "studio-web/core";
-import type { StudioEvent, StudioEventMap } from "studio-web/types";
 
+import type { StudioEvent, StudioEventMap } from "../api/types.gen";
+import { catalogue, loadRegistry, startSync } from "../data/core";
 import { queryClient } from "./client";
 import { isSignedOut, meQuery, toSignIn } from "./settings";
 
@@ -18,7 +18,7 @@ const own = (event: StudioEvent) =>
   handlers.get(event.type)?.forEach((handle) => handle(event.payload as never));
 const sync = startSync(queryClient);
 sync.setRegistry({ handle: (_client, event) => own(event) });
-// Studio's enabled plugins decide which of studio-web's plugin handlers load.
+// Studio's enabled plugins decide which of the data layer's plugin handlers load.
 void queryClient
   .fetchQuery(meQuery)
   .then((me) => loadRegistry(catalogue, me.enabledPlugins ?? []))

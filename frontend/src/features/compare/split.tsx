@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import { fileUrl, placeholderOf, posterUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 
 /** Media fitted inside its box, on its ThumbHash until it loads. */
 export function Fitted(props: {

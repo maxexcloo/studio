@@ -1,10 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect } from "solid-js";
-import { api } from "studio-web/client";
-import { keepRateMinimum } from "studio-web/dream/queries";
-import { libraryKeys, libraryQueries } from "studio-web/library";
-import type { LibraryEntry, LibraryLoraRating, StudioResponse } from "studio-web/types";
 
+import { api } from "../api/client";
+import type { LibraryEntry, LibraryLoraRating, StudioResponse } from "../api/types.gen";
+import { keepRateMinimum } from "../data/plugins/dream/queries";
+import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
 import { queryClient, withRollback } from "./client";
 import { useKeepRates } from "./dream";
 import { gated } from "./gate";

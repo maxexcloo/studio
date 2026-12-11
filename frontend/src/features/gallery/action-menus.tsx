@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { useMoreLikeThis, useSaveFrame, useUpscalers, useVideoEdit } from "../../queries/edits";
 import { useCancel, useQueueJobs } from "../../queries/jobs";
 import { useLibraryItems } from "../../queries/library";

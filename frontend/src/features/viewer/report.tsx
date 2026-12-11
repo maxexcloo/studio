@@ -1,8 +1,8 @@
 import { ScanSearch } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { useSubmit } from "../../queries/jobs";
 import { useInspect, useRating } from "../../queries/media";
 import { useVisionModel } from "../../queries/models";

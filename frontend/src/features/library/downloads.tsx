@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
-import type { AgentDownload } from "studio-web/types";
 
+import type { AgentDownload } from "../../api/types.gen";
 import { bytes } from "../../lib/format";
 import { useDownload, useFiles, useStopDownload } from "../../queries/library";
 import { Button } from "../../ui/button";

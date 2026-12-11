@@ -12,6 +12,7 @@ import {
   selectionBar,
   tile,
   viewButton,
+  queuedJob,
 } from "./helpers";
 
 test("Search narrows the gallery to matching prompts", async ({ page, request }) => {
@@ -258,12 +259,7 @@ test("Generating work stays out of the gallery until Show Generating is on @shar
   await page.route(/\/api\/jobs\?.*status=/, async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as { items?: object[] };
-    const at = Date.now();
-    const waiting = {
-      ...{ createdAt: at, updatedAt: at, groupId: 0, id: 2 ** 31 - 1, kind: "image" },
-      ...{ model: "fixture-image", origin: "composer", progress: 0, prompt, queuePosition: 1 },
-      ...{ results: null, retryable: false, status: "queued" },
-    };
+    const waiting = queuedJob(prompt);
     await route.fulfill({ response, json: { ...body, items: [waiting, ...(body.items ?? [])] } });
   });
   await open(page, "/images");

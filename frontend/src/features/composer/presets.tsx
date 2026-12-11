@@ -1,8 +1,8 @@
 import { Bookmark, Ellipsis } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { LibraryEntry } from "studio-web/types";
 
+import type { LibraryEntry } from "../../api/types.gen";
 import { useDeleteItem, useLibraryItems, useSaveItem } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";

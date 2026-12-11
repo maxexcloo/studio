@@ -2,10 +2,10 @@
 // Switching between Image and Video keeps each output's own draft; both survive a reload.
 import { createSignal, createStore, snapshot } from "solid-js";
 import { toast } from "solid-sonner";
-import { api } from "studio-web/client";
-import type { ChatRecreation, StoreMedia } from "studio-web/types";
 
+import { api } from "../../api/client";
 import { aspectOf } from "../../api/media";
+import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
 import { accountKey } from "../../lib/account";
 import { fetchItem } from "../../queries/media";
 import type { VideoMode } from "./profile";

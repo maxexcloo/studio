@@ -1,8 +1,8 @@
 import { Check, Pencil, Sparkles, X } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { DreamProposal } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { DreamProposal } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import {
   useClearInbox,

@@ -1,9 +1,9 @@
 import { useNavigate } from "@solidjs/router";
 import { CircleAlert, Ellipsis, Images, RotateCcw, Sparkles, Star } from "lucide";
 import { Errored, For, Loading, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 import { useChatJob, useChatTools } from "../../queries/chat";
 import { fetchItem, useItem } from "../../queries/media";
 import { Button } from "../../ui/button";

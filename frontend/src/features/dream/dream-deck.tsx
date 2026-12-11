@@ -1,6 +1,6 @@
 import { createEffect, Show } from "solid-js";
-import type { DreamCard } from "studio-web/types";
 
+import type { DreamCard } from "../../api/types.gen";
 import { mediaOf, prefetchCards, useCards, useVerdict } from "../../queries/dream";
 import { useProjects } from "../../queries/dream-projects";
 import { useModels } from "../../queries/models";

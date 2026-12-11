@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
+
+import type { StoreMedia } from "../../api/types.gen";
 
 /** A draft handed to Chat from elsewhere, such as Chat About This on an item. */
 export const [handover, setHandover] = createSignal<{ text: string; images: number[] }>();

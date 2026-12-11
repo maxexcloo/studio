@@ -1,5 +1,4 @@
-import type { TasteRef } from "studio-web/types";
-
+import type { TasteRef } from "../../api/types.gen";
 import { modelName, type Model } from "../../queries/models";
 
 /** The shapes Likes and Dislikes offer; Taste stores a shape as its width-over-height ratio. */

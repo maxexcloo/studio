@@ -1,4 +1,4 @@
-import type { RedditFeed } from "studio-web/reddit";
+import type { RedditFeed } from "../../data/plugins/reddit/queries";
 
 /** A Reddit place: the front page (""), `/r/<names>` or a user's `/user/<name>/submitted`. */
 export type Member = { kind: "subreddit" | "user"; name: string };

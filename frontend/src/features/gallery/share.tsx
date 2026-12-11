@@ -1,9 +1,9 @@
 // Share ▾ and Download: links to a public page, copies, the native share sheet and files.
 import { toast } from "solid-sonner";
-import { api } from "studio-web/client";
-import type { StoreMedia } from "studio-web/types";
 
+import { api } from "../../api/client";
 import { fileUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { duration } from "../../lib/format";
 import { shareLink } from "../../queries/media";

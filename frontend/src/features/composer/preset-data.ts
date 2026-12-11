@@ -1,7 +1,6 @@
 // A preset is a Library item of kind "presets" whose data holds Radiance's own setting names, so
 // presets saved elsewhere in Studio load here. The parts it keeps are the keys present.
-import type { JSONValue, LibraryEntry } from "studio-web/types";
-
+import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import {
   composer,
   draft,

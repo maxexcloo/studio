@@ -1,7 +1,7 @@
 import { SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
-import type { StoreJob } from "studio-web/types";
 
+import type { StoreJob } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useCancel, useRetry } from "../../queries/jobs";

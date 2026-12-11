@@ -1,8 +1,8 @@
 import { createEffect, createMemo, For, Show } from "solid-js";
-import { queueStatuses } from "studio-web/core";
-import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { placeholderOf, thumbUrl } from "../../api/media";
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { queueStatuses } from "../../data/core";
 import { persisted } from "../../lib/persisted";
 import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";

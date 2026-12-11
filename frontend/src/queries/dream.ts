@@ -1,11 +1,16 @@
 // Dream: deck counts and state and the card deck per kind.
 // Verdicts leave the deck at once and come back on failure or Undo.
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import { api, StudioError } from "studio-web/client";
-import { dreamKeys, dreamQueries, type DreamCards, type DreamKind } from "studio-web/dream/queries";
-import type { DreamCard, DreamFeedbackInput, DreamPersonalInput } from "studio-web/types";
 
+import { api, StudioError } from "../api/client";
 import { displayUrl, fileUrl, posterUrl } from "../api/media";
+import type { DreamCard, DreamFeedbackInput, DreamPersonalInput } from "../api/types.gen";
+import {
+  dreamKeys,
+  dreamQueries,
+  type DreamCards,
+  type DreamKind,
+} from "../data/plugins/dream/queries";
 import { optimistic, queryClient } from "./client";
 
 export type { DreamKind };

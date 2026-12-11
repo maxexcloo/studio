@@ -2,8 +2,8 @@ import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
 import { createMemo, createSignal } from "solid-js";
 import { toast } from "solid-sonner";
-import type { StoreJobInputInput } from "studio-web/types";
 
+import type { StoreJobInputInput } from "../../api/types.gen";
 import { checkJob, recordPrompt, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useCloudModels, useCloudUsage, useModels } from "../../queries/models";

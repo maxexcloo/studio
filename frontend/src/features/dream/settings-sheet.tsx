@@ -1,7 +1,7 @@
 import { Lock } from "lucide";
 import { createSignal, Loading, Show } from "solid-js";
-import type { DreamPersonal } from "studio-web/types";
 
+import type { DreamPersonal } from "../../api/types.gen";
 import { useDreamState, useSaveDreamSettings } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";

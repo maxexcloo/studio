@@ -1,15 +1,15 @@
-// Comparisons from the Compare plugin; studio-web's sync refreshes the list and the open one.
+// Comparisons from the Compare plugin; the data layer's sync refreshes the list and the open one.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
-import { api } from "studio-web/client";
+
+import { api } from "../api/client";
+import type { CompareVariantInputInput, DreamCard, DreamFeedbackInput } from "../api/types.gen";
 import {
   compareKeys,
   compareQueries,
   type Comparison,
   type ComparisonFilter,
-} from "studio-web/compare";
-import { dreamQueries } from "studio-web/dream/queries";
-import type { CompareVariantInputInput, DreamCard, DreamFeedbackInput } from "studio-web/types";
-
+} from "../data/plugins/compare/queries";
+import { dreamQueries } from "../data/plugins/dream/queries";
 import { queryClient, withRollback } from "./client";
 
 export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));

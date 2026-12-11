@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { useComparison } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
 import { Spinner } from "../../ui/empty";

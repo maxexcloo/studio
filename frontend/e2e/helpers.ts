@@ -98,3 +98,23 @@ export async function swipe(page: Page, leftwards: boolean, y: number) {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
 }
+
+/** A queued job the fake Radiance never lists, to stand in for Generating work. */
+export function queuedJob(prompt: string) {
+  const at = Date.now();
+  return {
+    createdAt: at,
+    groupId: 0,
+    id: 2 ** 31 - 1,
+    kind: "image",
+    model: "fixture-image",
+    origin: "composer",
+    progress: 0,
+    prompt,
+    queuePosition: 1,
+    results: null,
+    retryable: false,
+    status: "queued",
+    updatedAt: at,
+  };
+}

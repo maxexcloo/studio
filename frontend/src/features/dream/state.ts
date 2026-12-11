@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
-import type { DreamCard } from "studio-web/types";
 
+import type { DreamCard } from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
 import type { DreamKind } from "../../queries/dream";
 import type { Mark } from "./verdict";

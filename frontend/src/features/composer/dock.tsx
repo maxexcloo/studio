@@ -1,9 +1,9 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { ChevronDown } from "lucide";
 import { createEffect, createSignal, lazy, Loading, onCleanup, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { useUpload } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";

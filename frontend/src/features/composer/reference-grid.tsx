@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, For, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 import { useMediaList } from "../../queries/media";
 import { Empty } from "../../ui/empty";
 

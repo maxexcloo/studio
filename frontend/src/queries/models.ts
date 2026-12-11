@@ -1,10 +1,10 @@
-// Models as studio-web reads them: Radiance's list with Studio's names and states, then the cloud
+// Models as the data layer reads them: Radiance's list with Studio's names and states, then the cloud
 // plugin's models, usage and fallbacks.
 import { useQuery } from "@tanstack/solid-query";
-import { cloudQueries } from "studio-web/cloud";
-import { modelName as readable, queries, visionModel } from "studio-web/core";
-import type { StudioResponse } from "studio-web/types";
 
+import type { StudioResponse } from "../api/types.gen";
+import { modelName as readable, queries, visionModel } from "../data/core";
+import { cloudQueries } from "../data/plugins/cloud/queries";
 import { gated } from "./gate";
 import { hasPlugin, useMe } from "./settings";
 

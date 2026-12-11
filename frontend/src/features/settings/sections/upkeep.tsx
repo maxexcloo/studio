@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
-import type { GalleryStatus } from "studio-web/types";
 
+import type { GalleryStatus } from "../../../api/types.gen";
 import { count, timeLabel } from "../../../lib/format";
 import {
   useAdmin,

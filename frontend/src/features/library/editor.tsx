@@ -1,7 +1,7 @@
 import { History, Sparkles } from "lucide";
 import { createSignal, createStore, For, Show, snapshot, untrack } from "solid-js";
-import type { JSONValue, LibraryEntry, LibraryProposal } from "studio-web/types";
 
+import type { JSONValue, LibraryEntry, LibraryProposal } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
 import { useDecideProposal, useSaveItem, useVersions } from "../../queries/library";
 import { Button } from "../../ui/button";

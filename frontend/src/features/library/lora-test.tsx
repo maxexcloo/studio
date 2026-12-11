@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal, Show, untrack } from "solid-js";
-import type { LibraryEntry } from "studio-web/types";
 
+import type { LibraryEntry } from "../../api/types.gen";
 import { useLoraActivation, useLoraInfo } from "../../queries/library";
 import { makes, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";

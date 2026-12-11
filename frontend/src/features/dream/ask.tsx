@@ -1,7 +1,7 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { DreamCard } from "studio-web/types";
 
+import type { DreamCard } from "../../api/types.gen";
 import { askCard } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Sheet } from "../../ui/sheet";

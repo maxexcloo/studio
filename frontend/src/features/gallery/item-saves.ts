@@ -1,6 +1,5 @@
-import type { StoreMedia } from "studio-web/types";
-
 import { aspectOf } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 import { usePeopleDescribe, useSaveItem } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";

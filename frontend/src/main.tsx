@@ -5,10 +5,10 @@ import { browserHistory, createRouter, useNavigate, type LocationChange } from "
 import { registerDelegatedContainer, render } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
 import { lazy, onSettled } from "solid-js";
-import { registerServiceWorker, reloadForChunk } from "studio-web/pwa";
 
 import { App } from "./features/shell/app";
 import { ios, trackKeyboard } from "./lib/viewport";
+import { registerServiceWorker, reloadForChunk } from "./pwa/register";
 import { queryClient } from "./queries/client";
 
 const viewer = () => import("./features/viewer/viewer");

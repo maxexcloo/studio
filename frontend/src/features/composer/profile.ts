@@ -1,7 +1,6 @@
-import { modelState } from "studio-web/core";
 // What the chosen model allows, read from its Radiance card: sizes, video lengths, reference slots.
-import type { QueueCapabilities } from "studio-web/types";
-
+import type { QueueCapabilities } from "../../api/types.gen";
+import { modelState } from "../../data/core";
 import { makes, type Model } from "../../queries/models";
 
 export type Profile = {
@@ -95,7 +94,7 @@ const BLOCKED: Record<string, string> = {
   Offline: "is offline.",
   Stopped: "is stopped. Start it in Settings › Models.",
 };
-/** A Radiance state's name and dot as studio-web names it, and why it blocks a run if it does. */
+/** A Radiance state's name and dot as the data layer names it, and why it blocks a run if it does. */
 export const stateOf = (state: string) => {
   const [label, , color] = modelState(state);
   return { label, dot: DOTS[color] ?? "bg-muted", blocked: BLOCKED[label] };

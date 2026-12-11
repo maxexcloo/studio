@@ -2,8 +2,8 @@ import { useNavigate, useParams } from "@solidjs/router";
 import { ArrowLeft, ChevronDown } from "lucide";
 import { createEffect, createMemo, createSignal, Errored, Loading, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { DreamCard, DreamFeedbackInput } from "studio-web/types";
 
+import type { DreamCard, DreamFeedbackInput } from "../../api/types.gen";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { dreamComparison, useJudge, useWaitingComparisons } from "../../queries/compare";

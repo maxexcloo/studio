@@ -1,15 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import { api } from "studio-web/client";
-import { cloudQueries } from "studio-web/cloud";
-import { keys, queries, settingsKeys, settingsQueries } from "studio-web/core";
-import { dreamKeys, dreamQueries } from "studio-web/dream/queries";
+
+import { api } from "../api/client";
 import type {
   DreamVersionedPolicyInput,
   StoreGroupInput,
   StoreQueueState,
   StoreWorkDefaultsInput,
-} from "studio-web/types";
-
+} from "../api/types.gen";
+import { keys, queries, settingsKeys, settingsQueries } from "../data/core";
+import { cloudQueries } from "../data/plugins/cloud/queries";
+import { dreamKeys, dreamQueries } from "../data/plugins/dream/queries";
 import { queryClient, withRollback } from "./client";
 import { useCloud } from "./models";
 import { optimistic } from "./settings";

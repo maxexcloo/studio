@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { PencilLine, RotateCcw, X } from "lucide";
 import { Show } from "solid-js";
-import type { StoreJob } from "studio-web/types";
 
+import type { StoreJob } from "../../api/types.gen";
 import { duration } from "../../lib/format";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";

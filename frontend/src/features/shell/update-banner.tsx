@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, Show } from "solid-js";
-import { onUpdateReady } from "studio-web/pwa";
 
+import { onUpdateReady } from "../../pwa/register";
 import { Button } from "../../ui/button";
 
 /** A newer build's worker has taken control; the banner offers a reload, which never happens by itself. */

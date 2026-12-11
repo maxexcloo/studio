@@ -1,5 +1,4 @@
-import type { StoreJob, StoreMedia } from "studio-web/types";
-
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
 
 const GAP = 2;

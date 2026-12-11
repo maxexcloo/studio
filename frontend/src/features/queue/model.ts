@@ -1,6 +1,7 @@
 // The queue's reading of its jobs: order, run groups, pace-based time left and the summary line.
 import { createSignal, onCleanup } from "solid-js";
-import type { StoreJob, StoreQueueState } from "studio-web/types";
+
+import type { StoreJob, StoreQueueState } from "../../api/types.gen";
 
 /** A clock for countdowns and time left, ticking each second while the calling row is shown. */
 export function useNow() {

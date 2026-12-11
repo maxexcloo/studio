@@ -1,9 +1,9 @@
 // Each gallery's choices, remembered per output: the view, sort, facets and tile size; search is not.
 // Review keeps its own choices apart. Transient narrowing (a run) is not remembered.
 import { createSignal } from "solid-js";
-import type { MediaFilter } from "studio-web/core";
-import type { StoreGalleryFilterInput, StoreView } from "studio-web/types";
 
+import type { StoreGalleryFilterInput, StoreView } from "../../api/types.gen";
+import type { MediaFilter } from "../../data/core";
 import { persisted } from "../../lib/persisted";
 
 export type Kind = "image" | "video";
@@ -164,7 +164,7 @@ const since = (d: Exclude<DateRange, "">) =>
 
 const span = (l: Length): { min?: number; max?: number } => (l === "any" ? {} : LENGTHS[l]);
 
-/** The choices as list query parameters, as studio-web builds them. */
+/** The choices as list query parameters, as the data layer builds them. */
 export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter {
   const collection = c.view.startsWith("collection:") ? c.view.slice(11) : undefined;
   const f: MediaFilter = {

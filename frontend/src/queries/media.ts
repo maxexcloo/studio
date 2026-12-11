@@ -1,8 +1,10 @@
-// Gallery data on studio-web's options and optimistic mutations: its sync patches every cached
+// Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal } from "solid-js";
-import { api } from "studio-web/client";
+
+import { api } from "../api/client";
+import type { StoreMedia } from "../api/types.gen";
 import {
   cachedMedia as cached,
   marksMutation,
@@ -12,9 +14,7 @@ import {
   reportMutation,
   verdictMutation,
   type MediaFilter,
-} from "studio-web/core";
-import type { StoreMedia } from "studio-web/types";
-
+} from "../data/core";
 import { queryClient, withRollback } from "./client";
 import { onEvent } from "./events";
 import { useVisionModel } from "./models";

@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import { aspectOf, thumbUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 import { useDerived, useVersions } from "../../queries/media";
 import { viewerPath } from "./link";
 import { Section, ready } from "./rows";

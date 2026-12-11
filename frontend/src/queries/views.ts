@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import { api } from "studio-web/client";
+
+import { api } from "../api/client";
+import type { StoreGalleryFilterInput } from "../api/types.gen";
 // Saved views and collections: the gallery's named ways of narrowing the list.
-import { queries } from "studio-web/core";
-import type { StoreGalleryFilterInput } from "studio-web/types";
+import { queries } from "../data/core";
 
 export const useViews = () => useQuery(() => queries.views());
 export const useCollections = () => useQuery(() => queries.collections());

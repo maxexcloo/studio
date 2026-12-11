@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal } from "solid-js";
-import { chatKeys, type NextSteps } from "studio-web/chat";
-import { api } from "studio-web/client";
-import type { ChatNextStep, StoreMedia } from "studio-web/types";
 
+import { api } from "../../api/client";
+import type { ChatNextStep, StoreMedia } from "../../api/types.gen";
+import { chatKeys, type NextSteps } from "../../data/plugins/chat/queries";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";

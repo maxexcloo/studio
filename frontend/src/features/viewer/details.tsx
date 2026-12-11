@@ -1,9 +1,9 @@
 import { useNavigate } from "@solidjs/router";
 import { PenLine } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";

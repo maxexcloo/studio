@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, untrack } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { optimistic } from "../../queries/client";
 import { useReviewJudge, type ReviewAction } from "../../queries/dream";
 import { useModels, modelName } from "../../queries/models";

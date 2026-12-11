@@ -95,7 +95,7 @@ func generate(root string, check bool) error {
 	for _, name := range sortedKeys(g.named) {
 		fmt.Fprintf(&wire, "\nexport type %s = %s;\n", name, g.named[name])
 	}
-	path := filepath.Join(root, "web", "src", "api", "types.gen.ts")
+	path := filepath.Join(root, "frontend", "src", "api", "types.gen.ts")
 	if check {
 		old, err := os.ReadFile(path)
 		if err != nil || !bytes.Equal(old, wire.Bytes()) {

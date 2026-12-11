@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { Ellipsis, RotateCcw, Trophy } from "lucide";
 import { createSignal, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { useRating } from "../../queries/media";
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";

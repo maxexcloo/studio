@@ -4,8 +4,7 @@ import type {
   StoreJobInputInput,
   StoreMedia,
   StudioRequest,
-} from "studio-web/types";
-
+} from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";

@@ -1,6 +1,10 @@
 import { For, Show } from "solid-js";
-import type { DreamVersionedPolicy, StoreProvider, StoreWorkDefaults } from "studio-web/types";
 
+import type {
+  DreamVersionedPolicy,
+  StoreProvider,
+  StoreWorkDefaults,
+} from "../../../api/types.gen";
 import {
   useAdmin,
   useAdminChange,

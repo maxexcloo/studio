@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { ChevronDown, CircleAlert, Ellipsis, PencilLine, RotateCw, X } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { StoreJob } from "studio-web/types";
 
+import type { StoreJob } from "../../api/types.gen";
 import { duration } from "../../lib/format";
 import { useCancel, usePauseGroup, usePreviews, useRetry } from "../../queries/jobs";
 import { modelName, useModels } from "../../queries/models";

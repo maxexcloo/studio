@@ -1,8 +1,8 @@
 import { ArrowUp, Check, Film, Image, Undo2, X } from "lucide";
 import { animate } from "motion/mini";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
-import type { StudioRequest } from "studio-web/types";
 
+import type { StudioRequest } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { useEstimate } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";

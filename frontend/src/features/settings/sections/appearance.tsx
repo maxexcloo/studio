@@ -1,7 +1,7 @@
 import { RadioGroup } from "@kobalte/core/radio-group";
 import { For } from "solid-js";
-import type { StoreMotion } from "studio-web/types";
 
+import type { StoreMotion } from "../../../api/types.gen";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
 import { useSaveTheme } from "../../../theme/account";
 import { MODES, PRESETS, theme, type Theme } from "../../../theme/presets";

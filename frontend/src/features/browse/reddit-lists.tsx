@@ -1,7 +1,7 @@
 import { BookmarkPlus, ChevronDown, Plus } from "lucide";
 import { createSignal, Show } from "solid-js";
-import type { RedditFeed } from "studio-web/reddit";
 
+import type { RedditFeed } from "../../data/plugins/reddit/queries";
 import {
   useRedditBookmark,
   useRedditBookmarks,

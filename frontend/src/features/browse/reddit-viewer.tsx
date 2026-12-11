@@ -1,8 +1,8 @@
 import { Download } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 import { toast } from "solid-sonner";
-import type { RedditPost } from "studio-web/reddit";
 
+import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { ago } from "../../lib/format";
 import {
   importRedditMedia,

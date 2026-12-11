@@ -1,7 +1,7 @@
 import { CheckSquare, Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { JSONValue, LibraryEntry } from "studio-web/types";
 
+import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useDeleteItem, useLibraryItems, useProposals, useSaveItem } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";

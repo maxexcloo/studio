@@ -1,6 +1,6 @@
 import { createMemo, For, Show } from "solid-js";
-import type { StoreFacetValue } from "studio-web/types";
 
+import type { StoreFacetValue } from "../../api/types.gen";
 import { useFacets } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { dataTrue } from "../../ui/state";

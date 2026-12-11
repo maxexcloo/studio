@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import { api } from "studio-web/client";
-import { tasteKeys, tasteQueries } from "studio-web/taste";
-import type { TastePreferenceEditInput, TasteProfile } from "studio-web/types";
 
+import { api } from "../api/client";
+import type { TastePreferenceEditInput, TasteProfile } from "../api/types.gen";
+import { tasteKeys, tasteQueries } from "../data/plugins/taste/queries";
 import { queryClient, withRollback } from "./client";
 
 const key = tasteKeys.profile;

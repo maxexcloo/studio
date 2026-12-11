@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
-import type { ChatConversation, ChatMessage } from "studio-web/types";
 
+import type { ChatConversation, ChatMessage } from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
 
 /** The open conversation; "new" is a chat not yet started, unset opens the latest. */

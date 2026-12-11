@@ -1,4 +1,4 @@
-import type { DreamFeedbackInput } from "studio-web/types";
+import type { DreamFeedbackInput } from "../../api/types.gen";
 
 export type Verdict = "accept" | "dislike" | "like";
 /** Not My Taste teaches Dream; Too Similar and Glitch only discard. */

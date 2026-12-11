@@ -1,10 +1,11 @@
 import type { MutationObserverOptions } from "@tanstack/solid-query";
 import { flush } from "solid-js";
 import { toast } from "solid-sonner";
-import { createQueryClient } from "studio-web/core";
+
+import { createQueryClient } from "../data/core";
 
 /**
- * studio-web's client: events keep the cache fresh, so nothing goes stale on a timer. Failed changes
+ * the data layer's client: events keep the cache fresh, so nothing goes stale on a timer. Failed changes
  * report once as a toast, unless the mutation sets `meta: { inlineError: true }` because its form
  * shows the error in place.
  */

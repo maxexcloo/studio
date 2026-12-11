@@ -1,7 +1,7 @@
 import { Plus, X } from "lucide";
 import { For, Show } from "solid-js";
-import type { DreamConstraints, DreamSpan } from "studio-web/types";
 
+import type { DreamConstraints, DreamSpan } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { makes, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";

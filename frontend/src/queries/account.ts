@@ -1,10 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import { api } from "studio-web/client";
-import { keys, queries } from "studio-web/core";
-import { mcpKeys, mcpQueries } from "studio-web/mcp";
-import { disablePush, enablePush, pushStatus } from "studio-web/push";
-import type { StorePushPreferences } from "studio-web/types";
 
+import { api } from "../api/client";
+import type { StorePushPreferences } from "../api/types.gen";
+import { keys, queries } from "../data/core";
+import { mcpKeys, mcpQueries } from "../data/plugins/mcp/queries";
+import { disablePush, enablePush, pushStatus } from "../pwa/push";
 import { queryClient, withRollback } from "./client";
 import { optimistic } from "./settings";
 

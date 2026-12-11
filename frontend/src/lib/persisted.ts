@@ -28,7 +28,7 @@ export function persisted<T extends object>(
     });
   };
   // Another tab's save replaces this tab's copy of the saved keys.
-  addEventListener("storage", (e) => {
+  window.addEventListener("storage", (e) => {
     if (e.key !== k || e.storageArea !== localStorage) return;
     const stored = JSON.parse(e.newValue ?? "{}");
     for (const f of unsaved) delete stored[f];

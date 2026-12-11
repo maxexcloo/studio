@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
-import type { CompareComparison, JSONValue, StoreMedia } from "studio-web/types";
 
+import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
 import {
   comparisonTemplate,
   useAddVariants,

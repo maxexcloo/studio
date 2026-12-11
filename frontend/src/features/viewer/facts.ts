@@ -1,5 +1,4 @@
-import type { StoreMedia } from "studio-web/types";
-
+import type { StoreMedia } from "../../api/types.gen";
 import { bytes, dateTime, duration } from "../../lib/format";
 
 type Row = [string, string | undefined];

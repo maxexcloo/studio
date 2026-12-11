@@ -1,7 +1,7 @@
 import { Globe, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { LibraryEntry } from "studio-web/types";
 
+import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import {

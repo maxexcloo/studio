@@ -11,9 +11,9 @@ import {
   Wand,
 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { DreamCard, DreamProject, StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { DreamCard, DreamProject, StoreMedia } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
 import { useCardNotes, useMoreLikeThis, useVariations } from "../../queries/dream";
 import { useModels } from "../../queries/models";

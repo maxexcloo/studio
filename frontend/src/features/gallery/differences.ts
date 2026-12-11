@@ -1,7 +1,6 @@
 // What sets a tile apart from the related tiles beside it, such as a LoRA's strengths: only the
 // settings that differ within its run, labelled in a fixed order ("Detail 0.8 · CFG 4").
-import type { StoreMedia } from "studio-web/types";
-
+import type { StoreMedia } from "../../api/types.gen";
 import { stepsLabel } from "../../lib/format";
 import { modelName, type Model } from "../../queries/models";
 import type { Cell } from "./layout";

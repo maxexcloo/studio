@@ -1,4 +1,4 @@
-import type { DreamConstraints } from "studio-web/types";
+import type { DreamConstraints } from "../../api/types.gen";
 
 export const ASPECTS: Record<string, string> = {
   landscape: "Landscape",

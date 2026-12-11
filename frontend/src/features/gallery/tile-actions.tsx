@@ -1,7 +1,7 @@
 import { Ellipsis, Square } from "lucide";
 import { Show } from "solid-js";
-import type { StoreJob, StoreMedia } from "studio-web/types";
 
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 
 /** ⋯ over a tile for a pointer that hovers; it opens the grid's context menu at the button. */

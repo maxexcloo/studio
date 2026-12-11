@@ -1,5 +1,4 @@
-import type { ChatConversation } from "studio-web/types";
-
+import type { ChatConversation } from "../../api/types.gen";
 import { useChatModels } from "../../queries/chat";
 import { useWorkDefaults } from "../../queries/settings";
 import { chatPrefs } from "./current";

@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { Ellipsis, Images, MessageSquarePlus, Pencil, Search, Trash2 } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
-import type { ChatConversation } from "studio-web/types";
 
+import type { ChatConversation } from "../../api/types.gen";
 import { dayLabel, timeLabel } from "../../lib/format";
 import { chatItems, useChatModels, useChats } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";

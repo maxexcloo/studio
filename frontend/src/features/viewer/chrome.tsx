@@ -1,8 +1,8 @@
 import { Portal } from "@solidjs/web";
 import { X } from "lucide";
 import { Show } from "solid-js";
-import type { StoreJob, StoreMedia } from "studio-web/types";
 
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, stepsLabel, timeLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { modelName } from "../../queries/models";

@@ -1,5 +1,4 @@
-import type { LibraryEntry } from "studio-web/types";
-
+import type { LibraryEntry } from "../../api/types.gen";
 import { draft, switchKind, updateDraft, type Kind } from "../composer/draft";
 import { apply, type Data } from "../composer/preset-data";
 import { dataOf } from "./parts";

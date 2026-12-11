@@ -1,7 +1,7 @@
 import { Check, Download, Heart, Play, Star } from "lucide";
 import { Show } from "solid-js";
-import type { CivitaiItem, CivitaiModel } from "studio-web/types";
 
+import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
 
 const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;

@@ -1,7 +1,7 @@
 import { Undo2 } from "lucide";
 import { For, Show } from "solid-js";
-import type { DreamProject, DreamProjectChange } from "studio-web/types";
 
+import type { DreamProject, DreamProjectChange } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { useProjectChanges, useUndoProjectChange } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";

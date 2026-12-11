@@ -4,10 +4,10 @@
 import { useNavigate } from "@solidjs/router";
 import { QueryObserver } from "@tanstack/solid-query";
 import { toast } from "solid-sonner";
-import { chatKeys, type Recreation } from "studio-web/chat";
-import { api } from "studio-web/client";
-import type { ChatRecreation, StoreMedia } from "studio-web/types";
 
+import { api } from "../../api/client";
+import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
+import { chatKeys, type Recreation } from "../../data/plugins/chat/queries";
 import { queryClient } from "../../queries/client";
 import { useWorkDefaults } from "../../queries/settings";
 import { stageRecreation } from "./draft";

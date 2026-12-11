@@ -1,8 +1,8 @@
 import { Check, Maximize2, MessageSquare, Pencil, Plug, WandSparkles } from "lucide";
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import type { StoreJob, StoreMedia } from "studio-web/types";
 
 import { displayUrl, fileUrl, placeholderOf, thumbUrl } from "../../api/media";
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { LINE, type Box, type Cell } from "./layout";

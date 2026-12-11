@@ -2,16 +2,16 @@
 // reference uploads and comparison runs.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
-import { api } from "studio-web/client";
-import { composerKeys, composerQueries, type PromptField } from "studio-web/core";
-import { libraryQueries } from "studio-web/library";
+
+import { api } from "../api/client";
 import type {
   ChatAssistantInputInput,
   CompareRunInputInput,
   StorePromptRecord,
   StudioRequest,
-} from "studio-web/types";
-
+} from "../api/types.gen";
+import { composerKeys, composerQueries, type PromptField } from "../data/core";
+import { libraryQueries } from "../data/plugins/library/queries";
 import { useChatModels } from "./chat";
 import { queryClient, withRollback } from "./client";
 import { useWorkDefaults } from "./settings";

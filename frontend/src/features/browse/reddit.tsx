@@ -1,8 +1,8 @@
 import { Check, ExternalLink, Images, Search, SquareCheck } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { RedditPost } from "studio-web/reddit";
 
+import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { useRedditListing, useRedditPost } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Empty, Spinner } from "../../ui/empty";

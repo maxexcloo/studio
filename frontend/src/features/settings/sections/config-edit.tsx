@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
-import type { HttpapiAppSetting } from "studio-web/types";
 
+import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { DialogFooter, Modal } from "../../../ui/modal";

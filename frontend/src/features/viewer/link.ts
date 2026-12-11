@@ -1,4 +1,4 @@
-import type { StoreMedia } from "studio-web/types";
+import type { StoreMedia } from "../../api/types.gen";
 
 /** An item's viewer route, which opens over its gallery page. */
 export const viewerPath = (m: Pick<StoreMedia, "id" | "kind">) =>

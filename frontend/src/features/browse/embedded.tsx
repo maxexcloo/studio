@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
-import type { MediaAIMetadata } from "studio-web/types";
 
+import type { MediaAIMetadata } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 
 /** What an image's embedded generation metadata says: its prompt, negative prompt, tool, model and seed. */

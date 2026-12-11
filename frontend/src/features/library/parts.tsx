@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { Ellipsis, Search } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { LibraryEntry } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { LibraryEntry } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";

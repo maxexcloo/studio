@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { toast } from "solid-sonner";
-import { api } from "studio-web/client";
 
+import { api } from "../../api/client";
 import { useImportUrl, useUpload } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Menu } from "../../ui/menu";

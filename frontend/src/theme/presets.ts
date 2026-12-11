@@ -1,7 +1,7 @@
 import { Monitor, Moon, Sun, type IconNode } from "lucide";
 import { createEffect, createRoot, createSignal } from "solid-js";
-import type { StorePreset } from "studio-web/types";
 
+import type { StorePreset } from "../api/types.gen";
 import { persisted } from "../lib/persisted";
 
 /** Studio's monochrome look, then HeroUI's default (blue) and two HeroUI Theme Builder presets. */

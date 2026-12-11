@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js";
-import type { TasteRef } from "studio-web/types";
 
+import type { TasteRef } from "../../api/types.gen";
 import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";

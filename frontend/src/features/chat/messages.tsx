@@ -1,6 +1,6 @@
 import { createMemo, For, Match, Show, Switch } from "solid-js";
-import type { ChatMessage } from "studio-web/types";
 
+import type { ChatMessage } from "../../api/types.gen";
 import {
   thoughtSecs,
   useChat,

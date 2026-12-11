@@ -1,8 +1,8 @@
 import { Pause, Play, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, onSettled } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import { fileUrl, posterUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
 import { prefs, savePrefs } from "./state";
 

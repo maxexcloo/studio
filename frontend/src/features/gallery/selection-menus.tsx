@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { useAddToCollection, useCollections } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";

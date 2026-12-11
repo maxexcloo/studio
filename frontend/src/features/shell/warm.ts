@@ -1,6 +1,5 @@
-import { queries } from "studio-web/core";
-import { dreamQueries } from "studio-web/dream/queries";
-
+import { queries } from "../../data/core";
+import { dreamQueries } from "../../data/plugins/dream/queries";
 import { queryClient } from "../../queries/client";
 import { prefs } from "../dream/state";
 import { choices, filterOf, transient } from "../gallery/state";

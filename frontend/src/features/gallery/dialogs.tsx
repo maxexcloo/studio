@@ -1,8 +1,8 @@
 // Item dialogs opened from menus: they live here, mounted once, so they outlive the menu that
 // opened them. Each asks for one thing and hands it to the action that asked.
 import { createSignal, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { useRename } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";

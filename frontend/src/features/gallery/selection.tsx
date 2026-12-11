@@ -1,8 +1,8 @@
 import { Portal } from "@solidjs/web";
 import { ChevronDown, Download, RotateCcw, Trash2, X } from "lucide";
 import { Show } from "solid-js";
-import type { StoreJob, StoreMedia } from "studio-web/types";
 
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { useCancel, useRetry } from "../../queries/jobs";
 import { usePurge, useRestore } from "../../queries/media";
 import { Button } from "../../ui/button";

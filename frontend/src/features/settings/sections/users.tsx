@@ -1,7 +1,7 @@
 import { Ellipsis } from "lucide";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
-import type { StoreAdminAccount, StoreOwnerStats } from "studio-web/types";
 
+import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
 import { bytes, count } from "../../../lib/format";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { Button } from "../../../ui/button";

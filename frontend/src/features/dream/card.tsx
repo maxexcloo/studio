@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { Check } from "lucide";
 import { For, Show } from "solid-js";
-import type { DreamCard, StoreMedia } from "studio-web/types";
 
 import { displayUrl, posterUrl, thumbUrl } from "../../api/media";
+import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { duration } from "../../lib/format";
 import { modelName, type Model } from "../../queries/models";
 import { LIKE, Icon } from "../../ui/icon";

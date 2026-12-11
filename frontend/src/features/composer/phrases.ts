@@ -1,8 +1,7 @@
 // The Build chip's model. The prompt stays the one source of truth: Build reads and writes its
 // comma-separated segments, keeping Library phrases in section order, so typing, Recent and presets
 // work unchanged.
-import type { LibraryEntry } from "studio-web/types";
-
+import type { LibraryEntry } from "../../api/types.gen";
 import { dataOf } from "../library/parts";
 import { draft, updateDraft } from "./draft";
 

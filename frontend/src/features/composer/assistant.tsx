@@ -1,7 +1,7 @@
 import { Music, WandSparkles } from "lucide";
 import { createSignal, flush, Show } from "solid-js";
-import type { ChatAssistantInputInput } from "studio-web/types";
 
+import type { ChatAssistantInputInput } from "../../api/types.gen";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";

@@ -1,9 +1,9 @@
 import type PhotoSwipe from "photoswipe";
 import type { PhotoSwipeOptions, SlideData } from "photoswipe";
 import { createSignal } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import { displayUrl, fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { sound } from "./video";
 

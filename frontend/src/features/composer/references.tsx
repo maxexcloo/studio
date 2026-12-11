@@ -1,8 +1,8 @@
 import { ImagePlus, Search, Upload } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
 import { fileUrl, thumbUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
 import { useUpload } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";

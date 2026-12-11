@@ -1,9 +1,9 @@
 import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import { Ellipsis, Trophy } from "lucide";
 import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
-import type { CompareComparison, StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
+import type { CompareComparison, StoreMedia } from "../../api/types.gen";
 import { ago, count } from "../../lib/format";
 import { dreamComparison, useComparisonList, useWaitingComparisons } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";

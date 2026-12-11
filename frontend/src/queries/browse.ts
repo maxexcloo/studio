@@ -1,13 +1,18 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+
+import { api } from "../api/client";
 import {
   civitaiKeys,
   civitaiQueries,
   type CivitaiMediaQuery,
   type CivitaiModelQuery,
-} from "studio-web/civitai";
-import { api } from "studio-web/client";
-import { redditKeys, redditQueries, type RedditFeed, type RedditPost } from "studio-web/reddit";
-
+} from "../data/plugins/civitai/queries";
+import {
+  redditKeys,
+  redditQueries,
+  type RedditFeed,
+  type RedditPost,
+} from "../data/plugins/reddit/queries";
 import { queryClient } from "./client";
 
 /** A Reddit listing path such as `/r/EarthPorn/top?t=week`, paged by `after`. */

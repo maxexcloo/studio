@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { CardFace } from "./card";
 import type { DeckCard } from "./deck";
 import type { Mark } from "./verdict";

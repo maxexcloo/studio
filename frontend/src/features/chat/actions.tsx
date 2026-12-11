@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { Check, Copy, Ellipsis, GitFork, Trash2 } from "lucide";
 import { createSignal } from "solid-js";
-import type { ChatMessage, ChatStats } from "studio-web/types";
 
+import type { ChatMessage, ChatStats } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { count } from "../../lib/format";
 import { useForkChat } from "../../queries/chat";

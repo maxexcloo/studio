@@ -1,7 +1,7 @@
 import { X } from "lucide";
 import { createSignal, Loading, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { useItem } from "../../queries/media";
 import { ActionButton } from "../../ui/action-bar";
 import { LoadingState } from "../../ui/empty";

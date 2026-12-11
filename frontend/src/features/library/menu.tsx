@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { toast } from "solid-sonner";
-import type { LibraryEntry } from "studio-web/types";
 
+import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { useDeleteItem, useSaveItem } from "../../queries/library";
 import type { MenuItem } from "../../ui/menu";

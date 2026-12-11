@@ -1,5 +1,4 @@
-import { api } from "studio-web/client";
-
+import { api } from "../../api/client";
 import { choices, filterOf, setSelecting, setSelection, transient, type Kind } from "./state";
 
 /** Selects every match of the current filters, loaded or not, plus any given extras. */

@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createStore, Show } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { burst, doubleTapper } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { Page } from "../../ui/page";

@@ -1,7 +1,7 @@
 import { Ban, Plus, X } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
-import type { TasteRef, TasteSide } from "studio-web/types";
 
+import type { TasteRef, TasteSide } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";

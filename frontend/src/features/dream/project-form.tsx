@@ -1,8 +1,8 @@
 import { Sparkles, Undo2 } from "lucide";
 import { createSignal, Show } from "solid-js";
 import { toast } from "solid-sonner";
-import type { DreamConstraints, DreamProject } from "studio-web/types";
 
+import type { DreamConstraints, DreamProject } from "../../api/types.gen";
 import { suggestAvoid, useSaveProject } from "../../queries/dream-projects";
 import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";

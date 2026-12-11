@@ -1,4 +1,4 @@
-import type { StoreMedia } from "studio-web/types";
+import type { StoreMedia } from "../../api/types.gen";
 
 /** What a tool's reply holds for the person: its error, the media it returned, the jobs it queued. */
 type ToolOutcome = { error?: string; media: StoreMedia[]; jobs: number[] };

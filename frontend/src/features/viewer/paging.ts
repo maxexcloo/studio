@@ -1,7 +1,7 @@
 import type PhotoSwipe from "photoswipe";
 import type { SlideData } from "photoswipe";
-import type { StoreMedia } from "studio-web/types";
 
+import type { StoreMedia } from "../../api/types.gen";
 import type { useMediaList } from "../../queries/media";
 import { slide } from "./slides";
 

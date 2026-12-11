@@ -1,18 +1,18 @@
-// Chat on studio-web's keys and queries; its sync keeps conversations, threads and the streaming
+// Chat on the data layer's keys and queries; its sync keeps conversations, threads and the streaming
 // drafts current. What is added here is how long each reply thought and the reasoning kept above it.
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createStore } from "solid-js";
+
+import { api } from "../api/client";
+import type { ChatConversation, ChatMessage } from "../api/types.gen";
+import { queries } from "../data/core";
 import {
   chatKeys,
   chatQueries,
   type ConversationPage,
   type Drafts,
   type Thread,
-} from "studio-web/chat";
-import { api } from "studio-web/client";
-import { queries } from "studio-web/core";
-import type { ChatConversation, ChatMessage } from "studio-web/types";
-
+} from "../data/plugins/chat/queries";
 import { queryClient } from "./client";
 import { onEvent } from "./events";
 
@@ -57,7 +57,7 @@ export const [thoughts, setThoughts] = createStore<Record<number, { secs: number
 );
 export const thoughtSecs = (id: string) => timing[id]?.secs;
 
-// These run before studio-web's handlers, which clear the draft a saved reply replaces.
+// These run before the data layer's handlers, which clear the draft a saved reply replaces.
 onEvent("chat.thinking", ({ conversationId, turn }) =>
   setTiming((t) => {
     if (t[conversationId]?.turn !== turn) t[conversationId] = { turn, started: Date.now() };

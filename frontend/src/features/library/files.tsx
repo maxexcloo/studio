@@ -1,8 +1,8 @@
 import { Plus } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 import { toast } from "solid-sonner";
-import type { AgentFile } from "studio-web/types";
 
+import type { AgentFile } from "../../api/types.gen";
 import { bytes, dayLabel } from "../../lib/format";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useDownload, useFiles } from "../../queries/library";

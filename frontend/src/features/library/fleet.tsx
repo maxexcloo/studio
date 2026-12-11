@@ -1,6 +1,6 @@
 import { createSignal, untrack } from "solid-js";
-import type { LibraryFleetModel } from "studio-web/types";
 
+import type { LibraryFleetModel } from "../../api/types.gen";
 import { useSaveFleetModel } from "../../queries/fleet";
 import { Button } from "../../ui/button";
 import { DialogFooter, Modal } from "../../ui/modal";
