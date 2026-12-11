@@ -37,7 +37,7 @@ test("An @ mention lists saved people and inserts the name", async ({ page, requ
 test("The reference picker lists in the chosen order and numbers a pick", async ({ page }) => {
   await open(page, "/create");
   await page.getByRole("button", { name: "References", exact: true }).click();
-  await page.getByRole("button", { name: /^Sort/ }).click();
+  await page.getByRole("button", { name: "Sort Newest" }).click();
   await page.getByRole("option", { name: "Oldest" }).click();
   await page.getByRole("button", { pressed: false }).first().click();
   await expect(page.getByRole("button", { pressed: true })).toHaveCount(1);
