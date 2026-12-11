@@ -89,8 +89,10 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 	var changes []change
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards AS c
-		  SET status=CASE WHEN EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
-		      WHERE d.card_id=c.id AND d.active=1 AND j.status!='done') THEN 'failed' ELSE 'ready' END,
+		  SET status=CASE WHEN NOT EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		      WHERE d.card_id=c.id AND d.active=1 AND j.status!='done') THEN 'ready'
+		    WHEN c.source!='comparison' AND EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		      WHERE d.card_id=c.id AND d.active=1 AND j.status='done') THEN 'ready' ELSE 'failed' END,
 		      error=coalesce((SELECT coalesce(nullif(j.error,''),'Dream generation was cancelled')
 		      FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		      WHERE d.card_id=c.id AND d.active=1 AND j.status IN ('failed','cancelled') LIMIT 1),'')

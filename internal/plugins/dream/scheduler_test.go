@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -55,6 +56,63 @@ func TestFailedCardDoesNotHaltAccount(t *testing.T) {
 	}
 	if card != "failed" || account == "failed" {
 		t.Errorf("card %q, account %q; want a failed card and a running account", card, account)
+	}
+}
+
+func TestCardWithAnyResultIsReadyButAComparisonNeedsBothSides(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(id,account_id,format,members,kind,status,prompt,reason,created_at,source)
+			VALUES (1,?1,'set',2,'image','generating','reef','x',0,'explore'),(2,?1,'pair',2,'image','generating','reef','x',0,'comparison'),
+			(3,?1,'single',1,'image','generating','reef','x',0,'explore')`, a.ID); err != nil {
+			return err
+		}
+		for job, card := range map[int]int{1: 1, 2: 1, 3: 2, 4: 2, 5: 3} {
+			status, message := "done", ""
+			if job%2 == 0 || job == 5 {
+				status, message = "failed", "Radiance returned HTTP 400: refused"
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,error,created_at,updated_at)
+				VALUES (?,?,'image','fixture','{}',?,?,0,0)`, job, a.ID, status, message); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", card, job); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := service{Store: db, Publish: func(int64, string, any) error { return nil }}
+	if err := s.reconcile(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	var statuses []string
+	var counts deckCounts
+	err = db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT status FROM dream_cards ORDER BY id")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var status string
+			if err := rows.Scan(&status); err != nil {
+				return err
+			}
+			statuses = append(statuses, status)
+		}
+		counts, err = s.deck(ctx, tx, a.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(statuses, []string{"ready", "failed", "failed"}) || counts.Image.Failed != 2 {
+		t.Fatalf("a set with a result is ready and a one-sided comparison fails: %v, %+v", statuses, counts)
 	}
 }
 

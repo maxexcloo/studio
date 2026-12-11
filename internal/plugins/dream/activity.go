@@ -10,7 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// kindCount counts the Dream feed's cards and, apart, the comparisons ready to judge.
+// kindCount counts the Dream feed's cards and, apart, the comparisons ready to judge; Failed
+// counts both, as Retry makes both again.
 type kindCount struct {
 	Ready       int `json:"ready"`
 	Pending     int `json:"pending"`
@@ -26,7 +27,7 @@ type deckCounts struct {
 func (s *service) deck(ctx context.Context, tx *sql.Tx, account int64) (deckCounts, error) {
 	var counts deckCounts
 	rows, err := tx.QueryContext(ctx, `SELECT kind,sum(status='ready' AND source!='comparison'),
-		sum(status IN ('pending','generating') AND source!='comparison'),sum(status='failed' AND source!='comparison'),sum(status='ready' AND source='comparison')
+		sum(status IN ('pending','generating') AND source!='comparison'),sum(status='failed'),sum(status='ready' AND source='comparison')
 		FROM dream_cards WHERE account_id=? AND status IN ('ready','pending','generating','failed') GROUP BY kind`, account)
 	if err != nil {
 		return counts, err
