@@ -47,6 +47,33 @@ func dreamCards(t *testing.T, f fixture) []dreamCard {
 	return readJSON[struct{ Cards []dreamCard }](t, request(t, f, "GET", dreamAPI+"/cards", "", nil, 200)).Cards
 }
 
+// unfinishedCards are the cards still pending, generating or failed, newest first, which the deck
+// leaves out.
+func unfinishedCards(t *testing.T, f fixture) []depthCard {
+	t.Helper()
+	var out []depthCard
+	err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(t.Context(), `SELECT id,status,source,source_id,parent_card,error FROM dream_cards
+			WHERE status IN ('pending','generating','failed') ORDER BY id DESC`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var c depthCard
+			if err := rows.Scan(&c.ID, &c.Status, &c.Source, &c.SourceID, &c.ParentCardID, &c.Error); err != nil {
+				return err
+			}
+			out = append(out, c)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 func dreamComparisons(t *testing.T, f fixture) []dreamCard {
 	t.Helper()
 	return readJSON[struct{ Cards []dreamCard }](t, request(t, f, "GET", dreamAPI+"/comparisons", "", nil, 200)).Cards
@@ -174,11 +201,11 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	verdict := fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, c.ID)
 	request(t, f, "PUT", verdict, `{"action":"like"}`, nil, 204).Body.Close()
 	waitDream(t, events, "dream.card", "decided")
-	cards = dreamCards(t, f)
-	if len(cards) != 1 || cards[0].Status != "pending" || cards[0].ParentCardID == nil || *cards[0].ParentCardID != c.ID || jobs.Load() != 3 {
-		t.Fatalf("love variation should wait for the limit: %+v, jobs %d", cards, jobs.Load())
+	if waiting := unfinishedCards(t, f); len(waiting) != 1 || waiting[0].Status != "pending" || waiting[0].ParentCardID == nil ||
+		*waiting[0].ParentCardID != c.ID || jobs.Load() != 3 {
+		t.Fatalf("love variation should wait for the limit: %+v, jobs %d", waiting, jobs.Load())
 	}
-	variationID := cards[0].ID
+	variationID := unfinishedCards(t, f)[0].ID
 	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 3 {
 		t.Fatalf("love did not contribute feedback: %+v", e)
 	}
