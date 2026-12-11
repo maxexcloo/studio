@@ -9,7 +9,7 @@ import type {
 import { persisted } from "../../lib/persisted";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
-import { useModels, type Model } from "../../queries/models";
+import { useCloudModels, useModels, type Model } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 
 /** Failures already show through the mutation cache's toast. */
@@ -65,6 +65,7 @@ export type Options = { onJob?: (job: StoreJob) => void; frameAt?: () => number 
 export function useItemJobs(options: Options) {
   const submit = useSubmit();
   const choices = useItemChoices();
+  const cloud = useCloudModels();
   const run = (job: StudioRequest<"POST /api/jobs">) =>
     submit.mutate(job).then((j) => options.onJob?.(j), noop);
   /** The item's prompt and settings, without its seed, count, references or serving pool member. */
@@ -82,6 +83,7 @@ export function useItemJobs(options: Options) {
     run({
       kind: m.kind,
       model: m.model,
+      provider: cloud.data?.some((c) => c.id === m.model) ? "cloud" : "radiance",
       parentId: m.id,
       action: "recreate",
       request: plain({ ...base(m), count: 1, ...extra }),
