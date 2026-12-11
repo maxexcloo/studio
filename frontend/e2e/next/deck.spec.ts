@@ -85,7 +85,8 @@ test("A short drag leaves the card in place", async ({ page, request }) => {
     judged = true;
     return route.fulfill({ json: {} });
   });
-  await drag(page, front, 40, 0);
+  // Past the slop that starts a drag, short of what any flick needs.
+  await drag(page, front, 14, 0);
   await expect(front).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   await expect(page.getByRole("button", { name: "Details" }).first()).toBeVisible();
   expect(judged).toBe(false);

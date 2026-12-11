@@ -263,6 +263,8 @@ test("Dragging the Details sheet's handle down closes it", async ({ page, reques
   const sheet = page.getByRole("dialog", { name: "Details", exact: true });
   await expect(sheet).toBeVisible();
   const box = (await sheet.getByRole("heading", { name: "Details" }).boundingBox())!;
-  await drag(page, [box.x + box.width / 2, box.y + box.height / 2], 0, 400);
+  const y = box.y + box.height / 2;
+  // Most of the way down, which closes it whatever the release speed.
+  await drag(page, [box.x + box.width / 2, y], 0, page.viewportSize()!.height - 10 - y);
   await expect(sheet).toBeHidden();
 });
