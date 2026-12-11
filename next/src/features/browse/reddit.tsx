@@ -1,17 +1,19 @@
-import { ExternalLink, Images, Plus, Search } from "lucide";
+import { Check, ExternalLink, Images, Search, SquareCheck } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { RedditPost } from "studio-web/types";
+import { toast } from "solid-sonner";
+import type { RedditPost } from "studio-web/reddit";
 
-import { useRedditFeeds, useRedditListing, useSaveFeeds } from "../../queries/browse";
+import { useRedditListing, useRedditPost } from "../../queries/browse";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
+import { Empty, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { Pending } from "./pending";
-import { Post } from "./reddit-post";
+import { RedditLists } from "./reddit-lists";
+import { importPost, PostsViewer } from "./reddit-viewer";
+import { redditLink } from "./redlib";
 
 const SORTS = ["hot", "new", "top"] as const;
 const PERIODS: Record<string, string> = {
@@ -22,51 +24,65 @@ const PERIODS: Record<string, string> = {
   "All Time": "all",
 };
 
-/** A pasted Reddit or share link becomes the subreddit it points at. */
-const subOf = (text: string) => text.match(/reddit\.com\/r\/([\w]+)/)?.[1];
-
 export default function Reddit() {
-  const feeds = useRedditFeeds(),
-    saveFeeds = useSaveFeeds();
-  const [source, setSource] = createSignal("Front Page");
+  const [place, setPlace] = createSignal("");
   const [sort, setSort] = createSignal<(typeof SORTS)[number]>("hot");
   const [period, setPeriod] = createSignal("This Week");
   const [text, setText] = createSignal("");
   const [q, setQ] = createSignal("");
-  const [open, setOpen] = createSignal<RedditPost>();
+  const [open, setOpen] = createSignal<number>();
+  const [linked, setLinked] = createSignal<{ id: string; subreddit?: string }>();
+  const [selected, setSelected] = createSignal<Set<string>>();
+  const [importing, setImporting] = createSignal(false);
+  const user = () => place().startsWith("/user/");
   const path = createMemo(() => {
-    const base = source() === "Front Page" ? "" : `/r/${source().replace(/^r\//, "")}`;
-    return `${base}/${sort()}${sort() === "top" ? `?t=${PERIODS[period()]}` : ""}${q() ? `${sort() === "top" ? "&" : "?"}q=${encodeURIComponent(q())}` : ""}`;
+    if (user()) return place();
+    if (q())
+      return `${place()}/search?q=${encodeURIComponent(q())}${place() ? "&restrict_sr=on" : ""}`;
+    return `${place()}/${sort()}${sort() === "top" ? `?t=${PERIODS[period()]}` : ""}`;
   });
   const listing = useRedditListing(path);
+  const post = useRedditPost(linked);
   const posts = () => listing.data?.pages.flatMap((p) => p.items ?? []) ?? [];
-  const sources = () => [
-    "Front Page",
-    ...(feeds.data ?? []).flatMap((f) => (f.subreddits ?? []).map((s) => `r/${s}`)),
-    ...(source().startsWith("r/") &&
-    !(feeds.data ?? []).some((f) => f.subreddits?.includes(source().slice(2)))
-      ? [source()]
-      : []),
-  ];
+  const go = (to: string) => {
+    setPlace(to);
+    setQ("");
+    setOpen(undefined);
+    setLinked(undefined);
+  };
   const search = (e: SubmitEvent) => {
     e.preventDefault();
-    const sub = subOf(text());
-    if (sub) {
-      setSource(`r/${sub}`);
-      setText("");
-      setQ("");
-    } else setQ(text());
+    const link = redditLink(text());
+    if (!link) setQ(text().trim());
+    else if ("post" in link) setLinked(link.post);
+    else go(link.place);
+    if (link) setText("");
   };
-  const addToList = (sub: string) => {
-    const list = feeds.data?.[0] ?? { id: "saved", name: "Saved", subreddits: [] };
-    saveFeeds.mutate([
-      { ...list, subreddits: [...new Set([...(list.subreddits ?? []), sub])] },
-      ...(feeds.data ?? []).slice(1).map((f) => ({ ...f, subreddits: f.subreddits ?? [] })),
-    ]);
+  const toggle = (p: RedditPost) =>
+    setSelected((s) => {
+      const next = new Set<string>(s);
+      if (!next.delete(p.id)) next.add(p.id);
+      return next;
+    });
+  const importSelected = async () => {
+    const chosen = posts().filter((p) => selected()?.has(p.id));
+    setImporting(true);
+    try {
+      for (const p of chosen) await importPost(p);
+      toast.success(
+        `Imported ${chosen.length} ${chosen.length === 1 ? "post" : "posts"} to Images`,
+      );
+      setSelected(undefined);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't import");
+    } finally {
+      setImporting(false);
+    }
   };
+  const viewing = () => (linked() ? post.data?.post : open() === undefined ? undefined : null);
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex flex-wrap items-end gap-2 px-4 pb-3 md:px-6">
+      <div class="flex flex-wrap items-center gap-2 px-4 pb-3 md:px-6">
         <form onSubmit={search} class="min-w-0 flex-1 basis-56">
           <TextField
             label="Search Reddit or Paste a Link"
@@ -78,44 +94,42 @@ export default function Reddit() {
             inputmode="search"
           />
         </form>
-        <Select
-          label="Subreddit"
-          class="w-44"
-          value={source()}
-          options={sources()}
-          onChange={setSource}
-        />
-        <Segmented
-          label="Sort"
-          value={sort()}
-          onChange={setSort}
-          options={SORTS.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))}
-        />
-        <Show when={sort() === "top"}>
-          <Select
-            label="Period"
-            class="w-36"
-            value={period()}
-            options={Object.keys(PERIODS)}
-            onChange={setPeriod}
+        <RedditLists place={place()} onOpen={go} />
+        <Show when={!user() && !q()}>
+          <Segmented
+            label="Sort"
+            value={sort()}
+            onChange={setSort}
+            options={SORTS.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))}
           />
+          <Show when={sort() === "top"}>
+            <Select
+              label="Period"
+              class="w-36"
+              value={period()}
+              options={Object.keys(PERIODS)}
+              onChange={setPeriod}
+            />
+          </Show>
         </Show>
-        <Show when={source().startsWith("r/")}>
-          <Menu
-            label="Lists"
-            items={[
-              {
-                label: "Add to List",
-                icon: <Icon of={Plus} />,
-                onSelect: () => addToList(source().slice(2)),
-              },
-            ]}
-            trigger={(p) => (
-              <Button {...p} variant="tertiary" label="Lists">
-                <Icon of={Plus} />
-              </Button>
-            )}
-          />
+        <Show
+          when={selected()}
+          fallback={
+            <Button
+              variant="tertiary"
+              label="Select"
+              onClick={() => setSelected(new Set<string>())}
+            >
+              <Icon of={SquareCheck} />
+            </Button>
+          }
+        >
+          <Button disabled={!selected()!.size || importing()} onClick={importSelected}>
+            {importing() ? <Spinner /> : `Import ${selected()!.size}`}
+          </Button>
+          <Button variant="tertiary" onClick={() => setSelected(undefined)}>
+            Cancel
+          </Button>
         </Show>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-6 md:px-6">
@@ -126,10 +140,13 @@ export default function Reddit() {
           <Show when={posts().length} fallback={<Empty>No posts match “{q()}”.</Empty>}>
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               <For each={posts()}>
-                {(p) => (
+                {(p, i) => (
                   <button
                     type="button"
-                    onClick={() => setOpen(p)}
+                    aria-pressed={
+                      selected() ? (String(selected()!.has(p.id)) as "true" | "false") : undefined
+                    }
+                    onClick={() => (selected() ? toggle(p) : setOpen(i()))}
                     class="group overflow-hidden rounded-md bg-surface text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
                   >
                     <div class="relative aspect-square overflow-hidden bg-default">
@@ -143,6 +160,13 @@ export default function Reddit() {
                         <span class="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
                           <Icon of={Images} class="size-3" />
                           {p.media!.length}
+                        </span>
+                      </Show>
+                      <Show when={selected()?.has(p.id)}>
+                        <span class="absolute inset-0 flex items-start justify-start bg-accent/25 p-2 ring-2 ring-accent ring-inset">
+                          <span class="rounded-full bg-accent p-1 text-white">
+                            <Icon of={Check} class="size-3.5" />
+                          </span>
                         </span>
                       </Show>
                     </div>
@@ -180,7 +204,27 @@ export default function Reddit() {
           </a>
         </p>
       </div>
-      <Post post={open()} onClose={() => setOpen(undefined)} />
+      <Show when={viewing() === null}>
+        <PostsViewer
+          posts={posts()}
+          start={open()!}
+          onMore={() =>
+            listing.hasNextPage && !listing.isFetchingNextPage && listing.fetchNextPage()
+          }
+          onOpen={go}
+          onClose={() => setOpen(undefined)}
+        />
+      </Show>
+      <Show when={viewing()}>
+        {(p) => (
+          <PostsViewer
+            posts={[p() as RedditPost]}
+            start={0}
+            onOpen={go}
+            onClose={() => setLinked(undefined)}
+          />
+        )}
+      </Show>
     </div>
   );
 }

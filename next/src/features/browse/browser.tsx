@@ -9,7 +9,7 @@ import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
 import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
-import { browsing, setBrowsing, type Source } from "./open";
+import { browsing, setBrowsing, viewing, type Source } from "./open";
 
 const Reddit = lazy(() => import("./reddit"));
 const Civitai = lazy(() => import("./civitai"));
@@ -57,6 +57,7 @@ export function Browser() {
         fallback={
           <Screen
             label="Browse"
+            modal={!viewing()}
             onClose={close}
             class="z-30! animate-[rise_var(--duration-sheet)_var(--ease-out)]"
           >
@@ -72,6 +73,7 @@ export function Browser() {
       >
         <Modal
           open
+          modal={!viewing()}
           onOpenChange={(o) => !o && close()}
           title="Browse"
           class="h-[min(56rem,100%)] w-[min(72rem,calc(100vw-5rem))]"

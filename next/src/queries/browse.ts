@@ -1,36 +1,60 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { civitaiKeys, civitaiQueries, type CivitaiModelQuery } from "studio-web/civitai";
 import { api } from "studio-web/client";
-import { redditKeys, redditQueries } from "studio-web/reddit";
+import { redditKeys, redditQueries, type RedditFeed, type RedditPost } from "studio-web/reddit";
 
 import { queryClient } from "./client";
 
 /** A Reddit listing path such as `/r/EarthPorn/top?t=week`, paged by `after`. */
 export const useRedditListing = (path: () => string) =>
   useInfiniteQuery(() => redditQueries.listing(path()));
-export const useRedditPost = (id: () => string | undefined, comments: () => boolean) =>
-  useQuery(() => ({ ...redditQueries.post(id()!), enabled: !!id() && comments() }));
+export const useRedditPost = (
+  post: () => { id: string; subreddit?: string } | undefined,
+  enabled: () => boolean = () => true,
+) =>
+  useQuery(() => ({
+    ...redditQueries.post(post()?.id ?? "", post()?.subreddit),
+    enabled: !!post() && enabled(),
+  }));
 export const useRedditFeeds = () =>
   useQuery(() => ({ ...redditQueries.feeds(), select: (r) => r.items ?? [] }));
 export const useSaveFeeds = () =>
   useMutation(() => ({
-    mutationFn: (feeds: { id: string; name: string; subreddits: string[] }[]) =>
-      api.request("PUT /api/plugins/reddit/feeds", { body: { feeds } }),
+    mutationFn: (feeds: RedditFeed[]) =>
+      api.request("PUT /api/plugins/reddit/feeds", {
+        body: { feeds: feeds.map((f) => ({ ...f, subreddits: f.subreddits ?? [] })) },
+      }),
     onSuccess: (r) => queryClient.setQueryData(redditKeys.feeds, r),
   }));
-export const useRedditImport = () =>
+export const useRedditSite = () => useQuery(() => redditQueries.site());
+export const useRedditBookmarks = () =>
+  useQuery(() => ({ ...redditQueries.bookmarks(), select: (r) => r.items ?? [] }));
+export const useRedditBookmark = () =>
   useMutation(() => ({
-    mutationFn: (v: {
-      id: string;
-      subreddit: string;
-      title: string;
-      author: string;
-      path: string;
-      kind: string;
-      index: number;
-    }) =>
-      api.request("POST /api/plugins/reddit/posts/{id}/import", { params: { id: v.id }, body: v }),
+    mutationFn: (v: { kind: string; name: string; saved: boolean }) =>
+      api.request(
+        v.saved
+          ? "DELETE /api/plugins/reddit/bookmarks/{kind}/{id}"
+          : "PUT /api/plugins/reddit/bookmarks/{kind}/{id}",
+        { params: { kind: v.kind, id: v.name } },
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: redditKeys.bookmarks }),
   }));
+/** Saves one image or video of a post to Uploads, in the post's run. */
+export const importRedditMedia = (p: RedditPost, index: number) => {
+  const m = p.media![index]!;
+  return api.request("POST /api/plugins/reddit/posts/{id}/import", {
+    params: { id: p.id },
+    body: {
+      index,
+      kind: m.kind,
+      path: m.path,
+      title: p.title,
+      author: p.author,
+      subreddit: p.subreddit,
+    },
+  });
+};
 
 export const useCivitaiModels = (query: () => CivitaiModelQuery) =>
   useInfiniteQuery(() => civitaiQueries.models(query()));
