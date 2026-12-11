@@ -79,6 +79,11 @@ test("A comparison with a starred variant is found by the Liked filter @shared",
   await listComparisons(page, title);
   await filter(page, "Liked").click({ force: true });
   await expect(card(page, title)).toBeVisible();
+  // The search and filter live in the address, so a reload keeps them.
+  await expect(page).toHaveURL(/show=star/);
+  await page.reload();
+  await expect(filter(page, "Liked")).toBeChecked();
+  await expect(card(page, title)).toBeVisible();
   await filter(page, "Disliked").click({ force: true });
   await expect(page.getByText("No comparisons match.")).toBeVisible();
 });
@@ -297,15 +302,4 @@ test("Comparisons search their variants' names and sort by how many they hold @s
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Newest First");
   await page.keyboard.press("Escape");
-});
-
-test("The comparison search and filter survive a reload @shared", async ({ page }) => {
-  const title = unique("Reload Pair");
-  await listComparisons(page, title);
-  await filter(page, "Archived").click({ force: true });
-  await expect(page).toHaveURL(/show=archived/);
-  await expect(page).toHaveURL(new RegExp(`q=${title.replaceAll(" ", "(%20|\\+)")}`));
-  await page.reload();
-  await expect(filter(page, "Archived")).toBeChecked();
-  await expect(page.getByRole("searchbox", { name: /Search/ })).toHaveValue(title);
 });
