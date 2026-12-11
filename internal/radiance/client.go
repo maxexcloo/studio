@@ -63,11 +63,25 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("Radiance returned HTTP %d: %s", e.Status, e.Message)
 }
 
-// Temporary is an error a retry may not meet again: no answer, 429 or a 5xx other than 501, which
-// says the model will never serve the request.
+// Temporary is an error a retry may not meet again: 429, a 5xx other than 501, which says the
+// model will never serve the request, or a lost connection. What Studio or Radiance decided about
+// the request itself, such as a failed video or a missing reference, is permanent.
 func Temporary(err error) bool {
 	var response *HTTPError
-	return !errors.As(err, &response) || response.Status == 429 || response.Status >= 500 && response.Status != http.StatusNotImplemented
+	if errors.As(err, &response) {
+		return response.Status == 429 || response.Status >= 500 && response.Status != http.StatusNotImplemented
+	}
+	return lost(err)
+}
+
+// lost reports a connection that failed or dropped, as while Radiance restarts.
+func lost(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var network net.Error
+	return errors.As(err, &network) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.ECONNREFUSED)
 }
 
 // Again reports how long to wait before sending a request again that Radiance couldn't take
@@ -82,10 +96,7 @@ func Again(err error) (time.Duration, bool) {
 			return 0, false
 		}
 		return cmp.Or(response.RetryAfter, 5*time.Second), true
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		return 0, false
-	case errors.As(err, new(*net.OpError)), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET),
-		errors.Is(err, syscall.ECONNREFUSED):
+	case lost(err):
 		return 5 * time.Second, true
 	}
 	return 0, false
