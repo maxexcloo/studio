@@ -58,9 +58,9 @@ export function Results(props: {
       : filterOf(props.kind, c(), t);
   });
   const me = useMe();
-  // Once Images has settled and the browser is idle, the other pages' data is fetched.
+  // Once this page has settled and the browser is idle, the other pages' data is fetched.
   createEffect(
-    () => props.kind === "image" && list.isSuccess && me.isSuccess,
+    () => list.isSuccess && me.isSuccess,
     (ready) => (ready ? warmPages(hasPlugin(me, "dream")) : undefined),
   );
   const jobs = useQueueJobs(),
