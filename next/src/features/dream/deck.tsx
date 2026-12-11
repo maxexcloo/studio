@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, createStore, flush, Show } from "solid-js";
+import { createEffect, createSignal, createStore, Show } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
 import { burst, doubleTapper } from "../../lib/taps";
@@ -9,7 +9,7 @@ import { openReport } from "../viewer/report";
 import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
 import { Behind, Front } from "./deck-stage";
-import { flyOut, swipe, type Fling, type Stamps } from "./swipe";
+import { flyOff, swipe, type Fling, type Stamps } from "./swipe";
 import type { Mark, Reason, Verdict } from "./verdict";
 
 const VERDICTS: Record<Fling, Verdict> = { right: "accept", left: "dislike", up: "like" };
@@ -95,9 +95,7 @@ export function Deck(props: {
     burst(e.clientX, e.clientY, on);
   };
 
-  let front: HTMLDivElement | undefined,
-    back: HTMLDivElement | undefined,
-    leaving = false;
+  let front: HTMLDivElement | undefined, flight!: HTMLDivElement;
   const stamps = {} as Stamps;
   const reset = () => {
     setMarks((m) => {
@@ -107,23 +105,21 @@ export function Deck(props: {
     setBare(false);
     setOriginal(false);
   };
-  const judge = async (action: Verdict, reason?: Reason) => {
+  const judge = (action: Verdict, reason?: Reason) => {
     const c = card();
-    if (!c || leaving) return;
-    leaving = true;
+    if (!c) return;
     const judged = {
       focus: focus(),
       marks: Object.fromEntries(ids().map((id) => [id, { ...marks[id] }])),
       reason,
     };
-    if (front) await flyOut(front, FLINGS[action]);
-    props.onJudge(c, action, judged);
+    if (front) {
+      flyOff(front, FLINGS[action], flight);
+      for (const el of [front, ...Object.values(stamps)]) el.style.removeProperty("opacity");
+      front.style.removeProperty("transform");
+    }
     reset();
-    flush();
-    front?.getAnimations().forEach((a) => a.cancel());
-    for (const el of [front, back]) el?.style.removeProperty("transform");
-    for (const el of [front, ...Object.values(stamps)]) el?.style.removeProperty("opacity");
-    leaving = false;
+    props.onJudge(c, action, judged);
   };
   createEffect(() => card()?.id, reset);
   const report = () => {
@@ -142,7 +138,6 @@ export function Deck(props: {
             <Show when={props.cards[1]}>
               {(n) => (
                 <div
-                  ref={back}
                   inert
                   class="absolute inset-0 grid grid-cols-[minmax(0,1fr)] translate-y-3 scale-[0.94] place-items-center opacity-50"
                 >
@@ -156,11 +151,11 @@ export function Deck(props: {
                 swipe(
                   el,
                   stamps,
-                  (to) => void judge(VERDICTS[to]),
+                  (to) => judge(VERDICTS[to]),
                   () => props.details && setDetails(true),
                 );
               }}
-              class="absolute inset-0 grid touch-none grid-cols-[minmax(0,1fr)] place-items-center select-none [-webkit-touch-callout:none]"
+              class="absolute inset-0 grid touch-none grid-cols-[minmax(0,1fr)] place-items-center will-change-transform select-none [-webkit-touch-callout:none]"
             >
               <Front
                 kind={card()!.kind}
@@ -218,6 +213,7 @@ export function Deck(props: {
             </Show>
           </>
         </Show>
+        <div ref={flight} inert class="pointer-events-none absolute inset-0" />
       </div>
       <Show when={picked() > 0 && picked() < ids().length}>
         <p class="truncate pt-2 text-center text-xs text-muted tabular-nums">
@@ -232,18 +228,18 @@ export function Deck(props: {
           undo={props.onUndo}
           disabled={!card()}
           liked={!!marks[ids()[focus()]]?.liked}
-          dislike={(r) => void judge("dislike", r)}
-          like={() => void judge("like")}
-          accept={() => void judge("accept")}
+          dislike={(r) => judge("dislike", r)}
+          like={() => judge("like")}
+          accept={() => judge("accept")}
           report={report}
         />
       </div>
       {props.children}
       <Show when={props.active}>
         <DeckKeys
-          accept={() => void judge("accept")}
-          like={() => void judge("like")}
-          dislike={() => void judge("dislike")}
+          accept={() => judge("accept")}
+          like={() => judge("like")}
+          dislike={() => judge("dislike")}
           undo={props.onUndo}
           pick={pick}
           chrome={() => setBare((b) => !b)}
