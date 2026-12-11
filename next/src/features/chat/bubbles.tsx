@@ -31,7 +31,7 @@ function Actions(props: { text: string; align?: "end"; children?: JSX.Element })
   return (
     <div
       class={[
-        "flex gap-0.5 text-muted md:absolute md:top-full md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100",
+        "flex gap-0.5 text-muted md:absolute md:top-full md:z-10 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100",
         props.align === "end" ? "md:right-0" : "md:left-0",
       ]}
     >
