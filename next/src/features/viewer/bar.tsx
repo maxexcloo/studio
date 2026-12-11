@@ -21,6 +21,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import type { useItemActions } from "../gallery/actions";
+import { useNextSteps } from "./next-steps";
 
 type Actions = ReturnType<typeof useItemActions>;
 const NAMED = [
@@ -43,6 +44,11 @@ export function ViewerBar(props: {
   prompting: boolean;
   onPrompt: () => void;
 }) {
+  const suggestions = useNextSteps(
+    () => props.item,
+    () => props.actions,
+  );
+  const modes = { animate: "motion", edit: "edit", recreate: "recreate" } as const;
   const named = () => (
     <>
       <For each={NAMED}>
@@ -50,7 +56,10 @@ export function ViewerBar(props: {
           <Menu
             label={label}
             placement="top-start"
-            items={props.actions.menus[key](props.item)}
+            items={[
+              ...props.actions.menus[key](props.item),
+              ...(key === "upscale" ? [] : suggestions(modes[key], props.item)),
+            ]}
             trigger={(p) => (
               <Button
                 {...p}

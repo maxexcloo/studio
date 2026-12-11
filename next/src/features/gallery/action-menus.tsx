@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import type { StoreMedia } from "studio-web/types";
 
-import { useSaveFrame, useUpscalers, useVideoEdit } from "../../queries/edits";
+import { useMoreLikeThis, useSaveFrame, useUpscalers, useVideoEdit } from "../../queries/edits";
 import { useCancel, useQueueJobs } from "../../queries/jobs";
 import { useLibraryItems } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
@@ -25,7 +25,6 @@ import {
 } from "./item-jobs";
 import { useItemSaves } from "./item-saves";
 import { shareActions } from "./share";
-import { setTransient } from "./state";
 
 /** Reads a query's data only once it has some, so menus never wait on it. */
 const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
@@ -60,7 +59,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     );
   const share = shareActions(),
     videoEdit = useVideoEdit(),
-    saveFrame = useSaveFrame();
+    saveFrame = useSaveFrame(),
+    more = useMoreLikeThis();
   const compose = (fill: () => void) => {
     fill();
     navigate("/create");
@@ -252,20 +252,24 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     discover: (m: StoreMedia): MenuItem[] => [
       {
         label: "More Like This",
-        disabled: !m.prompt,
-        onSelect: () => again(m, { count: 4, seed: undefined }),
+        disabled: !m.prompt || !writer() || !hasPlugin(me, "chat"),
+        onSelect: () => more.mutate({ id: m.id, model: writer()! }),
       },
-      {
-        label: "More Like This Run",
-        disabled: !m.setId,
-        onSelect: () =>
-          m.setId && narrow(m, { set: { id: m.setId, title: m.setTitle || "This Run" } }),
-      },
-      { label: "Similar", onSelect: () => narrow(m, { similar: { id: m.id, title: m.title } }) },
     ],
     share: share.menu,
   };
 
+  // The assistant writes the change; with Review Prompt on its proposal waits in the viewer's prompt.
+  const change = (m: StoreMedia, t: string) => {
+    const model = writer();
+    if (!model || !hasPlugin(me, "chat"))
+      return m.kind === "image" ? edit(m, t) : again(m, { prompt: `${m.prompt}, ${t}` });
+    void requestChange(m, t, model).then((out) => {
+      if (!out) return;
+      drafts.set(m.id, { text: out.text, proposal: out.proposal });
+      navigate(viewerPath(m));
+    }, noop);
+  };
   const askChange = (m: StoreMedia) =>
     askText({
       title: "Ask for a Change",
@@ -273,22 +277,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       action: "Make Change",
       placeholder: "Make it night, keep the framing",
       long: true,
-      run: (t) => {
-        const model = writer();
-        if (!model || !hasPlugin(me, "chat"))
-          return m.kind === "image" ? edit(m, t) : again(m, { prompt: `${m.prompt}, ${t}` });
-        // The assistant writes the change; with Review Prompt on its proposal waits in the viewer's prompt.
-        void requestChange(m, t, model).then((out) => {
-          if (!out) return;
-          drafts.set(m.id, { text: out.text, proposal: out.proposal });
-          navigate(viewerPath(m));
-        }, noop);
-      },
+      run: (t) => change(m, t),
     });
-  const narrow = (m: StoreMedia, t: Parameters<typeof setTransient>[1]) => {
-    setTransient(m.kind as "image" | "video", t);
-    navigate(m.kind === "video" ? "/videos" : "/images");
-  };
   const { savePerson, savePreset } = useItemSaves(base);
-  return { menus, download: share.download };
+  return { menus, change, download: share.download };
 }

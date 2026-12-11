@@ -35,7 +35,7 @@ const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 export function useItemActions(options: Options = {}) {
   const navigate = useNavigate();
   const jobs = useItemJobs(options);
-  const { menus, download } = useItemMenus(options, jobs);
+  const { menus, change, download } = useItemMenus(options, jobs);
   const rating = useRating(),
     trash = useTrash(),
     restore = useRestore(),
@@ -132,6 +132,8 @@ export function useItemActions(options: Options = {}) {
     hide,
     remove,
     again: jobs.again,
+    change,
+    motion: jobs.motion,
     upscale: jobs.upscale,
     download,
     report: openReport,
