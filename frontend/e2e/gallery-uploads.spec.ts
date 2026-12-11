@@ -10,8 +10,8 @@ test("Upload Files adds each file to Uploads and reports skipped ones", async ({
   await (
     await chooser
   ).setFiles([
-    { name: first, mimeType: "image/png", buffer: solidPng(4, 4, [40, 90, 140]) },
-    { name: second, mimeType: "image/png", buffer: solidPng(4, 4, [40, 90, 140]) },
+    { name: first, mimeType: "image/png", buffer: solidPng(4, 4, [41, 91, 142]) },
+    { name: second, mimeType: "image/png", buffer: solidPng(4, 4, [142, 91, 41]) },
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not media") },
   ]);
   await expect(page.getByText("Uploaded 2 files to Uploads. 1 other file skipped.")).toBeVisible();

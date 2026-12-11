@@ -3,10 +3,11 @@ package media
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -81,9 +82,10 @@ func (f *Files) Receive(ctx context.Context, body io.ReadCloser, account int64, 
 	if err != nil {
 		return store.Media{}, err
 	}
-	return f.Ingest(ctx, rand.Text(), input)
+	return f.Ingest(ctx, "", input)
 }
 
+// Ingest adds one item once per key; an empty key means the account and content, so the same upload or import is never added twice.
 func (f *Files) Ingest(ctx context.Context, key string, input Input) (store.Media, error) {
 	batch, err := f.NewBatch()
 	if err != nil {
@@ -101,7 +103,7 @@ func (f *Files) Ingest(ctx context.Context, key string, input Input) (store.Medi
 		return store.Media{}, err
 	}
 	record := item.record
-	created, err := f.db.IngestMedia(ctx, key, &record)
+	created, err := f.db.IngestMedia(ctx, cmp.Or(key, fmt.Sprintf("%d:%s", record.AccountID, path.Base(record.Path))), &record)
 	if err != nil || !created {
 		_ = f.cleanBlob(context.WithoutCancel(ctx), item.record.Path)
 		return record, err
