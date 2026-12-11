@@ -77,7 +77,7 @@ function Panel(
       ]}
     >
       <Dialog.Content
-        ref={[(el: HTMLDivElement) => (panel = el), props.motion.panel, props.motion.body]}
+        ref={[(el: HTMLDivElement) => (panel = el), props.motion.panel]}
         data-placement={props.placement}
         // On phones, focus the panel rather than its first field so the keyboard stays closed.
         onOpenAutoFocus={(e: Event) => {
