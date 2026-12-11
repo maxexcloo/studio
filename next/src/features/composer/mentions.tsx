@@ -12,7 +12,7 @@ const TOKEN = /(?:^|[\s("'])@([\p{L}\p{N}_][\p{L}\p{N}_ .'-]{0,59})?$/u;
  * people; arrows move, Enter or Tab picks, Escape closes. A pick replaces the typed start with
  * `@Name ` and keeps the caret after it.
  */
-export function PromptMentions(props: { field: () => HTMLTextAreaElement }) {
+export function PromptMentions(props: { field: () => HTMLTextAreaElement; below?: boolean }) {
   const people = usePeople();
   const [typed, setTyped] = createSignal<{ start: number; end: number; query: string }>();
   const [active, setActive] = createSignal(0);
@@ -78,7 +78,10 @@ export function PromptMentions(props: { field: () => HTMLTextAreaElement }) {
         <div
           role="listbox"
           aria-label="People"
-          class="popover absolute inset-x-0 bottom-full z-10 mb-2 max-h-60 overflow-y-auto p-1"
+          class={[
+            "popover absolute inset-x-0 z-10 max-h-60 overflow-y-auto p-1",
+            props.below ? "top-full mt-1" : "bottom-full mb-2",
+          ]}
         >
           <For each={matches()}>
             {(p, i) => (

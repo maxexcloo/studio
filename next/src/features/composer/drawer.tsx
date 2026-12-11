@@ -26,7 +26,6 @@ export function ComposerDrawer(props: { onClose: () => void }) {
         onSubmit={(e) => e.preventDefault()}
         class="relative -mx-3 -mb-3 flex min-h-[calc(var(--visual-viewport-height)-8rem)] flex-col"
       >
-        <PromptMentions field={() => prompt} />
         <Show when={proposal() || busy()}>
           <p role="status" class="flex shrink-0 items-center gap-2 px-1 pb-1 text-xs text-muted">
             <Show
@@ -59,6 +58,7 @@ export function ComposerDrawer(props: { onClose: () => void }) {
             class="min-h-32 border-0! bg-transparent! px-1! text-base! shadow-none! focus:ring-0!"
           />
         </div>
+        <PromptMentions below field={() => prompt} />
         <Loading fallback={<LoadingState compact label="Loading Models" />}>
           <Guard what="the composer">
             <Panel onSent={props.onClose} />
