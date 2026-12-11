@@ -45,13 +45,18 @@ const dropCard = (card: DreamCard) =>
 const restoreCard = (card: DreamCard) =>
   patchCards(card, (cards) => [card, ...cards.filter((c) => c.id !== card.id)]);
 
+/** Already decided or gone elsewhere: the deck moves on quietly. */
+export const isDecided = (error: unknown) =>
+  error instanceof StudioError && (error.status === 404 || error.status === 409);
+
 /** A verdict and its Undo run in order. */
 const judging = { id: "dream-verdicts" };
 /**
  * Accept or Dislike All: the card leaves at once and returns if Studio refuses. A card decided
- * elsewhere already (409) stays gone and the deck refreshes.
+ * elsewhere already (409, or 404 once gone) stays gone and the deck refreshes. Either way the
+ * card has no verdict of ours, so `onUndecided` takes it off the Undo list.
  */
-export const useVerdict = () =>
+export const useVerdict = (onUndecided: (card: DreamCard) => void) =>
   useMutation(() => ({
     mutationFn: ({ card, verdict }: { card: DreamCard; verdict: DreamFeedbackInput }) =>
       api
@@ -60,15 +65,20 @@ export const useVerdict = () =>
           body: verdict,
         })
         .catch((error: unknown) => {
-          if (!(error instanceof StudioError && error.status === 409)) throw error;
+          if (!isDecided(error)) throw error;
+          onUndecided(card);
           return queryClient.invalidateQueries({ queryKey: cardsKey(card) });
         }),
     scope: judging,
     onMutate: ({ card }) => dropCard(card),
-    onError: (_e, { card }) => restoreCard(card),
+    onError: (_e, { card }) => {
+      restoreCard(card);
+      onUndecided(card);
+    },
     onSettled: refreshCounts,
   }));
-export const useUndoVerdict = () =>
+/** `onFail` puts the card back on the Undo list when Studio refuses. */
+export const useUndoVerdict = (onFail: (card: DreamCard) => void) =>
   useMutation(() => ({
     mutationFn: (card: DreamCard) =>
       api.request("DELETE /api/plugins/dream/cards/{id}/verdict", {
@@ -76,7 +86,10 @@ export const useUndoVerdict = () =>
       }),
     scope: judging,
     onMutate: restoreCard,
-    onError: (_e, card) => dropCard(card),
+    onError: (_e, card) => {
+      dropCard(card);
+      onFail(card);
+    },
     onSettled: refreshCounts,
   }));
 /** More Like This steers Dream's next ideas toward the shown take. */
@@ -153,7 +166,9 @@ export const useKeepRates = (enabled: () => boolean) =>
 
 export type ReviewAction = "like" | "dislike" | "skip";
 /** Gallery Review: Like and Dislike star and hide an item as the gallery does; Skip leaves it unrated and marks it reviewed. Undo puts it back. */
-export const useReviewJudge = () =>
+export const useReviewJudge = (
+  onFail: (id: number, action: ReviewAction, undo?: boolean) => void,
+) =>
   useMutation(() => ({
     mutationFn: ({ id, action, undo }: { id: number; action: ReviewAction; undo?: boolean }) =>
       action === "skip"
@@ -165,4 +180,5 @@ export const useReviewJudge = () =>
             params: { id: String(id) },
             body: { verdict: undo ? "neutral" : action === "like" ? "star" : "hide" },
           }),
+    onError: (e, { id, action, undo }) => isDecided(e) || onFail(id, action, undo),
   }));

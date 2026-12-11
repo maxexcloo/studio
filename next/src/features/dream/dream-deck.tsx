@@ -10,14 +10,14 @@ import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty } from "./deck-empty";
 import { useUndoLast } from "./deck-head";
 import { Details } from "./details";
-import { lastJudged, prefs, pushJudged } from "./state";
+import { dropJudged, lastJudged, prefs, pushJudged } from "./state";
 import { feedback } from "./verdict";
 
 /** Dream's deck: its ready cards, judged into Dream's feedback. */
 export function DreamDeck() {
   const cards = useCards(() => prefs.kind);
   const projects = useProjects();
-  const verdict = useVerdict();
+  const verdict = useVerdict(dropJudged);
   const undo = useUndoLast();
   const projectOf = (id?: number) => projects.data.find((p) => p.id === id);
   const deckCard = (c: DreamCard): DeckCard => ({
