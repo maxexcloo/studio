@@ -1,27 +1,33 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
+import type { StorePreset } from "studio-web/types";
 
 import { persisted } from "../lib/persisted";
 
 /** Studio's monochrome look, then HeroUI's default and two HeroUI Theme Builder presets. */
-export const PRESETS = [
+export const PRESETS: { value: StorePreset; label: string; swatch: string }[] = [
   { value: "studio", label: "Studio", swatch: "linear-gradient(135deg, #000 50%, #fff 50%)" },
   { value: "default", label: "HeroUI", swatch: "oklch(0.6204 0.195 253.83)" },
   { value: "sky", label: "Sky", swatch: "#7dd3fc" },
   { value: "lavender", label: "Lavender", swatch: "#c084fc" },
 ];
-export type Theme = { mode: "system" | "light" | "dark"; preset: string };
+export type Theme = { mode: "auto" | "light" | "dark"; preset: StorePreset };
 /** The colour schemes, in one order wherever they are offered. */
 export const MODES: { value: Theme["mode"]; label: string }[] = [
-  { value: "system", label: "System" },
+  { value: "auto", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ];
-export const [theme, saveTheme] = persisted<Theme>("theme", { mode: "system", preset: "studio" });
+/** The account's theme, which Studio keeps; this device's copy only tells index.html what to paint first. */
+export const [theme, paintTheme] = persisted<Theme>(
+  "theme",
+  { mode: "auto", preset: "studio" },
+  true,
+);
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const [prefersDark, setPrefersDark] = createSignal(systemDark.matches);
 systemDark.addEventListener("change", () => setPrefersDark(systemDark.matches));
-export const dark = () => (theme.mode === "system" ? prefersDark() : theme.mode === "dark");
+export const dark = () => (theme.mode === "auto" ? prefersDark() : theme.mode === "dark");
 
 /** Keeps the root's theme attributes in step; index.html sets them before first paint. */
 createRoot(() => {
