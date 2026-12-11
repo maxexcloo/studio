@@ -8,6 +8,7 @@ import { modelName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
 import { addReference, animate, recreate, updateDraft } from "../composer/draft";
+import { useRecreateWithAI } from "../composer/write-recreation";
 import { drafts, requestChange, useChangeWriter } from "../viewer/change";
 import { viewerPath } from "../viewer/link";
 import { openUpscaleCompare } from "../viewer/upscale";
@@ -64,6 +65,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     fill();
     navigate("/create");
   };
+  const ai = useRecreateWithAI();
   const videoModels = () => (ready(models) ?? []).filter((x) => x.capabilities?.kind === "video");
   const lengths = () => {
     const l = videoModels().find((x) => x.id === choices.videoModel())?.capabilities?.length;
@@ -179,6 +181,18 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       },
       { label: "Run 4 More", disabled: !m.prompt, onSelect: () => again(m, { count: 4 }) },
       { label: "Ask for a Change…", disabled: !m.prompt, onSelect: () => askChange(m) },
+      ...(m.kind === "image" && !m.prompt.trim() && hasPlugin(me, "chat") && ai.available()
+        ? [
+            {
+              divider: true,
+              label: "Recreate with AI",
+              items: [
+                { label: "Prompt Only", onSelect: () => ai.run(m, false) },
+                { label: "Prompt & Image", onSelect: () => ai.run(m, true) },
+              ],
+            },
+          ]
+        : []),
       ...(hasPlugin(me, "compare")
         ? [
             {

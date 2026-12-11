@@ -1,7 +1,7 @@
 // The composer's one draft per output: the dock's prompt and the chips read and write it.
 // Switching between Image and Video keeps each output's own draft; both survive a reload.
 import { createSignal, createStore, snapshot } from "solid-js";
-import type { StoreMedia } from "studio-web/types";
+import type { ChatRecreation, StoreMedia } from "studio-web/types";
 
 import { aspectOf } from "../../api/media";
 import { accountKey } from "../../lib/account";
@@ -149,6 +149,24 @@ export function recreate(m: StoreMedia) {
 export function addReference(id: number) {
   setComposer((c) => {
     if (!c[c.kind].references.includes(id)) c[c.kind].references.push(id);
+  });
+  touch();
+}
+
+/** An image's AI-written recreation as the image draft, for review; the image itself joins when `image`. */
+export function stageRecreation(id: number, r: ChatRecreation, image: boolean) {
+  setComposer((c) => {
+    c.kind = "image";
+    c.image = {
+      ...fresh("image"),
+      prompt: r.prompt ?? "",
+      negative: r.negative ?? "",
+      model: r.model,
+      size: r.size ?? "",
+      loras: (r.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
+      references: image ? [id] : [],
+      parentId: id,
+    };
   });
   touch();
 }

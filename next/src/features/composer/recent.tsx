@@ -1,23 +1,52 @@
 import { History, Search, Star, X } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 
-import { useForget, usePin, useRecent } from "../../queries/composer";
+import { useClearRecent, useForget, usePin, useRecent } from "../../queries/composer";
+import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Chip } from "./chip";
-import { draft } from "./draft";
+import { draft, updateDraft } from "./draft";
 import { propose } from "./proposal";
 
-/** Recent prompts: search, starred first, use counts, Star and Forget. Loading one replaces the prompt with Undo. */
-export function RecentChip() {
+/**
+ * Recent prompts, or negative prompts for their own field: search, starred first, use counts, Star,
+ * Forget, Clear and Keep. Loading a prompt replaces it with Undo.
+ */
+export function RecentChip(props: { field?: "negative" | "prompt" }) {
+  const field = () => props.field ?? "prompt";
   const [q, setQ] = createSignal("");
-  const recent = useRecent(q);
+  const recent = useRecent(field(), q);
   const forget = useForget(),
-    pin = usePin();
+    pin = usePin(),
+    clear = useClearRecent(field());
+  const preferences = usePreferences(),
+    save = useSavePreferences();
+  const use = (text: string) =>
+    field() === "negative"
+      ? updateDraft({ negative: text })
+      : text !== draft().prompt && propose(text, "From Recent");
   return (
-    <Chip label="Recent" icon={<Icon of={History} />} class="w-96">
+    <Chip
+      label={field() === "negative" ? "Recent Negative Prompts" : "Recent"}
+      icon={<Icon of={History} />}
+      class="w-96"
+      footer={
+        <div class="flex w-full items-center justify-between gap-2">
+          <SwitchRow
+            label="Keep"
+            checked={preferences.data?.promptHistory ?? true}
+            onChange={(promptHistory) => save.mutate({ promptHistory })}
+          />
+          <Button variant="ghost" onClick={() => clear.mutate()}>
+            Clear
+          </Button>
+        </div>
+      }
+    >
       {(close) => (
         <div class="space-y-2">
           <TextField
@@ -50,7 +79,7 @@ export function RecentChip() {
                     <button
                       type="button"
                       onClick={() => {
-                        if (p.prompt !== draft().prompt) propose(p.prompt, "From Recent");
+                        use(p.prompt);
                         close();
                       }}
                       class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-default md:min-h-9"

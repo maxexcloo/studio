@@ -48,6 +48,21 @@ export function profiles(
   ];
 }
 
+/** A shared name gains the part of the ID that differs, such as "· fp8". */
+export function modelLabel(p: Profile, all: Profile[]) {
+  const twins = all.filter((o) => o.name === p.name);
+  if (twins.length < 2) return p.name;
+  const own = p.id.split("-"),
+    others = twins.map((o) => o.id.split("-"));
+  const shared = (at: (parts: string[]) => string | undefined) =>
+    others.every((parts) => at(parts) === at(own));
+  let start = 0;
+  while (start < own.length - 1 && shared((parts) => parts[start])) start++;
+  let end = own.length;
+  while (end - 1 > start && shared((parts) => parts.at(end - own.length - 1))) end--;
+  return `${p.name} · ${own.slice(start, end).join("-")}`;
+}
+
 /** "Edit · 4 References · LoRAs": what a model can do, for the picker. */
 export function abilities(p: Profile) {
   if (p.unknown) return "Capabilities unknown until first use";
