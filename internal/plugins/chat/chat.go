@@ -90,7 +90,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Init: s.initial, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
-		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation"},
+		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation"},
 		Tasks:  tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},
@@ -107,8 +107,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/conversations/{id}", Handler: s.conversation},
 			{Method: "PUT", Path: "/conversations/{id}", Handler: s.conversation},
 			{Method: "DELETE", Path: "/conversations/{id}", Handler: s.conversation},
+			{Method: "POST", Path: "/conversations/{id}/fork", Handler: s.fork},
 			{Method: "POST", Path: "/conversations/{id}/messages", Handler: s.start},
 			{Method: "PUT", Path: "/conversations/{id}/messages/{messageId}", Handler: s.resend},
+			{Method: "DELETE", Path: "/conversations/{id}/messages/{messageId}", Handler: s.remove},
 			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: s.regenerate},
 			{Method: "POST", Path: "/conversations/{id}/stop", Handler: s.stop},
 			{Method: "GET", Path: "/tools", Handler: s.listTools},

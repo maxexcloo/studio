@@ -107,10 +107,18 @@ export const useStop = () =>
   }));
 export const useRegenerate = () =>
   useMutation(() => ({
-    mutationFn: ({ id, model }: { id: string; model?: string }) =>
+    mutationFn: ({ id, model, messageId }: { id: string; model?: string; messageId?: number }) =>
       api.request("POST /api/plugins/chat/conversations/{id}/regenerate", {
         params: { id },
-        body: { allowGeneration: true, model },
+        body: { allowGeneration: true, model, messageId },
+      }),
+  }));
+/** Deletes a message with its reply, or a reply alone. */
+export const useDeleteMessage = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id: string; messageId: number }) =>
+      api.request("DELETE /api/plugins/chat/conversations/{id}/messages/{messageId}", {
+        params: { id: v.id, messageId: String(v.messageId) },
       }),
   }));
 export const useEditMessage = (onSuccess?: () => void) =>
@@ -125,6 +133,16 @@ export const useEditMessage = (onSuccess?: () => void) =>
           images: v.message.images,
           model: v.model,
         },
+      }),
+  }));
+/** Copies a chat up to a message into a new chat, which `onSuccess` opens. */
+export const useForkChat = (onSuccess: (id: string) => void) =>
+  useMutation(() => ({
+    onSuccess: (c: ChatConversation) => onSuccess(c.id),
+    mutationFn: (v: { id: string; messageId: number }) =>
+      api.request("POST /api/plugins/chat/conversations/{id}/fork", {
+        params: { id: v.id },
+        body: { messageId: v.messageId },
       }),
   }));
 export const useRenameChat = () =>

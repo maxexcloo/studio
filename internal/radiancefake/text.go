@@ -67,8 +67,11 @@ func (a *adapterCatalogue) change(w http.ResponseWriter, r *http.Request, load b
 
 func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	var input struct {
-		Model    string `json:"model"`
-		Stream   bool   `json:"stream"`
+		Model         string `json:"model"`
+		Stream        bool   `json:"stream"`
+		StreamOptions struct {
+			IncludeUsage bool `json:"include_usage"`
+		} `json:"stream_options"`
 		Messages []struct {
 			Role    string          `json:"role"`
 			Content json.RawMessage `json:"content"`
@@ -249,9 +252,17 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			return
 		}
 	}
-	if chunk(map[string]any{}, finish) == nil {
-		done(w)
+	if chunk(map[string]any{}, finish) != nil {
+		return
 	}
+	// The usage chunk counts a word of the reply as a token.
+	if input.StreamOptions.IncludeUsage && event(w, "", map[string]any{
+		"id": "chatcmpl_fixture", "object": "chat.completion.chunk", "model": ChatModel, "choices": []any{},
+		"usage": map[string]int{"completion_tokens": max(1, len(strings.Fields(strings.Join(parts, " "))))},
+	}) != nil {
+		return
+	}
+	done(w)
 }
 
 func embeddings(w http.ResponseWriter, r *http.Request) {

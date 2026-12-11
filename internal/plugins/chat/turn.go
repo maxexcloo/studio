@@ -73,10 +73,11 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 	})
 }
 
-// regenerate removes the last turn's reply and answers its user message again, on another model
-// when the form names one.
+// regenerate removes a reply, the last unless the form names one of its messages, with everything
+// after it, and answers its user message again, on another model when the form names one.
 func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
+		MessageID       int64  `json:"messageId,omitempty"`
 		Model           string `json:"model,omitempty"`
 		AllowGeneration bool   `json:"allowGeneration,omitempty"`
 	}
@@ -85,12 +86,53 @@ func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	s.run(w, r, a, form.Model, form.AllowGeneration, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var user int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM chat_messages WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 1`, c.ID).Scan(&user)
+		err := tx.QueryRowContext(ctx, `SELECT id FROM chat_messages WHERE conversation_id=?1 AND role='user'
+			AND (?2=0 OR id<?2 AND EXISTS (SELECT 1 FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND role='assistant'))
+			ORDER BY id DESC LIMIT 1`, c.ID, form.MessageID).Scan(&user)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = errInput
 		}
 		return &user, nil, err
 	})
+}
+
+// remove deletes a user message with its reply, or a reply alone, unless a reply is running.
+func (s *service) remove(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	id, ok := plugin.PathID(w, r, "messageId", "message")
+	if !ok {
+		return
+	}
+	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
+	if err == nil && c.Status == "running" {
+		err = errRunning
+	}
+	if !respond(w, err) {
+		return
+	}
+	removed := []int64{}
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `WITH m AS (SELECT role FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND role IN ('user','assistant'))
+			DELETE FROM chat_messages WHERE conversation_id=?1 AND EXISTS (SELECT 1 FROM m)
+				AND id >= iif((SELECT role FROM m)='user',?2,(SELECT COALESCE(MAX(id),0)+1 FROM chat_messages WHERE conversation_id=?1 AND role='user' AND id<?2))
+				AND id < COALESCE((SELECT MIN(id) FROM chat_messages WHERE conversation_id=?1 AND role='user' AND id>?2),9223372036854775807)
+			RETURNING id`, c.ID, id)
+		if err != nil {
+			return err
+		}
+		removed, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+			var id int64
+			return id, rows.Scan(&id)
+		})
+		if err == nil && len(removed) == 0 {
+			err = errInput
+		}
+		return err
+	})
+	if respond(w, err) {
+		s.Publish(a.ID, "messages.deleted", map[string]any{"conversationId": c.ID, "ids": removed})
+		w.WriteHeader(204)
+	}
 }
 
 func (s *service) stop(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -287,24 +329,39 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.Publish(account, "thinking", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
 		})
 		var written strings.Builder
+		started, first, pieces := time.Now(), time.Time{}, 0
+		piece := func() {
+			if first.IsZero() {
+				first = time.Now()
+			}
+			pieces++
+		}
 		// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
-		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(ctx, thinking.add), radiance.Uncapped), c.Model, history, offered, func(text string) {
+		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(ctx, func(text string) {
+			piece()
+			thinking.add(text)
+		}), radiance.Uncapped), c.Model, history, offered, func(text string) {
+			piece()
 			written.WriteString(text)
 			deltas.add(text)
 		})
 		thinking.close()
 		deltas.close()
+		stats := &Stats{Model: c.Model, OutputTokens: cmp.Or(reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}
+		if !first.IsZero() {
+			stats.FirstTokenMS = first.Sub(started).Milliseconds()
+		}
 		// A stopped or broken reply keeps the text written so far.
 		if err != nil && written.Len() > 0 {
-			return &Message{Role: "assistant", Content: written.String()}, err
+			return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: written.String()}, Stats: stats}, err
 		}
 		if err != nil {
 			return nil, err
 		}
 		if len(reply.Calls) == 0 {
-			return &Message{ChatMessage: reply}, nil
+			return &Message{ChatMessage: reply, Stats: stats}, nil
 		}
-		items := []Message{{ChatMessage: reply}}
+		items := []Message{{ChatMessage: reply, Stats: stats}}
 		// Images a tool returned follow its results as a message the model sees but chat doesn't keep.
 		var seen []string
 		for _, call := range reply.Calls {

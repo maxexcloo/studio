@@ -1,8 +1,9 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, MessageSquarePlus, PanelLeft } from "lucide";
+import { ArrowDown, Ellipsis, MessageSquarePlus, PanelLeft } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { useChat, useChatModels } from "../../queries/chat";
+import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -27,6 +28,8 @@ export function Thread(props: { id: string }) {
   const navigate = useNavigate();
   const openChat = useOpenChat();
   const [failure, setFailure] = createSignal<Failure>();
+  // Scrolled up from the newest message, which then shows Scroll to Newest.
+  const [away, setAway] = createSignal(false);
   let scroller!: HTMLDivElement,
     content!: HTMLDivElement,
     atEnd = true;
@@ -34,6 +37,7 @@ export function Thread(props: { id: string }) {
     () => props.id,
     () => {
       atEnd = true;
+      setAway(false);
       setFailure(undefined);
     },
   );
@@ -45,8 +49,10 @@ export function Thread(props: { id: string }) {
     follow.observe(content);
     return () => follow.disconnect();
   });
-  const onScroll = () =>
-    (atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80);
+  const onScroll = () => {
+    atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    setAway(!atEnd);
+  };
   return (
     <div class="flex min-w-0 flex-1 flex-col">
       <Page width="reading" class="flex h-12 shrink-0 items-center gap-1">
@@ -82,44 +88,62 @@ export function Thread(props: { id: string }) {
           <Icon of={MessageSquarePlus} />
         </Button>
       </Page>
-      <div
-        ref={scroller}
-        onScroll={onScroll}
-        class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
-      >
-        <Page width="reading">
-          <div ref={content} class="space-y-4 py-3">
-            <Show
-              when={props.id !== "new"}
-              fallback={
-                <p class="py-20 text-center text-sm text-muted">
-                  Ask anything, or describe an image to make.
-                </p>
-              }
-            >
-              <Loading fallback={<LoadingState label="Loading Chat" />}>
-                <Messages id={props.id} />
-              </Loading>
-            </Show>
-            <Show when={noModels()}>
-              {(m) => (
-                <p role="alert" class="text-center text-sm text-muted">
-                  {m()}
-                </p>
-              )}
-            </Show>
-            <Show when={failure()}>
-              {(f) => (
-                <div role="alert" class="flex items-center gap-2 text-sm">
-                  <span class="flex-1 text-danger">{f().message}</span>
-                  <Button variant="secondary" size="sm" onClick={() => f().retry()}>
-                    Retry
-                  </Button>
-                </div>
-              )}
-            </Show>
-          </div>
-        </Page>
+      <div class="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scroller}
+          onScroll={onScroll}
+          class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+        >
+          <Page width="reading">
+            <div ref={content} class="space-y-4 py-3">
+              <Show
+                when={props.id !== "new"}
+                fallback={
+                  <p class="py-20 text-center text-sm text-muted">
+                    Ask anything, or describe an image to make.
+                  </p>
+                }
+              >
+                <Loading fallback={<LoadingState label="Loading Chat" />}>
+                  <Messages id={props.id} />
+                </Loading>
+              </Show>
+              <Show when={noModels()}>
+                {(m) => (
+                  <p role="alert" class="text-center text-sm text-muted">
+                    {m()}
+                  </p>
+                )}
+              </Show>
+              <Show when={failure()}>
+                {(f) => (
+                  <div role="alert" class="flex items-center gap-2 text-sm">
+                    <span class="flex-1 text-danger">{f().message}</span>
+                    <Button variant="secondary" size="sm" onClick={() => f().retry()}>
+                      Retry
+                    </Button>
+                  </div>
+                )}
+              </Show>
+            </div>
+          </Page>
+        </div>
+        <Show when={away()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            label="Scroll to Newest"
+            class="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full! shadow-md"
+            onClick={() =>
+              scroller.scrollTo({
+                top: scroller.scrollHeight,
+                behavior: reducedMotion.matches ? "auto" : "smooth",
+              })
+            }
+          >
+            <Icon of={ArrowDown} />
+          </Button>
+        </Show>
       </div>
       <Page width="reading">
         <Composer id={props.id} conversation={conversation()} onFailure={setFailure} />

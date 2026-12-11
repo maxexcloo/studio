@@ -1,16 +1,17 @@
 import { useNavigate } from "@solidjs/router";
-import type { JSX } from "@solidjs/web";
-import { Check, Copy, Pencil, RefreshCw } from "lucide";
+import { Pencil, RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 import type { ChatMessage } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
-import { copy } from "../../lib/clipboard";
-import { thoughts, useEditMessage, useRegenerate } from "../../queries/chat";
+import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
+import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { type MenuItem } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
 import { viewerPath } from "../viewer/link";
+import { Actions, statsLine } from "./actions";
 import { Markdown } from "./markdown";
 import { Tool } from "./tool";
 
@@ -26,32 +27,6 @@ export const Thinking = (props: { text: string; secs?: number }) => (
   </details>
 );
 
-function Actions(props: { text: string; align?: "end"; children?: JSX.Element }) {
-  const [copied, setCopied] = createSignal(false);
-  return (
-    <div
-      class={[
-        "flex gap-0.5 text-muted md:absolute md:top-full md:z-10 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100",
-        props.align === "end" ? "md:right-0" : "md:left-0",
-      ]}
-    >
-      <Button
-        variant="ghost"
-        size="sm"
-        label={copied() ? "Copied" : "Copy"}
-        onClick={() => {
-          void copy(props.text);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
-      >
-        <Icon of={copied() ? Check : Copy} />
-      </Button>
-      {props.children}
-    </div>
-  );
-}
-
 /** An assistant message: its reasoning, text and tool calls, whose results arrive as tool messages. */
 export function Reply(props: {
   id: string;
@@ -61,8 +36,28 @@ export function Reply(props: {
   model?: string;
   ends: boolean;
   last: boolean;
+  busy: boolean;
 }) {
   const regenerate = useRegenerate();
+  const chatModels = useChatModels();
+  const models = useModels();
+  const meta = () => {
+    const stats = props.message.stats;
+    if (!stats) return undefined;
+    const name =
+      chatModels.data?.find((m) => m.id === stats.model)?.name ??
+      modelName(models.data, stats.model);
+    return statsLine(stats, name);
+  };
+  const regenerateWith = (): MenuItem => ({
+    label: "Regenerate With",
+    icon: <Icon of={RefreshCw} />,
+    disabled: props.busy,
+    items: (chatModels.data ?? []).map((m) => ({
+      label: m.name,
+      onSelect: () => regenerate.mutate({ id: props.id, model: m.id, messageId: props.message.id }),
+    })),
+  });
   return (
     <div class="group relative space-y-2">
       <Show when={thoughts[props.message.id]}>
@@ -75,18 +70,30 @@ export function Reply(props: {
         {(call) => <Tool name={call.function.name} result={props.results.get(call.id)} />}
       </For>
       <Show when={props.ends}>
-        <Actions text={props.text}>
-          <Show when={props.last}>
-            <Button
-              variant="ghost"
-              size="sm"
-              label="Regenerate"
-              onClick={() => regenerate.mutate({ id: props.id, model: props.model })}
-            >
-              <Icon of={RefreshCw} />
-            </Button>
+        <div class="flex flex-wrap items-center gap-x-2">
+          <Show when={meta()}>
+            <p class="text-xs text-muted">{meta()}</p>
           </Show>
-        </Actions>
+          <Actions
+            id={props.id}
+            message={props.message}
+            text={props.text}
+            inline={!!meta()}
+            busy={props.busy}
+            first={regenerateWith()}
+          >
+            <Show when={props.last}>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Regenerate"
+                onClick={() => regenerate.mutate({ id: props.id, model: props.model })}
+              >
+                <Icon of={RefreshCw} />
+              </Button>
+            </Show>
+          </Actions>
+        </div>
       </Show>
     </div>
   );
@@ -132,7 +139,13 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
                 {props.message.content}
               </p>
             </Show>
-            <Actions text={props.message.content ?? ""} align="end">
+            <Actions
+              id={props.id}
+              message={props.message}
+              text={props.message.content ?? ""}
+              align="end"
+              busy={props.busy}
+            >
               <Button
                 variant="ghost"
                 size="sm"

@@ -23,8 +23,8 @@ export type Choices = Record<Facet, string[]> & {
   date: DateRange;
   rating: "" | "star" | "neutral" | "hide";
   viewed: "" | "viewed" | "unviewed";
-  /** Finished leaves unfinished and failed work tiles out. */
-  work: "" | "finished";
+  /** Shows queued and running work as tiles; failed work always shows. */
+  generating: boolean;
   comparison: "" | "compared" | "standalone";
   originals: boolean;
   length: Length;
@@ -43,7 +43,7 @@ const fresh = (): Choices => ({
   date: "",
   rating: "",
   viewed: "",
-  work: "",
+  generating: false,
   comparison: "",
   originals: false,
   length: "any",
@@ -79,7 +79,7 @@ export const clearFilters = (kind: Kind) =>
     date: "",
     rating: "",
     viewed: "",
-    work: "",
+    generating: false,
     comparison: "",
     originals: false,
     length: "any",
@@ -155,7 +155,6 @@ export const RUN_SORTS = {
 export const TILES = ["s", "m", "l"] as const;
 export const RATINGS = { star: "Starred", neutral: "Unrated", hide: "Hidden" } as const;
 export const VIEWED = { unviewed: "Unviewed", viewed: "Viewed" } as const;
-export const WORK = { finished: "Finished Only" } as const;
 export const COMPARISONS = { compared: "Comparisons", standalone: "Standalone" } as const;
 export const LENGTHS: Record<
   Exclude<Length, "any">,
@@ -215,7 +214,7 @@ export const activeCount = (c: Choices) =>
   (c.date ? 1 : 0) +
   (c.rating ? 1 : 0) +
   (c.viewed ? 1 : 0) +
-  (c.work ? 1 : 0) +
+  (c.generating ? 1 : 0) +
   (c.comparison ? 1 : 0) +
   (c.originals ? 1 : 0) +
   (c.length !== "any" ? 1 : 0);
@@ -226,7 +225,7 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   q: c.q || undefined,
   verdict: c.rating || undefined,
   viewed: c.viewed ? c.viewed === "viewed" : undefined,
-  finished: c.work === "finished" || undefined,
+  finished: !c.generating || undefined,
   comparison: c.comparison || undefined,
   originals: c.originals || undefined,
   models: c.model,
@@ -250,7 +249,7 @@ export function openView(kind: Kind, view: StoreView) {
     q: f.q ?? "",
     rating: (["star", "neutral", "hide"] as const).find((r) => r === f.verdict) ?? "",
     viewed: f.viewed == null ? "" : f.viewed ? "viewed" : "unviewed",
-    work: f.finished ? "finished" : "",
+    generating: !f.finished,
     comparison: f.comparison === "compared" || f.comparison === "standalone" ? f.comparison : "",
     originals: !!f.originals,
     model: f.models ?? [],
