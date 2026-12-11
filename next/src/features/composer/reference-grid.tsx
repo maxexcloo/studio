@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
+import type { StoreMedia } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
 import { useMediaList } from "../../queries/media";
@@ -7,14 +8,26 @@ import { Empty } from "../../ui/empty";
 
 /** The pictures to pick from, with an upload tile first; picked ones show their slot number. */
 export function Grid(props: {
-  filter: { kind?: string; origin?: string; q?: string };
+  filter: { kind?: string; origin?: string; q?: string; sort?: string; verdict?: string };
   picked: number[];
-  onPick: (id: number) => void;
+  onPick: (m: StoreMedia) => void;
   upload: JSX.Element;
 }) {
   const list = useMediaList(() => props.filter);
-  const items = createMemo(() =>
-    (list.data?.pages ?? []).flatMap((p) => p.items ?? []).slice(0, 60),
+  const items = createMemo(() => (list.data?.pages ?? []).flatMap((p) => p.items ?? []));
+  let more!: HTMLDivElement;
+  // The next page loads as the end of the list nears the scroll view.
+  createEffect(
+    () => [more, list.hasNextPage] as const,
+    ([el, has]) => {
+      if (!has) return;
+      const watch = new IntersectionObserver(
+        ([e]) => e.isIntersecting && !list.isFetchingNextPage && void list.fetchNextPage(),
+        { rootMargin: "200px" },
+      );
+      watch.observe(el);
+      return () => watch.disconnect();
+    },
   );
   return (
     <div class="grid max-h-72 grid-cols-4 gap-1.5 overflow-y-auto sm:grid-cols-5">
@@ -27,7 +40,7 @@ export function Grid(props: {
               type="button"
               aria-label={m.title || `Picture ${m.id}`}
               aria-pressed={at() >= 0 ? "true" : "false"}
-              onClick={() => props.onPick(m.id)}
+              onClick={() => props.onPick(m)}
               class="relative aspect-square overflow-hidden rounded-md outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-foreground"
             >
               <img src={thumbUrl(m)} alt="" loading="lazy" class="size-full object-cover" />
@@ -40,6 +53,7 @@ export function Grid(props: {
           );
         }}
       </For>
+      <div ref={more} class="col-span-full h-px" />
     </div>
   );
 }
