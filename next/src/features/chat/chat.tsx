@@ -1,5 +1,4 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { MessageSquarePlus } from "lucide";
 import { createEffect, createSignal, Errored, Loading, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -7,25 +6,19 @@ import { chatItems, useChats, useDeleteChat, useRenameChat } from "../../queries
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { current, deleting, renaming, setCurrent, setDeleting, setRenaming } from "./current";
 import { handover } from "./links";
-import { ChatList, useOpenChat } from "./list";
+import { ChatList } from "./list";
 import { Thread } from "./thread";
 
 /** Chat: the list beside the thread on desktop; on phones the list is the pager page to the left. */
 export default function Chat() {
-  const openChat = useOpenChat();
   return (
-    <div class="mx-auto flex h-full max-w-6xl gap-6 md:px-6">
+    <div class="flex h-full">
       <Show when={desktop()}>
-        <aside class="flex w-72 shrink-0 flex-col gap-2 pt-2 pb-4">
-          <Button variant="secondary" class="w-full justify-start" onClick={() => openChat("new")}>
-            <Icon of={MessageSquarePlus} />
-            New Chat
-          </Button>
+        <aside class="flex w-72 shrink-0 flex-col border-r border-separator pr-3 pb-4 pl-(--page-inset)">
           <ChatList />
         </aside>
       </Show>

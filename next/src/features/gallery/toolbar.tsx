@@ -87,7 +87,7 @@ export function Toolbar(props: {
   );
 
   return (
-    <div class="flex h-12 items-center gap-1 px-2 md:h-14 md:gap-2 md:px-0">
+    <div class="flex h-12 items-center gap-1 md:h-14 md:gap-2">
       <Show
         when={!searching()}
         fallback={

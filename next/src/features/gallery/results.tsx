@@ -92,7 +92,12 @@ export function Results(props: {
           length:
             job.kind === "video" || job.status !== "running" ? 1 : (job.requestSummary?.count ?? 1),
         },
-        (_, index) => ({ type: "work" as const, job, index, ratio: w / h || 1 }),
+        (_, index) => ({
+          type: "work" as const,
+          job,
+          index,
+          ratio: w / h || 1,
+        }),
       );
     }),
     ...items().map((item) => ({ type: "media" as const, item })),
@@ -173,7 +178,7 @@ export function Results(props: {
         }
       >
         <Show when={trash()}>
-          <p class="px-2 pb-3 text-sm text-muted md:px-0">
+          <p class="pb-3 text-sm text-muted">
             Items in Trash can be restored until you delete them permanently.
           </p>
         </Show>

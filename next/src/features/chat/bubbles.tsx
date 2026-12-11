@@ -26,10 +26,15 @@ export const Thinking = (props: { text: string; secs?: number }) => (
   </details>
 );
 
-function Actions(props: { text: string; children?: JSX.Element }) {
+function Actions(props: { text: string; align?: "end"; children?: JSX.Element }) {
   const [copied, setCopied] = createSignal(false);
   return (
-    <div class="flex gap-0.5 text-muted md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+    <div
+      class={[
+        "flex gap-0.5 text-muted md:absolute md:top-full md:z-10 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100",
+        props.align === "end" ? "md:right-0" : "md:left-0",
+      ]}
+    >
       <Button
         variant="ghost"
         size="sm"
@@ -59,7 +64,7 @@ export function Reply(props: {
 }) {
   const regenerate = useRegenerate();
   return (
-    <div class="group space-y-2">
+    <div class="group relative space-y-2">
       <Show when={thoughts[props.message.id]}>
         {(t) => <Thinking text={t().text} secs={t().secs} />}
       </Show>
@@ -101,7 +106,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
       model: props.model,
     });
   return (
-    <div class="group flex flex-col items-end gap-1">
+    <div class="group relative flex flex-col items-end gap-1">
       <Show when={props.message.images?.length}>
         <div class="flex max-w-[85%] flex-wrap justify-end gap-1">
           <For each={props.message.images}>
@@ -127,7 +132,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
                 {props.message.content}
               </p>
             </Show>
-            <Actions text={props.message.content ?? ""}>
+            <Actions text={props.message.content ?? ""} align="end">
               <Button
                 variant="ghost"
                 size="sm"

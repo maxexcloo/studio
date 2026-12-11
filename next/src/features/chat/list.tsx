@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, Images, Pencil, Search, Trash2 } from "lucide";
+import { Ellipsis, Images, MessageSquarePlus, Pencil, Search, Trash2 } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 import type { ChatConversation } from "studio-web/types";
 
@@ -23,8 +23,17 @@ export function chatMenu(c: ChatConversation, navigate: (to: string) => void): M
       icon: <Icon of={Images} />,
       onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
     },
-    { label: "Rename…", icon: <Icon of={Pencil} />, onSelect: () => setRenaming(c) },
-    { label: "Delete", icon: <Icon of={Trash2} />, danger: true, onSelect: () => setDeleting(c) },
+    {
+      label: "Rename…",
+      icon: <Icon of={Pencil} />,
+      onSelect: () => setRenaming(c),
+    },
+    {
+      label: "Delete",
+      icon: <Icon of={Trash2} />,
+      danger: true,
+      onSelect: () => setDeleting(c),
+    },
   ];
 }
 
@@ -51,8 +60,15 @@ export function ChatList(props: { open?: string }) {
     clearTimeout(timer);
     timer = window.setTimeout(() => setQ(v.trim()), 250);
   };
+  const openChat = useOpenChat();
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-2">
+      <div class="flex h-12 shrink-0 items-center gap-1">
+        <h2 class="flex-1 text-base font-medium">Chats</h2>
+        <Button variant="ghost" label="New Chat" class="-mr-2" onClick={() => openChat("new")}>
+          <Icon of={MessageSquarePlus} />
+        </Button>
+      </div>
       <TextField
         label="Search Chats"
         hideLabel
@@ -64,7 +80,7 @@ export function ChatList(props: { open?: string }) {
       />
       <nav
         aria-label="Chats"
-        class="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-1"
+        class="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-2"
       >
         <Loading fallback={<LoadingState label="Loading Chats" />}>
           <Rows q={q()} open={props.open} />
@@ -94,7 +110,7 @@ function Rows(props: { q: string; open?: string }) {
               type="button"
               onClick={() => openChat(c.id)}
               aria-current={c.id === (props.open ?? current()) ? "page" : undefined}
-              class="flex min-h-14 w-full flex-col justify-center rounded-md px-3 py-2 pr-12 text-left hover:bg-default aria-[current]:bg-default md:min-h-12"
+              class="flex min-h-14 w-full flex-col justify-center rounded-md px-2 py-2 pr-12 text-left hover:bg-default aria-[current]:bg-default md:min-h-12"
             >
               <span class="flex w-full items-baseline gap-2">
                 <span class="min-w-0 flex-1 truncate text-base md:text-sm">{c.title}</span>

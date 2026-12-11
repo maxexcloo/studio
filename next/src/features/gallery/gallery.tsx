@@ -15,6 +15,7 @@ import { lastCreated, useTimeline } from "../../queries/media";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
+import { Page } from "../../ui/page";
 import { scrollers } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
 import { droppedFiles, useImport } from "./import";
@@ -85,7 +86,7 @@ export function Gallery(props: { kind: Kind }) {
         }}
         onDrop={(e) => void onDrop(e)}
       >
-        <div class="mx-auto max-w-[1800px] md:px-4">
+        <Page class="max-w-[1800px]">
           <div
             class={[
               "top-0 z-10 bg-background",
@@ -122,7 +123,7 @@ export function Gallery(props: { kind: Kind }) {
               </Loading>
             </Match>
           </Switch>
-        </div>
+        </Page>
       </div>
       <Show when={fresh()}>
         <button

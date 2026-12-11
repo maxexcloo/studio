@@ -42,8 +42,7 @@ function fold(runs: StoreGallerySet[]): Fold[] {
   return merged;
 }
 
-const grid =
-  "grid grid-cols-2 gap-3 px-2 md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] md:px-0";
+const grid = "grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]";
 
 function Heading(props: { run: StoreGallerySet; count: number }) {
   const navigate = useNavigate();
@@ -54,7 +53,7 @@ function Heading(props: { run: StoreGallerySet; count: number }) {
     else navigate(`/chat/${ref}`);
   };
   return (
-    <div class="flex items-center justify-between gap-2 px-2 pt-2 md:px-0">
+    <div class="flex items-center justify-between gap-2 pt-2">
       <h2 class="flex min-w-0 items-center gap-2 text-sm font-semibold">
         <Icon of={MessageSquare} class="shrink-0" />
         <span class="truncate">
