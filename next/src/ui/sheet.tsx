@@ -5,6 +5,7 @@ import { onSettled, Show } from "solid-js";
 
 import { createSheetMotion } from "../lib/sheet";
 import { desktop } from "../lib/viewport";
+import { tapOut } from "./backdrop";
 import { Button } from "./button";
 import { Icon } from "./icon";
 
@@ -30,7 +31,15 @@ export function Sheet(props: SheetProps) {
     () => props.snaps ?? [0],
     () => dismiss(),
   );
-  const dismiss = () => motion.close().then(() => props.onOpenChange(false));
+  let closing = false;
+  const dismiss = () => {
+    if (closing) return;
+    closing = true;
+    return motion.close().then(() => {
+      closing = false;
+      props.onOpenChange(false);
+    });
+  };
   const placement = () => (desktop() ? (props.placement ?? "bottom") : "bottom");
   return (
     <Dialog
@@ -39,8 +48,8 @@ export function Sheet(props: SheetProps) {
     >
       <Dialog.Portal>
         <Dialog.Overlay
-          ref={motion.backdrop}
-          class="drawer__backdrop drawer__backdrop--opaque top-(--vvtop)!"
+          ref={[motion.backdrop, tapOut(() => dismiss())]}
+          class="drawer__backdrop drawer__backdrop--opaque top-(--vvtop)! cursor-pointer"
         />
         <Panel {...props} placement={placement()} motion={motion} dismiss={dismiss} />
       </Dialog.Portal>
