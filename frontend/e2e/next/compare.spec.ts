@@ -298,3 +298,14 @@ test("Comparisons search their variants' names and sort by how many they hold @s
   await pick(page, "Newest First");
   await page.keyboard.press("Escape");
 });
+
+test("The comparison search and filter survive a reload @shared", async ({ page }) => {
+  const title = unique("Reload Pair");
+  await listComparisons(page, title);
+  await filter(page, "Archived").click({ force: true });
+  await expect(page).toHaveURL(/show=archived/);
+  await expect(page).toHaveURL(new RegExp(`q=${title.replaceAll(" ", "(%20|\\+)")}`));
+  await page.reload();
+  await expect(filter(page, "Archived")).toBeChecked();
+  await expect(page.getByRole("searchbox", { name: /Search/ })).toHaveValue(title);
+});
