@@ -12,8 +12,6 @@ const SECTIONS = [
   ["configuration", "Configuration"],
   ["defaults", "Defaults"],
   ["dream-policy", "Dream Policy"],
-  ["users", "Users"],
-  ["groups", "Groups"],
   ["model-policy", "Model Policy"],
   ["workers", "Workers"],
   ["unfinished", "Unfinished Items"],
