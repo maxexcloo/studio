@@ -34,7 +34,7 @@
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
-  /* One ladder, each container its inner radius plus its padding: thumbnails and tiles 6, buttons, fields and menu rows 12, menus and cards 16 (12 + 4), sheets, dialogs and docks 24. */
+  /* One ladder, each container its inner radius plus its padding: thumbnails 6 (grid tiles 4), buttons, fields and menu rows 12, menus and cards 16 (12 + 4), sheets, dialogs and docks 24. */
   --radius-xs: 0.375rem;
   --radius-sm: 0.375rem;
   --radius-md: 0.75rem;

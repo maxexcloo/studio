@@ -13,7 +13,8 @@ import { cellKey, HEADING, layout, TARGET, type Cell, type Row } from "./layout"
 import { pinch } from "./pinch";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection, type Kind } from "./state";
-import { Lines, Tile, WorkTile } from "./tile";
+import { Lines, Tile } from "./tile";
+import { WorkTile } from "./work-tile";
 
 type GridProps = {
   kind: Kind;
