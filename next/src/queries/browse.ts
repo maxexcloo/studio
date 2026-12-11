@@ -1,5 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
-import { civitaiKeys, civitaiQueries, type CivitaiModelQuery } from "studio-web/civitai";
+import {
+  civitaiKeys,
+  civitaiQueries,
+  type CivitaiMediaQuery,
+  type CivitaiModelQuery,
+} from "studio-web/civitai";
 import { api } from "studio-web/client";
 import { redditKeys, redditQueries } from "studio-web/reddit";
 
@@ -36,8 +41,27 @@ export const useCivitaiModels = (query: () => CivitaiModelQuery) =>
   useInfiniteQuery(() => civitaiQueries.models(query()));
 export const useCivitaiModel = (id: () => number | undefined) =>
   useQuery(() => ({ ...civitaiQueries.model(id()!), enabled: id() !== undefined }));
-export const useCivitaiMedia = (q: () => string) =>
-  useInfiniteQuery(() => civitaiQueries.media(q() ? { q: q() } : {}));
+export const useCivitaiMedia = (query: () => CivitaiMediaQuery) =>
+  useInfiniteQuery(() => civitaiQueries.media(query()));
+export const useCivitaiEnums = () =>
+  useQuery(() => ({ ...civitaiQueries.enums(), select: (r) => r.baseModels ?? [] }));
+export const useCivitaiPages = () =>
+  useQuery(() => ({ ...civitaiQueries.pages(), select: (r) => r.items ?? [] }));
+export const useSaveCivitaiPage = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id: string; name: string; path: string }) =>
+      api.request("PUT /api/plugins/civitai/pages/{id}", {
+        params: { id: v.id },
+        body: { name: v.name, path: v.path },
+      }),
+    onSuccess: (r) => queryClient.setQueryData(civitaiKeys.pages, r),
+  }));
+export const useDeleteCivitaiPage = () =>
+  useMutation(() => ({
+    mutationFn: (id: string) =>
+      api.request("DELETE /api/plugins/civitai/pages/{id}", { params: { id } }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: civitaiKeys.pages }),
+  }));
 export const useCivitaiBookmarks = () =>
   useQuery(() => ({ ...civitaiQueries.bookmarks(), select: (r) => r.items ?? [] }));
 export const useCivitaiBookmark = () =>
