@@ -177,6 +177,20 @@ export function DreamPolicy() {
     <Show when={policy.data}>
       {(p) => (
         <>
+          <Group title="Account Overrides">
+            <Row label="Dream" hint="Make new media from each account's taste." stack>
+              <Segmented
+                label="Dream"
+                value={p().override || "account"}
+                onChange={(v) => set({ override: v === "account" ? "" : v })}
+                options={[
+                  { value: "account", label: "Per Account" },
+                  { value: "on", label: "On" },
+                  { value: "off", label: "Off" },
+                ]}
+              />
+            </Row>
+          </Group>
           <Group title="Delays & Limits">
             <For each={POLICY}>
               {(f) => (
@@ -192,10 +206,7 @@ export function DreamPolicy() {
               )}
             </For>
           </Group>
-          <Group
-            title="Ceiling"
-            hint={p().override ? `Overrides: ${p().override}` : "No account overrides."}
-          >
+          <Group title="Ceiling">
             <SwitchRow
               label="Hard Ceiling"
               hint="Never pass the daily limits, even when someone asks for more."

@@ -59,6 +59,18 @@ test("Appearance saves the theme at once", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
+test("Dream Policy forces Dream on for every account and back to each account's choice", async ({
+  page,
+}) => {
+  await open(page, "/settings/dream-policy");
+  await page.getByRole("radio", { name: "On", exact: true }).click({ force: true });
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "On", exact: true })).toBeChecked();
+  // The seed's Dream stays per account for the other specs.
+  await page.getByRole("radio", { name: "Per Account", exact: true }).click({ force: true });
+  await expect(page.getByRole("radio", { name: "Per Account", exact: true })).toBeChecked();
+});
+
 // Parity gap: Create Group closes its dialog but adds no row.
 test.fixme("Groups creates and deletes an access group @shared", async ({ page }) => {
   const name = unique("Friends");
