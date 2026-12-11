@@ -14,7 +14,7 @@ export function TabList<T extends string>(props: {
 }) {
   return (
     <KTabs value={props.value} onChange={(v) => props.onChange(v as T)} class={props.class}>
-      <div class="tabs__list-container overflow-x-auto [scrollbar-width:none]">
+      <div class="tabs__list-container overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
         <KTabs.List
           aria-label={props.label}
           class="tabs__list isolate"

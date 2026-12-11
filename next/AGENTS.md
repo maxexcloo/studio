@@ -14,6 +14,11 @@
 - The app is mounted under Vite's `base`: paths in code are router paths (`/images`), never prefixed with `/next`. Read the location from the router; use `import.meta.env.BASE_URL` only before the router exists.
 - Lint enforces no polling, 300 lines per file and Solid's rules; `cd next && npm run check` runs it with `tsc`.
 
+### Pages & History
+
+- Phones swipe between the header's pages through the native scroll-snap pager. A page or view whose content swipes sideways (Dream, gallery Review) calls `holdSwipes` while it shows; horizontal scrollers inside pages use `overscroll-x-contain`.
+- On iOS, in Safari or installed, every route change replaces the history entry, so the edge swipe has nothing in Studio to go back into; elsewhere routes push and browser Back steps through pages, the viewer and narrowing. Studio's own Back and Close buttons navigate to their destination, never through history. This replaces the frontend's iOS edge-swipe rule.
+
 ### Solid 2 Quirks
 
 - Writes apply on flush: call `flush()` where you read right after a write.

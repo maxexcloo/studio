@@ -11,7 +11,7 @@ const style = [
   "[&_ul]:list-disc [&_ol]:list-decimal [&_ul,&_ol]:space-y-1 [&_ul,&_ol]:pl-5 [&_strong]:font-semibold [&_a]:underline",
   "[&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted",
   "[&_:not(pre)>code]:rounded-xs [&_:not(pre)>code]:bg-default [&_:not(pre)>code]:px-1",
-  "[&_table]:block [&_table]:overflow-x-auto [&_table]:text-sm [&_th,&_td]:border-b [&_th,&_td]:border-separator [&_th,&_td]:px-3 [&_th,&_td]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th,&_td]:[overflow-wrap:normal]",
+  "[&_table]:block [&_table]:overflow-x-auto [&_table]:overscroll-x-contain [&_table]:text-sm [&_th,&_td]:border-b [&_th,&_td]:border-separator [&_th,&_td]:px-3 [&_th,&_td]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th,&_td]:[overflow-wrap:normal]",
 ].join(" ");
 
 /** A reply's markdown as elements, never HTML: raw HTML shows as text and only web links are followed. */
@@ -135,7 +135,7 @@ function Code(props: { text: string; lang?: string }) {
           <Icon of={copied() ? Check : Copy} />
         </Button>
       </div>
-      <pre class="overflow-x-auto px-3 pb-3 text-sm">
+      <pre class="overflow-x-auto overscroll-x-contain px-3 pb-3 text-sm">
         <code>{props.text}</code>
       </pre>
     </div>

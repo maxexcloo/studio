@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, untrack } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
 import { useReviewJudge, type ReviewAction } from "../../queries/dream";
-import { page } from "../shell/pages";
+import { holdSwipes, page } from "../shell/pages";
 import { Deck, type DeckCard } from "./deck";
 
 const deckCard = (m: StoreMedia): DeckCard => ({
@@ -27,6 +27,7 @@ export function Review(props: {
   page: "images" | "videos";
   onLow?: () => void;
 }) {
+  holdSwipes(untrack(() => props.page));
   const judge = useReviewJudge();
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
   const left = () => props.items.filter((m) => !done().some((d) => d.id === m.id));

@@ -177,7 +177,7 @@ export function Grid(props: GridProps) {
         ref={grid}
         {...input.handlers}
         {...pinch(props.onZoom)}
-        class="relative w-full touch-pan-y [-webkit-touch-callout:none]"
+        class="relative w-full touch-pan-x touch-pan-y [-webkit-touch-callout:none]"
         style={{ height: `${virtual.total()}px` }}
       >
         <For each={virtual.items()} keyed={(v) => v.index}>

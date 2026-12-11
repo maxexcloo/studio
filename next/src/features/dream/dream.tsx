@@ -11,7 +11,7 @@ import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { Select } from "../../ui/select";
 import { TabList } from "../../ui/tabs";
-import { scrollers } from "../shell/pages";
+import { holdSwipes, scrollers } from "../shell/pages";
 import { DreamStatus } from "./allocation";
 import { DeckControls } from "./deck-head";
 import { DreamDeck } from "./dream-deck";
@@ -29,6 +29,8 @@ export default function Dream() {
     DREAM_VIEWS.find((v) => v.value === location.pathname.split("/")[2])?.value ?? "deck";
   const show = (v: DreamView) => navigate(v === "deck" ? "/dream" : `/dream/${v}`);
   let scroller!: HTMLDivElement;
+  // Cards swipe sideways here, so the pager does not.
+  holdSwipes("dream");
   onSettled(() => {
     scrollers.set("dream", scroller);
     void recordVisit();
