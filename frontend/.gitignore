@@ -1,0 +1,6 @@
+# The Go binary embeds dist/; the placeholder page lets it build before the web app does.
+!/dist/
+/dist/*
+!/dist/index.html
+/playwright-report/
+/test-results/

@@ -1,7 +1,7 @@
 import "./theme/index.css";
 import "./theme/presets";
 import "./queries/events";
-import { browserHistory, createRouter, useNavigate, type LocationChange } from "@solidjs/router";
+import { browserHistory, createRouter, useNavigate } from "@solidjs/router";
 import { registerDelegatedContainer, render } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
 import { lazy, onSettled } from "solid-js";
@@ -20,24 +20,12 @@ function ToImages() {
   onSettled(() => navigate("/images", { replace: true }));
   return null;
 }
-/**
- * Router 2 never adds `base` to a "/"-led path, so the router sees paths without the base and the history adds it.
- * On iOS every change replaces the entry, leaving the edge swipe no history to go back into.
- */
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const history = browserHistory();
 const Router = createRouter({
-  history: {
-    ...history,
-    get: () => {
-      const at = history.get() as LocationChange;
-      return { ...at, value: at.value.slice(BASE.length) || "/" };
-    },
-    set: (to) => history.set({ ...to, value: BASE + to.value, replace: to.replace || ios }),
-  },
+  // On iOS every change replaces the entry, leaving the edge swipe no history to go back into.
+  history: { ...history, set: (to) => history.set({ ...to, replace: to.replace || ios }) },
   routes: [
     { path: "/sign-in", component: lazy(() => import("./features/auth/sign-in")) },
-    { path: "/share/:token", component: lazy(() => import("./features/share/share")) },
     { path: "/library/:section?", component: lazy(() => import("./features/library/library")) },
     { path: "/settings/:section?", component: lazy(() => import("./features/settings/settings")) },
     { path: "/compare/dream/:id", component: lazy(() => import("./features/compare/dream")) },

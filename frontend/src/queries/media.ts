@@ -97,14 +97,6 @@ export const usePurge = () =>
 /** Creates the item's public share page, or returns the one it has. */
 export const shareLink = async (id: number) =>
   (await api.request("POST /api/media/{id}/shares", { params: { id: String(id) } })).url;
-export const useSharedItem = (token: () => string) =>
-  useQuery(() => {
-    const v = token();
-    return {
-      queryKey: ["share", v],
-      queryFn: () => api.request("GET /api/shares/{token}", { params: { token: v } }),
-    };
-  });
 export const useImportUrl = () =>
   useMutation(() => ({
     mutationFn: (url: string) => api.request("POST /api/media/import/url", { body: { url } }),

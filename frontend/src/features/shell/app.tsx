@@ -56,8 +56,8 @@ function Content(props: { children: JSX.Element }) {
   const location = useLocation();
   return (
     <Show
-      // Sign-in and shares stand alone, without the shell.
-      when={location.pathname !== "/sign-in" && !location.pathname.startsWith("/share/")}
+      // Sign-in stands alone, without the shell.
+      when={location.pathname !== "/sign-in"}
       fallback={<Loading>{props.children}</Loading>}
     >
       <AccountGate>

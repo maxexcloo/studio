@@ -2,9 +2,9 @@
   "name": "Studio",
   "short_name": "Studio",
   "description": "An image and video generation workspace.",
-  "id": "./",
-  "start_url": "./images",
-  "scope": "./",
+  "id": "/",
+  "start_url": "/images",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",
@@ -15,7 +15,7 @@
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "share_target": {
-    "action": "./share",
+    "action": "/share",
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {

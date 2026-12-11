@@ -1,6 +1,5 @@
-// Package next embeds the build of the Solid web app, which Studio serves at /next/ until it
-// replaces the current app.
-package next
+// Package frontend embeds the web app's build, which Studio serves.
+package frontend
 
 import (
 	"embed"

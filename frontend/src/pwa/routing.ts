@@ -5,8 +5,7 @@ export type Strategy = "asset" | "navigation" | undefined;
 /** How long a page load waits for the network before using the cached shell. */
 export const NAVIGATION_TIMEOUT_MS = 3000;
 
-// /next/ is the Solid app in development, which this worker must never answer with its own shell.
-const NETWORK_ONLY = ["/api/", "/mcp", "/next/", "/share/"];
+const NETWORK_ONLY = ["/api/", "/mcp", "/share/"];
 /** Where the build puts content-hashed files. */
 const HASHED = "/assets/";
 

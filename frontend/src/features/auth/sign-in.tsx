@@ -14,8 +14,7 @@ const BANNERS: Record<string, string> = {
   "signed-out": "Signed out.",
   unavailable: "Single sign-on is unavailable right now.",
 };
-// Studio returns to the app named here, rather than its root.
-const LOGIN = `/api/auth/login?return=${encodeURIComponent(import.meta.env.BASE_URL)}`;
+const LOGIN = "/api/auth/login";
 
 /** Sign-in, standalone: loading and offline states, the local card or first-run set-up, single sign-on, and outcome banners. */
 export default function SignIn() {
@@ -108,7 +107,7 @@ function Form() {
     signIn({ username: name(), password: password(), setUp: setUp() })
       .then(
         // A fresh load, so the account's own saved state loads with it.
-        () => location.assign(`${import.meta.env.BASE_URL}${(next() ?? "/images").slice(1)}`),
+        () => location.assign(next() ?? "/images"),
         (err: Error) => setError(err.message),
       )
       .finally(() => setBusy(false));

@@ -24,7 +24,7 @@ export function usePages() {
   return (): Page[] => PAGES.filter((p) => !PLUGIN[p] || !me.isSuccess || hasPlugin(me, PLUGIN[p]));
 }
 
-const linked = window.location.pathname.slice(import.meta.env.BASE_URL.length).split("/")[0] ?? "";
+const linked = window.location.pathname.slice(1).split("/")[0] ?? "";
 /** The page under any overlay: the pager shows it and overlays close back to it. Compare counts as Images. */
 export const [page, setPage] = createSignal<Page>(isPage(linked) ? linked : "images");
 

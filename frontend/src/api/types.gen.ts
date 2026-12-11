@@ -366,7 +366,7 @@ export interface StudioRoutes {
   };
   "GET /api/auth/login": {
     params: Record<string, never>;
-    query: { "return"?: string; };
+    query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -1380,14 +1380,6 @@ export interface StudioRoutes {
     response: StoreCollection;
     transport: "json";
   };
-  "POST /api/gallery/export": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "ids": Array<number> | null; "upscaled"?: boolean; };
-    response: Blob;
-    transport: "binary";
-  };
   "POST /api/gallery/views": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2083,14 +2075,6 @@ export interface StudioRoutes {
     request: Blob;
     response: StoreMedia;
     transport: "json";
-  };
-  "POST /next/share": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: FormData;
-    response: void;
-    transport: "redirect";
   };
   "POST /share": {
     params: Record<string, never>;

@@ -30,18 +30,18 @@ export const appPath = (p: string | undefined) =>
 const returnToDestination = () => {
   const to = appPath(sessionStorage.getItem(DESTINATION) ?? undefined);
   sessionStorage.removeItem(DESTINATION);
-  if (to) location.replace(`${import.meta.env.BASE_URL}${to.slice(1)}`);
+  if (to) location.replace(to);
 };
 export const isSignedOut = (e: unknown) => e instanceof StudioError && e.status === 401;
 /** An account without a session goes to sign-in, which brings it back to the page it left. */
 export const toSignIn = () => {
-  const here = location.pathname.slice(import.meta.env.BASE_URL.length - 1) + location.search;
+  const here = location.pathname + location.search;
   if (here.startsWith(`/${SIGN_IN}`)) return;
   forget();
   // Single sign-on ending at the root says how it went, which Sign In shows rather than starting over.
   const outcome = new URLSearchParams(location.search).get(SIGN_IN);
   location.replace(
-    `${import.meta.env.BASE_URL}${SIGN_IN}?${outcome ? `${SIGN_IN}=${outcome}` : `next=${encodeURIComponent(here)}`}`,
+    `/${SIGN_IN}?${outcome ? `${SIGN_IN}=${outcome}` : `next=${encodeURIComponent(here)}`}`,
   );
 };
 /** The signed-in account; reading it adopts the account's saved state or sends a signed-out tab to sign-in. */
@@ -171,7 +171,7 @@ export const signOut = async () => {
   await disablePush().catch(() => {});
   await api.request("POST /api/auth/logout");
   forget();
-  location.assign(`${import.meta.env.BASE_URL}${SIGN_IN}?sign-in=signed-out`);
+  location.assign(`/${SIGN_IN}?sign-in=signed-out`);
 };
 export const signIn = (p: { username: string; password: string; setUp: boolean }) =>
   api.request(p.setUp ? "POST /api/sign-in/set-up" : "POST /api/sign-in", {

@@ -20,7 +20,6 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
-	"github.com/maxexcloo/studio/next"
 )
 
 type API struct {
@@ -139,8 +138,6 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/jobs/{id}/position", a.authenticated(a.moveJob))
 	mux.HandleFunc("POST /api/media/recreate", a.authenticated(a.recreateMedia))
 	mux.HandleFunc("POST /share", a.shareTarget)
-	mux.HandleFunc("POST /next/share", a.shareTargetNext)
-	mux.HandleFunc("POST /api/gallery/export", a.authenticated(a.export))
 	mux.HandleFunc("GET /api/gallery/export", a.authenticated(a.export))
 	mux.HandleFunc("POST /api/media/import", a.authenticated(a.uploadMedia))
 	mux.HandleFunc("POST /api/media/import/url", a.authenticated(a.importURL))
@@ -207,7 +204,6 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		plugin.Problem(w, http.StatusNotFound, "API route not found")
 	})
-	mux.Handle("/next/", http.StripPrefix("/next", webHandler(next.Files)))
 	mux.HandleFunc("/", webHandler(frontend.Files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")

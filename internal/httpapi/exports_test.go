@@ -60,7 +60,7 @@ func TestExportPacksUpscaledCopies(t *testing.T) {
 		}
 		return data
 	}
-	raw := read(request(t, f, "POST", "/api/gallery/export", fmt.Sprintf(`{"ids":[%d,%d],"upscaled":true}`, upscaled, plain), nil, 200))
+	raw := read(request(t, f, "GET", fmt.Sprintf("/api/gallery/export?ids=%d,%d&upscaled=true", upscaled, plain), "", nil, 200))
 	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
 		t.Fatal(err)
