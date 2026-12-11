@@ -21,7 +21,7 @@ const TYPES: { value: Type; label: string; one: string; empty?: string; data?: J
     value: "presets",
     label: "Presets",
     one: "Preset",
-    empty: "No presets yet. Save one from the composer’s Presets.",
+    empty: "No presets yet. Save one from the composer's Presets.",
   },
   {
     value: "styles",

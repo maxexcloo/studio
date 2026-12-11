@@ -103,7 +103,9 @@ export function Models() {
         </Button>
       </Toolbar>
       <Pending directories={["models"]} />
-      <Heading>{count(cards().length, "Model")}</Heading>
+      <Show when={cards().length}>
+        <Heading>{count(cards().length, "Model")}</Heading>
+      </Show>
       <Rows>
         <For each={cards()} fallback={<Nothing noun="models" filtered={!!q().trim()} />}>
           {(m) => (
