@@ -14,18 +14,16 @@ var ErrJobState = errors.New("The job cannot be changed in its current state")
 
 var ErrLinkedJob = errors.New("This job belongs to a Dream card or comparison; run it again there")
 
-// dispatch starts a committed job unless a pause or hold keeps it waiting. When the hold can't be
-// read, the job stays queued: a later resume or release starts it.
+// dispatch starts a committed job unless a pause, hold or busy model keeps it waiting. When the
+// hold can't be read, the job stays queued: a later resume or release starts it.
 func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 	held, err := q.db.JobHeld(ctx, job.AccountID, job.GroupID)
 	if err != nil {
 		slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
 	}
-	if held || err != nil {
+	if held || err != nil || q.launch(job, true) == nil {
 		q.hub.Publish(job.AccountID, "job.queued", job)
-		return
 	}
-	q.launch(job, true)
 }
 
 // releaseJobs starts waiting jobs in the order given. It takes q.creating only to start each job,

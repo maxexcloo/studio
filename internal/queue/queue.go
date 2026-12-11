@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -51,6 +52,9 @@ type Queue struct {
 }
 
 type run struct {
+	// paced and model are the job's as it launched, readable under q.mu alone.
+	paced      bool
+	model      string
 	cancel     context.CancelFunc
 	done       chan struct{}
 	submitOnce sync.Once
@@ -78,6 +82,10 @@ func (q *Queue) Resume() error {
 	if err != nil {
 		return err
 	}
+	// Runs already at Radiance take their models before waiting jobs ask for them.
+	slices.SortStableFunc(jobs, func(a, b store.Job) int {
+		return boolOrder(a.Status == "queued") - boolOrder(b.Status == "queued")
+	})
 	for _, job := range jobs {
 		if job.Status == "queued" && q.providers[job.Route()] != nil {
 			held, err := q.db.JobHeld(q.ctx, job.AccountID, job.GroupID)
@@ -208,11 +216,17 @@ func (q *Queue) Drain(ctx context.Context) {
 	}
 }
 
+// launch starts a job's run, or returns nil and leaves a queued job waiting while another request
+// on its Radiance model is in flight: Radiance renders every request it holds for a model together,
+// so a second would make both finish late rather than the first sooner.
 func (q *Queue) launch(job store.Job, announce bool) *run {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if job.Status == "queued" && job.RadianceID == "" && q.modelBusy(job) {
+		return nil
+	}
 	ctx, cancel := context.WithCancel(q.ctx)
-	active := &run{job: job, cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
+	active := &run{paced: paced(job), model: job.Model, job: job, cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	q.active[job.ID] = active
 	if announce {
 		q.hub.Publish(job.AccountID, "job.queued", job)
@@ -226,8 +240,40 @@ func (q *Queue) launch(job store.Job, announce bool) *run {
 		delete(q.active, job.ID)
 		close(active.done)
 		q.mu.Unlock()
+		if paced(job) {
+			q.releaseNext()
+		}
 	})
 	return active
+}
+
+// paced reports whether a job is a Radiance image or video request, which runs one per model.
+func paced(job store.Job) bool {
+	return job.Route() == "image" || job.Route() == "video"
+}
+
+// modelBusy reports whether another request on job's Radiance model is in flight; q.mu is held.
+func (q *Queue) modelBusy(job store.Job) bool {
+	if !paced(job) {
+		return false
+	}
+	for _, other := range q.active {
+		if other.paced && other.model == job.Model {
+			return true
+		}
+	}
+	return false
+}
+
+// releaseNext starts the waiting jobs whose model is now free, the account's own work first.
+func (q *Queue) releaseNext() {
+	waiting, err := q.db.ReleasableAll(q.ctx)
+	if err == nil {
+		err = q.releaseJobs(q.ctx, waiting)
+	}
+	if err != nil && q.ctx.Err() == nil {
+		slog.Error("start the next waiting job", "error", err)
+	}
 }
 
 // startsOnEvent marks a provider whose request waits in Radiance's own queue until its stream's
@@ -407,4 +453,11 @@ func wait(ctx context.Context, delay time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
+}
+
+func boolOrder(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

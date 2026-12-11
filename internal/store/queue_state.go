@@ -100,19 +100,22 @@ func (s *Store) WaitingAccounts(ctx context.Context) ([]int64, error) {
 	})
 }
 
+// dispatchOrder starts the account's own work before Dream's, then in queue order.
+const dispatchOrder = ` ORDER BY origin='dream',queue_position,id`
+
 // Waiting lists the account's queued jobs in dispatch order.
 func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued' ORDER BY queue_position,id`, account)
+	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued'`+dispatchOrder, account)
 }
 
 // ReleasableAll lists every account's queued jobs that no pause or hold keeps waiting, in dispatch order.
 func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY queue_position,id`)
+	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+dispatchOrder)
 }
 
 // Releasable lists the account's queued jobs that no pause or hold keeps waiting, in dispatch order.
 func (s *Store) Releasable(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued' AND NOT `+heldJob+` ORDER BY queue_position,id`, account)
+	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued' AND NOT `+heldJob+dispatchOrder, account)
 }
 
 // GroupJobs lists one group's jobs with the given statuses, oldest first.
