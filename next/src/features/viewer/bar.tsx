@@ -8,6 +8,7 @@ import {
   Flag,
   Info,
   Share,
+  Sparkles,
   Star,
 } from "lucide";
 import { For, Show } from "solid-js";
@@ -49,6 +50,10 @@ export function ViewerBar(props: {
     () => props.actions,
   );
   const modes = { animate: "motion", edit: "edit", recreate: "recreate" } as const;
+  const submenu = (key: (typeof NAMED)[number][1]) => [
+    ...props.actions.menus[key](props.item),
+    ...(key === "upscale" ? [] : suggestions(modes[key], props.item)),
+  ];
   const named = () => (
     <>
       <For each={NAMED}>
@@ -56,10 +61,7 @@ export function ViewerBar(props: {
           <Menu
             label={label}
             placement="top-start"
-            items={[
-              ...props.actions.menus[key](props.item),
-              ...(key === "upscale" ? [] : suggestions(modes[key], props.item)),
-            ]}
+            items={submenu(key)}
             trigger={(p) => (
               <Button
                 {...p}
@@ -110,6 +112,8 @@ export function ViewerBar(props: {
                 onSelect: props.onPrompt,
               },
               { label: "Details", onSelect: props.onDetails },
+              { divider: true, label: "Report…", onSelect: () => props.actions.report(props.item) },
+              { label: "Download", onSelect: () => props.actions.download(props.item) },
             ],
       );
   const jobs = useQueueJobs();
@@ -121,7 +125,7 @@ export function ViewerBar(props: {
     );
   const starred = () => props.item.verdict === "star",
     hidden = () => props.item.verdict === "hide";
-  const icons = () => (
+  const rate = () => (
     <>
       <ActionButton
         label={starred() ? "Unstar" : "Star"}
@@ -143,6 +147,11 @@ export function ViewerBar(props: {
       >
         <Icon of={hidden() ? Eye : EyeOff} />
       </ActionButton>
+    </>
+  );
+  const icons = () => (
+    <>
+      {rate()}
       <ActionButton label="Report" onClick={() => props.actions.report(props.item)}>
         <Icon of={Flag} />
       </ActionButton>
@@ -186,16 +195,52 @@ export function ViewerBar(props: {
       />
     </>
   );
+  // Phones keep to one row: the generation menus behind Create, then the verdicts, Share and More.
+  const create = (): MenuItem[] => [
+    ...NAMED.map(([label, key]): MenuItem => ({
+      label,
+      disabled: key === "animate" && props.item.kind !== "image",
+      items: submenu(key),
+    })),
+    { label: "Discover", items: props.actions.menus.discover(props.item) },
+  ];
   return (
     <Show
       when={desktop()}
       fallback={
-        <div class="flex w-full flex-col items-center gap-2">
-          <div class="pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-full bg-chrome p-1 text-white [scrollbar-width:none]">
-            {named()}
-          </div>
-          <ActionBar>{icons()}</ActionBar>
-        </div>
+        <ActionBar>
+          <Menu
+            label="Create"
+            placement="top-start"
+            items={create()}
+            trigger={(p) => (
+              <ActionButton {...p} label="Create">
+                <Icon of={Sparkles} />
+              </ActionButton>
+            )}
+          />
+          {rate()}
+          <Menu
+            label="Share"
+            placement="top-end"
+            items={props.actions.menus.share(props.item)}
+            trigger={(p) => (
+              <ActionButton {...p} label="Share">
+                <Icon of={Share} />
+              </ActionButton>
+            )}
+          />
+          <Menu
+            label="More"
+            placement="top-end"
+            items={more()}
+            trigger={(p) => (
+              <ActionButton {...p} label="More">
+                <Icon of={Ellipsis} />
+              </ActionButton>
+            )}
+          />
+        </ActionBar>
       }
     >
       <ActionBar>

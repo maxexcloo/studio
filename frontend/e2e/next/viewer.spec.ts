@@ -4,6 +4,7 @@ import { expect, generate, open, test, unique } from "../fixtures";
 import {
   action,
   closeViewer,
+  openMenu,
   pick,
   promptField,
   searchGallery,
@@ -100,13 +101,13 @@ test.fixme("Save as Preset… keeps the viewer open and adds the preset to the L
 }) => {
   await view(page, request);
   const name = unique("Jetty preset");
-  await action(page, "Recreate").click();
+  await openMenu(page, "Recreate");
   await pick(page, "Save as Preset…");
   const dialog = page.getByRole("dialog", { name: "Save as Preset", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(action(page, "Recreate")).toBeVisible();
+  await viewerReady(page);
   await expect
     .poll(async () =>
       (await (await request.get("/api/plugins/library/items/presets")).text()).includes(name),
@@ -134,10 +135,10 @@ test("The prompt field runs the viewer's edited prompt @shared", async ({ page, 
 
 test("Edit's Model is remembered across items", async ({ page, request }) => {
   await view(page, request);
-  await action(page, "Edit").click();
+  await openMenu(page, "Edit");
   await page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }).click();
   await view(page, request);
-  await action(page, "Edit").click();
+  await openMenu(page, "Edit");
   await expect(
     page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }),
   ).toBeChecked();

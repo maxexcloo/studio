@@ -75,7 +75,14 @@ export const action = (page: Page, name: string) =>
 export const promptField = (page: Page) => page.getByPlaceholder("Prompt…");
 
 /** Waits for the viewer's actions, which show once the item has loaded. */
-export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBeVisible();
+export const viewerReady = (page: Page) => expect(action(page, "More")).toBeVisible();
+
+/** Opens a generation menu: its own button on desktop, a submenu of Create on phones. */
+export async function openMenu(page: Page, name: string) {
+  if (!isPhone(page)) return action(page, name).click();
+  await action(page, "Create").click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
 
 /** Escape until the viewer is gone: on desktop the first one closes the Details panel. */
 export const closeViewer = (page: Page) =>

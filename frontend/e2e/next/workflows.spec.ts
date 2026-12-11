@@ -9,7 +9,7 @@ async function leaveViewer(page: Page) {
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/\/images$/, { timeout: 500 });
   }).toPass();
-  await expect(action(page, "Recreate")).toBeHidden();
+  await expect(action(page, "More")).toBeHidden();
 }
 
 // The composer is rebuilt apart from these journeys, so results are made through the API.
