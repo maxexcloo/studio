@@ -1,6 +1,7 @@
 // The account event stream: the data layer's sync patches the core cache and its plugins' caches, and
 // the plugin modules still owned here register their own handlers with `onEvent`.
 import { createSignal } from "solid-js";
+import { toast } from "solid-sonner";
 
 import type { StudioEvent, StudioEventMap } from "../api/types.gen";
 import { catalogue, loadRegistry, startSync } from "../data/core";
@@ -50,9 +51,12 @@ sync.stream.subscribe(() => {
 });
 
 // A session that ended elsewhere shows as a 401 on any request.
+// A failed refetch with data on screen shows nothing otherwise; one toast covers any number of them.
 queryClient.getQueryCache().subscribe((event) => {
-  if (event.type === "updated" && event.action.type === "error" && isSignedOut(event.action.error))
-    toSignIn();
+  if (event.type !== "updated" || event.action.type !== "error") return;
+  if (isSignedOut(event.action.error)) toSignIn();
+  else if (event.query.state.data !== undefined)
+    toast.error("Couldn't refresh. Showing what was loaded.", { id: "refresh-failed" });
 });
 queryClient.getMutationCache().subscribe((event) => {
   if (event.type === "updated" && event.action.type === "error" && isSignedOut(event.action.error))
