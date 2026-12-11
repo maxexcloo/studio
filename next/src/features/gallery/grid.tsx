@@ -9,7 +9,7 @@ import { Icon } from "../../ui/icon";
 import { useItemActions } from "./actions";
 import { ContextMenu } from "./context-menu";
 import { useGridInput } from "./grid-input";
-import { cellKey, HEADING, layout, TARGET, type Cell, type Row } from "./layout";
+import { BAND, cellKey, HEADING, layout, TARGET, type Box, type Cell } from "./layout";
 import { pinch } from "./pinch";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection, type Kind } from "./state";
@@ -36,13 +36,13 @@ type GridProps = {
   /** Holds the first tile in place even at the top, while items load above it. */
   holdTop?: boolean;
   /** Exposes the rows, for the date scrubber's jumps. */
-  ref?: (api: { rows: () => Row[]; scrollToDay: (day: string) => boolean }) => void;
+  ref?: (api: { scrollToDay: (day: string) => boolean }) => void;
 };
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
 /**
- * The virtualised justified grid. One delegated handler serves every tile: a tap opens the viewer
+ * The virtualised masonry grid. One delegated handler serves every tile: a tap opens the viewer
  * at once (or selects while selecting), a phone hold starts selecting, and the context menu acts
  * on the tile it was opened on.
  */
@@ -61,12 +61,10 @@ export function Grid(props: GridProps) {
           props.days ? HEADING[desktop() ? 1 : 0] : 0,
           props.lines,
         )
-      : { rows: [], height: 0 },
+      : { rows: [], height: 0, tops: new Map<number, number>(), days: new Map<string, number>() },
   );
   const rows = () => built().rows;
-  const sizes = createMemo(() =>
-    rows().map((r, i) => (rows()[i + 1]?.top ?? built().height) - r.top),
-  );
+  const sizes = createMemo(() => rows().map((r) => r.height));
   const order = createMemo(() =>
     props.cells.flatMap((c) => (c.type === "media" ? [c.item.id] : [])),
   );
@@ -87,11 +85,10 @@ export function Grid(props: GridProps) {
   });
   onSettled(() => {
     props.ref?.({
-      rows,
       scrollToDay: (day) => {
-        const row = rows().find((r) => r.type === "heading" && r.day === day);
-        if (row) props.scroller.scrollTo({ top: row.top + margin() });
-        return !!row;
+        const top = built().days.get(day);
+        if (top !== undefined) props.scroller.scrollTo({ top: top + margin() });
+        return top !== undefined;
       },
     });
   });
@@ -110,38 +107,26 @@ export function Grid(props: GridProps) {
   );
 
   // New results arrive above: keep the first tile in view where it was, so the grid holds its place.
-  let anchor: { id: number; offset: number } | undefined;
+  let anchor: { key: number; offset: number } | undefined;
   const remember = () => {
     const top = props.scroller.scrollTop - margin(),
-      list = rows();
-    // Rows run top-down, so a binary search finds the first in view; this runs on every scroll.
-    let lo = 0,
-      hi = list.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (list[mid].top + list[mid].height > top) hi = mid;
-      else lo = mid + 1;
-    }
-    while (lo < list.length && list[lo].type !== "tiles") lo++;
-    const row = top > 0 || props.holdTop ? list[lo] : undefined;
-    const first =
-      row?.type === "tiles" ? row.tiles.find((t) => t.cell.type === "media") : undefined;
+      at = Math.floor(top / BAND);
+    let first: { key: number; at: number } | undefined;
+    for (const row of rows().slice(Math.max(0, at - 1), at + 2))
+      for (const t of row.tiles) {
+        const y = row.top + t.box.top;
+        if (t.cell.type === "media" && y >= top && (!first || y < first.at))
+          first = { key: t.cell.item.id, at: y };
+      }
     anchor =
-      first && first.cell.type === "media"
-        ? { id: first.cell.item.id, offset: row!.top - top }
-        : undefined;
+      first && (top > 0 || props.holdTop) ? { key: first.key, offset: first.at - top } : undefined;
   };
-  createEffect(rows, (next) => {
+  createEffect(built, (next) => {
     const a = anchor;
-    if (!a) return;
-    const row = next.find(
-      (r) =>
-        r.type === "tiles" &&
-        r.tiles.some((t) => t.cell.type === "media" && t.cell.item.id === a.id),
-    );
-    if (row)
+    const y = a && next.tops.get(a.key);
+    if (a && y !== undefined)
       requestAnimationFrame(() => {
-        const top = row.top + margin() - a.offset;
+        const top = y + margin() - a.offset;
         if (Math.abs(top - props.scroller.scrollTop) > 1) props.scroller.scrollTop = top;
       });
   });
@@ -155,7 +140,16 @@ export function Grid(props: GridProps) {
       (c): c is Extract<Cell, { type: "media" }> => c.type === "media" && c.item.id === id,
     )?.item;
   const selectionMenu = useSelectionMenu(() => props.kind);
-  const input = useGridInput(() => props.kind, item, order);
+  // Focuses a tile, scrolling it in first when it is not rendered.
+  const reveal = (id: number) => {
+    const tile = () => grid.querySelector<HTMLElement>(`[data-id="${id}"]`);
+    if (tile()) return tile()!.focus();
+    const top = built().tops.get(id);
+    if (top === undefined) return;
+    props.scroller.scrollTop = top + margin() - props.scroller.clientHeight / 2;
+    requestAnimationFrame(() => requestAnimationFrame(() => tile()?.focus()));
+  };
+  const input = useGridInput(() => props.kind, item, order, reveal);
   const { target } = input;
   return (
     <ContextMenu
@@ -181,64 +175,59 @@ export function Grid(props: GridProps) {
         class="relative w-full touch-pan-y [-webkit-touch-callout:none]"
         style={{ height: `${virtual.total()}px` }}
       >
-        <For each={virtual.items()} keyed={false}>
+        <For each={virtual.items()} keyed={(v) => v.index}>
           {(v) => (
             <Show when={rows()[v().index]}>
               {(row) => (
                 <div
-                  class="absolute inset-x-0 top-0"
-                  style={{
-                    transform: `translateY(${row().top}px)`,
-                    height: `${row().height}px`,
-                  }}
+                  class="absolute inset-x-0 top-0 h-0"
+                  style={{ transform: `translateY(${row().top}px)` }}
                 >
-                  <Show
-                    when={row().type === "tiles" && (row() as Extract<Row, { type: "tiles" }>)}
-                    fallback={
-                      <h2 class="flex h-full items-end pb-1.5 text-sm font-medium md:pb-2">
-                        {(row() as Extract<Row, { type: "heading" }>).label}
+                  <For each={row().headings}>
+                    {(h) => (
+                      <h2
+                        class="absolute inset-x-0 flex items-end pb-1.5 text-sm font-medium md:pb-2"
+                        style={{
+                          top: `${h.top}px`,
+                          height: `${h.height}px`,
+                        }}
+                      >
+                        {h.label}
                       </h2>
-                    }
-                  >
-                    {(r) => (
-                      <>
-                        <For each={r().tiles} keyed={(t) => cellKey(t.cell)}>
-                          {(t) => (
-                            <Show
-                              when={
-                                t().cell.type === "media" &&
-                                (t().cell as Extract<Cell, { type: "media" }>)
-                              }
-                              fallback={
-                                <Work
-                                  cell={t().cell as Extract<Cell, { type: "work" }>}
-                                  box={t().box}
-                                  previews={props.previews}
-                                  onStop={(id) => cancel.mutate(id)}
-                                  onRetry={(id) => retry.mutate(id)}
-                                />
-                              }
-                            >
-                              {(c) => (
-                                <Tile
-                                  item={c().item}
-                                  box={t().box}
-                                  captions={props.captions}
-                                  detail={
-                                    props.models ? modelName(props.models, c().item.model) : ""
-                                  }
-                                  byDay={props.days}
-                                  selecting={selecting(props.kind)}
-                                  selected={selection(props.kind).has(c().item.id)}
-                                />
-                              )}
-                            </Show>
-                          )}
-                        </For>
-                        <Lines tiles={r().tiles} lines={props.lines} />
-                      </>
                     )}
-                  </Show>
+                  </For>
+                  <For each={row().tiles} keyed={(t) => cellKey(t.cell)}>
+                    {(t) => (
+                      <Show
+                        when={
+                          t().cell.type === "media" &&
+                          (t().cell as Extract<Cell, { type: "media" }>)
+                        }
+                        fallback={
+                          <Work
+                            cell={t().cell as Extract<Cell, { type: "work" }>}
+                            box={t().box}
+                            previews={props.previews}
+                            onStop={(id) => cancel.mutate(id)}
+                            onRetry={(id) => retry.mutate(id)}
+                          />
+                        }
+                      >
+                        {(c) => (
+                          <Tile
+                            item={c().item}
+                            box={t().box}
+                            captions={props.captions}
+                            detail={props.models ? modelName(props.models, c().item.model) : ""}
+                            byDay={props.days}
+                            selecting={selecting(props.kind)}
+                            selected={selection(props.kind).has(c().item.id)}
+                          />
+                        )}
+                      </Show>
+                    )}
+                  </For>
+                  <Lines tiles={row().tiles} lines={props.lines} />
                 </div>
               )}
             </Show>
@@ -251,7 +240,7 @@ export function Grid(props: GridProps) {
 
 function Work(props: {
   cell: Extract<Cell, { type: "work" }>;
-  box: { left: number; width: number; height: number };
+  box: Box;
   previews: (job: number) => Record<number, string>;
   onStop: (id: number) => void;
   onRetry: (id: number) => void;

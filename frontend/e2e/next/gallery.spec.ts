@@ -63,6 +63,17 @@ test("Hide takes an item out of the gallery at once and Undo brings it back", as
   await expect(tile(page, hidden!)).toBeVisible();
 });
 
+test("Arrow keys step the focus through the tiles @shared", async ({ page, request }) => {
+  const [older] = (await generate(request, { prompt: unique("An older reef") })).results;
+  const [newer] = (await generate(request, { prompt: unique("A newer reef") })).results;
+  await open(page, "/images");
+  await tile(page, newer!).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tile(page, older!)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tile(page, newer!)).toBeFocused();
+});
+
 test("The viewer steps to the next item with the arrow key and back @shared", async ({
   page,
   request,

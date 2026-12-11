@@ -29,7 +29,7 @@ export function WorkTile(props: {
   return (
     <div
       data-job={props.job.id}
-      class="absolute top-0 overflow-hidden rounded-[4px] bg-default"
+      class="absolute overflow-hidden rounded-[4px] bg-default"
       style={place(props.box)}
     >
       <Show when={props.preview}>
