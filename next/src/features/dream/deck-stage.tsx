@@ -29,7 +29,7 @@ export function Front(props: {
         : props.media[0],
     );
   return (
-    <div class="size-full">
+    <div class="size-full motion-safe:animate-[arrive_var(--duration-fast)_var(--ease-out)]">
       <CardFace
         front
         ratio={ratio()}

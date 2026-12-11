@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, untrack } from "solid-js";
 import type { StoreMedia } from "studio-web/types";
 
+import { optimistic } from "../../queries/client";
 import { useReviewJudge, type ReviewAction } from "../../queries/dream";
 import { holdSwipes, page } from "../shell/pages";
 import { Deck, type DeckCard } from "./deck";
@@ -28,10 +29,14 @@ export function Review(props: {
   onLow?: () => void;
 }) {
   holdSwipes(untrack(() => props.page));
-  const judge = useReviewJudge((id, action, undo) =>
-    setDone((d) => (undo ? [...d, { id, action }] : d.filter((x) => x.id !== id))),
-  );
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
+  const judge = optimistic(
+    useReviewJudge((id, action, undo) =>
+      setDone((d) => (undo ? [...d, { id, action }] : d.filter((x) => x.id !== id))),
+    ),
+    ({ id, action, undo }) =>
+      setDone((d) => (undo ? d.filter((x) => x.id !== id) : [...d, { id, action }])),
+  );
   const left = () => props.items.filter((m) => !done().some((d) => d.id === m.id));
   createEffect(
     () => left().length,
@@ -47,15 +52,12 @@ export function Review(props: {
       active={page() === props.page}
       canUndo={done().length > 0}
       onJudge={(card, verdict) => {
-        const action = ACTIONS[verdict];
-        judge.mutate({ id: card.id, action });
-        setDone((d) => [...d, { id: card.id, action }]);
+        judge({ id: card.id, action: ACTIONS[verdict] });
       }}
       onUndo={() => {
         const last = done().at(-1);
         if (!last) return;
-        judge.mutate({ ...last, undo: true });
-        setDone((d) => d.slice(0, -1));
+        judge({ ...last, undo: true });
       }}
     />
   );

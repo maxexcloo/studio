@@ -42,7 +42,7 @@ export function useUndoLast() {
     const c = lastJudged(prefs.kind);
     if (!c) return;
     popJudged(prefs.kind);
-    undo.mutate(c);
+    undo(c);
   };
 }
 

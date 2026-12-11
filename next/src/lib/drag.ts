@@ -15,22 +15,21 @@ export const flung = (d: number, v: number, far: number) =>
 
 /**
  * One-finger drags on an element whose `touch-action` leaves the axes it takes to script, so iOS
- * neither scrolls nor cancels them. A press past a few pixels locks to one axis; `take` may refuse
- * it, leaving that axis to the page. Moves arrive once per frame; a second finger, a cancelled
- * pointer or a lost capture calls `cancel`, and the click that ends a drag is swallowed.
+ * neither scrolls nor cancels them. A press past a few pixels locks to one axis. Moves arrive once
+ * per frame; a second finger, a cancelled pointer or a lost capture calls `cancel`, and the click
+ * that ends a drag is swallowed.
  */
 export function drag(
   el: HTMLElement,
   h: {
     /** Whether a press may start a drag. */
     start?: (e: PointerEvent) => boolean;
-    take?: (axis: Axis, d: Drag) => boolean;
     move: (d: Drag) => void;
     end: (d: Drag) => void;
     cancel: () => void;
   },
 ) {
-  let state: "idle" | "pending" | "active" | "refused" = "idle",
+  let state: "idle" | "pending" | "active" = "idle",
     id = -1,
     x0 = 0,
     y0 = 0,
@@ -65,7 +64,7 @@ export function drag(
     window.addEventListener("pointercancel", lost, { signal });
   });
   const move = (e: PointerEvent) => {
-    if (e.pointerId !== id || state === "idle" || state === "refused") return;
+    if (e.pointerId !== id || state === "idle") return;
     d.x = e.clientX - x0;
     d.y = e.clientY - y0;
     samples.push({ t: e.timeStamp, x: d.x, y: d.y });
@@ -73,7 +72,6 @@ export function drag(
     if (state === "pending") {
       if (Math.hypot(d.x, d.y) < SLOP) return;
       d.axis = Math.abs(d.x) > Math.abs(d.y) ? "x" : "y";
-      if (h.take && !h.take(d.axis, d)) return void (state = "refused");
       state = "active";
       el.setPointerCapture(e.pointerId);
     }

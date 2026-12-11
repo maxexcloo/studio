@@ -54,7 +54,6 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
         panel.style.transform = `translateY(${y}px)`;
         return true;
       },
-      take: (axis) => axis === "y",
       move: (d) => {
         y = Math.max(0, from + d.y);
         panel.style.transform = `translateY(${y}px)`;

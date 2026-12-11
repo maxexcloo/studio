@@ -11,8 +11,8 @@ const FAR = 110;
 
 /**
  * Drags on the top card, which follows the finger with the stamp it would give. A far drag or a
- * flick right, left or up commits; down opens the details; anything less springs back. Buttons
- * and the take strip keep their own presses.
+ * flick right, left or up commits; down opens the details; anything less springs back. The take
+ * strip keeps its own presses; a button keeps its tap.
  */
 export function swipe(
   card: HTMLElement,
@@ -33,7 +33,7 @@ export function swipe(
   };
   drag(card, {
     start: (e) => {
-      if ((e.target as Element).closest("[data-take], button")) return false;
+      if ((e.target as Element).closest("[data-take]")) return false;
       settling?.stop();
       return true;
     },
@@ -53,21 +53,28 @@ export function swipe(
 }
 
 /**
- * Sends the top card off the way it was judged, from wherever a drag left it. It stays gone until
- * the deck cancels the animation: Motion would write the end state onto the card once its finish
- * event ran, which WebKit runs after the deck has already reset the card for the next one.
+ * Sends a copy of the judged card off into `layer` the way it was judged, from wherever a drag
+ * left it, so the next card takes its place and can be dragged at once.
  */
-export async function flyOut(card: HTMLElement, to: Fling) {
+export function flyOff(card: HTMLElement, to: Fling, layer: HTMLElement) {
   if (reducedMotion.matches) return;
   const m = new DOMMatrix(getComputedStyle(card).transform),
     x = m.m41,
     y = m.m42;
+  const ghost = card.cloneNode(true) as HTMLElement;
+  // A copied clip shows its poster rather than loading again.
+  for (const video of ghost.querySelectorAll("video")) video.removeAttribute("src");
+  layer.append(ghost);
+  // Copied, the card's own entrance and marks' pops would play again.
+  for (const a of ghost.getAnimations({ subtree: true })) a.cancel();
   const end =
     to === "up"
       ? `translate(${x}px, ${-innerHeight}px) rotate(${x / 24}deg)`
       : `translate(${to === "right" ? innerWidth : -innerWidth}px, ${y}px) rotate(${to === "right" ? 12 : -12}deg)`;
-  await card.animate(
-    { transform: [`translate(${x}px, ${y}px) rotate(${x / 24}deg)`, end], opacity: [1, 0] },
-    { duration: 280, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
-  ).finished;
+  ghost
+    .animate(
+      { transform: [`translate(${x}px, ${y}px) rotate(${x / 24}deg)`, end], opacity: [1, 0] },
+      { duration: 280, easing: "cubic-bezier(0.4, 0, 1, 1)" },
+    )
+    .finished.then(() => ghost.remove());
 }

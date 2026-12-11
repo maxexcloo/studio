@@ -1,4 +1,5 @@
 import type { MutationObserverOptions } from "@tanstack/solid-query";
+import { flush } from "solid-js";
 import { toast } from "solid-sonner";
 import { createQueryClient } from "studio-web/core";
 
@@ -55,3 +56,16 @@ export function withRollback<TData, TError, TVars, TContext>(
     onMutate: undefined,
   };
 }
+
+/**
+ * Runs `apply` and shows it before `mutation` starts. Solid Query runs each mutation as an action,
+ * whose transaction takes every write still unflushed when it opens, `onMutate`'s included, and
+ * holds them until the request settles.
+ */
+export const optimistic =
+  <V>(mutation: { mutate: (vars: V) => unknown }, apply: (vars: V) => void) =>
+  (vars: V) => {
+    apply(vars);
+    flush();
+    mutation.mutate(vars);
+  };
