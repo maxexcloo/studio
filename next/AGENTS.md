@@ -19,6 +19,10 @@
 - Phones swipe between the header's pages through the native scroll-snap pager. A page or view whose content swipes sideways (Dream, gallery Review) calls `holdSwipes` while it shows; horizontal scrollers inside pages use `overscroll-x-contain`.
 - On iOS, in Safari or installed, every route change replaces the history entry, so the edge swipe has nothing in Studio to go back into; elsewhere routes push and browser Back steps through pages, the viewer and narrowing. Studio's own Back and Close buttons navigate to their destination, never through history. This replaces the frontend's iOS edge-swipe rule.
 
+### Dismissing
+
+- Every sheet, popup, modal and layer closes on a tap or click on its backdrop, which never reaches the page beneath, and a sheet also closes on a downward drag (`lib/sheet.ts`): from its handle and header always, from its body by touch once scrolled to the top. It follows the finger, then closes past halfway or on a flick, otherwise snaps back. Build these only from `src/ui/` so each gets both; a backdrop needs `cursor-pointer` because iOS sends no click for a tap on a non-interactive element.
+
 ### Solid 2 Quirks
 
 - Writes apply on flush: call `flush()` where you read right after a write.

@@ -25,7 +25,7 @@ export function Layer(props: LayerProps) {
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay class="modal__backdrop modal__backdrop--opaque z-60! hidden animate-[fade_var(--duration-sheet)_var(--ease-out)] md:flex" />
+        <Dialog.Overlay class="modal__backdrop modal__backdrop--opaque z-60! hidden cursor-pointer animate-[fade_var(--duration-sheet)_var(--ease-out)] md:flex" />
         <div class="pointer-events-none fixed inset-0 z-60 flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-10">
           <Dialog.Content
             aria-label={props.label}

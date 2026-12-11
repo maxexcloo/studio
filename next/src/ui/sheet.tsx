@@ -62,13 +62,14 @@ function Panel(
   return (
     <div
       class={[
-        "drawer__content top-(--vvtop)!",
+        // iOS sends no click for a tap on a non-interactive element, so the backdrop needs a pointer cursor to close.
+        "drawer__content top-(--vvtop)! cursor-pointer",
         `drawer__content--${props.placement}`,
         { "md:justify-center": props.placement === "bottom" },
       ]}
     >
       <Dialog.Content
-        ref={[(el: HTMLDivElement) => (panel = el), props.motion.panel]}
+        ref={[(el: HTMLDivElement) => (panel = el), props.motion.panel, props.motion.body]}
         data-placement={props.placement}
         // On phones, focus the panel rather than its first field so the keyboard stays closed.
         onOpenAutoFocus={(e: Event) => {
@@ -79,7 +80,7 @@ function Panel(
           ).focus();
         }}
         class={[
-          "drawer__dialog p-0!",
+          "drawer__dialog cursor-auto p-0!",
           {
             "max-h-[calc(var(--visual-viewport-height)-2.5rem)]! md:mb-6 md:max-w-xl md:rounded-3xl":
               props.placement === "bottom",

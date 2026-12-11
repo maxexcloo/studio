@@ -29,7 +29,7 @@ export function Modal(props: {
   return (
     <Dialog open={props.open} modal={props.modal} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay class="modal__backdrop modal__backdrop--opaque" />
+        <Dialog.Overlay class="modal__backdrop modal__backdrop--opaque cursor-pointer" />
         <div class="modal__backdrop pointer-events-none">
           <div class="modal__container" data-entering="true" data-placement="center">
             <Dialog.Content
