@@ -149,7 +149,11 @@ export function Grid(props: GridProps) {
     requestAnimationFrame(() => requestAnimationFrame(() => tile()?.focus()));
   };
   onSettled(() => registerReveal(reveal));
-  const input = useGridInput(() => props.kind, item, order, reveal);
+  const pin = (id: number) => {
+    const top = built().tops.get(id);
+    if (top !== undefined) anchor = { key: id, top };
+  };
+  const input = useGridInput(() => props.kind, item, order, reveal, pin);
   const { target } = input;
   return (
     <ContextMenu

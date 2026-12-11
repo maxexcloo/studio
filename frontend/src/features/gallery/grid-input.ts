@@ -26,6 +26,7 @@ export function useGridInput(
   item: (id: number) => StoreMedia | undefined,
   order: () => number[],
   focus: (id: number) => void,
+  pin: (id: number) => void,
 ) {
   const navigate = useNavigate();
   const [target, setTarget] = createSignal<StoreMedia>();
@@ -83,7 +84,12 @@ export function useGridInput(
     const [a, b] = [...fingers.values()];
     return Math.hypot(a.x - b.x, a.y - b.y);
   };
-  const step = (bigger: boolean) => {
+  // The tile under the pointer or pinch midpoint keeps its place on screen as the size changes.
+  const step = (bigger: boolean, x: number, y: number) => {
+    const id = Number(
+      document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-id]")?.dataset.id,
+    );
+    if (id) pin(id);
     const sizes = ["s", "m", "l"] as const;
     const at = sizes.indexOf(choices(kind()).tile);
     choose(kind(), {
@@ -96,7 +102,7 @@ export function useGridInput(
     e.preventDefault();
     if (Date.now() - wheeled < 250) return;
     wheeled = Date.now();
-    step(e.deltaY < 0);
+    step(e.deltaY < 0, e.clientX, e.clientY);
   };
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType === "mouse") return;
@@ -133,7 +139,8 @@ export function useGridInput(
     if (fingers.size === 2) {
       const ratio = gap() / span;
       if (!stepped && (ratio > 1.3 || ratio < 0.77)) {
-        step(ratio > 1);
+        const [a, b] = [...fingers.values()];
+        step(ratio > 1, (a.x + b.x) / 2, (a.y + b.y) / 2);
         stepped = true;
       }
       return;
