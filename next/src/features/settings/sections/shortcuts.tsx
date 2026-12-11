@@ -40,9 +40,12 @@ const GROUPS: [string, [string, string][]][] = [
     "Dream",
     [
       ["A", "Accept"],
-      ["S", "Skip"],
+      ["F", "Star"],
+      ["X", "Hide"],
       ["U", "Undo"],
-      ["F D", "Star & Hide"],
+      ["D", "Details"],
+      ["C", "Media Alone"],
+      ["1 – 4", "Pick Take"],
     ],
   ],
   [
