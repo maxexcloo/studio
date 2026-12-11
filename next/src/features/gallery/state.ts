@@ -1,5 +1,5 @@
 // Each gallery's choices, remembered per output: the view, sort, facets and tile size; search is not.
-// Review keeps its own choices apart. Transient narrowing (Similar, a run) is not remembered.
+// Review keeps its own choices apart. Transient narrowing (a run) is not remembered.
 import { createSignal } from "solid-js";
 import type { MediaFilter } from "studio-web/core";
 import type { StoreGalleryFilterInput, StoreView } from "studio-web/types";
@@ -92,25 +92,12 @@ export const clearFilters = (kind: Kind) =>
     saved: undefined,
   });
 
-/** How alike Similar's results must be, remembered for the next Similar. */
-export const STRICTNESS = { close: "Close", similar: "Similar", loose: "Loose" } as const;
-export const SIMILAR_LABELS = {
-  close: "Close to",
-  similar: "Similar to",
-  loose: "Loosely Like",
-} as const;
-export type Strictness = keyof typeof STRICTNESS;
-const [similarity, saveSimilarity] = persisted("similar", { strictness: "similar" as Strictness });
-export const strictness = () => similarity.strictness;
-export const setStrictness = (strictness: Strictness) => saveSimilarity({ strictness });
-
-/** Similar and run narrowing: kept in memory only, so a reload or Back to All drops them. */
+/** Run narrowing: kept in memory only, so a reload or Back to All drops them. */
 type Transient = {
   /** Comma-separated ids, as a link from Chat lists them. */
   ids?: string;
   /** Everything from one chat, or another thread of an origin. */
   thread?: { origin: string[]; ref: string };
-  similar?: { id: number; title: string };
   set?: { id: number; title: string };
   /** A date jump: the list starts at that local day (by `until`) and pages newer items in above. */
   jump?: { day: string; until: number; label: string };
@@ -202,8 +189,6 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     from: c.date ? String(since(c.date)) : undefined,
     "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
     "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,
-    similar: t.similar ? String(t.similar.id) : undefined,
-    strictness: t.similar ? similarity.strictness : undefined,
     set: t.set ? String(t.set.id) : undefined,
     until: t.jump ? String(t.jump.until) : undefined,
     "origin-ref": t.thread?.ref,

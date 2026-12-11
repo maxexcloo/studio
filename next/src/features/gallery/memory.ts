@@ -5,11 +5,11 @@ import { setTransient, transient, type Kind } from "./state";
 
 const narrowed = (kind: Kind) => {
   const t = transient(kind);
-  return !!(t.similar || t.set || t.ids || t.thread || t.jump);
+  return !!(t.set || t.ids || t.thread || t.jump);
 };
 
 /**
- * Narrowing (Similar, a run, a date jump, a thread) takes a history entry, so Back leaves it
+ * Narrowing (a run, a date jump, a thread) takes a history entry, so Back leaves it
  * instead of the page; removing its chip takes the entry back. iOS keeps a single entry, so there it takes none.
  */
 export function useNarrowHistory(kind: () => Kind) {

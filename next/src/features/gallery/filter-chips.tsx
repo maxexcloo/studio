@@ -18,12 +18,7 @@ import {
   LENGTHS,
   RANGES,
   RATINGS,
-  setStrictness,
-  SIMILAR_LABELS,
-  STRICTNESS,
-  strictness,
   VIEWED,
-  type Strictness,
   setTransient,
   transient,
   type Facet,
@@ -89,7 +84,6 @@ export function FilterChips(props: { kind: Kind }) {
     c().comparison ||
     c().originals ||
     c().length !== "any" ||
-    t().similar ||
     t().set ||
     t().ids ||
     t().jump ||
@@ -97,29 +91,6 @@ export function FilterChips(props: { kind: Kind }) {
   return (
     <Show when={any()}>
       <div class="flex gap-2 overflow-x-auto overscroll-x-contain pb-3 [scrollbar-width:none] md:flex-wrap">
-        <Show when={t().similar}>
-          {(s) => (
-            <Chip
-              label={`${SIMILAR_LABELS[strictness()]} ${s().title}`}
-              title="Similarity"
-              onRemove={() => setTransient(props.kind, { ...t(), similar: undefined })}
-              edit={(close) => (
-                <Segmented
-                  label="Similarity"
-                  value={strictness()}
-                  onChange={(v) => {
-                    setStrictness(v);
-                    close();
-                  }}
-                  options={Object.entries(STRICTNESS).map(([value, label]) => ({
-                    value: value as Strictness,
-                    label,
-                  }))}
-                />
-              )}
-            />
-          )}
-        </Show>
         <Show when={t().jump}>
           {(j) => (
             <Chip
