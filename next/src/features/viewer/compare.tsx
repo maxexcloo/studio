@@ -26,7 +26,7 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
               <button
                 type="button"
                 disabled={!s.media}
-                aria-label={`Open ${s.label}`}
+                aria-label={`Show ${s.label}`}
                 aria-current={s.media?.id === props.item.id ? "true" : undefined}
                 onClick={() => s.media && props.onPick(s.media)}
                 class="group flex h-full w-full shrink-0 snap-center flex-col gap-1 rounded-lg p-1 text-white outline-none focus-visible:ring-2 focus-visible:ring-white md:w-auto md:min-w-0 md:flex-1 md:shrink"
