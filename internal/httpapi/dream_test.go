@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"bufio"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
 const dreamAPI = "/api/plugins/dream"
@@ -339,4 +341,41 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 	if len(starts) != 3 || starts[0] || !starts[1] || starts[2] {
 		t.Fatalf("only the continuation should start from the kept clip's last frame: %v", starts)
 	}
+}
+
+// A card whose result was trashed since it was drawn still takes its verdict on what remains, even
+// from a client that still shows the trashed take.
+func TestDreamJudgesACardMissingATrashedResult(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 1}},
+		"taste": {Enabled: true},
+	})
+	events := stream(t, f, "")
+	exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'pair',2,'image','ready','a lantern in fog','New idea',1)`)
+	var media []int64
+	for range 2 {
+		request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"a lantern in fog"}}`, nil, 202).Body.Close()
+		var made struct {
+			ID      int64
+			Results []struct{ ID int64 }
+		}
+		if json.Unmarshal(eventOf(t, events, "job.done").data, &made) != nil || len(made.Results) != 1 {
+			t.Fatal("the card's image was not made")
+		}
+		exec(t, f, `INSERT INTO dream_jobs(card_id,job_id) VALUES (1,?)`, made.ID)
+		media = append(media, made.Results[0].ID)
+	}
+	request(t, f, "DELETE", fmt.Sprintf("/api/media/%d", media[1]), "", nil, 204).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/cards/1/verdict", fmt.Sprintf(`{"action":"members","members":{"%d":"pass","%d":"pass"},"reason":"taste"}`, media[0], media[1]), nil, 204).Body.Close()
+	var status, choices string
+	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT status,(SELECT group_concat(media_id||'='||choice) FROM dream_members WHERE card_id=1) FROM dream_cards WHERE id=1`).Scan(&status, &choices)
+	}); err != nil || status != "decided" || choices != fmt.Sprintf("%d=pass", media[0]) {
+		t.Fatalf("card %q with choices %q: %v", status, choices, err)
+	}
+	// A second verdict on the decided card is a genuine conflict.
+	request(t, f, "PUT", dreamAPI+"/cards/1/verdict", `{"action":"dislike"}`, nil, 409).Body.Close()
 }

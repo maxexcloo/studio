@@ -1,7 +1,7 @@
 // Dream: deck counts and state and the card deck per kind.
 // Verdicts leave the deck at once and come back on failure or Undo.
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import { api } from "studio-web/client";
+import { api, StudioError } from "studio-web/client";
 import { dreamKeys, dreamQueries, type DreamCards, type DreamKind } from "studio-web/dream/queries";
 import type { DreamCard, DreamFeedbackInput, DreamPersonalInput } from "studio-web/types";
 
@@ -47,14 +47,25 @@ const dropCard = (card: DreamCard) =>
 const restoreCard = (card: DreamCard) =>
   patchCards(card, (cards) => [card, ...cards.filter((c) => c.id !== card.id)]);
 
-/** Accept or Hide All: the card leaves at once and returns if Studio refuses. */
+/** A verdict and its Undo run in order. */
+const judging = { id: "dream-verdicts" };
+/**
+ * Accept or Hide All: the card leaves at once and returns if Studio refuses. A card decided
+ * elsewhere already (409) stays gone and the deck refreshes.
+ */
 export const useVerdict = () =>
   useMutation(() => ({
     mutationFn: ({ card, verdict }: { card: DreamCard; verdict: DreamFeedbackInput }) =>
-      api.request("PUT /api/plugins/dream/cards/{id}/verdict", {
-        params: { id: String(card.id) },
-        body: verdict,
-      }),
+      api
+        .request("PUT /api/plugins/dream/cards/{id}/verdict", {
+          params: { id: String(card.id) },
+          body: verdict,
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof StudioError && error.status === 409)) throw error;
+          return queryClient.invalidateQueries({ queryKey: cardsKey(card) });
+        }),
+    scope: judging,
     onMutate: ({ card }) => dropCard(card),
     onError: (_e, { card }) => restoreCard(card),
     onSettled: refreshCounts,
@@ -65,6 +76,7 @@ export const useUndoVerdict = () =>
       api.request("DELETE /api/plugins/dream/cards/{id}/verdict", {
         params: { id: String(card.id) },
       }),
+    scope: judging,
     onMutate: restoreCard,
     onError: (_e, card) => dropCard(card),
     onSettled: refreshCounts,

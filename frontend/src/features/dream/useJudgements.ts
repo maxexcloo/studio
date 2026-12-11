@@ -42,10 +42,15 @@ export function useJudge(onFailed: (judgement: Judgement) => void) {
           body: { count: variationCount },
           params: cardParams(card),
         });
-      return api.request("PUT /api/plugins/dream/cards/{id}/verdict", {
-        body: dreamFeedback(judgement),
-        params: cardParams(card),
-      });
+      // A card decided elsewhere already (409) just leaves the deck.
+      return api
+        .request("PUT /api/plugins/dream/cards/{id}/verdict", {
+          body: dreamFeedback(judgement),
+          params: cardParams(card),
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof StudioError && error.status === 409)) throw error;
+        });
     },
     scope,
     onError: (error, judgement) => {

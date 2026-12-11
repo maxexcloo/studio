@@ -45,9 +45,6 @@ type choice struct {
 
 func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 	n := float64(len(ids))
-	if len(ids) == 0 {
-		return nil, errConflict
-	}
 	if v.Reason != "" && (!slices.Contains(passReasons, v.Reason) || (v.Action != "dislike" && v.Action != "neither" && v.Action != "members")) {
 		return nil, errVerdict
 	}
@@ -106,12 +103,11 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 			}
 		}
 	case "members":
-		if len(v.Members) != len(ids) {
-			return nil, errVerdict
-		}
-		for id, verdict := range v.Members {
+		// A result trashed since the card was drawn may still carry a choice; it is ignored.
+		for _, id := range ids {
+			verdict, ok := v.Members[id]
 			weight := map[string]float64{"keep": 1, "like": 2, "pass": pass}[verdict]
-			if !slices.Contains(ids, id) || (weight == 0 && verdict != "pass") {
+			if !ok || (weight == 0 && verdict != "pass") {
 				return nil, errVerdict
 			}
 			out[id] = choice{verdict, weight / n}
@@ -186,12 +182,11 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 	if c.teaches, err = s.teaching(ctx, account, c.teaches); err != nil {
 		return out, err
 	}
+	// The verdict judges the results the card holds now, which are fewer than its members once
+	// one is trashed.
 	ids, err := resultIDs(ctx, tx, id, account)
 	if err != nil {
 		return out, err
-	}
-	if len(ids) != c.Members {
-		return out, errConflict
 	}
 	choices, err := vote.choose(ids)
 	if err != nil {
@@ -563,6 +558,9 @@ func (s *service) more(w http.ResponseWriter, r *http.Request, a store.Account) 
 			kept, err := s.decide(ctx, tx, a.ID, id, feedback{Action: "keep"})
 			if err != nil {
 				return err
+			}
+			if len(kept.kept) == 0 {
+				return errConflict
 			}
 			outcome = &kept
 			input.MediaID = kept.kept[0]
