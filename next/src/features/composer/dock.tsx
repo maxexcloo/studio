@@ -19,6 +19,7 @@ import { addReference, composer, draft, recreate, switchKind, updateDraft } from
 import { PromptMentions } from "./mentions";
 import { PromptTools } from "./prompt-tools";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
+import { useSharedImage } from "./share";
 import { sent, useGenerate } from "./submit";
 
 const load = () => import("./panel");
@@ -66,6 +67,7 @@ export function Dock() {
   const navigate = useNavigate();
   const upload = useUpload();
   const [dragging, setDragging] = createSignal(false);
+  useSharedImage();
   const open = () => location.pathname.startsWith("/create");
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,

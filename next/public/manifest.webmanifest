@@ -15,8 +15,16 @@
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "share_target": {
-    "action": "/next/create",
-    "method": "GET",
-    "params": { "text": "text", "url": "url" }
+    "action": "/next/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "image",
+          "accept": ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/webm"]
+        }
+      ]
+    }
   }
 }

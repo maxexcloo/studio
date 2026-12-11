@@ -156,6 +156,11 @@ func TestOIDCCookieSession(t *testing.T) {
 	if shared.Header.Get("Location") != "/images" {
 		t.Fatalf("signed-out share went to %q", shared.Header.Get("Location"))
 	}
+	nextShared := request(t, f, "POST", "/next/share", "", nil, http.StatusSeeOther)
+	nextShared.Body.Close()
+	if nextShared.Header.Get("Location") != "/next/images" {
+		t.Fatalf("signed-out share into the next app went to %q", nextShared.Header.Get("Location"))
+	}
 	// Browser failures return to the app on Studio's own origin, even when the state names elsewhere.
 	signInResult := func(state, want string) {
 		t.Helper()
