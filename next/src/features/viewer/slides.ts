@@ -72,6 +72,19 @@ export function slideContent(
   });
 }
 
+/**
+ * Calls `use` with the index of the slide shown or, once a swipe lets go, the one it moves to:
+ * PhotoSwipe changes its current slide only when the animation ends.
+ */
+export function onSlide(viewer: PhotoSwipe, use: (index: number) => void) {
+  let shown = -1;
+  const follow = () => {
+    if (viewer.potentialIndex !== shown) use((shown = viewer.potentialIndex));
+  };
+  viewer.on("change", follow);
+  viewer.on("moveMainScroll", follow);
+}
+
 /** Our own gestures replace PhotoSwipe's tap actions; `inset` is the details panel's width. */
 export const viewerOptions = (
   dataSource: SlideData[],

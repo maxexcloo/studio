@@ -1,24 +1,9 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "../fixtures";
-import { chooseView, closeViewer, tile, viewerReady } from "./helpers";
+import { chooseView, closeViewer, swipe, tile, viewerReady } from "./helpers";
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
-
-/** A one-finger sideways swipe at a height, through Chromium's touch input. */
-async function swipe(page: Page, leftwards: boolean, y: number) {
-  const cdp = await page.context().newCDPSession(page);
-  const [from, to] = leftwards ? [340, 50] : [50, 340];
-  const touch = (x: number) => [{ x, y, id: 1 }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touch(from) });
-  for (let i = 1; i <= 10; i++)
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: touch(from + ((to - from) * i) / 10),
-    });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
-}
 
 test("A sideways swipe moves between pages, except where cards take it", async ({
   page,
