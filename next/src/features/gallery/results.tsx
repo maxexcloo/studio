@@ -1,14 +1,16 @@
-import { createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
 import type { StoreJob } from "studio-web/types";
 
 import { dayLabel } from "../../lib/format";
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
-import { usePreferences } from "../../queries/settings";
+import { hasPlugin, useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
+import { stale } from "../queue/model";
 import { page } from "../shell/pages";
+import { warmPages } from "../shell/warm";
 import { differences } from "./differences";
 import { Grid } from "./grid";
 import { GalleryKeys } from "./keys";
@@ -56,6 +58,12 @@ export function Results(props: {
         }
       : filterOf(props.kind, c(), t);
   });
+  const me = useMe();
+  // Once Images has settled and the browser is idle, the other pages' data is fetched.
+  createEffect(
+    () => props.kind === "image" && list.isSuccess && me.isSuccess,
+    (ready) => (ready ? warmPages(hasPlugin(me, "dream")) : undefined),
+  );
   const jobs = useQueueJobs(),
     previews = usePreviews(),
     prefs = usePreferences(),
@@ -81,6 +89,7 @@ export function Results(props: {
         j.kind === props.kind &&
         ACTIVE.includes(j.status) &&
         !upscaling(j) &&
+        !stale(j) &&
         (c().generating || j.status === "failed"),
     ),
   );

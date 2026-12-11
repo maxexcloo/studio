@@ -24,6 +24,10 @@ const RANK: Record<string, number> = {
 const isDream = (job: StoreJob) => job.origin === "dream";
 const rank = (job: StoreJob) =>
   RANK[job.status] + (isDream(job) && job.status === "queued" ? 1 : 0);
+/** A failure older than a day stops showing in the gallery and on the queue button; the queue's list keeps it. */
+export const stale = (j: StoreJob) =>
+  j.status === "failed" && Date.now() - j.updatedAt > 86_400_000;
+
 /** Running first, then waiting in line order with Dream's after your own, then failed newest first. */
 const byQueueOrder = (a: StoreJob, b: StoreJob) =>
   rank(a) - rank(b) ||
