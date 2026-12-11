@@ -16,6 +16,7 @@ import { Dock } from "../composer/dock";
 import { narrowFromLink } from "../gallery/state";
 import { ConnectRadiance } from "../settings/connect-radiance";
 import { ReportDialog } from "../viewer/report";
+import { trackFinishedAway } from "./finished-away";
 import { InstallSheet } from "./install";
 import { Pager } from "./pager";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
@@ -24,6 +25,7 @@ import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
 
 const search = new URLSearchParams(location.search);
+trackFinishedAway();
 
 export function App(props: { children: JSX.Element }) {
   return (
