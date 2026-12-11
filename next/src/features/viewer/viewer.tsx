@@ -17,6 +17,7 @@ import { revealTile } from "../gallery/reveal";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { viewerPath } from "./link";
+import { extend, later, loaded, loadNear } from "./paging";
 import { usePosition } from "./position";
 import { ready } from "./rows";
 import { modal, onSlide, slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
@@ -33,6 +34,7 @@ export default function Viewer() {
     marks = useMarks();
   const kind = (): Kind => (location.pathname.startsWith("/videos") ? "video" : "image");
   const source = useMediaList(() => filterOf(kind(), choices(kind()), transient(kind())));
+  const paged = createMemo(() => loaded(source));
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
   const [ui, setUi] = createSignal(true);
   const [strip, setStrip] = createSignal(false);
@@ -42,7 +44,7 @@ export default function Viewer() {
   const [video, setVideo] = createSignal<HTMLVideoElement>();
   const [following, setFollowing] = createSignal<StoreJob>();
   const id = () => Number(params.id);
-  const position = usePosition(kind, list, id);
+  const position = usePosition(kind, paged, id, () => source.hasNextPage);
   const item = createMemo(() => list().find((m) => m.id === id()) ?? cachedMedia(id()));
   const wide = () => desktop() && layout.panel;
   const job = () => {
@@ -56,6 +58,7 @@ export default function Viewer() {
   let pswp: PhotoSwipe | undefined,
     items: StoreMedia[] = [];
   const zoom = zoomShortcuts(() => pswp);
+  const loadMore = () => pswp && loadNear(source, pswp.currIndex, items.length);
   const openMenu = (name: string) =>
     document.querySelector<HTMLElement>(`[data-menu="${name}"]`)?.click();
   const star = (m: StoreMedia, x = innerWidth / 2, y = innerHeight / 2) => {
@@ -81,9 +84,7 @@ export default function Viewer() {
   const listed = createMemo(() => !source.isPending);
   createEffect(listed, (ready) => {
     if (!ready) return;
-    const pages = untrack(() =>
-      source.isSuccess ? (source.data?.pages.flatMap((p) => p.items ?? []) ?? []) : [],
-    );
+    const pages = untrack(paged);
     const start = pages.find((m) => m.id === untrack(id)) ?? cachedMedia(untrack(id));
     if (start) return show(start, pages);
     let close: (() => void) | undefined,
@@ -109,8 +110,7 @@ export default function Viewer() {
     onSlide(viewer, (i) => {
       navigate(viewerPath(items[i]), { replace: true, scroll: false });
       setLast(i === items.length - 1);
-      if (i > items.length - 4 && source.hasNextPage && !source.isFetchingNextPage)
-        void source.fetchNextPage();
+      loadNear(source, i, items.length);
     });
     viewer.on("close", () => {
       if (!pswp) return;
@@ -170,22 +170,12 @@ export default function Viewer() {
   }
 
   // New pages join the open list at its end.
-  createEffect(
-    () => (source.isSuccess ? (source.data?.pages.flatMap((p) => p.items ?? []) ?? []) : []),
-    (pages) => {
-      if (!pswp) return;
-      const more = pages.filter(
-        (m) =>
-          !m.deletedAt &&
-          !items.some((x) => x.id === m.id) &&
-          m.createdAt < items.at(-1)!.createdAt,
-      );
-      if (!more.length) return;
-      items.push(...more);
-      (pswp.options.dataSource as SlideData[]).push(...more.map(slide));
-      setList([...items]);
-    },
-  );
+  createEffect(paged, (pages) => {
+    if (!pswp) return;
+    extend(pswp, items, later(items, pages));
+    setList([...items]);
+    loadMore();
+  });
   // Links to another item move the open viewer.
   createEffect(id, (n) => {
     const m = items.find((x) => x.id === n) ?? cachedMedia(n);
