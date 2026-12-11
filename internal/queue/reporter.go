@@ -25,6 +25,7 @@ func (r *Reporter) started() error {
 }
 
 func (r *Reporter) Progress(progress int) error {
+	r.run.hear()
 	q := r.queue
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
@@ -44,6 +45,7 @@ func (r *Reporter) Progress(progress int) error {
 }
 
 func (r *Reporter) Partial(index, step int, preview Preview) {
+	r.run.hear()
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
 	if err := r.started(); err != nil {
@@ -78,6 +80,9 @@ func (r *Reporter) Submitted() {
 	})
 }
 
+// Waiting records that Radiance still holds the run in its queue, which the deadline doesn't count.
+func (r *Reporter) Waiting() { r.run.hear() }
+
 // Submit lets an in-flight request return a cancellable ID even if the user cancels.
 func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, error) {
 	defer r.Submitted()
@@ -108,5 +113,6 @@ func (r *Reporter) Resubmit() (bool, error) {
 }
 
 func (r *Reporter) Save(ctx context.Context, input media.Input) error {
+	r.run.hear()
 	return r.batch.Add(ctx, input)
 }

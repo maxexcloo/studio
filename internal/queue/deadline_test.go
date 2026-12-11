@@ -66,8 +66,62 @@ func TestRunPastItsDeadlineIsStoppedAndFails(t *testing.T) {
 		time.Sleep(2 * time.Minute)
 		synctest.Wait()
 		got, err := db.Job(ctx, account.ID, job.ID)
-		if err != nil || got.Status != "failed" || got.Error != "Radiance didn't finish within 60 minutes." || !provider.cancelled.Load() {
+		if err != nil || got.Status != "failed" || got.Error != "Radiance reported nothing on this run for 60 minutes." || !provider.cancelled.Load() {
 			t.Fatalf("job past its deadline: %+v %v, cancelled %v", got, err, provider.cancelled.Load())
+		}
+	})
+}
+
+// waiter stays in Radiance's queue, reporting that it waits, until the test stops it.
+type waiter struct{}
+
+func (waiter) Run(ctx context.Context, _ store.Job, reporter *queue.Reporter) error {
+	reporter.Submitted()
+	ticker := time.NewTicker(10 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			reporter.Waiting()
+		}
+	}
+}
+
+func (waiter) Cancel(context.Context, store.Job) error { return nil }
+
+func TestRunWaitingInRadianceOutlivesItsDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		dir := t.TempDir()
+		db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		hub := events.New()
+		files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": waiter{}})
+		defer func() {
+			cancel()
+			q.Wait()
+			db.Close()
+		}()
+		account, err := db.Account(ctx, "fixture", "Fixture")
+		if err != nil {
+			t.Fatal(err)
+		}
+		job, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "flux", Request: []byte(`{"prompt":"a gum tree"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(3 * time.Hour)
+		synctest.Wait()
+		if got, _ := db.Job(ctx, account.ID, job.ID); got.Status != "running" {
+			t.Fatalf("a run Radiance still reports on is %s", got.Status)
 		}
 	})
 }
