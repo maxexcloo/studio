@@ -1,13 +1,19 @@
-import { Clapperboard, Download, Paperclip, RefreshCw } from "lucide";
+import { Download } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 import { toast } from "solid-sonner";
 import type { RedditPost } from "studio-web/reddit";
 
 import { ago } from "../../lib/format";
-import { importRedditMedia, useRedditPost, useRedditSite } from "../../queries/browse";
+import {
+  importRedditMedia,
+  useRedditMetadata,
+  useRedditPost,
+  useRedditSite,
+} from "../../queries/browse";
 import { Spinner } from "../../ui/empty";
+import { Embedded } from "./embedded";
 import { ExternalViewer, type ExternalItem } from "./external-viewer";
-import { useImported, type Use } from "./use";
+import { useImported, USES } from "./use";
 
 /** Imports every image and video of a post as one run. */
 export async function importPost(p: RedditPost) {
@@ -37,12 +43,6 @@ function Comments(props: { post: RedditPost }) {
     </Show>
   );
 }
-
-const USES: { use: Use; label: string; icon: typeof Download }[] = [
-  { use: "animate", label: "Animate", icon: Clapperboard },
-  { use: "recreate", label: "Recreate", icon: RefreshCw },
-  { use: "reference", label: "Reference", icon: Paperclip },
-];
 
 /** Posts in the viewer, stepping through each one's images and videos in turn. */
 export function PostsViewer(props: {
@@ -109,7 +109,7 @@ export function PostsViewer(props: {
                 toast.success(`Imported ${initialPost.media!.length} to Images`);
               }),
           },
-          ...USES.map((u) => ({
+          ...USES.filter((u) => u.use !== "import").map((u) => ({
             label: u.label,
             icon: u.icon,
             busy: busy(),
@@ -120,6 +120,10 @@ export function PostsViewer(props: {
       }}
       details={(i) => {
         const post = () => shown()[i]!.post;
+        const embedded = useRedditMetadata(() => {
+          const { media } = shown()[i]!;
+          return media.kind === "video" ? undefined : media.path;
+        });
         return (
           <div class="flex flex-col gap-3 pb-4 text-sm">
             <p class="font-medium">{post().title}</p>
@@ -158,6 +162,7 @@ export function PostsViewer(props: {
                 </a>
               )}
             </Show>
+            <Embedded metadata={embedded.data?.metadata} />
             <Comments post={post()} />
           </div>
         );

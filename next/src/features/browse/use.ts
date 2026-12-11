@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import { Clapperboard, Download, Paperclip, RefreshCw, type IconNode } from "lucide";
 import { toast } from "solid-sonner";
 import type { StoreMedia } from "studio-web/types";
 
@@ -6,11 +7,11 @@ import { addItemReference, animate, recreate } from "../composer/draft";
 import { setBrowsing } from "./open";
 
 export type Use = "import" | "animate" | "recreate" | "reference";
-export const USES: { use: Use; label: string }[] = [
-  { use: "import", label: "Import" },
-  { use: "animate", label: "Animate" },
-  { use: "recreate", label: "Recreate" },
-  { use: "reference", label: "Reference" },
+export const USES: { use: Use; label: string; icon: IconNode }[] = [
+  { use: "import", label: "Import", icon: Download },
+  { use: "animate", label: "Animate", icon: Clapperboard },
+  { use: "recreate", label: "Recreate", icon: RefreshCw },
+  { use: "reference", label: "Reference", icon: Paperclip },
 ];
 
 /** What happens after an import: stay and say so, or carry the item into the composer. */

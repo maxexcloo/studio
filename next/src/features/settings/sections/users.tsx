@@ -1,9 +1,9 @@
 import { Ellipsis } from "lucide";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
-import type { StoreAdminAccount } from "studio-web/types";
+import type { StoreAdminAccount, StoreOwnerStats } from "studio-web/types";
 
-import { count } from "../../../lib/format";
-import { useAdmin, useAdminChange } from "../../../queries/admin";
+import { bytes, count } from "../../../lib/format";
+import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Icon } from "../../../ui/icon";
@@ -23,10 +23,27 @@ const generate = () =>
     "-",
   );
 
+/** The gallery's size and the last 30 days' work, for a line under the name. */
+const usage = (o?: StoreOwnerStats) =>
+  o
+    ? [
+        o.images && count(o.images, "Image"),
+        o.videos && count(o.videos, "Video"),
+        o.bytes && bytes(o.bytes),
+        o.recent.images + o.recent.videos && `${o.recent.images + o.recent.videos} in 30 days`,
+        o.recent.cloudJobs && count(o.recent.cloudJobs, "Cloud Job"),
+        o.recent.gpuMilliseconds &&
+          `${Math.max(1, Math.round(o.recent.gpuMilliseconds / 60_000))} GPU min`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
 /** Users: everyone with an account, their group and role. */
 export default function Users() {
   const admin = useAdmin();
   const change = useAdminChange();
+  const owners = useOwners();
   const [dialog, setDialog] = createSignal<Dialog>();
   const groupName = (id: string | null) =>
     admin.data?.groups?.find((g) => g.id === id)?.name ?? "No Group";
@@ -58,6 +75,9 @@ export default function Users() {
                   {a.identity} ·{" "}
                   {a.role === "administrator" ? "Administrator" : groupName(a.groupId)}
                 </p>
+                <Show when={usage(owners.data?.find((o) => o.accountId === a.id))}>
+                  {(line) => <p class="truncate text-xs text-muted">{line()}</p>}
+                </Show>
               </div>
               <Menu
                 label={`${a.name}'s actions`}

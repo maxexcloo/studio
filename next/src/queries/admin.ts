@@ -18,6 +18,9 @@ export const useAdmin = () => useQuery(() => queries.admin());
 export const useDreamPolicy = () => useQuery(() => dreamQueries.policy());
 export const useAdminJobs = () =>
   useQuery(() => ({ ...settingsQueries.jobs(), select: (jobs) => jobs ?? [] }));
+export const useOwners = () =>
+  useQuery(() => ({ ...settingsQueries.owners(), select: (owners) => owners ?? [] }));
+export const useMaintenance = () => useQuery(() => settingsQueries.maintenance());
 export const useFailed = () => useQuery(() => settingsQueries.failed());
 /** Results by model and day over `days`, for one account's ID or everyone's (empty owner). */
 export const useUsage = (days: () => number, owner: () => string = () => "") =>

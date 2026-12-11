@@ -64,8 +64,9 @@ export const useMe = () => useQuery(() => meQuery);
 type MeQuery = ReturnType<typeof useMe>;
 /** Whether the signed-in account administers Studio. */
 export const isAdmin = (me: MeQuery) => me.data?.role === "administrator";
-/** Whether Studio runs a plugin; an optional part hides while it doesn't. */
-export const hasPlugin = (me: MeQuery, id: string) => !!me.data?.enabledPlugins?.includes(id);
+/** Whether Studio runs a plugin and the account's group allows it; an optional part hides while it doesn't. */
+export const hasPlugin = (me: MeQuery, id: string) =>
+  !!me.data?.enabledPlugins?.includes(id) && me.data.access.features?.[id] !== false;
 export const usePreferences = () => useQuery(() => queries.preferences());
 export const useAppSettings = () =>
   useQuery(() => ({ ...settingsQueries.configuration(), select: (list) => list ?? [] }));
