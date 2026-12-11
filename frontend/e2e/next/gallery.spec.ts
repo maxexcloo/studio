@@ -4,7 +4,9 @@ import {
   chooseView,
   closeViewer,
   onePage,
+  closeFilters,
   openFilters,
+  pickFilter,
   pick,
   searchGallery,
   selectionBar,
@@ -39,8 +41,8 @@ test("Star in the viewer, then the Starred filter keeps only starred items", asy
   await closeViewer(page);
 
   const filters = await openFilters(page);
-  await filters.getByText("Starred", { exact: true }).click();
-  await filters.getByRole("button", { name: "Close", exact: true }).click();
+  await pickFilter(filters, "Rating", "Starred");
+  await closeFilters(filters);
   await expect(tile(page, starred!)).toBeVisible();
   await expect(tile(page, other!)).toBeHidden();
   await page.getByRole("button", { name: "Remove Starred", exact: true }).click();
@@ -258,8 +260,8 @@ test("The Finished Only filter hides unfinished work, leaving finished media @sh
   await expect(tile(page, done!)).toBeVisible();
   await expect(waiting).toBeVisible();
   const filters = await openFilters(page);
-  await filters.getByText("Finished Only", { exact: true }).click();
-  await filters.getByRole("button", { name: "Close", exact: true }).click();
+  await pickFilter(filters, "Work", "Finished Only");
+  await closeFilters(filters);
   await expect(waiting).toBeHidden();
   await expect(tile(page, done!)).toBeVisible();
 });

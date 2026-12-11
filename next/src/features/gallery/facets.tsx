@@ -103,26 +103,12 @@ function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFacetValue[
 }
 
 /** The facets that would narrow the list: more than one value, or one already chosen. */
-export function Facets(props: { kind: Kind }) {
-  const facets = useFacets(() => filterOf(props.kind, choices(props.kind), transient(props.kind)));
-  const c = () => choices(props.kind);
-  const shown = () =>
+export function useShownFacets(kind: () => Kind) {
+  const facets = useFacets(() => filterOf(kind(), choices(kind()), transient(kind())));
+  return () =>
     (Object.keys(TITLES) as Facet[]).filter(
-      (f) => (facets.data?.[KEYS[f]]?.length ?? 0) > 1 || c()[f].length,
+      (f) => (facets.data?.[KEYS[f]]?.length ?? 0) > 1 || choices(kind())[f].length,
     );
-  return (
-    <For each={shown()}>
-      {(f) => (
-        <section class="space-y-2">
-          <h3 class="text-sm font-medium">
-            {TITLES[f]}
-            {f === "tag" ? "s" : ""}
-          </h3>
-          <FacetValues kind={props.kind} facet={f} values={facets.data?.[KEYS[f]] ?? []} />
-        </section>
-      )}
-    </For>
-  );
 }
 
 export function FacetEdit(props: { kind: Kind; facet: Facet }) {

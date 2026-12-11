@@ -28,15 +28,10 @@ const VIEWS: [string, string][] = [
   ["uploads", "Uploads"],
   ["trash", "Trash"],
 ];
-const TILES = [
-  ["s", "Small"],
-  ["m", "Medium"],
-  ["l", "Large"],
-] as const;
 const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
-/** The View menu: views, saved views, collections, Save View and Tile Size; its button shows the view and its count, named by the view alone. */
+/** The View menu: views, saved views, collections and Save View; its button shows the view and its count, named by the view alone. */
 export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
   const me = useMe(),
@@ -70,12 +65,6 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       .filter(Boolean)
       .join(" · ") || noun();
   const viewItems = (): MenuItem[] => [
-    ...TILES.map(([v, l], i) => ({
-      section: i ? undefined : "Tile Size",
-      label: l,
-      checked: c().tile === v,
-      onSelect: () => choose(props.kind, { tile: v }),
-    })),
     ...VIEWS.filter(([v]) => v !== "comparisons" || hasPlugin(me, "compare")).map(([v, l], i) => ({
       divider: i === 0,
       label: l === "All" ? `All ${noun()}` : l,
@@ -109,7 +98,11 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           label: "Name",
           action: "Save",
           initial: autoName(),
-          run: (name) => void saveView.mutate({ name, filters: viewFilters(props.kind, c()) }),
+          run: (name) =>
+            void saveView.mutate({
+              name,
+              filters: viewFilters(props.kind, c()),
+            }),
         }),
     },
     ...(saved()
