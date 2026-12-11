@@ -1,18 +1,16 @@
 import { Portal } from "@solidjs/web";
 import { ChevronDown, Download, EyeOff, RotateCcw, Star, Trash2, X } from "lucide";
 import { Show } from "solid-js";
-import { toast } from "solid-sonner";
 import type { StoreJob, StoreMedia } from "studio-web/types";
 
-import { count } from "../../lib/format";
 import { useCancel, useRetry } from "../../queries/jobs";
-import { useBulk, usePurge, useRestore } from "../../queries/media";
+import { usePurge, useRestore } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { useItemActions } from "./actions";
+import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
-import { noop } from "./item-jobs";
 import { selectAll } from "./select-all";
 import {
   AnimateMenu,
@@ -34,43 +32,17 @@ export function SelectionBar(props: {
   jobs: StoreJob[];
   trash: boolean;
 }) {
-  const bulk = useBulk(),
-    restore = useRestore(),
+  const restore = useRestore(),
     purge = usePurge(),
     cancel = useCancel(),
     retry = useRetry();
   const actions = useItemActions();
   const ids = () => [...selection(props.kind)];
-  // Media IDs, loaded or not (Select All reaches past the loaded pages); work tiles are negative.
-  const media = () => ids().filter((id) => id > 0);
+  const { media, run, remove } = useBulkRun(() => props.kind);
   const picked = () => props.items.filter((m) => selection(props.kind).has(m.id));
   const pickedJobs = () => props.jobs.filter((j) => selection(props.kind).has(-j.id));
   const failedJobs = () => props.jobs.filter((j) => j.status === "failed");
   const keep = (failed: number[]) => setSelection(props.kind, failed);
-
-  const run = (action: "star" | "hide" | "trash") => {
-    const list = media();
-    void bulk.mutate({ action, ids: list }).then((results) => {
-      const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
-      keep(failed);
-      if (action === "hide")
-        toast(`${count(list.length, "Item")} Hidden`, {
-          action: {
-            label: "Undo",
-            onClick: () => void bulk.mutate({ action: "neutral", ids: list }),
-          },
-        });
-      if (action === "trash")
-        toast(`Moved ${count(list.length, "Item")} to Trash`, {
-          action: {
-            label: "Undo",
-            onClick: () => void bulk.mutate({ action: "restore", ids: list }),
-          },
-        });
-      if (!failed.length && action !== "star") setSelecting(props.kind, false);
-    }, noop);
-  };
-  const remove = () => run("trash");
   const each = (fn: (m: StoreMedia) => void) => () => {
     picked().forEach(fn);
     keep([]);
