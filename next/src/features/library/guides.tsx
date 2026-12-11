@@ -1,5 +1,5 @@
 import { Plus } from "lucide";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { useLibraryItems } from "../../queries/library";
@@ -38,7 +38,9 @@ export function Guides() {
           New Guide
         </Button>
       </Toolbar>
-      <Heading>{count(shown().length, "Guide")}</Heading>
+      <Show when={shown().length}>
+        <Heading>{count(shown().length, "Guide")}</Heading>
+      </Show>
       <Rows>
         <For each={shown()} fallback={<Nothing noun="guides" filtered={!!q().trim()} />}>
           {(g) => (

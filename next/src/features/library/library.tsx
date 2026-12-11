@@ -59,7 +59,7 @@ const SECTIONS: Section[] = [
     view: Prompts,
   },
 ];
-const [last, saveLast] = persisted("library", { section: "prompts" });
+const [last, saveLast] = persisted("library", { section: "" });
 
 /** Library: a large modal on desktop and a full-screen layer on phones; sections mount on first visit and keep their scroll. */
 export default function Library() {
