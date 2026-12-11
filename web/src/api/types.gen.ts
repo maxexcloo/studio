@@ -2765,9 +2765,9 @@ export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null;
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
 
-export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "layout"?: StoreLayout; "motion"?: StoreMotion; "theme"?: StoreTheme; };
+export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "layout"?: StoreLayout; "motion"?: StoreMotion; "preset"?: StorePreset; "theme"?: StoreTheme; };
 
-export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "layout"?: StoreLayout | null; "motion"?: StoreMotion | null; "theme"?: StoreTheme | null; };
+export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "layout"?: StoreLayout | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "theme"?: StoreTheme | null; };
 
 export type StoreCollection = { "count": number; "id": string; "name": string; };
 
@@ -2818,6 +2818,8 @@ export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": 
 export type StorePreferences = { "appearance"?: StoreAppearance; "enhance"?: string; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
 
 export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "enhance"?: string; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
+
+export type StorePreset = "default" | "lavender" | "sky" | "studio";
 
 export type StorePromptRecord = { "field": string; "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; "uses": number; };
 

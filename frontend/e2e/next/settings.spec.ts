@@ -48,10 +48,15 @@ test("Settings groups You then Studio and switches between sections @shared", as
   await expect(title(page, "Workers")).toBeVisible();
 });
 
-test("Appearance saves the theme at once", async ({ page }) => {
+test("Appearance saves the theme to the account at once", async ({ page }) => {
   await open(page, "/settings/appearance");
   await page.getByRole("radio", { name: "Light", exact: true }).click({ force: true });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  // A device without the paint hint, such as a new one, still gets the account's theme.
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("studio:theme")))
+    .toContain("light");
+  await page.evaluate(() => localStorage.removeItem("studio:theme"));
   await page.reload();
   await expect(page.getByRole("radio", { name: "Light", exact: true })).toBeChecked();
   // The account keeps its theme for the other specs.

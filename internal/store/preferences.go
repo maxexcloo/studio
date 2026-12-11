@@ -36,9 +36,20 @@ type Appearance struct {
 	Layout *Layout `json:"layout,omitempty"`
 	// Motion is how fast animations run; unset means standard.
 	Motion *Motion `json:"motion,omitempty"`
+	// Preset is the Solid app's look; unset means studio.
+	Preset *Preset `json:"preset,omitempty"`
 	// Theme is the page surface; unset means default.
 	Theme *Theme `json:"theme,omitempty"`
 }
+
+type Preset string
+
+const (
+	PresetStudio   Preset = "studio"
+	PresetDefault  Preset = "default"
+	PresetSky      Preset = "sky"
+	PresetLavender Preset = "lavender"
+)
 
 type Accent string
 
@@ -120,6 +131,7 @@ func (a Appearance) Valid() bool {
 		choice(a.Corners, CornersSquare, CornersSoft, CornersRound) &&
 		choice(a.Density, DensityCompact, DensityStandard, DensityComfortable) &&
 		choice(a.Layout, LayoutFull, LayoutFixed) &&
+		choice(a.Preset, PresetStudio, PresetDefault, PresetSky, PresetLavender) &&
 		choice(a.Motion, MotionOff, MotionFast, MotionStandard, MotionRelaxed) &&
 		choice(a.Theme, ThemeDefault, ThemeNeutral, ThemeWarm, ThemeCool)
 }

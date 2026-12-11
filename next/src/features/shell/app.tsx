@@ -10,6 +10,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { dark } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
+import { AccountGate } from "../auth/gate";
 import { Browser } from "../browse/browser";
 import { setBrowsing } from "../browse/open";
 import { Dock } from "../composer/dock";
@@ -63,7 +64,9 @@ function Content(props: { children: JSX.Element }) {
       when={location.pathname !== "/sign-in" && !location.pathname.startsWith("/share/")}
       fallback={<Loading>{props.children}</Loading>}
     >
-      <Shell>{props.children}</Shell>
+      <AccountGate>
+        <Shell>{props.children}</Shell>
+      </AccountGate>
     </Show>
   );
 }

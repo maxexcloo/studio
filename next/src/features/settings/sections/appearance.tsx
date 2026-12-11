@@ -4,7 +4,8 @@ import type { StoreMotion } from "studio-web/types";
 
 import { startHud } from "../../../lib/hud";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
-import { MODES, PRESETS, saveTheme, theme, type Theme } from "../../../theme/presets";
+import { useSaveTheme } from "../../../theme/account";
+import { MODES, PRESETS, theme, type Theme } from "../../../theme/presets";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { Group, Row } from "../form";
@@ -17,10 +18,11 @@ const showHud = (on: boolean) => {
   stopHud = on ? startHud() : undefined;
 };
 
-/** Appearance: colour scheme and preset for this device; captions and animations follow the account. */
+/** Appearance: colour scheme, preset, captions and animations, all saved to the account. */
 export default function Appearance() {
   const preferences = usePreferences();
   const save = useSavePreferences();
+  const saveTheme = useSaveTheme();
   return (
     <>
       <Group title="Theme">
@@ -34,7 +36,7 @@ export default function Appearance() {
         </Row>
         <RadioGroup
           value={theme.preset}
-          onChange={(preset) => saveTheme({ preset })}
+          onChange={(preset) => saveTheme({ preset: preset as Theme["preset"] })}
           class="space-y-3 py-4"
         >
           <RadioGroup.Label class="text-base md:text-sm">Preset</RadioGroup.Label>

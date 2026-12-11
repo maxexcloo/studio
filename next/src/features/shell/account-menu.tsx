@@ -4,7 +4,8 @@ import { Loading } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { isAdmin, signOut, useMe } from "../../queries/settings";
-import { MODES, PRESETS, saveTheme, theme } from "../../theme/presets";
+import { useSaveTheme } from "../../theme/account";
+import { MODES, PRESETS, theme } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -17,6 +18,7 @@ const standalone = matchMedia("(display-mode: standalone)").matches;
 export function AccountMenu() {
   const navigate = useNavigate();
   const me = useMe();
+  const saveTheme = useSaveTheme();
   const items = (): MenuItem[] => [
     ...MODES.map((m, i) => ({
       label: m.label,

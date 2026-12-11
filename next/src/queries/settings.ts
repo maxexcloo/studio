@@ -90,7 +90,12 @@ export const useSavePreferences = () =>
       onMutate: (patch) =>
         optimistic<StorePreferences>(
           keys.preferences,
-          (p) => ({ ...p, ...patch }) as StorePreferences,
+          (p) =>
+            ({
+              ...p,
+              ...patch,
+              ...(patch.appearance && { appearance: { ...p.appearance, ...patch.appearance } }),
+            }) as StorePreferences,
         ),
       onError: (_e, _p, context) => context?.rollBack(),
     }),
