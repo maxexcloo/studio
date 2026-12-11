@@ -316,7 +316,10 @@ func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{"library": {Enabled: true},
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}}})
-	request(t, f, "POST", "/api/plugins/civitai/model-versions/11/import", "", nil, 201).Body.Close()
+	if err := library.Import(t.Context(), f.db, []library.Entry{{Kind: "loras", ID: "fixture_v11", Name: "Fixture LoRA",
+		Data: json.RawMessage(`{"modelId":42,"versionId":11}`)}}); err != nil {
+		t.Fatal(err)
+	}
 	ev := stream(t, f, "")
 	request(t, f, "POST", "/api/plugins/civitai/updates/check", "", nil, 202).Body.Close()
 	eventOf(t, ev, "civitai.updates.checked")

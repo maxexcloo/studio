@@ -10,7 +10,6 @@ import { icons } from "../../ui/icons";
 import { ScrollingSegments } from "../../ui/ScrollingSegments";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";
-import { useIsAdmin } from "../auth/AccountGate";
 import { BrowserSelection, useBrowserSelection } from "../gallery/BrowserSelection";
 import { useGalleryColumns } from "../gallery/useGalleryLayout";
 import { ZoomSlider } from "../gallery/ZoomSlider";
@@ -57,7 +56,6 @@ function Browser({
   onPage: (page: CivitaiPage) => void;
   onClose: () => void;
 }) {
-  const admin = useIsAdmin();
   const phone = usePhone();
   const client = useQueryClient();
   const [views, setViews] = useCivitaiViews();
@@ -227,7 +225,7 @@ function Browser({
       onClose={onClose}
     >
       {page.view === "model" ? (
-        <CivitaiModel key={page.id} page={page} admin={admin} onPage={followRelated} />
+        <CivitaiModel key={page.id} page={page} onPage={followRelated} />
       ) : page.view === "media" ? (
         <CivitaiMediaPage id={page.id} onPage={followRelated} onClose={back} />
       ) : page.view === "models" ? (

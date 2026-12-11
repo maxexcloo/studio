@@ -167,7 +167,7 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 		t.Fatalf("media filters did not preserve the cursor: %+v", page)
 	}
 	request(t, f, "GET", c+"/media/8", "", nil, 404).Body.Close()
-	request(t, f, "POST", c+"/model-versions/38/import", "", nil, 201).Body.Close()
+	request(t, f, "POST", c+"/models/42/import", "", nil, 201).Body.Close()
 	request(t, f, "POST", c+"/models/42/link", `{"model":"image-fixture"}`, nil, 200).Body.Close()
 	model := readJSON[struct {
 		Installed bool

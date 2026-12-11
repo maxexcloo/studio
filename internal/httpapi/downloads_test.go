@@ -36,6 +36,8 @@ func TestModelFileDownloads(t *testing.T) {
 				{"id":1,"name":"fixture-pruned.safetensors","type":"Pruned Model"},
 				{"id":2,"name":"fixture.safetensors","type":"Model","primary":true,"downloadUrl":"http://%s/api/download/models/38","hashes":{"SHA256":"%X"}}]}`,
 				r.Host, sum)
+		case "/api/v1/models/42":
+			io.WriteString(w, `{"id":42,"name":"Fixture","type":"LORA","nsfw":false,"modelVersions":[{"id":38,"files":[{"name":"fixture.safetensors","type":"Model"}]}]}`)
 		case "/api/v1/model-versions/39":
 			io.WriteString(w, `{"id":39,"modelId":43,"model":{"name":"Checkpoint","type":"Checkpoint","nsfw":false}}`)
 		case "/api/download/models/38", "/org/repo/resolve/main/other.safetensors":
@@ -94,7 +96,7 @@ func TestModelFileDownloads(t *testing.T) {
 		t.Fatalf("LoRA not installed: %v", err)
 	}
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 409).Body.Close()
-	imported := readJSON[struct{ ID string }](t, request(t, f, "POST", "/api/plugins/civitai/model-versions/38/import", "", nil, 201))
+	imported := readJSON[struct{ ID string }](t, request(t, f, "POST", "/api/plugins/civitai/models/42/import", "", nil, 201))
 	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
 	if imported.ID != "fixture" || len(list.Items) != 1 || list.Items[0].ID != "fixture" || list.Items[0].Version != 1 || !*list.Items[0].Installed {
 		t.Fatalf("Civitai import %q not matched to its installed file: %+v", imported.ID, list.Items)
@@ -202,5 +204,63 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 		"models/fixture-video-frames.rad video ", "models/fixture-video-weights-v4.rad video ltx"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("files %q, want %q", got, want)
+	}
+}
+
+func TestCivitaiFindsInstalledLoraByHash(t *testing.T) {
+	t.Parallel()
+	const weights = "hashed LoRA weights"
+	sum := sha256.Sum256([]byte(weights))
+	hash := hex.EncodeToString(sum[:])
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/model-versions/by-hash/" + hash:
+			io.WriteString(w, `{"id":38,"name":"v1","baseModel":"SDXL 1.0","trainedWords":["ink wash"],"modelId":42,"model":{"name":"Ink","type":"LORA","nsfw":false},
+				"images":[{"url":"https://image.civitai.com/a.jpeg","nsfwLevel":1},{"url":"https://image.civitai.com/b.jpeg","nsfwLevel":16}],"files":[]}`)
+		case "/api/v1/models/42":
+			io.WriteString(w, `{"id":42,"name":"Ink","type":"LORA","description":"<p>Ink &amp; wash</p>","creator":{"username":"painter"},"allowNoCredit":false,"allowCommercialUse":[]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	loras := t.TempDir()
+	for _, name := range []string{"ink.safetensors", "unknown.safetensors"} {
+		content := weights
+		if name == "unknown.safetensors" {
+			content = "other weights"
+		}
+		if err := os.WriteFile(filepath.Join(loras, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
+		Directories: map[string]string{"loras": loras, "models": t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := httptest.NewServer(sidecar.Handler())
+	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close() })
+	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}},
+		map[string]config.Plugin{"library": {Enabled: true},
+			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-key-env": "STUDIO_TEST_CIVITAI"}}},
+		func(s *plugin.Services) { s.Agent = agent.NewClient(api.URL, "fixture-key") })
+	events := stream(t, f, "")
+	request(t, f, "POST", "/api/plugins/civitai/updates/check", "", nil, 202).Body.Close()
+	eventOf(t, events, "civitai.updates.checked")
+	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
+	bySource := map[string]*library.Source{}
+	for _, item := range list.Items {
+		bySource[item.ID] = item.Source
+	}
+	got := bySource["ink"]
+	if got == nil || got.Name != "Ink" || got.BaseModel != "SDXL 1.0" || got.Creator != "painter" || got.Description != "Ink & wash" ||
+		got.Licence != "Credit required · No commercial use" || !slices.Equal(got.TriggerWords, []string{"ink wash"}) ||
+		!slices.Equal(got.Previews, []string{"https://image.civitai.com/a.jpeg"}) || got.URL != "https://civitai.com/models/42?modelVersionId=38" {
+		t.Fatalf("Civitai's facts were not found by hash: %+v", got)
+	}
+	if bySource["unknown"] != nil {
+		t.Fatalf("a file Civitai doesn't know got facts: %+v", bySource["unknown"])
 	}
 }

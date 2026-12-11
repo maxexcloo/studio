@@ -133,7 +133,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},
 			{Method: "POST", Path: "/models/{id}/link", Handler: s.link},
 			{Method: "GET", Path: "/model-versions/{id}", Handler: s.versionDetail},
-			{Method: "POST", Path: "/model-versions/{id}/import", Handler: s.importVersion},
 			{Method: "POST", Path: "/model-versions/{id}/install", Handler: s.install},
 			{Method: "POST", Path: "/updates/check", Handler: s.checkNow},
 			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},

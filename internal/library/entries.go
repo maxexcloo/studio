@@ -28,6 +28,8 @@ type Entry struct {
 	Version     int64           `json:"version"`
 	// Installed says whether a LoRA's file is in Radiance's lora-dir, where Studio can tell.
 	Installed *bool `json:"installed,omitempty"`
+	// Source is what Civitai says of a LoRA's file, from the metadata file beside it in Radiance.
+	Source *Source `json:"source,omitempty"`
 	// Latest is the newest Civitai version of a LoRA's model, and Outdated says the record's is older.
 	Latest   *LatestVersion `json:"latest,omitempty"`
 	Outdated bool           `json:"outdated,omitempty"`

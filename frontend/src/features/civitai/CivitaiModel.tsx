@@ -1,7 +1,6 @@
 import { Anchor, Button, Group, Select, Stack, Text, Title } from "@mantine/core";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "studio-web";
 import { civitaiQueries } from "studio-web/civitai";
 
 import { formatBytes } from "../../ui/bytes";
@@ -27,28 +26,16 @@ const rating = new Intl.NumberFormat("en-AU", { maximumFractionDigits: 2 });
 const permission = (value?: boolean) =>
   value === undefined ? undefined : value ? "Allowed" : "Restricted";
 
-/**
- * One model: what it is, its tags and versions, and the chosen version's sample images.
- * Administrators add a version to Library as a Civitai reference.
- */
+/** One model: what it is, its tags and versions, and the chosen version's sample images. */
 export function CivitaiModel({
   page,
-  admin,
   onPage,
 }: {
   page: CivitaiItemPage;
-  admin: boolean;
   onPage: (page: CivitaiPage) => void;
 }) {
   const query = useQuery(civitaiQueries.model(page.id));
   const [versionId, setVersionId] = useState<number>();
-  const add = useMutation({
-    meta: { inlineError: true },
-    mutationFn: (id: number) =>
-      api.request("POST /api/plugins/civitai/model-versions/{id}/import", {
-        params: { id: String(id) },
-      }),
-  });
   if (query.isPending) return <LoadingState fill label="Loading Model" />;
   if (query.error)
     return <LoadFailed error={query.error}>The model couldn't be loaded.</LoadFailed>;
@@ -115,15 +102,6 @@ export function CivitaiModel({
                 w={{ base: "100%", sm: 320 }}
               />
             )}
-            {admin && (
-              <Button
-                leftSection={<icons.library />}
-                disabled={version.imported || add.isPending}
-                onClick={() => add.mutate(version.id)}
-              >
-                {version.imported ? "In Library" : "Add to Library"}
-              </Button>
-            )}
             <Button
               variant="default"
               leftSection={<icons.image />}
@@ -142,11 +120,6 @@ export function CivitaiModel({
               Open on Civitai
             </Button>
           </Group>
-        )}
-        {add.error && (
-          <Text c="red" size="sm">
-            {add.error.message}
-          </Text>
         )}
         <DetailTable
           title="Model Details"

@@ -281,31 +281,3 @@ func (s *service) versionDetail(w http.ResponseWriter, r *http.Request, a store.
 	v.Imported = imported[id]
 	plugin.JSON(w, 200, v)
 }
-
-func (s *service) importVersion(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
-	}
-	v, ok := s.loadVersion(w, r, a)
-	if !ok {
-		return
-	}
-	name := v.Model.Name
-	if name == "" {
-		name = v.Name
-	}
-	m := model{ID: v.ModelID, Name: name, Type: v.Model.Type,
-		NSFW: v.Model.NSFW == nil || *v.Model.NSFW, Versions: []modelVersion{v.modelVersion}}
-	result, err := s.saveReference(r.Context(), m, v.ID)
-	if errors.Is(err, errNoFile) {
-		plugin.Problem(w, 404, err.Error())
-		return
-	}
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	s.publishImport(r.Context(), result.Kind, result.ID)
-	plugin.JSON(w, 201, result)
-}

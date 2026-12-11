@@ -103,14 +103,16 @@ func (l library) withInstalled(ctx context.Context, items []Entry, query, after 
 		return items, nil
 	}
 	installed := map[string]bool{}
+	sources := map[string]*Source{}
 	for _, file := range listing.Files {
 		if file.Directory == "loras" {
-			installed[strings.TrimSuffix(file.Name, ".safetensors")] = true
+			id := strings.TrimSuffix(file.Name, ".safetensors")
+			installed[id], sources[id] = true, sourceOf(file.Metadata)
 		}
 	}
 	for n := range items {
 		found := installed[items[n].ID]
-		items[n].Installed = &found
+		items[n].Installed, items[n].Source = &found, sources[items[n].ID]
 	}
 	// A file whose record the page leaves out (another page, the search, uncensored) stays out.
 	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -134,7 +136,7 @@ func (l library) withInstalled(ctx context.Context, items []Entry, query, after 
 	for id := range installed {
 		name := radiance.ModelName(id)
 		if id > after && (query == "" || strings.Contains(strings.ToLower(name+" "+id), strings.ToLower(query))) {
-			items = append(items, Entry{Kind: "loras", ID: id, Name: name, Data: json.RawMessage("{}"), Installed: new(true)})
+			items = append(items, Entry{Kind: "loras", ID: id, Name: name, Data: json.RawMessage("{}"), Installed: new(true), Source: sources[id]})
 		}
 	}
 	slices.SortFunc(items, func(a, b Entry) int { return strings.Compare(a.ID, b.ID) })
