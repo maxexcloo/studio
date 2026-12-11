@@ -11,8 +11,8 @@ const FAR = 110;
 
 /**
  * Drags on the top card, which follows the finger with the stamp it would give. A far drag or a
- * flick right, left or up commits; down opens the details; anything less springs back. Buttons
- * and the take strip keep their own presses.
+ * flick right, left or up commits; down opens the details; anything less springs back. The take
+ * strip keeps its own presses; a button keeps its tap.
  */
 export function swipe(
   card: HTMLElement,
@@ -33,7 +33,7 @@ export function swipe(
   };
   drag(card, {
     start: (e) => {
-      if ((e.target as Element).closest("[data-take], button")) return false;
+      if ((e.target as Element).closest("[data-take]")) return false;
       settling?.stop();
       return true;
     },
