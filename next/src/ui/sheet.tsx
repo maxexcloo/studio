@@ -96,7 +96,10 @@ function Panel(
           },
         ]}
       >
-        <div ref={props.motion.handle} class="shrink-0 touch-none px-4 pt-2 md:px-5 md:pt-3">
+        <div
+          ref={props.motion.handle}
+          class="shrink-0 touch-none px-4 pt-2 select-none md:px-5 md:pt-3"
+        >
           <Show when={props.placement === "bottom"}>
             <div class="drawer__handle">
               <div data-slot="drawer-handle-bar" />

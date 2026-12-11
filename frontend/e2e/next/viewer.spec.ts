@@ -232,3 +232,35 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));
   await expect(sides).toHaveCount(0);
 });
+
+/** Drags with the mouse from a point by `dx` and `dy`. */
+async function drag(page: Page, [x, y]: [number, number], dx: number, dy: number) {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 10 });
+  await page.mouse.up();
+}
+
+test("A drag down closes the viewer", async ({ page, request }) => {
+  test.skip(!isPhone(page), "Desktop closes with Escape");
+  await view(page, request);
+  const { width, height } = page.viewportSize()!;
+  await drag(page, [width / 2, height / 2], 0, 300);
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("Dragging the Details sheet's handle down closes it", async ({ page, request }) => {
+  test.skip(!isPhone(page), "Desktop shows Details as a panel");
+  await view(page, request);
+  await action(page, "More").click();
+  await pick(page, "Details");
+  const sheet = page.getByRole("dialog", { name: "Details", exact: true });
+  await expect(sheet).toBeVisible();
+  // A grab while it slides in would hold it there, so press once it has arrived.
+  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const box = (await sheet.getByRole("heading", { name: "Details" }).boundingBox())!;
+  const y = box.y + box.height / 2;
+  // Most of the way down, which closes it whatever the release speed.
+  await drag(page, [box.x + box.width / 2, y], 0, page.viewportSize()!.height - 10 - y);
+  await expect(sheet).toBeHidden();
+});
