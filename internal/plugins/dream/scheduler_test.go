@@ -175,3 +175,46 @@ func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
 		t.Fatalf("Dream should use Radiance's own models when none is configured: %v", err)
 	}
 }
+
+func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	now := time.Now()
+	hour := time.Hour.Milliseconds()
+	// Oldest first: broken fails thrice within six hours; flaky fails twice since it last worked;
+	// stale's first failure is older than six hours.
+	jobs := []struct {
+		model, status string
+		age           int64
+	}{{"broken", "failed", 5}, {"flaky", "done", 5}, {"stale", "failed", 7}, {"broken", "failed", 4}, {"flaky", "failed", 3},
+		{"stale", "failed", 2}, {"broken", "cancelled", 2}, {"broken", "failed", 1}, {"flaky", "failed", 1}, {"stale", "failed", 1}}
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at)
+			VALUES (1,?,'single','image','failed','fixture','fixture',0)`, a.ID); err != nil {
+			return err
+		}
+		for i, j := range jobs {
+			at := now.UnixMilli() - j.age*hour
+			if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at)
+				VALUES (?,?,'image',?,'{}',?,?,?)`, i+1, a.ID, j.model, j.status, at, at); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (1,?)", i+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := service{Store: db}
+	resting, err := s.resting(ctx, a.ID, "image", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.UnixMilli(now.UnixMilli() - 5*hour).Add(restFor)
+	if len(resting) != 1 || !resting["broken"].Equal(want) {
+		t.Fatalf("only the model that failed thrice in a row should rest, until its first failure is six hours old: %v", resting)
+	}
+}

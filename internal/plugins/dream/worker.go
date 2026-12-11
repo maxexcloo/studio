@@ -313,7 +313,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	now := time.Now()
 	var kind string
 	var selected []string
-	var until time.Time
+	var until, rested time.Time
 	var capped, unavailable bool
 	for _, candidate := range kinds {
 		if due := time.UnixMilli(v.ownJob).Add(v.rules.idle(candidate)); v.rules.idle(candidate) > 0 && now.Before(due) {
@@ -335,12 +335,27 @@ func (s *service) step(ctx context.Context, id int64) error {
 			unavailable = true
 			continue
 		}
+		resting, err := s.resting(ctx, id, candidate, now)
+		if err != nil {
+			return err
+		}
+		if selected = slices.DeleteFunc(selected, func(m string) bool { return !resting[m].IsZero() }); len(selected) == 0 {
+			for _, due := range resting {
+				if rested.IsZero() || due.Before(rested) {
+					rested = due
+				}
+			}
+			continue
+		}
 		kind = candidate
 		break
 	}
 	if kind == "" {
 		if !until.IsZero() {
 			return s.wait(ctx, id, state.Version, until, "Dream waits after your most recent generation request")
+		}
+		if !rested.IsZero() {
+			return s.wait(ctx, id, state.Version, rested, "Dream rests models whose last three generations failed")
 		}
 		if capped {
 			return s.limited(ctx, id, state.Version, "Dream has made today’s share")
@@ -488,6 +503,50 @@ func (s *service) withdraw(ctx context.Context, account int64, ids []int64) erro
 		s.Publish(account, "card", map[string]any{"id": id, "status": "withdrawn"})
 	}
 	return nil
+}
+
+// restAfter failures in a row within restFor set a model aside from Dream until the earliest of
+// them is restFor old.
+const (
+	restAfter = 3
+	restFor   = 6 * time.Hour
+)
+
+// resting is when each of the kind's models that Dream sets aside may run again.
+func (s *service) resting(ctx context.Context, account int64, kind string, now time.Time) (map[string]time.Time, error) {
+	type outcome struct {
+		Model  string
+		Failed bool
+		At     int64
+	}
+	var outcomes []outcome
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT j.model,j.status='failed',j.created_at FROM jobs j JOIN dream_jobs d ON d.job_id=j.id
+			WHERE j.account_id=? AND j.kind=? AND j.created_at>=? AND j.status IN ('done','failed') ORDER BY j.id DESC`,
+			account, kind, now.Add(-restFor).UnixMilli())
+		if err != nil {
+			return err
+		}
+		outcomes, err = store.Collect(rows, func(rows *sql.Rows) (outcome, error) {
+			var o outcome
+			err := rows.Scan(&o.Model, &o.Failed, &o.At)
+			return o, err
+		})
+		return err
+	})
+	recent := map[string][]outcome{}
+	for _, o := range outcomes {
+		if len(recent[o.Model]) < restAfter {
+			recent[o.Model] = append(recent[o.Model], o)
+		}
+	}
+	out := map[string]time.Time{}
+	for model, last := range recent {
+		if len(last) == restAfter && !slices.ContainsFunc(last, func(o outcome) bool { return !o.Failed }) {
+			out[model] = time.UnixMilli(last[restAfter-1].At).Add(restFor)
+		}
+	}
+	return out, err
 }
 
 // switchDue is when Dream may change the Radiance image model: once the queue has been idle for the
