@@ -1,9 +1,11 @@
+import { useNavigate } from "@solidjs/router";
 import { WifiOff } from "lucide";
 import { For, Show } from "solid-js";
 
 import { resets } from "../../lib/format";
 import { connection } from "../../queries/events";
 import { useServices } from "../../queries/models";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 
@@ -62,24 +64,39 @@ export function Connection() {
 }
 
 /** Per-kind health, and the cloud's daily usage with its reset time. */
-export function Health() {
-  const services = useServices();
+export function Health(props: { close: () => void }) {
+  const services = useServices(),
+    me = useMe(),
+    navigate = useNavigate();
+  const kinds = () => (
+    <For each={running(services.data ?? undefined)}>
+      {(s) => (
+        <span
+          class="flex items-center gap-1"
+          title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
+        >
+          {KINDS[s.id] ?? s.id}
+          <ServiceState service={s} />
+          {s.queued ? ` · ${s.queued} Queued` : ""}
+        </span>
+      )}
+    </For>
+  );
   return (
     <div class="w-full space-y-1.5 text-xs text-muted">
-      <div class="flex flex-wrap gap-x-4 gap-y-1">
-        <For each={running(services.data ?? undefined)}>
-          {(s) => (
-            <span
-              class="flex items-center gap-1"
-              title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
-            >
-              {KINDS[s.id] ?? s.id}
-              <ServiceState service={s} />
-              {s.queued ? ` · ${s.queued} Queued` : ""}
-            </span>
-          )}
-        </For>
-      </div>
+      <Show
+        when={isAdmin(me)}
+        fallback={<div class="flex flex-wrap gap-x-4 gap-y-1">{kinds()}</div>}
+      >
+        <button
+          type="button"
+          aria-label="Open Workers"
+          onClick={() => (props.close(), navigate("/settings/workers"))}
+          class="flex flex-wrap gap-x-4 gap-y-1 rounded-sm text-left hover:text-foreground"
+        >
+          {kinds()}
+        </button>
+      </Show>
       <For each={(services.data ?? []).filter((s) => s.usage)}>
         {(s) => (
           <p class="tabular-nums">

@@ -1,8 +1,9 @@
 import { Ellipsis, Pause, Play } from "lucide";
-import { createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
 import {
   useClearFailed,
+  useMove,
   usePauseQueue,
   useQueueJobs,
   useQueueState,
@@ -14,9 +15,10 @@ import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { createReorder } from "./drag";
 import { GroupRow } from "./group";
 import { Connection } from "./health";
-import { entries } from "./model";
+import { entries, linePositions, movable, newPositions, shifted } from "./model";
 import { JobRow, type RowContext } from "./rows";
 
 function Jobs(props: { close: () => void }) {
@@ -24,22 +26,48 @@ function Jobs(props: { close: () => void }) {
     state = useQueueState();
   const ctx = (): RowContext => ({
     held: state.data?.heldGroups ?? [],
+    line: linePositions(jobs.data ?? []),
+    shift: (id, by) => move.mutate(shifted(jobs.data ?? [], id, by)),
     close: props.close,
   });
-  const rows = createMemo(() => entries(jobs.data ?? []));
+  const move = useMove();
+  const base = createMemo(() => entries(jobs.data ?? []));
+  const reorder = createReorder(
+    () =>
+      base()
+        .filter(movable)
+        .map((e) => e.id),
+    (ids) => {
+      const byId = new Map(base().map((e) => [e.id, e]));
+      move.mutate(newPositions(ids.flatMap((id) => byId.get(id)!.jobs)));
+    },
+  );
+  createEffect(
+    () => jobs.data,
+    () => reorder.reset(),
+  );
+  // Movable rows take the dragged order in their own slots; the rest stay put.
+  const rows = createMemo(() => {
+    const order = reorder.order();
+    if (!order) return base();
+    const byId = new Map(base().map((e) => [e.id, e]));
+    const next = [...order];
+    return base().map((e) => (movable(e) ? byId.get(next.shift()!)! : e));
+  });
   return (
     <>
       <Connection />
       <Show when={rows().length} fallback={<Empty class="py-6">The queue is empty.</Empty>}>
         <ul class="divide-y divide-separator">
           <For each={rows()}>
-            {(e) =>
-              e.total > 1 ? (
-                <GroupRow entry={e} ctx={ctx()} />
+            {(e) => {
+              const drag = () => (movable(e) ? reorder.drag(e.id) : undefined);
+              return e.total > 1 ? (
+                <GroupRow entry={e} ctx={ctx()} drag={drag()} />
               ) : (
-                <JobRow job={e.jobs[0]} ctx={ctx()} />
-              )
-            }
+                <JobRow job={e.jobs[0]} ctx={ctx()} drag={drag()} />
+              );
+            }}
           </For>
         </ul>
       </Show>
@@ -78,8 +106,16 @@ export function Actions() {
           </button>
         )}
         items={[
-          { label: "Retry Failed", disabled: !failed(), onSelect: () => retry.mutate(undefined) },
-          { label: "Clear Failed", disabled: !failed(), onSelect: () => clear.mutate(undefined) },
+          {
+            label: "Retry Failed",
+            disabled: !failed(),
+            onSelect: () => retry.mutate(undefined),
+          },
+          {
+            label: "Clear Failed",
+            disabled: !failed(),
+            onSelect: () => clear.mutate(undefined),
+          },
           {
             label: "Stop All",
             danger: true,

@@ -15,28 +15,80 @@ export function useNow() {
   return now;
 }
 
-const RANK: Record<string, number> = { running: 0, cancelling: 0, queued: 1, failed: 2 };
-/** Running first, then waiting in line order, then failed newest first. */
+const RANK: Record<string, number> = {
+  running: 0,
+  cancelling: 0,
+  queued: 1,
+  failed: 3,
+};
+const isDream = (job: StoreJob) => job.origin === "dream";
+const rank = (job: StoreJob) =>
+  RANK[job.status] + (isDream(job) && job.status === "queued" ? 1 : 0);
+/** Running first, then waiting in line order with Dream's after your own, then failed newest first. */
 const byQueueOrder = (a: StoreJob, b: StoreJob) =>
-  RANK[a.status] - RANK[b.status] ||
+  rank(a) - rank(b) ||
   (a.status === "failed" ? b.updatedAt - a.updatedAt : a.queuePosition - b.queuePosition);
 
 // Every job each run has shown, so a run keeps "N of M Done" after its finished jobs leave the list.
 const seen = new Map<number, Set<number>>();
 // The first progress seen for each running job; the pace since then gives the time left.
 const starts = new Map<number, { at: number; progress: number }>();
-export type Entry = { group: number; jobs: StoreJob[]; total: number };
+/** A row's jobs; Dream's are grouped by kind and have no run (`group`) of their own. */
+export type Entry = {
+  id: string;
+  group?: number;
+  jobs: StoreJob[];
+  total: number;
+};
 /** Jobs as rows: a run of several jobs becomes one group row. */
 export function entries(jobs: StoreJob[]): Entry[] {
-  const groups = new Map<number, StoreJob[]>();
+  const groups = new Map<string, StoreJob[]>();
   for (const job of [...jobs].sort(byQueueOrder)) {
-    seen.set(job.groupId, (seen.get(job.groupId) ?? new Set()).add(job.id));
-    groups.set(job.groupId, [...(groups.get(job.groupId) ?? []), job]);
+    if (!isDream(job)) seen.set(job.groupId, (seen.get(job.groupId) ?? new Set()).add(job.id));
+    const id = isDream(job) ? `dream:${job.kind}` : String(job.groupId);
+    groups.set(id, [...(groups.get(id) ?? []), job]);
   }
-  for (const group of seen.keys()) if (!groups.has(group)) seen.delete(group);
+  for (const group of seen.keys()) if (!groups.has(String(group))) seen.delete(group);
   const ids = new Set(jobs.map((j) => j.id));
   for (const id of starts.keys()) if (!ids.has(id)) starts.delete(id);
-  return [...groups].map(([group, list]) => ({ group, jobs: list, total: seen.get(group)!.size }));
+  return [...groups].map(([id, list]) => {
+    const group = isDream(list[0]) ? undefined : list[0].groupId;
+    return {
+      id,
+      group,
+      jobs: list,
+      total: group === undefined ? list.length : seen.get(group)!.size,
+    };
+  });
+}
+
+/** Each waiting job's place in line, counting from 1. */
+export const linePositions = (jobs: StoreJob[]) =>
+  new Map(
+    jobs
+      .filter((j) => j.status === "queued")
+      .sort(byQueueOrder)
+      .map((j, i) => [j.id, i + 1]),
+  );
+
+/** A row can be dragged when it is your own and every job in it waits. */
+export const movable = (e: Entry) =>
+  e.group !== undefined && e.jobs.every((j) => j.status === "queued");
+
+/** New line positions once your waiting jobs take `order`; only changed jobs, ahead of later work. */
+export const newPositions = (order: StoreJob[]) =>
+  order
+    .map((job, i) => ({ id: job.id, position: i - order.length, current: job.queuePosition }))
+    .filter((j) => j.position !== j.current)
+    .map(({ id, position }) => ({ id, position }));
+
+/** The positions that move one waiting job a place earlier (-1) or later (1) in your line. */
+export function shifted(jobs: StoreJob[], id: number, by: -1 | 1) {
+  const line = jobs.filter((j) => j.status === "queued" && !isDream(j)).sort(byQueueOrder);
+  const i = line.findIndex((j) => j.id === id);
+  if (i < 0 || !line[i + by]) return [];
+  [line[i], line[i + by]] = [line[i + by], line[i]];
+  return newPositions(line);
 }
 
 export function timeLeft(job: StoreJob, at: number) {

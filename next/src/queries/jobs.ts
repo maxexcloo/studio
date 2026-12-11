@@ -37,8 +37,15 @@ export const usePauseGroup = write(({ group, paused }: { group: number; paused: 
     ? api.request("POST /api/queue/groups/{group}/pause", { params: { group: String(group) } })
     : api.request("POST /api/queue/groups/{group}/resume", { params: { group: String(group) } }),
 );
-export const useMove = write(({ id, position }: { id: number; position: number }) =>
-  api.request("PATCH /api/jobs/{id}/position", { params: { id: String(id) }, body: { position } }),
+export const useMove = write((moves: { id: number; position: number }[]) =>
+  Promise.all(
+    moves.map(({ id, position }) =>
+      api.request("PATCH /api/jobs/{id}/position", {
+        params: { id: String(id) },
+        body: { position },
+      }),
+    ),
+  ),
 );
 const group = (
   route:
