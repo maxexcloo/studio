@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -141,7 +140,7 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 				from, run := p.origin()
 				value, err := tool.Call(queue.WithOrigin(ctx, from, run), p.account, request.Params.Arguments)
 				if err != nil {
-					return toolError(refusal(err)), nil
+					return toolError(plugin.ToolRefusal(err)), nil
 				}
 				var images []sdk.Content
 				if set, ok := value.(plugin.Images); ok {
@@ -162,27 +161,6 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 			})
 	}
 	return server
-}
-
-// refusal gives the caller Studio's reason when it is the caller's to fix.
-func refusal(err error) string {
-	var refused plugin.ToolError
-	var field queue.FieldError
-	switch {
-	case errors.As(err, &refused):
-		return refused.Message
-	case errors.Is(err, sql.ErrNoRows):
-		return "Studio could not find that item"
-	case errors.As(err, &field):
-		return field.Field + ": " + err.Error()
-	case errors.Is(err, queue.ErrDailyLimit), errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference),
-		errors.Is(err, queue.ErrUnknownKind), errors.As(err, new(store.FeatureError)), errors.Is(err, queue.ErrJobState),
-		errors.Is(err, queue.ErrLinkedJob), errors.Is(err, store.ErrModelAccess), errors.Is(err, store.ErrForbidden),
-		errors.Is(err, plugin.ErrToolArguments):
-		return err.Error()
-	}
-	slog.Error("Studio MCP tool", "error", err)
-	return "Studio could not complete this tool"
 }
 
 func toolError(message string) *sdk.CallToolResult {
