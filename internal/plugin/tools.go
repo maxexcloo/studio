@@ -2,10 +2,13 @@ package plugin
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -33,4 +36,25 @@ func Arguments(raw json.RawMessage, target any) error {
 func MediaLinks(m store.Media) map[string]any {
 	base := fmt.Sprintf("/api/media/%d", m.ID)
 	return map[string]any{"media": m, "file": base + "/file", "thumbnail": base + "/thumb", "app": fmt.Sprintf("/%ss/%d", m.Kind, m.ID)}
+}
+
+// ToolRefusal gives the caller Studio's reason when it is the caller's to fix.
+func ToolRefusal(err error) string {
+	var refused ToolError
+	var field queue.FieldError
+	switch {
+	case errors.As(err, &refused):
+		return refused.Message
+	case errors.Is(err, sql.ErrNoRows):
+		return "Studio could not find that item"
+	case errors.As(err, &field):
+		return field.Field + ": " + err.Error()
+	case errors.Is(err, queue.ErrDailyLimit), errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference),
+		errors.Is(err, queue.ErrUnknownKind), errors.As(err, new(store.FeatureError)), errors.Is(err, queue.ErrJobState),
+		errors.Is(err, queue.ErrLinkedJob), errors.Is(err, store.ErrModelAccess), errors.Is(err, store.ErrForbidden),
+		errors.Is(err, ErrToolArguments):
+		return err.Error()
+	}
+	slog.Error("Studio tool", "error", err)
+	return "Studio could not complete this tool"
 }
