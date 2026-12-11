@@ -47,7 +47,7 @@ function Values(props: {
             aria-pressed={props.selected.includes(v.value) ? "true" : "false"}
             data-selected={dataTrue(props.selected.includes(v.value))}
             onClick={() => toggle(v.value)}
-            class="toggle-button toggle-button--default gap-1.5 rounded-full!"
+            class="toggle-button toggle-button--default gap-1.5"
           >
             {props.name(v.value)}
             <span class="text-xs text-muted tabular-nums">{v.count}</span>

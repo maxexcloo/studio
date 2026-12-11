@@ -147,7 +147,7 @@ export function Thread(props: { id: string }) {
             variant="secondary"
             size="sm"
             label="Scroll to Newest"
-            class="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full! shadow-md"
+            class="absolute bottom-2 left-1/2 -translate-x-1/2 shadow-md"
             onClick={() =>
               scroller.scrollTo({
                 top: scroller.scrollHeight,

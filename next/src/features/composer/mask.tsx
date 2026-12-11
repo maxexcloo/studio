@@ -18,7 +18,7 @@ export function MaskChip() {
         type="button"
         onClick={() => setOpen(true)}
         class={[
-          "button button--sm shrink-0 gap-1.5 rounded-full [&_svg]:size-4",
+          "button button--sm shrink-0 gap-1.5 [&_svg]:size-4",
           draft().mask ? "button--primary" : "button--secondary",
         ]}
       >

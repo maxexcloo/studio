@@ -36,9 +36,9 @@ export default function Appearance() {
               {(p) => (
                 <RadioGroup.Item value={p.value}>
                   <RadioGroup.ItemInput class="peer" />
-                  <RadioGroup.ItemControl class="flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-md border border-border p-2 transition-colors peer-focus-visible:status-focused data-checked:border-foreground">
+                  <RadioGroup.ItemControl class="flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border px-2 max-md:min-h-11 transition-colors peer-focus-visible:status-focused data-checked:border-foreground">
                     <span
-                      class="size-6 rounded-full border border-border"
+                      class="size-4 rounded-full border border-border"
                       style={{ background: p.swatch }}
                     />
                     <RadioGroup.ItemLabel class="cursor-pointer text-xs">

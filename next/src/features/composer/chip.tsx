@@ -34,7 +34,7 @@ export function Chip(props: ChipProps) {
           aria-label={props.text ? undefined : props.label}
           title={props.text ? undefined : props.label}
           class={[
-            "button button--sm shrink-0 gap-1.5 rounded-full [&_svg]:size-4",
+            "button button--sm shrink-0 gap-1.5 [&_svg]:size-4",
             props.active ? "button--primary" : "button--secondary",
             { "button--icon-only": !props.text },
           ]}
