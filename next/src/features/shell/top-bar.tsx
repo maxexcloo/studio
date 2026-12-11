@@ -11,7 +11,7 @@ import { dataTrue } from "../../ui/state";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
 import { setIndicator } from "./pager";
-import { page, scrollToTop, TABS, usePages, type Page } from "./pages";
+import { page, scrollers, scrollToTop, tapToTop, TABS, usePages, type Page } from "./pages";
 import { preload } from "./preload";
 
 /** The owner's top bar: logo, icon-only tabs with a sliding indicator, then the queue and the avatar menu. */
@@ -28,10 +28,7 @@ export function TopBar() {
   return (
     <header
       class="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-(--page-inset) md:h-14"
-      // A tap on the header's empty space scrolls the page to the top, as on iOS.
-      onClick={(e) => {
-        if (e.target === e.currentTarget) scrollToTop(page());
-      }}
+      ref={tapToTop(() => scrollers.get(page()))}
     >
       <button
         onClick={home}
@@ -60,6 +57,7 @@ export function TopBar() {
                   aria-label={TABS[p].label}
                   title={TABS[p].label}
                   data-selected={dataTrue(page() === p)}
+                  onClick={() => page() === p && scrollToTop(p)}
                   onPointerEnter={() => preload(p)}
                   onFocus={() => preload(p)}
                   class="tabs__tab relative w-11 px-0 md:w-14"

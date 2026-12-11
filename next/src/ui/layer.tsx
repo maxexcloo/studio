@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { ArrowLeft, X } from "lucide";
 import { Show } from "solid-js";
 
+import { tapToTop } from "../features/shell/pages";
 import { tapOut } from "./backdrop";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -14,6 +15,8 @@ type LayerProps = {
   onClose: () => void;
   /** Phones show Back in place of nothing when a drill-in has somewhere to go back to. */
   onBack?: () => void;
+  /** The scroller a tap on the header's empty space takes to the top. */
+  scroller?: () => HTMLElement | undefined;
   children: JSX.Element;
 };
 
@@ -41,7 +44,10 @@ export function Layer(props: LayerProps) {
             tabindex="-1"
             class="pointer-events-auto flex h-full w-full animate-[rise_var(--duration-sheet)_var(--ease-out)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
           >
-            <header class="flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-16 md:border-0 md:px-4">
+            <header
+              class="flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-16 md:border-0 md:px-4"
+              ref={tapToTop(() => props.scroller?.())}
+            >
               <Show when={props.onBack}>
                 {(back) => (
                   <Button variant="ghost" label="Back" class="md:hidden" onClick={() => back()()}>

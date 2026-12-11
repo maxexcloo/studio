@@ -63,6 +63,7 @@ const [last, saveLast] = persisted("library", { section: "prompts" });
 
 /** Library: a large modal on desktop and a full-screen layer on phones; sections mount on first visit and keep their scroll. */
 export default function Library() {
+  const bodies = new Map<string, HTMLElement>();
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
   const me = useMe();
@@ -112,6 +113,7 @@ export default function Library() {
       label="Library"
       title={desktop() ? "Library" : picker()}
       onClose={() => navigate(`/${page()}`)}
+      scroller={() => bodies.get(current().id)}
     >
       <Guard what="the library" class="flex-1 justify-center">
         <Loading
@@ -142,6 +144,7 @@ export default function Library() {
             {(s) => (
               <Show when={seen(s.id)}>
                 <div
+                  ref={(el) => bodies.set(s.id, el)}
                   class={[
                     "min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-(--safe-bottom)",
                     { hidden: current().id !== s.id },

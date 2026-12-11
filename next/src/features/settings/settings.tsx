@@ -15,6 +15,7 @@ import { type Section, SECTIONS } from "./sections";
 
 /** Settings: a modal with section navigation on desktop; on phones a list of sections, each its own page. */
 export default function Settings() {
+  let list: HTMLElement | undefined, body: HTMLDivElement | undefined;
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
   const me = useMe();
@@ -43,6 +44,7 @@ export default function Settings() {
       title={named()?.title ?? "Settings"}
       onClose={() => navigate(`/${page()}`)}
       onBack={named() ? () => navigate("/settings") : undefined}
+      scroller={() => [list, body].find((el) => el?.isConnected)}
     >
       <Guard what="Settings" class="flex-1 justify-center">
         <Loading
@@ -54,6 +56,7 @@ export default function Settings() {
         >
           <Show when={desktop() || !current()}>
             <nav
+              ref={list}
               aria-label="Settings Sections"
               class="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:overflow-visible md:pt-0 md:pb-3"
             >
@@ -76,7 +79,10 @@ export default function Settings() {
           </Show>
           <Show when={current()} keyed>
             {(s) => (
-              <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pt-4 pb-(--safe-bottom) md:pt-0">
+              <div
+                ref={body}
+                class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pt-4 pb-(--safe-bottom) md:pt-0"
+              >
                 <Page width="reading" class="space-y-6">
                   <h2 class="hidden px-4 text-lg font-medium md:block">{s.title}</h2>
                   <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
