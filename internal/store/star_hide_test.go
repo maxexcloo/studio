@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -25,10 +26,7 @@ func TestStarHideMigrationMapsRatings(t *testing.T) {
 			t.Fatalf("%s: %v", path.Base(file), err)
 		}
 	}
-	last := len(files) - 1
-	if path.Base(files[last]) != "059_star_hide.sql" {
-		t.Fatalf("the Star and Hide migration is no longer the latest: %s", files[last])
-	}
+	last := slices.IndexFunc(files, func(file string) bool { return path.Base(file) == "059_star_hide.sql" })
 	for _, file := range files[:last] {
 		run(file)
 	}
@@ -57,5 +55,32 @@ func TestStarHideMigrationMapsRatings(t *testing.T) {
 		if err := db.QueryRowContext(ctx, query).Scan(&got); err != nil || got != want {
 			t.Errorf("%s: got %q (%v), want %q", query, got, err, want)
 		}
+	}
+}
+
+func TestShuffleSortMigrationRenamesSorts(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "old.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	files, _ := fs.Glob(migrations, "migrations/*.sql")
+	for i, file := range files {
+		body, _ := fs.ReadFile(migrations, file)
+		if path.Base(file) == "060_shuffle_sort.sql" {
+			if _, err := db.ExecContext(ctx, `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A');
+				INSERT INTO gallery_views(account_id,id,name,filters) VALUES (1,'a','A','{"sort":"random","seed":"s"}'),(1,'b','B','{"sort":"variety"}'),(1,'c','C','{"sort":"starred"}')`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := db.ExecContext(ctx, string(body)); err != nil {
+			t.Fatalf("%s (%d): %v", path.Base(file), i, err)
+		}
+	}
+	var got string
+	if err := db.QueryRowContext(ctx, "SELECT group_concat(filters, ' ') FROM (SELECT filters FROM gallery_views ORDER BY id)").Scan(&got); err != nil ||
+		got != `{"sort":"shuffle","seed":"s"} {"sort":"shuffle"} {"sort":"starred"}` {
+		t.Errorf("got %q (%v)", got, err)
 	}
 }

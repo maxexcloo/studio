@@ -25,8 +25,7 @@ const SORTS: [Sort, string][] = [
   ["newest", "Newest"],
   ["oldest", "Oldest"],
   ["starred", "Starred First"],
-  ["random", "Random"],
-  ["variety", "Variety"],
+  ["shuffle", "Shuffle"],
 ];
 /** Search, the View menu, Zoom, Sort, Filters, Select and Import; search expands over the row on phones. */
 export function Toolbar(props: {

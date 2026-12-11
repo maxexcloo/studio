@@ -169,7 +169,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("search by origin: %+v", chatMade)
 	}
 	var filtered struct{ Items []any }
-	ok("search", `{"loras":["soft"],"tags":["beach"],"aspects":["square"],"sizes":["up-to-1k"],"comparison":"standalone","originals":true,"sort":"random","seed":"a"}`, &filtered)
+	ok("search", `{"loras":["soft"],"tags":["beach"],"aspects":["square"],"sizes":["up-to-1k"],"comparison":"standalone","originals":true,"sort":"shuffle","seed":"a"}`, &filtered)
 	if reply := call("search", `{"sizes":["huge"]}`); !reply.IsError {
 		t.Fatal("search accepted an unknown size")
 	}

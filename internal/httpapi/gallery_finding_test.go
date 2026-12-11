@@ -150,27 +150,27 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	request(t, f, "GET", "/api/media?size=huge", "", nil, 400).Body.Close()
 
 	// Seeded orders are stable across pages and differ between seeds.
-	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?sort=random&seed=a&limit=3", "", nil, 200))
-	rest := ids(t, f, "/api/media?sort=random&seed=a&limit=3&cursor="+first.NextCursor)
+	first := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?sort=shuffle&seed=a&limit=3", "", nil, 200))
+	rest := ids(t, f, "/api/media?sort=shuffle&seed=a&limit=3&cursor="+first.NextCursor)
 	all := append([]int64{}, rest...)
 	for _, item := range first.Items {
 		all = append(all, item.ID)
 	}
 	slices.Sort(all)
 	if first.NextCursor != "3" || len(rest) != 2 || !slices.Equal(all, items) {
-		t.Fatalf("random pages: %+v then %v", first, rest)
+		t.Fatalf("shuffle pages: %+v then %v", first, rest)
 	}
-	request(t, f, "GET", "/api/media?sort=random", "", nil, 400).Body.Close()
+	request(t, f, "GET", "/api/media?sort=shuffle", "", nil, 400).Body.Close()
 	orders := map[string]bool{}
 	for _, seed := range []string{"a", "b", "c", "d"} {
-		orders[fmt.Sprint(ids(t, f, "/api/media?sort=random&seed="+seed))] = true
+		orders[fmt.Sprint(ids(t, f, "/api/media?sort=shuffle&seed="+seed))] = true
 	}
 	if len(orders) < 3 {
 		t.Fatalf("seeds barely reshuffle: %v", orders)
 	}
-	variety := ids(t, f, "/api/media?sort=variety&seed=a")
-	if len(variety) != 5 || variety[4] != items[0] && variety[4] != items[1] {
-		t.Fatalf("variety should lead with one of each set: %v", variety)
+	shuffled := ids(t, f, "/api/media?sort=shuffle&seed=a")
+	if len(shuffled) != 5 || shuffled[4] != items[0] && shuffled[4] != items[1] {
+		t.Fatalf("shuffle should lead with one of each set: %v", shuffled)
 	}
 
 	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=most", "", nil, 200))

@@ -21,7 +21,7 @@ var migrations embed.FS
 
 type Store struct {
 	read, write *sql.DB
-	variety     *recent[[]int64]
+	shuffles    *recent[[]int64]
 	facets      *recent[revised[GalleryFacets]]
 }
 
@@ -58,7 +58,7 @@ func open(ctx context.Context, driver, dsn string) (*Store, error) {
 	write.SetMaxOpenConns(1)
 	read.SetMaxOpenConns(4)
 	read.SetMaxIdleConns(4)
-	s := &Store{read: read, write: write, variety: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32)}
+	s := &Store{read: read, write: write, shuffles: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32)}
 	if err := s.migrate(ctx); err != nil {
 		s.Close()
 		return nil, err
