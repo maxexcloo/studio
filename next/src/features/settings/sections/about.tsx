@@ -62,7 +62,7 @@ export default function About() {
         <Row label="Diagnostics" hint="For a bug report: no prompts, images or names.">
           <CopyButton text={diagnostics.data ? text() : ""} label="Copy Diagnostics" />
         </Row>
-        <Row label="Troubleshooting" hint="Loads the newest Studio and clears this page's state.">
+        <Row label="Troubleshooting" hint="Reloads Studio to load the newest version.">
           <Button size="sm" variant="secondary" onClick={() => location.reload()}>
             Reload Studio
           </Button>
