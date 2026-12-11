@@ -46,7 +46,7 @@ function Estimate(props: { job: StudioRequest<"POST /api/estimate"> }) {
 }
 
 /**
- * The expanded composer under the prompt: the chip rail in Studio's order (Build, Model, References, Mask,
+ * The expanded composer under the prompt: the chips in Studio's order (Build, Model, References, Mask,
  * LoRAs, Size & Aspect, Count or Length, Seed, Settings, Enhance, Compare, Presets), then the output switch,
  * Clear, Recent, AI tools, the estimate and Generate.
  */
@@ -91,11 +91,7 @@ export default function Panel(props: { onSent: () => void }) {
           <RecentChip field="negative" />
         </div>
       </Show>
-      <div
-        role="group"
-        aria-label="Generation Inputs"
-        class="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] md:flex-wrap"
-      >
+      <div role="group" aria-label="Generation Inputs" class="flex flex-wrap gap-1.5">
         <BuildChip />
         <ModelChip />
         <ReferencesChip />
