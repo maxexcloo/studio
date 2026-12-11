@@ -27,7 +27,7 @@
   transition: none;
   background: var(--brand);
 }
-/* Primary is the monochrome accent; Generate alone is orange. */
+/* A Button's primary is the brand colour; a raw `button--primary` stays the preset accent, as a selected chip does. */
 .button--brand {
   background: var(--brand);
   color: var(--brand-foreground);
