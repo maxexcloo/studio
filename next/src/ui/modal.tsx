@@ -18,6 +18,8 @@ const widths = {
  */
 export function Modal(props: {
   open: boolean;
+  /** False lets a layer opened over it, such as the viewer, take the keyboard and screen readers. */
+  modal?: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   size?: keyof typeof widths;
@@ -25,7 +27,7 @@ export function Modal(props: {
   children: JSX.Element;
 }) {
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog open={props.open} modal={props.modal} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay class="modal__backdrop modal__backdrop--opaque" />
         <div class="modal__backdrop pointer-events-none">
@@ -37,6 +39,7 @@ export function Modal(props: {
                 props.class,
               ]}
               data-placement="center"
+              onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
             >
               <div class="modal__header flex-row! items-center px-6 pt-5 pb-2">
                 <Dialog.Title class="modal__heading flex-1 text-lg! font-semibold!">

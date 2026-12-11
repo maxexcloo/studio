@@ -4,12 +4,13 @@ import type { JSX } from "@solidjs/web";
 /** A full-screen dialog: focus stays inside, Escape closes it and focus returns to what opened it. */
 export function Screen(props: {
   label: string;
+  modal?: boolean;
   onClose: () => void;
   class?: string;
   children: JSX.Element;
 }) {
   return (
-    <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+    <Dialog open modal={props.modal} onOpenChange={(open) => !open && props.onClose()}>
       <Dialog.Portal>
         <Dialog.Content
           aria-label={props.label}
@@ -19,6 +20,7 @@ export function Screen(props: {
             e.preventDefault();
             (e.currentTarget as HTMLElement).focus();
           }}
+          onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
           tabindex="-1"
           class={[
             "fixed inset-0 z-45 flex flex-col bg-background pt-[env(safe-area-inset-top)] text-foreground outline-none",
