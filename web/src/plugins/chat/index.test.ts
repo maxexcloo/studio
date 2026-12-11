@@ -21,10 +21,8 @@ test("a reply streams into a draft that its saved message replaces once", () => 
   // A reply already under way when this session began shows nothing until its message is saved.
   emit("chat.delta", { conversationId: "c1", text: "mid-sentence", turn: "t0" });
   expect(client.getQueryData<Drafts>(chatKeys.drafts)?.c1).toBeUndefined();
-  emit("chat.message", {
-    conversationId: "c1",
-    message: { content: "Hi", id: 6, role: "user", turn: "t1" },
-  });
+  const user = { content: "Hi", id: 6, role: "user", turn: "t1" };
+  emit("chat.message", { conversationId: "c1", message: user });
   emit("chat.thinking", { conversationId: "c1", text: "Greet ", turn: "t1" });
   emit("chat.thinking", { conversationId: "c1", text: "them.", turn: "t1" });
   emit("chat.delta", { conversationId: "c1", text: "Hel", turn: "t1" });
@@ -39,7 +37,10 @@ test("a reply streams into a draft that its saved message replaces once", () => 
   emit("chat.message", { conversationId: "c1", message });
   emit("chat.message", { conversationId: "c1", message });
   expect(client.getQueryData<Drafts>(chatKeys.drafts)?.c1).toBeUndefined();
-  expect(client.getQueryData<Thread>(chatKeys.conversation("c1"))?.messages).toEqual([message]);
+  expect(client.getQueryData<Thread>(chatKeys.conversation("c1"))?.messages).toEqual([
+    user,
+    message,
+  ]);
 });
 
 test("a finished turn settles its conversation in the list and the open thread", () => {
