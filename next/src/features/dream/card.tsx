@@ -1,12 +1,12 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Play, Volume2, VolumeX } from "lucide";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { Check } from "lucide";
+import { For, Show } from "solid-js";
 import type { DreamCard, StoreMedia } from "studio-web/types";
 
-import { displayUrl, fileUrl, posterUrl, thumbUrl } from "../../api/media";
+import { displayUrl, posterUrl, thumbUrl } from "../../api/media";
 import { duration } from "../../lib/format";
 import { LIKE, Icon } from "../../ui/icon";
-import { prefs, savePrefs } from "./state";
+import { Clip } from "./clip";
 import type { Mark } from "./verdict";
 
 const SOURCES: Record<string, string> = {
@@ -170,67 +170,3 @@ const Still = (props: { media: StoreMedia }) => (
     class="size-full object-cover select-none"
   />
 );
-
-/** The shown take's video. Switching takes keeps the playhead, so takes play in step; sound follows the remembered mute. */
-function Clip(props: { media: StoreMedia }) {
-  let video!: HTMLVideoElement;
-  const [blocked, setBlocked] = createSignal(false);
-  const play = () =>
-    video
-      .play()
-      .then(() => setBlocked(false))
-      .catch(() => {
-        video.muted = true;
-        return video.play().then(() => setBlocked(false));
-      })
-      .catch(() => setBlocked(true));
-  createEffect(
-    () => fileUrl(props.media),
-    (src) => {
-      const at = video.currentTime;
-      video.src = src;
-      video.currentTime = at;
-      void play();
-    },
-  );
-  return (
-    <>
-      <video
-        ref={video}
-        poster={posterUrl(props.media)}
-        muted={prefs.muted}
-        loop
-        playsinline
-        class="size-full bg-black object-cover"
-      />
-      <div class="absolute right-3 bottom-24 flex gap-2">
-        <Show when={blocked()}>
-          <button
-            type="button"
-            aria-label="Play"
-            onClick={(e) => {
-              e.stopPropagation();
-              void play();
-            }}
-            class="grid size-11 place-items-center rounded-full bg-black/60 text-white"
-          >
-            <Icon of={Play} class="size-5 fill-current" />
-          </button>
-        </Show>
-        <button
-          type="button"
-          aria-label={prefs.muted ? "Unmute" : "Mute"}
-          onClick={(e) => {
-            e.stopPropagation();
-            const muted = !prefs.muted;
-            savePrefs({ muted });
-            video.muted = muted;
-          }}
-          class="grid size-11 place-items-center rounded-full bg-black/60 text-white"
-        >
-          <Icon of={prefs.muted ? VolumeX : Volume2} class="size-5" />
-        </button>
-      </div>
-    </>
-  );
-}
