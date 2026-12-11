@@ -56,6 +56,15 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 			t.Fatalf("media type: %v", response.Header)
 		}
 	}
+	listed, err := http.Get(upstream.URL + "/v1/videos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listed.Body.Close()
+	var videos struct{ Data []json.RawMessage }
+	if err := json.NewDecoder(listed.Body).Decode(&videos); err != nil || len(videos.Data) != 0 {
+		t.Fatalf("Radiance still holds the saved video: %v %v", videos.Data, err)
+	}
 }
 
 func TestModelsCarryComposerCapabilities(t *testing.T) {
