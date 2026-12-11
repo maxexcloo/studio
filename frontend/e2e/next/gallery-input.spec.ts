@@ -9,7 +9,7 @@ test("Delete on a selection moves it to Trash @shared", async ({ page, request }
   await tile(page, media!).click();
   await page.keyboard.press("Delete");
   await page
-    .getByRole("dialog", { name: "Move 1 Item to Trash", exact: true })
+    .getByRole("dialog", { name: "Move to Trash", exact: true })
     .getByRole("button", { name: "Move to Trash", exact: true })
     .click();
   await expect(tile(page, media!)).toBeHidden();
