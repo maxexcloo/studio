@@ -8,6 +8,7 @@ import { lazy, onSettled } from "solid-js";
 import { registerServiceWorker, reloadForChunk } from "studio-web/pwa";
 
 import { App } from "./features/shell/app";
+import { suppressEdgeSwipes } from "./lib/installed";
 import { ios, trackKeyboard } from "./lib/viewport";
 import { queryClient } from "./queries/client";
 
@@ -50,6 +51,7 @@ const Router = createRouter({
 });
 
 trackKeyboard();
+suppressEdgeSwipes();
 const root = document.getElementById("root")!;
 render(
   () => (
