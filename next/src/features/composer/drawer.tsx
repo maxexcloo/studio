@@ -12,8 +12,8 @@ import { busy, proposal, settleProposal, undoProposal } from "./proposal";
 const Panel = lazy(() => import("./panel"));
 
 /**
- * The composer on phones: a tall drawer over the gallery, the prompt first and large, the chips in
- * a rail and Generate at the bottom, above the keyboard (the sheet follows the visual viewport).
+ * The composer on phones: a tall drawer over the gallery, the prompt first and large, the chips
+ * wrapped so all show, and Generate at the bottom, above the keyboard (the sheet follows the visual viewport).
  */
 export function ComposerDrawer(props: { onClose: () => void }) {
   let prompt!: HTMLTextAreaElement;
