@@ -8,6 +8,7 @@ import { useModels } from "../../queries/models";
 import { hasPlugin, useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
+import { stale } from "../queue/model";
 import { page } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences } from "./differences";
@@ -88,6 +89,7 @@ export function Results(props: {
         j.kind === props.kind &&
         ACTIVE.includes(j.status) &&
         !upscaling(j) &&
+        !stale(j) &&
         (c().generating || j.status === "failed"),
     ),
   );
