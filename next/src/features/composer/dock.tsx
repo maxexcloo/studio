@@ -40,15 +40,14 @@ const dropped = (data: DataTransfer) =>
 /** The compact bar's round send: generates at once when nothing blocks it, otherwise, or when it fails, opens the composer. */
 function Send(props: { expand: () => void }) {
   const gen = useGenerate();
-  const blocked = () => gen.reasons().length > 0;
   return (
     <button
       type="button"
       data-send
-      aria-label={blocked() ? "Open the Composer" : sent() ? "Sent" : "Generate"}
+      aria-label={gen.reasons().length ? "Open the Composer" : sent() ? "Sent" : "Generate"}
       disabled={gen.pending()}
       onClick={async () => {
-        if (blocked() || !(await gen.run())) props.expand();
+        if (gen.reasons().length || !(await gen.run())) props.expand();
       }}
       class="button button--primary button--md button--icon-only button--brand mr-0.5 shrink-0 rounded-full"
     >
