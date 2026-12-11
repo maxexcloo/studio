@@ -4,7 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { draft, updateDraft } from "./draft";
+import { draft, droppedId, droppedReference, updateDraft } from "./draft";
 
 const move = (list: number[], from: number, to: number) => {
   const next = [...list];
@@ -40,6 +40,21 @@ export function Slots(props: {
               setDragging(i());
             }}
             onDragOver={(e) => (e.preventDefault(), drop(i()))}
+            onDrop={(e) => {
+              const id = droppedId(e.dataTransfer!);
+              if (!id) return;
+              e.preventDefault();
+              e.stopPropagation();
+              void droppedReference(id).then((ref) =>
+                updateDraft({
+                  references: refs().includes(ref)
+                    ? refs()
+                    : i() < refs().length
+                      ? refs().map((r, k) => (k === i() ? ref : r))
+                      : [...refs(), ref],
+                }),
+              );
+            }}
             onDragEnd={() => setDragging(-1)}
           >
             <Show

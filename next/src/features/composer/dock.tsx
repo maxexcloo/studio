@@ -15,7 +15,16 @@ import { TextArea } from "../../ui/text-field";
 import { choices, selecting } from "../gallery/state";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
-import { addReference, composer, draft, recreate, switchKind, updateDraft } from "./draft";
+import {
+  addReference,
+  composer,
+  draft,
+  droppedId,
+  droppedReference,
+  recreate,
+  switchKind,
+  updateDraft,
+} from "./draft";
 import { ComposerDrawer } from "./drawer";
 import { PromptMentions } from "./mentions";
 import { PromptTools, sendKey } from "./prompt-tools";
@@ -29,15 +38,6 @@ const Panel = lazy(load);
 /** Layers above the dock (popovers, menus, sheets) don't count as leaving it. */
 const above = (el: Element | null) =>
   !!el?.closest(".popover, [role=dialog], [role=menu], [role=listbox], [data-sonner-toaster]");
-/** A gallery item dragged onto the dock, from a tile's link or Studio's own drag type. */
-const dropped = (data: DataTransfer) =>
-  Number(
-    data.getData("application/x-studio-media") ||
-      (data.getData("text/uri-list") || data.getData("text/plain")).match(
-        /(?:images|videos)\/(\d+)/,
-      )?.[1],
-  );
-
 /**
  * The composer docked at the bottom of Images and Videos. The same prompt field stays in place as
  * it expands, so nothing typed during the change is lost. `/create` expands it, and
@@ -117,9 +117,9 @@ export function Dock() {
     setDragging(false);
     const files = [...(e.dataTransfer?.files ?? [])];
     if (files.length) return void addFiles(files);
-    const id = e.dataTransfer && dropped(e.dataTransfer);
+    const id = e.dataTransfer && droppedId(e.dataTransfer);
     if (id) {
-      addReference(id);
+      void droppedReference(id).then(addReference);
       if (!open()) navigate("/create");
     }
   };

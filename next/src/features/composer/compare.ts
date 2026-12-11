@@ -39,6 +39,7 @@ export function compareProblem(c: Compare, d: Draft, p: Profile, all: Profile[])
   for (const m of models) {
     const blocked = stateOf(m.state).blocked;
     if (blocked) return `${m.name} ${blocked}`;
+    if (m.cloud && d.loras.some((l) => l.enabled)) return `${m.name} takes no LoRAs.`;
     if (d.references.length > slots(m.caps, d.videoMode).length)
       return `${m.name} can't use every reference.`;
   }

@@ -76,8 +76,9 @@ function Picker(props: { roles: string[]; close: () => void }) {
     if (props.roles.length === 1) props.close();
   };
   const files = async (list: FileList | null) => {
-    if (!list?.length) return;
-    const items = (await upload.mutate([...list])) ?? [];
+    const images = [...(list ?? [])].filter((f) => f.type.startsWith("image/"));
+    if (!images.length) return;
+    const items = (await upload.mutate(images)) ?? [];
     updateDraft({
       references: [...refs(), ...items.map((m) => m.id)].slice(
         0,

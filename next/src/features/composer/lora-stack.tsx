@@ -1,9 +1,10 @@
-import { ExternalLink, GripVertical, X } from "lucide";
+import { Ellipsis, ExternalLink, GripVertical, X } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { Lora as LibraryLora } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { Menu } from "../../ui/menu";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
 import { draft, updateDraft, type Lora } from "./draft";
@@ -18,12 +19,15 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
   const enabled = () => stack().filter((l) => l.enabled).length;
   const info = (name: string) => props.all.find((l) => l.name === name);
   const [dragging, setDragging] = createSignal(-1);
-  const move = (to: number) => {
-    const from = dragging();
-    if (from < 0 || from === to) return;
+  const shift = (from: number, to: number) => {
     const next = [...stack()];
     next.splice(to, 0, ...next.splice(from, 1));
     updateDraft({ loras: next });
+  };
+  const move = (to: number) => {
+    const from = dragging();
+    if (from < 0 || from === to) return;
+    shift(from, to);
     setDragging(to);
   };
 
@@ -69,6 +73,27 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                     </a>
                   )}
                 </Show>
+                <Menu
+                  label={`${l.name} Order`}
+                  placement="bottom-end"
+                  trigger={(p) => (
+                    <Button {...p} size="sm" variant="ghost" label={`${l.name} Order`}>
+                      <Icon of={Ellipsis} />
+                    </Button>
+                  )}
+                  items={[
+                    {
+                      label: "Move Earlier",
+                      disabled: i() === 0,
+                      onSelect: () => shift(i(), i() - 1),
+                    },
+                    {
+                      label: "Move Later",
+                      disabled: i() >= stack().length - 1,
+                      onSelect: () => shift(i(), i() + 1),
+                    },
+                  ]}
+                />
                 <Button
                   size="sm"
                   variant="ghost"

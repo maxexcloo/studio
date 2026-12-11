@@ -7,6 +7,7 @@ import type { ChatRecreation, StoreMedia } from "studio-web/types";
 
 import { aspectOf } from "../../api/media";
 import { accountKey } from "../../lib/account";
+import { fetchItem } from "../../queries/media";
 import type { VideoMode } from "./profile";
 
 export type Kind = "image" | "video";
@@ -200,6 +201,18 @@ export async function referenceOf(m: StoreMedia) {
   });
   return frame.id;
 }
+
+/** A gallery item dragged onto the composer, from a tile's link or Studio's own drag type. */
+export const droppedId = (data: DataTransfer) =>
+  Number(
+    data.getData("application/x-studio-media") ||
+      (data.getData("text/uri-list") || data.getData("text/plain")).match(
+        /(?:images|videos)\/(\d+)/,
+      )?.[1],
+  );
+
+/** The picture a dropped item gives: an image as it is, a video as its last frame. */
+export const droppedReference = async (id: number) => referenceOf(await fetchItem(id));
 
 /** Adds an item (a video as a frame) as a reference to the draft. */
 export async function addItemReference(m: StoreMedia) {
