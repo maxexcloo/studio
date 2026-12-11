@@ -11,6 +11,7 @@ import { ContextMenu } from "./context-menu";
 import { useGridInput } from "./grid-input";
 import { BAND, cellKey, HEADING, layout, TARGET, type Box, type Cell } from "./layout";
 import { pinch } from "./pinch";
+import { registerReveal } from "./reveal";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection, type Kind } from "./state";
 import { Lines, Tile } from "./tile";
@@ -149,6 +150,7 @@ export function Grid(props: GridProps) {
     props.scroller.scrollTop = top + margin() - props.scroller.clientHeight / 2;
     requestAnimationFrame(() => requestAnimationFrame(() => tile()?.focus()));
   };
+  onSettled(() => registerReveal(reveal));
   const input = useGridInput(() => props.kind, item, order, reveal);
   const { target } = input;
   return (
