@@ -24,8 +24,8 @@ type Plugin struct{}
 type settings struct {
 	CloudImageModels []string `yaml:"cloud-image-models" options:"models:cloud:image" doc:"Cloud image models Dream may use; they need the Cloud plugin." example:"[grok-imagine-image]" app:"true"`
 	CloudVideoModels []string `yaml:"cloud-video-models" options:"models:cloud:video" doc:"Cloud video models Dream may use; they need the Cloud plugin." example:"[grok-imagine-video]" app:"true"`
-	ImageModels      []string `yaml:"image-models" options:"models:image" doc:"Radiance image models Dream may use. Dream needs Taste and at least one model." example:"[image-model]" app:"true"`
-	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; the first remasters kept videos." example:"[video-model]" app:"true"`
+	ImageModels      []string `yaml:"image-models" options:"models:image" doc:"Radiance image models Dream may use; with none, Dream uses every image model Radiance offers once image-daily-limit is set. Dream needs Taste." example:"[image-model]" app:"true"`
+	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; the first remasters kept videos. With none, Dream uses every video model Radiance offers once video-daily-limit is set." example:"[video-model]" app:"true"`
 	ImageLimit       int      `yaml:"image-daily-limit" min:"1" max:"10000" doc:"Dream's daily image allocation for each account until Dream Policy sets one; required with image models." example:"12" app:"true"`
 	VideoLimit       int      `yaml:"video-daily-limit" min:"1" max:"10000" doc:"Dream's daily video allocation for each account until Dream Policy sets one; required with video models." example:"4" app:"true"`
 }
@@ -56,8 +56,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) != 0 && !deps.Enabled("cloud") {
 		return plugin.Contribution{}, errors.New("cloud Dream models require the Cloud plugin")
 	}
-	if len(cfg.ImageModels)+len(cfg.VideoModels)+len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) == 0 {
-		return plugin.Contribution{}, errors.New("image-models, video-models, cloud-image-models or cloud-video-models is required")
+	if len(cfg.ImageModels)+len(cfg.VideoModels)+len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
+		return plugin.Contribution{}, errors.New("image-daily-limit, video-daily-limit or a list of Dream models is required")
 	}
 	if len(cfg.ImageModels)+len(cfg.CloudImageModels) > 0 && cfg.ImageLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit is required")
@@ -153,6 +153,16 @@ func (s *service) jobFinished(account int64, value any) {
 		}
 		s.signal(account)
 	}
+}
+
+// runs reports whether Dream makes the kind on the provider: with a configured model, or on
+// Radiance with the kind's daily limit set, when Radiance's own models stand in.
+func (s *service) runs(kind string, provider store.Provider) bool {
+	limit := s.ImageLimit
+	if kind == "video" {
+		limit = s.VideoLimit
+	}
+	return len(s.models(kind, provider)) > 0 || provider == store.ProviderRadiance && limit > 0
 }
 
 func (s *service) models(kind string, provider store.Provider) []string {

@@ -205,9 +205,11 @@
 #     cloud-image-models: [grok-imagine-image]
 #     # Cloud video models Dream may use; they need the Cloud plugin. (app)
 #     cloud-video-models: [grok-imagine-video]
-#     # Radiance image models Dream may use. Dream needs Taste and at least one model. (app)
+#     # Radiance image models Dream may use; with none, Dream uses every image model Radiance offers
+#     # once image-daily-limit is set. Dream needs Taste. (app)
 #     image-models: [image-model]
-#     # Radiance video models Dream may use, best first; the first remasters kept videos. (app)
+#     # Radiance video models Dream may use, best first; the first remasters kept videos. With none,
+#     # Dream uses every video model Radiance offers once video-daily-limit is set. (app)
 #     video-models: [video-model]
 #     # Dream's daily image allocation for each account until Dream Policy sets one; required with
 #     # image models. (app)

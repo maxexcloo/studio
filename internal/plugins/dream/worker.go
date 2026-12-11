@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -180,7 +181,7 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 func (v snapshot) kinds(s *service) []string {
 	var out []string
 	for _, kind := range []string{"image", "video"} {
-		if v.state.Effective.makes(kind) && len(s.models(kind, v.state.provider(kind))) > 0 {
+		if v.state.Effective.makes(kind) && s.runs(kind, v.state.provider(kind)) {
 			out = append(out, kind)
 		}
 	}
@@ -279,28 +280,35 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return s.transition(ctx, id, state.Version, waiting, "Turn on Make Images or Make Videos")
 	}
-	// A kind takes its configured models that Radiance offers now; Studio asks Radiance once.
+	// A kind takes its configured models that Radiance offers now, or with none configured every
+	// model of the kind Radiance offers, each pool once rather than its members; Studio asks
+	// Radiance once.
 	var cards map[string]queue.Capabilities
-	var offered map[string]map[string]bool
+	var listed []radiance.Model
 	selectable := func(kind string) ([]string, error) {
 		selected := slices.Clone(s.models(kind, state.provider(kind)))
 		if state.provider(kind) != store.ProviderRadiance {
 			return selected, nil
 		}
-		if offered == nil {
-			models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-			if err != nil {
+		if listed == nil {
+			var err error
+			if listed, err = s.Radiance.Catalogue(ctx, s.Store, a); err != nil {
 				return nil, err
 			}
-			if cards, err = library.Capabilities(ctx, s.Store, models); err != nil {
+			if cards, err = library.Capabilities(ctx, s.Store, listed); err != nil {
 				return nil, err
-			}
-			offered = map[string]map[string]bool{"image": {}, "video": {}}
-			for _, model := range models {
-				offered["image"][model.ID], offered["video"][model.ID] = model.Capabilities.Image, model.Capabilities.Video
 			}
 		}
-		return slices.DeleteFunc(selected, func(name string) bool { return !offered[kind][name] }), nil
+		offered := map[string]bool{}
+		for _, model := range listed {
+			if kind == "video" && model.Capabilities.Video || kind == "image" && model.Capabilities.Image {
+				offered[model.ID] = true
+				if len(s.models(kind, store.ProviderRadiance)) == 0 && !model.Member {
+					selected = append(selected, model.ID)
+				}
+			}
+		}
+		return slices.DeleteFunc(selected, func(name string) bool { return !offered[name] }), nil
 	}
 	now := time.Now()
 	var kind string
