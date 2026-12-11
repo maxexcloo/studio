@@ -85,6 +85,19 @@ test("A chat's messages copy, regenerate and edit", async ({ page, request }) =>
   await expect(page.getByText("First answer.", { exact: true })).toHaveCount(0);
 });
 
+test("A reply shows its model and length, and keeps them after a reload @shared", async ({
+  page,
+  request,
+}) => {
+  const { title } = await createChat(request, "Stats");
+  await openChat(page, title);
+  await say(page, "fixture:reply Four words of reply.");
+  const stats = log(page).getByText(/^Fixture Chat · .*4 tokens/);
+  await expect(stats).toBeVisible();
+  await page.reload();
+  await expect(stats).toBeVisible();
+});
+
 test("A running reply stops and keeps what it had", async ({ page, request }) => {
   const { title } = await createChat(request, "Stopping");
   await openChat(page, title);

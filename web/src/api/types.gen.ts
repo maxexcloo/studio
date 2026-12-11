@@ -2457,7 +2457,7 @@ export type ChatListedTool = { "description": string; "name": string; "parameter
 
 export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
 
-export type ChatMessage = { "content"?: string; "id": number; "images"?: Array<number>; "role": string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
+export type ChatMessage = { "content"?: string; "id": number; "images"?: Array<number>; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
 
 export type ChatMoreInputInput = { "count"?: number; "id": number; "model": string; "scope"?: string; };
 
@@ -2470,6 +2470,8 @@ export type ChatNextStepsWritten = { "error"?: string; "mediaId": number; "mode"
 export type ChatPromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 
 export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "size"?: string; };
+
+export type ChatStats = { "durationMs": number; "firstTokenMs"?: number; "model": string; "outputTokens": number; };
 
 export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number; };
 

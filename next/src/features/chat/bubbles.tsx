@@ -2,11 +2,13 @@ import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Check, Copy, Pencil, RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { ChatMessage } from "studio-web/types";
+import type { ChatMessage, ChatStats } from "studio-web/types";
 
 import { thumbUrl } from "../../api/media";
 import { copy } from "../../lib/clipboard";
-import { thoughts, useEditMessage, useRegenerate } from "../../queries/chat";
+import { count } from "../../lib/format";
+import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
+import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
@@ -26,12 +28,30 @@ export const Thinking = (props: { text: string; secs?: number }) => (
   </details>
 );
 
-function Actions(props: { text: string; align?: "end"; children?: JSX.Element }) {
+/** "Model · 42 tok/s · 812 tokens · 0.4 s to first token", leaving out what wasn't measured. */
+function statsLine(stats: ChatStats, model: string) {
+  const writing = (stats.durationMs - (stats.firstTokenMs ?? 0)) / 1000;
+  const speed = stats.outputTokens / writing;
+  return [
+    model,
+    writing > 0 &&
+      stats.outputTokens > 1 &&
+      `${speed < 10 ? speed.toFixed(1) : Math.round(speed)} tok/s`,
+    count(stats.outputTokens, "token"),
+    stats.firstTokenMs && `${(stats.firstTokenMs / 1000).toFixed(1)} s to first token`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Copy and the given actions; on desktop they show on hover, below the message unless `inline`. */
+function Actions(props: { text: string; align?: "end"; inline?: boolean; children?: JSX.Element }) {
   const [copied, setCopied] = createSignal(false);
   return (
     <div
       class={[
-        "flex gap-0.5 text-muted md:absolute md:top-full md:z-10 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100",
+        "flex gap-0.5 text-muted md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100",
+        !props.inline && "md:absolute md:top-full md:z-10",
         props.align === "end" ? "md:right-0" : "md:left-0",
       ]}
     >
@@ -63,6 +83,16 @@ export function Reply(props: {
   last: boolean;
 }) {
   const regenerate = useRegenerate();
+  const chatModels = useChatModels();
+  const models = useModels();
+  const meta = () => {
+    const stats = props.message.stats;
+    if (!stats) return undefined;
+    const name =
+      chatModels.data?.find((m) => m.id === stats.model)?.name ??
+      modelName(models.data, stats.model);
+    return statsLine(stats, name);
+  };
   return (
     <div class="group relative space-y-2">
       <Show when={thoughts[props.message.id]}>
@@ -75,18 +105,23 @@ export function Reply(props: {
         {(call) => <Tool name={call.function.name} result={props.results.get(call.id)} />}
       </For>
       <Show when={props.ends}>
-        <Actions text={props.text}>
-          <Show when={props.last}>
-            <Button
-              variant="ghost"
-              size="sm"
-              label="Regenerate"
-              onClick={() => regenerate.mutate({ id: props.id, model: props.model })}
-            >
-              <Icon of={RefreshCw} />
-            </Button>
+        <div class="flex flex-wrap items-center gap-x-2">
+          <Show when={meta()}>
+            <p class="text-xs text-muted">{meta()}</p>
           </Show>
-        </Actions>
+          <Actions text={props.text} inline={!!meta()}>
+            <Show when={props.last}>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Regenerate"
+                onClick={() => regenerate.mutate({ id: props.id, model: props.model })}
+              >
+                <Icon of={RefreshCw} />
+              </Button>
+            </Show>
+          </Actions>
+        </div>
       </Show>
     </div>
   );

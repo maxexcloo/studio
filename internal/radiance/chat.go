@@ -33,6 +33,8 @@ type ChatMessage struct {
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	// Images are image URLs (a data URL works) sent after the text, for a model that reads images.
 	Images []string `json:"-"`
+	// OutputTokens is the reply's length in tokens, reasoning included, when the server reports it.
+	OutputTokens int `json:"-"`
 }
 
 type ChatTool struct {
@@ -69,13 +71,14 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 		limit = 0
 	}
 	payload, err := json.Marshal(struct {
-		Model    string     `json:"model"`
-		Messages []any      `json:"messages"`
-		Tools    []ChatTool `json:"tools,omitempty"`
-		Stream   bool       `json:"stream"`
-		Max      int        `json:"max_completion_tokens,omitempty"`
-		Priority int        `json:"priority,omitempty"`
-	}{model, Wire(messages), tools, true, limit, priority(ctx)})
+		Model    string          `json:"model"`
+		Messages []any           `json:"messages"`
+		Tools    []ChatTool      `json:"tools,omitempty"`
+		Stream   bool            `json:"stream"`
+		Options  map[string]bool `json:"stream_options"`
+		Max      int             `json:"max_completion_tokens,omitempty"`
+		Priority int             `json:"priority,omitempty"`
+	}{model, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, priority(ctx)})
 	if err != nil {
 		return ChatMessage{}, err
 	}
@@ -254,12 +257,19 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 				}
 				Finish string `json:"finish_reason"`
 			}
+			Usage struct {
+				CompletionTokens int `json:"completion_tokens"`
+			}
 		}
 		if err := json.Unmarshal([]byte(line), &chunk); err != nil {
 			return reply, err
 		}
 		if chunk.Error.Message != "" {
 			return reply, errors.New(chunk.Error.Message)
+		}
+		// The usage chunk, asked for in stream_options, comes last with no choices.
+		if chunk.Usage.CompletionTokens > 0 {
+			reply.OutputTokens = chunk.Usage.CompletionTokens
 		}
 		if len(chunk.Choices) == 0 {
 			continue
