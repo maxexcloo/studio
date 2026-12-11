@@ -138,7 +138,9 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
         items={lists()}
         trigger={(p) => (
           <Button {...p} variant="tertiary" aria-label="Lists">
-            <span class="max-w-40 truncate">{placeLabel(props.place)}</span>
+            <span class="max-w-40 truncate">
+              {all().find((f) => feedPlace(f) === props.place)?.name ?? placeLabel(props.place)}
+            </span>
             <Icon of={ChevronDown} />
           </Button>
         )}

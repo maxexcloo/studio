@@ -4,7 +4,7 @@ import { toast } from "solid-sonner";
 import type { RedditPost } from "studio-web/reddit";
 
 import { ago } from "../../lib/format";
-import { importRedditMedia, useRedditPost } from "../../queries/browse";
+import { importRedditMedia, useRedditPost, useRedditSite } from "../../queries/browse";
 import { Spinner } from "../../ui/empty";
 import { ExternalViewer, type ExternalItem } from "./external-viewer";
 import { useImported, type Use } from "./use";
@@ -54,6 +54,7 @@ export function PostsViewer(props: {
   onClose: () => void;
 }) {
   const done = useImported();
+  const site = useRedditSite();
   const [busy, setBusy] = createSignal(false);
   const shown = () =>
     props.posts.flatMap((post) =>
@@ -145,6 +146,18 @@ export function PostsViewer(props: {
             >
               Open on Reddit
             </a>
+            <Show when={site.data?.redlibUrl}>
+              {(url) => (
+                <a
+                  class="text-muted hover:text-foreground"
+                  href={`${url()}/r/${post().subreddit}/comments/${post().id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in Redlib
+                </a>
+              )}
+            </Show>
             <Comments post={post()} />
           </div>
         );

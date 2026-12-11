@@ -26,6 +26,7 @@ export const useSaveFeeds = () =>
       }),
     onSuccess: (r) => queryClient.setQueryData(redditKeys.feeds, r),
   }));
+export const useRedditSite = () => useQuery(() => redditQueries.site());
 export const useRedditBookmarks = () =>
   useQuery(() => ({ ...redditQueries.bookmarks(), select: (r) => r.items ?? [] }));
 export const useRedditBookmark = () =>
