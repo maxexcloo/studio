@@ -80,7 +80,10 @@ export function CardFace(props: FaceProps) {
         <span class="min-w-0 flex-1 truncate">{props.prompt}</span>
         <span class="max-w-[45%] shrink-0 truncate text-xs text-muted">{props.caption}</span>
       </button>
-      <div class="grid min-h-0 flex-1 justify-center" style={{ "container-type": "size" }}>
+      <div
+        class="grid min-h-0 flex-1 content-center justify-center"
+        style={{ "container-type": "size" }}
+      >
         <div
           class="relative max-h-full overflow-hidden rounded-lg bg-surface shadow-[0_12px_40px_rgb(0_0_0/0.35)]"
           style={{

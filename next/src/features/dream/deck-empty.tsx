@@ -4,7 +4,6 @@ import { count as plural } from "../../lib/format";
 import {
   useDreamCount,
   useDreamState,
-  usePause,
   useRetryFailed,
   useSaveDreamSettings,
 } from "../../queries/dream";
@@ -21,7 +20,6 @@ export function DeckEmpty() {
   const count = useDreamCount();
   const me = useMe();
   const save = useSaveDreamSettings();
-  const pause = usePause();
   const retry = useRetryFailed();
   const kind = () => count.data[prefs.kind];
   const quota = () => state.data[prefs.kind];
@@ -44,9 +42,7 @@ export function DeckEmpty() {
         </Empty>
       </Match>
       <Match when={state.data.paused}>
-        <Empty action={<Button onClick={() => pause.mutate(false)}>Resume</Button>}>
-          Dream is paused. Resume to make new cards.
-        </Empty>
+        <Empty>Dream is paused. Resume it above to make new cards.</Empty>
       </Match>
       <Match when={quota().limit > 0 && quota().used >= quota().limit}>
         <Empty
