@@ -105,7 +105,7 @@ func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 		for _, header := range []string{"Authorization", "Accept", "MCP-Protocol-Version"} {
 			w.headers[header] = "string"
 		}
-	case method == "POST" && path == "/share":
+	case method == "POST" && (path == "/share" || path == "/next/share"):
 		w.media = "redirect"
 		w.input = map[string]bool{"FormData": true}
 		w.output = map[string]bool{"void": true}
