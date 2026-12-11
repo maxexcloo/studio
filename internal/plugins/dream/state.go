@@ -203,12 +203,13 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 		if rules.Override != "" {
 			locked = append(locked, "enabled")
 		}
+		_, tomorrow := localDay(now)
 		plugin.JSON(w, 200, map[string]any{"paused": state.Paused, "status": state.Status, "error": state.Error,
 			"settings": state.Settings, "effective": state.Effective, "locked": locked, "defaults": s.defaults(state),
 			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit, "hardCeiling": rules.HardCeiling},
 			"ready":  counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts,
 			"allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
-			"resetsAt": now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)})
+			"resetsAt": tomorrow})
 	}
 }
 

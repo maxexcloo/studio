@@ -51,7 +51,8 @@ func (s *service) startup(ctx context.Context) error {
 }
 
 func (s *service) limited(ctx context.Context, id, version int64, message string) error {
-	s.schedule(id, time.Now().UTC().Truncate(24*time.Hour).Add(24*time.Hour))
+	_, tomorrow := localDay(time.Now())
+	s.schedule(id, tomorrow)
 	return s.transition(ctx, id, version, quotaReached, message)
 }
 

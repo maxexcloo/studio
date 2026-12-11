@@ -94,8 +94,15 @@ func readAllocation(ctx context.Context, tx *sql.Tx, account int64) (allocation,
 	return value, err
 }
 
+// localDay is the day holding now, midnight to midnight in now's time zone, which is Studio's own
+// (TZ) for time.Now.
+func localDay(now time.Time) (start, end time.Time) {
+	y, m, d := now.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, now.Location()), time.Date(y, m, d+1, 0, 0, 0, 0, now.Location())
+}
+
 func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind string, now time.Time) (quota, error) {
-	start := now.UTC().Truncate(24 * time.Hour)
+	start, end := localDay(now)
 	rules, err := s.readPolicy(ctx, tx)
 	if err != nil {
 		return quota{}, err
@@ -116,8 +123,8 @@ func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind
 		count(j.id),
 		count(CASE WHEN j.id>coalesce((SELECT last_job_id FROM dream_quota_resets WHERE account_id=?1 AND kind=?2 AND day=?3),0) THEN 1 END)
 		FROM jobs j JOIN dream_jobs d ON d.job_id=j.id
-		WHERE j.account_id=?1 AND j.kind=?2 AND j.created_at>=?4 AND j.created_at<?5`,
-		account, kind, start.Unix()/86400, start.UnixMilli(), start.Add(24*time.Hour).UnixMilli()).Scan(&q.Admitted, &q.Used)
+		WHERE j.account_id=?1 AND j.kind=?2 AND j.created_at>=?4 AND j.created_at<?5 AND j.status!='cancelled'`,
+		account, kind, start.Unix()/86400, start.UnixMilli(), end.UnixMilli()).Scan(&q.Admitted, &q.Used)
 	return q, err
 }
 
@@ -215,8 +222,8 @@ func (s *service) resetLimit(w http.ResponseWriter, r *http.Request, a store.Acc
 		return
 	}
 	ctx := r.Context()
-	now := time.Now().UTC()
-	start := now.Truncate(24 * time.Hour)
+	now := time.Now()
+	start, end := localDay(now)
 	var q quota
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -231,7 +238,7 @@ func (s *service) resetLimit(w http.ResponseWriter, r *http.Request, a store.Acc
 			SELECT ?1,?2,?3,max(j.id) FROM jobs j JOIN dream_jobs d ON d.job_id=j.id WHERE j.account_id=?1
 			AND j.kind=?3 AND j.created_at>=?4 AND j.created_at<?5
 			ON CONFLICT(account_id,day,kind) DO UPDATE SET last_job_id=excluded.last_job_id`,
-			a.ID, start.Unix()/86400, input.Kind, start.UnixMilli(), start.Add(24*time.Hour).UnixMilli())
+			a.ID, start.Unix()/86400, input.Kind, start.UnixMilli(), end.UnixMilli())
 		if err == nil {
 			q.Used = 0
 		}
