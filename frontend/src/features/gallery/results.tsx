@@ -1,5 +1,6 @@
 import { createEffect, createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
 
+import { warmPlaceholders } from "../../api/media";
 import type { StoreJob } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
@@ -78,6 +79,7 @@ export function Results(props: {
         ]
     ).filter((m) => (trash() ? !!m.deletedAt : !m.deletedAt)),
   );
+  createEffect(items, warmPlaceholders);
   const work = createMemo(() =>
     (listsWork(props.kind) ? (jobs.isSuccess ? (jobs.data ?? []) : []) : []).filter(
       (j) =>
