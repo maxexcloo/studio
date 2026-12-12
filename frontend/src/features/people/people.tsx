@@ -1,12 +1,14 @@
 import { Ellipsis, Plus, User } from "lucide";
 import { createSignal, For, Show } from "solid-js";
+import type { LibraryEntry } from "studio-web/types";
 
-import { thumbUrl } from "../../api/media";
+import { displayUrl, thumbUrl } from "../../api/media";
 import { count } from "../../lib/format";
 import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { Modal } from "../../ui/modal";
 import { Segmented } from "../../ui/segmented";
 import { blank, openEditor } from "../library/editor";
 import { useRecordMenu } from "../library/menu";
@@ -20,6 +22,7 @@ export function People() {
   const [q, setQ] = createSignal("");
   const [filter, setFilter] = createSignal<"all" | "short">("all");
   const people = useLibraryItems(() => "people");
+  const [preview, setPreview] = createSignal<LibraryEntry>();
   const menu = useRecordMenu();
   const missing = (n: number) => Math.max(0, ENOUGH - n);
   const shown = () =>
@@ -61,24 +64,30 @@ export function People() {
             const images = () => dataOf(p).referenceIds ?? [];
             return (
               <div class="relative overflow-hidden rounded-lg bg-surface">
-                <button class="block w-full text-left" onClick={() => openEditor({ entry: p })}>
-                  <Show
-                    when={images()[0]}
-                    fallback={
-                      <span class="grid aspect-square place-items-center bg-default text-muted">
-                        <Icon of={User} class="size-8" />
-                      </span>
-                    }
-                  >
-                    {(cover) => (
+                <Show
+                  when={images()[0]}
+                  fallback={
+                    <span class="grid aspect-square place-items-center bg-default text-muted">
+                      <Icon of={User} class="size-8" />
+                    </span>
+                  }
+                >
+                  {(cover) => (
+                    <button
+                      class="block w-full"
+                      aria-label={`Preview ${p.name}`}
+                      onClick={() => setPreview(p)}
+                    >
                       <img
                         src={thumbUrl({ id: cover() })}
                         alt=""
                         loading="lazy"
-                        class="aspect-square w-full object-cover"
+                        class="aspect-square w-full object-cover object-top"
                       />
-                    )}
-                  </Show>
+                    </button>
+                  )}
+                </Show>
+                <button class="block w-full text-left" onClick={() => openEditor({ entry: p })}>
                   <span class="block space-y-0.5 p-3">
                     <span class="block truncate text-base md:text-sm">{p.name}</span>
                     <span class="block truncate text-xs text-muted">
@@ -110,6 +119,25 @@ export function People() {
           }}
         </For>
       </div>
+      <Modal
+        open={!!preview()}
+        onOpenChange={(o) => !o && setPreview(undefined)}
+        title={preview()?.name ?? ""}
+        class="w-[min(40rem,calc(100vw-2rem))]"
+      >
+        <div class="max-h-[70vh] space-y-3 overflow-y-auto px-6 pb-6">
+          <For each={dataOf(preview() ?? { data: {} }).referenceIds}>
+            {(id) => (
+              <img
+                src={displayUrl({ id })}
+                alt=""
+                loading="lazy"
+                class="w-full rounded-md object-contain"
+              />
+            )}
+          </For>
+        </div>
+      </Modal>
     </>
   );
 }
