@@ -133,3 +133,15 @@ export const matching = async (request: APIRequestContext, text: string) =>
       items: { id: number }[];
     }
   ).items.map((each) => each.id);
+
+/** Drags with the mouse from a point by `dx` and `dy`, releasing after the page has drawn the drag. */
+export async function drag(page: Page, [x, y]: [number, number], dx: number, dy: number) {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 10 });
+  // PhotoSwipe moves the slide on animation frames, so a release before one finds nothing dragged.
+  await page.evaluate(
+    () => new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame))),
+  );
+  await page.mouse.up();
+}

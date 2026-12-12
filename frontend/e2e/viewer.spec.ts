@@ -3,6 +3,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import {
   action,
+  drag,
   closeViewer,
   pick,
   promptField,
@@ -265,14 +266,6 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));
   await expect(sides).toHaveCount(0);
 });
-
-/** Drags with the mouse from a point by `dx` and `dy`. */
-async function drag(page: Page, [x, y]: [number, number], dx: number, dy: number) {
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + dx, y + dy, { steps: 10 });
-  await page.mouse.up();
-}
 
 test("A drag down closes the viewer", async ({ page, request }) => {
   test.skip(!isPhone(page), "Desktop closes with Escape");
