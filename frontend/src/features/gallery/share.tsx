@@ -1,4 +1,6 @@
 // Share ▾ and Download: links to a public page, copies, the native share sheet and files.
+import { Share } from "lucide";
+import { createEffect, Show } from "solid-js";
 import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
@@ -6,7 +8,10 @@ import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { duration } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { shareLink } from "../../queries/media";
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 
 /** Saves a file under its own name. */
@@ -61,17 +66,60 @@ export function details(m: StoreMedia) {
     .join("\n");
 }
 
-/** The phone share sheet with the file itself, or a download where sharing files isn't possible. */
-async function shareFile(m: StoreMedia) {
-  try {
-    const blob = await (await fetch(fileOf(m))).blob();
-    const file = new File([blob], m.fileName || m.title, { type: m.mime });
-    if (navigator.canShare?.({ files: [file] }))
-      return await navigator.share({ files: [file], title: m.title });
-  } catch (e) {
-    if ((e as Error).name === "AbortError") return;
+/** The file for the share sheet, fetched ahead of the tap: iOS ends the tap's activation while a file downloads. */
+const files = new Map<number, Promise<File>>();
+function prepare(m: StoreMedia) {
+  let file = files.get(m.id);
+  if (!file) {
+    file = fetch(fileOf(m))
+      .then((r) => r.blob())
+      .then((blob) => new File([blob], m.fileName || m.title, { type: m.mime }));
+    file.catch(() => files.delete(m.id));
+    files.set(m.id, file);
+    // Only the latest few stay.
+    for (const id of [...files.keys()].slice(0, -MAX_SHARE)) files.delete(id);
   }
-  download(m);
+  return file;
+}
+const MAX_SHARE = 20;
+const canShareFiles = () => !desktop() && "share" in navigator && "canShare" in navigator;
+
+/** The phone share sheet with the files themselves, or a download where sharing files isn't possible; false when closed unshared. */
+async function shareFiles(list: StoreMedia[]) {
+  try {
+    const picked = await Promise.all(list.map(prepare));
+    if (navigator.canShare?.({ files: picked })) {
+      await navigator.share({ files: picked, title: list[0].title });
+      return true;
+    }
+  } catch (e) {
+    if ((e as Error).name === "AbortError") return false;
+  }
+  downloadAll(list);
+  return true;
+}
+
+/** Share beside Download for a selection of up to 20 items on a phone that shares files; its files are fetched as it shows. */
+export function ShareSelected(props: { picked: StoreMedia[]; done: () => void }) {
+  const fits = () => props.picked.length <= MAX_SHARE;
+  createEffect(
+    () => (fits() ? props.picked : []),
+    (list) => void list.forEach((m) => prepare(m).catch(() => {})),
+  );
+  return (
+    <Show when={canShareFiles()}>
+      <Button
+        variant="ghost"
+        size="sm"
+        class="shrink-0"
+        disabled={!fits()}
+        onClick={() => void shareFiles(props.picked).then((shared) => shared && props.done())}
+      >
+        <Icon of={Share} />
+        Share
+      </Button>
+    </Show>
+  );
 }
 
 export function shareActions() {
@@ -79,24 +127,27 @@ export function shareActions() {
     void Promise.resolve(text)
       .then((t) => copy(t))
       .catch(() => toast.error(`Couldn't copy the ${what.toLowerCase()}.`));
-  const menu = (m: StoreMedia): MenuItem[] => [
-    { label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) },
-    { label: "Copy Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
-    { label: "Copy Details", onSelect: () => copied("Details", details(m)) },
-    { divider: true, label: "Share…", onSelect: () => void shareFile(m) },
-    { label: "Download", onSelect: () => download(m) },
-    ...(m.kind === "video"
-      ? [
-          {
-            label: "Download GIF",
-            onSelect: () =>
-              save(
-                api.url("GET /api/media/{id}/gif", { params: { id: String(m.id) } }),
-                `${m.title}.gif`,
-              ),
-          },
-        ]
-      : []),
-  ];
+  const menu = (m: StoreMedia): MenuItem[] => {
+    if (canShareFiles()) void prepare(m).catch(() => {});
+    return [
+      { label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) },
+      { label: "Copy Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
+      { label: "Copy Details", onSelect: () => copied("Details", details(m)) },
+      { divider: true, label: "Share…", onSelect: () => void shareFiles([m]) },
+      { label: "Download", onSelect: () => download(m) },
+      ...(m.kind === "video"
+        ? [
+            {
+              label: "Download GIF",
+              onSelect: () =>
+                save(
+                  api.url("GET /api/media/{id}/gif", { params: { id: String(m.id) } }),
+                  `${m.title}.gif`,
+                ),
+            },
+          ]
+        : []),
+    ];
+  };
   return { menu, download };
 }

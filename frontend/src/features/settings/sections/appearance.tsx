@@ -66,8 +66,8 @@ export default function Appearance() {
       <Group title="Gallery">
         <SwitchRow
           label="Tile Captions"
-          hint="Show each tile's title under it."
-          checked={preferences.data?.tileCaptions ?? true}
+          hint="Pin each tile's title on phones. Desktop shows it on hover."
+          checked={preferences.data?.tileCaptions ?? false}
           onChange={(tileCaptions) => save.mutate({ tileCaptions })}
         />
       </Group>

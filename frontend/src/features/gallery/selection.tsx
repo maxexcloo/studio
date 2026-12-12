@@ -19,8 +19,9 @@ import {
   RecreateMenu,
   UpscaleMenu,
 } from "./selection-menus";
-import { downloadAll } from "./share";
-import { selection, setSelecting, setSelection, type Kind } from "./state";
+import { selection, setSelecting, setSelection } from "./selection-state";
+import { downloadAll, ShareSelected } from "./share";
+import { type Kind } from "./state";
 
 /**
  * The selection bar: the count, quick selects and only the bulk actions that apply. A finished
@@ -168,6 +169,7 @@ export function SelectionBar(props: {
                   <Icon of={Download} />
                   Download
                 </Button>
+                <ShareSelected picked={picked()} done={() => keep([])} />
                 <CollectionMenu ids={ids()} />
                 <Button
                   variant="ghost"

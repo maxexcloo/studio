@@ -13,7 +13,8 @@ import { useGridInput } from "./grid-input";
 import { BAND, cellKey, HEADING, layout, TARGET, type Box, type Cell } from "./layout";
 import { registerReveal } from "./reveal";
 import { useSelectionMenu } from "./selection-menu";
-import { selecting, selection, type Kind } from "./state";
+import { selecting, selection } from "./selection-state";
+import { type Kind } from "./state";
 import { Lines, Tile } from "./tile";
 import { WorkTile } from "./work-tile";
 
@@ -149,7 +150,11 @@ export function Grid(props: GridProps) {
     requestAnimationFrame(() => requestAnimationFrame(() => tile()?.focus()));
   };
   onSettled(() => registerReveal(reveal));
-  const input = useGridInput(() => props.kind, item, order, reveal);
+  const pin = (id: number) => {
+    const top = built().tops.get(id);
+    if (top !== undefined) anchor = { key: id, top };
+  };
+  const input = useGridInput(() => props.kind, item, order, reveal, pin);
   const { target } = input;
   return (
     <ContextMenu

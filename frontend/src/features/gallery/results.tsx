@@ -2,6 +2,7 @@ import { createEffect, createMemo, lazy, Loading, Match, Show, Switch } from "so
 
 import type { StoreJob } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { useQueueJobs, usePreviews } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
@@ -17,13 +18,13 @@ import { GalleryKeys } from "./keys";
 import type { Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
 import { Scrubber } from "./scrubber";
+import { selecting } from "./selection-state";
 import {
   activeCount,
   choices,
   clearFilters,
   filterOf,
   listsWork,
-  selecting,
   setTransient,
   transient,
   type Kind,
@@ -58,9 +59,9 @@ export function Results(props: {
       : filterOf(props.kind, c(), t);
   });
   const me = useMe();
-  // Once Images has settled and the browser is idle, the other pages' data is fetched.
+  // Once this page has settled and the browser is idle, the other pages' data is fetched.
   createEffect(
-    () => props.kind === "image" && list.isSuccess && me.isSuccess,
+    () => list.isSuccess && me.isSuccess,
     (ready) => (ready ? warmPages(hasPlugin(me, "dream")) : undefined),
   );
   const jobs = useQueueJobs(),
@@ -213,7 +214,7 @@ export function Results(props: {
             cells={cells()}
             days={c().sort === "newest" || c().sort === "oldest"}
             tile={c().tile}
-            captions={prefs.isSuccess ? prefs.data?.tileCaptions !== false : true}
+            captions={!desktop() && prefs.data?.tileCaptions === true}
             models={models.isSuccess ? models.data : undefined}
             lines={lines()}
             upscaling={upscales()}

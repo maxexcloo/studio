@@ -17,17 +17,8 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { Slider } from "../../ui/slider";
 import { FilterPanel } from "./filters";
 import { ImportMenu } from "./import";
-import {
-  activeCount,
-  choices,
-  choose,
-  RUN_SORTS,
-  selecting,
-  TILES,
-  setSelecting,
-  type Kind,
-  type Sort,
-} from "./state";
+import { selecting, setSelecting } from "./selection-state";
+import { activeCount, choices, choose, RUN_SORTS, TILES, type Kind, type Sort } from "./state";
 import { ViewMenu } from "./view-menu";
 
 const SORTS: [Sort, string][] = [
@@ -64,7 +55,7 @@ export function Toolbar(props: {
           checked: c().runSort === v,
           onSelect: () => choose(props.kind, { runSort: v }),
         }))
-      : SORTS.map(([v, l]) => ({
+      : SORTS.filter(([v]) => v !== "starred" || c().view !== "review").map(([v, l]) => ({
           label: l,
           checked: c().sort === v,
           onSelect: () => choose(props.kind, { sort: v }),

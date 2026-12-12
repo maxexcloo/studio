@@ -1,5 +1,5 @@
 // Each gallery's choices, remembered per output: the view, sort, facets and tile size; search is not.
-// Review keeps its own choices apart. Transient narrowing (a run) is not remembered.
+// Review keeps its own filters and sort apart. Transient narrowing (a run) is not remembered.
 import { createSignal } from "solid-js";
 
 import type { StoreGalleryFilterInput, StoreView } from "../../api/types.gen";
@@ -59,10 +59,19 @@ const fresh = (): Choices => ({
 const [imageChoices, saveImage] = persisted("gallery-image", fresh(), false, ["q"]);
 const [videoChoices, saveVideo] = persisted("gallery-video", fresh(), false, ["q"]);
 const stores = { image: [imageChoices, saveImage], video: [videoChoices, saveVideo] } as const;
-export const choices = (kind: Kind) => stores[kind][0];
-/** Changes a choice; changing a filter leaves the saved view it came from. */
+const reviewing = (): Choices => ({ ...fresh(), view: "review", viewed: "unviewed" });
+const [imageReview, saveImageReview] = persisted("gallery-review-image", reviewing(), false, ["q"]);
+const [videoReview, saveVideoReview] = persisted("gallery-review-video", reviewing(), false, ["q"]);
+const reviews = {
+  image: [imageReview, saveImageReview],
+  video: [videoReview, saveVideoReview],
+} as const;
+const inReview = (kind: Kind) => stores[kind][0].view === "review";
+/** The page's choices; Review's filters and sort are kept apart, starting at Unviewed. */
+export const choices = (kind: Kind) => (inReview(kind) ? reviews[kind][0] : stores[kind][0]);
+/** Changes a choice; changing a filter leaves the saved view it came from. A change of view goes to the main choices. */
 export const choose = (kind: Kind, patch: Partial<Choices>) =>
-  stores[kind][1]({
+  (inReview(kind) && !("view" in patch) ? reviews[kind][1] : stores[kind][1])({
     ...("saved" in patch ||
     "view" in patch ||
     "sort" in patch ||
@@ -233,6 +242,7 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
 export function openView(kind: Kind, view: StoreView) {
   const f = view.filters as StoreGalleryFilterInput;
   const days = f.from ? (Date.now() - f.from) / 86_400_000 : 0;
+  choose(kind, { view: "all" });
   clearFilters(kind);
   choose(kind, {
     view: "all",
@@ -255,31 +265,4 @@ export function openView(kind: Kind, view: StoreView) {
       ) ?? "any",
     date: !days ? "" : days <= 1.5 ? "today" : days <= 8 ? "week" : days <= 31 ? "month" : "year",
   });
-}
-
-/** The selection: one per output, so switching pages keeps each. */
-const [imageSelection, setImageSelection] = createSignal<ReadonlySet<number>>(new Set());
-const [videoSelection, setVideoSelection] = createSignal<ReadonlySet<number>>(new Set());
-const [imageSelecting, setImageSelecting] = createSignal(false);
-const [videoSelecting, setVideoSelecting] = createSignal(false);
-const selections = {
-  image: [imageSelection, setImageSelection],
-  video: [videoSelection, setVideoSelection],
-} as const;
-const modes = {
-  image: [imageSelecting, setImageSelecting],
-  video: [videoSelecting, setVideoSelecting],
-} as const;
-export const selection = (kind: Kind) => selections[kind][0]();
-export const setSelection = (kind: Kind, ids: Iterable<number>) =>
-  selections[kind][1](new Set(ids));
-export const selecting = (kind: Kind) => modes[kind][0]();
-export function setSelecting(kind: Kind, on: boolean) {
-  modes[kind][1](on);
-  if (!on) setSelection(kind, []);
-}
-export function toggleSelected(kind: Kind, id: number) {
-  const next = new Set(selection(kind));
-  if (!next.delete(id)) next.add(id);
-  setSelection(kind, next);
 }

@@ -29,7 +29,7 @@ export const place = (box: Box) => ({
   height: `${box.height}px`,
 });
 
-/** A result: thumbnail on its ThumbHash, a light caption (title and star) and small corner marks. */
+/** A result: thumbnail on its ThumbHash, a caption (pinned, or on hover with a mouse) with its title and star, and small corner marks. */
 export function Tile(props: {
   item: StoreMedia;
   box: Box;
@@ -123,15 +123,18 @@ export function Tile(props: {
       <div
         class={[
           "pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-1 px-1.5 pb-1 text-xs text-white",
-          {
-            "bg-linear-to-t from-black/50 to-transparent pt-4": props.captions,
-          },
+          props.captions
+            ? "bg-linear-to-t from-black/50 to-transparent pt-4"
+            : "[@media(hover:hover)]:group-hover:bg-linear-to-t [@media(hover:hover)]:group-hover:from-black/50 [@media(hover:hover)]:group-hover:to-transparent [@media(hover:hover)]:group-hover:pt-4",
         ]}
       >
-        <span class="min-w-0 flex-1 truncate font-medium">
-          <Show when={props.captions}>
-            {[props.item.title, props.detail].filter(Boolean).join(" · ")}
-          </Show>
+        <span
+          class={[
+            "min-w-0 flex-1 truncate font-medium",
+            { "opacity-0 [@media(hover:hover)]:group-hover:opacity-100": !props.captions },
+          ]}
+        >
+          {[props.item.title, props.detail].filter(Boolean).join(" · ")}
         </span>
         <Show when={starred()}>
           <Icon
