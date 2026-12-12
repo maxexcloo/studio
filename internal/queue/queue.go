@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -372,7 +373,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		job = active.job
 		if job.Status == "running" {
 			defer active.mu.Unlock()
-			job.Status = "failed"
+			job.Status, job.Temporary = "failed", true
 			job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes.", deadlines[job.Route()].Minutes())
 			if err != nil {
 				job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes, and stopping it failed: %v", deadlines[job.Route()].Minutes(), err)
@@ -415,7 +416,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if q.ctx.Err() != nil {
 		return q.ctx.Err()
 	}
-	job.Status, job.Error = "failed", err.Error()
+	job.Status, job.Error, job.Temporary = "failed", err.Error(), radiance.Temporary(err)
 	if err := q.update(active, job, ""); err != nil {
 		return err
 	}

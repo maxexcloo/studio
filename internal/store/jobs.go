@@ -22,6 +22,8 @@ type Job struct {
 	// GroupID joins jobs admitted together; a lone job is its own group.
 	GroupID   int64 `json:"groupId"`
 	Retryable bool  `json:"retryable"`
+	// Temporary says the failure may not recur: Radiance couldn't take the job yet or Studio lost it.
+	Temporary bool `json:"-"`
 	// RetryAt is when Studio runs a failed job again by itself, in Unix milliseconds; unset when it won't.
 	RetryAt int64 `json:"retryAt,omitempty"`
 	// Origin, OriginRef and OriginDetail say who asked for the work, as on Media, which its results keep.
@@ -106,7 +108,8 @@ const jobFields = `id, account_id, kind, provider, model, parent_id, status, pro
 	status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), fallback, origin, origin_detail, origin_ref, action,
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
-	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id)`
+	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
+	temporary`
 const jobColumns = jobFields + ", request, lora_triggers, upscale_after, enhance"
 const jobSummaryColumns = jobFields + ", 'null', '{}', 0, ''"
 
@@ -117,7 +120,7 @@ func scanJob(row scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.QueuePosition, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &request, &triggers, &j.UpscaleAfter, &j.Enhance)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &request, &triggers, &j.UpscaleAfter, &j.Enhance)
 	if err != nil {
 		return j, err
 	}
@@ -332,9 +335,9 @@ func (s *Store) StartJob(ctx context.Context, id int64) error {
 // UpdateJob records a job's state; the request it returns is the one it was given.
 func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 	updated, err := scanJob(s.write.QueryRowContext(ctx, `
-		UPDATE jobs SET status = ?, progress = ?, error = ?, radiance_id = ?, updated_at = ?
+		UPDATE jobs SET status = ?, progress = ?, error = ?, radiance_id = ?, temporary = ?, updated_at = ?
 		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
-		j.Status, j.Progress, j.Error, j.RadianceID, time.Now().UnixMilli(), j.ID, j.AccountID))
+		j.Status, j.Progress, j.Error, j.RadianceID, j.Temporary, time.Now().UnixMilli(), j.ID, j.AccountID))
 	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance
 	return updated, err
 }

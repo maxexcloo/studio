@@ -84,13 +84,6 @@ func lost(err error) bool {
 		errors.Is(err, syscall.ECONNREFUSED)
 }
 
-// TemporaryText is Temporary for an error Studio kept only as its text, such as a failed job's.
-func TemporaryText(text string) bool {
-	_, after, found := strings.Cut(text, "Radiance returned HTTP ")
-	status, err := strconv.Atoi(after[:min(3, len(after))])
-	return !found || err != nil || Temporary(&HTTPError{Status: status})
-}
-
 // Again reports how long to wait before sending a request again that Radiance couldn't take
 // yet: a 503 while it loads the model or a 429 while its queue is full, after its Retry-After, or
 // a connection lost while it restarts. Anything else, cancellation included, isn't worth another
