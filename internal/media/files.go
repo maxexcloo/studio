@@ -113,6 +113,14 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 		return item, errors.New("Empty generated media")
 	}
 	keepAIMetadata(&item.record, item.file)
+	digest := hex.EncodeToString(hash.Sum(nil))
+	item.record.Path = filepath.Join(digest[:2], digest)
+	item.record.Bytes = size
+	return item, nil
+}
+
+// finish sizes a staged item that arrived without its size and makes its thumbnail.
+func (f *Files) finish(ctx context.Context, item *staged) error {
 	// Uploads and imports arrive without a size, and videos without a length, which Animate's extend and the viewer need.
 	if item.record.Width <= 0 || item.record.Height <= 0 || item.record.Kind == "video" && item.record.Duration <= 0 {
 		if probed, err := probeMedia(ctx, item.file); err == nil {
@@ -121,20 +129,17 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 			item.record.Height = cmp.Or(item.record.Height, probed.height)
 		}
 	}
-	digest := hex.EncodeToString(hash.Sum(nil))
-	item.record.Path = filepath.Join(digest[:2], digest)
-	err = f.thumbnail(ctx, item.file, item.thumb)
-	if err != nil {
-		return item, fmt.Errorf("%w: %w", ErrThumbnail, err)
+	if err := f.thumbnail(ctx, item.file, item.thumb); err != nil {
+		return fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
 	// A placeholder is nice to have; a missing one is made when the thumbnail is first served.
 	item.record.Thumbhash, _ = thumbHash(ctx, item.thumb)
 	thumb, err := os.Stat(item.thumb)
 	if err != nil {
-		return item, err
+		return err
 	}
-	item.record.Bytes = size + thumb.Size()
-	return item, nil
+	item.record.Bytes += thumb.Size()
+	return nil
 }
 
 type Batch struct {
@@ -151,6 +156,7 @@ func (f *Files) NewBatch() (*Batch, error) {
 	return &Batch{files: f, dir: dir}, nil
 }
 
+// Add stores an item's file as it arrives; Commit makes its thumbnail.
 func (b *Batch) Add(ctx context.Context, input Input) error {
 	defer input.Body.Close()
 	item, err := b.files.stage(ctx, b.dir, len(b.items), input)
@@ -161,14 +167,27 @@ func (b *Batch) Add(ctx context.Context, input Input) error {
 	return nil
 }
 
+// finish makes the thumbnails of the items Add stored.
+func (b *Batch) finish(ctx context.Context) error {
+	for i := range b.items {
+		if err := b.files.finish(ctx, &b.items[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (b *Batch) Close() { os.RemoveAll(b.dir) }
 
 func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.Job, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	if len(batch.items) == 0 {
 		return job, errors.New("Generation returned no media")
 	}
+	if err := batch.finish(ctx); err != nil {
+		return job, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	records := make([]store.Media, 0, len(batch.items))
 	for _, item := range batch.items {
 		records = append(records, item.record)

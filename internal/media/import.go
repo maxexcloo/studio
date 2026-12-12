@@ -96,6 +96,9 @@ func (f *Files) Ingest(ctx context.Context, key string, input Input) (store.Medi
 	if err := batch.Add(ctx, input); err != nil {
 		return store.Media{}, err
 	}
+	if err := batch.finish(ctx); err != nil {
+		return store.Media{}, err
+	}
 	item := batch.items[0]
 	f.mu.Lock()
 	defer f.mu.Unlock()

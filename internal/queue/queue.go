@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -48,11 +49,16 @@ type Queue struct {
 	releasing sync.Mutex
 	mu        sync.Mutex
 	active    map[int64]*run
-	wg        sync.WaitGroup
+	// expansions are the waiting Radiance jobs' rewritten requests by job, and expandTail each
+	// group's latest, which its next job's waits for; q.mu guards both.
+	expansions map[int64]*expansion
+	expandTail map[int64]chan struct{}
+	wg         sync.WaitGroup
 }
 
 type run struct {
-	// paced and model are the job's as it launched, readable under q.mu alone.
+	// paced and model are the job's as it launched, readable under q.mu alone; paced clears once
+	// Radiance has finished the request, while Studio still saves its results.
 	paced      bool
 	model      string
 	cancel     context.CancelFunc
@@ -62,6 +68,7 @@ type run struct {
 
 	mu        sync.Mutex
 	job       store.Job
+	expansion *expansion
 	finishing bool
 	previews  map[int]Preview
 	// timedOut is set when the run went its kind's deadline without a word from Radiance.
@@ -81,7 +88,8 @@ var errStalled = errors.New("Radiance stopped reporting on the run")
 var deadlines = map[string]time.Duration{"image": time.Hour, "video": 3 * time.Hour}
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
-	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run)}
+	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
+		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}}
 }
 
 func (q *Queue) Resume() error {
@@ -164,6 +172,9 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 		if active == nil {
 			job, err := q.db.Job(ctx, account, id)
 			if err == nil && job.Status == "queued" {
+				q.mu.Lock()
+				delete(q.expansions, id)
+				q.mu.Unlock()
 				job.Status = "cancelled"
 				held := &run{job: job}
 				err = q.update(held, job, "job.cancelled")
@@ -223,17 +234,33 @@ func (q *Queue) Drain(ctx context.Context) {
 	}
 }
 
-// launch starts a job's run, or returns nil and leaves a queued job waiting while another request
-// on its Radiance model is in flight: Radiance renders every request it holds for a model together,
-// so a second would make both finish late rather than the first sooner.
+// launch starts a job's run, or returns nil and leaves a queued Radiance job waiting while its
+// request is rewritten or another request on its model is in flight: Radiance renders every
+// request it holds for a model together, so a second would make both finish late rather than the
+// first sooner.
 func (q *Queue) launch(job store.Job, announce bool) *run {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if job.Status == "queued" && job.RadianceID == "" && q.modelBusy(job) {
-		return nil
+	var expanded *expansion
+	if job.Status == "queued" && job.RadianceID == "" && paced(job) {
+		if expanded = q.expansions[job.ID]; expanded == nil && q.expandHook != nil {
+			q.expandAhead(job)
+			return nil
+		}
+		if expanded != nil {
+			select {
+			case <-expanded.done:
+			default:
+				return nil
+			}
+		}
+		if q.modelBusy(job) {
+			return nil
+		}
+		delete(q.expansions, job.ID)
 	}
 	ctx, cancel := context.WithCancel(q.ctx)
-	active := &run{paced: paced(job), model: job.Model, job: job, cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
+	active := &run{paced: paced(job), model: job.Model, job: job, expansion: expanded, cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	q.active[job.ID] = active
 	if announce {
 		q.hub.Publish(job.AccountID, "job.queued", job)
@@ -254,6 +281,67 @@ func (q *Queue) launch(job store.Job, announce bool) *run {
 	return active
 }
 
+// expansion is a waiting job's request as its expand hooks rewrote it.
+type expansion struct {
+	done chan struct{}
+	job  store.Job
+	err  error
+}
+
+// expandAhead rewrites a waiting Radiance job's request, such as Chat enhancing its prompt, before
+// it takes its model, so the model never waits on the rewrite; a group's jobs take turns, so each
+// reuses the first one's rewrite. The job starts in queue order once its model is free. q.mu is held.
+func (q *Queue) expandAhead(job store.Job) {
+	e := &expansion{done: make(chan struct{})}
+	group := cmp.Or(job.GroupID, job.ID)
+	previous := q.expandTail[group]
+	q.expansions[job.ID], q.expandTail[group] = e, e.done
+	q.wg.Go(func() {
+		if previous != nil {
+			select {
+			case <-previous:
+			case <-q.ctx.Done():
+				return
+			}
+		}
+		e.job, e.err = q.expanded(q.ctx, job)
+		close(e.done)
+		q.mu.Lock()
+		if q.expandTail[group] == e.done {
+			delete(q.expandTail, group)
+		}
+		q.mu.Unlock()
+		q.startExpanded(job)
+	})
+}
+
+// startExpanded starts a job whose request was just rewritten, as dispatch would, unless a pause,
+// hold or busy model keeps it waiting.
+func (q *Queue) startExpanded(job store.Job) {
+	q.creating.Lock()
+	defer q.creating.Unlock()
+	current, err := q.db.JobRequest(q.ctx, job.AccountID, job.ID)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && current.Status != "queued" {
+		q.mu.Lock()
+		delete(q.expansions, job.ID)
+		q.mu.Unlock()
+		return
+	}
+	var held bool
+	if err == nil {
+		held, err = q.db.JobHeld(q.ctx, current.AccountID, current.GroupID)
+	}
+	if err != nil {
+		if q.ctx.Err() == nil {
+			slog.Error("start a rewritten job; it stays queued", "job", job.ID, "error", err)
+		}
+		return
+	}
+	if !held && q.activeRun(job.ID) == nil {
+		q.launch(current, false)
+	}
+}
+
 // paced reports whether a job is a Radiance image or video request, which runs one per model.
 func paced(job store.Job) bool {
 	return job.Route() == "image" || job.Route() == "video"
@@ -270,6 +358,17 @@ func (q *Queue) modelBusy(job store.Job) bool {
 		}
 	}
 	return false
+}
+
+// freeModel lets the next request on a run's model start while Studio saves the run's results.
+func (q *Queue) freeModel(active *run) {
+	q.mu.Lock()
+	paced := active.paced
+	active.paced = false
+	q.mu.Unlock()
+	if paced {
+		q.wg.Go(q.releaseNext)
+	}
 }
 
 // releaseNext starts the waiting jobs whose model is now free, the account's own work first.
@@ -341,7 +440,13 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		batch, err = q.files.NewBatch()
 		if err == nil {
 			defer batch.Close()
-			job, err = q.expanded(ctx, job)
+			if active.expansion != nil {
+				status := job.Status
+				job, err = active.expansion.job, active.expansion.err
+				job.Status = status
+			} else {
+				job, err = q.expanded(ctx, job)
+			}
 			if err == nil {
 				job, err = q.withReferences(ctx, job)
 			}
@@ -393,6 +498,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if q.ctx.Err() != nil {
 		return q.ctx.Err()
 	}
+	q.freeModel(active)
 	upscale := job.UpscaleAfter
 	if err == nil {
 		job, err = q.files.Commit(ctx, job, batch)
