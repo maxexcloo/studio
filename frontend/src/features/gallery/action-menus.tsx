@@ -11,25 +11,22 @@ import { addItemReference, animate, recreate, updateDraft } from "../composer/dr
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { drafts, requestChange, useChangeWriter } from "../viewer/change";
 import { viewerPath } from "../viewer/link";
-import { openUpscaleCompare } from "../viewer/upscale";
+import { useAnimateMenu } from "./animate-menu";
 import { askText } from "./dialogs";
 import {
   noop,
+  setCount,
   setEditModel,
-  setEngine,
-  setLength,
-  setVideoModel,
   useItemChoices,
   type Options,
   type useItemJobs,
 } from "./item-jobs";
 import { useItemSaves } from "./item-saves";
+import { instruction, ready, useStyleChoices } from "./menu-parts";
 import { shareActions } from "./share";
+import { useUpscaleMenu } from "./upscale-menu";
 
-/** Reads a query's data only once it has some, so menus never wait on it. */
-const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
-  q.isSuccess ? q.data : undefined;
-const MOTIONS = ["Slow Push In", "Drift Across", "Gentle Pull Back", "Orbit Left", "Handheld Walk"];
+const COUNTS = [1, 2, 3, 4, 5, 6, 7, 8];
 const VIDEO_EDITS = [
   ["Back & Forth", "boomerang"],
   ["Reverse", "reverse"],
@@ -39,24 +36,13 @@ const VIDEO_EDITS = [
 
 /** The submenus of an item's actions: Animate, Edit, Recreate, Upscale, Discover and Share. */
 export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
-  const { again, base, edit, motion, upscale } = jobs;
+  const { again, base, edit } = jobs;
   const navigate = useNavigate();
   const me = useMe(),
     writer = useChangeWriter();
   const choices = useItemChoices();
   const models = useModels(),
-    upscalers = useUpscalers(),
-    templates = useLibraryItems(() => "styles");
-  const queue = useQueueJobs(),
-    cancel = useCancel();
-  // An upscale of this item that is waiting or running.
-  const running = (m: StoreMedia) =>
-    (queue.isSuccess ? (queue.data ?? []) : []).find(
-      (j) =>
-        j.action === "upscale" &&
-        j.parentId === m.id &&
-        (j.status === "queued" || j.status === "running"),
-    );
+    styles = useStyleChoices();
   const share = shareActions(),
     videoEdit = useVideoEdit(),
     saveFrame = useSaveFrame(),
@@ -66,59 +52,14 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     navigate("/create");
   };
   const ai = useRecreateWithAI();
-  const videoModels = () => (ready(models) ?? []).filter((x) => x.capabilities?.kind === "video");
-  const lengths = () => {
-    const l = videoModels().find((x) => x.id === choices.videoModel())?.capabilities?.length;
-    return [3, 5, 8, 10].filter(
-      (s) => !l || (s * l.fps >= l.minFrames && s * l.fps <= l.maxFrames),
+  const sameKind = (m: StoreMedia) =>
+    (ready(models) ?? []).filter(
+      (x) => x.capabilities?.kind === m.kind && x.id !== m.model && x.state !== "parked",
     );
-  };
-  const enabledTemplates = (type: string) =>
-    (ready(templates) ?? []).filter(
-      (t) =>
-        (t.data as { type?: string; enabled?: boolean }).type === type &&
-        (t.data as { enabled?: boolean }).enabled,
-    );
-  const instruction = (t: { data: unknown }) => (t.data as { instruction: string }).instruction;
 
   const menus = {
-    animate: (m: StoreMedia): MenuItem[] => [
-      ...[0, ...lengths()].map((s, i) => ({
-        section: i ? undefined : "Length",
-        label: s ? `${s} s` : "Auto",
-        checked: choices.length() === s,
-        onSelect: () => setLength(s),
-      })),
-      ...videoModels().map((x, i) => ({
-        section: i ? undefined : "Model",
-        label: x.name,
-        checked: choices.videoModel() === x.id,
-        disabled: x.state === "parked",
-        onSelect: () => setVideoModel(x.id),
-      })),
-      ...[
-        ...MOTIONS.map((label) => ({ label, prompt: label })),
-        ...enabledTemplates("animate").map((t) => ({ label: t.name, prompt: instruction(t) })),
-      ].map((x, i) => ({
-        section: i ? undefined : "Motion",
-        label: x.label,
-        onSelect: () => motion(m, x.prompt),
-      })),
-      {
-        divider: true,
-        label: "Custom…",
-        onSelect: () =>
-          askText({
-            title: "Animate",
-            label: "Motion",
-            action: "Animate",
-            placeholder: "The camera rises over the treeline",
-            long: true,
-            run: (t) => motion(m, t),
-          }),
-      },
-      { label: "Animate in Composer", onSelect: () => compose(() => animate(m)) },
-    ],
+    animate: useAnimateMenu(jobs, (m) => compose(() => animate(m))),
+    upscale: useUpscaleMenu(jobs),
     edit: (m: StoreMedia): MenuItem[] =>
       m.kind === "video"
         ? [
@@ -133,12 +74,16 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             })),
           ]
         : [
-            ...[...enabledTemplates("edit"), ...enabledTemplates("improve")].map((t, i) => ({
+            ...[...styles("edit"), ...styles("improve")].map((t, i) => ({
               section: i ? undefined : "Changes",
               label: t.name,
               onSelect: () => edit(m, instruction(t)),
             })),
-            { divider: true, label: "Ask for a Change…", onSelect: () => askChange(m) },
+            {
+              divider: true,
+              label: "Ask for a Change…",
+              onSelect: () => askChange(m),
+            },
             ...(ready(models) ?? [])
               .filter((x) => x.capabilities?.edit)
               .map((x, i) => ({
@@ -158,7 +103,10 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
                 });
               },
             },
-            { label: "Reference in Composer", onSelect: () => compose(() => addItemReference(m)) },
+            {
+              label: "Reference in Composer",
+              onSelect: () => compose(() => addItemReference(m)),
+            },
             {
               label: "Save Person…",
               onSelect: () =>
@@ -173,14 +121,41 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             },
           ],
     recreate: (m: StoreMedia): MenuItem[] => [
-      { label: "Run Again", disabled: !m.prompt, hint: "R", onSelect: () => again(m) },
+      ...COUNTS.map((n, i) => ({
+        section: i ? undefined : "Count",
+        label: String(n),
+        checked: choices.count() === n,
+        onSelect: () => setCount(n),
+      })),
+      {
+        divider: true,
+        label: "Run Again",
+        disabled: !m.prompt,
+        hint: "R",
+        onSelect: () => again(m),
+      },
       {
         label: "Same Seed",
         disabled: !m.prompt || !m.settings.seed,
         onSelect: () => again(m, { seed: m.settings.seed }),
       },
-      { label: "Run 4 More", disabled: !m.prompt, onSelect: () => again(m, { count: 4 }) },
-      { label: "Ask for a Change…", disabled: !m.prompt, onSelect: () => askChange(m) },
+      ...(sameKind(m).length
+        ? [
+            {
+              label: "Recreate On",
+              disabled: !m.prompt,
+              items: sameKind(m).map((x) => ({
+                label: x.name,
+                onSelect: () => again(m, {}, x.id),
+              })),
+            },
+          ]
+        : []),
+      {
+        label: "Ask for a Change…",
+        disabled: !m.prompt,
+        onSelect: () => askChange(m),
+      },
       ...(m.kind === "image" && !m.prompt.trim() && hasPlugin(me, "chat") && ai.available()
         ? [
             {
@@ -202,7 +177,9 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
               onSelect: () =>
                 compose(() => {
                   recreate(m);
-                  updateDraft({ compare: { axis: "seed", values: ["", "", ""] } });
+                  updateDraft({
+                    compare: { axis: "seed", values: ["", "", ""] },
+                  });
                 }),
             },
           ]
@@ -224,29 +201,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             initial: m.title,
             run: (name) => savePreset(m, name),
           }),
-      },
-    ],
-    upscale: (m: StoreMedia): MenuItem[] => [
-      { section: "Size", label: "2×", onSelect: () => upscale(m, 2) },
-      { label: "4×", onSelect: () => upscale(m, 4) },
-      ...(ready(upscalers) ?? []).map((e, i) => ({
-        section: i ? undefined : "Model",
-        label: e.id === "seedvr2" ? "SeedVR2" : "Real-ESRGAN",
-        checked: choices.engine(m.kind === "video") === e.id,
-        disabled: m.kind === "video" && !e.videos,
-        onSelect: () => setEngine(e.id),
-      })),
-      {
-        divider: true,
-        label: "Show Upscale",
-        disabled: !m.upscaleId,
-        onSelect: () => navigate(viewerPath({ id: m.upscaleId!, kind: m.kind })),
-      },
-      { label: "Compare Upscale", disabled: !m.upscaleId, onSelect: () => openUpscaleCompare(m) },
-      {
-        label: "Stop Upscale",
-        disabled: !running(m),
-        onSelect: () => void cancel.mutate(running(m)!.id),
       },
     ],
     discover: (m: StoreMedia): MenuItem[] => [

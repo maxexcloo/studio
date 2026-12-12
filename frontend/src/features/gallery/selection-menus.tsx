@@ -29,7 +29,7 @@ export function AnimateMenu(props: {
   const items = () =>
     props.actions.menus
       .animate(props.picked[0])
-      .filter((i) => !i.label.includes("Composer") && i.label !== "Custom…")
+      .filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Motion)/.test(i.label))
       .map((i) =>
         i.checked === undefined
           ? {
@@ -57,8 +57,14 @@ export function UpscaleMenu(props: { each: Each; actions: Actions }) {
       label="Upscale"
       placement="top-start"
       items={[
-        { label: "2×", onSelect: props.each((m) => props.actions.upscale(m, 2)) },
-        { label: "4×", onSelect: props.each((m) => props.actions.upscale(m, 4)) },
+        {
+          label: "2×",
+          onSelect: props.each((m) => props.actions.upscale(m, { scale: 2 })),
+        },
+        {
+          label: "4×",
+          onSelect: props.each((m) => props.actions.upscale(m, { scale: 4 })),
+        },
       ]}
       trigger={trigger("Upscale")}
     />
@@ -71,7 +77,10 @@ export function RecreateMenu(props: { each: Each; actions: Actions }) {
       label="Recreate"
       placement="top-start"
       items={[
-        { label: "Run Again", onSelect: props.each((m) => m.prompt && props.actions.again(m)) },
+        {
+          label: "Run Again",
+          onSelect: props.each((m) => m.prompt && props.actions.again(m)),
+        },
         {
           label: "Same Seed",
           onSelect: props.each(
