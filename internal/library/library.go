@@ -149,8 +149,8 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 			}
 		}
 	}
-	if job.Route() == "video" {
-		if err := l.videoSteps(ctx, account, job.Model, params); err != nil {
+	if route := job.Route(); route == "image" || route == "video" {
+		if err := l.holdSteps(ctx, account, job.Model, route, params); err != nil {
 			return err
 		}
 	}
@@ -160,10 +160,9 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 	return l.mentions(ctx, account, &probe, maps.Clone(params))
 }
 
-// videoSteps holds a video model's steps to its card: a fixed schedule runs the one count, which
-// the job omits, and a default schedule takes at most the card's maximum. A card that says
-// neither leaves the steps as they are.
-func (l library) videoSteps(ctx context.Context, account store.Account, model string, params map[string]json.RawMessage) error {
+// holdSteps holds a model's steps to its card: a fixed schedule runs the one count, which the job
+// omits, and a card's maximum caps the steps. A card that says neither leaves them as they are.
+func (l library) holdSteps(ctx context.Context, account store.Account, model, route string, params map[string]json.RawMessage) error {
 	models, err := l.Radiance.Catalogue(ctx, l.Store, account)
 	if err != nil {
 		return err
@@ -172,14 +171,17 @@ func (l library) videoSteps(ctx context.Context, account store.Account, model st
 		if m.ID != model {
 			continue
 		}
-		c := m.Capabilities
+		fixed, most := m.Capabilities.ImageFixedSteps, 0
+		if route == "video" {
+			fixed, most = m.Capabilities.VideoFixedSteps, m.Capabilities.VideoMaxSteps
+		}
 		var steps int
 		_ = json.Unmarshal(params["num_inference_steps"], &steps)
 		switch {
-		case c.VideoFixedSteps > 0:
+		case fixed > 0:
 			delete(params, "num_inference_steps")
-		case c.VideoMaxSteps > 0 && steps > c.VideoMaxSteps:
-			params["num_inference_steps"], _ = json.Marshal(c.VideoMaxSteps)
+		case most > 0 && steps > most:
+			params["num_inference_steps"], _ = json.Marshal(most)
 		}
 	}
 	return nil
