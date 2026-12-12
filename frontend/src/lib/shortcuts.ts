@@ -1,9 +1,11 @@
 import { createSignal, onCleanup } from "solid-js";
 
 type Shortcut = { keys: string; label: string; run: (e: KeyboardEvent) => void };
-type Scope = { name: string; list: Shortcut[] };
+export type Scope = { name: string; list: Shortcut[] };
 
 const [scopes, setScopes] = createSignal<Scope[]>([], { ownedWrite: true });
+/** Every mounted surface's shortcuts, Studio's own first. */
+export const registeredShortcuts = () => scopes();
 /** The shortcuts the topmost surface answers, for the ? help sheet. */
 export const activeShortcuts = () => scopes().at(-1);
 

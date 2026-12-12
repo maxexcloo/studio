@@ -114,3 +114,23 @@ func (c *Client) Download(ctx context.Context, raw string, hosts []string) (io.R
 	}
 	return &boundedBody{res.Body, maxMedia}, nil
 }
+
+// Redirect asks where the upstream sends a GET of path, without following it. It is empty when the
+// upstream answers in place.
+func (c *Client) Redirect(ctx context.Context, path string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Base.String()+path, nil)
+	if err != nil {
+		return "", err
+	}
+	asked := *c.http
+	asked.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err := asked.Do(req)
+	if err != nil {
+		return "", err
+	}
+	res.Body.Close()
+	if res.StatusCode < 300 || res.StatusCode >= 400 {
+		return "", nil
+	}
+	return res.Header.Get("Location"), nil
+}

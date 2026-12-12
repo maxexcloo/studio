@@ -98,3 +98,78 @@ export function drag(
   // Touch presses start captured by the pressed child, which hands over to `el` with a bubbling lost event.
   el.addEventListener("lostpointercapture", (e) => e.target === el && lost(e));
 }
+
+/**
+ * Pulls a scroller's content along with a downward touch, for a sheet's body: touch events leave the
+ * browser's scroll alone, which a pointer drag would take. A touch starts native and stays native
+ * unless it moves down, more than across, while every scroller under the finger is at its top; from
+ * then on it is a drag that `start` opens and `end` or `cancel` closes.
+ */
+export function pull(
+  el: HTMLElement,
+  h: { start: () => void; move: (d: Drag) => void; end: (d: Drag) => void; cancel: () => void },
+) {
+  let state: "native" | "pending" | "pulling" = "native",
+    x0 = 0,
+    y0 = 0,
+    frame = 0,
+    samples: { t: number; y: number }[] = [];
+  const d: Drag = { axis: "y", x: 0, y: 0, vx: 0, vy: 0 };
+  const atTop = (target: EventTarget | null) => {
+    for (let n = target as Element | null; n; n = n === el ? null : n.parentElement)
+      if (n.scrollTop > 0) return false;
+    return true;
+  };
+  const finish = (end: boolean) => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    const was = state;
+    state = "native";
+    if (was !== "pulling") return;
+    if (!end) return h.cancel();
+    const first = samples.find((s) => performance.now() - s.t <= RECENT) ?? samples.at(-1)!,
+      dt = performance.now() - first.t;
+    d.vy = dt > 0 ? (d.y - first.y) / dt : 0;
+    h.move(d);
+    h.end(d);
+  };
+  el.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length !== 1) return finish(false);
+      const t = e.touches[0];
+      state = atTop(e.target) ? "pending" : "native";
+      x0 = t.clientX;
+      y0 = t.clientY;
+      Object.assign(d, { x: 0, y: 0, vx: 0, vy: 0 });
+      samples = [{ t: performance.now(), y: 0 }];
+    },
+    { passive: true },
+  );
+  el.addEventListener(
+    "touchmove",
+    (e) => {
+      if (state === "native") return;
+      if (e.touches.length !== 1) return finish(false);
+      d.x = e.touches[0].clientX - x0;
+      d.y = e.touches[0].clientY - y0;
+      if (state === "pending") {
+        if (Math.hypot(d.x, d.y) < SLOP) return;
+        if (d.y <= 0 || Math.abs(d.x) > d.y) return void (state = "native");
+        state = "pulling";
+        h.start();
+      }
+      // Taking the touch from the browser's scroll, which has not begun while the content sat at its top.
+      e.preventDefault();
+      samples.push({ t: performance.now(), y: d.y });
+      while (samples.length > 2 && performance.now() - samples[0].t > RECENT) samples.shift();
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        h.move(d);
+      });
+    },
+    { passive: false },
+  );
+  el.addEventListener("touchend", () => finish(true));
+  el.addEventListener("touchcancel", () => finish(false));
+}

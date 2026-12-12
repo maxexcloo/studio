@@ -1020,6 +1020,14 @@ export interface StudioRoutes {
     response: { "comments": Array<RedditComment> | null; "post": RedditPost | null; };
     transport: "json";
   };
+  "GET /api/plugins/reddit/share": {
+    params: Record<string, never>;
+    query: { "code"?: string; "subreddit"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "id": string; "subreddit": string; };
+    transport: "json";
+  };
   "GET /api/plugins/reddit/site": {
     params: Record<string, never>;
     query: Record<string, never>;

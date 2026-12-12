@@ -41,6 +41,13 @@ test("A pasted subreddit link opens it, and a new feed keeps it in the Lists men
   await expect(page.getByRole("menuitem", { name: "Herons", exact: true })).toBeVisible();
 });
 
+test("A pasted share link opens its post @shared", async ({ page }) => {
+  await openSource(page, "Reddit");
+  await search(page).fill("https://www.reddit.com/r/birds/s/Heron1x");
+  await search(page).press("Enter");
+  await expect(viewer(page)).toBeAttached();
+});
+
 test("Search lists matching posts @shared", async ({ page }) => {
   await openSource(page, "Reddit");
   await search(page).fill("heron");

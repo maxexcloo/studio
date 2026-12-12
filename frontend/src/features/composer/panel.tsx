@@ -50,7 +50,7 @@ function Estimate(props: { job: StudioRequest<"POST /api/estimate"> }) {
  * LoRAs, Size & Aspect, Count or Length, Seed, Settings, Enhance, Compare, Presets), then the output switch,
  * Clear, Recent, AI tools, the estimate and Generate.
  */
-export default function Panel(props: { onSent: () => void }) {
+export default function Panel(props: { flush?: boolean; onSent: () => void }) {
   const me = useMe(),
     gen = useGenerate();
   const caps = () => gen.current()?.caps;
@@ -72,7 +72,7 @@ export default function Panel(props: { onSent: () => void }) {
   });
 
   return (
-    <div ref={el} class="min-h-0 space-y-2 px-1 pt-1">
+    <div ref={el} class={["min-h-0 space-y-2 pt-1", { "px-1": !props.flush }]}>
       <Show when={caps()?.negative}>
         <div class="flex items-start gap-1">
           <TextArea
@@ -214,7 +214,14 @@ export default function Panel(props: { onSent: () => void }) {
         }
       >
         {(why) => (
-          <p role="status" class={["px-1 pb-1 text-xs", error() ? "text-danger" : "text-muted"]}>
+          <p
+            role="status"
+            class={[
+              "pb-1 text-xs",
+              { "px-1": !props.flush },
+              error() ? "text-danger" : "text-muted",
+            ]}
+          >
             {why()}
           </p>
         )}

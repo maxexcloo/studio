@@ -1,7 +1,7 @@
 import { animate } from "motion/mini";
 
 import { SLIDE, SNAP } from "../theme/motion";
-import { drag, flung } from "./drag";
+import { drag, flung, pull, type Drag } from "./drag";
 
 /**
  * Motion for a bottom sheet: slides the panel in and out, and drags it from its handle to the
@@ -30,38 +30,45 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
     animate(backdrop, { opacity: 0 }, { duration: 0.2 });
     return move(panel.offsetHeight, SLIDE);
   };
-  const handle = (el: HTMLElement) => {
-    let from = 0;
-    const settle = (dy: number, vy: number) => {
-      const points = snaps().map((s) => s * panel.offsetHeight);
-      // A flick goes to the next snap point its way, or closes past the last; a drag settles on the nearest.
-      if (flung(dy, vy, Infinity)) {
-        const next = vy > 0 ? points.find((p) => p > y + 1) : points.findLast((p) => p < y - 1);
-        return next === undefined ? (vy > 0 ? onDismiss() : move(points[0])) : move(next);
-      }
-      const h = panel.offsetHeight,
-        lowest = points.at(-1)!;
-      if (y > lowest + (h - lowest) / 2) return onDismiss();
-      move(points.reduce((a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a)));
-    };
+  let from = 0;
+  const settle = (dy: number, vy: number) => {
+    const points = snaps().map((s) => s * panel.offsetHeight);
+    // A flick goes to the next snap point its way, or closes past the last; a drag settles on the nearest.
+    if (flung(dy, vy, Infinity)) {
+      const next = vy > 0 ? points.find((p) => p > y + 1) : points.findLast((p) => p < y - 1);
+      return next === undefined ? (vy > 0 ? onDismiss() : move(points[0])) : move(next);
+    }
+    const h = panel.offsetHeight,
+      lowest = points.at(-1)!;
+    if (y > lowest + (h - lowest) / 2) return onDismiss();
+    move(points.reduce((a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a)));
+  };
+  const grab = () => {
+    // Caught mid-slide, the panel stays where it is under the finger.
+    from = y = new DOMMatrix(getComputedStyle(panel).transform).m42;
+    panel.getAnimations().forEach((a) => a.cancel());
+    panel.style.transform = `translateY(${y}px)`;
+  };
+  const follow = {
+    move: (d: Drag) => {
+      y = Math.max(0, from + d.y);
+      panel.style.transform = `translateY(${y}px)`;
+    },
+    end: (d: Drag) => settle(d.y, d.vy),
+    cancel: () => settle(0, 0),
+  };
+  const handle = (el: HTMLElement) =>
     drag(el, {
+      ...follow,
       start: (e) => {
         // The header's buttons aren't handles: WebKit sends a captured pointer's click to the handle, so Close never fired.
         if ((e.target as Element).closest("button")) return false;
-        // Caught mid-slide, the panel stays where it is under the finger.
-        from = y = new DOMMatrix(getComputedStyle(panel).transform).m42;
-        panel.getAnimations().forEach((a) => a.cancel());
-        panel.style.transform = `translateY(${y}px)`;
+        grab();
         return true;
       },
-      move: (d) => {
-        y = Math.max(0, from + d.y);
-        panel.style.transform = `translateY(${y}px)`;
-      },
-      end: (d) => settle(d.y, d.vy),
-      cancel: () => settle(0, 0),
     });
-  };
+  // A bottom sheet's body closes it too when pulled down from its top; any other touch scrolls the body.
+  const body = (el: HTMLElement) => pull(el, { ...follow, start: grab });
   return {
     panel: (el: HTMLElement) => {
       panel = el;
@@ -69,6 +76,7 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
     backdrop: (el: HTMLElement) => {
       backdrop = el;
     },
+    body,
     handle,
     open,
     close,

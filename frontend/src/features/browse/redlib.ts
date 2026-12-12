@@ -22,9 +22,10 @@ export const placeLabel = (place: string) => {
   return m ? memberLabel(m) : place.startsWith("/r/") ? place.slice(1) : "Front Page";
 };
 
-/** What a pasted Reddit link names: a post, or a place to list. */
+/** What a pasted Reddit link names: a post, a share link Studio resolves to one, or a place to list. */
 export type Link =
   | { post: { id: string; subreddit?: string } }
+  | { share: { subreddit: string; code: string } }
   | { place: string; sort?: string; period?: string };
 
 /** Reads a pasted reddit.com, redd.it or share link; anything else is a search. */
@@ -38,6 +39,8 @@ export function redditLink(text: string): Link | undefined {
   const path = short ? `/comments/${short[1]}` : url.pathname;
   const post = /^\/(?:r\/(\w+)\/)?comments\/([a-z0-9]{1,16})(?:\/|$)/i.exec(path);
   if (post) return { post: { id: post[2]!.toLowerCase(), subreddit: post[1] } };
+  const share = /^\/r\/(\w+)\/s\/(\w+)\/?$/i.exec(path);
+  if (share) return { share: { subreddit: share[1]!, code: share[2]! } };
   const sub = /^\/r\/([\w+]+)/i.exec(path)?.[1];
   if (sub) {
     const sort = /^\/r\/[\w+]+\/(hot|new|top)\/?$/i.exec(path)?.[1]?.toLowerCase();

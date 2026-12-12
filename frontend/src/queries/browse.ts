@@ -26,6 +26,12 @@ export const useRedditPost = (
     ...redditQueries.post(post()?.id ?? "", post()?.subreddit),
     enabled: !!post() && enabled(),
   }));
+/** The post a Reddit share link points to, which only Reddit's redirect names. */
+export const useResolveShare = () =>
+  useMutation(() => ({
+    mutationFn: (query: { code: string; subreddit: string }) =>
+      api.request("GET /api/plugins/reddit/share", { query }),
+  }));
 /** The generation metadata a post's image carries, once the image is open. */
 export const useRedditMetadata = (path: () => string | undefined) =>
   useQuery(() => ({ ...redditQueries.metadata(path() ?? ""), enabled: !!path() }));

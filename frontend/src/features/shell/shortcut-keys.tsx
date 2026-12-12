@@ -1,0 +1,29 @@
+import { For } from "solid-js";
+
+const mac = navigator.platform.startsWith("Mac");
+const NAMES: Record<string, string> = {
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  Escape: "Esc",
+  Mod: mac ? "⌘" : "Ctrl",
+};
+const cap = (key: string) =>
+  key
+    .split("+")
+    .map((part) => NAMES[part] ?? (part.length === 1 ? part.toUpperCase() : part))
+    .join("+");
+
+/** One key cap per alternative of a registered shortcut's keys. */
+export const Keys = (props: { keys: string }) => (
+  <span class="flex gap-1">
+    <For
+      each={props.keys
+        .replace("1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9", "1 – 9")
+        .split(/(?<=\S) or /)}
+    >
+      {(k) => <kbd class="kbd">{k === " " ? "Space" : cap(k)}</kbd>}
+    </For>
+  </span>
+);

@@ -26,10 +26,10 @@ export function ComposerDrawer(props: { onClose: () => void }) {
         aria-label="Composer"
         onSubmit={(e) => e.preventDefault()}
         onKeyDown={(e) => sendKey(e, e.currentTarget)}
-        class="relative -mx-3 -mb-3 flex min-h-[calc(var(--visual-viewport-height)-8rem)] flex-col"
+        class="relative -mb-3 flex min-h-[calc(var(--visual-viewport-height)-8rem)] flex-col"
       >
         <Show when={proposal() || busy()}>
-          <p role="status" class="flex shrink-0 items-center gap-2 px-1 pb-1 text-xs text-muted">
+          <p role="status" class="flex shrink-0 items-center gap-2 pb-1 text-xs text-muted">
             <Show
               when={busy()}
               fallback={
@@ -57,7 +57,7 @@ export function ComposerDrawer(props: { onClose: () => void }) {
             }}
             rows={4}
             placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
-            class="min-h-32 border-0! bg-transparent! px-1! text-base! shadow-none! focus:ring-0!"
+            class="min-h-32 border-0! bg-transparent! px-0! text-base! shadow-none! focus:ring-0!"
           />
         </div>
         <div class="flex justify-end">
@@ -66,7 +66,7 @@ export function ComposerDrawer(props: { onClose: () => void }) {
         <PromptMentions below field={() => prompt} />
         <Loading fallback={<LoadingState compact label="Loading Models" />}>
           <Guard what="the composer">
-            <Panel onSent={props.onClose} />
+            <Panel flush onSent={props.onClose} />
           </Guard>
         </Loading>
       </form>
