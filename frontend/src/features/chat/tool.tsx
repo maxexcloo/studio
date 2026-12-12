@@ -70,7 +70,7 @@ function Result(props: { id: number; kind?: string }) {
                 variant="ghost"
                 size="sm"
                 label="Like"
-                aria-pressed={x().verdict === "star"}
+                aria-pressed={String(x().verdict === "star")}
                 onClick={() => actions.star(x())}
               >
                 <Icon
@@ -82,7 +82,7 @@ function Result(props: { id: number; kind?: string }) {
                 variant="ghost"
                 size="sm"
                 label="Dislike"
-                aria-pressed={x().verdict === "hide"}
+                aria-pressed={String(x().verdict === "hide")}
                 onClick={() => actions.hide(x())}
               >
                 <Icon

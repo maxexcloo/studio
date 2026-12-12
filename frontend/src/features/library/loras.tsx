@@ -178,7 +178,7 @@ function Rating(props: { name: string }) {
       <Button
         variant="ghost"
         label="Like"
-        aria-pressed={r() === "star"}
+        aria-pressed={String(r() === "star")}
         onClick={() => set("star")}
       >
         <Show when={r() === "star"} fallback={<Icon of={LIKE} />}>
@@ -188,7 +188,7 @@ function Rating(props: { name: string }) {
       <Button
         variant="ghost"
         label="Dislike"
-        aria-pressed={r() === "hide"}
+        aria-pressed={String(r() === "hide")}
         onClick={() => set("hide")}
       >
         <Icon of={DISLIKE} class={r() === "hide" ? "text-foreground" : "text-muted"} />
