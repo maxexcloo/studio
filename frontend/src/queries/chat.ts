@@ -1,0 +1,166 @@
+// Chat on the data layer's keys and queries; its sync keeps conversations, threads and the streaming
+// drafts current. What is added here is how long each reply thought and the reasoning kept above it.
+import { type InfiniteData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import { createStore } from "solid-js";
+
+import { api } from "../api/client";
+import type { ChatConversation, ChatMessage } from "../api/types.gen";
+import { queries } from "../data/core";
+import {
+  chatKeys,
+  chatQueries,
+  type ConversationPage,
+  type Drafts,
+  type Thread,
+} from "../data/plugins/chat/queries";
+import { queryClient } from "./client";
+import { onEvent } from "./events";
+
+type ChatModel = { id: string; name: string; cloud: boolean };
+export type { Thread };
+/** An open conversation's query key. */
+export const chatKey = chatKeys.conversation;
+
+export const useChats = (q: () => string) => useInfiniteQuery(() => chatQueries.conversations(q()));
+export const chatItems = (pages: InfiniteData<ConversationPage, unknown>) =>
+  pages.pages.flatMap((p) => p.items ?? []);
+
+/** The conversation with every message; a new one has none to read. */
+export const useChat = (id: () => string) =>
+  useQuery(() => {
+    const options = chatQueries.conversation(id());
+    return { ...options, enabled: id() !== "new" };
+  });
+/** Radiance's chat models, then the Cloud plugin's. */
+export const useChatModels = () =>
+  useQuery(() => ({
+    ...chatQueries.models(),
+    select: (r) =>
+      (r.data ?? []).flatMap((card) => {
+        const c = card as { id?: string; name?: string; cloud?: boolean } | null;
+        return c?.id ? [{ id: c.id, name: c.name || c.id, cloud: c.cloud === true }] : [];
+      }) as ChatModel[],
+  }));
+/** The tools chat offers, by name, with their titles. */
+export const useChatTools = () => useQuery(() => chatQueries.tools());
+/** Text and reasoning streaming in for each conversation's running turn. */
+export const useDrafts = () => useQuery(() => chatQueries.drafts());
+/** A job a tool queued; job events keep it current. */
+export const useChatJob = (id: () => number) => useQuery(() => queries.job(id()));
+
+/** How long each running reply has thought, and the reasoning kept above each finished one. */
+const [timing, setTiming] = createStore<
+  Record<string, { turn: string; started: number; secs?: number }>
+>({});
+export const [thoughts, setThoughts] = createStore<Record<number, { secs: number; text: string }>>(
+  {},
+);
+export const thoughtSecs = (id: string) => timing[id]?.secs;
+
+// These run before the data layer's handlers, which clear the draft a saved reply replaces.
+onEvent("chat.thinking", ({ conversationId, turn }) =>
+  setTiming((t) => {
+    if (t[conversationId]?.turn !== turn) t[conversationId] = { turn, started: Date.now() };
+  }),
+);
+onEvent("chat.delta", ({ conversationId }) =>
+  setTiming((t) => {
+    const r = t[conversationId];
+    if (r && r.secs === undefined)
+      r.secs = Math.max(1, Math.round((Date.now() - r.started) / 1000));
+  }),
+);
+onEvent("chat.message", ({ conversationId, message }) => {
+  const thinking = queryClient.getQueryData<Drafts>(chatKeys.drafts)?.[conversationId]?.thinking;
+  setTiming((t) => {
+    if (message.role === "assistant" && thinking)
+      setThoughts((all) => {
+        all[message.id] = { secs: t[conversationId]?.secs ?? 1, text: thinking };
+      });
+    delete t[conversationId];
+  });
+});
+onEvent("chat.turn", ({ conversationId, status }) => {
+  if (status !== "running")
+    setTiming((t) => {
+      delete t[conversationId];
+    });
+});
+
+/** Starts a chat; its first message follows straight away. */
+export const createChat = (model: string, title: string) =>
+  api.request("POST /api/plugins/chat/conversations", { body: { model, title } });
+/** Sends without the shared failure toast: the thread shows a failed send in place, with the text put back. */
+export const sendMessage = (
+  id: string,
+  body: { content: string; images?: number[]; model?: string },
+) =>
+  api.request("POST /api/plugins/chat/conversations/{id}/messages", {
+    params: { id },
+    body: { ...body, allowGeneration: true },
+  });
+
+export const useStop = () =>
+  useMutation(() => ({
+    mutationFn: (id: string) =>
+      api.request("POST /api/plugins/chat/conversations/{id}/stop", { params: { id } }),
+  }));
+export const useRegenerate = () =>
+  useMutation(() => ({
+    mutationFn: ({ id, model, messageId }: { id: string; model?: string; messageId?: number }) =>
+      api.request("POST /api/plugins/chat/conversations/{id}/regenerate", {
+        params: { id },
+        body: { allowGeneration: true, model, messageId },
+      }),
+  }));
+/** Deletes a message with its reply, or a reply alone. */
+export const useDeleteMessage = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id: string; messageId: number }) =>
+      api.request("DELETE /api/plugins/chat/conversations/{id}/messages/{messageId}", {
+        params: { id: v.id, messageId: String(v.messageId) },
+      }),
+  }));
+export const useEditMessage = (onSuccess?: () => void) =>
+  useMutation(() => ({
+    onSuccess,
+    mutationFn: (v: { id: string; message: ChatMessage; content: string; model?: string }) =>
+      api.request("PUT /api/plugins/chat/conversations/{id}/messages/{messageId}", {
+        params: { id: v.id, messageId: String(v.message.id) },
+        body: {
+          allowGeneration: true,
+          content: v.content,
+          images: v.message.images,
+          model: v.model,
+        },
+      }),
+  }));
+/** Copies a chat up to a message into a new chat, which `onSuccess` opens. */
+export const useForkChat = (onSuccess: (id: string) => void) =>
+  useMutation(() => ({
+    onSuccess: (c: ChatConversation) => onSuccess(c.id),
+    mutationFn: (v: { id: string; messageId: number }) =>
+      api.request("POST /api/plugins/chat/conversations/{id}/fork", {
+        params: { id: v.id },
+        body: { messageId: v.messageId },
+      }),
+  }));
+export const useRenameChat = () =>
+  useMutation(() => ({
+    mutationFn: (c: Pick<ChatConversation, "id" | "title" | "model">) =>
+      api.request("PUT /api/plugins/chat/conversations/{id}", {
+        params: { id: c.id },
+        body: { title: c.title, model: c.model },
+      }),
+  }));
+export const useDeleteChat = () =>
+  useMutation(() => ({
+    mutationFn: (id: string) =>
+      api.request("DELETE /api/plugins/chat/conversations/{id}", { params: { id } }),
+  }));
+
+/** A new conversation's title: the first line of its first message. */
+export const titleFrom = (message: string) => {
+  const line = message.trim().split("\n")[0].trim();
+  return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;
+};

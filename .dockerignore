@@ -11,12 +11,6 @@
 !internal/**
 !frontend/
 !frontend/**
-!next/
-!next/**
-!package.json
-!package-lock.json
-!web/
-!web/**
 !go.mod
 !go.sum
 !LICENSE
@@ -24,5 +18,4 @@
 **/*_test.go
 **/node_modules
 frontend/dist
-next/dist
 frontend/e2e

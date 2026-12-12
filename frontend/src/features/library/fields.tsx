@@ -1,154 +1,209 @@
-// Form fields over a record's data. Each edits its own keys and keeps every other key as it was;
-// clearing a field removes its key, so the default it stands for applies.
-import { NumberInput, TagsInput, TextInput } from "@mantine/core";
-import { useState } from "react";
-import type { JSONValue } from "studio-web/types";
+import { For, Match, Show, Switch } from "solid-js";
 
-import { TextBox } from "../../ui/TextBox";
-import { type Data, textOf, wordsOf } from "./entries";
-import type { FieldsProps } from "./RecordEditor";
+import { Segmented } from "../../ui/segmented";
+import { Select } from "../../ui/select";
+import { Slider } from "../../ui/slider";
+import { SwitchRow } from "../../ui/switch";
+import { TextArea, TextField } from "../../ui/text-field";
+import { SECTIONS } from "../composer/phrases";
+import { PersonFields } from "../people/person-fields";
+import { ModelFields } from "./model-fields";
+import type { RecordData } from "./parts";
 
-/** The data with `key` set, or removed when `value` is empty. */
-export function withValue(data: Data, key: string, value: JSONValue | undefined): Data {
-  const next = { ...data };
-  if (value === undefined || value === "" || (Array.isArray(value) && !value.length))
-    delete next[key];
-  else next[key] = value;
-  return next;
-}
-
-type Field = { data: Data; onChange: (data: Data) => void; field: string; label: string };
-
-export function TextField({
-  data,
-  onChange,
-  field,
+const TYPES = [
+  { value: "improve", label: "Improve Prompt" },
+  { value: "animate", label: "Animate" },
+  { value: "change", label: "Edit & Recreate" },
+];
+const SHOWN = [
+  { value: "both", label: "Edit & Recreate" },
+  { value: "edit", label: "Edit" },
+  { value: "recreate", label: "Recreate" },
+];
+const ROLES = ["Character", "Concept", "Enhancer", "Pose", "Speed", "Style"].map((label) => ({
+  value: label.toLowerCase(),
   label,
-  description,
-  placeholder,
-  multiline = false,
-  fill = false,
-  required = false,
-}: Field & {
-  description?: string;
-  placeholder?: string;
-  multiline?: boolean;
-  /** The dialog's main field (`TextBox` `fill`). */
-  fill?: boolean;
-  required?: boolean;
+}));
+const NONE = "";
+
+const Labelled = (props: { label: string; children: import("@solidjs/web").JSX.Element }) => (
+  <div class="space-y-1.5">
+    <p class="label">{props.label}</p>
+    {props.children}
+  </div>
+);
+const Text = (props: { label: string; value?: string; onChange: (v: string) => void }) => (
+  <Labelled label={props.label}>
+    <TextArea
+      label={props.label}
+      value={props.value ?? ""}
+      onChange={props.onChange}
+      rows={4}
+      class="text-base md:text-sm"
+    />
+  </Labelled>
+);
+const words = (v: string) =>
+  v
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/** Each record kind's own form, between Description and Advanced JSON; a field left empty is removed. */
+export function Fields(props: {
+  kind: string;
+  data: RecordData;
+  set: (patch: Partial<RecordData>) => void;
+  onName: (name: string) => void;
 }) {
-  const value = textOf(data[field]);
-  const change = (text: string) => onChange(withValue(data, field, text));
-  return multiline ? (
-    <TextBox
-      label={label}
-      description={description}
-      placeholder={placeholder}
-      required={required}
-      fill={fill}
-      autosize
-      minRows={3}
-      value={value}
-      onChange={change}
-    />
-  ) : (
-    <TextInput
-      label={label}
-      description={description}
-      placeholder={placeholder}
-      required={required}
-      value={value}
-      onChange={(event) => change(event.currentTarget.value)}
-    />
-  );
-}
-
-export function NumberField({ data, onChange, field, label }: Field) {
-  const value = data[field];
+  const d = () => props.data;
+  const kind = () => d().kind ?? "improve";
   return (
-    <NumberInput
-      label={label}
-      placeholder="Default"
-      value={typeof value === "number" ? value : ""}
-      onChange={(number) =>
-        onChange(withValue(data, field, typeof number === "number" ? number : undefined))
-      }
-    />
-  );
-}
-
-export function WordsField({
-  data,
-  onChange,
-  field,
-  label,
-  description,
-}: Field & { description?: string }) {
-  return (
-    <TagsInput
-      label={label}
-      description={description}
-      value={wordsOf(data[field])}
-      onChange={(words) => onChange(withValue(data, field, words))}
-    />
-  );
-}
-
-/** Guides: the instruction a prompt writer follows. */
-export function InstructionFields({ data, onChange }: FieldsProps) {
-  return (
-    <TextField
-      data={data}
-      onChange={onChange}
-      field="instruction"
-      label="Instruction"
-      description="Written for the text model, in American English."
-      multiline
-      fill
-      required
-    />
-  );
-}
-
-/** Everything the record holds as JSON, including keys the form doesn't show. */
-export function DataJson({
-  data,
-  readOnly,
-  onChange,
-  onValid,
-}: {
-  data: Data;
-  readOnly: boolean;
-  onChange: (data: Data) => void;
-  onValid: (valid: boolean) => void;
-}) {
-  const [text, setText] = useState(() => JSON.stringify(data, null, 2));
-  const [invalid, setInvalid] = useState(false);
-  return (
-    <TextBox
-      label="Data"
-      description="Everything the record holds, including settings the form doesn't show."
-      autosize
-      minRows={12}
-      maxRows={28}
-      spellCheck={false}
-      readOnly={readOnly}
-      value={text}
-      error={invalid ? "Enter a JSON object." : undefined}
-      styles={{ input: { fontFamily: "monospace" } }}
-      onChange={(next) => {
-        setText(next);
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(next);
-        } catch {
-          parsed = undefined;
-        }
-        const valid = Boolean(parsed) && typeof parsed === "object" && !Array.isArray(parsed);
-        setInvalid(!valid);
-        onValid(valid);
-        if (valid) onChange(parsed as Data);
-      }}
-    />
+    <Switch>
+      <Match when={props.kind === "styles"}>
+        <Labelled label="Template Type">
+          <Segmented
+            label="Template Type"
+            value={kind()}
+            options={TYPES}
+            onChange={(v) => props.set({ kind: v, actions: undefined })}
+          />
+        </Labelled>
+        <Show when={kind() === "change"}>
+          <Labelled label="Show In">
+            <Segmented
+              label="Show In"
+              value={d().actions?.length === 1 ? d().actions![0] : "both"}
+              options={SHOWN}
+              onChange={(v) => props.set({ actions: v === "both" ? undefined : [v] })}
+            />
+          </Labelled>
+        </Show>
+        <Show when={kind() === "animate"}>
+          <SwitchRow
+            label="Modifier"
+            hint="Applies alongside the chosen theme."
+            checked={d().modifier === true}
+            onChange={(on) => props.set({ modifier: on || undefined })}
+          />
+        </Show>
+        <Text
+          label="Instruction"
+          value={d().instruction}
+          onChange={(instruction) => props.set({ instruction })}
+        />
+      </Match>
+      <Match when={props.kind === "guides"}>
+        <Text
+          label="Instruction"
+          value={d().instruction}
+          onChange={(instruction) => props.set({ instruction })}
+        />
+      </Match>
+      <Match when={props.kind === "loras"}>
+        <TextField
+          label="Family"
+          value={d().family ?? ""}
+          onChange={(family) => props.set({ family: family || undefined })}
+        />
+        <TextField
+          label="Base Model"
+          value={d().base ?? ""}
+          onChange={(base) => props.set({ base: base || undefined })}
+        />
+        <Labelled label="Role">
+          <Select
+            label="Role"
+            value={d().role ?? NONE}
+            options={[{ value: NONE, label: "From Its Name" }, ...ROLES]}
+            onChange={(role) => props.set({ role: role || undefined })}
+          />
+        </Labelled>
+        <SwitchRow
+          label="Hidden"
+          hint="Left out of LoRA pickers, chats and Dream; stacks that have it still run it."
+          checked={d().hidden === true}
+          onChange={(on) => props.set({ hidden: on || undefined })}
+        />
+        <TextField
+          label="Trigger Words"
+          placeholder="Comma-separated"
+          value={(d().triggers ?? []).join(", ")}
+          onChange={(v) => props.set({ triggers: words(v) })}
+        />
+        <Slider
+          label="Default Strength"
+          value={d().strength ?? 0.8}
+          min={0}
+          max={1.5}
+          step={0.05}
+          format={(v) => v.toFixed(2)}
+          onChange={(strength) => props.set({ strength })}
+        />
+        <TextField
+          label="Tags"
+          placeholder="Comma-separated"
+          value={(d().tags ?? []).join(", ")}
+          onChange={(v) => props.set({ tags: words(v) })}
+        />
+        <Text
+          label="Guidance"
+          value={d().guidance}
+          onChange={(guidance) => props.set({ guidance: guidance || undefined })}
+        />
+        <Text
+          label="Note"
+          value={d().note}
+          onChange={(note) => props.set({ note: note || undefined })}
+        />
+        <TextField
+          label="Source"
+          placeholder="https://"
+          value={d().source ?? ""}
+          onChange={(source) => props.set({ source: source || undefined })}
+        />
+      </Match>
+      <Match when={props.kind === "models"}>
+        <ModelFields data={d()} set={props.set} />
+      </Match>
+      <Match when={props.kind === "phrases"}>
+        <Labelled label="Section">
+          <Select
+            label="Section"
+            value={d().section ?? ""}
+            options={SECTIONS.map((s) => ({ value: s.id, label: s.name }))}
+            onChange={(section) => props.set({ section })}
+          />
+        </Labelled>
+        <TextField
+          label="Phrase"
+          placeholder="What the prompt gets"
+          value={d().phrase ?? ""}
+          onChange={(phrase) => props.set({ phrase })}
+        />
+      </Match>
+      <Match when={props.kind === "packs"}>
+        <For each={SECTIONS}>
+          {(s) => (
+            <TextField
+              label={s.name}
+              placeholder="Leave as it is"
+              value={d().phrases?.[s.id] ?? ""}
+              onChange={(v) => {
+                const { [s.id]: _, ...rest } = d().phrases ?? {};
+                props.set({ phrases: v ? { ...rest, [s.id]: v } : rest });
+              }}
+            />
+          )}
+        </For>
+      </Match>
+      <Match when={props.kind === "people"}>
+        <PersonFields
+          images={d().referenceIds ?? []}
+          onChange={(referenceIds) => props.set({ referenceIds })}
+          onName={props.onName}
+        />
+      </Match>
+    </Switch>
   );
 }

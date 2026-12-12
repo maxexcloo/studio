@@ -2,17 +2,27 @@
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
-    "jsx": "react-jsx",
-    "lib": ["DOM", "DOM.Iterable", "ES2024"],
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
+    "lib": ["DOM", "DOM.Iterable", "ES2024", "WebWorker"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "noEmit": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "strict": true,
     "target": "ES2023",
     "types": ["node", "vite/client"]
   },
-  "include": ["e2e", "playwright.config.ts", "scripts", "src", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "e2e",
+    "playwright.config.ts",
+    "scripts",
+    "src",
+    "test",
+    "vite.config.ts",
+    "vitest.config.ts"
+  ]
 }

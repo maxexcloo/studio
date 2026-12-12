@@ -1,0 +1,42 @@
+import type { CompareRunInput, StoreJobInput } from "../../api/types.gen";
+import { type Compare, switchKind, updateDraft } from "../composer/draft";
+
+type Variant = NonNullable<CompareRunInput["variants"]>[number];
+const field = (name: "prompt" | "seed" | "size") => (v: Variant) => v.settings?.[name];
+const varies = (variants: Variant[], read: (v: Variant) => string | number | undefined) =>
+  new Set(variants.flatMap((v) => (read(v) == null ? [] : [String(read(v))]))).size > 1;
+const distinct = (values: (string | number | undefined)[]) => [
+  ...new Set(values.flatMap((v) => (v == null ? [] : [String(v)]))),
+];
+
+/** The axis the variants vary, with the values that set it up again. */
+function axisOf(variants: Variant[]): Compare {
+  if (varies(variants, (v) => v.model))
+    return { axis: "model", values: distinct(variants.map((v) => v.model)) };
+  if (varies(variants, field("prompt")))
+    return { axis: "prompt", values: distinct(variants.map(field("prompt"))) };
+  if (varies(variants, field("size")))
+    return { axis: "size", values: distinct(variants.map(field("size"))) };
+  return { axis: "seed", values: distinct(variants.map(field("seed"))) };
+}
+
+/** Compare in Composer: the first variant's prompt, model and settings, comparing what the variants vary. A video comparison stages its first variant alone. */
+export function comparisonDraft(input: CompareRunInput) {
+  const variants = input.variants ?? [];
+  const [first] = variants;
+  const kind = first?.kind.endsWith("video") ? "video" : "image";
+  const s: StoreJobInput = first?.settings ?? {};
+  const axis = kind === "image" && variants.length > 1 ? axisOf(variants) : null;
+  switchKind(kind);
+  updateDraft({
+    prompt: axis?.axis === "prompt" ? input.prompt : (s.prompt ?? input.prompt),
+    model: first?.model ?? "",
+    negative: s.negative ?? "",
+    size: s.size ?? "",
+    seed: s.seed !== undefined && axis?.axis !== "seed" ? String(s.seed) : "",
+    steps: s.steps,
+    guidance: s.guidance,
+    sampler: s.sampler,
+    compare: axis && axis.values.length > 1 ? axis : null,
+  });
+}

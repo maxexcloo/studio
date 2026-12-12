@@ -1,0 +1,193 @@
+import { useNavigate } from "@solidjs/router";
+import { Pencil, RefreshCw } from "lucide";
+import { createSignal, For, Show } from "solid-js";
+
+import { thumbUrl } from "../../api/media";
+import type { ChatMessage } from "../../api/types.gen";
+import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
+import { modelName, useModels } from "../../queries/models";
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
+import { type MenuItem } from "../../ui/menu";
+import { TextArea } from "../../ui/text-field";
+import { viewerPath } from "../viewer/link";
+import { Actions, statsLine } from "./actions";
+import { Markdown } from "./markdown";
+import { Tool } from "./tool";
+
+/** Reasoning folded away: "Thinking…" while it runs, then how long it took. */
+export const Thinking = (props: { text: string; secs?: number }) => (
+  <details class="group text-sm text-muted">
+    <summary class="flex min-h-8 cursor-pointer list-none items-center gap-1 hover:text-foreground">
+      <span class={{ "animate-pulse": props.secs === undefined }}>
+        {props.secs === undefined ? "Thinking…" : `Thought for ${props.secs} s`}
+      </span>
+    </summary>
+    <p class="mt-1 border-l-2 border-border pl-3 whitespace-pre-wrap">{props.text}</p>
+  </details>
+);
+
+/** An assistant message: its reasoning, text and tool calls, whose results arrive as tool messages. */
+export function Reply(props: {
+  id: string;
+  message: ChatMessage;
+  results: Map<string, string>;
+  text: string;
+  model?: string;
+  ends: boolean;
+  last: boolean;
+  busy: boolean;
+}) {
+  const regenerate = useRegenerate();
+  const chatModels = useChatModels();
+  const models = useModels();
+  const meta = () => {
+    const stats = props.message.stats;
+    if (!stats) return undefined;
+    const name =
+      chatModels.data?.find((m) => m.id === stats.model)?.name ??
+      modelName(models.data, stats.model);
+    return statsLine(stats, name);
+  };
+  const regenerateWith = (): MenuItem => ({
+    label: "Regenerate With",
+    icon: <Icon of={RefreshCw} />,
+    disabled: props.busy,
+    items: (chatModels.data ?? []).map((m) => ({
+      label: m.name,
+      onSelect: () => regenerate.mutate({ id: props.id, model: m.id, messageId: props.message.id }),
+    })),
+  });
+  return (
+    <div class="group relative space-y-2">
+      <Show when={thoughts[props.message.id]}>
+        {(t) => <Thinking text={t().text} secs={t().secs} />}
+      </Show>
+      <Show when={props.message.content}>
+        <Markdown text={props.message.content!} />
+      </Show>
+      <For each={props.message.tool_calls}>
+        {(call) => <Tool name={call.function.name} result={props.results.get(call.id)} />}
+      </For>
+      <Show when={props.ends}>
+        <div class="flex flex-wrap items-center gap-x-2">
+          <Show when={meta()}>
+            <p class="text-xs text-muted">{meta()}</p>
+          </Show>
+          <Actions
+            id={props.id}
+            message={props.message}
+            text={props.text}
+            inline={!!meta()}
+            busy={props.busy}
+            first={regenerateWith()}
+          >
+            <Show when={props.last}>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Regenerate"
+                onClick={() => regenerate.mutate({ id: props.id, model: props.model })}
+              >
+                <Icon of={RefreshCw} />
+              </Button>
+            </Show>
+          </Actions>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+/** Your message; Edit replaces it and everything after it. */
+export function Mine(props: { id: string; message: ChatMessage; model?: string; busy: boolean }) {
+  const navigate = useNavigate();
+  const [editing, setEditing] = createSignal(false);
+  const edit = useEditMessage(() => setEditing(false));
+  const [text, setText] = createSignal(() => props.message.content ?? "");
+  const save = () =>
+    edit.mutate({
+      id: props.id,
+      message: props.message,
+      content: text().trim(),
+      model: props.model,
+    });
+  return (
+    <div class="group relative flex flex-col items-end gap-1">
+      <Show when={props.message.images?.length}>
+        <div class="flex max-w-[85%] flex-wrap justify-end gap-1">
+          <For each={props.message.images}>
+            {(id) => (
+              <button
+                type="button"
+                aria-label="Open Image"
+                onClick={() => navigate(viewerPath({ id, kind: "image" }))}
+                class="overflow-hidden rounded-md"
+              >
+                <img src={thumbUrl({ id })} alt="" class="size-24 object-cover" />
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show
+        when={editing()}
+        fallback={
+          <>
+            <Show when={props.message.content}>
+              <p class="max-w-[85%] rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap [overflow-wrap:anywhere] md:text-sm">
+                {props.message.content}
+              </p>
+            </Show>
+            <Actions
+              id={props.id}
+              message={props.message}
+              text={props.message.content ?? ""}
+              align="end"
+              busy={props.busy}
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Edit"
+                disabled={props.busy}
+                onClick={() => setEditing(true)}
+              >
+                <Icon of={Pencil} />
+              </Button>
+            </Actions>
+          </>
+        }
+      >
+        <div class="w-full max-w-[85%] space-y-2">
+          <TextArea
+            label="Edit Message"
+            value={text()}
+            onChange={setText}
+            class="text-base md:text-sm"
+          />
+          <Show when={edit.error}>
+            <p role="alert" class="text-sm text-danger">
+              {edit.error!.message}
+            </p>
+          </Show>
+          <div class="flex justify-end gap-2">
+            <Button
+              variant="tertiary"
+              size="sm"
+              onClick={() => {
+                setEditing(false);
+                edit.reset();
+              }}
+            >
+              Cancel
+            </Button>
+            <Button size="sm" disabled={!text().trim() || edit.isPending} onClick={save}>
+              Send
+            </Button>
+          </div>
+        </div>
+      </Show>
+    </div>
+  );
+}

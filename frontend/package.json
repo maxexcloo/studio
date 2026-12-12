@@ -1,41 +1,45 @@
 {
-  "name": "studio-frontend",
+  "name": "studio",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "build": "vite build && node scripts/mantine-css.ts && node ../web/scripts/service-worker.ts && node ../web/scripts/budget.ts 365 && node ../web/scripts/compress.ts",
+    "build": "vite build && node scripts/service-worker.ts && node scripts/budget.ts 250 && node scripts/compress.ts",
     "check": "oxlint --deny-warnings && tsc --noEmit",
     "dev": "vite",
-    "test": "vitest run"
+    "test": "vitest run --dir src",
+    "test:server": "vitest run --dir test"
   },
   "dependencies": {
-    "@dnd-kit/dom": "^0.5.3",
-    "@dnd-kit/helpers": "^0.5.3",
-    "@dnd-kit/react": "^0.5.3",
-    "@fontsource-variable/geist": "^5.3.0",
-    "@mantine/core": "^9.9.0",
-    "@mantine/hooks": "^9.9.0",
-    "@mantine/notifications": "^9.9.0",
-    "@tanstack/react-query": "^5.108.5",
-    "lucide-react": "^1.88.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-markdown": "^10.1.0",
-    "react-router": "^8.5.3",
-    "react-zoom-pan-pinch": "^4.4.0",
-    "remark-gfm": "^4.0.1",
-    "studio-web": "*"
+    "@heroui/styles": "^3.2.9",
+    "@kobalte/core": "^2.1.0",
+    "@solidjs/router": "^2.0.1",
+    "@solidjs/web": "^2.0.5",
+    "@tanstack/query-core": "^5.108.6",
+    "@tanstack/solid-query": "^6.0.0-rc.6",
+    "@tanstack/virtual-core": "^3.19.17",
+    "lucide": "^1.89.0",
+    "marked": "^18.4.1",
+    "motion": "^15.0.2",
+    "photoswipe": "^5.4.4",
+    "solid-js": "^2.0.5",
+    "solid-sonner": "^1.0.0",
+    "thumbhash": "^0.1.1"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
     "@playwright/test": "^1.65.2",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "eslint-plugin-solid": "^0.20.1",
     "oxlint": "^1.96.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
+    "vite-plugin-solid": "^3.0.0-next.27",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@tanstack/query-core": "^5.108.6"
   }
 }

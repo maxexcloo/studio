@@ -1,0 +1,110 @@
+import { Lock } from "lucide";
+import { createSignal, Loading, Show } from "solid-js";
+
+import type { DreamPersonal } from "../../api/types.gen";
+import { useDreamState, useSaveDreamSettings } from "../../queries/dream";
+import { Icon } from "../../ui/icon";
+import { Sheet } from "../../ui/sheet";
+import { Slider } from "../../ui/slider";
+import { SwitchRow } from "../../ui/switch";
+import { setSettingsOpen, settingsOpen } from "./state";
+
+type Numeric = {
+  [K in keyof DreamPersonal]: DreamPersonal[K] extends number ? K : never;
+}[keyof DreamPersonal];
+
+/** Dream Settings: what Dream makes and how much. Values an administrator set show locked. */
+export function DreamSettings() {
+  return (
+    <Sheet
+      open={settingsOpen()}
+      onOpenChange={setSettingsOpen}
+      title="Dream Settings"
+      placement="right"
+    >
+      <Loading fallback={null}>
+        <Fields />
+      </Loading>
+    </Sheet>
+  );
+}
+
+function Fields() {
+  const state = useDreamState();
+  const save = useSaveDreamSettings();
+  const [local, setLocal] = createSignal<Partial<DreamPersonal>>({});
+  const value = <K extends keyof DreamPersonal>(key: K) =>
+    (local()[key] ?? state.data.settings[key]) as DreamPersonal[K];
+  const locked = (key: keyof DreamPersonal) => state.data.locked?.includes(key);
+  let timer = 0;
+  // Sliders save once they settle; switches save at once.
+  const slide = (key: Numeric, v: number) => {
+    setLocal((l) => ({ ...l, [key]: v }));
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      save.mutate(local());
+      setLocal({});
+    }, 400);
+  };
+  const Range = (p: {
+    name: Numeric;
+    label: string;
+    min: number;
+    max: number;
+    step?: number;
+    unit?: string;
+  }) => (
+    <Show
+      when={!locked(p.name)}
+      fallback={<LockedRow label={p.label} value={`${value(p.name)}${p.unit ?? ""}`} />}
+    >
+      <Slider
+        label={p.label}
+        value={value(p.name)}
+        min={p.min}
+        max={p.max}
+        step={p.step}
+        format={(v) => `${v}${p.unit ?? ""}`}
+        onChange={(v) => slide(p.name, v)}
+      />
+    </Show>
+  );
+  return (
+    <div class="space-y-1">
+      <SwitchRow
+        label="Dream"
+        hint="Makes new cards from your projects and taste."
+        checked={value("enabled")}
+        onChange={(enabled) => save.mutate({ enabled })}
+      />
+      <SwitchRow
+        label="Make Images"
+        checked={value("images")}
+        onChange={(images) => save.mutate({ images })}
+      />
+      <SwitchRow
+        label="Make Videos"
+        checked={value("videos")}
+        onChange={(videos) => save.mutate({ videos })}
+      />
+      <Range name="pauseAfterUnseen" label="Pause After Unseen" min={10} max={200} step={10} />
+      <h3 class="pt-4 text-xs text-muted">Mix</h3>
+      <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
+      <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
+      <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
+      <h3 class="pt-4 text-xs text-muted">Videos</h3>
+      <Range name="targetLength" label="Target Length" min={2} max={10} unit=" s" />
+      <h3 class="pt-4 text-xs text-muted">Daily Limits</h3>
+      <LockedRow label="Images" value={`${state.data.limits.imageLimit} a day`} />
+      <LockedRow label="Videos" value={`${state.data.limits.videoLimit} a day`} />
+    </div>
+  );
+}
+
+const LockedRow = (props: { label: string; value: string }) => (
+  <div class="flex min-h-11 items-center gap-2 text-sm" title="Set by your administrator">
+    <span class="flex-1">{props.label}</span>
+    <span class="text-muted tabular-nums">{props.value}</span>
+    <Icon of={Lock} class="size-3.5 text-muted" />
+  </div>
+);

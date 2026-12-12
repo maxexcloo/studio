@@ -1,71 +1,59 @@
-import "@fontsource-variable/geist";
-import "./theme/mantine.css";
-import "./theme/global.css";
-import { createRoot } from "react-dom/client";
-import {
-  BrowserRouter,
-  unstable_HistoryRouter as HistoryRouter,
-  UNSAFE_createBrowserHistory,
-} from "react-router";
-import {
-  StudioProvider,
-  catalogue,
-  createQueryClient,
-  loadRegistry,
-  queries,
-  startSync,
-} from "studio-web";
-import { registerServiceWorker, reloadForChunk } from "studio-web/pwa";
+import "./theme/index.css";
+import "./theme/presets";
+import "./queries/events";
+import { browserHistory, createRouter, useNavigate } from "@solidjs/router";
+import { registerDelegatedContainer, render } from "@solidjs/web";
+import { QueryClientProvider } from "@tanstack/solid-query";
+import { lazy, onSettled } from "solid-js";
 
-import { App } from "./App";
-import { AppearanceProvider } from "./ui/Appearance";
-import { AppNotifications } from "./ui/AppNotifications";
-import { iosStandalone, suppressEdgeSwipes } from "./ui/installedApp";
-import { failure } from "./ui/notify";
-import { installPopupClicks } from "./ui/popupClicks";
-import { RootErrorBoundary } from "./ui/RootErrorBoundary";
-import { singleEntry } from "./ui/singleEntry";
+import { App } from "./features/shell/app";
+import { ios, trackKeyboard } from "./lib/viewport";
+import { registerServiceWorker, reloadForChunk } from "./pwa/register";
+import { queryClient } from "./queries/client";
 
-// Every failed action notifies once; aborted ones were meant.
-const client = createQueryClient((error) => {
-  if (error.name !== "AbortError") failure(error);
+const viewer = () => import("./features/viewer/viewer");
+const Viewer = lazy(viewer);
+const none = () => null;
+/** The root and unknown addresses open Images. */
+function ToImages() {
+  const navigate = useNavigate();
+  onSettled(() => navigate("/images", { replace: true }));
+  return null;
+}
+const history = browserHistory();
+const Router = createRouter({
+  // On iOS every change replaces the entry, leaving the edge swipe no history to go back into.
+  history: { ...history, set: (to) => history.set({ ...to, replace: to.replace || ios }) },
+  routes: [
+    { path: "/sign-in", component: lazy(() => import("./features/auth/sign-in")) },
+    { path: "/library/:section?", component: lazy(() => import("./features/library/library")) },
+    { path: "/settings/:section?", component: lazy(() => import("./features/settings/settings")) },
+    { path: "/compare/dream/:id", component: lazy(() => import("./features/compare/dream")) },
+    { path: "/compare/:id", component: lazy(() => import("./features/compare/compare")) },
+    { path: ["/images/:id", "/videos/:id"], component: Viewer },
+    { path: ["/create", "/create/:id"], component: none },
+    { path: ["/images", "/videos", "/chat/:id?", "/dream/*rest"], component: none },
+    { path: "/*rest", component: ToImages },
+  ],
 });
-const sync = startSync(client);
-// The account's enabled plugins load once it is known, so their event handlers keep their caches
-// current. Signing in reloads the page, so a signed-out start loads them then.
-void client
-  .fetchQuery(queries.me())
-  .then((me) => loadRegistry(catalogue, me.enabledPlugins ?? []))
-  .then(sync.setRegistry, () => {});
+
+trackKeyboard();
+const root = document.getElementById("root")!;
+render(
+  () => (
+    <QueryClientProvider client={queryClient}>
+      <Router>{(props) => <App>{props.children}</App>}</Router>
+    </QueryClientProvider>
+  ),
+  root,
+);
+// Portals register the body for clicks only when mounted in place, which a pending boundary on a cold
+// load defers, leaving their buttons dead; registering it once covers every portal.
+registerDelegatedContainer(document.body, root);
+// Fetch the viewer chunk once the app is idle, so the first tap opens it at once.
+setTimeout(viewer, 1500);
 void registerServiceWorker();
 // A route chunk a newer deploy removed fails to load; reloading picks up the new build.
 window.addEventListener("vite:preloadError", (event) => {
   if (reloadForChunk()) event.preventDefault();
 });
-suppressEdgeSwipes();
-installPopupClicks();
-// The gallery places its own scroll when the viewer closes through Back; iOS Safari's restoration
-// of the opening position would land afterwards and override it.
-history.scrollRestoration = "manual";
-// Only iOS's installed app lacks a system Back that closes viewers and dialogs through history.
-const routerHistory = iosStandalone ? UNSAFE_createBrowserHistory({ v5Compat: true }) : null;
-if (routerHistory) singleEntry(routerHistory);
-const app = <App />;
-createRoot(document.getElementById("root")!).render(
-  <StudioProvider client={client} sync={sync}>
-    <AppearanceProvider>
-      {/* Inside the theme, so its fallback can render. */}
-      <RootErrorBoundary>
-        {/* Stream updates must not keep declarative route changes in a pending transition. */}
-        {routerHistory ? (
-          <HistoryRouter history={routerHistory} useTransitions={false}>
-            {app}
-          </HistoryRouter>
-        ) : (
-          <BrowserRouter useTransitions={false}>{app}</BrowserRouter>
-        )}
-      </RootErrorBoundary>
-      <AppNotifications />
-    </AppearanceProvider>
-  </StudioProvider>,
-);

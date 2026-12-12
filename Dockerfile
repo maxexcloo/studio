@@ -2,15 +2,10 @@ ARG STUDIO_BINARY_STAGE=build
 
 FROM docker.io/library/node:alpine AS web
 WORKDIR /src
-COPY package.json package-lock.json ./
-COPY frontend/package.json frontend/
-COPY next/package.json next/
-COPY web/package.json web/
+COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
-COPY frontend/ frontend/
-COPY next/ next/
-COPY web/ web/
-RUN npm run build -w frontend && npm run build -w next
+COPY frontend/ ./
+RUN npm run build
 
 # go.mod's go line selects the toolchain.
 FROM docker.io/library/golang:alpine AS build
@@ -21,9 +16,7 @@ RUN go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY frontend/embed.go frontend/
-COPY --from=web /src/frontend/dist/ frontend/dist/
-COPY next/embed.go next/
-COPY --from=web /src/next/dist/ next/dist/
+COPY --from=web /src/dist/ frontend/dist/
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /studio ./cmd/studio && mkdir -p /data
 

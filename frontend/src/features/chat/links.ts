@@ -1,23 +1,8 @@
-import { useNavigate } from "react-router";
-import type { StoreMedia } from "studio-web/types";
+import { createSignal } from "solid-js";
 
-import { usePhone } from "../../ui/usePhone";
-import { usePlugin } from "../auth/AccountGate";
+import type { StoreMedia } from "../../api/types.gen";
 
-/** Navigation state that gives a new chat its unsent text, which ChatThread keeps as its draft. */
-export type ChatDraftState = { draft: string };
-
-/**
- * Chat About This: a new chat naming the gallery item, which chat's tools read by its number,
- * waiting to be sent. Null while chat is off.
- */
-export function useChatAbout() {
-  const chat = usePlugin("chat");
-  const phone = usePhone();
-  const navigate = useNavigate();
-  if (!chat) return null;
-  return (item: StoreMedia) =>
-    void navigate(phone ? "/chat/new" : "/chat", {
-      state: { draft: `About gallery ${item.kind} ${item.id}: ` } satisfies ChatDraftState,
-    });
-}
+/** A draft handed to Chat from elsewhere, such as Chat About This on an item. */
+export const [handover, setHandover] = createSignal<{ text: string; images: number[] }>();
+export const chatAbout = (m: StoreMedia) =>
+  setHandover({ text: "What would make this better?", images: [m.id] });

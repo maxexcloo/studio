@@ -2,23 +2,34 @@
 <html lang="en-AU">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="alternate icon" type="image/png" href="/favicon.png" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-visual"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#09090b" />
-    <!-- Added to a phone's home screen, it opens full-screen like an app. -->
+    <meta name="theme-color" content="#000000" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="/favicon.png" />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon-512.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <!-- Draw the theme's solid top inset behind the installed app's status bar in either scheme. -->
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Studio" />
     <title>Studio</title>
+    <script>
+      try {
+        const t = JSON.parse(localStorage.getItem("studio:theme") || "{}");
+        const dark =
+          t.mode === "light"
+            ? false
+            : t.mode === "dark"
+              ? true
+              : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.dataset.preset = t.preset || "studio";
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -201,7 +201,7 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 		t.Fatal("reference changed the media identity")
 	}
 	request(t, f, "GET", fmt.Sprintf("/api/reference-assets/%d/file", ref.ID), "", nil, 200).Body.Close()
-	res = request(t, f, "POST", "/api/gallery/export", fmt.Sprintf(`{"ids":[%d]}`, item.ID), nil, 200)
+	res = request(t, f, "GET", fmt.Sprintf("/api/gallery/export?ids=%d", item.ID), "", nil, 200)
 	raw, err := io.ReadAll(res.Body)
 	res.Body.Close()
 	if err != nil {
@@ -407,14 +407,14 @@ func TestShareTargetOpensTheComposer(t *testing.T) {
 		return res.Header.Get("Location")
 	}
 	shared := share("gum.png", base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))
-	id, ok := strings.CutPrefix(shared, "/images?compose=1&shared=")
+	id, ok := strings.CutPrefix(shared, "/create?shared=")
 	if !ok {
 		t.Fatalf("share went to %q", shared)
 	}
 	if item := readJSON[store.Media](t, request(t, f, "GET", "/api/media/"+id, "", nil, 200)); item.Origin != "share" {
 		t.Fatalf("shared file not kept as a share: %+v", item)
 	}
-	if failed := share("notes.txt", strings.NewReader("not media")); failed != "/images?compose=1&shareFailed=1" {
+	if failed := share("notes.txt", strings.NewReader("not media")); failed != "/create?shareFailed=1" {
 		t.Fatalf("failed share went to %q", failed)
 	}
 }

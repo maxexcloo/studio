@@ -33,9 +33,9 @@ export const test = base.extend<{ seeded: Seeded }>({
 });
 // oxlint-enable no-empty-pattern
 
-/** Opens a Studio path under the app the project tests: `/` or the Solid app at `/next`. */
+/** Opens a Studio path. */
 export function open(page: Page, path: string) {
-  return page.goto(`${(test.info().project.metadata.base as string | undefined) ?? ""}${path}`);
+  return page.goto(path);
 }
 
 /** Waits for the page's fonts and images, which load after the landmarks that show it rendered. */

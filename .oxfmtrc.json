@@ -1,4 +1,4 @@
 {
   "sortImports": true,
-  "ignorePatterns": ["web/src/api/types.gen.ts"]
+  "ignorePatterns": ["frontend/src/api/types.gen.ts"]
 }

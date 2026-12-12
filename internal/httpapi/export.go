@@ -15,77 +15,70 @@ import (
 // exportPage is how many items a whole-gallery export reads at a time.
 const exportPage = 200
 
-// export packs a selection of up to 100 items, or with GET and no ids every item the gallery
-// filter in the query matches, streamed a page at a time.
+// export packs the items given as ids, up to 100, or without ids every item the gallery filter in
+// the query matches, streamed a page at a time.
 func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		mediaSelection
-		// Upscaled packs each item's upscaled copy in its place, as the gallery's Show Upscale does.
-		Upscaled bool `json:"upscaled,omitempty"`
-	}
 	owner := session.Account.ID
 	query := r.URL.Query()
-	if r.Method == "GET" {
-		if raw := query.Get("upscaled"); raw != "" {
-			upscaled, err := strconv.ParseBool(raw)
-			if err != nil {
-				plugin.Problem(w, 400, "Invalid export selection")
-				return
-			}
-			form.Upscaled = upscaled
-		}
-		if query.Get("ids") == "" {
-			f, err := a.parseGallery(query)
-			if err != nil {
-				plugin.Problem(w, 400, "Invalid gallery filter")
-				return
-			}
-			// The archive's order doesn't matter, and newest first pages by time, so items
-			// arriving meanwhile shift nothing.
-			f.Sort, f.Seed = "newest", ""
-			name := map[string]string{"image": "Studio Images ", "video": "Studio Videos "}[f.Kind]
-			if name == "" {
-				name = "Studio Gallery "
-			}
-			a.Media.Export(r.Context(), w, name+time.Now().Format(time.DateOnly), a.shown(r, owner, form.Upscaled, func(yield func([]store.Media) error) error {
-				var cursor *store.GalleryPosition
-				for {
-					items, err := a.DB.Gallery(r.Context(), owner, f, cursor, exportPage)
-					if err != nil {
-						return err
-					}
-					if len(items) == 0 {
-						return nil
-					}
-					if err := yield(items); err != nil {
-						return err
-					}
-					last := items[len(items)-1]
-					cursor = &store.GalleryPosition{Time: last.CreatedAt, ID: last.ID}
-				}
-			}))
+	// Upscaled packs each item's upscaled copy in its place, as the gallery's Show Upscale does.
+	var upscaled bool
+	if raw := query.Get("upscaled"); raw != "" {
+		var err error
+		if upscaled, err = strconv.ParseBool(raw); err != nil {
+			plugin.Problem(w, 400, "Invalid export selection")
 			return
 		}
-		for value := range strings.SplitSeq(query.Get("ids"), ",") {
-			id, err := strconv.ParseInt(value, 10, 64)
-			if err != nil {
-				plugin.Problem(w, 400, "Invalid export selection")
-				return
-			}
-			form.IDs = append(form.IDs, id)
+	}
+	if query.Get("ids") == "" {
+		f, err := a.parseGallery(query)
+		if err != nil {
+			plugin.Problem(w, 400, "Invalid gallery filter")
+			return
 		}
-	} else if !plugin.Decode(w, r, &form) {
+		// The archive's order doesn't matter, and newest first pages by time, so items
+		// arriving meanwhile shift nothing.
+		f.Sort, f.Seed = "newest", ""
+		name := map[string]string{"image": "Studio Images ", "video": "Studio Videos "}[f.Kind]
+		if name == "" {
+			name = "Studio Gallery "
+		}
+		a.Media.Export(r.Context(), w, name+time.Now().Format(time.DateOnly), a.shown(r, owner, upscaled, func(yield func([]store.Media) error) error {
+			var cursor *store.GalleryPosition
+			for {
+				items, err := a.DB.Gallery(r.Context(), owner, f, cursor, exportPage)
+				if err != nil {
+					return err
+				}
+				if len(items) == 0 {
+					return nil
+				}
+				if err := yield(items); err != nil {
+					return err
+				}
+				last := items[len(items)-1]
+				cursor = &store.GalleryPosition{Time: last.CreatedAt, ID: last.ID}
+			}
+		}))
 		return
 	}
-	if !store.ValidSelection(form.IDs) {
+	var ids []int64
+	for value := range strings.SplitSeq(query.Get("ids"), ",") {
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			plugin.Problem(w, 400, "Invalid export selection")
+			return
+		}
+		ids = append(ids, id)
+	}
+	if !store.ValidSelection(ids) {
 		plugin.Problem(w, 400, "Choose up to 100 unique media IDs")
 		return
 	}
-	items, err := a.DB.VisibleMedia(r.Context(), owner, form.IDs)
+	items, err := a.DB.VisibleMedia(r.Context(), owner, ids)
 	if !lookup(w, err) {
 		return
 	}
-	a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, form.Upscaled, media.Items(items)))
+	a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, media.Items(items)))
 }
 
 // shown swaps each item for its upscaled copy when the export follows Show Upscale.

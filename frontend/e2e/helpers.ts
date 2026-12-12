@@ -1,0 +1,135 @@
+// Locators and actions the specs share.
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+
+import { expect, isPhone } from "./fixtures";
+
+/** A gallery tile by its media ID; generated items are named by model and time, not prompt. */
+export const tile = (page: Page, id: number) => page.locator(`[role="button"][data-id="${id}"]`);
+
+/** The gallery search field; phones open it from a button. */
+export async function searchGallery(page: Page, text: string) {
+  if (isPhone(page)) await page.getByRole("button", { name: "Search", exact: true }).click();
+  const field = page.getByRole("searchbox", { name: "Search Images", exact: true });
+  await field.fill(text);
+  return field;
+}
+
+/** Searches the gallery and waits for the filter to apply, which leaves only the `count` matches. */
+export async function searchFor(page: Page, text: string, count: number) {
+  const field = await searchGallery(page, text);
+  await expect(page.locator('[role="button"][data-id]')).toHaveCount(count);
+  return field;
+}
+
+/**
+ * Gallery lists stop after one page of two, so fewer items load than match. The next page fails
+ * rather than hanging, since navigation waits on a page still loading.
+ */
+export const onePage = (page: Page) =>
+  page.route(/\/api\/media\?/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("cursor")) return route.fulfill({ status: 404, json: {} });
+    if (!url.searchParams.has("ids")) url.searchParams.set("limit", "2");
+    return route.continue({ url: url.toString() });
+  });
+
+/** The View menu's button, named by the current view. */
+export const viewButton = (page: Page) =>
+  page
+    .getByRole("region", { name: "Images", exact: true })
+    .locator("button[aria-haspopup]")
+    .first();
+
+/** Picks an entry from the open menu. */
+export const pick = (page: Page, name: string) =>
+  page.getByRole("menu").getByText(name, { exact: true }).click();
+
+/** Picks a view; the View menu's checked rows keep it open, so Escape closes it. */
+export async function chooseView(page: Page, view: string) {
+  await viewButton(page).click();
+  await pick(page, view);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+}
+
+/** Opens the Filters panel. */
+export async function openFilters(page: Page) {
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** Picks one option of a filter category: the category list shows one category's options at a time. */
+export async function pickFilter(panel: Locator, category: string, option: string) {
+  await panel.getByRole("tab", { name: category, exact: true }).click();
+  await panel.getByText(option, { exact: true }).click();
+}
+
+/** Closes the Filters panel through its primary button. */
+export const closeFilters = (panel: Locator) =>
+  panel.getByRole("button", { name: /^(Done|Show \d+)$/ }).click();
+
+export const selectionBar = (page: Page) =>
+  page.getByRole("toolbar", { name: "Selection", exact: true });
+
+/** The viewer's action buttons, which sit over the media rather than inside it. */
+// The Details panel repeats some names (Edit); the bar comes first. Tiles' own buttons don't count.
+export const action = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).and(page.locator(":not([data-id] *)")).first();
+
+/** The viewer's prompt field, apart from the composer's. */
+export const promptField = (page: Page) => page.getByPlaceholder("Prompt…");
+
+/** Waits for the viewer's actions, which show once the item has loaded. */
+export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBeVisible();
+
+/** Escape until the viewer is gone: on desktop the first one closes the Details panel. */
+export const closeViewer = (page: Page) =>
+  expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/(images|videos)$/, { timeout: 500 });
+  }).toPass();
+
+/** A one-finger sideways swipe at a height, through Chromium's touch input. */
+export async function swipe(page: Page, leftwards: boolean, y: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const [from, to] = leftwards ? [340, 50] : [50, 340];
+  const touch = (x: number) => [{ x, y, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touch(from) });
+  for (let i = 1; i <= 10; i++)
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: touch(from + ((to - from) * i) / 10),
+    });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+/** A queued job the fake Radiance never lists, to stand in for Generating work. */
+export function queuedJob(prompt: string) {
+  const at = Date.now();
+  return {
+    createdAt: at,
+    groupId: 0,
+    id: 2 ** 31 - 1,
+    kind: "image",
+    model: "fixture-image",
+    origin: "composer",
+    progress: 0,
+    prompt,
+    queuePosition: 1,
+    results: null,
+    retryable: false,
+    status: "queued",
+    updatedAt: at,
+  };
+}
+
+/** The ids of every item whose prompt contains `text`, newest first. */
+export const matching = async (request: APIRequestContext, text: string) =>
+  (
+    (await (await request.get(`/api/media?${new URLSearchParams({ q: text })}`)).json()) as {
+      items: { id: number }[];
+    }
+  ).items.map((each) => each.id);

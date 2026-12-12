@@ -1,0 +1,45 @@
+import { createSignal } from "solid-js";
+
+import type { DreamCard } from "../../api/types.gen";
+import { persisted } from "../../lib/persisted";
+import type { DreamKind } from "../../queries/dream";
+import type { Mark } from "./verdict";
+
+/** The deck's kind and the video mute choice, remembered across visits. */
+export const [prefs, savePrefs] = persisted("dream", { kind: "image" as DreamKind, muted: false });
+
+/** A judged card with what the deck showed of it, so Undo puts it back as it was. */
+export type Judgement = { card: DreamCard; focus: number; marks: Record<number, Mark> };
+
+/** Judged cards per kind, newest last, so Undo works through the session even on an empty deck. */
+const [judged, setJudged] = createSignal<Record<DreamKind, Judgement[]>>({ image: [], video: [] });
+export const lastJudged = (kind: DreamKind) => judged()[kind].at(-1);
+export const pushJudged = (j: Judgement) =>
+  setJudged((all) => ({ ...all, [j.card.kind]: [...all[j.card.kind as DreamKind], j] }));
+export const dropJudged = (card: DreamCard) =>
+  setJudged((all) => ({
+    ...all,
+    [card.kind]: all[card.kind as DreamKind].filter((j) => j.card.id !== card.id),
+  }));
+export const popJudged = (kind: DreamKind) =>
+  setJudged((all) => ({ ...all, [kind]: all[kind].slice(0, -1) }));
+
+/** The undone card's view, taken by the deck when the card comes back on top. */
+let undone: Judgement | undefined;
+export const reviveLater = (j: Judgement) => (undone = j);
+export const revive = (id: number) => {
+  const j = undone?.card.id === id ? undone : undefined;
+  undone = undefined;
+  return j;
+};
+
+export const [settingsOpen, setSettingsOpen] = createSignal(false);
+export const [statusOpen, setStatusOpen] = createSignal(false);
+
+export const DREAM_VIEWS = [
+  { value: "deck", label: "Dream" },
+  { value: "projects", label: "Projects" },
+  { value: "suggestions", label: "Suggestions" },
+  { value: "past", label: "Past" },
+] as const;
+export type DreamView = (typeof DREAM_VIEWS)[number]["value"];

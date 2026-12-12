@@ -156,11 +156,6 @@ func TestOIDCCookieSession(t *testing.T) {
 	if shared.Header.Get("Location") != "/images" {
 		t.Fatalf("signed-out share went to %q", shared.Header.Get("Location"))
 	}
-	nextShared := request(t, f, "POST", "/next/share", "", nil, http.StatusSeeOther)
-	nextShared.Body.Close()
-	if nextShared.Header.Get("Location") != "/next/images" {
-		t.Fatalf("signed-out share into the next app went to %q", nextShared.Header.Get("Location"))
-	}
 	// Browser failures return to the app on Studio's own origin, even when the state names elsewhere.
 	signInResult := func(state, want string) {
 		t.Helper()
@@ -227,22 +222,6 @@ func TestOIDCCookieSession(t *testing.T) {
 	start, _ = login.Location()
 	redirect.Store(start)
 	signInResult(start.Query().Get("state"), "refused")
-}
-
-func TestOIDCReturnsToItsApp(t *testing.T) {
-	t.Parallel()
-	f, redirect := oidcStudio(t)
-	for back, want := range map[string]string{"/next/": "/next/", "//elsewhere.example": "/", "https://elsewhere.example": "/", "": "/"} {
-		login := request(t, f, "GET", "/api/auth/login?return="+url.QueryEscape(back), "", nil, 303)
-		login.Body.Close()
-		start, _ := login.Location()
-		redirect.Store(start)
-		callback := request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(start.Query().Get("state")), "", nil, 303)
-		callback.Body.Close()
-		if got := callback.Header.Get("Location"); got != want {
-			t.Fatalf("return %q went to %q, want %q", back, got, want)
-		}
-	}
 }
 
 func TestAppShellFallback(t *testing.T) {

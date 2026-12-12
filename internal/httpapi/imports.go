@@ -123,18 +123,9 @@ func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Sess
 // or with the gallery's note that the share failed. A signed-out share lands on the gallery's
 // sign-in.
 func (a API) shareTarget(w http.ResponseWriter, r *http.Request) {
-	a.share(w, r, "/images?compose=1&", "/images")
-}
-
-// shareTargetNext is the share target of the app under /next/, which opens its composer.
-func (a API) shareTargetNext(w http.ResponseWriter, r *http.Request) {
-	a.share(w, r, "/next/create?", "/next/images")
-}
-
-func (a API) share(w http.ResponseWriter, r *http.Request, composer, signedOut string) {
 	session, err := a.Auth.Authenticate(w, r)
 	if errors.Is(err, sql.ErrNoRows) {
-		http.Redirect(w, r, signedOut, http.StatusSeeOther)
+		http.Redirect(w, r, "/images", http.StatusSeeOther)
 		return
 	}
 	if err != nil {
@@ -144,9 +135,9 @@ func (a API) share(w http.ResponseWriter, r *http.Request, composer, signedOut s
 	results, _ := a.receiveUploads(w, r, session.Account.ID, "share")
 	for _, result := range results {
 		if result.Media != nil {
-			http.Redirect(w, r, composer+"shared="+strconv.FormatInt(result.Media.ID, 10), http.StatusSeeOther)
+			http.Redirect(w, r, "/create?shared="+strconv.FormatInt(result.Media.ID, 10), http.StatusSeeOther)
 			return
 		}
 	}
-	http.Redirect(w, r, composer+"shareFailed=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/create?shareFailed=1", http.StatusSeeOther)
 }

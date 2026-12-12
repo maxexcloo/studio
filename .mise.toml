@@ -5,16 +5,16 @@ node = "latest"
 
 # Development
 [tasks."browser-sign-in"]
-run = "node web/scripts/browser-sign-in.ts"
+run = "node frontend/scripts/browser-sign-in.ts"
 
 [tasks.build]
-run = "npm run build -w frontend -w next && go build -trimpath -o studio ./cmd/studio"
+run = "npm run build --prefix frontend && go build -trimpath -o studio ./cmd/studio"
 
 # The release binaries, named for `uname -s` and `uname -m`, with checksums.
 [tasks.dist]
 run = '''
 set -eu
-npm run build -w frontend -w next
+npm run build --prefix frontend
 rm -rf .studio-ci/release
 mkdir -p .studio-ci/release
 build() {
@@ -31,17 +31,7 @@ sha256sum studio-* > SHA256SUMS
 '''
 
 [tasks.browser]
-run = "frontend/e2e/container.sh --project desktop --project phone --project phone-webkit --project next-desktop --project next-phone --project next-phone-webkit"
-
-[tasks.screenshots]
-run = "frontend/e2e/container.sh --project 'screenshots-*'"
-
-[tasks."screenshots:update"]
-run = '''
-set -eu
-rm -rf frontend/e2e/screenshots
-frontend/e2e/container.sh --project 'screenshots-*' --update-snapshots=all
-'''
+run = "frontend/e2e/container.sh"
 
 [tasks.check]
 depends = [
@@ -49,10 +39,8 @@ depends = [
   "check:frontend",
   "check:go",
   "check:mise",
-  "check:next",
   "check:oxfmt",
   "check:updates",
-  "check:web",
   "check:whitespace",
 ]
 
@@ -78,18 +66,6 @@ go vet ./...
 go test -vet=off ./...
 '''
 
-[tasks."check:next"]
-dir = "next"
-run = "npm run check"
-
-[tasks."check:web"]
-dir = "web"
-run = '''
-set -eu
-npm run check
-npm test
-'''
-
 # Setup
 [tasks.setup]
-run = "npm ci --no-audit --no-fund"
+run = "npm ci --prefix frontend --no-audit --no-fund"

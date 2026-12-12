@@ -1,0 +1,41 @@
+import { thumbHashToDataURL } from "thumbhash";
+
+import { api } from "./client";
+import type { StoreMedia } from "./types.gen";
+
+const params = (m: Pick<StoreMedia, "id">) => ({ params: { id: String(m.id) } });
+export const thumbUrl = (m: Pick<StoreMedia, "id">) =>
+  api.url("GET /api/media/{id}/thumb", params(m));
+export const fileUrl = (m: Pick<StoreMedia, "id">) =>
+  api.url("GET /api/media/{id}/file", params(m));
+/** The picture sized for the screen; videos and GIFs get their original. Zoom, download and share use `fileUrl`. */
+export const displayUrl = (m: Pick<StoreMedia, "id">) =>
+  api.url("GET /api/media/{id}/file", { ...params(m), query: { size: "display" } });
+export const posterUrl = (m: Pick<StoreMedia, "id">) =>
+  api.url("GET /api/media/{id}/frame", params(m));
+const placeholders = new Map<string, string>();
+/** An item's ThumbHash as an image URL, or none until Studio has made one. */
+export function placeholderUrl(m: Pick<StoreMedia, "thumbhash">) {
+  if (!m.thumbhash) return undefined;
+  let url = placeholders.get(m.thumbhash);
+  if (!url) {
+    const bytes = Uint8Array.from(atob(m.thumbhash), (c) => c.charCodeAt(0));
+    placeholders.set(m.thumbhash, (url = thumbHashToDataURL(bytes)));
+  }
+  return url;
+}
+/** `placeholderUrl` as a CSS background. */
+export const placeholderOf = (m: Pick<StoreMedia, "thumbhash">) => {
+  const url = placeholderUrl(m);
+  return url && `url(${url}) center / cover`;
+};
+const divisor = (w: number, h: number): number => (h ? divisor(h, w % h) : w);
+/** An item's aspect ratio, such as 16:9, as its settings name it or its size makes it. */
+export function aspectOf(m: StoreMedia) {
+  const size = /^(\d+)x(\d+)$/.exec(m.settings.size ?? "");
+  if (!size) return m.settings.aspect;
+  const w = +size[1],
+    h = +size[2],
+    d = divisor(w, h);
+  return `${w / d}:${h / d}`;
+}

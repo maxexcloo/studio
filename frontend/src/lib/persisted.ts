@@ -1,0 +1,42 @@
+import { createStore } from "solid-js";
+
+import { accountKey } from "./account";
+
+/**
+ * A store saved to localStorage under the account's own key, or `studio:<key>` when `device` makes
+ * it device-wide. `unsaved` keys, such as search queries, live in the store but never in storage.
+ */
+export function persisted<T extends object>(
+  key: string,
+  init: T,
+  device = false,
+  unsaved: (keyof T)[] = [],
+) {
+  const k = device ? `studio:${key}` : accountKey(key);
+  // Saved from this copy, since store writes apply only on flush and back-to-back saves would drop the first.
+  const stored = JSON.parse(localStorage.getItem(k) ?? "{}");
+  for (const f of unsaved) delete stored[f];
+  let saved: T = { ...init, ...stored };
+  const [state, setState] = createStore<T>({ ...init, ...stored });
+  const save = (patch: Partial<T>) => {
+    saved = { ...saved, ...patch };
+    const out = { ...saved };
+    for (const f of unsaved) delete out[f];
+    localStorage.setItem(k, JSON.stringify(out));
+    setState((s) => {
+      Object.assign(s, patch);
+    });
+  };
+  // Another tab's save replaces this tab's copy of the saved keys.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== k || e.storageArea !== localStorage) return;
+    const stored = JSON.parse(e.newValue ?? "{}");
+    for (const f of unsaved) delete stored[f];
+    const next = { ...init, ...stored };
+    saved = { ...saved, ...next };
+    setState((s) => {
+      Object.assign(s, next);
+    });
+  });
+  return [state, save] as const;
+}

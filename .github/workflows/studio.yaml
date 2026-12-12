@@ -32,7 +32,7 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: go-${{ hashFiles('go.sum', 'package-lock.json') }}
+          key: go-${{ hashFiles('go.sum', 'frontend/package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -43,7 +43,7 @@ jobs:
           project-tools: true
           # Renovate requires Node 24.
           tools: actionlint node@24 npm:renovate oxfmt shellcheck
-      - run: npm ci --no-audit --no-fund
+      - run: mise run setup
       - run: mise run check
 
   # The race detector makes the Go tests about ten times slower, so only main runs them with it, beside Check.
@@ -58,7 +58,7 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: go-race-${{ hashFiles('go.sum', 'package-lock.json') }}
+          key: go-race-${{ hashFiles('go.sum', 'frontend/package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
@@ -86,7 +86,7 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: go-${{ hashFiles('go.sum', 'package-lock.json') }}
+          key: go-${{ hashFiles('go.sum', 'frontend/package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -148,7 +148,6 @@ jobs:
             if curl -fsS http://127.0.0.1:8787/api/ping > /dev/null; then
               # The image serves the built web app, not the placeholder page.
               [[ "$(curl -fsS http://127.0.0.1:8787/)" == *'/assets/index-'* ]]
-              [[ "$(curl -fsS http://127.0.0.1:8787/next/)" == *'/next/assets/index-'* ]]
               exit 0
             fi
             sleep 1
@@ -196,25 +195,22 @@ jobs:
           echo "agent=$AGENT_IMAGE@$AGENT_DIGEST" >> "$GITHUB_OUTPUT"
 
   # Functional browser specs against Studio and the fake Radiance, one job per project. Pull requests
-  # run desktop's and phone-webkit's, the iPhone engine; the full suite runs every project. Desktop,
-  # the longest, runs as two shards.
-  # The next-* projects test the Solid app and do not gate Verified until it replaces the current app.
+  # run desktop's and phone-webkit's, the iPhone engine; the full suite runs every project.
   browser:
-    name: Browser (${{ matrix.project }} ${{ matrix.shard }})
+    name: Browser (${{ matrix.project }})
     runs-on: ubuntu-latest
-    continue-on-error: ${{ startsWith(matrix.project, 'next-') }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"project":"desktop","shard":"1/2"},{"project":"desktop","shard":"2/2"},{"project":"phone-webkit","shard":"1/1"},{"project":"next-desktop","shard":"1/1"},{"project":"next-phone-webkit","shard":"1/1"}]' || '[{"project":"desktop","shard":"1/2"},{"project":"desktop","shard":"2/2"},{"project":"phone","shard":"1/1"},{"project":"phone-webkit","shard":"1/1"},{"project":"next-desktop","shard":"1/1"},{"project":"next-phone","shard":"1/1"},{"project":"next-phone-webkit","shard":"1/1"}]') }}
+        project: ${{ fromJSON(github.event_name == 'pull_request' && '["desktop","phone-webkit"]' || '["desktop","phone","phone-webkit"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: go-${{ hashFiles('go.sum', 'package-lock.json') }}
+          key: go-${{ hashFiles('go.sum', 'frontend/package-lock.json') }}
           path: |
             ~/.cache/go-build
             ~/.npm
@@ -226,13 +222,12 @@ jobs:
       - run: mise run setup
       - env:
           PROJECT: ${{ matrix.project }}
-          SHARD: ${{ matrix.shard }}
-        run: frontend/e2e/container.sh --project "$PROJECT" --shard "$SHARD"
+        run: frontend/e2e/container.sh --project "$PROJECT"
       - name: Check Server Contract
-        if: matrix.project == 'desktop' && matrix.shard == '1/2'
+        if: matrix.project == 'desktop'
         env:
           STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/e2e/studio
-        run: npm run test:server -w web
+        run: npm run test:server --prefix frontend
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
