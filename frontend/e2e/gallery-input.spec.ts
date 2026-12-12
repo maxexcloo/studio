@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeViewer, pick, searchGallery, tile, viewerReady } from "./helpers";
+import { closeViewer, pick, searchFor, tile, viewerReady } from "./helpers";
 
 test("Delete on a selection moves it to Trash @shared", async ({ page, request }) => {
   test.skip(isPhone(page), "Phones have no keyboard");
@@ -22,8 +22,7 @@ test("A tile tap opens the viewer without waiting for a second tap @shared", asy
   const prompt = unique("A tapped reef");
   const [media] = (await generate(request, { prompt })).results;
   await open(page, "/images");
-  await searchGallery(page, prompt);
-  await expect(tile(page, media!)).toBeVisible();
+  await searchFor(page, prompt, 1);
   // Timers stop here, so a tap that waited for a second tap would never open the viewer.
   await page.clock.install();
   await tile(page, media!).click();

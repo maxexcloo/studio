@@ -14,6 +14,13 @@ export async function searchGallery(page: Page, text: string) {
   return field;
 }
 
+/** Searches the gallery and waits for the filter to apply, which leaves only the `count` matches. */
+export async function searchFor(page: Page, text: string, count: number) {
+  const field = await searchGallery(page, text);
+  await expect(page.locator('[role="button"][data-id]')).toHaveCount(count);
+  return field;
+}
+
 /**
  * Gallery lists stop after one page of two, so fewer items load than match. The next page fails
  * rather than hanging, since navigation waits on a page still loading.

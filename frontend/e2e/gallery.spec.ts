@@ -8,6 +8,7 @@ import {
   openFilters,
   pickFilter,
   pick,
+  searchFor,
   searchGallery,
   selectionBar,
   tile,
@@ -37,8 +38,7 @@ test("Like in the viewer, then the Liked filter keeps only liked items", async (
   const [starred] = (await generate(request, { prompt: `${meadow} starred` })).results;
   const [other] = (await generate(request, { prompt: `${meadow} unrated` })).results;
   await open(page, "/images");
-  const search = await searchGallery(page, meadow);
-  await expect(tile(page, other!)).toBeVisible();
+  const search = await searchFor(page, meadow, 2);
   await tile(page, starred!).click();
   await action(page, "Like").click();
   await expect(action(page, "Unlike")).toBeVisible();
@@ -74,7 +74,7 @@ test("Arrow keys step the focus through the tiles @shared", async ({ page, reque
   const [older] = (await generate(request, { prompt: `${reef} older` })).results;
   const [newer] = (await generate(request, { prompt: `${reef} newer` })).results;
   await open(page, "/images");
-  await searchGallery(page, reef);
+  await searchFor(page, reef, 2);
   await tile(page, newer!).focus();
   await page.keyboard.press("ArrowRight");
   await expect(tile(page, older!)).toBeFocused();
@@ -90,7 +90,7 @@ test("The viewer steps to the next item with the arrow key and back @shared", as
   await generate(request, { prompt: `${dune} older` });
   const [newer] = (await generate(request, { prompt: `${dune} newer` })).results;
   await open(page, "/images");
-  await searchGallery(page, dune);
+  await searchFor(page, dune, 2);
   await tile(page, newer!).click();
   await expect(page).toHaveURL(new RegExp(`/images/${newer}$`));
   await page.keyboard.press("ArrowRight");
