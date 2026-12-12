@@ -66,7 +66,7 @@ export function Choice(props: {
       disabled={props.disabled}
       onClick={() => props.onClick()}
       aria-pressed={props.on ? "true" : "false"}
-      class="flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 aria-pressed:bg-default md:min-h-9"
+      class="flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 aria-pressed:bg-default pointer-coarse:min-h-11"
     >
       <span class="min-w-0 flex-1">{props.children}</span>
       <Show when={props.hint}>

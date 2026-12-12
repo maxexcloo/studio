@@ -1,6 +1,6 @@
 import { Tabs as KTabs } from "@kobalte/core/tabs";
 import type { JSX } from "@solidjs/web";
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 
 import { dataTrue } from "./state";
 
@@ -22,7 +22,6 @@ export function TabList<T extends string>(props: {
           class="tabs__list isolate"
           data-orientation="horizontal"
         >
-          <KTabs.Indicator class="tabs__indicator inset-y-1 h-auto transition-transform! duration-(--duration-base)! ease-(--ease-spring)!" />
           <For each={props.options}>
             {(o) => (
               <KTabs.Trigger
@@ -30,6 +29,9 @@ export function TabList<T extends string>(props: {
                 data-selected={dataTrue(props.value === o.value)}
                 class={["tabs__tab gap-1.5 whitespace-nowrap", { "px-2": props.compact }]}
               >
+                <Show when={props.value === o.value}>
+                  <span class="tabs__indicator" />
+                </Show>
                 {o.label}
                 {o.count !== undefined ? (
                   <span class="text-xs text-muted tabular-nums">{o.count}</span>
@@ -68,7 +70,7 @@ export function SideTabs<T extends string>(props: {
             <KTabs.Trigger
               value={o.value}
               data-selected={dataTrue(props.value === o.value)}
-              class="flex min-h-9 items-center justify-between gap-1 rounded-lg px-2 text-left text-sm data-[selected=true]:bg-default data-[selected=true]:font-medium hover:bg-default/60"
+              class="flex min-h-9 items-center justify-between gap-1 pointer-coarse:min-h-11 rounded-lg px-2 text-left text-sm data-[selected=true]:bg-default data-[selected=true]:font-medium hover:bg-default/60"
             >
               <span class="truncate">{o.label}</span>
               {o.count ? (

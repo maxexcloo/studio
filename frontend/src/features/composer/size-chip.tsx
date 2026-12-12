@@ -54,7 +54,7 @@ export function SizeChip() {
                     );
                     updateDraft({ aspect: a, size: `${d.w}x${d.h}` });
                   }}
-                  class="flex min-h-8 items-center justify-center gap-1.5 rounded-md bg-default text-xs max-md:min-h-11 text-muted aria-checked:bg-accent aria-checked:text-accent-foreground"
+                  class="flex min-h-8 items-center justify-center gap-1.5 rounded-md bg-default text-xs pointer-coarse:min-h-11 text-muted aria-checked:bg-accent aria-checked:text-accent-foreground"
                 >
                   <Shape aspect={a} size={14} />
                   {a}

@@ -39,7 +39,7 @@ export function TileThumbs(props: {
   onHide: (m: StoreMedia) => void;
 }) {
   const thumb = (on: boolean, color: string) => [
-    "pointer-events-auto -my-2.5 grid size-8 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus",
+    "pointer-events-auto -my-2.5 grid size-8 pointer-coarse:size-11 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus",
     on
       ? `${color} [&_svg]:fill-current [&>span]:bg-white`
       : "text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)]",

@@ -61,8 +61,8 @@
   --page-inset: 0.5rem;
 }
 
-/* 44px touch targets on phones; HeroUI's own sizes stay on desktop. */
-[data-phone] {
+/* 44px touch targets on any touch screen, iPads included; HeroUI's own sizes stay with a mouse. */
+@media (pointer: coarse) {
   .button,
   .toggle-button,
   .tabs__tab,

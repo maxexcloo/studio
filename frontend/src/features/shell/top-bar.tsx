@@ -33,7 +33,7 @@ export function TopBar() {
       <button
         onClick={home}
         aria-label="Studio"
-        class="button button--ghost -ml-2.5 gap-1.5 justify-self-start px-2.5 text-foreground md:-ml-2 md:h-10 md:px-2"
+        class="button button--ghost pointer-coarse:min-w-11 -ml-2.5 gap-1.5 justify-self-start px-2.5 text-foreground md:-ml-2 md:h-10 md:px-2"
       >
         <svg viewBox="0 0 24 24" class="size-6" aria-hidden="true">
           <circle cx="12" cy="12" r="10" fill="currentColor" />
@@ -84,7 +84,7 @@ export function TopBar() {
 
 /** A control in the header's right-hand pill: a tab's height, with a muted icon like an unselected tab. */
 const CELL =
-  "button button--ghost relative h-11 w-10 px-0 text-muted hover:text-foreground aria-expanded:text-foreground md:h-8";
+  "button button--ghost button--icon-only relative h-8 w-10 px-0 text-muted hover:text-foreground aria-expanded:text-foreground";
 
 /** Dream's cards ready on its tab and comparisons waiting on Images'. */
 function TabBadge(props: { page: Page }) {
