@@ -109,7 +109,7 @@ test("Select deletes a selection to Trash", async ({ page, request }) => {
   await tile(page, second!).click();
   const bar = selectionBar(page);
   await expect(bar).toContainText("2 Selected");
-  await bar.getByRole("button", { name: "Delete", exact: true }).click();
+  await bar.getByRole("button", { name: "Move to Trash", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Move 2 Items to Trash", exact: true });
   await confirm.getByRole("button", { name: "Move to Trash", exact: true }).click();
   await expect(tile(page, first!)).toBeHidden();

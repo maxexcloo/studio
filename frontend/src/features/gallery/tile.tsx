@@ -80,7 +80,7 @@ export function Tile(props: {
       data-id={props.item.id}
       tabindex="0"
       role="button"
-      aria-label={props.item.title}
+      aria-label={props.item.title || (props.item.kind === "video" ? "Video" : "Image")}
       aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
       draggable={matchMedia("(pointer: fine)").matches ? "true" : "false"}
       onDragStart={(e) =>
@@ -131,7 +131,9 @@ export function Tile(props: {
         <span
           class={[
             "min-w-0 flex-1 truncate font-medium",
-            { "opacity-0 [@media(hover:hover)]:group-hover:opacity-100": !props.captions },
+            {
+              "opacity-0 [@media(hover:hover)]:group-hover:opacity-100": !props.captions,
+            },
           ]}
         >
           {[props.item.title, props.detail].filter(Boolean).join(" · ")}
@@ -146,7 +148,7 @@ export function Tile(props: {
           datetime={new Date(props.item.createdAt).toISOString()}
           class={[
             "shrink-0 tabular-nums transition-opacity group-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0",
-            { "rounded-sm bg-black/60 px-1 leading-5": !props.captions },
+            { "rounded-sm bg-scrim px-1 leading-5": !props.captions },
           ]}
         >
           {timeLabel(props.item.createdAt)}
@@ -157,7 +159,7 @@ export function Tile(props: {
         </Show>
       </div>
       <Show when={props.item.kind === "video"}>
-        <span class="absolute top-1.5 right-1.5 rounded-sm transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-100 bg-black/60 px-1.5 text-xs leading-5 font-medium text-white tabular-nums">
+        <span class="absolute top-1.5 right-1.5 rounded-sm transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-100 bg-scrim px-1.5 text-xs leading-5 font-medium text-white tabular-nums">
           {duration(props.item.duration)}
         </span>
       </Show>

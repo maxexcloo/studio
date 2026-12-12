@@ -97,7 +97,7 @@ export function Strip(props: {
       <Show when={available().length > 1}>
         <Segmented<Source>
           label="Show"
-          class="[&_.tabs__list]:bg-black/60 [&_.tabs__tab]:text-white"
+          class="[&_.tabs__list]:bg-scrim [&_.tabs__tab]:text-white"
           value={source()!}
           onChange={(s) => saveStrip({ source: s })}
           options={available().map((value) => ({
@@ -132,7 +132,9 @@ export function Strip(props: {
             <button
               type="button"
               aria-label={
-                source() === "versions" ? `Show Version ${items().length - i()}` : m.title
+                source() === "versions"
+                  ? `Show Version ${items().length - i()}`
+                  : m.title || `Item ${i() + 1}`
               }
               aria-current={m.id === props.item.id ? "true" : undefined}
               onClick={() => props.onPick(m)}

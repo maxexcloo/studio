@@ -90,7 +90,7 @@ export function ViewerChrome(props: {
           >
             <Icon of={X} />
           </ActionButton>
-          <div class="pointer-events-auto min-w-0 rounded-3xl bg-chrome/90 px-4 py-1.5">
+          <div class="pointer-events-auto min-w-0 rounded-lg bg-chrome/90 px-4 py-1.5">
             <p class="truncate text-sm font-medium">
               {it().title}
               <span class="font-normal text-white/60">

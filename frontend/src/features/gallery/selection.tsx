@@ -103,7 +103,9 @@ export function SelectionBar(props: {
             </Button>
           )}
         />
-        <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
+        <Show when={pickedJobs().length || picked().length}>
+          <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
+        </Show>
         <Show when={pickedJobs().length}>
           <Show when={pickedJobs().some((j) => j.status === "failed")}>
             <Button
@@ -178,7 +180,7 @@ export function SelectionBar(props: {
                   onClick={() => confirmDelete(media().length, remove)}
                 >
                   <Icon of={Trash2} />
-                  Delete
+                  Move to Trash
                 </Button>
               </>
             }

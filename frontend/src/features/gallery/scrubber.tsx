@@ -103,7 +103,7 @@ export function Scrubber(props: {
       <For each={props.days}>
         {(d, i) => (
           <span
-            class="absolute right-1 h-px rounded-full bg-muted/40 group-hover:bg-muted"
+            class="absolute right-1 h-px rounded-full bg-muted/40 group-hover:bg-muted pointer-coarse:hidden"
             style={{ top: `${starts()[i()] * 100}%`, width: `${4 + (d.items / max()) * 12}px` }}
           />
         )}
