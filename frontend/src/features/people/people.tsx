@@ -1,8 +1,8 @@
 import { Ellipsis, Plus, User } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import type { LibraryEntry } from "studio-web/types";
 
 import { displayUrl, thumbUrl } from "../../api/media";
+import type { LibraryEntry } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
