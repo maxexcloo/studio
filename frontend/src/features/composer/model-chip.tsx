@@ -2,6 +2,7 @@ import { Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { modelName, useCloudFallbacks, useCloudUsage, useModels } from "../../queries/models";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
@@ -83,12 +84,9 @@ export function ModelChip() {
             placeholder="Search Models"
             icon={<Icon of={Search} />}
             inputmode="search"
-            class="text-base md:text-sm"
+            class="text-sm pointer-coarse:text-base"
           />
-          <For
-            each={groups()}
-            fallback={<p class="py-6 text-center text-sm text-muted">No models match.</p>}
-          >
+          <For each={groups()} fallback={<Empty class="py-6">No models match.</Empty>}>
             {([family, items]) => (
               <div>
                 <p class="px-3 pt-2 pb-1 text-xs text-muted">{family}</p>
