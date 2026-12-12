@@ -117,6 +117,13 @@ func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
 		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id) NULLS FIRST, queue_position, id`)
 }
 
+// WaitingBehind counts the queued jobs on model, other than id, that no pause or hold keeps waiting.
+func (s *Store) WaitingBehind(ctx context.Context, model string, id int64) (int, error) {
+	var n int
+	err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM jobs WHERE status='queued' AND model=? AND id<>? AND NOT `+heldJob, model, id).Scan(&n)
+	return n, err
+}
+
 // Releasable lists the account's queued jobs that no pause or hold keeps waiting, in dispatch order.
 func (s *Store) Releasable(ctx context.Context, account int64) ([]Job, error) {
 	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued' AND NOT `+heldJob+dispatchOrder, account)

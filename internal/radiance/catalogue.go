@@ -32,6 +32,9 @@ type Model struct {
 	Metadata struct {
 		Name   string `json:"name"`
 		Family string `json:"family"`
+		// Backlog is, on a pool's card, the member its owner set up for a run of requests, such as
+		// one engine across both cards.
+		Backlog string `json:"backlog"`
 	} `json:"metadata"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`

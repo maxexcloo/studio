@@ -50,7 +50,7 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 			return
 		}
 	}
-	if !slices.Contains([]string{ImageModel, InpaintModel, PoolModel, PoolOneCard, PoolRefs}, input.Model) {
+	if !slices.Contains([]string{ImageModel, InpaintModel, PoolModel, PoolOneCard, PoolRefs, PoolFast}, input.Model) {
 		problem(w, http.StatusNotFound, "unknown image model")
 		return
 	}
@@ -63,7 +63,7 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 			served = PoolRefs
 		}
 	}
-	if served == PoolOneCard && len(input.Images) > poolOneCardReferences {
+	if (served == PoolOneCard || served == PoolFast) && len(input.Images) > poolOneCardReferences {
 		problem(w, http.StatusBadRequest, "fixture pool member takes at most 3 references")
 		return
 	}

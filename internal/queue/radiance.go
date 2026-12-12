@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,56 @@ func RadianceProviders(client *radiance.Client, videoInterval time.Duration) map
 	}
 }
 
+// backlogMember names a pool's backlog member, as its fleet metadata sets it, in the request while
+// more of the pool's work waits behind this job, nothing else of Studio's runs on Radiance and the
+// member's card fits the request. Radiance otherwise keeps a backlog on whichever member is
+// resident, which may hold one card of two.
+func (p imageProvider) backlogMember(ctx context.Context, job store.Job, request map[string]json.RawMessage, reporter *Reporter) error {
+	backlog, err := reporter.Backlog(ctx)
+	if err != nil || !backlog {
+		return err
+	}
+	raw, err := p.client.Models(ctx)
+	if err != nil {
+		return err
+	}
+	var catalogue struct{ Data []radiance.Model }
+	if err := json.Unmarshal(raw, &catalogue); err != nil {
+		return err
+	}
+	cards := map[string]radiance.Model{}
+	for _, card := range catalogue.Data {
+		cards[card.ID] = card
+	}
+	pool := cards[job.Model]
+	member, ok := cards[pool.Metadata.Backlog]
+	if !pool.Virtual || !ok || !slices.Contains(pool.Pool, member.ID) || !memberFits(member, request) {
+		return nil
+	}
+	request["model"], err = json.Marshal(member.ID)
+	return err
+}
+
+// memberFits reports whether a card's stated limits accept the request, as Radiance's pool routing reads
+// a member's card: its pictures, size and adapters.
+func memberFits(card radiance.Model, request map[string]json.RawMessage) bool {
+	c := card.Capabilities
+	var images []json.RawMessage
+	_ = json.Unmarshal(request["images"], &images)
+	if _, ok := request["image"]; ok {
+		images = append(images, request["image"])
+	}
+	if len(images) > 0 && (c.Image && !c.ImageEdit || c.ImageMaxRefs > 0 && float64(len(images)) > c.ImageMaxRefs) {
+		return false
+	}
+	var size string
+	_ = json.Unmarshal(request["size"], &size)
+	if width, height := radiance.Size(size); c.ImageMaxPixels > 0 && width*height > c.ImageMaxPixels {
+		return false
+	}
+	return c.LoRAs == nil || *c.LoRAs || !hasAdapter(request["loras"]) && !hasAdapter(request["lora"])
+}
+
 func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	request, err := parameters(job)
 	if err != nil {
@@ -49,6 +100,9 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		request["partial_images"] = json.RawMessage("3")
 	}
 	delete(request, "response_format")
+	if err := p.backlogMember(ctx, job, request, reporter); err != nil {
+		return err
+	}
 	n := 1
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)

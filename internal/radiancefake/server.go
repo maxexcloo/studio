@@ -30,11 +30,13 @@ const (
 	// ColdModel is listed cold, with the capabilities its card carries before it first loads.
 	ColdModel = "fixture-cold"
 	Adapter   = "fixture-adapter"
-	// PoolModel is a virtual pool over PoolOneCard and PoolRefs, which routes a request with more
-	// references than PoolOneCard takes to PoolRefs.
+	// PoolModel is a virtual pool over PoolOneCard, PoolRefs and PoolFast, which routes a request
+	// with more references than PoolOneCard takes to PoolRefs. Its metadata names PoolFast as its
+	// backlog member.
 	PoolModel   = "fixture-pool"
 	PoolOneCard = "fixture-pool-1card"
 	PoolRefs    = "fixture-pool-refs"
+	PoolFast    = "fixture-pool-fast"
 )
 
 const poolOneCardReferences = 3
@@ -111,6 +113,8 @@ type card struct {
 	Virtual     bool     `json:"virtual,omitempty"`
 	Pool        []string `json:"pool,omitempty"`
 	RoutesTo    string   `json:"routes_to,omitempty"`
+	// Metadata is the fleet file's own keys for the model, as Radiance passes them through.
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 var models = []card{
@@ -125,9 +129,10 @@ var models = []card{
 	{ID: InpaintModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true, "image_negative_prompt": true,
 		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16, "image_transparent": true}},
 	// Radiance writes a pool's widest reference limit as a float.
-	{ID: PoolModel, Object: "model", State: "resident", Virtual: true, Pool: []string{PoolOneCard, PoolRefs}, RoutesTo: PoolOneCard,
-		Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": json.Number("8.0")}},
+	{ID: PoolModel, Object: "model", State: "resident", Virtual: true, Pool: []string{PoolOneCard, PoolRefs, PoolFast}, RoutesTo: PoolOneCard,
+		Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": json.Number("8.0")}, Metadata: map[string]any{"backlog": PoolFast}},
 	{ID: PoolOneCard, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": poolOneCardReferences}},
+	{ID: PoolFast, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": poolOneCardReferences}},
 	{ID: PoolRefs, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
 }
 
