@@ -134,7 +134,12 @@ function Shell(props: { children: JSX.Element }) {
         theme={dark() ? "dark" : "light"}
         position="top-center"
         offset={{ top: "calc(env(safe-area-inset-top) + 7rem)" }}
-        mobileOffset={{ top: "calc(env(safe-area-inset-top) + 6.75rem)" }}
+        mobileOffset={{
+          top: "calc(env(safe-area-inset-top) + 6.75rem)",
+          left: "var(--page-inset)",
+          right: "var(--page-inset)",
+        }}
+        style={{ "--width": "36rem" }}
         toastOptions={{ class: "studio-toast" }}
       />
       <ShortcutsSheet />
