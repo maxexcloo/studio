@@ -130,25 +130,24 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 // its place on the card, while Dream runs and today's allowance has room.
 func (s *service) rerun(ctx context.Context, account int64) error {
 	type member struct {
-		Card, Job    int64
-		Label, Error string
+		Card, Job int64
+		Label     string
 	}
 	var failed []member
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT d.card_id,d.job_id,d.label,j.error FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		rows, err := tx.QueryContext(ctx, `SELECT d.card_id,d.job_id,d.label FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 			JOIN dream_cards c ON c.id=d.card_id WHERE c.account_id=? AND c.status='generating' AND d.active=1 AND d.rerun=0
-			AND j.status='failed'`, account)
+			AND j.status='failed' AND j.temporary=1`, account)
 		if err != nil {
 			return err
 		}
 		failed, err = store.Collect(rows, func(rows *sql.Rows) (member, error) {
 			var m member
-			err := rows.Scan(&m.Card, &m.Job, &m.Label, &m.Error)
+			err := rows.Scan(&m.Card, &m.Job, &m.Label)
 			return m, err
 		})
 		return err
 	})
-	failed = slices.DeleteFunc(failed, func(m member) bool { return !radiance.TemporaryText(m.Error) })
 	if err != nil || len(failed) == 0 {
 		return err
 	}

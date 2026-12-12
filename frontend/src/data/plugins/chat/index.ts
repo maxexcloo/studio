@@ -10,6 +10,7 @@ import {
   type Drafts,
   type NextSteps,
   type Recreation,
+  setDraft,
   type Thread,
 } from "./queries.ts";
 
@@ -40,17 +41,6 @@ function relist(client: QueryClient, id: string, changed?: Conversation) {
   });
 }
 
-function setDraft(client: QueryClient, id: string, draft?: Drafts[string]) {
-  client.setQueryData<Drafts>(chatKeys.drafts, (drafts = {}) => {
-    const { [id]: _, ...rest } = drafts;
-    return draft ? { ...rest, [id]: draft } : rest;
-  });
-}
-
-// Conversations whose current reply this session has seen begin: a reply already under way when
-// the page opened would show a draft starting mid-sentence, so it waits for its saved message.
-const begun = new Set<string>();
-
 /** Adds streamed text or reasoning to a conversation's draft, starting afresh for a new turn. */
 function stream(
   client: QueryClient,
@@ -59,7 +49,6 @@ function stream(
   part: "text" | "thinking",
   text: string,
 ) {
-  if (!begun.has(id)) return;
   const previous = client.getQueryData<Drafts>(chatKeys.drafts)?.[id];
   const draft = previous?.turn === turn ? previous : { text: "", thinking: "", turn };
   setDraft(client, id, { ...draft, [part]: draft[part] + text });
@@ -82,7 +71,6 @@ export default {
     "chat.delta": ({ conversationId, text, turn }, client) =>
       stream(client, conversationId, turn, "text", text),
     "chat.message": ({ conversationId, message }, client) => {
-      begun.add(conversationId);
       // The saved message replaces the text streamed for it.
       if (message.role === "assistant") setDraft(client, conversationId);
       client.setQueryData<Thread>(chatKeys.conversation(conversationId), (thread) => {
@@ -118,10 +106,7 @@ export default {
     "chat.recreation": (written, client) =>
       client.setQueryData<Recreation>(chatKeys.recreation(written.mediaId, written.model), written),
     "chat.turn": ({ conversationId, error, status, turn }, client) => {
-      if (status !== "running") {
-        begun.delete(conversationId);
-        setDraft(client, conversationId);
-      }
+      if (status !== "running") setDraft(client, conversationId);
       // A finished turn changes only the conversation's status and error.
       const settle = (conversation: Conversation) =>
         conversation.id === conversationId && conversation.turn === turn

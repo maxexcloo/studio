@@ -84,3 +84,62 @@ func TestFailedJobsRunAgainOnlyWhenRadianceMayServeThem(t *testing.T) {
 		})
 	}
 }
+
+func TestRestartKeepsAFailedJobsRetryWait(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": &failing{err: &radiance.HTTPError{Status: 503}}})
+	first.AutoRetry(time.Hour, 1)
+	job, err := first.Admit(ctx, account, store.Job{Kind: "image", Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if failed, err := db.Job(ctx, account.ID, job.ID); err != nil {
+			t.Fatal(err)
+		} else if failed.RetryAt > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("failed job never waited to retry")
+		}
+	}
+
+	provider := &failing{err: &radiance.HTTPError{Status: 400}}
+	second := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
+	t.Cleanup(second.Wait)
+	if err := second.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	// The hour's wait was kept, so the job has not run again yet.
+	time.Sleep(200 * time.Millisecond)
+	if got := provider.runs.Load(); got != 0 {
+		t.Fatalf("ran %d times before its wait was over", got)
+	}
+	if err := db.SetRetry(ctx, job.ID, time.Now().Add(100*time.Millisecond).UnixMilli(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); provider.runs.Load() < 1; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("job never ran again after the restart")
+		}
+	}
+}

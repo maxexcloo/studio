@@ -577,7 +577,7 @@ export interface StudioRoutes {
     query: { "after"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "conversation": ChatConversation; "messages": Array<ChatMessage> | null; "nextAfter": number; };
+    response: { "conversation": ChatConversation; "draft": ChatDraft | null; "messages": Array<ChatMessage> | null; "nextAfter": number; };
     transport: "json";
   };
   "GET /api/plugins/chat/models": {
@@ -2447,6 +2447,8 @@ export type ChatAssistantInputInput = { "action": string; "change"?: string; "ge
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
 export type ChatConversation = { "contextFrom"?: number; "error"?: string; "id": string; "model": string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
+
+export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
 export type ChatEditInputInput = { "change"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
 

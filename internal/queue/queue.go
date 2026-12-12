@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -38,13 +39,10 @@ type Queue struct {
 	expandHook  Prepare
 	providers   map[string]Provider
 
-	// retries holds the due time of each failed job waiting to run again and attempts how many
-	// automatic retries each job's lineage has had; retryMu guards both.
-	retryMu  sync.Mutex
-	retries  map[int64]int64
-	attempts map[int64]int
-	delay    time.Duration
-	maximum  int
+	// retryMu guards the automatic retry settings and, while a retry is made, its attempt count.
+	retryMu sync.Mutex
+	delay   time.Duration
+	maximum int
 
 	creating  sync.Mutex
 	releasing sync.Mutex
@@ -83,8 +81,7 @@ var errStalled = errors.New("Radiance stopped reporting on the run")
 var deadlines = map[string]time.Duration{"image": time.Hour, "video": 3 * time.Hour}
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
-	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
-		retries: map[int64]int64{}, attempts: map[int64]int{}}
+	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run)}
 }
 
 func (q *Queue) Resume() error {
@@ -131,7 +128,7 @@ func (q *Queue) Resume() error {
 			return err
 		}
 	}
-	return nil
+	return q.resumeRetries()
 }
 
 func (q *Queue) activeRun(id int64) *run {
@@ -372,7 +369,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		job = active.job
 		if job.Status == "running" {
 			defer active.mu.Unlock()
-			job.Status = "failed"
+			job.Status, job.Temporary = "failed", true
 			job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes.", deadlines[job.Route()].Minutes())
 			if err != nil {
 				job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes, and stopping it failed: %v", deadlines[job.Route()].Minutes(), err)
@@ -380,7 +377,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			if err := q.update(active, job, ""); err != nil {
 				return err
 			}
-			active.job.RetryAt = q.scheduleRetry(active.job, errStalled)
+			active.job.RetryAt = q.scheduleRetry(active.job)
 			q.hub.Publish(job.AccountID, "job.failed", active.job)
 			return nil
 		}
@@ -415,11 +412,11 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if q.ctx.Err() != nil {
 		return q.ctx.Err()
 	}
-	job.Status, job.Error = "failed", err.Error()
+	job.Status, job.Error, job.Temporary = "failed", err.Error(), radiance.Temporary(err)
 	if err := q.update(active, job, ""); err != nil {
 		return err
 	}
-	active.job.RetryAt = q.scheduleRetry(active.job, err)
+	active.job.RetryAt = q.scheduleRetry(active.job)
 	q.hub.Publish(job.AccountID, "job.failed", active.job)
 	return nil
 }

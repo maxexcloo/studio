@@ -326,10 +326,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.markContext(ctx, account, c.ID, from)
 		}
 		deltas := batchDeltas(func(text string) {
-			s.Publish(account, "delta", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
+			s.stream(account, c, "delta", text)
 		})
 		thinking := batchDeltas(func(text string) {
-			s.Publish(account, "thinking", map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
+			s.stream(account, c, "thinking", text)
 		})
 		var written strings.Builder
 		started, first, pieces := time.Now(), time.Time{}, 0
@@ -350,6 +350,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		})
 		thinking.close()
 		deltas.close()
+		// Dropped before the reply is saved, so a thread never reads it beside its saved message.
+		s.mu.Lock()
+		delete(s.drafts, c.ID)
+		s.mu.Unlock()
 		stats := &Stats{Model: c.Model, OutputTokens: cmp.Or(reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}
 		if !first.IsZero() {
 			stats.FirstTokenMS = first.Sub(started).Milliseconds()
