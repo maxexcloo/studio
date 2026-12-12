@@ -7,6 +7,48 @@ import { Spinner } from "../../ui/empty";
 import { sidesOf } from "../compare/sides";
 import { Fitted } from "../compare/split";
 import { ready } from "./rows";
+import { showSides } from "./strip";
+
+const sides = () => [...document.querySelectorAll<HTMLButtonElement>("[data-side]")];
+const current = () => sides().findIndex((b) => b === document.activeElement || b.ariaCurrent);
+
+/** Moves focus to the neighbouring side; ← and → while the sides show together. */
+export const stepSide = (by: number) =>
+  sides()
+    .at(Math.max(0, Math.min(sides().length - 1, current() + by)))
+    ?.focus();
+/** Shows the nth side alone, as a click on it does. */
+export const pickSide = (n: number) => sides()[n - 1]?.click();
+/** Shows the focused side, or the current one, alone. */
+export const soloSide = () => sides()[current()]?.click();
+
+/** The sides' keys: ← →, 1 – 9 and Z while the item has a comparison, else paging by `step`. */
+export const sideShortcuts = (
+  together: () => boolean,
+  offered: () => boolean,
+  step: (by: number) => void,
+) => [
+  {
+    keys: "ArrowLeft",
+    label: "Previous, or the Side Before",
+    run: () => (together() ? stepSide(-1) : step(-1)),
+  },
+  {
+    keys: "ArrowRight",
+    label: "Next, or the Side After",
+    run: () => (together() ? stepSide(1) : step(1)),
+  },
+  {
+    keys: "1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9",
+    label: "Show a Side Alone",
+    run: (e: KeyboardEvent) => together() && pickSide(Number(e.key)),
+  },
+  {
+    keys: "z",
+    label: "Show One Side, or All Sides",
+    run: () => (together() ? soloSide() : offered() && showSides()),
+  },
+];
 
 /**
  * The item's comparison over the media: its sides side by side at equal height on desktop, a
@@ -25,6 +67,7 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
             {(s, i) => (
               <button
                 type="button"
+                data-side
                 disabled={!s.media}
                 aria-label={`Show ${s.label}`}
                 aria-current={s.media?.id === props.item.id ? "true" : undefined}

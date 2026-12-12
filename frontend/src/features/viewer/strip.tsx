@@ -23,6 +23,7 @@ const [strip, saveStrip] = persisted("viewer-strip", {
 /** Whether the viewer shows the item's comparison instead of its media. */
 export const comparing = (m: StoreMedia) => !!m.comparisonId && strip.source === "compare";
 export const showResults = () => saveStrip({ source: "results" });
+export const showSides = () => saveStrip({ source: "compare" });
 
 /** Each version's generations from the original, marked only where the tree branches. */
 function depths(versions: StoreMedia[]) {
