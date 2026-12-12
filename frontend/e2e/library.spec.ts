@@ -63,7 +63,7 @@ test("People adds a person and finds them by search @shared", async ({ page }) =
   const dialog = page.getByRole("dialog", { name: /Person/ });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("textbox", { name: "Description", exact: true }).fill("Short grey hair");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
   await search(page, "People", name);
   await expect(page.getByRole("button", { name: `More for ${name}`, exact: true })).toBeVisible();
@@ -75,7 +75,7 @@ test("Models lists Radiance's models and opens one's editor @shared", async ({ p
   const row = page.getByRole("button", { name: /^Fixture Image Image/ });
   await expect(row).toBeVisible();
   await row.click();
-  await expect(page.getByRole("dialog", { name: /fixture-image|Fixture Image/ })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /Model$/ })).toBeVisible();
 });
 
 test("LoRAs splits installed from available and outdated @shared", async ({ page }) => {
