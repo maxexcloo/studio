@@ -7,7 +7,7 @@ import { zoom, zoomName, type zoomShortcuts } from "./slides";
 /** Desktop zoom: out, the current size (which cycles Fit, Fill and Actual Size) and in; phones pinch. */
 export function ZoomControls(props: { by: ReturnType<typeof zoomShortcuts> }) {
   return (
-    <div class="pointer-events-auto ml-auto flex items-center rounded-full bg-chrome p-1 text-white">
+    <div class="pointer-events-auto ml-auto flex items-center rounded-lg bg-chrome p-1 text-white">
       <ActionButton label="Zoom Out" onClick={() => props.by[1].run()}>
         <Icon of={Minus} />
       </ActionButton>

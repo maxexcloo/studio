@@ -74,7 +74,7 @@ function Report(props: { item: StoreMedia; onClose: () => void }) {
     inspect.mutate(props.item.id).then((r) => {
       if (r.issue && r.issue in REASONS) setReason(r.issue);
     }, noop);
-  const chip = "toggle-button toggle-button--default rounded-full!";
+  const chip = "toggle-button toggle-button--default";
   return (
     <Modal open onOpenChange={(o) => !o && props.onClose()} title="Report" size="lg">
       <div class="space-y-4 px-6 pb-5">

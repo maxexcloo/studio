@@ -64,7 +64,7 @@ export function ViewerChrome(props: {
     <Portal>
       <div
         class={[
-          "pointer-events-none fixed inset-0 z-[45] text-white transition-opacity duration-150",
+          "pointer-events-none fixed inset-0 z-[45] text-white transition-opacity duration-(--duration-fast)",
           { "opacity-0 [&_*]:pointer-events-none!": !props.ui },
         ]}
       >

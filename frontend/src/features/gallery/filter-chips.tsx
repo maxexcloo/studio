@@ -32,13 +32,13 @@ function Chip(props: {
   edit?: (close: () => void) => JSX.Element;
   title?: string;
 }) {
-  const chip = "flex h-9 items-center rounded-full bg-default text-sm md:h-8";
+  const chip = "flex h-9 items-center rounded-md bg-default text-sm md:h-8";
   const remove = (
     <button
       type="button"
       aria-label={`Remove ${props.label}`}
       onClick={() => props.onRemove()}
-      class="grid h-full w-9 place-items-center rounded-full text-muted hover:text-foreground md:w-8"
+      class="grid h-full w-9 place-items-center rounded-md text-muted hover:text-foreground md:w-8"
     >
       <Icon of={X} class="size-3.5" />
     </button>
@@ -52,7 +52,7 @@ function Chip(props: {
             floating
             placement="bottom-start"
             trigger={(p) => (
-              <button type="button" {...p} class="h-full rounded-full pl-3 hover:underline">
+              <button type="button" {...p} class="h-full rounded-md pl-3 hover:underline">
                 {props.label}
               </button>
             )}
