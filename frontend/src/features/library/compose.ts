@@ -18,6 +18,7 @@ export function useInComposer(e: LibraryEntry) {
     return;
   }
   if (e.kind === "people") {
+    switchKind("image");
     const mention = `@${e.name}`;
     if (!draft().prompt.toLowerCase().includes(mention.toLowerCase()))
       updateDraft({ prompt: [draft().prompt.trimEnd(), mention].filter(Boolean).join(" ") });
