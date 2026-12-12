@@ -122,7 +122,7 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
             onChange={(description) => set({ description })}
             rows={3}
             placeholder="What Dream should explore"
-            class="text-base md:text-sm"
+            class="text-sm pointer-coarse:text-base"
           />
         </label>
         <TextField
@@ -163,7 +163,7 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
             onChange={(avoid) => set({ avoid })}
             rows={2}
             placeholder="people, text"
-            class="text-base md:text-sm"
+            class="text-sm pointer-coarse:text-base"
           />
         </div>
         <TextField

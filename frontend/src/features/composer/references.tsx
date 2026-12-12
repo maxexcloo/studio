@@ -161,7 +161,7 @@ function Picker(props: { roles: string[]; close: () => void }) {
             placeholder="Search"
             icon={<Icon of={Search} />}
             inputmode="search"
-            class="text-base md:text-sm"
+            class="text-sm pointer-coarse:text-base"
           />
         </div>
         <Show when={tab() === "gallery"}>

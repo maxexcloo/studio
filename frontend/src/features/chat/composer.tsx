@@ -221,7 +221,7 @@ export function Composer(props: {
           rows={1}
           placeholder="Message Studio"
           enterkeyhint={desktop() ? "send" : "enter"}
-          class="max-h-48 min-h-11 border-0! bg-transparent! px-2.5 text-base shadow-none! focus:ring-0! md:min-h-9 md:text-sm"
+          class="max-h-48 min-h-9 border-0! bg-transparent! px-2.5 text-sm shadow-none! focus:ring-0! pointer-coarse:min-h-11 pointer-coarse:text-base"
         />
         <div class="flex items-center gap-1">
           <input

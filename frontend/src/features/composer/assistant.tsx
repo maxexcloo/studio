@@ -166,7 +166,7 @@ function Tools() {
             onChange={setChange}
             placeholder="Make it a winter scene at dusk"
             rows={3}
-            class="text-base md:text-sm"
+            class="text-sm pointer-coarse:text-base"
           />
           <DialogFooter>
             <Button variant="tertiary" onClick={() => setCustom(false)}>

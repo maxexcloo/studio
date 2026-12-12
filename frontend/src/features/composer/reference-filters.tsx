@@ -10,7 +10,7 @@ export function ReferenceFilters(props: {
 }) {
   const set = (patch: Partial<PickerFilter>) => props.onChange({ ...props.value, ...patch });
   return (
-    <div class="grid grid-cols-3 gap-2">
+    <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2">
       <Select
         label="Type"
         value={props.value.kind}

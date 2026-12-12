@@ -134,7 +134,7 @@ export function CompareChip() {
                   })
                 }
                 placeholder="0.4, 0.7, 1"
-                class="text-base md:text-sm"
+                class="text-sm pointer-coarse:text-base"
               />
               <SwitchRow
                 label="Include Without"
@@ -153,7 +153,7 @@ export function CompareChip() {
               onChange={(t) => set({ values: t.split("\n").filter((l) => l.trim()) })}
               placeholder="One prompt per line"
               rows={4}
-              class="text-base md:text-sm"
+              class="text-sm pointer-coarse:text-base"
             />
             <p class="text-xs text-muted">One prompt per line.</p>
           </Show>
