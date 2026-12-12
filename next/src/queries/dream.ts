@@ -5,7 +5,7 @@ import { api, StudioError } from "studio-web/client";
 import { dreamKeys, dreamQueries, type DreamCards, type DreamKind } from "studio-web/dream/queries";
 import type { DreamCard, DreamFeedbackInput, DreamPersonalInput } from "studio-web/types";
 
-import { displayUrl, posterUrl } from "../api/media";
+import { displayUrl, fileUrl, posterUrl } from "../api/media";
 import { optimistic, queryClient } from "./client";
 
 export type { DreamKind };
@@ -27,11 +27,44 @@ export const useCards = (kind: () => DreamKind) =>
 /** The gallery items behind a card's takes, in take order. */
 export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.media ?? []);
 export const takeIds = (card: DreamCard) => mediaOf(card).map((m) => m.id);
-/** Loads the first frames of the cards behind this one, so the next card is instant. */
+/** Videos kept loading ahead, by URL: the clips of the next two cards. */
+const ahead = new Map<string, HTMLVideoElement>();
+const AHEAD = 2;
+const saving = () => {
+  const c = (
+    navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+  ).connection;
+  return !!c?.saveData || /2g/.test(c?.effectiveType ?? "");
+};
+/**
+ * Loads the first frames of the cards behind this one, so the next card is instant, and the
+ * metadata of the next two videos so they start at once; a slow or saving connection skips them.
+ */
 export function prefetchCards(next: DreamCard[]) {
   for (const card of next)
     for (const m of mediaOf(card))
       new Image().src = m.kind === "video" ? posterUrl(m) : displayUrl(m);
+  const wanted = saving()
+    ? []
+    : next
+        .slice(0, AHEAD)
+        .flatMap(mediaOf)
+        .filter((m) => m.kind === "video")
+        .map(fileUrl);
+  for (const [url, video] of ahead)
+    if (!wanted.includes(url)) {
+      video.removeAttribute("src");
+      video.load();
+      ahead.delete(url);
+    }
+  for (const url of wanted)
+    if (!ahead.has(url)) {
+      const video = document.createElement("video");
+      video.preload = "metadata";
+      video.muted = true;
+      video.src = url;
+      ahead.set(url, video);
+    }
 }
 
 const cardsKey = (card: DreamCard) => dreamQueries.cards(card.kind as DreamKind).queryKey;

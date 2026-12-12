@@ -21,7 +21,7 @@ export function ActionButton(props: ButtonProps & { label: string; on?: boolean 
       aria-pressed={props.on === undefined ? undefined : props.on ? "true" : "false"}
       {...rest}
       class={[
-        "size-12! rounded-full text-white hover:bg-white/10 [&_svg]:size-[1.35rem]!",
+        "size-12! rounded-full text-white transition-transform duration-(--duration-fast) hover:bg-white/10 active:scale-90 [&_svg]:size-[1.35rem]!",
         props.class,
       ]}
     />

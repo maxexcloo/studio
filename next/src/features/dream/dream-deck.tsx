@@ -10,7 +10,7 @@ import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty } from "./deck-empty";
 import { useUndoLast } from "./deck-head";
 import { Details } from "./details";
-import { dropJudged, lastJudged, prefs, pushJudged } from "./state";
+import { dropJudged, lastJudged, prefs, pushJudged, revive } from "./state";
 import { feedback } from "./verdict";
 
 /** Dream's deck: its ready cards, judged into Dream's feedback. */
@@ -37,6 +37,7 @@ export function DreamDeck() {
         active={page() === "dream"}
         canUndo={!!lastJudged(prefs.kind)}
         onUndo={undo}
+        revive={revive}
         onJudge={(card, action, { focus, marks, reason }) => {
           const dream = cards.data.find((c) => c.id === card.id);
           if (!dream) return;
@@ -50,7 +51,7 @@ export function DreamDeck() {
               reason,
             ),
           });
-          pushJudged(dream);
+          pushJudged({ card: dream, focus, marks });
         }}
         details={(p) => (
           <Show when={cards.data.find((c) => c.id === p.card.id)}>

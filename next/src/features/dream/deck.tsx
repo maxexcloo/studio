@@ -52,6 +52,8 @@ export function Deck(props: {
   active: boolean;
   canUndo: boolean;
   onUndo: () => void;
+  /** The view a card was judged in, when Undo puts it back. */
+  revive?: (id: number) => Pick<Judged, "focus" | "marks"> | undefined;
   onJudge: (card: DeckCard, verdict: Verdict, judged: Judged) => void;
   /** Review: Skip in place of Accept, and no reasons for Dislike. */
   review?: boolean;
@@ -121,7 +123,16 @@ export function Deck(props: {
     reset();
     props.onJudge(c, action, judged);
   };
-  createEffect(() => card()?.id, reset);
+  createEffect(
+    () => card()?.id,
+    (id) => {
+      reset();
+      const back = id === undefined ? undefined : props.revive?.(id);
+      if (!back) return;
+      setFocus(back.focus);
+      for (const [mid, m] of Object.entries(back.marks)) mark(Number(mid), m);
+    },
+  );
   const report = () => {
     const m = media()[focus()];
     if (m) openReport(m);
