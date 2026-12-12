@@ -149,10 +149,40 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 			}
 		}
 	}
+	if job.Route() == "video" {
+		if err := l.videoSteps(ctx, account, job.Model, params); err != nil {
+			return err
+		}
+	}
 	// Mentions expand only when the job runs; this checks they fit, on a copy.
 	probe := *job
 	probe.References = slices.Clone(job.References)
 	return l.mentions(ctx, account, &probe, maps.Clone(params))
+}
+
+// videoSteps holds a video model's steps to its card: a fixed schedule runs the one count, which
+// the job omits, and a default schedule takes at most the card's maximum. A card that says
+// neither leaves the steps as they are.
+func (l library) videoSteps(ctx context.Context, account store.Account, model string, params map[string]json.RawMessage) error {
+	models, err := l.Radiance.Catalogue(ctx, l.Store, account)
+	if err != nil {
+		return err
+	}
+	for _, m := range models {
+		if m.ID != model {
+			continue
+		}
+		c := m.Capabilities
+		var steps int
+		_ = json.Unmarshal(params["num_inference_steps"], &steps)
+		switch {
+		case c.VideoFixedSteps > 0:
+			delete(params, "num_inference_steps")
+		case c.VideoMaxSteps > 0 && steps > c.VideoMaxSteps:
+			params["num_inference_steps"], _ = json.Marshal(c.VideoMaxSteps)
+		}
+	}
+	return nil
 }
 
 func (l library) changed(ctx context.Context, event string, e Entry) {

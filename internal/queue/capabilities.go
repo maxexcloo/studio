@@ -37,10 +37,12 @@ type Capabilities struct {
 	// Transparent is an image model that makes a transparent background, once its card says.
 	Transparent bool `json:"transparent,omitempty"`
 	// Guidance is the model's default guidance, 0 for an unguided model or one whose card doesn't
-	// say. FixedSteps is the only step count a distilled model takes, else DefaultSteps its default.
+	// say. FixedSteps is the only step count a distilled model takes, else DefaultSteps its default
+	// and MaxSteps (video only) its most.
 	Guidance     float64 `json:"guidance,omitempty"`
 	FixedSteps   int     `json:"fixedSteps,omitempty"`
 	DefaultSteps int     `json:"defaultSteps,omitempty"`
+	MaxSteps     int     `json:"maxSteps,omitempty"`
 	// Length is the clip lengths a video model makes, once its card says.
 	Length *VideoLength `json:"length,omitempty"`
 	// StartFrame and EndFrame say whether a video model starts from a picture and ends on one;
@@ -96,6 +98,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
 			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: takesLoRAs(m),
+			FixedSteps: m.Capabilities.VideoFixedSteps, DefaultSteps: m.Capabilities.VideoDefaultSteps, MaxSteps: m.Capabilities.VideoMaxSteps,
 			Length: videoLength(m), StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
 			VideoReferences: inputs.images}
 	case m.Capabilities.Chat:

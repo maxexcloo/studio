@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 
+import { useModels } from "../../queries/models";
 import { Select } from "../../ui/select";
 import { TextArea, TextField } from "../../ui/text-field";
 import type { RecordData } from "./parts";
@@ -26,6 +27,7 @@ const NUMBERS = [
 
 /** A model record: the family its LoRAs and guide follow, and the request defaults Studio applies; Radiance's own stay where a field is empty. */
 export function ModelFields(props: {
+  id: string;
   data: RecordData;
   set: (patch: Partial<RecordData>) => void;
 }) {
@@ -39,6 +41,8 @@ export function ModelFields(props: {
   };
   const number = (key: string, v: string) => put(key, v.trim() === "" ? undefined : Number(v));
   const chat = () => props.data.kind === "chat";
+  const models = useModels();
+  const caps = () => models.data?.find((m) => m.id === props.id)?.capabilities;
   return (
     <>
       <TextField
@@ -69,7 +73,15 @@ export function ModelFields(props: {
                 <TextField
                   label={label}
                   inputmode="numeric"
-                  value={String(defaults()[key] ?? "")}
+                  placeholder={
+                    key === "num_inference_steps" ? String(caps()?.defaultSteps ?? "") : undefined
+                  }
+                  readOnly={key === "num_inference_steps" && !!caps()?.fixedSteps}
+                  value={
+                    key === "num_inference_steps" && caps()?.fixedSteps
+                      ? String(caps()!.fixedSteps)
+                      : String(defaults()[key] ?? "")
+                  }
                   onChange={(v) => number(key, v)}
                 />
               )}
