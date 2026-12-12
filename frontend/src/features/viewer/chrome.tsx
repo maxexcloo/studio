@@ -91,7 +91,7 @@ export function ViewerChrome(props: {
         >
           <ActionButton
             label="Close"
-            class="pointer-events-auto bg-chrome"
+            class="pointer-events-auto rounded-full! bg-chrome"
             onClick={() => props.onClose()}
           >
             <Icon of={X} />

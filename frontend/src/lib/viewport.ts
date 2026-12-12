@@ -14,10 +14,12 @@ phone.addEventListener("change", sync);
 sync();
 export { desktop };
 
-/** iOS and iPadOS, in Safari or installed, where an edge swipe is Back. */
-export const ios =
-  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+/** The installed iOS or iPadOS app, where an edge swipe is Back and leaves the app. */
+export const installedIos =
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) &&
+  (matchMedia("(display-mode: standalone)").matches ||
+    (navigator as { standalone?: boolean }).standalone === true);
 
 /**
  * Sizes the app to the visual viewport so composers and sheets sit above the iOS keyboard.

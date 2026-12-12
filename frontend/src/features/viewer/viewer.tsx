@@ -17,6 +17,7 @@ import { revealTile } from "../gallery/reveal";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { viewerPath } from "./link";
+import { stepAway, useLiveItem } from "./live";
 import { extend, later, loaded, loadNear } from "./paging";
 import { usePosition } from "./position";
 import { ready } from "./rows";
@@ -45,7 +46,7 @@ export default function Viewer() {
   const [following, setFollowing] = createSignal<StoreJob>();
   const id = () => Number(params.id);
   const position = usePosition(kind, paged, id, () => source.hasNextPage);
-  const item = createMemo(() => list().find((m) => m.id === id()) ?? cachedMedia(id()));
+  const item = useLiveItem(id, list);
   const wide = () => desktop() && layout.panel;
   const job = () => {
     const f = following();
@@ -192,6 +193,10 @@ export default function Viewer() {
   createEffect(wide, (on) => {
     pswp?.updateSize(true);
     placeArrow(on);
+  });
+  const trashed = createMemo(() => item()?.deletedAt !== undefined);
+  createEffect(trashed, (gone) => {
+    if (gone && pswp && choices(kind()).view !== "trash") stepAway(pswp, items.length);
   });
   // Marked viewed after 800 ms on an item.
   createEffect(item, (m) => {

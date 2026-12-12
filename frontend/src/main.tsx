@@ -7,7 +7,7 @@ import { QueryClientProvider } from "@tanstack/solid-query";
 import { lazy, onSettled } from "solid-js";
 
 import { App } from "./features/shell/app";
-import { ios, trackKeyboard } from "./lib/viewport";
+import { installedIos, trackKeyboard } from "./lib/viewport";
 import { registerServiceWorker, reloadForChunk } from "./pwa/register";
 import { queryClient } from "./queries/client";
 
@@ -22,8 +22,8 @@ function ToImages() {
 }
 const history = browserHistory();
 const Router = createRouter({
-  // On iOS every change replaces the entry, leaving the edge swipe no history to go back into.
-  history: { ...history, set: (to) => history.set({ ...to, replace: to.replace || ios }) },
+  // In the installed iOS app every change replaces the entry, leaving the edge swipe no history to go back into.
+  history: { ...history, set: (to) => history.set({ ...to, replace: to.replace || installedIos }) },
   routes: [
     { path: "/sign-in", component: lazy(() => import("./features/auth/sign-in")) },
     { path: "/library/:section?", component: lazy(() => import("./features/library/library")) },
