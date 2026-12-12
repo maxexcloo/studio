@@ -82,7 +82,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
                         use(p.prompt);
                         close();
                       }}
-                      class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-default md:min-h-9"
+                      class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-default pointer-coarse:min-h-11"
                     >
                       <span class="min-w-0 flex-1 truncate">{p.prompt}</span>
                       <Show when={p.uses > 1}>

@@ -179,7 +179,7 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
                 type="button"
                 disabled={!props.usable(l.name)}
                 onClick={() => add(l)}
-                class="flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 md:min-h-9"
+                class="flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 pointer-coarse:min-h-11"
               >
                 <span class="min-w-0 flex-1 truncate">{l.name}</span>
                 <Show when={l.kept !== null}>

@@ -70,7 +70,7 @@ export function WorkTile(props: {
                 e.stopPropagation();
                 props.onStop();
               }}
-              class="grid size-8 place-items-center rounded-full bg-background/70 hover:bg-background"
+              class="grid size-8 pointer-coarse:size-11 place-items-center rounded-full bg-background/70 hover:bg-background"
             >
               <Icon of={X} />
             </button>

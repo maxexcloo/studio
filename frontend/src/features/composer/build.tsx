@@ -76,7 +76,7 @@ function Picker(props: { cat: Catalogue; segs: string[] }) {
                   <Button
                     variant="tertiary"
                     size="sm"
-                    class="max-md:min-h-11"
+                    class="pointer-coarse:min-h-11"
                     onClick={() => replace(props.cat, p.parts)}
                   >
                     {p.name}
@@ -147,7 +147,7 @@ function Prompt(props: { cat: Catalogue; segs: string[]; onRemove: () => void })
                   props.onRemove();
                   toggle(props.cat, { label: s, phrase: s, section: sectionOf(props.cat, s) });
                 }}
-                class="chip chip--default max-w-full min-w-0 gap-1 max-md:min-h-9"
+                class="chip chip--default max-w-full min-w-0 gap-1 pointer-coarse:min-h-11"
               >
                 <span class="truncate">{props.cat.label.get(s.toLowerCase()) ?? s}</span>
                 <Icon of={X} class="size-3.5 shrink-0 opacity-70" />

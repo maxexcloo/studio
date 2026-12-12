@@ -58,7 +58,8 @@ export function Popup(props: PopupProps) {
             props.trigger(merge(p, { ref: [p.ref, (el: HTMLElement) => (trigger = el)] }))
           }
         />
-        <Popover.Portal>
+        {/* Inside a sheet the popup joins its dialog, so the sheet's modal hiding leaves it readable. */}
+        <Popover.Portal mount={trigger?.closest<HTMLElement>("[role=dialog]") ?? undefined}>
           {/* Escape returns focus to the trigger, so a second Escape reaches the layer beneath. */}
           <Popover.Content
             tabindex="-1"
