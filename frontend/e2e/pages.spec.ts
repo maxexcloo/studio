@@ -33,11 +33,14 @@ test("A sideways swipe moves between pages, except where cards take it", async (
   await expect(tab(page, "Dream")).toHaveAttribute("aria-selected", "true");
 });
 
-test.describe("on iOS", () => {
+test.describe("in the installed iOS app", () => {
   test.use({
     userAgent:
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
   });
+  test.beforeEach(({ page }) =>
+    page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true })),
+  );
 
   test("tabs and the viewer add no history for the edge swipe to go back into", async ({
     page,
