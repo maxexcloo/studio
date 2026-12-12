@@ -6,13 +6,14 @@ import type { LibraryEntry } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Modal } from "../../ui/modal";
 import { Segmented } from "../../ui/segmented";
 import { blank, openEditor } from "../library/editor";
 import { useRecordMenu } from "../library/menu";
-import { dataOf, Heading, Nothing, Toolbar } from "../library/parts";
+import { dataOf, Heading, Toolbar } from "../library/parts";
 
 /** People look most alike in results with at least this many reference images. */
 const ENOUGH = 4;
@@ -55,9 +56,11 @@ export function People() {
         <For
           each={shown()}
           fallback={
-            <Nothing noun="people" filtered={!!q().trim() || filter() === "short"}>
-              No people yet. Add one, then use them in the composer.
-            </Nothing>
+            <Empty class="col-span-full">
+              {q().trim() || filter() === "short"
+                ? "No people match."
+                : "No people yet. Add one, then use them in the composer."}
+            </Empty>
           }
         >
           {(p) => {

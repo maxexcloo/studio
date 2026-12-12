@@ -108,7 +108,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       </section>
       <section class="space-y-1">
         <h3 class="text-xs text-muted">Creative Brief</h3>
-        <For each={brief()} fallback={<p class="text-sm text-muted">No brief yet.</p>}>
+        <For each={brief()} fallback={<Empty>No brief yet.</Empty>}>
           {([label, value]) => (
             <p class="text-sm">
               <span class="text-muted">{label}: </span>

@@ -7,6 +7,7 @@ import { useDeleteItem, useLibraryItems, useProposals, useSaveItem } from "../..
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Switch } from "../../ui/switch";
@@ -14,7 +15,7 @@ import { SECTIONS } from "../composer/phrases";
 import { Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
-import { dataOf, Heading, Nothing, RecordRow, Rows, Toolbar } from "./parts";
+import { dataOf, Heading, RecordRow, Rows, Toolbar } from "./parts";
 
 type Type = "presets" | "styles" | "phrases" | "packs";
 const TYPES: { value: Type; label: string; one: string; empty?: string; data?: JSONValue }[] = [
@@ -195,9 +196,9 @@ export function Prompts() {
       <For
         each={groups()}
         fallback={
-          <Nothing noun={about().label.toLowerCase()} filtered={!!q().trim()}>
-            {about().empty}
-          </Nothing>
+          <Empty class="col-span-full">
+            {q().trim() ? `No ${about().label.toLowerCase()} match.` : about().empty}
+          </Empty>
         }
       >
         {(g) => (

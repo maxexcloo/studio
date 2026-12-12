@@ -4,6 +4,7 @@ import { dayLabel } from "../../../lib/format";
 import { useMcpTokens, useNewToken, useRevokeToken } from "../../../queries/account";
 import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { Empty } from "../../../ui/empty";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { TextField } from "../../../ui/text-field";
 import { CopyButton, Group, Preview, Row } from "../form";
@@ -33,10 +34,7 @@ export default function Mcp() {
           </Button>
         }
       >
-        <Preview
-          items={tokens.data ?? []}
-          fallback={<p class="py-4 text-sm text-muted">No tokens yet.</p>}
-        >
+        <Preview items={tokens.data ?? []} fallback={<Empty>No tokens yet.</Empty>}>
           {(t) => (
             <Row label={t.label} hint={`Created ${dayLabel(t.createdAt)}`}>
               <Button size="sm" variant="secondary" onClick={() => revoke.mutate(t.id)}>

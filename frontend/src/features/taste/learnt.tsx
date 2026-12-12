@@ -6,6 +6,7 @@ import { useKeepRates } from "../../queries/dream";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Group, Row } from "../settings/form";
@@ -24,7 +25,7 @@ export function Learnt(props: {
   const models = useModels();
   return (
     <Group title={props.title} hint={props.hint}>
-      <For each={props.traits} fallback={<p class="py-4 text-sm text-muted">Nothing yet.</p>}>
+      <For each={props.traits} fallback={<Empty>Nothing yet.</Empty>}>
         {(t) => {
           const name = () => refName(t.kind, t.name, models.data);
           return (

@@ -3,6 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { Empty } from "../../../ui/empty";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { type Choice } from "../../../ui/select";
 import { TextArea, TextField } from "../../../ui/text-field";
@@ -59,7 +60,7 @@ export function EditSetting(props: {
         >
           {(choices) => (
             <div class="max-h-64 space-y-0.5 overflow-y-auto">
-              <For each={choices()} fallback={<p class="text-sm text-muted">Nothing to choose.</p>}>
+              <For each={choices()} fallback={<Empty>Nothing to choose.</Empty>}>
                 {(c) => (
                   <label class="flex min-h-11 items-center gap-3 text-sm md:min-h-9">
                     <input
