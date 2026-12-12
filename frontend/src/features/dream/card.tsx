@@ -150,7 +150,7 @@ export function CardFace(props: FaceProps) {
                       />
                     </Show>
                     <Show when={m.kind === "video"}>
-                      <span class="absolute right-0.5 bottom-0.5 rounded-xs bg-black/60 px-1 text-xs text-white tabular-nums">
+                      <span class="absolute right-0.5 bottom-0.5 rounded-xs bg-scrim px-1 text-xs text-white tabular-nums">
                         {duration(m.duration)}
                       </span>
                     </Show>

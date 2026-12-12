@@ -85,7 +85,7 @@ export function Slots(props: {
                     type="button"
                     aria-label={`Remove ${role}`}
                     onClick={() => updateDraft({ references: refs().filter((_, k) => k !== i()) })}
-                    class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-black/60 text-white"
+                    class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-scrim text-white"
                   >
                     <Icon of={X} />
                   </button>
@@ -97,7 +97,7 @@ export function Slots(props: {
                         {...p}
                         type="button"
                         aria-label={`${role} Actions`}
-                        class="absolute right-0.5 bottom-0.5 grid size-7 place-items-center rounded-full bg-black/60 text-white"
+                        class="absolute right-0.5 bottom-0.5 grid size-7 place-items-center rounded-full bg-scrim text-white"
                       >
                         <Icon of={Ellipsis} />
                       </button>

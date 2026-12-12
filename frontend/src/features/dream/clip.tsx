@@ -6,7 +6,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
 import { prefs, savePrefs } from "./state";
 
-const round = "grid size-11 place-items-center rounded-full bg-black/60 text-white";
+const round = "grid size-11 place-items-center rounded-full bg-scrim text-white";
 
 /**
  * The shown take's video, with Play or Pause, sound and a progress bar to seek by. Switching

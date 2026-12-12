@@ -205,7 +205,7 @@ export function Deck(props: {
                     aria-pressed={original() ? "true" : "false"}
                     onClick={() => setOriginal((o) => !o)}
                     class={[
-                      "absolute bottom-3 left-3 min-h-11 rounded-full bg-black/60 px-4 text-sm text-white transition-opacity duration-(--duration-base)",
+                      "absolute bottom-3 left-3 min-h-11 rounded-full bg-scrim px-4 text-sm text-white transition-opacity duration-(--duration-base)",
                       { "pointer-events-none opacity-0": bare() },
                     ]}
                   >
@@ -250,7 +250,7 @@ export function Deck(props: {
           {ids().length - picked()}
         </p>
       </Show>
-      <div class="flex shrink-0 justify-center pt-2">
+      <div class={["flex shrink-0 justify-center pt-2", { hidden: !card() && !props.canUndo }]}>
         <DeckBar
           review={props.review}
           canUndo={props.canUndo}
