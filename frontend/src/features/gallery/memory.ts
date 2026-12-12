@@ -1,6 +1,6 @@
 import { createEffect, onSettled } from "solid-js";
 
-import { ios } from "../../lib/viewport";
+import { installedIos } from "../../lib/viewport";
 import { setTransient, transient, type Kind } from "./state";
 
 const narrowed = (kind: Kind) => {
@@ -10,13 +10,13 @@ const narrowed = (kind: Kind) => {
 
 /**
  * Narrowing (a run, a date jump, a thread) takes a history entry, so Back leaves it
- * instead of the page; removing its chip takes the entry back. iOS keeps a single entry, so there it takes none.
+ * instead of the page; removing its chip takes the entry back. The installed iOS app keeps a single entry, so there it takes none.
  */
 export function useNarrowHistory(kind: () => Kind) {
   createEffect(
     () => narrowed(kind()),
     (on, was) => {
-      if (ios) return;
+      if (installedIos) return;
       if (on && !was) history.pushState({ ...history.state, narrow: true }, "");
       else if (!on && was && history.state?.narrow) history.back();
     },

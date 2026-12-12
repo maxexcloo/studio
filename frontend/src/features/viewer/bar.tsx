@@ -1,4 +1,4 @@
-import { ChevronDown, Compass, Download, Ellipsis, Flag, Info, Share } from "lucide";
+import { ChevronDown, Compass, Download, Ellipsis, FileText, Flag, Info, Share } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -58,7 +58,7 @@ export function ViewerBar(props: {
                 variant="ghost"
                 size="sm"
                 disabled={key === "animate" && props.item.kind !== "image"}
-                class="h-10 shrink-0 gap-1 rounded-full px-3 text-white hover:bg-white/10 disabled:opacity-40"
+                class="h-10 shrink-0 gap-1 px-3 text-white hover:bg-white/10 disabled:opacity-40"
               >
                 {label}
                 <Icon of={ChevronDown} class="size-3.5 opacity-60" />
@@ -74,7 +74,7 @@ export function ViewerBar(props: {
           aria-pressed={props.prompting}
           disabled={!props.item.prompt}
           onClick={() => props.onPrompt()}
-          class="h-10 shrink-0 gap-1 rounded-full px-3 text-white hover:bg-white/10 disabled:opacity-40 aria-pressed:bg-white/15"
+          class="h-10 shrink-0 gap-1 px-3 text-white hover:bg-white/10 disabled:opacity-40 aria-pressed:bg-white/15"
         >
           Prompt
         </Button>
@@ -101,10 +101,11 @@ export function ViewerBar(props: {
               {
                 divider: true as boolean | undefined,
                 label: "Prompt",
+                icon: <Icon of={FileText} />,
                 disabled: !props.item.prompt,
                 onSelect: props.onPrompt,
               },
-              { label: "Details", onSelect: props.onDetails },
+              { label: "Details", icon: <Icon of={Info} />, onSelect: props.onDetails },
             ],
       );
   const jobs = useQueueJobs();
@@ -190,8 +191,8 @@ export function ViewerBar(props: {
     <Show
       when={desktop()}
       fallback={
-        <div class="flex w-full flex-col items-center gap-2">
-          <div class="pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-full bg-chrome p-1 text-white [scrollbar-width:none]">
+        <div class="flex w-full flex-col gap-2 [&>*]:w-full [&>*]:justify-between">
+          <div class="pointer-events-auto flex gap-1 overflow-x-auto rounded-full border border-white/10 bg-chrome p-1 text-white shadow-[0_8px_32px_rgb(0_0_0/0.5)] [scrollbar-width:none]">
             {named()}
           </div>
           <ActionBar>{icons()}</ActionBar>

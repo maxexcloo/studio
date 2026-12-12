@@ -37,6 +37,7 @@ These rules recur across features; feature behaviour belongs to its code.
 ### Spacing & Alignment
 
 - Spacing follows the token scale. A page, section or dialog has one left edge: headings, toolbars, rows and footers share its inset, and nested content indents by a scale step, never a nudge.
+- Buttons take the field radius; only scrims and bars over media (the viewer's Close, info and action bars) are round.
 - Icons centre on the text beside them; a row's icon, label and actions align on one centre line.
 - Bars (toolbars, action rows, dialog headers) are the bar height; list rows are at least the form height with the same block padding throughout a list. Touch raises both to 44 px.
 - Repeated layouts (rows, section headers, toolbars, card bodies, dialog footers) come from one shared component, so a spacing fix lands once.
@@ -98,7 +99,7 @@ These rules recur across features; feature behaviour belongs to its code.
 
 - Script drags (deck cards, sheet handles) use `lib/drag.ts` on an element whose `touch-action` leaves them the axes they take; the pager stays native scroll-snap and the viewer stays PhotoSwipe's.
 - Phones swipe between the header's pages through the native scroll-snap pager. A page or view whose content swipes sideways (Dream, gallery Review) calls `holdSwipes` while it shows; horizontal scrollers inside pages use `overscroll-x-contain`.
-- On iOS, in Safari or installed, every route change replaces the history entry, so the edge swipe has nothing in Studio to go back into; elsewhere routes push and browser Back steps through pages, the viewer and narrowing. Studio's own Back and Close buttons navigate to their destination, never through history.
+- In the installed iOS app (standalone display mode) every route change replaces the history entry, so the edge swipe has nothing in Studio to go back into; elsewhere, Safari included, routes push and browser Back steps through pages, the viewer (paging within it replaces) and narrowing. Studio's own Back and Close buttons navigate to their destination, never through history.
 
 ### Tiles
 
