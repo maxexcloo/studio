@@ -13,7 +13,6 @@ import (
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -31,7 +30,7 @@ func labels(c card) []string {
 }
 
 // makeJobs builds a card's jobs, keeping a project card within its project's limits.
-func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, seconds int, catalogue map[string][]string) ([]store.Job, error) {
+func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, seconds int) ([]store.Job, error) {
 	var in inputs
 	if len(c.Inputs) > 0 {
 		if err := json.Unmarshal(c.Inputs, &in); err != nil {
@@ -41,6 +40,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	var p *project
 	var scores map[string]float64
 	var loras library.LoRAs
+	var m mix
 	families, err := s.families(ctx)
 	if err != nil {
 		return nil, err
@@ -48,6 +48,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		if loras, err = s.readLoRAs(ctx, tx); err != nil {
+			return err
+		}
+		if m, err = readMix(ctx, tx, a.ID, c.Kind); err != nil {
 			return err
 		}
 		if scores, err = axisScores(ctx, tx, a.ID); err != nil || c.ProjectID == nil {
@@ -96,13 +99,11 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	}
 	jobs := make([]store.Job, 0, c.Members)
 	seed := rand.Uint32()
-	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
-	if err != nil {
-		return nil, err
+	// A new idea's model was drawn with it; other cards without one draw theirs now.
+	model := in.Model
+	if !slices.Contains(models, model) {
+		model = m.model(models, scores, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	}
-	// What comparisons taught steers ideas only while Dream's taste is on.
-	learnt := steering.On && (c.Source == "taste" || c.Source == "explore")
-	model := pickModel(models, scores)
 	for i := range c.Members {
 		params := map[string]any{}
 		maps.Copy(params, in.Params)
@@ -127,9 +128,6 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 		if i < len(in.Prompts) {
 			prompt = in.Prompts[i]
-		}
-		if learnt && c.Kind == "image" {
-			prefer(params, memberModel, scores, catalogue[memberModel], rand.Float64())
 		}
 		fitLoRAs(params, loras, prompt, families[memberModel])
 		params["prompt"], params["seed"] = prompt, memberSeed

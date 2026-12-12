@@ -145,7 +145,7 @@ type learnt struct {
 // LoRA's strength, steps and guidance. Each side's LoRAs make sense together, and sides differ in
 // one way only. A settled subject is left out, and the rest weigh by how often their comparisons showed a
 // preference.
-func comparisonAxes(b base, models []string, catalogue map[string][]string, p *project, k learnt) []axis {
+func comparisonAxes(b base, models []string, catalogue map[string][]string, p *project, k learnt, rng *rand.Rand) []axis {
 	params := carried(b.params)
 	same := func(label string, model string, change map[string]any) side {
 		out := map[string]any{}
@@ -184,12 +184,16 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		}
 		return false
 	})
+	// The models compared with the base are drawn by how often comparing them showed a preference.
+	priority := func(m string) float64 { return k.subjects[modelSubject(b.model, m)].priority() }
 	if len(others) > 0 {
-		x := axis{name: "model", question: "Which model?", subject: modelSubject(b.model, others[0]),
-			sides: []side{same(b.model, b.model, nil), same(others[0], others[0], nil)}}
-		if len(others) > 1 {
-			third := same(others[1], others[1], nil)
-			x.third = &third
+		other := drawn(rng, others, priority)
+		x := axis{name: "model", question: "Which model?", subject: modelSubject(b.model, other),
+			sides: []side{same(b.model, b.model, nil), same(other, other, nil)}}
+		if rest := slices.DeleteFunc(others, func(m string) bool { return m == other }); len(rest) > 0 {
+			third := drawn(rng, rest, priority)
+			side := same(third, third, nil)
+			x.third = &side
 		}
 		out = append(out, x)
 	}
@@ -235,7 +239,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		}
 		// An on/off LoRA is only ever compared with and without it. Two LoRAs doing one job never
 		// stack, so they are compared one against the other.
-		if len(toggled) > 1 && !k.loras.Of(first.Name).OnOff && !k.loras.Of(toggled[1].Name).OnOff && rand.IntN(3) != 2 {
+		if len(toggled) > 1 && !k.loras.Of(first.Name).OnOff && !k.loras.Of(toggled[1].Name).OnOff && rng.IntN(3) != 2 {
 			second := toggled[1]
 			if k.loras.Rival([]string{first.Name}, second.Name) != "" {
 				x.sides = []side{x.sides[0], same("With "+second.Name, b.model, map[string]any{"loras": mix(nil, second)})}
@@ -643,13 +647,20 @@ func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string) {
 const loraShare = .4
 
 // prefer steers a new idea's request by what comparisons taught: a favoured LoRA at its favoured
-// strength for loraShare of ideas, and the model's favoured steps and guidance.
-func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, roll float64) {
+// strength for loraShare of ideas, one making much of the latest images weighing less, and the
+// model's favoured steps and guidance.
+func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, roll float64, m mix) {
 	best := func(prefix string) (string, float64) {
 		var name string
 		top := 0.0
 		for attr, score := range scores {
-			if strings.HasPrefix(attr, prefix) && score > top {
+			if !strings.HasPrefix(attr, prefix) {
+				continue
+			}
+			if prefix == "lora:" {
+				score *= m.spread(attr)
+			}
+			if score > top {
 				name, top = strings.TrimPrefix(attr, prefix), score
 			}
 		}
@@ -670,23 +681,6 @@ func prefer(params map[string]any, model string, scores map[string]float64, cata
 	if cfg, _ := best("cfg:" + model + ":"); cfg != "" {
 		params["guidance_scale"], _ = strconv.ParseFloat(cfg, 64)
 	}
-}
-
-// pickModel draws a model weighted by what comparisons taught about it.
-func pickModel(models []string, scores map[string]float64) string {
-	weights := make([]float64, len(models))
-	var total float64
-	for i, m := range models {
-		weights[i] = math.Max(.1, 1+scores["model:"+m])
-		total += weights[i]
-	}
-	roll := rand.Float64() * total
-	for i, w := range weights {
-		if roll -= w; roll < 0 {
-			return models[i]
-		}
-	}
-	return models[len(models)-1]
 }
 
 // settleAfter is how many of a subject's latest comparisons, ending without a preference one after
