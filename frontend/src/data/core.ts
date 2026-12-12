@@ -2,7 +2,7 @@
 // sync over a query-core `QueryClient`, shared by the React and Solid apps.
 export { composerKeys, composerQueries, type PromptField } from "./cache/composer.ts";
 export { cachedMedia, upsertMedia } from "./cache/media.ts";
-export { cachedJob, upsertJob, type Preview, type Previews } from "./cache/jobs.ts";
+export { cachedJob, finished, upsertJob, type Preview, type Previews } from "./cache/jobs.ts";
 export {
   cancelMutation,
   marksMutation,
