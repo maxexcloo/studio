@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
-import type { StoreMedia } from "../../api/types.gen";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { useUpscalers } from "../../queries/edits";
 import { useCancel, useQueueJobs } from "../../queries/jobs";
 import type { MenuItem } from "../../ui/menu";

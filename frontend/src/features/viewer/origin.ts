@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+
 import type { StoreMedia } from "../../api/types.gen";
 
 export const ORIGINS: Record<string, string> = {

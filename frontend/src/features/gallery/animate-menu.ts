@@ -1,6 +1,6 @@
 import { toast } from "solid-sonner";
-import type { StoreMedia } from "../../api/types.gen";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { useModels } from "../../queries/models";
 import type { MenuItem } from "../../ui/menu";
 import { askText } from "./dialogs";
