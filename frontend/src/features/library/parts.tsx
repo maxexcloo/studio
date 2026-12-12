@@ -14,6 +14,7 @@ import { TextField } from "../../ui/text-field";
 export type RecordData = {
   actions?: string[];
   base?: string;
+  compareOnOff?: boolean;
   cover?: number;
   defaults?: Record<string, string | number>;
   enabled?: boolean;
@@ -96,6 +97,7 @@ export function RecordRow(props: {
   trailing?: JSX.Element;
   menu: MenuItem[];
   /** A media ID shown as the row's thumbnail. */
+  compareOnOff?: boolean;
   cover?: number;
   dim?: boolean;
 }) {
