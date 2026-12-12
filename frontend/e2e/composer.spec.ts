@@ -72,7 +72,8 @@ test("Cmd or Ctrl+Enter in the prompt sends the draft @shared", async ({ page })
 test("A double tap on the compact Send queues one job", async ({ page }) => {
   const posts = jobPosts(page);
   await (await openComposer(page)).fill(unique("A red kite"));
-  await open(page, "/images");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/images$/);
   const answered = page.waitForResponse(
     (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/jobs",
   );
