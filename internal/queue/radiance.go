@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -82,58 +83,112 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
 	_ = json.Unmarshal(request["partial_images"], &previews)
-	body, err := json.Marshal(request)
+	limit, err := p.batchLimit(ctx, job.Model)
 	if err != nil {
 		return err
 	}
-	var completed int
-	var seen map[int]bool
+	var saved int
 	reporter.Submitted()
 	first := time.Now()
-	for {
-		completed, seen = 0, map[int]bool{}
-		err = p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
-			mime := "image/" + image.Format
-			if strings.HasSuffix(image.Type, ".partial_image") {
-				data, err := base64.StdEncoding.DecodeString(image.Base64)
+	for _, size := range batches(n, limit) {
+		chunk := maps.Clone(request)
+		chunk["n"] = json.RawMessage(strconv.Itoa(size))
+		var seed int64
+		if saved > 0 && json.Unmarshal(request["seed"], &seed) == nil {
+			chunk["seed"] = json.RawMessage(strconv.FormatInt(seed+int64(saved), 10))
+		}
+		body, err := json.Marshal(chunk)
+		if err != nil {
+			return err
+		}
+		var completed int
+		var seen map[int]bool
+		for {
+			completed, seen = 0, map[int]bool{}
+			err = p.client.Images(ctx, endpoint, body, func(image radiance.Image) error {
+				mime := "image/" + image.Format
+				if strings.HasSuffix(image.Type, ".partial_image") {
+					data, err := base64.StdEncoding.DecodeString(image.Base64)
+					if err != nil {
+						return err
+					}
+					reporter.Partial(saved+image.Index, image.Step, Preview{MIME: mime, Data: data})
+					// Radiance renders a request's images as one batch, so its preview steps, counted from
+					// one, advance them all together.
+					return reporter.Progress(100 * ((previews+1)*saved + image.Step*size) / ((previews + 1) * n))
+				}
+				record, err := result(job, request, "image", mime, image.Size, 0, image.Seed, image.Served)
 				if err != nil {
 					return err
 				}
-				reporter.Partial(image.Index, image.Step, Preview{MIME: mime, Data: data})
-				// Radiance renders a request's images as one batch, so its preview steps, counted from
-				// one, advance them all together.
-				return reporter.Progress(100 * image.Step / (previews + 1))
+				if seen[image.Index] {
+					return errors.New("Radiance repeated a completed image")
+				}
+				seen[image.Index] = true
+				completed++
+				if err := reporter.Save(ctx, media.Input{
+					Record: record, Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(image.Base64))),
+				}); err != nil {
+					return err
+				}
+				return reporter.Progress(100 * ((previews+1)*saved + previews*size + completed) / ((previews + 1) * n))
+			})
+			// A request Radiance couldn't take yet goes again, unless some images were already saved or
+			// Radiance has refused it for refusalLimit.
+			delay, again := radiance.Again(err)
+			if !again || completed > 0 || time.Since(first) > refusalLimit {
+				break
 			}
-			record, err := result(job, request, "image", mime, image.Size, 0, image.Seed, image.Served)
-			if err != nil {
+			if err := wait(ctx, delay); err != nil {
 				return err
 			}
-			if seen[image.Index] {
-				return errors.New("Radiance repeated a completed image")
-			}
-			seen[image.Index] = true
-			completed++
-			if err := reporter.Save(ctx, media.Input{
-				Record: record, Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(image.Base64))),
-			}); err != nil {
-				return err
-			}
-			return reporter.Progress(100 * (previews*n + completed) / ((previews + 1) * n))
-		})
-		// A request Radiance couldn't take yet goes again, unless some images were already saved or
-		// Radiance has refused it for refusalLimit.
-		delay, again := radiance.Again(err)
-		if !again || completed > 0 || time.Since(first) > refusalLimit {
-			break
 		}
-		if err := wait(ctx, delay); err != nil {
+		saved += completed
+		if err == nil && completed != size {
+			return fmt.Errorf("Radiance image stream ended after %d of %d images", saved, n)
+		}
+		if err != nil {
 			return err
 		}
 	}
-	if err == nil && completed != n {
-		return fmt.Errorf("Radiance image stream ended after %d of %d images", completed, n)
+	return nil
+}
+
+// batchLimit is how many images the model's card says one request makes, 0 while it doesn't say.
+func (p imageProvider) batchLimit(ctx context.Context, model string) (int, error) {
+	raw, err := p.client.Models(ctx)
+	if err != nil {
+		return 0, err
 	}
-	return err
+	var catalogue struct {
+		Data []struct {
+			ID           string `json:"id"`
+			Capabilities struct {
+				Batch int `json:"image_max_batch"`
+			} `json:"capabilities"`
+		}
+	}
+	if err := json.Unmarshal(raw, &catalogue); err != nil {
+		return 0, err
+	}
+	for _, card := range catalogue.Data {
+		if card.ID == model {
+			return card.Capabilities.Batch, nil
+		}
+	}
+	return 0, nil
+}
+
+// batches splits n images into requests of at most limit each; a limit of 0 means one request.
+func batches(n, limit int) []int {
+	if limit < 1 || n <= limit {
+		return []int{n}
+	}
+	var sizes []int
+	for ; n > 0; n -= limit {
+		sizes = append(sizes, min(n, limit))
+	}
+	return sizes
 }
 
 func (imageProvider) Cancel(context.Context, store.Job) error { return nil }
