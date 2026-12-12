@@ -189,8 +189,9 @@ test("A chat result takes the viewer's actions, to tweak, run again and rate", a
   await chatRuns(request, title, [prompt]);
   await openChat(page, title);
   const actions = page.getByRole("group", { name: `Actions for ${prompt}`, exact: true });
-  await actions.getByRole("button", { name: "Like", exact: true }).click();
-  await expect(actions.getByRole("button", { name: "Unlike", exact: true })).toBeVisible();
+  const like = actions.getByRole("button", { name: "Like", exact: true });
+  await like.click();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
   await actions.getByRole("button", { name: "More Result Actions", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
 });
