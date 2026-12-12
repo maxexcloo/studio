@@ -78,7 +78,7 @@ export function Slots(props: {
                   ]}
                 >
                   <img src={thumbUrl({ id: id() })} alt={role} class="size-full object-cover" />
-                  <span class="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-black/70 text-xs text-white tabular-nums">
+                  <span class="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-scrim text-xs text-white tabular-nums">
                     {i() + 1}
                   </span>
                   <button

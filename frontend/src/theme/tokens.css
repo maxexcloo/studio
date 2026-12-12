@@ -42,6 +42,8 @@
   --radius-xl: 1.5rem;
   --radius-2xl: 1.5rem;
   --radius-3xl: 1.5rem;
+  /* Grid and work tiles. */
+  --radius-tile: 0.25rem;
   /* Menus, selects and popovers. */
   --radius-overlay: var(--radius-lg);
 
@@ -51,6 +53,8 @@
   --color-media: #000;
   /* The viewer's dark controls. */
   --color-chrome: #121212;
+  /* Labels and buttons over media. */
+  --color-scrim: rgb(0 0 0 / 0.6);
 
   /* Spring and ease-out for CSS transitions; theme/motion.ts holds the same spring for Motion. */
   --ease-spring: linear(
@@ -98,7 +102,7 @@
   --safe-bottom: max(0.75rem, env(safe-area-inset-bottom));
   --kb: 0px;
   --vvtop: 0px;
-  /* Orange is for Generate, stars and progress only. */
+  /* Orange is for primary buttons, Generate, stars and progress. */
   --brand: oklch(0.72 0.18 48);
   --brand-foreground: #000;
   --tooltip-delay: 600ms;

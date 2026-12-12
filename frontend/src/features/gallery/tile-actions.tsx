@@ -13,7 +13,7 @@ export function TileActions() {
         tabindex="-1"
         title="Actions"
         aria-label="Actions"
-        class="grid size-7 place-items-center rounded-full bg-black/55 text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-focus"
+        class="grid size-7 place-items-center rounded-full bg-scrim text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-focus"
         onClick={(e) => {
           e.stopPropagation();
           const r = e.currentTarget.getBoundingClientRect();
