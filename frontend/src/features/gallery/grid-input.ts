@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal } from "solid-js";
 
+import { displayUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { viewerPath } from "../viewer/link";
 import {
@@ -102,13 +103,29 @@ export function useGridInput(
     wheeled = Date.now();
     step(e.deltaY < 0, e.clientX, e.clientY);
   };
+  // A press on an image starts reading the viewer's copy ahead of its click; a press that turns
+  // into a scroll or pinch drops it.
+  let warming: AbortController | undefined;
+  const cool = () => warming?.abort();
+  const warm = (e: PointerEvent) => {
+    cool();
+    const m = item(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
+    if (!e.isPrimary || e.button !== 0 || e.metaKey || e.ctrlKey || selecting(kind())) return;
+    if (m?.kind !== "image") return;
+    const signal = (warming = new AbortController()).signal;
+    fetch(displayUrl(m), { signal, priority: "high" })
+      .then((r) => r.arrayBuffer())
+      .catch(() => {});
+  };
   const onPointerDown = (e: PointerEvent) => {
+    warm(e);
     if (e.pointerType === "mouse") return;
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 2) {
       span = gap();
       stepped = false;
       held = true;
+      cool();
       return void clearTimeout(hold);
     }
     held = false;
@@ -160,6 +177,10 @@ export function useGridInput(
     fingers.delete(e.pointerId);
     clearTimeout(hold);
   };
+  const cancel = (e: PointerEvent) => {
+    cool();
+    lift(e);
+  };
   return {
     target,
     select,
@@ -169,7 +190,7 @@ export function useGridInput(
       onPointerDown,
       onPointerMove,
       onPointerUp: lift,
-      onPointerCancel: lift,
+      onPointerCancel: cancel,
       onWheel,
       onContextMenu,
     },
