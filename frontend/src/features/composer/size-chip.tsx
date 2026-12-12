@@ -24,6 +24,8 @@ export function SizeChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const size = (pixels: number) => dimensions(draft().aspect, pixels, caps().sizeMultiple);
+  // What an unset size shows: the placeholders and the marked row.
+  const usual = () => size(tiers(composer.kind)[1].pixels);
   const chosen = () => draft().size.replace("x", " × ");
   const [w, setW] = createSignal(""),
     [h, setH] = createSignal("");
@@ -34,6 +36,18 @@ export function SizeChip() {
       icon={<Shape aspect={draft().size ? draft().aspect : "1:1"} size={14} />}
       text={draft().size ? `${draft().aspect} · ${chosen()}` : "Auto"}
       class="w-80"
+      footer={(close) => (
+        <Button
+          variant="tertiary"
+          class="mr-auto"
+          onClick={() => {
+            updateDraft({ size: "" });
+            close();
+          }}
+        >
+          Use Default
+        </Button>
+      )}
     >
       {(close) => (
         <div class="space-y-3">
@@ -71,7 +85,7 @@ export function SizeChip() {
                     !!caps().maxPixels && d().w * d().h > caps().maxPixels! * 1.02;
                   return (
                     <Choice
-                      on={draft().size === `${d().w}x${d().h}`}
+                      on={(draft().size || `${usual().w}x${usual().h}`) === `${d().w}x${d().h}`}
                       disabled={tooBig()}
                       onClick={() => {
                         updateDraft({ size: `${d().w}x${d().h}` });
@@ -91,16 +105,16 @@ export function SizeChip() {
                 value={w()}
                 onChange={setW}
                 inputmode="numeric"
-                placeholder={String(size(tiers(composer.kind)[1].pixels).w)}
-                class="text-base md:text-sm"
+                placeholder={String(usual().w)}
+                class="text-sm pointer-coarse:text-base"
               />
               <TextField
                 label="Height"
                 value={h()}
                 onChange={setH}
                 inputmode="numeric"
-                placeholder={String(size(tiers(composer.kind)[1].pixels).h)}
-                class="text-base md:text-sm"
+                placeholder={String(usual().h)}
+                class="text-sm pointer-coarse:text-base"
               />
               <Button
                 variant="secondary"
@@ -114,20 +128,11 @@ export function SizeChip() {
               </Button>
             </div>
             <p class="text-xs text-muted">
-              Multiples of {caps().sizeMultiple ?? 16}, up to{" "}
-              {((caps().maxPixels ?? 0) / 1e6).toFixed(1)} MP.
+              Multiples of {caps().sizeMultiple ?? 16}
+              <Show when={caps().maxPixels}>, up to {(caps().maxPixels! / 1e6).toFixed(1)} MP</Show>
+              .
             </p>
           </Show>
-          <Button
-            variant="tertiary"
-            class="w-full"
-            onClick={() => {
-              updateDraft({ size: "" });
-              close();
-            }}
-          >
-            Use Default
-          </Button>
         </div>
       )}
     </Chip>

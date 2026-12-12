@@ -97,6 +97,13 @@ export function Dock() {
       recreate(from);
     })();
   });
+  // The collapsed one-line prompt reads from its start, whatever the caret last scrolled to.
+  createEffect(
+    () => !expanded() && draft().prompt,
+    () => {
+      if (prompt) prompt.scrollLeft = 0;
+    },
+  );
   // Desktops type straight away, caret at the end; phones focus only on a tap, so the keyboard stays down.
   createEffect(open, (o) => {
     if (o && desktop())
@@ -236,7 +243,7 @@ export function Dock() {
               }}
               rows={1}
               placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
-              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${expanded() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden"}`}
+              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${expanded() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden text-ellipsis whitespace-pre"}`}
             />
             <Show when={expanded()}>
               <PromptTools />

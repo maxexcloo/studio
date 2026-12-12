@@ -61,7 +61,7 @@ export function Split(props: {
     }
   };
   const label =
-    "pointer-events-none absolute top-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white";
+    "pointer-events-none absolute top-3 rounded-full bg-scrim px-2.5 py-1 text-xs font-medium text-white";
   return (
     <div
       ref={box}

@@ -164,7 +164,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
             label="Edit Message"
             value={text()}
             onChange={setText}
-            class="text-base md:text-sm"
+            class="text-sm pointer-coarse:text-base"
           />
           <Show when={edit.error}>
             <p role="alert" class="text-sm text-danger">

@@ -7,6 +7,7 @@ import { useDeleteItem, useLibraryItems, useSaveItem } from "../../queries/libra
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { DialogFooter } from "../../ui/modal";
@@ -73,13 +74,21 @@ export function PresetsChip() {
 
   return (
     <>
-      <Chip label="Presets" icon={<Icon of={Bookmark} />} class="w-80">
+      <Chip
+        label="Presets"
+        icon={<Icon of={Bookmark} />}
+        class="w-80"
+        footer={() =>
+          !saving() && (
+            <Button variant="secondary" class="mr-auto" onClick={() => setSaving(true)}>
+              Save as Preset
+            </Button>
+          )
+        }
+      >
         {(close) => (
           <div class="space-y-2">
-            <For
-              each={presets.data ?? []}
-              fallback={<p class="py-2 text-sm text-muted">No presets yet.</p>}
-            >
+            <For each={presets.data ?? []} fallback={<Empty class="py-2">No presets yet.</Empty>}>
               {(e) => (
                 <div class="flex items-center gap-1">
                   <Show
@@ -119,7 +128,7 @@ export function PresetsChip() {
                         hideLabel
                         value={name()}
                         onChange={setName}
-                        class="text-base md:text-sm"
+                        class="text-sm pointer-coarse:text-base"
                       />
                       <Button type="submit" size="sm">
                         Rename
@@ -162,14 +171,7 @@ export function PresetsChip() {
                 </div>
               )}
             </For>
-            <Show
-              when={saving()}
-              fallback={
-                <Button variant="secondary" class="w-full" onClick={() => setSaving(true)}>
-                  Save as Preset
-                </Button>
-              }
-            >
+            <Show when={saving()}>
               <form
                 class="space-y-2 rounded-md bg-default/60 p-3"
                 onSubmit={(ev) => {
@@ -182,7 +184,7 @@ export function PresetsChip() {
                   value={name()}
                   onChange={setName}
                   placeholder="Moody Portraits"
-                  class="text-base md:text-sm"
+                  class="text-sm pointer-coarse:text-base"
                 />
                 <Chips label="Keeps" value={parts()} onChange={setParts} options={[...PARTS]} />
                 <p class="text-xs text-muted">{partsSummary(parts())}</p>

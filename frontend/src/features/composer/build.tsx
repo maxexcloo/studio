@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { TextField } from "../../ui/text-field";
 import { Chip } from "./chip";
@@ -60,7 +61,7 @@ function Picker(props: { cat: Catalogue; segs: string[] }) {
           placeholder="Search phrases"
           icon={<Icon of={Search} />}
           inputmode="search"
-          class="text-base md:text-sm"
+          class="text-sm pointer-coarse:text-base"
         />
         <Button variant="secondary" label="Surprise Me" onClick={() => surprise(props.cat)}>
           <Icon of={Dices} />
@@ -112,7 +113,7 @@ function Picker(props: { cat: Catalogue; segs: string[] }) {
           }}
         </For>
         <Show when={!packs().length && !props.cat.phrases.some((p) => match(p.label, p.phrase))}>
-          <p class="py-4 text-center text-sm text-muted">Nothing matches “{q()}”.</p>
+          <Empty class="py-4">Nothing matches “{q()}”.</Empty>
         </Show>
       </div>
     </div>

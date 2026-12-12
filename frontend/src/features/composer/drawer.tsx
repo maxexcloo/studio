@@ -60,7 +60,7 @@ export function ComposerDrawer(props: { onClose: () => void }) {
             class="min-h-32 border-0! bg-transparent! px-0! text-base! shadow-none! focus:ring-0!"
           />
         </div>
-        <div class="flex justify-end">
+        <div class="mb-2 flex justify-end">
           <PromptTools />
         </div>
         <PromptMentions below field={() => prompt} />

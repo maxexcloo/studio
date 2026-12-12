@@ -127,7 +127,7 @@ export function Side(props: {
           </button>
         )}
       </Show>
-      <span class="pointer-events-none absolute top-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white">
+      <span class="pointer-events-none absolute top-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-scrim px-2.5 py-1 text-xs font-medium text-white">
         <Show when={props.winner}>
           <Icon of={Trophy} class="size-3.5 shrink-0" />
           <span class="sr-only">Winner:</span>

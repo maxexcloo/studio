@@ -8,6 +8,7 @@ import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, type Lora as LibraryLora } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
@@ -166,12 +167,16 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
         placeholder="Search LoRAs"
         icon={<Icon of={Search} />}
         inputmode="search"
-        class="text-base md:text-sm"
+        class="text-sm pointer-coarse:text-base"
       />
       <ul class="space-y-0.5">
         <For
           each={list()}
-          fallback={<li class="py-4 text-center text-sm text-muted">No more LoRAs here.</li>}
+          fallback={
+            <li>
+              <Empty class="py-4">No more LoRAs here.</Empty>
+            </li>
+          }
         >
           {(l) => (
             <li>
