@@ -21,8 +21,9 @@ import {
   type Options,
   type useItemJobs,
 } from "./item-jobs";
-import { useItemSaves } from "./item-saves";
+import { useSavePreset } from "./item-saves";
 import { instruction, ready, useStyleChoices } from "./menu-parts";
+import { openSavePerson } from "./save-person";
 import { shareActions } from "./share";
 import { useUpscaleMenu } from "./upscale-menu";
 
@@ -107,18 +108,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
               label: "Reference in Composer",
               onSelect: () => compose(() => addItemReference(m)),
             },
-            {
-              label: "Save Person…",
-              onSelect: () =>
-                askText({
-                  title: "Save Person",
-                  label: "Name",
-                  action: "Save",
-                  placeholder: "Maya",
-                  hint: "People keep a face or look you can reference by name.",
-                  run: (name) => savePerson(m, name),
-                }),
-            },
+            { label: "Save Person…", onSelect: () => openSavePerson([m.id]) },
           ],
     recreate: (m: StoreMedia): MenuItem[] => [
       ...COUNTS.map((n, i) => ({
@@ -233,6 +223,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       long: true,
       run: (t) => change(m, t),
     });
-  const { savePerson, savePreset } = useItemSaves(base);
+  const savePreset = useSavePreset(base);
   return { menus, change, download: share.download };
 }

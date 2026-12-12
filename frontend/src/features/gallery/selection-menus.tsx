@@ -8,6 +8,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import type { useItemActions } from "./actions";
 import { askText } from "./dialogs";
 import { noop } from "./item-jobs";
+import { openSavePerson } from "./save-person";
 
 type Actions = ReturnType<typeof useItemActions>;
 type Each = (fn: (m: StoreMedia) => void) => () => void;
@@ -155,5 +156,21 @@ export function EditMenu(props: {
             }
           : i,
       );
-  return <Menu label="Edit" placement="top-start" items={items()} trigger={trigger("Edit")} />;
+  const people = () => props.picked.filter((m) => m.kind === "image").map((m) => m.id);
+  return (
+    <Menu
+      label="Edit"
+      placement="top-start"
+      items={[
+        ...items(),
+        {
+          divider: true,
+          label: "Save Person…",
+          disabled: !people().length || people().length > 12,
+          onSelect: () => openSavePerson(people()),
+        },
+      ]}
+      trigger={trigger("Edit")}
+    />
+  );
 }

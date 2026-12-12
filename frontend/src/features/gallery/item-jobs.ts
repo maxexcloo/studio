@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/solid-query";
-import { api } from "studio-web/client";
+import { api } from "../../api/client";
 import type {
   ChatAnimateInputInput,
   JSONValue,
