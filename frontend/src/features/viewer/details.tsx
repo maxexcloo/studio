@@ -45,6 +45,7 @@ export function Details(props: { item: StoreMedia }) {
     cloud = useCloudModels();
   const p = () => props.item.settings;
   const [more, setMore] = createSignal(false);
+  const peopleList = useLibraryItems(() => "people");
   const versions = useVersions(() => props.item.id);
   const searchTag = (tag: string) => {
     const kind = props.item.kind as "image" | "video";
@@ -58,6 +59,16 @@ export function Details(props: { item: StoreMedia }) {
     return m?.metadata ? { tool: m.metadata, model: m.model_name } : undefined;
   };
   const thread = () => originThread(props.item);
+  // The saved people whose images the run took, with the places of those images in their list.
+  const people = () =>
+    (ready(peopleList) ?? []).flatMap((person) => {
+      const ids = (person.data as { referenceIds?: number[] }).referenceIds ?? [];
+      const used = referencesOf(props.item).map((r) => r.id);
+      const places = ids.flatMap((id, i) =>
+        used.includes(id) ? [i ? `Image ${i + 1}` : "Cover"] : [],
+      );
+      return places.length ? [`${person.name}: ${places.join(", ")}`] : [];
+    });
   const rows = (list: [string, string | undefined][]) => (
     <For each={list.filter(([, v]) => v)}>{([label, v]) => <Row label={label}>{v}</Row>}</For>
   );
@@ -186,6 +197,7 @@ export function Details(props: { item: StoreMedia }) {
               )}
             </For>
           </div>
+          <For each={people()}>{(line) => <p class="mt-2 text-sm">{line}</p>}</For>
         </Section>
       </Show>
       <Show when={props.item.model}>
