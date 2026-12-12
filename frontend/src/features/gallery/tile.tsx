@@ -183,7 +183,7 @@ export function Tile(props: {
             "absolute top-1.5 left-1.5 grid size-6 place-items-center rounded-full border-2",
             props.selected
               ? "tick border-white bg-accent text-accent-foreground"
-              : "border-white/80 bg-black/30",
+              : "border-white/80 bg-veil",
           ]}
         >
           <Show when={props.selected}>

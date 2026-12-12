@@ -28,6 +28,7 @@ import { Files } from "./files";
 import { Guides } from "./guides";
 import { Loras } from "./loras";
 import { Models } from "./models";
+import { BarSlot } from "./parts";
 import { Prompts } from "./prompts";
 
 type Section = {
@@ -78,6 +79,7 @@ export default function Library() {
   const current = createMemo(
     () => visible().find((s) => s.id === (params.section ?? last.section)) ?? visible()[0],
   );
+  const [bar, setBar] = createSignal<HTMLElement>();
   const [visited, setVisited] = createSignal<string[]>([]);
   const seen = (id: string) => visited().includes(id) || current().id === id;
   const open = (id: string) => {
@@ -113,6 +115,7 @@ export default function Library() {
       label="Library"
       title={desktop() ? "Library" : picker()}
       onClose={() => navigate(`/${page()}`)}
+      bar={setBar}
       scroller={() => bodies.get(current().id)}
     >
       <Guard what="the library" class="flex-1 justify-center">
@@ -150,11 +153,13 @@ export default function Library() {
                     { hidden: current().id !== s.id },
                   ]}
                 >
-                  <Page width="reading">
-                    <Guard what={s.title}>
-                      <Dynamic component={s.view} />
-                    </Guard>
-                  </Page>
+                  <BarSlot value={() => (current().id === s.id ? bar() : undefined)}>
+                    <Page width="reading">
+                      <Guard what={s.title}>
+                        <Dynamic component={s.view} />
+                      </Guard>
+                    </Page>
+                  </BarSlot>
                 </div>
               </Show>
             )}

@@ -55,6 +55,8 @@
   --color-chrome: #121212;
   /* Labels and buttons over media. */
   --color-scrim: rgb(0 0 0 / 0.6);
+  /* A light dim over media that keeps white marks legible. */
+  --color-veil: rgb(0 0 0 / 0.35);
 
   /* Spring and ease-out for CSS transitions; theme/motion.ts holds the same spring for Motion. */
   --ease-spring: linear(

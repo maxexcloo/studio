@@ -64,7 +64,7 @@ export function Loras() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="LoRAs">
+      <Toolbar q={q()} onQ={setQ} noun="LoRAs" stacked>
         <Segmented
           label="Show"
           value={view()}
@@ -108,7 +108,7 @@ export function Loras() {
               value={rating()}
               options={RATINGS}
               onChange={setRating}
-              class="w-36"
+              class="w-auto"
             />
           </div>
         }
