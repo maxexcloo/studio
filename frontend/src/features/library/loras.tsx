@@ -83,13 +83,6 @@ export function Loras() {
             },
           ]}
         />
-        <Select
-          label="Rating"
-          value={rating()}
-          options={RATINGS}
-          onChange={setRating}
-          class="w-36"
-        />
         <Show when={hasPlugin(me, "civitai")}>
           <Button variant="secondary" disabled={check.isPending} onClick={() => check.mutate()}>
             <Icon of={RefreshCw} />
@@ -103,11 +96,20 @@ export function Loras() {
       <Pending directories={["loras"]} />
       <Heading
         action={
-          <Show when={checked()}>
-            <span class="text-xs text-muted">
-              Checked Civitai {ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}
-            </span>
-          </Show>
+          <div class="flex items-center gap-3">
+            <Show when={checked()}>
+              <span class="text-xs text-muted">
+                Checked Civitai {ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}
+              </span>
+            </Show>
+            <Select
+              label="Rating"
+              value={rating()}
+              options={RATINGS}
+              onChange={setRating}
+              class="w-36"
+            />
+          </div>
         }
       >
         {count(shown().length, "LoRA")}
