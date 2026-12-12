@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
-import { CircleAlert, Ellipsis, Images, RotateCcw, Sparkles, Star } from "lucide";
-import { Errored, For, Loading, Show } from "solid-js";
+import { CircleAlert, Ellipsis, Images, RotateCcw, Sparkles } from "lucide";
+import { createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -8,7 +8,7 @@ import { useChatJob, useChatTools } from "../../queries/chat";
 import { fetchItem, useItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
@@ -34,66 +34,83 @@ function Thumb(props: { id: number; kind?: string }) {
   );
 }
 
-/** A result's actions: Recreate in Composer, Show in Gallery, Like, and the viewer's Animate, Edit, Recreate and Upscale menus. */
-function ResultActions(props: { ids: number[] }) {
+const KEPT = new Set(["Animate", "Edit", "Recreate", "Upscale", "Discover"]);
+
+/** A made result: its thumbnail, its actions, and the runs they queue from here beneath it. */
+function Result(props: { id: number; kind?: string }) {
   const navigate = useNavigate();
-  const actions = useItemActions();
-  const item = useItem(() => props.ids[0]);
+  const [queued, setQueued] = createSignal<number[]>([]);
+  const actions = useItemActions({ onJob: (j) => setQueued((q) => [...q, j.id]) });
+  const item = useItem(() => props.id);
   const m = () => (item.isSuccess ? item.data : undefined);
   const again = async () => {
-    recreate(await fetchItem(props.ids[0]));
+    recreate(await fetchItem(props.id));
     navigate("/create");
   };
   return (
-    <div
-      role="group"
-      aria-label={`Actions for ${m() ? m()!.title || m()!.prompt : "Result"}`}
-      class="flex flex-wrap items-center gap-2"
-    >
-      <Button variant="secondary" size="sm" onClick={() => void again()}>
-        <Icon of={RotateCcw} />
-        Recreate in Composer
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() => navigate(`/images?ids=${props.ids.join(",")}`)}
+    <div class="space-y-2">
+      <Thumb id={props.id} kind={props.kind} />
+      <div
+        role="group"
+        aria-label={`Actions for ${m() ? m()!.title || m()!.prompt : "Result"}`}
+        class="flex flex-wrap items-center gap-2"
       >
-        <Icon of={Images} />
-        Show in Gallery
-      </Button>
-      <Show when={m()}>
-        {(x) => (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              label={x().verdict === "star" ? "Unlike" : "Like"}
-              onClick={() => actions.star(x())}
-            >
-              <Icon of={Star} class={x().verdict === "star" ? "fill-star text-star" : undefined} />
-            </Button>
-            <Menu
-              label="Result Actions"
-              trigger={(t) => (
-                <Button {...t} variant="ghost" size="sm" label="More Result Actions">
-                  <Icon of={Ellipsis} />
-                </Button>
-              )}
-              items={actions.all(x()).slice(0, 4)}
-            />
-          </>
-        )}
-      </Show>
+        <Button variant="secondary" size="sm" onClick={() => void again()}>
+          <Icon of={RotateCcw} />
+          Recreate in Composer
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => navigate(`/images?ids=${props.id}`)}>
+          <Icon of={Images} />
+          Show in Gallery
+        </Button>
+        <Show when={m()}>
+          {(x) => (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Like"
+                aria-pressed={x().verdict === "star"}
+                onClick={() => actions.star(x())}
+              >
+                <Icon
+                  of={LIKE}
+                  class={x().verdict === "star" ? "fill-star text-star" : undefined}
+                />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Dislike"
+                aria-pressed={x().verdict === "hide"}
+                onClick={() => actions.hide(x())}
+              >
+                <Icon
+                  of={DISLIKE}
+                  class={x().verdict === "hide" ? "text-foreground" : "text-muted"}
+                />
+              </Button>
+              <Menu
+                label="Result Actions"
+                trigger={(t) => (
+                  <Button {...t} variant="ghost" size="sm" label="More Result Actions">
+                    <Icon of={Ellipsis} />
+                  </Button>
+                )}
+                items={actions.all(x()).filter((i) => KEPT.has(i.label))}
+              />
+            </>
+          )}
+        </Show>
+      </div>
+      <For each={queued()}>{(id) => <Job id={id} />}</For>
     </div>
   );
 }
 
-/** A queued job: its progress, then its results with Recreate in Composer and Show in Gallery. */
+/** A queued job: its progress, then its results. */
 function Job(props: { id: number }) {
   const job = useChatJob(() => props.id);
-  const results = () => job.data.results ?? [];
-  const ids = () => results().map((r) => r.id);
   return (
     <Show
       when={job.data.status === "done"}
@@ -115,13 +132,8 @@ function Job(props: { id: number }) {
         </Show>
       }
     >
-      <div class="space-y-2">
-        <div class="flex flex-wrap gap-1">
-          <For each={results()}>{(r) => <Thumb id={r.id} kind={r.kind} />}</For>
-        </div>
-        <Show when={ids().length}>
-          <ResultActions ids={ids()} />
-        </Show>
+      <div class="space-y-3">
+        <For each={job.data.results ?? []}>{(r) => <Result id={r.id} kind={r.kind} />}</For>
       </div>
     </Show>
   );
@@ -148,9 +160,9 @@ export function Tool(props: { name: string; result?: string }) {
         </Show>
       </p>
       <Show when={outcome().media.length || outcome().jobs.length}>
-        <div class="flex flex-wrap gap-1">
+        <div class="space-y-3">
           <For each={outcome().media as StoreMedia[]}>
-            {(m) => <Thumb id={m.id} kind={m.kind} />}
+            {(m) => <Result id={m.id} kind={m.kind} />}
           </For>
         </div>
         <For each={outcome().jobs}>
