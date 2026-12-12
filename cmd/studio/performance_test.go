@@ -165,7 +165,8 @@ func (f perfAPI) media(index, mode int) (time.Duration, error) {
 	var page struct {
 		Items []struct {
 			Prompt, Title string
-			Params        struct{ Owner int }
+			// The fixture seeds item i with seed i for account i%10+1.
+			Settings struct{ Seed int }
 		}
 	}
 	if err = json.Unmarshal(raw, &page); err != nil {
@@ -175,7 +176,7 @@ func (f perfAPI) media(index, mode int) (time.Duration, error) {
 		return 0, fmt.Errorf("unexpected page length %d", len(page.Items))
 	}
 	for _, item := range page.Items {
-		if item.Params.Owner != account+1 || c.term != "" && !strings.Contains(item.Prompt+" "+item.Title, c.term) {
+		if item.Settings.Seed%accountCount != account || c.term != "" && !strings.Contains(item.Prompt+" "+item.Title, c.term) {
 			return 0, fmt.Errorf("media result did not match the account or search")
 		}
 	}

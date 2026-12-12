@@ -111,20 +111,22 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 	ctx := t.Context()
 	cfg := config.Config{
 		Server: loopbackServer(t), DataDir: data.dir, Auth: config.Auth{Mode: "single-user"},
-		Radiance: config.Radiance{URL: "http://127.0.0.1:1", APIKey: "fixture"},
+		Radiance:   config.Radiance{URL: "http://127.0.0.1:1", APIKey: "fixture"},
+		Background: config.Background{MaxPerMinute: 12},
+		Models:     config.Models{Embedding: "fixture"},
 		Plugins: map[string]config.Plugin{
 			"taste": {Enabled: true},
 			"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-model"}, "image-daily-limit": 20}},
 		},
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
-	if _, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Models: config.Models{Embedding: "fixture"}}, events.New(), tools.Studio); err != nil {
+	if _, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Models: cfg.Models}, events.New(), tools.Studio); err != nil {
 		t.Fatal(err)
 	}
 	err := data.db.Write(ctx, func(tx *sql.Tx) error {
 		for _, a := range data.accounts {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,format,kind,status)
-				VALUES (?,0,'single','image','exploring')`, a.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings)
+				VALUES (?,0,'exploring','{"pauseAfterUnseen":3,"mixComparisons":0}')`, a.ID); err != nil {
 				return err
 			}
 			for range 3 {
@@ -135,8 +137,36 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 			}
 		}
 		// Model a fully processed import, with durable work initially empty.
+		if _, err := tx.ExecContext(ctx, "UPDATE media SET bytes=1500000, described='fixture', embedded=1"); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, "DELETE FROM taste_dirty")
 		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each image has its display copy, so startup's sweep for missing ones finds nothing to make.
+	err = data.db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT path FROM media WHERE kind='image'")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var path string
+			if err := rows.Scan(&path); err != nil {
+				return err
+			}
+			display := filepath.Join(data.dir, "studio", path+".display.webp")
+			if err := os.MkdirAll(filepath.Dir(display), 0o700); err != nil {
+				return err
+			}
+			if err := os.WriteFile(display, nil, 0o600); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
 	})
 	if err != nil {
 		t.Fatal(err)

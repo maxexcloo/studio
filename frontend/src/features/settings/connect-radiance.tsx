@@ -12,7 +12,7 @@ import { TextField } from "../../ui/text-field";
 export function ConnectRadiance() {
   const deployment = useDeployment();
   return (
-    <Show when={deployment.data?.connectRadiance}>
+    <Show when={deployment.isSuccess && deployment.data.connectRadiance}>
       <Form url={deployment.data!.radianceUrl} />
     </Show>
   );

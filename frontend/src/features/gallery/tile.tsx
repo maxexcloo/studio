@@ -22,6 +22,8 @@ const ACTION_MARKS: Record<string, typeof Check> = {
 /** The widest, in device pixels, a tile shows the 512 px thumbnail before it is soft. */
 const THUMB_REACH = 640;
 const RETRIES = 3;
+/** With a pointer that hovers, a tile's buttons show on hover or focus, so they mount the first time either happens. */
+const hovers = matchMedia("(hover: hover)").matches;
 export const place = (box: Box) => ({
   left: `${box.left}px`,
   top: `${box.top}px`,
@@ -49,6 +51,7 @@ export function Tile(props: {
   onStop: (job: number) => void;
 }) {
   const [hover, setHover] = createSignal(false);
+  const [near, setNear] = createSignal(!hovers);
   const [broken, setBroken] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   const [attempt, setAttempt] = createSignal(0);
@@ -89,10 +92,12 @@ export function Tile(props: {
       class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus"
       style={{ ...place(props.box), background: placeholderOf(props.item) }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
-      onPointerEnter={(e) =>
-        props.item.kind === "video" && e.pointerType === "mouse" && setHover(true)
-      }
+      onPointerEnter={(e) => {
+        setNear(true);
+        if (props.item.kind === "video" && e.pointerType === "mouse") setHover(true);
+      }}
       onPointerLeave={() => setHover(false)}
+      onFocusIn={() => setNear(true)}
     >
       <Show when={!broken()} fallback={<div class="size-full bg-default" />}>
         <img
@@ -154,7 +159,7 @@ export function Tile(props: {
           {timeLabel(props.item.createdAt)}
           {props.byDay ? "" : `, ${dayLabel(props.item.createdAt)}`}
         </time>
-        <Show when={!props.selecting && !props.upscale}>
+        <Show when={near() && !props.selecting && !props.upscale}>
           <TileThumbs item={props.item} onStar={props.onStar} onHide={props.onHide} />
         </Show>
       </div>
@@ -169,7 +174,7 @@ export function Tile(props: {
         </Show>
         <Show when={!props.selecting && mark()}>{(m) => <Icon of={m()} />}</Show>
       </div>
-      <Show when={!props.selecting && !props.upscale}>
+      <Show when={hovers && near() && !props.selecting && !props.upscale}>
         <TileActions />
       </Show>
       <Show when={props.upscale}>

@@ -58,7 +58,8 @@ export function AccountMenu(props: { class: string }) {
         : standalone
           ? []
           : [{ label: "Install Studio", icon: <Icon of={Smartphone} />, onSelect: openInstall }]),
-      ...(deployment.data?.singleUser
+      // Read without waiting, so the header never holds up the first screen.
+      ...(!deployment.isSuccess || deployment.data.singleUser
         ? []
         : [{ label: "Sign Out", icon: <Icon of={LogOut} />, onSelect: () => void signOut() }]),
     ].map((item, i) => ({ ...item, divider: i === 0 })),

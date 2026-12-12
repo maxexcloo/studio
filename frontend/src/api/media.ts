@@ -24,6 +24,16 @@ export function placeholderUrl(m: Pick<StoreMedia, "thumbhash">) {
   }
   return url;
 }
+/** Makes the placeholders of items about to show while the browser is idle, so tiles that mount mid-scroll find them made. */
+export function warmPlaceholders(items: Pick<StoreMedia, "thumbhash">[]) {
+  const waiting = items.filter((m) => m.thumbhash && !placeholders.has(m.thumbhash));
+  let next = 0;
+  const work = (deadline: IdleDeadline) => {
+    while (next < waiting.length && deadline.timeRemaining() > 1) placeholderUrl(waiting[next++]!);
+    if (next < waiting.length) requestIdleCallback(work);
+  };
+  if (waiting.length && "requestIdleCallback" in window) requestIdleCallback(work);
+}
 /** `placeholderUrl` as a CSS background. */
 export const placeholderOf = (m: Pick<StoreMedia, "thumbhash">) => {
   const url = placeholderUrl(m);
