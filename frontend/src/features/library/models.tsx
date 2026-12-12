@@ -118,6 +118,22 @@ export function Models() {
       )
       .sort((a, b) => byFacet(a, b) || byName(a, b));
   };
+  const editModel = (m: Card) => {
+    const saved = records.data?.find((r) => r.id === m.id);
+    openEditor(
+      saved
+        ? { entry: saved }
+        : {
+            entry: {
+              ...blank("models"),
+              id: m.id,
+              name: modelName(names.data, m.id),
+              data: { kind: output(m) ?? (m.capabilities?.chat ? "chat" : "image") },
+            },
+            isNew: true,
+          },
+    );
+  };
   return (
     <>
       <Toolbar q={q()} onQ={setQ} noun="Models">
@@ -171,7 +187,7 @@ export function Models() {
               meta={[kindOf(m), familyOf(m.id), guideOf(m.id), usedOf(m.id)]
                 .filter(Boolean)
                 .join(" · ")}
-              onOpen={() => setCard(m)}
+              onOpen={() => editModel(m)}
               trailing={
                 <Show when={m.state && STATE[m.state]}>
                   {(s) => <span class={["chip chip--sm shrink-0", s()[1]]}>{s()[0]}</span>}
@@ -189,27 +205,7 @@ export function Models() {
                       },
                     ]
                   : []),
-                {
-                  label: "Edit",
-                  onSelect: () => {
-                    const saved = records.data?.find((r) => r.id === m.id);
-                    openEditor(
-                      saved
-                        ? { entry: saved }
-                        : {
-                            entry: {
-                              ...blank("models"),
-                              id: m.id,
-                              name: modelName(names.data, m.id),
-                              data: {
-                                kind: output(m) ?? (m.capabilities?.chat ? "chat" : "image"),
-                              },
-                            },
-                            isNew: true,
-                          },
-                    );
-                  },
-                },
+                { label: "Edit", onSelect: () => editModel(m) },
                 { label: "Guide…", onSelect: () => setGuiding(m.id) },
                 {
                   label: "Load",

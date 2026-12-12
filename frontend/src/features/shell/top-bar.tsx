@@ -84,7 +84,7 @@ export function TopBar() {
 
 /** A control in the header's right-hand pill: a tab's height, with a muted icon like an unselected tab. */
 const CELL =
-  "button button--ghost button--icon-only relative h-8 w-10 px-0 text-muted hover:text-foreground aria-expanded:text-foreground";
+  "button button--ghost button--icon-only relative h-8 w-10 px-0 pointer-coarse:w-11 text-muted hover:text-foreground aria-expanded:text-foreground";
 
 /** Dream's cards ready on its tab and comparisons waiting on Images'. */
 function TabBadge(props: { page: Page }) {

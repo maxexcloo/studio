@@ -15,7 +15,7 @@ export const Group = (props: {
 }) => (
   <section class="space-y-2">
     <Show when={props.title || props.action}>
-      <div class="flex min-h-8 items-end justify-between gap-3 px-4">
+      <div class="flex min-h-8 items-center justify-between gap-3 px-4">
         <h3 class="text-xs text-muted">{props.title}</h3>
         {props.action}
       </div>

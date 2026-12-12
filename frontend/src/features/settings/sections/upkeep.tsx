@@ -94,7 +94,7 @@ export function DangerZone() {
         danger
         onConfirm={() => remove.mutate()}
       >
-        <p>{failed.data?.total} failed items go from every account's queue.</p>
+        <p>Deletes {count(failed.data?.total ?? 0, "failed item")} from every account's queue.</p>
       </Confirm>
     </>
   );
