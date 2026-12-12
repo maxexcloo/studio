@@ -1,5 +1,4 @@
 import { api } from "../../api/client";
-
 import { setSelecting, setSelection } from "./selection-state";
 import { choices, filterOf, transient, type Kind } from "./state";
 
