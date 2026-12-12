@@ -50,10 +50,10 @@ export const useDerived = (id: () => number) =>
 /** Counts for a changed filter replace the last ones when they land, so the sheet never blanks. */
 export const useFacets = (filter: () => MediaFilter) =>
   useQuery(() => ({ ...queries.facets(filter()), placeholderData: keepPreviousData }));
-export const useTimeline = (filter: () => MediaFilter) =>
-  useQuery(() =>
-    queries.timeline({ ...filter(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-  );
+/** The gallery's days in the browser's time zone, for the scrubber and day headings. */
+export const timelineQuery = (filter: MediaFilter) =>
+  queries.timeline({ ...filter, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+export const useTimeline = (filter: () => MediaFilter) => useQuery(() => timelineQuery(filter()));
 /** An item by ID: the cached copy, else read from Studio. */
 export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id));
 /** The cached copy of an item, from its own query or whichever list holds it. */
