@@ -80,17 +80,20 @@ func (q *Queue) validateMask(ctx context.Context, account int64, job store.Job, 
 	return nil
 }
 
-// radianceMask turns a Studio mask into Radiance's: transparent where it was painted white.
-func radianceMask(raw json.RawMessage) (json.RawMessage, error) {
+// radianceMask turns a Studio mask into Radiance's: transparent where it was painted white,
+// resized to size when the first reference was shrunk to the model's largest output.
+func radianceMask(raw json.RawMessage, size image.Point) (json.RawMessage, error) {
 	mask, err := decodeMask(raw)
 	if err != nil {
 		return nil, err
 	}
 	bounds := mask.Bounds()
-	out := image.NewNRGBA(bounds)
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			painted := color.GrayModel.Convert(mask.At(x, y)).(color.Gray).Y
+	out := image.NewNRGBA(image.Rect(0, 0, size.X, size.Y))
+	for y := 0; y < size.Y; y++ {
+		for x := 0; x < size.X; x++ {
+			sx := bounds.Min.X + x*bounds.Dx()/size.X
+			sy := bounds.Min.Y + y*bounds.Dy()/size.Y
+			painted := color.GrayModel.Convert(mask.At(sx, sy)).(color.Gray).Y
 			out.SetNRGBA(x, y, color.NRGBA{A: 255 - painted})
 		}
 	}

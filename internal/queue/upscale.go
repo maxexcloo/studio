@@ -288,7 +288,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 	if source.Kind == "video" {
 		return p.upscaleVideo(ctx, job, source, request.factor(), reporter)
 	}
-	png, err := p.files.PNG(ctx, source)
+	png, err := p.files.PNG(ctx, source, 0)
 	if err != nil {
 		return fmt.Errorf("Studio could not read the image to upscale: %w", err)
 	}
