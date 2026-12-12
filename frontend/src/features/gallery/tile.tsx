@@ -131,7 +131,7 @@ export function Tile(props: {
         <span
           class={[
             "min-w-0 flex-1 truncate font-medium",
-            { "[@media(hover:hover)]:opacity-0 group-hover:opacity-100": !props.captions },
+            { "opacity-0 [@media(hover:hover)]:group-hover:opacity-100": !props.captions },
           ]}
         >
           {[props.item.title, props.detail].filter(Boolean).join(" · ")}
