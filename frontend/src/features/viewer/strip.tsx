@@ -134,7 +134,7 @@ export function Strip(props: {
               aria-label={
                 source() === "versions"
                   ? `Show Version ${items().length - i()}`
-                  : m.title || `Show Item ${i() + 1}`
+                  : m.title || `Item ${i() + 1}`
               }
               aria-current={m.id === props.item.id ? "true" : undefined}
               onClick={() => props.onPick(m)}
