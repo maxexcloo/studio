@@ -101,7 +101,7 @@ export function Details(props: { item: StoreMedia }) {
                   <button
                     type="button"
                     onClick={() => searchTag(t)}
-                    class="rounded-full bg-default px-2.5 py-1 text-xs hover:bg-default-hover"
+                    class="rounded-md bg-default px-2.5 py-1 text-xs hover:bg-default-hover"
                   >
                     {t}
                   </button>

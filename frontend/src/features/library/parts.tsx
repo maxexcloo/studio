@@ -142,13 +142,6 @@ export function RecordRow(props: {
   );
 }
 
-/** A list's empty line: none matching while searching or filtering, otherwise none yet. */
-export const Nothing = (props: { noun: string; filtered: boolean; children?: JSX.Element }) => (
-  <p class="col-span-full py-8 text-center text-sm text-muted">
-    {props.filtered ? `No ${props.noun} match.` : (props.children ?? `No ${props.noun} yet.`)}
-  </p>
-);
-
 /** A card of rows with dividers. */
 export const Rows = (props: { children: JSX.Element }) => (
   <div class="divide-y divide-separator rounded-lg bg-surface px-4">{props.children}</div>

@@ -100,7 +100,7 @@ export function PersonFields(props: {
               </span>
               <img src={thumbUrl({ id })} alt="" class="size-full object-cover" />
               <Show when={i() === 0}>
-                <span class="absolute bottom-1 left-1 rounded-sm bg-black/70 px-1.5 text-xs text-white">
+                <span class="absolute bottom-1 left-1 rounded-sm bg-scrim px-1.5 text-xs text-white">
                   Cover
                 </span>
               </Show>

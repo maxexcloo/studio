@@ -181,7 +181,7 @@ export function ExternalViewer(props: {
     <Portal>
       <div
         class={[
-          "pointer-events-none fixed inset-0 z-[100003] text-white transition-opacity duration-150",
+          "pointer-events-none fixed inset-0 z-[100003] text-white transition-opacity duration-(--duration-fast)",
           { "opacity-0 [&_*]:pointer-events-none!": !ui() },
         ]}
       >

@@ -11,6 +11,7 @@ import { modelName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { openCivitai } from "../browse/open";
@@ -31,7 +32,7 @@ import {
   type Facets,
   type Filters,
 } from "./model-view";
-import { Heading, Nothing, RecordRow, Rows, Toolbar } from "./parts";
+import { Heading, RecordRow, Rows, Toolbar } from "./parts";
 
 /** Statuses get colour only when they need attention; loaded ones stay plain. */
 const STATE: Record<string, [string, string]> = {
@@ -156,7 +157,11 @@ export function Models() {
         <For
           each={cards()}
           fallback={
-            <Nothing noun="models" filtered={!!q().trim() || FACETS.some((f) => filters()[f])} />
+            <Empty class="col-span-full">
+              {q().trim() || FACETS.some((f) => filters()[f])
+                ? "No models match."
+                : "No models yet."}
+            </Empty>
           }
         >
           {(m) => (

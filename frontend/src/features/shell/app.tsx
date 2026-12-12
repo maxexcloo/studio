@@ -129,12 +129,12 @@ function Shell(props: { children: JSX.Element }) {
         </div>
         <Loading>{props.children}</Loading>
       </div>
-      {/* Outside the shell's stacking context, so banners show over the viewer too; they sit below the header and swipe away. */}
+      {/* Outside the shell's stacking context, so banners show over the viewer too; they sit below the header and page toolbar and swipe away. */}
       <Toaster
         theme={dark() ? "dark" : "light"}
         position="top-center"
-        offset={{ top: "calc(env(safe-area-inset-top) + 3.75rem)" }}
-        mobileOffset={{ top: "calc(env(safe-area-inset-top) + 3.5rem)" }}
+        offset={{ top: "calc(env(safe-area-inset-top) + 7rem)" }}
+        mobileOffset={{ top: "calc(env(safe-area-inset-top) + 6.75rem)" }}
         toastOptions={{ class: "studio-toast" }}
       />
       <ShortcutsSheet />

@@ -12,6 +12,7 @@ import {
 } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
@@ -20,7 +21,7 @@ import { Pending } from "./downloads";
 import { openEditor } from "./editor";
 import { LoraTest } from "./lora-test";
 import { useRecordMenu } from "./menu";
-import { dataOf, Heading, Nothing, RecordRow, Rows, Toolbar } from "./parts";
+import { dataOf, Heading, RecordRow, Rows, Toolbar } from "./parts";
 
 type View = "installed" | "available" | "outdated";
 const RATINGS = [
@@ -118,15 +119,15 @@ export function Loras() {
         <For
           each={shown()}
           fallback={
-            <Nothing noun="LoRAs" filtered={!!q().trim()}>
-              {
-                {
-                  installed: "No LoRAs installed yet.",
-                  available: "No LoRAs available.",
-                  outdated: "Every LoRA is up to date.",
-                }[view()]
-              }
-            </Nothing>
+            <Empty class="col-span-full">
+              {q().trim()
+                ? "No LoRAs match."
+                : {
+                    installed: "No LoRAs installed yet.",
+                    available: "No LoRAs available.",
+                    outdated: "Every LoRA is up to date.",
+                  }[view()]}
+            </Empty>
           }
         >
           {(l) => (

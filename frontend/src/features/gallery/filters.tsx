@@ -17,7 +17,7 @@ export function FilterPanel(props: {
   return (
     <Popup
       title="Filters"
-      class="w-[30rem]"
+      class="w-128"
       trigger={props.trigger}
       placement="bottom-end"
       footer={(close) => (

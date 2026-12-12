@@ -89,7 +89,7 @@ export function CardFace(props: FaceProps) {
         style={{ "container-type": "size" }}
       >
         <div
-          class="relative max-h-full overflow-hidden rounded-lg bg-surface shadow-[0_12px_40px_rgb(0_0_0/0.35)]"
+          class="relative max-h-full overflow-hidden rounded-lg bg-surface shadow-overlay"
           style={{
             width: `min(100cqw, 100cqh * ${props.ratio})`,
             "aspect-ratio": String(props.ratio),

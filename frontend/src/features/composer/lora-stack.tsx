@@ -132,7 +132,7 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                                 : [...(l.triggers ?? []), t],
                             })
                           }
-                          class="rounded-full border border-border px-2.5 py-1 text-xs text-muted aria-pressed:border-foreground aria-pressed:text-foreground"
+                          class="rounded-md border border-border px-2.5 py-1 text-xs text-muted aria-pressed:border-foreground aria-pressed:text-foreground"
                         >
                           {t}
                         </button>

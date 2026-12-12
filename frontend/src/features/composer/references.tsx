@@ -44,7 +44,7 @@ export function ReferencesChip() {
         </Show>
       }
       text={refs().length ? `References · ${refs().length}` : "References"}
-      class="w-[28rem]"
+      class="w-112"
     >
       {(close) => <Picker roles={roles()} close={close} />}
     </Chip>

@@ -91,7 +91,7 @@ export function Queue(props: { class: string }) {
         </Loading>
       }
       placement="bottom-end"
-      class="w-[26rem]"
+      class="w-112"
       trigger={(p) => (
         <button
           {...p}

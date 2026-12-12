@@ -12,6 +12,7 @@ import {
 import { useQueueState } from "../../../queries/jobs";
 import { modelName, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
+import { Empty } from "../../../ui/empty";
 import { Icon } from "../../../ui/icon";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
@@ -96,11 +97,7 @@ export function Unfinished() {
         />
       }
     >
-      <Preview
-        items={shown()}
-        limit={6}
-        fallback={<p class="py-4 text-sm text-muted">Nothing here.</p>}
-      >
+      <Preview items={shown()} limit={6} fallback={<Empty>Nothing here.</Empty>}>
         {(j) => (
           <div class="flex min-h-14 items-center gap-3 py-2">
             <div class="min-w-0 flex-1">
