@@ -26,6 +26,8 @@ type Job struct {
 	Temporary bool `json:"-"`
 	// RetryAt is when Studio runs a failed job again by itself, in Unix milliseconds; unset when it won't.
 	RetryAt int64 `json:"retryAt,omitempty"`
+	// RetryAttempts counts the automatic retries before this job in its lineage.
+	RetryAttempts int `json:"-"`
 	// Origin, OriginRef and OriginDetail say who asked for the work, as on Media, which its results keep.
 	Origin       string `json:"origin"`
 	OriginRef    string `json:"originRef,omitempty"`
@@ -109,7 +111,7 @@ const jobFields = `id, account_id, kind, provider, model, parent_id, status, pro
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
-	temporary`
+	temporary, retry_at, retry_attempts`
 const jobColumns = jobFields + ", request, lora_triggers, upscale_after, enhance"
 const jobSummaryColumns = jobFields + ", 'null', '{}', 0, ''"
 
@@ -120,7 +122,7 @@ func scanJob(row scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.QueuePosition, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &request, &triggers, &j.UpscaleAfter, &j.Enhance)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &request, &triggers, &j.UpscaleAfter, &j.Enhance)
 	if err != nil {
 		return j, err
 	}
@@ -340,6 +342,29 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 		j.Status, j.Progress, j.Error, j.RadianceID, j.Temporary, time.Now().UnixMilli(), j.ID, j.AccountID))
 	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance
 	return updated, err
+}
+
+// ScheduleRetry marks a failed job to run again at the given time, unless its lineage has already
+// had limit automatic retries, and returns how many it had.
+func (s *Store) ScheduleRetry(ctx context.Context, id int64, at time.Time, limit int) (attempts int, ok bool, err error) {
+	err = s.write.QueryRowContext(ctx, "UPDATE jobs SET retry_at = ? WHERE id = ? AND retry_attempts < ? RETURNING retry_attempts",
+		at.UnixMilli(), id, limit).Scan(&attempts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return attempts, err == nil, err
+}
+
+// SetRetry records a job's automatic retries: when it runs again, if it waits to, and how many its
+// lineage has had.
+func (s *Store) SetRetry(ctx context.Context, id, at int64, attempts int) error {
+	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET retry_at = ?, retry_attempts = ? WHERE id = ?", at, attempts, id)
+	return err
+}
+
+// RetryingJobs are the failed jobs whose automatic retry is waiting.
+func (s *Store) RetryingJobs(ctx context.Context) ([]Job, error) {
+	return s.jobs(ctx, jobSummaryColumns, "WHERE status = 'failed' AND retry_at > 0 AND archived_at IS NULL")
 }
 
 // RetargetJob moves a running job to another provider, kind, model, request, enhancement and
