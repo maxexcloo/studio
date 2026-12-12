@@ -1,6 +1,7 @@
 import type PhotoSwipe from "photoswipe";
 import type { PhotoSwipeOptions, SlideData } from "photoswipe";
 import { createSignal } from "solid-js";
+import { toast } from "solid-sonner";
 
 import { displayUrl, fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -47,8 +48,9 @@ export function slideContent(
     if (e.content.type !== "video") return;
     e.preventDefault();
     const active = !!e.content.slide?.isActive;
+    const src = e.content.data.src!;
     const v = Object.assign(document.createElement("video"), {
-      src: e.content.data.src!,
+      src,
       poster: e.content.data.msrc!,
       muted: sound.muted,
       loop: true,
@@ -56,6 +58,11 @@ export function slideContent(
       preload: Math.abs(e.content.index - viewer.currIndex) <= 1 ? "auto" : "metadata",
       autoplay: active,
     });
+    // A neighbour that fails says nothing until it is the one shown.
+    v.addEventListener(
+      "error",
+      () => e.content.slide?.isActive && toast.error("This video couldn't be loaded.", { id: src }),
+    );
     v.className = "pointer-events-none size-full object-contain";
     e.content.element = document.createElement("div");
     e.content.element.dataset.media = "";
