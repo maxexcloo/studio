@@ -115,9 +115,10 @@ export function WorkTile(props: {
                   e.stopPropagation();
                   props.onClear();
                 }}
-                class="button button--ghost button--sm"
+                class="button button--secondary button--sm"
               >
-                Clear
+                <Icon of={X} class="size-3.5" />
+                <span class="max-md:sr-only">Clear</span>
               </button>
             </div>
           </div>
