@@ -52,7 +52,8 @@ type Queue struct {
 }
 
 type run struct {
-	// paced and model are the job's as it launched, readable under q.mu alone.
+	// paced and model are the job's as it launched, readable under q.mu alone; paced clears once
+	// Radiance has finished the request, while Studio still saves its results.
 	paced      bool
 	model      string
 	cancel     context.CancelFunc
@@ -272,6 +273,17 @@ func (q *Queue) modelBusy(job store.Job) bool {
 	return false
 }
 
+// freeModel lets the next request on a run's model start while Studio saves the run's results.
+func (q *Queue) freeModel(active *run) {
+	q.mu.Lock()
+	paced := active.paced
+	active.paced = false
+	q.mu.Unlock()
+	if paced {
+		q.wg.Go(q.releaseNext)
+	}
+}
+
 // releaseNext starts the waiting jobs whose model is now free, the account's own work first.
 func (q *Queue) releaseNext() {
 	if err := q.releaseJobs(q.ctx, q.db.ReleasableAll); err != nil && q.ctx.Err() == nil {
@@ -393,6 +405,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	if q.ctx.Err() != nil {
 		return q.ctx.Err()
 	}
+	q.freeModel(active)
 	upscale := job.UpscaleAfter
 	if err == nil {
 		job, err = q.files.Commit(ctx, job, batch)
