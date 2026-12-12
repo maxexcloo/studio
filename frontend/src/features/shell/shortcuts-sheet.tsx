@@ -20,7 +20,7 @@ const Keys = (props: { keys: string }) => (
         .replace("Mod", navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl")
         .split(/(?<=\S) or /)}
     >
-      {(k) => <kbd class="kbd">{k}</kbd>}
+      {(k) => <kbd class="kbd">{k === " " ? "Space" : k}</kbd>}
     </For>
   </span>
 );
