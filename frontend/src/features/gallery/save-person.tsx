@@ -75,7 +75,7 @@ function Dialog(props: { ids: number[]; onClose: () => void }) {
               )}
             </For>
             <Button size="sm" variant="ghost" disabled={ideas.isPending} onClick={suggest}>
-              {ideas.isPending ? "Thinking…" : "More Names"}
+              More Names
             </Button>
           </div>
         </Show>
