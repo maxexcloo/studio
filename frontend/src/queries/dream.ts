@@ -233,5 +233,6 @@ export const useReviewJudge = (
             params: { id: String(id) },
             body: { verdict: undo ? "neutral" : action === "like" ? "star" : "hide" },
           }),
+    scope: { id: "review-verdicts" },
     onError: (e, { id, action, undo }) => isDecided(e) || onFail(id, action, undo),
   }));
