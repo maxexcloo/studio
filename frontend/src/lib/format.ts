@@ -18,6 +18,8 @@ export function dayLabel(t: number) {
   return (new Date(t).getFullYear() === new Date().getFullYear() ? date : dateYear).format(t);
 }
 export const timeLabel = (t: number) => time.format(t);
+/** "6 Dec". */
+export const shortDate = (t: Date) => date.format(t);
 export const dateTime = (t: number) => `${timeLabel(t)}, ${dayLabel(t)}`;
 
 /** "now", "5m", "3h", "2d": compact ages for lists. */

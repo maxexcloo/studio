@@ -1,10 +1,9 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
-import { count } from "../../lib/format";
+import { count, shortDate } from "../../lib/format";
 
 type Day = { period: string; items: number };
-const label = (period: string) =>
-  new Date(`${period}T12:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
+const label = (period: string) => shortDate(new Date(`${period}T12:00`));
 
 /**
  * The date scrubber: a density track of results per day down the right edge. Dragging shows the
@@ -38,9 +37,12 @@ export function Scrubber(props: {
     const r = track.getBoundingClientRect();
     return dayOf(Math.max(0, (y - r.top) / r.height));
   };
+  // Scrolling announces on every event; only another day changes the slider's value.
+  let announced = "";
   const announce = (i: number) => {
     const d = props.days[i];
-    if (!d) return;
+    if (!d || announced === `${i} ${d.period}`) return;
+    announced = `${i} ${d.period}`;
     track.setAttribute("aria-valuenow", String(i));
     track.setAttribute("aria-valuetext", label(d.period));
   };
