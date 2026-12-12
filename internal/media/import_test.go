@@ -56,4 +56,8 @@ func TestReceiveMeasuresJPEGWithLargeMetadata(t *testing.T) {
 	if item.Width != 7 || item.Height != 5 {
 		t.Fatalf("size = %d×%d, want 7×5", item.Width, item.Height)
 	}
+	again, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(raw)), account.ID, "big.png", store.Origin{})
+	if err != nil || again.ID != item.ID {
+		t.Fatalf("the same upload again = %d, %v; want item %d", again.ID, err, item.ID)
+	}
 }
