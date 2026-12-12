@@ -79,6 +79,9 @@ type run struct {
 	timedOut bool
 	// heard is when Radiance last reported on the run, in Unix nanoseconds.
 	heard atomic.Int64
+	// lapsed ends once the run goes its deadline without a word from Radiance, or Studio stops; a
+	// submit outlives a cancel, to learn the ID to cancel, but not the deadline.
+	lapsed context.Context
 }
 
 func (r *run) hear() { r.heard.Store(time.Now().UnixNano()) }
@@ -455,6 +458,9 @@ func (q *Queue) runWithin(ctx context.Context, active *run, provider Provider, j
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	lapsed, lapse := context.WithCancel(q.ctx)
+	defer lapse()
+	active.lapsed = lapsed
 	active.hear()
 	go func() {
 		ticker := time.NewTicker(limit / 60)
@@ -469,6 +475,7 @@ func (q *Queue) runWithin(ctx context.Context, active *run, provider Provider, j
 					active.timedOut = true
 					active.mu.Unlock()
 					cancel()
+					lapse()
 					return
 				}
 			}
