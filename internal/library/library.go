@@ -142,8 +142,10 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 		}
 		if settings.Kind == job.Route() {
 			for key, value := range settings.Defaults {
-				// A video's target frames it, which Radiance refuses beside a size.
-				if _, set := params[key]; !set && (key != "size" || params["target"] == nil) {
+				// A video's target frames it, which Radiance refuses beside a size. A video card
+				// states no step count and some run only their trained schedule, so a video takes
+				// steps only when the request sets them.
+				if _, set := params[key]; !set && (key != "size" || params["target"] == nil) && (key != "num_inference_steps" || settings.Kind != "video") {
 					params[key] = value
 				}
 			}
