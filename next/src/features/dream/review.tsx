@@ -4,16 +4,9 @@ import type { StoreMedia } from "studio-web/types";
 
 import { optimistic } from "../../queries/client";
 import { useReviewJudge, type ReviewAction } from "../../queries/dream";
+import { useModels, modelName } from "../../queries/models";
 import { holdSwipes, page } from "../shell/pages";
 import { Deck, type DeckCard } from "./deck";
-
-const deckCard = (m: StoreMedia): DeckCard => ({
-  id: m.id,
-  kind: m.kind,
-  prompt: m.prompt,
-  caption: m.model,
-  media: [m],
-});
 
 const ACTIONS = { accept: "skip", dislike: "dislike", like: "like" } as const;
 
@@ -29,6 +22,14 @@ export function Review(props: {
   onLow?: () => void;
 }) {
   holdSwipes(untrack(() => props.page));
+  const models = useModels();
+  const deckCard = (m: StoreMedia): DeckCard => ({
+    id: m.id,
+    kind: m.kind,
+    prompt: m.prompt,
+    caption: modelName(models.data, m.model),
+    media: [m],
+  });
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
   const judge = optimistic(
     useReviewJudge((id, action, undo) =>

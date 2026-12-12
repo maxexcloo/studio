@@ -16,6 +16,7 @@ import type { DreamCard, DreamProject, StoreMedia } from "studio-web/types";
 import { thumbUrl } from "../../api/media";
 import { dateTime } from "../../lib/format";
 import { useCardNotes, useMoreLikeThis, useVariations } from "../../queries/dream";
+import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
@@ -45,6 +46,7 @@ export function Details(props: {
   onReport: () => void;
 }) {
   const navigate = useNavigate();
+  const models = useModels();
   const notes = useCardNotes();
   const more = useMoreLikeThis();
   const variations = useVariations();
@@ -68,7 +70,7 @@ export function Details(props: {
           <Row label="Source">{sourceLabel(props.card)}</Row>
           <Row label="Project">{props.project?.name}</Row>
           <Row label="Person">{props.project?.person}</Row>
-          <Row label="Model">{modelOf(props.card)}</Row>
+          <Row label="Model">{modelOf(props.card, models.data)}</Row>
           <Row label="Score">{aiScore(props.card)}</Row>
           <Row label="Failed">{props.card.error}</Row>
         </dl>
