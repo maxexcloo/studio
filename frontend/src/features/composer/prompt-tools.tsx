@@ -4,10 +4,9 @@ import { createSignal } from "solid-js";
 import { copy } from "../../lib/clipboard";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { draft, updateDraft } from "./draft";
-import { FieldClear } from "./field-clear";
+import { draft } from "./draft";
 
-/** Copy and Clear for the prompt alone, which Clear in the actions row doesn't do. */
+/** Copy for the prompt; Clear in the actions row clears the draft. */
 export function PromptTools() {
   const [copied, setCopied] = createSignal(false);
   return (
@@ -25,11 +24,6 @@ export function PromptTools() {
       >
         <Icon of={copied() ? Check : Copy} />
       </Button>
-      <FieldClear
-        label="Prompt"
-        value={draft().prompt}
-        onChange={(prompt) => updateDraft({ prompt })}
-      />
     </>
   );
 }

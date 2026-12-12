@@ -19,6 +19,7 @@ import { useCardNotes, useMoreLikeThis, useVariations } from "../../queries/drea
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { DialogFooter } from "../../ui/modal";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { setHandover } from "../chat/links";
@@ -74,7 +75,17 @@ export function Details(props: {
     navigate(path);
   };
   return (
-    <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Details" placement="right">
+    <Sheet
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      title="Details"
+      placement="right"
+      footer={
+        <DialogFooter>
+          <Button onClick={() => props.onOpenChange(false)}>Done</Button>
+        </DialogFooter>
+      }
+    >
       <section class="space-y-1">
         <h3 class="text-xs text-muted">Why Dream Made This</h3>
         <p class="text-sm">{props.card.reason}</p>
@@ -146,7 +157,7 @@ export function Details(props: {
                       ]
                     : []),
                   {
-                    label: "Ask About This",
+                    label: "Chat About This",
                     icon: MessageSquare,
                     run: () => {
                       setHandover({
@@ -187,7 +198,7 @@ export function Details(props: {
                       ]
                     : []),
                   {
-                    label: "Report…",
+                    label: "Report",
                     icon: Flag,
                     run: () => {
                       props.onOpenChange(false);

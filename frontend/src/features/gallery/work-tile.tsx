@@ -89,10 +89,10 @@ export function WorkTile(props: {
                     e.stopPropagation();
                     props.onRetry();
                   }}
-                  class="button button--secondary button--sm"
+                  class="button button--secondary button--sm max-md:w-11 max-md:px-0"
                 >
                   <Icon of={RotateCcw} class="size-3.5" />
-                  Retry
+                  <span class="max-md:sr-only">Retry</span>
                 </button>
               </Show>
               <Show when={composerKind(props.job.kind)}>
@@ -103,10 +103,10 @@ export function WorkTile(props: {
                     fromJob(props.job);
                     navigate("/create");
                   }}
-                  class="button button--secondary button--sm"
+                  class="button button--secondary button--sm max-md:w-11 max-md:px-0"
                 >
                   <Icon of={PencilLine} class="size-3.5" />
-                  Edit
+                  <span class="max-md:sr-only">Edit</span>
                 </button>
               </Show>
               <button
@@ -115,9 +115,11 @@ export function WorkTile(props: {
                   e.stopPropagation();
                   props.onClear();
                 }}
-                class="button button--ghost button--sm"
+                aria-label="Clear"
+                title="Clear"
+                class="button button--secondary button--sm button--icon-only"
               >
-                Clear
+                <Icon of={X} class="size-3.5" />
               </button>
             </div>
           </div>

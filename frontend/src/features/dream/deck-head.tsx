@@ -29,16 +29,20 @@ export const KINDS = [
 /** Images or Videos, remembered, with the cards ready in each when the deck shows them. */
 export function KindSwitch(props: { ready?: boolean }) {
   const count = useDreamCount();
+  // Stable objects with live counts: new ones would rebuild the tabs and strand the indicator.
+  const options = KINDS.map((k) => ({
+    ...k,
+    get count() {
+      return props.ready ? count.data[k.value].ready : undefined;
+    },
+  }));
   return (
     <TabList
       label="Kind"
       compact
       value={prefs.kind}
       onChange={(kind) => savePrefs({ kind })}
-      options={KINDS.map((k) => ({
-        ...k,
-        count: props.ready ? count.data[k.value].ready : undefined,
-      }))}
+      options={options}
     />
   );
 }

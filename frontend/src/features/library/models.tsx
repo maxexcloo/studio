@@ -219,7 +219,12 @@ export function Models() {
       </Rows>
       <Show when={card()}>
         {(m) => (
-          <Modal open onOpenChange={() => setCard(undefined)} title={m().id} size="lg">
+          <Modal
+            open
+            onOpenChange={() => setCard(undefined)}
+            title={modelName(names.data, m().id)}
+            size="lg"
+          >
             <div class="space-y-3 px-6 pb-5 text-sm">
               <p class="text-muted">Radiance owns this card; Studio shows it as it is.</p>
               <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
