@@ -377,3 +377,32 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Accou
 		Metadata *media.AIMetadata `json:"metadata"`
 	}{found})
 }
+
+// share resolves a Reddit share link, /r/<subreddit>/s/<code>, to its post: Redlib follows Reddit's
+// redirect for it and answers with the post's own address.
+func (s *service) share(w http.ResponseWriter, r *http.Request, _ store.Account) {
+	subreddit, code := r.URL.Query().Get("subreddit"), r.URL.Query().Get("code")
+	if !community.MatchString(subreddit) || !shareCode.MatchString(code) {
+		plugin.Problem(w, 400, "Choose a Reddit share link")
+		return
+	}
+	to, err := s.client.Redirect(r.Context(), "/r/"+subreddit+"/s/"+code)
+	if err != nil {
+		slog.Warn("Redlib request failed", "error", err)
+		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
+		return
+	}
+	target, _ := url.Parse(to)
+	if target == nil {
+		target = &url.URL{}
+	}
+	found := permalink.FindStringSubmatch(target.Path)
+	if found == nil {
+		plugin.Problem(w, 404, "Reddit has no post for that share link")
+		return
+	}
+	plugin.JSON(w, 200, struct {
+		ID        string `json:"id"`
+		Subreddit string `json:"subreddit"`
+	}{found[2], found[1]})
+}

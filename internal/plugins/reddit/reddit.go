@@ -38,6 +38,7 @@ type service struct {
 
 var community = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 var postID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
+var shareCode = regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`)
 
 // mediaPath is a post's image or video as Redlib proxies it.
 var mediaPath = regexp.MustCompile(`^/(?:img|packaged|preview|redgifs|vid)/[^?#]+(?:\?[^#]*)?$`)
@@ -75,6 +76,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "DELETE", Path: "/feeds/{id}", Handler: s.deleteFeed},
 			{Method: "GET", Path: "/listing", Handler: s.listing},
 			{Method: "GET", Path: "/metadata", Handler: s.metadata},
+			{Method: "GET", Path: "/share", Handler: s.share},
 			{Method: "GET", Path: "/site", Handler: s.site},
 			{Method: "GET", Path: "/file/{path...}", Handler: s.file},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},

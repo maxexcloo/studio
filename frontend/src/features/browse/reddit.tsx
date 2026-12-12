@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
-import { useRedditListing, useRedditPost } from "../../queries/browse";
+import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Empty, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -44,6 +44,7 @@ export default function Reddit() {
   });
   const listing = useRedditListing(path);
   const post = useRedditPost(linked);
+  const share = useResolveShare();
   const posts = () => listing.data?.pages.flatMap((p) => p.items ?? []) ?? [];
   const go = (to: string) => {
     setPlace(to);
@@ -56,6 +57,11 @@ export default function Reddit() {
     const link = redditLink(text());
     if (!link) setQ(text().trim());
     else if ("post" in link) setLinked(link.post);
+    else if ("share" in link)
+      void share.mutate(link.share).then(
+        (resolved) => setLinked(resolved),
+        () => {},
+      );
     else {
       go(link.place);
       if (isSort(link.sort)) setSort(link.sort);

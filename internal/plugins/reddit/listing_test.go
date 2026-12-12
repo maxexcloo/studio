@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestFeedPathsFollowRedlibsRoutes(t *testing.T) {
@@ -124,5 +125,32 @@ func TestRedlibsSameHostRedirectIsFollowed(t *testing.T) {
 	}
 	if _, err := client.Download(context.Background(), redlib.URL+"/away", nil); err == nil {
 		t.Error("a redirect to another host was followed")
+	}
+}
+
+func TestShareLinksResolveToTheirPost(t *testing.T) {
+	redlib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/r/birds/s/AbC123" {
+			http.Redirect(w, r, "/r/birds/comments/heron1/a_heron/", http.StatusFound)
+			return
+		}
+		io.WriteString(w, "no redirect")
+	}))
+	defer redlib.Close()
+	client, err := remote.New(redlib.URL, "", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{client: client}
+	for query, want := range map[string]string{
+		"subreddit=birds&code=AbC123": `{"id":"heron1","subreddit":"birds"}`,
+		"subreddit=birds&code=nope":   "Reddit has no post",
+		"subreddit=bi/rds&code=AbC12": "Choose a Reddit share link",
+	} {
+		rec := httptest.NewRecorder()
+		s.share(rec, httptest.NewRequest("GET", "/share?"+query, nil), store.Account{})
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("share(%q) = %d %s; want %s", query, rec.Code, rec.Body.String(), want)
+		}
 	}
 }

@@ -1,7 +1,7 @@
 // Stands in for Studio's Redlib: its listings' and posts' RSS, which Studio lists natively, and
 // post media under /img/: `gone` media is missing, `slow` media takes a moment and the flock's
-// first picture carries Automatic1111's settings. Each post's own
-// feed holds one comment. Specs never reach Reddit or Redlib.
+// first picture carries Automatic1111's settings. The share link /r/birds/s/Heron1x leads to the
+// first post. Each post's own feed holds one comment. Specs never reach Reddit or Redlib.
 import { once } from "node:events";
 import { type ServerResponse, createServer } from "node:http";
 import { crc32 } from "node:zlib";
@@ -58,6 +58,9 @@ function withParameters(image: Buffer, parameters: string) {
 }
 
 function serve(path: string, response: ServerResponse) {
+  // A share link redirects to its post, as Redlib does after following Reddit's own redirect.
+  if (path === "/r/birds/s/Heron1x")
+    return void response.writeHead(302, { location: "/r/birds/comments/heron1/post/" }).end();
   const thread = /^\/(?:r\/birds\/)?comments\/(\w+)\.rss$/.exec(path);
   const post = thread && posts.find(({ id }) => id === thread[1]);
   if (post) return feed(response, [commentItem(post.title), postItem(post)]);
