@@ -3,6 +3,8 @@ import { createEffect, Show } from "solid-js";
 import type { DreamCard } from "../../api/types.gen";
 import { mediaOf, prefetchCards, useCards, useVerdict } from "../../queries/dream";
 import { useProjects } from "../../queries/dream-projects";
+import { useQueueJobs } from "../../queries/jobs";
+import { useMarks } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { page } from "../shell/pages";
 import { AskSheet } from "./ask";
@@ -11,6 +13,7 @@ import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty } from "./deck-empty";
 import { useUndoLast } from "./deck-head";
 import { Details } from "./details";
+import { useDeckMenus } from "./menus";
 import { dropJudged, lastJudged, prefs, pushJudged, revive } from "./state";
 import { feedback } from "./verdict";
 
@@ -21,6 +24,18 @@ export function DreamDeck() {
   const projects = useProjects();
   const verdict = useVerdict(dropJudged);
   const undo = useUndoLast();
+  const menus = useDeckMenus();
+  const marks = useMarks();
+  const queue = useQueueJobs();
+  const sent = new Set<number>();
+  // A new version of the shown card is on its way, so judging waits for it.
+  const making = (card?: DreamCard) =>
+    !!card &&
+    (queue.isSuccess ? (queue.data ?? []) : []).some(
+      (j) =>
+        (j.status === "queued" || j.status === "running") &&
+        mediaOf(card).some((m) => m.id === j.parentId),
+    );
   const projectOf = (id?: number) => projects.data.find((p) => p.id === id);
   const deckCard = (c: DreamCard): DeckCard => ({
     id: c.id,
@@ -36,6 +51,16 @@ export function DreamDeck() {
       <Deck
         cards={cards.isSuccess ? cards.data.map(deckCard) : []}
         empty={<DeckEmpty />}
+        hold={making(cards.data[0])}
+        menus={(card, media) => {
+          const dream = cards.data.find((c) => c.id === card.id);
+          return dream && menus(dream, media);
+        }}
+        onShown={(m) => {
+          if (m.viewedAt || sent.has(m.id)) return;
+          sent.add(m.id);
+          void marks.mutate({ id: m.id, marks: { viewed: true } });
+        }}
         active={page() === "dream"}
         canUndo={!!lastJudged(prefs.kind)}
         onUndo={undo}

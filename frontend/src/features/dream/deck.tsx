@@ -9,6 +9,7 @@ import { openReport } from "../viewer/report";
 import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
 import { Behind, Front } from "./deck-stage";
+import type { DeckMenus } from "./menus";
 import { flyOff, swipe, type Fling, type Stamps } from "./swipe";
 import type { Mark, Reason, Verdict } from "./verdict";
 
@@ -58,6 +59,11 @@ export function Deck(props: {
   /** Review: Skip in place of Accept, and no reasons for Dislike. */
   review?: boolean;
   details?: DeckDetails;
+  menus?: (card: DeckCard, media: StoreMedia) => DeckMenus | undefined;
+  /** Called with each result as it shows. */
+  onShown?: (media: StoreMedia) => void;
+  /** Verdicts wait, as while a new version of the card is being made. */
+  hold?: boolean;
   children?: JSX.Element;
 }) {
   const card = () => props.cards[0];
@@ -107,9 +113,15 @@ export function Deck(props: {
     setBare(false);
     setOriginal(false);
   };
+  const unfling = () => {
+    if (!front) return;
+    for (const el of [front, ...Object.values(stamps)]) el.style.removeProperty("opacity");
+    front.style.removeProperty("transform");
+  };
   const judge = (action: Verdict, reason?: Reason) => {
     const c = card();
     if (!c) return;
+    if (props.hold) return unfling();
     const judged = {
       focus: focus(),
       marks: Object.fromEntries(ids().map((id) => [id, { ...marks[id] }])),
@@ -117,8 +129,7 @@ export function Deck(props: {
     };
     if (front) {
       flyOff(front, FLINGS[action], flight);
-      for (const el of [front, ...Object.values(stamps)]) el.style.removeProperty("opacity");
-      front.style.removeProperty("transform");
+      unfling();
     }
     reset();
     props.onJudge(c, action, judged);
@@ -133,6 +144,13 @@ export function Deck(props: {
       for (const [mid, m] of Object.entries(back.marks)) mark(Number(mid), m);
     },
   );
+  createEffect(
+    () => (props.active ? media()[focus()] : undefined),
+    (m) => {
+      if (m) props.onShown?.(m);
+    },
+  );
+  const step = (by: number) => setFocus((f) => Math.max(0, Math.min(ids().length - 1, f + by)));
   const report = () => {
     const m = media()[focus()];
     if (m) openReport(m);
@@ -237,7 +255,8 @@ export function Deck(props: {
           review={props.review}
           canUndo={props.canUndo}
           undo={props.onUndo}
-          disabled={!card()}
+          disabled={!card() || !!props.hold}
+          menus={card() && media()[focus()] ? props.menus?.(card()!, media()[focus()]) : undefined}
           liked={!!marks[ids()[focus()]]?.liked}
           dislike={(r) => judge("dislike", r)}
           like={() => judge("like")}
@@ -253,6 +272,11 @@ export function Deck(props: {
           dislike={() => judge("dislike")}
           undo={props.onUndo}
           pick={pick}
+          pickShown={() => pick(focus())}
+          pickAll={pickAll}
+          step={step}
+          review={props.review}
+          back={() => setBare(false)}
           chrome={() => setBare((b) => !b)}
           details={() => props.details && setDetails(true)}
         />

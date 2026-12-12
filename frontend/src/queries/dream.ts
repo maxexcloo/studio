@@ -4,7 +4,12 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api, StudioError } from "../api/client";
 import { displayUrl, fileUrl, posterUrl } from "../api/media";
-import type { DreamCard, DreamFeedbackInput, DreamPersonalInput } from "../api/types.gen";
+import type {
+  DreamAllocationInput,
+  DreamCard,
+  DreamFeedbackInput,
+  DreamPersonalInput,
+} from "../api/types.gen";
 import {
   dreamKeys,
   dreamQueries,
@@ -195,6 +200,12 @@ export const useSaveDreamSettings = () =>
       api.request("PUT /api/plugins/dream/settings", { body: patch }),
     onSettled: refreshCounts,
   }));
+export const useSaveAllocation = () =>
+  useMutation(() => ({
+    mutationFn: (body: DreamAllocationInput) =>
+      api.request("PUT /api/plugins/dream/allocation", { body }),
+    onSettled: refreshCounts,
+  }));
 /** Notes a visit; projects count what arrived since the visit before. */
 export const recordVisit = () =>
   api
@@ -222,5 +233,6 @@ export const useReviewJudge = (
             params: { id: String(id) },
             body: { verdict: undo ? "neutral" : action === "like" ? "star" : "hide" },
           }),
+    scope: { id: "review-verdicts" },
     onError: (e, { id, action, undo }) => isDecided(e) || onFail(id, action, undo),
   }));

@@ -1,8 +1,8 @@
 import { Lock } from "lucide";
-import { createSignal, Loading, Show } from "solid-js";
+import { createSignal, For, Loading, Show } from "solid-js";
 
 import type { DreamPersonal } from "../../api/types.gen";
-import { useDreamState, useSaveDreamSettings } from "../../queries/dream";
+import { useDreamState, useSaveAllocation, useSaveDreamSettings } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { Slider } from "../../ui/slider";
@@ -35,6 +35,21 @@ function Fields() {
   const [local, setLocal] = createSignal<Partial<DreamPersonal>>({});
   const value = <K extends keyof DreamPersonal>(key: K) =>
     (local()[key] ?? state.data.settings[key]) as DreamPersonal[K];
+  const allocate = useSaveAllocation();
+  const [limits, setLimits] = createSignal<Partial<Record<"imageLimit" | "videoLimit", number>>>(
+    {},
+  );
+  const limit = (key: "imageLimit" | "videoLimit") =>
+    limits()[key] ?? state.data.allocation[key] ?? state.data.limits[key];
+  let limitTimer = 0;
+  const setLimit = (key: "imageLimit" | "videoLimit", v: number) => {
+    setLimits((l) => ({ ...l, [key]: v }));
+    clearTimeout(limitTimer);
+    limitTimer = window.setTimeout(() => {
+      const clear = () => setLimits({});
+      void allocate.mutate(limits()).then(clear, clear);
+    }, 400);
+  };
   const locked = (key: keyof DreamPersonal) => state.data.locked?.includes(key);
   let timer = 0;
   // Sliders save once they settle; switches save at once.
@@ -95,8 +110,19 @@ function Fields() {
       <h3 class="pt-4 text-xs text-muted">Videos</h3>
       <Range name="targetLength" label="Target Length" min={2} max={10} unit=" s" />
       <h3 class="pt-4 text-xs text-muted">Daily Limits</h3>
-      <LockedRow label="Images" value={`${state.data.limits.imageLimit} a day`} />
-      <LockedRow label="Videos" value={`${state.data.limits.videoLimit} a day`} />
+      <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
+        {([key, label]) => (
+          <Slider
+            label={label}
+            value={limit(key)}
+            min={0}
+            max={state.data.limits[key]}
+            format={(v) => `${v} a day`}
+            onChange={(v) => setLimit(key, v)}
+          />
+        )}
+      </For>
+      <p class="text-xs text-muted">Up to your administrator's daily limits.</p>
     </div>
   );
 }

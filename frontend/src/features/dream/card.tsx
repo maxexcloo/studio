@@ -171,6 +171,6 @@ const Still = (props: { media: StoreMedia }) => (
     alt={props.media.title}
     draggable="false"
     decoding="async"
-    class="size-full object-cover select-none"
+    class="size-full object-contain select-none"
   />
 );
