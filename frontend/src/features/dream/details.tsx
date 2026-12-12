@@ -57,6 +57,18 @@ export function Details(props: {
     clearTimeout(timer);
     timer = window.setTimeout(() => notes.mutate({ id: props.card.id, text: v }), 600);
   };
+  const styles = () => {
+    const inputs = props.card.inputs;
+    return inputs && typeof inputs === "object" && !Array.isArray(inputs)
+      ? (inputs.styles as string | undefined)
+      : undefined;
+  };
+  const review = () => {
+    const c = props.card.choices?.find((x) => x.mediaId === props.media?.id);
+    return c?.aiScore === undefined
+      ? undefined
+      : [`${c.aiScore}/10`, c.aiNote].filter(Boolean).join(" · ");
+  };
   const go = (path: string) => {
     props.onOpenChange(false);
     navigate(path);
@@ -70,8 +82,10 @@ export function Details(props: {
           <Row label="Source">{sourceLabel(props.card)}</Row>
           <Row label="Project">{props.project?.name}</Row>
           <Row label="Person">{props.project?.person}</Row>
+          <Row label="Styles">{styles()}</Row>
           <Row label="Model">{modelOf(props.card, models.data)}</Row>
           <Row label="Score">{aiScore(props.card)}</Row>
+          <Row label="Dream's Review">{review()}</Row>
           <Row label="Failed">{props.card.error}</Row>
         </dl>
         <Show when={props.card.sourceId}>

@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import { Match, Show, Switch } from "solid-js";
 
 import { useDreamCount, useDreamState, useSaveDreamSettings } from "../../queries/dream";
@@ -12,7 +13,8 @@ import { prefs, savePrefs } from "./state";
 export function DeckEmpty() {
   const state = useDreamState();
   const count = useDreamCount();
-  const me = useMe();
+  const me = useMe(),
+    navigate = useNavigate();
   const save = useSaveDreamSettings();
   const kind = () => count.data[prefs.kind];
   const quota = () => state.data[prefs.kind];
@@ -30,8 +32,19 @@ export function DeckEmpty() {
   return (
     <Switch>
       <Match when={!state.data.settings.enabled}>
-        <Empty action={<Button onClick={() => save.mutate({ enabled: true })}>Turn On</Button>}>
+        <Empty
+          action={
+            !state.data.locked?.includes("enabled") ? (
+              <Button onClick={() => save.mutate({ enabled: true })}>Turn On</Button>
+            ) : isAdmin(me) ? (
+              <Button onClick={() => navigate("/settings/dream-policy")}>Open Dream Policy</Button>
+            ) : undefined
+          }
+        >
           Dream is off, so nothing new is being made.
+          {state.data.locked?.includes("enabled") && !isAdmin(me)
+            ? " An administrator controls this."
+            : ""}
         </Empty>
       </Match>
       <Match when={state.data.paused}>
