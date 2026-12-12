@@ -8,6 +8,7 @@ import {
   promptField,
   searchGallery,
   swipe,
+  matching,
   tile,
   viewerReady,
 } from "./helpers";
@@ -134,11 +135,13 @@ test("The prompt field runs the viewer's edited prompt @shared", async ({ page, 
 });
 
 test("Edit's Model is remembered across items", async ({ page, request }) => {
+  // The composer behind the viewer has an Edit of its own, so the bar's is found by its menu.
+  const edit = page.locator('[data-menu="edit"]');
   await view(page, request);
-  await action(page, "Edit").click();
+  await edit.click();
   await page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }).click();
   await view(page, request);
-  await action(page, "Edit").click();
+  await edit.click();
   await expect(
     page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }),
   ).toBeChecked();
@@ -150,6 +153,7 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
 }) => {
   const prompt = unique("A counted reed");
   await generate(request, { prompt, count: 3 });
+  const [first] = await matching(request, prompt);
   // One page of two that fails to continue, so the gallery has loaded fewer items than match.
   await page.route(/\/api\/media\?/, async (route) => {
     const url = new URL(route.request().url());
@@ -160,7 +164,7 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   await open(page, "/images");
   await searchGallery(page, prompt);
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
-  await page.locator('[role="button"][data-id]').first().click();
+  await tile(page, first!).click();
   await expect(page.getByRole("status", { name: "Current Result", exact: true })).toHaveText(
     "1 / 3",
   );
@@ -169,11 +173,7 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
 test("Arrow keys carry the viewer past the loaded pages @shared", async ({ page, request }) => {
   const prompt = unique("A paged reed");
   await generate(request, { prompt, count: 5 });
-  const ids = (
-    (await (await request.get(`/api/media?${new URLSearchParams({ q: prompt })}`)).json()) as {
-      items: { id: number }[];
-    }
-  ).items.map((m) => m.id);
+  const ids = await matching(request, prompt);
   expect(ids).toHaveLength(5);
   // Pages of two, and the gallery gets only the first, so the viewer pages in the rest.
   let paging = false;

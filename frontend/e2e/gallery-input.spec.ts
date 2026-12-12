@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeViewer, pick, tile, viewerReady } from "./helpers";
+import { closeViewer, pick, searchGallery, tile, viewerReady } from "./helpers";
 
 test("Delete on a selection moves it to Trash @shared", async ({ page, request }) => {
   test.skip(isPhone(page), "Phones have no keyboard");
@@ -9,7 +9,7 @@ test("Delete on a selection moves it to Trash @shared", async ({ page, request }
   await tile(page, media!).click();
   await page.keyboard.press("Delete");
   await page
-    .getByRole("dialog", { name: "Move 1 Item to Trash", exact: true })
+    .getByRole("dialog", { name: "Move to Trash", exact: true })
     .getByRole("button", { name: "Move to Trash", exact: true })
     .click();
   await expect(tile(page, media!)).toBeHidden();
@@ -19,8 +19,12 @@ test("A tile tap opens the viewer without waiting for a second tap @shared", asy
   page,
   request,
 }) => {
-  const [media] = (await generate(request, { prompt: unique("A tapped reef") })).results;
+  const prompt = unique("A tapped reef");
+  const [media] = (await generate(request, { prompt })).results;
   await open(page, "/images");
+  await searchGallery(page, prompt);
+  await expect(tile(page, media!)).toBeVisible();
+  // Timers stop here, so a tap that waited for a second tap would never open the viewer.
   await page.clock.install();
   await tile(page, media!).click();
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`));

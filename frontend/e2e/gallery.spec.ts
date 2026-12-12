@@ -1,4 +1,4 @@
-import { expect, generate, open, solidPng, test, unique, upload } from "./fixtures";
+import { expect, generate, isPhone, open, solidPng, test, unique, upload } from "./fixtures";
 import {
   action,
   chooseView,
@@ -33,13 +33,18 @@ test("Like in the viewer, then the Liked filter keeps only liked items", async (
   page,
   request,
 }) => {
-  const [starred] = (await generate(request, { prompt: unique("A starred meadow") })).results;
-  const [other] = (await generate(request, { prompt: unique("An unrated meadow") })).results;
+  const meadow = unique("Meadow");
+  const [starred] = (await generate(request, { prompt: `${meadow} starred` })).results;
+  const [other] = (await generate(request, { prompt: `${meadow} unrated` })).results;
   await open(page, "/images");
+  const search = await searchGallery(page, meadow);
+  await expect(tile(page, other!)).toBeVisible();
   await tile(page, starred!).click();
   await action(page, "Like").click();
   await expect(action(page, "Unlike")).toBeVisible();
   await closeViewer(page);
+  // A phone's Search key gives the toolbar back, with the query kept.
+  if (isPhone(page)) await search.press("Enter");
 
   const filters = await openFilters(page);
   await pickFilter(filters, "Rating", "Liked");
@@ -65,9 +70,11 @@ test("Dislike takes an item out of the gallery at once and Undo brings it back",
 });
 
 test("Arrow keys step the focus through the tiles @shared", async ({ page, request }) => {
-  const [older] = (await generate(request, { prompt: unique("An older reef") })).results;
-  const [newer] = (await generate(request, { prompt: unique("A newer reef") })).results;
+  const reef = unique("Reef");
+  const [older] = (await generate(request, { prompt: `${reef} older` })).results;
+  const [newer] = (await generate(request, { prompt: `${reef} newer` })).results;
   await open(page, "/images");
+  await searchGallery(page, reef);
   await tile(page, newer!).focus();
   await page.keyboard.press("ArrowRight");
   await expect(tile(page, older!)).toBeFocused();
@@ -79,9 +86,11 @@ test("The viewer steps to the next item with the arrow key and back @shared", as
   page,
   request,
 }) => {
-  await generate(request, { prompt: unique("An older dune") });
-  const [newer] = (await generate(request, { prompt: unique("A newer dune") })).results;
+  const dune = unique("Dune");
+  await generate(request, { prompt: `${dune} older` });
+  const [newer] = (await generate(request, { prompt: `${dune} newer` })).results;
   await open(page, "/images");
+  await searchGallery(page, dune);
   await tile(page, newer!).click();
   await expect(page).toHaveURL(new RegExp(`/images/${newer}$`));
   await page.keyboard.press("ArrowRight");

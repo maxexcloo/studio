@@ -40,7 +40,7 @@ test("A comparison opens from its card, and Back returns to the list @shared", a
   ]);
   await listComparisons(page, title);
   await card(page, title).click();
-  await expect(page).toHaveURL(new RegExp(`/compare/${id}$`));
+  await expect(page).toHaveURL(new RegExp(`/compare/${id}(?:\\?|$)`));
   await expect(heading(page, title)).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL(/\/images$/);
@@ -168,7 +168,7 @@ test("Compare Again runs every variant afresh as a new comparison", async ({ pag
   await page.getByRole("button", { name: "More", exact: true }).first().click();
   await pick(page, "Compare Again");
   await expect(page).toHaveURL(/\/compare\/\d+$/);
-  await expect(page).not.toHaveURL(new RegExp(`/compare/${id}$`));
+  await expect(page).not.toHaveURL(new RegExp(`/compare/${id}(?:\\?|$)`));
 });
 
 // Parity gap: a comparison made again does not link back to its source, and a comparison has no

@@ -1,5 +1,5 @@
 // Locators and actions the specs share.
-import type { Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, isPhone } from "./fixtures";
 
@@ -118,3 +118,11 @@ export function queuedJob(prompt: string) {
     updatedAt: at,
   };
 }
+
+/** The ids of every item whose prompt contains `text`, newest first. */
+export const matching = async (request: APIRequestContext, text: string) =>
+  (
+    (await (await request.get(`/api/media?${new URLSearchParams({ q: text })}`)).json()) as {
+      items: { id: number }[];
+    }
+  ).items.map((each) => each.id);

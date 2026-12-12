@@ -9,7 +9,7 @@ test("A failed single sign-on keeps Studio behind Sign In @shared", async ({ pag
   await expect(page.getByRole("status")).toHaveText("Single sign-on did not complete. Try again.");
   await expect(page.getByRole("link", { name: "Sign In", exact: true })).toHaveAttribute(
     "href",
-    "/api/auth/login?return=%2Fnext%2F",
+    "/api/auth/login",
   );
   await expect(page.getByRole("tablist")).toHaveCount(0);
 });

@@ -89,8 +89,7 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   await browser(page).getByText("Images", { exact: true }).click();
   // Parity gap: image tiles have no accessible name, so the first is found by its picture.
   await browser(page).locator("button:has(img)").first().click();
-  const viewer = sheet(page, "Image by painter");
-  await viewer.getByRole("button", { name: "Reference", exact: true }).click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Reference", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   expect(imports).toBe(1);
 });

@@ -76,7 +76,7 @@ async function started() {
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), "studio-web-"));
+  dir = await mkdtemp(join(tmpdir(), "studio-server-"));
   radiance = stubRadiance();
   const radiancePort = await listen(radiance);
   const probe = createServer();

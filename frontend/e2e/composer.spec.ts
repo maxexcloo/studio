@@ -95,7 +95,9 @@ test("Generate waits for a reference upload to finish @shared", async ({ page })
       "base64",
     ),
   });
-  const generate = page.getByRole("button", { name: /^(Generate|Edit)/, includeHidden: true });
+  const generate = page
+    .getByRole("group", { name: "Generation Actions" })
+    .getByRole("button", { name: /^(Generate|Edit)/ });
   await expect(generate).toHaveAttribute("aria-disabled", "true");
   release();
   await expect(generate).not.toHaveAttribute("aria-disabled", "true");
