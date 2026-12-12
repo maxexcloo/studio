@@ -143,7 +143,7 @@ export function Results(props: {
     <Show
       when={c().view !== "review"}
       fallback={
-        <div class="flex h-[calc(100dvh-13rem)] min-h-96 flex-col">
+        <div class="flex h-[calc(100dvh-6rem)] min-h-96 flex-col">
           <Loading fallback={<LoadingState label="Loading Review" />}>
             <Review
               items={items()}
