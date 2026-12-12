@@ -88,7 +88,11 @@ const minted = run("kubectl", [
 ]);
 const token = /\/lc\/(\S+)/.exec(minted)?.[1];
 if (!token) throw new Error("Pocket ID gave no one-time access token.");
-const exchange = await fetch(`${issuer}/api/one-time-access-token/${token}`, { method: "POST" });
+const exchange = await fetch(`${issuer}/api/one-time-access-token`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ token }),
+});
 if (!exchange.ok)
   throw new Error(`Pocket ID refused the one-time access token (${exchange.status}).`);
 const identity = exchange.headers
