@@ -108,9 +108,20 @@ func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
 	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued'`+dispatchOrder, account)
 }
 
-// ReleasableAll lists every account's queued jobs that no pause or hold keeps waiting, in dispatch order.
+// ReleasableAll lists every account's queued jobs that no pause or hold keeps waiting: own work
+// before Dream's, then the accounts in turn, each in its own queue order, the account served least
+// recently first. Positions are per account, so one account's backlog never holds back another's.
 func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+dispatchOrder)
+	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY origin='dream',
+		row_number() OVER (PARTITION BY account_id, origin='dream' ORDER BY queue_position,id),
+		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id) NULLS FIRST, queue_position, id`)
+}
+
+// WaitingBehind counts the queued jobs on model, other than id, that no pause or hold keeps waiting.
+func (s *Store) WaitingBehind(ctx context.Context, model string, id int64) (int, error) {
+	var n int
+	err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM jobs WHERE status='queued' AND model=? AND id<>? AND NOT `+heldJob, model, id).Scan(&n)
+	return n, err
 }
 
 // Releasable lists the account's queued jobs that no pause or hold keeps waiting, in dispatch order.

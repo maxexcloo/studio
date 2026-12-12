@@ -80,6 +80,19 @@ func (r *Reporter) Submitted() {
 	})
 }
 
+// Backlog reports whether more jobs wait to run on the job's model after it while no request on
+// another model is in flight, which a model taking every card would wait for.
+func (r *Reporter) Backlog(ctx context.Context) (bool, error) {
+	r.run.mu.Lock()
+	job := r.run.job
+	r.run.mu.Unlock()
+	if r.queue.otherModelBusy(job) {
+		return false, nil
+	}
+	behind, err := r.queue.db.WaitingBehind(ctx, job.Model, job.ID)
+	return behind > 0, err
+}
+
 // Waiting records that Radiance still holds the run in its queue, which the deadline doesn't count.
 func (r *Reporter) Waiting() { r.run.hear() }
 

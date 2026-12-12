@@ -32,6 +32,9 @@ type Model struct {
 	Metadata struct {
 		Name   string `json:"name"`
 		Family string `json:"family"`
+		// Backlog is, on a pool's card, the member its owner set up for a run of requests, such as
+		// one engine across both cards.
+		Backlog string `json:"backlog"`
 	} `json:"metadata"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
@@ -44,6 +47,8 @@ type Model struct {
 		ImageMaxRefs      float64 `json:"image_max_ref_images"`
 		ImageMaxPixels    int     `json:"image_max_output_pixels"`
 		ImageSizeMultiple int     `json:"image_size_multiple"`
+		// ImageMaxBatch is how many images one request makes, 0 while the card doesn't say.
+		ImageMaxBatch int `json:"image_max_batch"`
 		// ImageTransparent says whether an image model makes a transparent background; false
 		// while the card doesn't say.
 		ImageTransparent bool `json:"image_transparent"`

@@ -283,3 +283,67 @@ func TestSlowRewriteLeavesTheModelToReadyWork(t *testing.T) {
 		t.Fatalf("job %d started with %s, want job %d rewritten", got.ID, got.Request, slow.ID)
 	}
 }
+
+// submitting is held that records each job's start with Radiance, as the Radiance providers do.
+type submitting struct{ held }
+
+func (s submitting) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+	reporter.Submitted()
+	return s.held.Run(ctx, job, reporter)
+}
+
+func TestAccountsTakeTurnsOnAModel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := held{started: make(chan store.Job, 8), finish: map[string]chan struct{}{"shared": make(chan struct{})}}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": submitting{provider}})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	busy, err := db.Account(ctx, "busy", "Busy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := db.Account(ctx, "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admit := func(account store.Account) store.Job {
+		job, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "shared", Request: []byte(`{"prompt":"a gum tree"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job
+	}
+	next := func() store.Job {
+		select {
+		case job := <-provider.started:
+			return job
+		case <-time.After(10 * time.Second):
+			t.Fatal("no job started")
+			return store.Job{}
+		}
+	}
+	backlog := []store.Job{admit(busy), admit(busy), admit(busy)}
+	if next().ID != backlog[0].ID {
+		t.Fatal("the first job should start at once")
+	}
+	turn := admit(other)
+	for _, want := range []int64{turn.ID, backlog[1].ID, backlog[2].ID} {
+		provider.finish["shared"] <- struct{}{}
+		if got := next(); got.ID != want {
+			t.Fatalf("job %d started, want %d", got.ID, want)
+		}
+	}
+}

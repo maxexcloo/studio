@@ -400,6 +400,18 @@ func (q *Queue) modelBusy(job store.Job) bool {
 	return false
 }
 
+// otherModelBusy reports whether a Radiance request on another model than job's is in flight.
+func (q *Queue) otherModelBusy(job store.Job) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, other := range q.active {
+		if other.paced && other.model != job.Model {
+			return true
+		}
+	}
+	return false
+}
+
 // freeModel lets the next request on a run's model start while Studio saves the run's results.
 func (q *Queue) freeModel(active *run) {
 	q.mu.Lock()
