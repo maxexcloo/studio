@@ -285,6 +285,23 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("the idle delay should hold Dream: %+v", cards)
 	}
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE jobs SET status='queued' WHERE account_id=1`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f, "PUT", dreamAPI+"/policy", fmt.Sprintf(policy, 0), nil, 200).Body.Close()
+	waitState(t, f, "waiting", "your own work runs")
+	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
+		t.Fatalf("waiting own work should hold Dream: %+v", cards)
+	}
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE jobs SET status='done' WHERE account_id=1`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	request(t, f, "PUT", dreamAPI+"/policy", fmt.Sprintf(policy, 0), nil, 200).Body.Close()
 	waitState(t, f, "waiting", "1 cards are unseen")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 1 || cards[0].Status != "ready" {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -100,6 +101,9 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 		return err
 	}
 	copy(jobs, saved)
+	if slices.ContainsFunc(saved, ownWork) {
+		q.yieldDream()
+	}
 	for _, job := range saved {
 		q.dispatch(ctx, job)
 		if job.Fallback != "" {

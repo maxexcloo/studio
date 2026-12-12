@@ -57,9 +57,11 @@ type Queue struct {
 }
 
 type run struct {
-	// paced and model are the job's as it launched, readable under q.mu alone; paced clears once
-	// Radiance has finished the request, while Studio still saves its results.
+	// paced, dream, own and model are the job's as it launched, readable under q.mu alone; paced
+	// clears once Radiance has finished the request, while Studio still saves its results.
 	paced      bool
+	dream      bool
+	own        bool
 	model      string
 	cancel     context.CancelFunc
 	done       chan struct{}
@@ -70,7 +72,9 @@ type run struct {
 	job       store.Job
 	expansion *expansion
 	finishing bool
-	previews  map[int]Preview
+	// requeue stops a Dream video that a person's work needs the GPUs for and puts it back to wait.
+	requeue  bool
+	previews map[int]Preview
 	// timedOut is set when the run went its kind's deadline without a word from Radiance.
 	timedOut bool
 	// heard is when Radiance last reported on the run, in Unix nanoseconds.
@@ -237,7 +241,8 @@ func (q *Queue) Drain(ctx context.Context) {
 // launch starts a job's run, or returns nil and leaves a queued Radiance job waiting while its
 // request is rewritten or another request on its model is in flight: Radiance renders every
 // request it holds for a model together, so a second would make both finish late rather than the
-// first sooner.
+// first sooner. Dream's waiting work also waits while anyone's own work runs, as every model
+// shares the GPUs.
 func (q *Queue) launch(job store.Job, announce bool) *run {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -254,13 +259,14 @@ func (q *Queue) launch(job store.Job, announce bool) *run {
 				return nil
 			}
 		}
-		if q.modelBusy(job) {
+		if q.modelBusy(job) || job.Origin == "dream" && q.ownWorkRuns() {
 			return nil
 		}
 		delete(q.expansions, job.ID)
 	}
 	ctx, cancel := context.WithCancel(q.ctx)
-	active := &run{paced: paced(job), model: job.Model, job: job, expansion: expanded, cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
+	active := &run{paced: paced(job), dream: job.Origin == "dream", own: ownWork(job), model: job.Model, job: job, expansion: expanded,
+		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	q.active[job.ID] = active
 	if announce {
 		q.hub.Publish(job.AccountID, "job.queued", job)
@@ -274,9 +280,7 @@ func (q *Queue) launch(job store.Job, announce bool) *run {
 		delete(q.active, job.ID)
 		close(active.done)
 		q.mu.Unlock()
-		if paced(job) {
-			q.releaseNext()
-		}
+		q.releaseNext()
 	})
 	return active
 }
@@ -339,6 +343,42 @@ func (q *Queue) startExpanded(job store.Job) {
 	}
 	if !held && q.activeRun(job.ID) == nil {
 		q.launch(current, false)
+	}
+}
+
+// ownWork reports whether a job is someone's own work on Radiance, which shares its GPUs with Dream's.
+func ownWork(job store.Job) bool {
+	return job.Origin != "dream" && (job.Provider == "" || job.Provider == store.ProviderRadiance)
+}
+
+// ownWorkRuns reports whether anyone's own work on Radiance is in flight; q.mu is held.
+func (q *Queue) ownWorkRuns() bool {
+	for _, other := range q.active {
+		if other.own {
+			return true
+		}
+	}
+	return false
+}
+
+// yieldDream stops Dream's running videos, which can take many minutes, so a person's new work
+// has the GPUs; each goes back to wait as it was. Dream's images are short and finish.
+func (q *Queue) yieldDream() {
+	q.mu.Lock()
+	var dream []*run
+	for _, other := range q.active {
+		if other.dream && other.paced {
+			dream = append(dream, other)
+		}
+	}
+	q.mu.Unlock()
+	for _, active := range dream {
+		active.mu.Lock()
+		if job := active.job; job.Route() == "video" && (job.Status == "queued" || job.Status == "running") && !active.finishing {
+			active.requeue = true
+			active.cancel()
+		}
+		active.mu.Unlock()
 	}
 }
 
@@ -459,12 +499,14 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	active.mu.Lock()
 	job = active.job
 	timedOut := err != nil && active.timedOut && job.Status == "running"
+	// A video that finished as it was stopped keeps its result.
+	requeue := err != nil && active.requeue && job.Status != "cancelling"
 	active.previews = nil
-	// A run past its deadline stays cancellable while its stop is confirmed.
-	active.finishing = job.Status != "cancelling" && !timedOut
+	// A run past its deadline or giving way stays cancellable while its stop is confirmed.
+	active.finishing = job.Status != "cancelling" && !timedOut && !requeue
 	active.mu.Unlock()
 
-	if job.Status == "cancelling" || timedOut {
+	if job.Status == "cancelling" || timedOut || requeue {
 		// A cloud job that fell back runs, and cancels, on its new provider.
 		err = q.cancelRemote(q.providers[job.Route()], job)
 		if q.ctx.Err() != nil {
@@ -472,6 +514,15 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		}
 		active.mu.Lock()
 		job = active.job
+		if requeue && job.Status != "cancelling" {
+			defer active.mu.Unlock()
+			if err != nil {
+				job.Status, job.Error = "failed", err.Error()
+				return q.update(active, job, "job.failed")
+			}
+			job.Status, job.Progress, job.RadianceID = "queued", 0, ""
+			return q.update(active, job, "job.queued")
+		}
 		if job.Status == "running" {
 			defer active.mu.Unlock()
 			job.Status, job.Temporary = "failed", true

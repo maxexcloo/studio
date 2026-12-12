@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,13 +17,14 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// held runs each job until the test finishes its model's run, reporting each start.
+// held sends each job, then runs it until the test finishes its model's run, reporting each start.
 type held struct {
 	started chan store.Job
 	finish  map[string]chan struct{}
 }
 
-func (h held) Run(ctx context.Context, job store.Job, _ *queue.Reporter) error {
+func (h held) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+	reporter.Submitted()
 	h.started <- job
 	select {
 	case <-h.finish[job.Model]:
@@ -84,19 +87,131 @@ func TestRadianceRunsOneRequestPerModelOwnWorkFirst(t *testing.T) {
 	}
 	dream := admit("shared", "dream")
 	own := admit("shared", "")
-	idle()
 	other := admit("other", "dream")
-	if next().ID != other.ID {
-		t.Fatal("a job on another model should start beside the busy one")
-	}
+	idle()
 	provider.finish["shared"] <- struct{}{}
 	if got := next(); got.ID != own.ID {
 		t.Fatalf("job %d started next, want the own job %d ahead of Dream's", got.ID, own.ID)
 	}
+	// Dream's work waits while own work runs, on any model, as the models share the GPUs.
 	idle()
 	provider.finish["shared"] <- struct{}{}
-	if got := next(); got.ID != dream.ID {
-		t.Fatalf("job %d started next, want Dream's %d", got.ID, dream.ID)
+	started := []int64{next().ID, next().ID}
+	if !slices.Contains(started, dream.ID) || !slices.Contains(started, other.ID) {
+		t.Fatalf("jobs %v started, want Dream's %d and %d once own work finished", started, dream.ID, other.ID)
+	}
+}
+
+// yielding runs images until the test finishes their model's run and follows videos until stopped,
+// recording what Radiance is asked to cancel.
+type yielding struct {
+	held
+	cancelled chan string
+}
+
+func (y yielding) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+	if job.Kind != "video" {
+		return y.held.Run(ctx, job, reporter)
+	}
+	if _, err := reporter.Submit(func(context.Context) (string, error) { return fmt.Sprint("video-", job.ID), nil }); err != nil {
+		return err
+	}
+	y.started <- job
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (y yielding) Cancel(_ context.Context, job store.Job) error {
+	y.cancelled <- job.RadianceID
+	return nil
+}
+
+func TestOwnWorkStopsDreamVideosAndRequeuesThem(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := yielding{held{started: make(chan store.Job, 8), finish: map[string]chan struct{}{"own": make(chan struct{}), "dream-image": make(chan struct{})}},
+		make(chan string, 8)}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider, "video": provider})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admit := func(kind, model, origin string) store.Job {
+		job, err := q.Admit(ctx, account, store.Job{Kind: kind, Model: model, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job
+	}
+	next := func() store.Job {
+		select {
+		case job := <-provider.started:
+			return job
+		case <-time.After(10 * time.Second):
+			t.Fatal("no job started")
+			return store.Job{}
+		}
+	}
+	video := admit("video", "dream-video", "dream")
+	if next().ID != video.ID {
+		t.Fatal("Dream's video should start on an idle queue")
+	}
+	image := admit("image", "dream-image", "dream")
+	if next().ID != image.ID {
+		t.Fatal("Dream's image should start beside its video")
+	}
+	own := admit("image", "own", "")
+	select {
+	case id := <-provider.cancelled:
+		if id != fmt.Sprint("video-", video.ID) {
+			t.Fatalf("Radiance was asked to cancel %q, want Dream's video", id)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("own work should stop Dream's running video")
+	}
+	if got := next(); got.ID != own.ID {
+		t.Fatalf("job %d started, want the own job %d", got.ID, own.ID)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		requeued, err := db.Job(ctx, account.ID, video.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if requeued.Status == "queued" && requeued.RadianceID == "" && requeued.Error == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Dream's video should wait again, unfailed: %+v", requeued)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if running, err := db.Job(ctx, account.ID, image.ID); err != nil || running.Status != "running" {
+		t.Fatalf("Dream's image should keep running: %+v %v", running, err)
+	}
+	provider.finish["dream-image"] <- struct{}{}
+	select {
+	case job := <-provider.started:
+		t.Fatalf("job %d started while own work runs", job.ID)
+	case <-time.After(50 * time.Millisecond):
+	}
+	provider.finish["own"] <- struct{}{}
+	if got := next(); got.ID != video.ID {
+		t.Fatalf("job %d started, want Dream's video %d once own work finished", got.ID, video.ID)
 	}
 }
 
