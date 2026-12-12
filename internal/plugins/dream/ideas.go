@@ -173,16 +173,12 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 }
 
 func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models []string,
-	available int, catalogue map[string][]string, shapes map[string]shape, full func(source string) bool) (card, error) {
+	available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, full func(source string) bool) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
 	if err != nil {
 		return card{}, err
 	}
 	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
-	if err != nil {
-		return card{}, err
-	}
-	families, err := s.families(ctx)
 	if err != nil {
 		return card{}, err
 	}

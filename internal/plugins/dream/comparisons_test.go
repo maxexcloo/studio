@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/binary"
+	"encoding/json"
 	"log/slog"
 	"math"
 	"net/http/httptest"
@@ -179,5 +180,20 @@ func TestFixedStepsModelsAreNotComparedOnSteps(t *testing.T) {
 	}
 	if !steps(learnt{}) || steps(learnt{fixedSteps: map[string]bool{"a": true}}) {
 		t.Fatal("steps should be compared except on a model whose card fixes them")
+	}
+}
+
+// Radiance refuses a LoRA of another family, and every Studio LoRA on a model that takes none.
+func TestRequestsKeepOnlyLoRAsTheirModelTakes(t *testing.T) {
+	k := library.LoRAs{"ink": {Family: "krea2"}, "moss_skin": {Family: "moss_image"}}
+	for family, want := range map[string]int{"krea2": 1, "flux3": 0, "": 0} {
+		params := map[string]any{"loras": []lora{{Name: "ink", Weight: 1}, {Name: "moss_skin", Weight: 1}}}
+		fitLoRAs(params, k, "a gum tree", family)
+		raw, _ := json.Marshal(params["loras"])
+		var kept []lora
+		_ = json.Unmarshal(raw, &kept)
+		if len(kept) != want {
+			t.Errorf("a model of family %q kept %v", family, kept)
+		}
 	}
 }
