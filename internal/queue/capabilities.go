@@ -84,7 +84,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		}
 		out.Negative = c.ImageNegative != nil && *c.ImageNegative
 		if c.ImageEdit {
-			out.References = cmp.Or(c.ImageMaxRefs, MaxReferences)
+			out.References = cmp.Or(int(c.ImageMaxRefs), MaxReferences)
 		}
 		return out
 	case m.Capabilities.Video:
