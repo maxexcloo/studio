@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide";
 import { Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useCollections, useDeleteView, useSaveView, useViews } from "../../queries/views";
 import { Button } from "../../ui/button";
@@ -157,7 +158,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           class="-ml-1 min-w-0 gap-1 px-2! text-base font-medium md:text-sm"
         >
           <span class="truncate">{label()}</span>
-          <Show when={props.count}>
+          <Show when={props.count && desktop()}>
             <span aria-hidden="true" class="font-normal text-muted tabular-nums">
               {props.count}
             </span>

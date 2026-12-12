@@ -1,13 +1,4 @@
-import {
-  ArrowDownUp,
-  Minus,
-  Plus,
-  Search,
-  SlidersHorizontal,
-  SquareCheck,
-  Upload,
-  X,
-} from "lucide";
+import { ArrowDownUp, Minus, Plus, Search, SlidersHorizontal, SquareCheck, Upload } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -179,11 +170,11 @@ export function Toolbar(props: {
           />
           <Button
             variant={selecting(props.kind) ? "secondary" : "ghost"}
-            label={selecting(props.kind) ? "Done Selecting" : "Select"}
+            label="Select"
             disabled={grouped() || empty()}
-            onClick={() => setSelecting(props.kind, !selecting(props.kind))}
+            onClick={() => setSelecting(props.kind, true)}
           >
-            <Icon of={selecting(props.kind) ? X : SquareCheck} />
+            <Icon of={SquareCheck} />
           </Button>
           <ImportMenu
             kind={props.kind}

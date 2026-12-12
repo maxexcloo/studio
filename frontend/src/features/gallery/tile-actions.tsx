@@ -97,14 +97,14 @@ export function TileUpscale(props: { job: StoreJob; title: string; onStop: () =>
   return (
     <>
       <div class="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-black/35 text-xs text-white">
-        <span class="rounded-full bg-black/60 px-2 py-0.5 font-medium tabular-nums">
+        <span class="rounded-full bg-scrim px-2 py-0.5 font-medium tabular-nums">
           {(PHASE[props.job.status] ?? "Upscaling") + percent()}
         </span>
         <Show when={props.job.status !== "cancelling"}>
           <button
             type="button"
             aria-label={`Stop Upscale of ${props.title}`}
-            class="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 hover:bg-black/80"
+            class="flex items-center gap-1 rounded-full bg-scrim px-2.5 py-1 hover:bg-black/80"
             onClick={(e) => {
               e.stopPropagation();
               props.onStop();

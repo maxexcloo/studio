@@ -178,7 +178,7 @@ export function SelectionBar(props: {
                   onClick={() => confirmDelete(media().length, remove)}
                 >
                   <Icon of={Trash2} />
-                  Delete
+                  Move to Trash
                 </Button>
               </>
             }

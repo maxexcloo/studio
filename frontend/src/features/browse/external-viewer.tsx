@@ -195,7 +195,7 @@ export function ExternalViewer(props: {
           </ActionButton>
           <Show when={item()}>
             {(it) => (
-              <div class="pointer-events-auto min-w-0 rounded-3xl bg-chrome/90 px-4 py-1.5">
+              <div class="pointer-events-auto min-w-0 rounded-lg bg-chrome/90 px-4 py-1.5">
                 <p class="truncate text-sm font-medium">{it().title}</p>
                 <Show when={it().subtitle}>
                   <p class="truncate text-xs text-white/60">{it().subtitle}</p>
