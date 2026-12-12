@@ -30,12 +30,14 @@ const (
 	// ColdModel is listed cold, with the capabilities its card carries before it first loads.
 	ColdModel = "fixture-cold"
 	Adapter   = "fixture-adapter"
-	// PoolModel is a virtual pool over PoolOneCard and PoolRefs. Radiance routes a request with 4
-	// or more references to PoolOneCard, which fails, unless it names PoolRefs.
+	// PoolModel is a virtual pool over PoolOneCard and PoolRefs, which routes a request with more
+	// references than PoolOneCard takes to PoolRefs.
 	PoolModel   = "fixture-pool"
 	PoolOneCard = "fixture-pool-1card"
 	PoolRefs    = "fixture-pool-refs"
 )
+
+const poolOneCardReferences = 3
 
 //go:embed testdata/image.png
 var png []byte
@@ -125,7 +127,7 @@ var models = []card{
 	// Radiance writes a pool's widest reference limit as a float.
 	{ID: PoolModel, Object: "model", State: "resident", Virtual: true, Pool: []string{PoolOneCard, PoolRefs}, RoutesTo: PoolOneCard,
 		Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": json.Number("8.0")}},
-	{ID: PoolOneCard, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
+	{ID: PoolOneCard, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": poolOneCardReferences}},
 	{ID: PoolRefs, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
 }
 

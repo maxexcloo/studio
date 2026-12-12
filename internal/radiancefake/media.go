@@ -54,8 +54,17 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 		problem(w, http.StatusNotFound, "unknown image model")
 		return
 	}
-	if len(input.Images) >= 4 && (input.Model == PoolModel || input.Model == PoolOneCard) {
-		problem(w, http.StatusInternalServerError, "fixture pool member cannot take 4 or more references")
+	// Radiance routes a pool's request to a member whose card fits it, and refuses one a named
+	// member doesn't fit.
+	served := input.Model
+	if input.Model == PoolModel {
+		served = PoolOneCard
+		if len(input.Images) > poolOneCardReferences {
+			served = PoolRefs
+		}
+	}
+	if served == PoolOneCard && len(input.Images) > poolOneCardReferences {
+		problem(w, http.StatusBadRequest, "fixture pool member takes at most 3 references")
 		return
 	}
 	if input.N < 1 || input.N > 16 || input.Partials < 0 || input.Partials > 8 {
@@ -84,7 +93,7 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 	if input.Stream {
 		for step := 1; step <= input.Partials; step++ {
 			for index := range input.N {
-				preview := picture{Type: kind + ".partial_image", Data: imageData, Format: "png", Size: "64x48", Index: index, Step: step, Model: input.Model}
+				preview := picture{Type: kind + ".partial_image", Data: imageData, Format: "png", Size: "64x48", Index: index, Step: step, Model: served}
 				if err := event(w, preview.Type, preview); err != nil {
 					return
 				}
@@ -100,7 +109,7 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 	}
 	output := make([]picture, 0, input.N)
 	for index := range input.N {
-		final := picture{Data: imageData, Format: "png", Size: "64x48", Index: index, Model: input.Model}
+		final := picture{Data: imageData, Format: "png", Size: "64x48", Index: index, Model: served}
 		if input.Stream {
 			final.Type = kind + ".completed"
 		}

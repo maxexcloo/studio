@@ -133,7 +133,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	}
 }
 
-func TestPoolReferencesGoToItsRefsMember(t *testing.T) {
+func TestPoolReferencesGoToTheMemberRadianceFits(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
 	var model string
@@ -163,7 +163,7 @@ func TestPoolReferencesGoToItsRefsMember(t *testing.T) {
 	for _, test := range []struct {
 		count int
 		want  string
-	}{{2, radiancefake.PoolModel}, {4, radiancefake.PoolRefs}} {
+	}{{2, radiancefake.PoolOneCard}, {4, radiancefake.PoolRefs}} {
 		references := strings.TrimSuffix(strings.Repeat(fmt.Sprintf(`{"id":%d},`, item.ID), test.count), ",")
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 			`{"kind":"image","model":%q,"request":{"prompt":"x","references":[%s]}}`, radiancefake.PoolModel, references), nil, 202))
@@ -174,14 +174,18 @@ func TestPoolReferencesGoToItsRefsMember(t *testing.T) {
 			return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
 		})
 		mu.Lock()
-		got := model
+		sent := model
 		mu.Unlock()
-		if got != test.want {
-			t.Fatalf("%d references went to %q, want %q", test.count, got, test.want)
+		if sent != radiancefake.PoolModel {
+			t.Fatalf("%d references were sent to %q, want the pool", test.count, sent)
 		}
 		done, err := f.db.Job(t.Context(), 1, job.ID)
-		if err != nil || done.Model != radiancefake.PoolModel {
-			t.Fatalf("the job should keep the pool as its model: %v %q", err, done.Model)
+		if err != nil || done.Model != radiancefake.PoolModel || len(done.ResultIDs) == 0 {
+			t.Fatalf("the job should keep the pool as its model and save a result: %v %+v", err, done)
+		}
+		result, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+		if err != nil || result.Settings.Served != test.want {
+			t.Fatalf("%d references were served by %q, want %q: %v", test.count, result.Settings.Served, test.want, err)
 		}
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,32 +33,6 @@ func RadianceProviders(client *radiance.Client, videoInterval time.Duration) map
 	}
 }
 
-// poolMember names a pool's -refs member in a request with 4 or more reference pictures. It is a
-// workaround for Radiance routing such a request to the pool's -1card member, which fails; remove
-// it when Radiance fixes that.
-func (p imageProvider) poolMember(ctx context.Context, model string, request map[string]json.RawMessage) error {
-	var images []json.RawMessage
-	_ = json.Unmarshal(request["images"], &images)
-	if len(images) < MaxReferences {
-		return nil
-	}
-	raw, err := p.client.Models(ctx)
-	if err != nil {
-		return err
-	}
-	var catalogue struct{ Data []radiance.Model }
-	if err := json.Unmarshal(raw, &catalogue); err != nil {
-		return err
-	}
-	for _, card := range catalogue.Data {
-		if member := model + "-refs"; card.ID == model && slices.Contains(card.Pool, member) {
-			request["model"], err = json.Marshal(member)
-			return err
-		}
-	}
-	return nil
-}
-
 func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	request, err := parameters(job)
 	if err != nil {
@@ -76,9 +49,6 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		request["partial_images"] = json.RawMessage("3")
 	}
 	delete(request, "response_format")
-	if err := p.poolMember(ctx, job.Model, request); err != nil {
-		return err
-	}
 	n := 1
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
