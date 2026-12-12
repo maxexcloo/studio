@@ -106,7 +106,7 @@ function Panel(
             </div>
           </Show>
           <div class="drawer__header flex-row! items-center">
-            <Dialog.Title class="drawer__heading flex-1 text-[17px] md:text-base">
+            <Dialog.Title class="drawer__heading flex-1 text-lg font-semibold">
               {props.title}
             </Dialog.Title>
             {props.actions}
