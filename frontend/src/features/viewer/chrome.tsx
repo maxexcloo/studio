@@ -15,6 +15,7 @@ import type { useItemActions } from "../gallery/actions";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
+import { ORIGINS, useOriginThread } from "./origin";
 import { PromptField } from "./prompt";
 import type { zoomShortcuts } from "./slides";
 import { comparing, showResults, Strip } from "./strip";
@@ -22,17 +23,8 @@ import { VideoControls } from "./video";
 import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;
-const ORIGINS: Record<string, string> = {
-  composer: "",
-  dream: "Dream",
-  chat: "Chat",
-  mcp: "MCP",
-  upload: "Upload",
-};
-
 const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) =>
   [
-    ORIGINS[m.origin],
     m.model && modelName(models, m.model),
     stepsLabel(m.settings.steps, m.model ? modelName(models, m.model) : ""),
     `${m.width}×${m.height}`,
@@ -66,6 +58,8 @@ export function ViewerChrome(props: {
   onPrompt: (on: boolean) => void;
 }) {
   const it = () => props.item;
+  const thread = useOriginThread();
+  const origin = () => (it().origin === "composer" ? "" : (ORIGINS[it().origin] ?? ""));
   return (
     <Portal>
       <div
@@ -105,7 +99,41 @@ export function ViewerChrome(props: {
               </span>
             </p>
             <p class="flex gap-2 text-xs text-white/60 tabular-nums">
-              <span class="min-w-0 flex-1 truncate">{meta(it(), props.models)}</span>
+              <span class="min-w-0 flex-1 truncate">
+                <Show when={origin()}>
+                  <Show when={thread(it())} fallback={<>{origin()} · </>}>
+                    {(t) => (
+                      <>
+                        <Show
+                          when={t().href}
+                          fallback={
+                            <button
+                              type="button"
+                              title={t().label}
+                              class="underline underline-offset-2"
+                              onClick={() => t().open?.()}
+                            >
+                              {origin()}
+                            </button>
+                          }
+                        >
+                          <a
+                            href={t().href}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={t().label}
+                            class="underline underline-offset-2"
+                          >
+                            {origin()}
+                          </a>
+                        </Show>
+                        {" · "}
+                      </>
+                    )}
+                  </Show>
+                </Show>
+                {meta(it(), props.models)}
+              </span>
               <span role="status" aria-label="Current Result" class="shrink-0">
                 {props.position}
               </span>

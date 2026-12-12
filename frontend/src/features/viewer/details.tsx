@@ -14,19 +14,9 @@ import { choose, setTransient } from "../gallery/state";
 import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { viewerPath } from "./link";
+import { ORIGINS, useOriginThread } from "./origin";
 import { CopyButton, ready, Row, Section } from "./rows";
 
-const ORIGINS: Record<string, string> = {
-  chat: "Chat",
-  civitai: "Civitai",
-  compare: "Compare",
-  composer: "Composer",
-  dream: "Dream",
-  import: "Import",
-  mcp: "MCP",
-  reddit: "Reddit",
-  upload: "Upload",
-};
 const link = "underline underline-offset-2";
 
 /** Edits the title and notes; it sits in the header of wherever Details show. */
@@ -50,6 +40,7 @@ function LoraRow(props: { name: string; strength: number }) {
 /** The item's details: title and notes, origin, lineage, prompt, model, settings, file and timing. */
 export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
+  const originThread = useOriginThread();
   const models = useModels(),
     cloud = useCloudModels();
   const p = () => props.item.settings;
@@ -66,23 +57,7 @@ export function Details(props: { item: StoreMedia }) {
     const m = props.item.sourceMetadata as { metadata?: string; model_name?: string } | undefined;
     return m?.metadata ? { tool: m.metadata, model: m.model_name } : undefined;
   };
-  const ref = () => props.item.originRef ?? "";
-  const web = () => (/^https?:\/\//.test(ref()) ? ref() : undefined);
-  const thread = () => {
-    const o = props.item.origin;
-    if (o === "chat" && ref())
-      return {
-        label: "Continue in Chat",
-        open: () => navigate(`/chat/${ref()}`),
-      };
-    if (o === "compare" && ref())
-      return {
-        label: "Open Comparison",
-        open: () => navigate(`/compare/${ref()}`),
-      };
-    if (o === "reddit" && web()) return { label: "Open Post", href: web() };
-    if ((o === "import" || o === "civitai") && web()) return { label: "Open Page", href: web() };
-  };
+  const thread = () => originThread(props.item);
   const rows = (list: [string, string | undefined][]) => (
     <For each={list.filter(([, v]) => v)}>{([label, v]) => <Row label={label}>{v}</Row>}</For>
   );
