@@ -101,7 +101,7 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 			items = items[:100]
 			next = items[99].ID
 		}
-		plugin.JSON(w, 200, map[string]any{"conversation": c, "messages": items, "nextAfter": next})
+		plugin.JSON(w, 200, map[string]any{"conversation": c, "messages": items, "nextAfter": next, "draft": s.draftOf(id)})
 	case http.MethodPut:
 		var form struct{ Title, Model string }
 		if !plugin.Decode(w, r, &form) {

@@ -44,8 +44,46 @@ type service struct {
 	libreChatEvery time.Duration
 	// running stops each conversation's running turn, by conversation.
 	running map[string]context.CancelCauseFunc
+	// drafts holds the reply each running turn has streamed so far, by conversation, for threads
+	// opened mid-reply; s.mu guards it.
+	drafts map[string]*draft
 	// enhanced keeps the prompts written for jobs that ask for enhancement.
 	enhanced enhanceMemo
+}
+
+// draft is the text and reasoning a turn's reply has streamed so far.
+type draft struct {
+	Turn     string `json:"turn"`
+	Text     string `json:"text"`
+	Thinking string `json:"thinking"`
+}
+
+// stream publishes streamed text or reasoning and keeps it for threads opened later.
+func (s *service) stream(account int64, c Conversation, kind, text string) {
+	s.mu.Lock()
+	d := s.drafts[c.ID]
+	if d == nil || d.Turn != c.Turn {
+		d = &draft{Turn: c.Turn}
+		s.drafts[c.ID] = d
+	}
+	if kind == "delta" {
+		d.Text += text
+	} else {
+		d.Thinking += text
+	}
+	s.mu.Unlock()
+	s.Publish(account, kind, map[string]string{"conversationId": c.ID, "turn": c.Turn, "text": text})
+}
+
+// draftOf is the reply a conversation has streamed so far, nil when none is under way.
+func (s *service) draftOf(id string) *draft {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.drafts[id]; d != nil {
+		copied := *d
+		return &copied
+	}
+	return nil
 }
 
 var errInput = errors.New("Invalid Chat input")
@@ -71,7 +109,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}}
+	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}}
 	tasks := []func(context.Context){s.shutdown}
 	if cfg.LibreChat != nil {
 		url, err := plugin.Env("librechat.mongo-url-env", cfg.LibreChat.MongoURLEnv)

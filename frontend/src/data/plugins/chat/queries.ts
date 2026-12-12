@@ -1,3 +1,5 @@
+import type { QueryClient } from "@tanstack/query-core";
+
 import { api } from "../../../api/client.ts";
 import type {
   ChatConversation,
@@ -19,6 +21,13 @@ export type Recreation = StudioResponse<"GET /api/plugins/chat/recreate/{id}"> |
 /** Assistant text, and the reasoning before it, streaming in for a running turn, by conversation ID. */
 export type Drafts = Record<string, { text: string; thinking: string; turn: string }>;
 
+export function setDraft(client: QueryClient, id: string, draft?: Drafts[string] | null) {
+  client.setQueryData<Drafts>(chatKeys.drafts, (drafts = {}) => {
+    const { [id]: _, ...rest } = drafts;
+    return draft ? { ...rest, [id]: draft } : rest;
+  });
+}
+
 export const chatKeys = {
   conversation: (id: string) => ["plugin", "chat", "conversation", id],
   conversations: ["plugin", "chat", "conversations"],
@@ -36,7 +45,7 @@ export const chatQueries = {
   /** The conversation with every message, read 100 at a time. */
   conversation: (id: string) =>
     queryOptions({
-      queryFn: async ({ signal }) => {
+      queryFn: async ({ client, signal }) => {
         const read = (after?: number) =>
           api.request("GET /api/plugins/chat/conversations/{id}", {
             params: { id },
@@ -44,6 +53,8 @@ export const chatQueries = {
             signal,
           });
         const thread = await read();
+        // A reply already under way shows from what it has streamed so far.
+        if (thread.draft) setDraft(client, id, thread.draft);
         const messages = thread.messages ?? [];
         for (let after = thread.nextAfter; after;) {
           const page = await read(after);
