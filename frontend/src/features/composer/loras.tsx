@@ -52,7 +52,7 @@ export function LorasChip() {
       ]
         .filter(Boolean)
         .join(" · ")}
-      class="w-[32rem]"
+      class="w-128"
     >
       {() => <Picker all={all.data ?? []} usable={usable} />}
     </Chip>
