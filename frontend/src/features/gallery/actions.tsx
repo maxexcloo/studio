@@ -13,9 +13,9 @@ import {
 } from "lucide";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here. Unavailable actions show greyed rather than hidden.
-import { toast } from "solid-sonner";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { undoable } from "../../lib/undo";
 import { usePurge, useRating, useRestore, useTrash } from "../../queries/media";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -39,24 +39,11 @@ export function useItemActions(options: Options = {}) {
     purge = usePurge();
 
   const star = (m: StoreMedia) => rating.star(m);
-  const hide = (m: StoreMedia) => {
-    const on = m.verdict !== "hide";
-    rating.hide(m, on);
-    if (on)
-      toast("Disliked", {
-        action: { label: "Undo", onClick: () => rating.hide({ ...m, verdict: "hide" }, false) },
-      });
-  };
+  const hide = (m: StoreMedia) => rating.hide(m);
   const remove = (m: StoreMedia) =>
     m.deletedAt
       ? confirmDelete(1, () => purge.mutate(m.id), true)
-      : trash.mutate(m.id).then(
-          () =>
-            toast("Moved to Trash", {
-              action: { label: "Undo", onClick: () => restore.mutate(m.id) },
-            }),
-          noop,
-        );
+      : trash.mutate(m.id).then(() => undoable("Moved to Trash", () => restore.mutate(m.id)), noop);
 
   /** Every action for one item, as the context menu and the viewer's More menu show them. */
   const all = (m: StoreMedia): MenuItem[] => [

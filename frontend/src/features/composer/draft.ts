@@ -1,12 +1,12 @@
 // The composer's one draft per output: the dock's prompt and the chips read and write it.
 // Switching between Image and Video keeps each output's own draft; both survive a reload.
 import { createSignal, createStore, snapshot } from "solid-js";
-import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
 import { aspectOf } from "../../api/media";
 import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
 import { accountKey } from "../../lib/account";
+import { undoable } from "../../lib/undo";
 import { fetchItem } from "../../queries/media";
 import type { VideoMode } from "./profile";
 
@@ -132,16 +132,11 @@ export function recreate(m: StoreMedia) {
     kind = m.kind as Kind,
     before = snapshot(composer[kind]);
   if (before.prompt.trim() && before.prompt !== m.prompt)
-    toast("Draft replaced", {
-      action: {
-        label: "Undo",
-        onClick: () => {
-          setComposer((c) => {
-            c[kind] = before;
-          });
-          touch();
-        },
-      },
+    undoable("Draft replaced", () => {
+      setComposer((c) => {
+        c[kind] = before;
+      });
+      touch();
     });
   const roles = p.references ?? [];
   setComposer((c) => {

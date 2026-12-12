@@ -1,10 +1,10 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { ArrowLeft, ChevronDown } from "lucide";
 import { createEffect, createMemo, createSignal, Errored, Loading, Show } from "solid-js";
-import { toast } from "solid-sonner";
 
 import type { DreamCard, DreamFeedbackInput } from "../../api/types.gen";
 import { useShortcuts } from "../../lib/shortcuts";
+import { undoable } from "../../lib/undo";
 import { desktop } from "../../lib/viewport";
 import { dreamComparison, useJudge, useWaitingComparisons } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
@@ -48,17 +48,16 @@ export default function DreamComparison() {
   );
   const send = (c: DreamCard, body: DreamFeedbackInput, done: string) => {
     const next = waiting.data?.find((o) => o.id !== c.id);
-    void judge.verdict(c.id, body).then(
-      () =>
-        toast(done, {
-          action: {
-            label: "Undo",
-            onClick: () =>
-              void judge.undo(c.id).then(() => navigate(`/compare/dream/${c.id}`), noop),
-          },
-        }),
-      noop,
-    );
+    void judge
+      .verdict(c.id, body)
+      .then(
+        () =>
+          undoable(
+            done,
+            () => void judge.undo(c.id).then(() => navigate(`/compare/dream/${c.id}`), noop),
+          ),
+        noop,
+      );
     if (next) navigate(`/compare/dream/${next.id}`, { replace: true });
     else toList();
   };

@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
-import { toast } from "solid-sonner";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
+import { undoable } from "../../lib/undo";
 import { useDeleteItem, useSaveItem } from "../../queries/library";
 import type { MenuItem } from "../../ui/menu";
 import { usable, useInComposer } from "./compose";
@@ -52,11 +52,9 @@ export function useRecordMenu() {
       danger: true,
       divider: true,
       onSelect: () => {
-        void remove.mutate(e).then(() =>
-          toast(`Deleted ${e.name}`, {
-            action: { label: "Undo", onClick: () => save.mutate({ ...e, version: 0 }) },
-          }),
-        );
+        void remove
+          .mutate(e)
+          .then(() => undoable(`Deleted ${e.name}`, () => save.mutate({ ...e, version: 0 })));
       },
     },
   ];
