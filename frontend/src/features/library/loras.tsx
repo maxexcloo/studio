@@ -14,7 +14,8 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
-import { setBrowsing } from "../browse/open";
+import { Select } from "../../ui/select";
+import { openCivitai } from "../browse/open";
 import { Pending } from "./downloads";
 import { openEditor } from "./editor";
 import { LoraTest } from "./lora-test";
@@ -22,13 +23,21 @@ import { useRecordMenu } from "./menu";
 import { dataOf, Heading, Nothing, RecordRow, Rows, Toolbar } from "./parts";
 
 type View = "installed" | "available" | "outdated";
+const RATINGS = [
+  { value: "", label: "Any Rating" },
+  { value: "star", label: "Liked" },
+  { value: "hide", label: "Disliked" },
+  { value: "none", label: "Unrated" },
+];
 
 /** LoRAs: those installed, those on Civitai not yet downloaded, and those with a newer version. */
 export function Loras() {
   const [q, setQ] = createSignal("");
   const [view, setView] = createSignal<View>("installed");
+  const [rating, setRating] = createSignal("");
   const [testing, setTesting] = createSignal<LibraryEntry>();
   const loras = useLibraryItems(() => "loras");
+  const ratings = useLoraRatings();
   const me = useMe();
   const check = useCheckUpdates();
   const menu = useRecordMenu();
@@ -36,6 +45,7 @@ export function Loras() {
     (loras.data ?? []).filter(
       (l) =>
         `${l.name} ${l.id}`.toLowerCase().includes(q().trim().toLowerCase()) &&
+        (!rating() || (ratings.data?.get(l.id) ?? "none") === rating()) &&
         (v === "available" ? !l.installed : l.installed && (v === "installed" || l.outdated)),
     );
   const shown = createMemo(() => of(view()));
@@ -73,12 +83,19 @@ export function Loras() {
             },
           ]}
         />
+        <Select
+          label="Rating"
+          value={rating()}
+          options={RATINGS}
+          onChange={setRating}
+          class="w-36"
+        />
         <Show when={hasPlugin(me, "civitai")}>
           <Button variant="secondary" disabled={check.isPending} onClick={() => check.mutate()}>
             <Icon of={RefreshCw} />
             Check for Updates
           </Button>
-          <Button variant="ghost" label="Civitai" onClick={() => setBrowsing("civitai")}>
+          <Button variant="ghost" label="Civitai" onClick={() => openCivitai("lora")}>
             <Icon of={Globe} />
           </Button>
         </Show>
@@ -158,7 +175,8 @@ function Rating(props: { name: string }) {
     <div class="flex shrink-0">
       <Button
         variant="ghost"
-        label={r() === "star" ? "Unlike" : "Like"}
+        label="Like"
+        aria-pressed={r() === "star"}
         onClick={() => set("star")}
       >
         <Show when={r() === "star"} fallback={<Icon of={LIKE} />}>
@@ -167,7 +185,8 @@ function Rating(props: { name: string }) {
       </Button>
       <Button
         variant="ghost"
-        label={r() === "hide" ? "Clear Dislike" : "Dislike"}
+        label="Dislike"
+        aria-pressed={r() === "hide"}
         onClick={() => set("hide")}
       >
         <Icon of={DISLIKE} class={r() === "hide" ? "text-foreground" : "text-muted"} />
