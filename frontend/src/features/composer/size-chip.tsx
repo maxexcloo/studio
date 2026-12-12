@@ -34,6 +34,18 @@ export function SizeChip() {
       icon={<Shape aspect={draft().size ? draft().aspect : "1:1"} size={14} />}
       text={draft().size ? `${draft().aspect} · ${chosen()}` : "Auto"}
       class="w-80"
+      footer={(close) => (
+        <Button
+          variant="tertiary"
+          class="mr-auto"
+          onClick={() => {
+            updateDraft({ size: "" });
+            close();
+          }}
+        >
+          Use Default
+        </Button>
+      )}
     >
       {(close) => (
         <div class="space-y-3">
@@ -92,7 +104,7 @@ export function SizeChip() {
                 onChange={setW}
                 inputmode="numeric"
                 placeholder={String(size(tiers(composer.kind)[1].pixels).w)}
-                class="text-base md:text-sm"
+                class="text-sm pointer-coarse:text-base"
               />
               <TextField
                 label="Height"
@@ -100,7 +112,7 @@ export function SizeChip() {
                 onChange={setH}
                 inputmode="numeric"
                 placeholder={String(size(tiers(composer.kind)[1].pixels).h)}
-                class="text-base md:text-sm"
+                class="text-sm pointer-coarse:text-base"
               />
               <Button
                 variant="secondary"
@@ -114,20 +126,11 @@ export function SizeChip() {
               </Button>
             </div>
             <p class="text-xs text-muted">
-              Multiples of {caps().sizeMultiple ?? 16}, up to{" "}
-              {((caps().maxPixels ?? 0) / 1e6).toFixed(1)} MP.
+              Multiples of {caps().sizeMultiple ?? 16}
+              <Show when={caps().maxPixels}>, up to {(caps().maxPixels! / 1e6).toFixed(1)} MP</Show>
+              .
             </p>
           </Show>
-          <Button
-            variant="tertiary"
-            class="w-full"
-            onClick={() => {
-              updateDraft({ size: "" });
-              close();
-            }}
-          >
-            Use Default
-          </Button>
         </div>
       )}
     </Chip>

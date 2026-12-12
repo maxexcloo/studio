@@ -113,6 +113,24 @@ export function SettingsChip() {
       icon={<Icon of={SlidersHorizontal} />}
       active={draft().steps !== undefined || draft().guidance !== undefined || !!draft().sampler}
       class="w-80"
+      footer={() =>
+        !current()?.cloud && (
+          <Button
+            variant="tertiary"
+            class="mr-auto"
+            onClick={() =>
+              updateDraft({
+                steps: undefined,
+                guidance: undefined,
+                sampler: undefined,
+                transparent: false,
+              })
+            }
+          >
+            Use Default
+          </Button>
+        )
+      }
     >
       {() => (
         <Show
@@ -193,20 +211,6 @@ export function SettingsChip() {
                 onChange={(transparent) => updateDraft({ transparent })}
               />
             </Show>
-            <Button
-              variant="tertiary"
-              class="w-full"
-              onClick={() =>
-                updateDraft({
-                  steps: undefined,
-                  guidance: undefined,
-                  sampler: undefined,
-                  transparent: false,
-                })
-              }
-            >
-              Reset to Model Defaults
-            </Button>
           </div>
         </Show>
       )}

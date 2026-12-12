@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { ChevronDown } from "lucide";
+import { Check, ChevronDown } from "lucide";
 import { Show } from "solid-js";
 
 import { Icon } from "../../ui/icon";
@@ -15,7 +15,7 @@ type ChipProps = {
   /** Phones keep a small anchored popover rather than a sheet. */
   floating?: boolean;
   class?: string;
-  footer?: JSX.Element;
+  footer?: JSX.Element | ((close: () => void) => JSX.Element);
   children: (close: () => void) => JSX.Element;
 };
 
@@ -66,9 +66,14 @@ export function Choice(props: {
       disabled={props.disabled}
       onClick={() => props.onClick()}
       aria-pressed={props.on ? "true" : "false"}
-      class="flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 aria-pressed:bg-default pointer-coarse:min-h-11"
+      class="flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 pointer-coarse:min-h-11"
     >
-      <span class="min-w-0 flex-1">{props.children}</span>
+      <span class="min-w-0 flex-1">
+        {props.children}
+        <Show when={props.on}>
+          <Icon of={Check} class="ml-2 inline" />
+        </Show>
+      </span>
       <Show when={props.hint}>
         <span class="shrink-0 text-xs text-muted tabular-nums">{props.hint}</span>
       </Show>
