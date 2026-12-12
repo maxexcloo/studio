@@ -8,6 +8,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import type { useItemActions } from "./actions";
 import { askText } from "./dialogs";
 import { noop } from "./item-jobs";
+import { openSavePerson } from "./save-person";
 
 type Actions = ReturnType<typeof useItemActions>;
 type Each = (fn: (m: StoreMedia) => void) => () => void;
@@ -29,7 +30,7 @@ export function AnimateMenu(props: {
   const items = () =>
     props.actions.menus
       .animate(props.picked[0])
-      .filter((i) => !i.label.includes("Composer") && i.label !== "Custom…")
+      .filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Motion)/.test(i.label))
       .map((i) =>
         i.checked === undefined
           ? {
@@ -57,8 +58,14 @@ export function UpscaleMenu(props: { each: Each; actions: Actions }) {
       label="Upscale"
       placement="top-start"
       items={[
-        { label: "2×", onSelect: props.each((m) => props.actions.upscale(m, 2)) },
-        { label: "4×", onSelect: props.each((m) => props.actions.upscale(m, 4)) },
+        {
+          label: "2×",
+          onSelect: props.each((m) => props.actions.upscale(m, { scale: 2 })),
+        },
+        {
+          label: "4×",
+          onSelect: props.each((m) => props.actions.upscale(m, { scale: 4 })),
+        },
       ]}
       trigger={trigger("Upscale")}
     />
@@ -71,7 +78,10 @@ export function RecreateMenu(props: { each: Each; actions: Actions }) {
       label="Recreate"
       placement="top-start"
       items={[
-        { label: "Run Again", onSelect: props.each((m) => m.prompt && props.actions.again(m)) },
+        {
+          label: "Run Again",
+          onSelect: props.each((m) => m.prompt && props.actions.again(m)),
+        },
         {
           label: "Same Seed",
           onSelect: props.each(
@@ -146,5 +156,21 @@ export function EditMenu(props: {
             }
           : i,
       );
-  return <Menu label="Edit" placement="top-start" items={items()} trigger={trigger("Edit")} />;
+  const people = () => props.picked.filter((m) => m.kind === "image").map((m) => m.id);
+  return (
+    <Menu
+      label="Edit"
+      placement="top-start"
+      items={[
+        ...items(),
+        {
+          divider: true,
+          label: "Save Person…",
+          disabled: !people().length || people().length > 12,
+          onSelect: () => openSavePerson(people()),
+        },
+      ]}
+      trigger={trigger("Edit")}
+    />
+  );
 }

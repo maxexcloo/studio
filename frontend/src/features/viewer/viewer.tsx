@@ -16,11 +16,13 @@ import { useItemActions } from "../gallery/actions";
 import { revealTile } from "../gallery/reveal";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
+import { sideShortcuts } from "./compare";
 import { viewerPath } from "./link";
 import { extend, later, loaded, loadNear } from "./paging";
 import { usePosition } from "./position";
 import { ready } from "./rows";
 import { modal, onSlide, slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
+import { comparing } from "./strip";
 
 const [layout, saveLayout] = persisted("viewer", { panel: false });
 
@@ -47,6 +49,8 @@ export default function Viewer() {
   const position = usePosition(kind, paged, id, () => source.hasNextPage);
   const item = createMemo(() => list().find((m) => m.id === id()) ?? cachedMedia(id()));
   const wide = () => desktop() && layout.panel;
+  const together = () => !!item() && comparing(item()!);
+  const offered = () => !!item()?.comparisonId;
   const job = () => {
     const f = following();
     return f && (ready(jobs)?.find((j) => j.id === f.id) ?? f);
@@ -209,8 +213,7 @@ export default function Viewer() {
   });
 
   useShortcuts("Viewer", [
-    { keys: "ArrowLeft", label: "Previous", run: () => pswp?.prev() },
-    { keys: "ArrowRight", label: "Next", run: () => pswp?.next() },
+    ...sideShortcuts(together, offered, (by) => (by < 0 ? pswp?.prev() : pswp?.next())),
     { keys: "f", label: "Like", run: () => item() && star(item()!) },
     { keys: "d", label: "Dislike", run: () => item() && actions.hide(item()!) },
     { keys: "e", label: "Edit", run: () => openMenu("edit") },

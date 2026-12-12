@@ -2,9 +2,9 @@ import { Minus, Plus } from "lucide";
 
 import { ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
-import { zoom, type zoomShortcuts } from "./slides";
+import { zoom, zoomName, type zoomShortcuts } from "./slides";
 
-/** Desktop zoom: out, the current size (which returns to Fit) and in; phones pinch. */
+/** Desktop zoom: out, the current size (which cycles Fit, Fill and Actual Size) and in; phones pinch. */
 export function ZoomControls(props: { by: ReturnType<typeof zoomShortcuts> }) {
   return (
     <div class="pointer-events-auto ml-auto flex items-center rounded-full bg-chrome p-1 text-white">
@@ -12,7 +12,7 @@ export function ZoomControls(props: { by: ReturnType<typeof zoomShortcuts> }) {
         <Icon of={Minus} />
       </ActionButton>
       <ActionButton
-        label="Fit"
+        label={zoomName()}
         class="w-16! text-sm tabular-nums"
         onClick={() => props.by[2].run()}
       >
