@@ -96,7 +96,7 @@ export function TileUpscale(props: { job: StoreJob; title: string; onStop: () =>
       : "";
   return (
     <>
-      <div class="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-black/35 text-xs text-white">
+      <div class="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-veil text-xs text-white">
         <span class="rounded-full bg-scrim px-2 py-0.5 font-medium tabular-nums">
           {(PHASE[props.job.status] ?? "Upscaling") + percent()}
         </span>

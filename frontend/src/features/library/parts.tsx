@@ -1,6 +1,6 @@
-import type { JSX } from "@solidjs/web";
+import { Portal, type JSX } from "@solidjs/web";
 import { Ellipsis, Search } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createContext, createSignal, For, Show, useContext } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { LibraryEntry } from "../../api/types.gen";
@@ -42,18 +42,24 @@ export type RecordData = {
 };
 export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
 
+/** Where a phone's section toolbar goes: the Layer header, for the current section only. */
+export const BarSlot = createContext<() => HTMLElement | undefined>(() => undefined);
+
 /** A section's sticky top, one height in every section: search, then the section's own filters and New. */
 export function Toolbar(props: {
   q: string;
   onQ: (q: string) => void;
   noun: string;
+  /** Keeps the toolbar on its own phone row, for controls too wide to sit beside the picker. */
+  stacked?: boolean;
   children?: JSX.Element;
 }) {
+  const slot = useContext(BarSlot);
   const [open, setOpen] = createSignal(false);
   // On phones search is an icon that takes the whole row while open or filled.
   const field = () => desktop() || open() || !!props.q;
-  return (
-    <div class="sticky top-0 z-10 -mx-(--page-inset) flex min-h-16 flex-wrap items-center gap-2 bg-background px-(--page-inset) py-3 md:min-h-16 md:bg-overlay max-md:min-h-14 max-md:flex-nowrap max-md:py-1.5">
+  const bar = () => (
+    <>
       <Show
         when={field()}
         fallback={
@@ -76,7 +82,19 @@ export function Toolbar(props: {
         />
       </Show>
       <Show when={desktop() || !field()}>{props.children}</Show>
-    </div>
+    </>
+  );
+  return (
+    <Show
+      when={!desktop() && !props.stacked && slot()}
+      fallback={
+        <div class="sticky top-0 z-10 -mx-(--page-inset) flex min-h-16 flex-wrap items-center gap-2 bg-background px-(--page-inset) py-3 md:bg-overlay max-md:min-h-14 max-md:flex-nowrap max-md:py-1.5">
+          {bar()}
+        </div>
+      }
+    >
+      {(el) => <Portal mount={el()}>{bar()}</Portal>}
+    </Show>
   );
 }
 

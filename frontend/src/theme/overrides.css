@@ -14,10 +14,6 @@
   inset-inline-start: 0;
   translate: 0.875rem;
 }
-.disclosure__content {
-  height: auto;
-  transition: opacity var(--duration-base) var(--ease-out);
-}
 .tabs__indicator {
   transition: none;
 }
