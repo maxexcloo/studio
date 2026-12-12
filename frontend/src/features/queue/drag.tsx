@@ -10,6 +10,8 @@ export type Drag = {
     onDragEnd: () => void;
     onDragOver: (e: DragEvent) => void;
   };
+  /** One place earlier (-1) or later (1), from the keyboard. */
+  move: (by: -1 | 1) => void;
   start: () => void;
   stop: () => void;
 };
@@ -39,19 +41,34 @@ export function createReorder(ids: () => string[], drop: (order: string[]) => vo
         setOrder(next);
       },
     },
+    move: (by) => {
+      const next = [...ids()],
+        i = next.indexOf(id);
+      if (!next[i + by]) return;
+      [next[i], next[i + by]] = [next[i + by], next[i]];
+      drop(next);
+    },
     start: () => setDragging(id),
     stop: () => dragging() === id && !order() && setDragging(undefined),
   });
   return { drag, order, reset: () => setOrder(undefined) };
 }
 
+/** The drag handle; focused, ↑ and ↓ move the row a place. */
 export const Grip = (props: { drag: Drag }) => (
-  <span
-    aria-hidden="true"
+  <button
+    type="button"
+    aria-label="Reorder"
+    title="Drag, or press ↑ or ↓, to reorder"
     onPointerDown={() => props.drag.start()}
     onPointerUp={() => props.drag.stop()}
-    class="grid size-8 cursor-grab touch-none place-items-center text-muted"
+    onKeyDown={(e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      props.drag.move(e.key === "ArrowUp" ? -1 : 1);
+    }}
+    class="grid size-8 cursor-grab touch-none place-items-center rounded-sm text-muted focus-visible:status-focused"
   >
     <Icon of={GripVertical} class="size-4" />
-  </span>
+  </button>
 );
