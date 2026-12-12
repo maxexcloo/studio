@@ -30,7 +30,7 @@ func labels(c card) []string {
 }
 
 // makeJobs builds a card's jobs, keeping a project card within its project's limits.
-func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, seconds int) ([]store.Job, error) {
+func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, families map[string]string, seconds int) ([]store.Job, error) {
 	var in inputs
 	if len(c.Inputs) > 0 {
 		if err := json.Unmarshal(c.Inputs, &in); err != nil {
@@ -41,11 +41,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	var scores map[string]float64
 	var loras library.LoRAs
 	var m mix
-	families, err := s.families(ctx)
-	if err != nil {
-		return nil, err
-	}
-	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		if loras, err = s.readLoRAs(ctx, tx); err != nil {
 			return err

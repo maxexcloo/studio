@@ -106,7 +106,11 @@ func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, 
 	if cancelled {
 		return "", context.Canceled
 	}
-	id, err := start(q.ctx)
+	ctx := q.ctx
+	if r.run.lapsed != nil {
+		ctx = r.run.lapsed
+	}
+	id, err := start(ctx)
 	if err != nil {
 		return "", err
 	}

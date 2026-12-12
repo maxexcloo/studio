@@ -130,7 +130,8 @@ type axis struct {
 	weight                  float64
 }
 
-// learnt is what past comparisons and the Library tell the planner, with each model's family.
+// learnt is what past comparisons and the Library tell the planner, with the family of each
+// model that takes LoRAs.
 type learnt struct {
 	scores   map[string]float64
 	subjects map[string]subjectRecord
@@ -601,19 +602,13 @@ func (s *service) readLoRAs(ctx context.Context, tx *sql.Tx) (library.LoRAs, err
 	return library.ReadLoRAs(ctx, tx)
 }
 
-// families names each model's family, which its LoRAs must match.
-func (s *service) families(ctx context.Context) (map[string]string, error) {
-	known, err := s.Store.KnownModels(ctx)
-	out := map[string]string{}
-	for model, k := range known {
-		out[model] = k.Family
-	}
-	return out, err
-}
-
 // fitLoRAs leaves out of a request's LoRAs those that make no sense together for its prompt on
-// its model's family, keeping each entry as it was written.
+// its model's family, keeping each entry as it was written; a model without a family takes none.
 func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string) {
+	if family == "" {
+		delete(params, "loras")
+		return
+	}
 	raw, _ := json.Marshal(params["loras"])
 	var entries []json.RawMessage
 	if json.Unmarshal(raw, &entries) != nil || len(entries) == 0 {
