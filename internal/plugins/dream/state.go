@@ -133,22 +133,23 @@ func (a accountState) provider(kind string) store.Provider {
 }
 
 func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Account) (accountState, error) {
-	work, _, err := s.Store.Work(ctx)
-	if err != nil {
-		return accountState{}, err
-	}
-	a := accountState{Paused: true, Status: paused, work: work, cloud: s.Enabled("cloud") && account.Access.Features["cloudModels"]}
-	a.Settings = s.defaults(a)
+	a := accountState{Paused: true, Status: paused, cloud: s.Enabled("cloud") && account.Access.Features["cloudModels"]}
 	var saved []byte
-	err = tx.QueryRowContext(ctx, `SELECT paused,status,error,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
+	err := tx.QueryRowContext(ctx, `SELECT paused,status,error,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
 		Scan(&a.Paused, &a.Status, &a.Error, &a.Version, &saved)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
-	} else if err == nil {
-		err = json.Unmarshal(saved, &a.Settings)
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return a, err
+	}
+	// Settings › Defaults are read outside tx, so only once its snapshot has started; they are then
+	// never older than the Dream settings read with them.
+	if a.work, _, err = s.Store.Work(ctx); err != nil {
+		return a, err
+	}
+	a.Settings = s.defaults(a)
+	if saved != nil {
+		if err := json.Unmarshal(saved, &a.Settings); err != nil {
+			return a, err
+		}
 	}
 	rules, err := s.readPolicy(ctx, tx)
 	a.Effective = a.Settings.within(rules)
