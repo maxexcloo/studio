@@ -1,13 +1,20 @@
 import type { Page } from "@playwright/test";
 
-import { expect, open, test, unique } from "./fixtures";
+import { expect, isPhone, open, test, unique } from "./fixtures";
+
+/** Opens the composer and returns its prompt: on phones the drawer's, which a lazy chunk delivers after the page loads. */
+async function openComposer(page: Page) {
+  await open(page, "/create");
+  const sheet = page.getByRole("dialog", { name: "Composer", exact: true });
+  if (isPhone(page)) await expect(sheet).toBeVisible();
+  return (isPhone(page) ? sheet : page).getByRole("textbox", { name: "Prompt", exact: true });
+}
 
 test("Build adds phrases by label, applies a pack over their sections and removes one", async ({
   page,
 }) => {
   const own = unique("a cat on a windowsill");
-  await open(page, "/create");
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).last().fill(own);
+  await (await openComposer(page)).fill(own);
   await page.getByRole("button", { name: "Build", exact: true }).click();
   const build = page.getByRole("dialog", { name: "Build", exact: true });
   await build.getByRole("button", { name: "Golden Hour", exact: true }).click();
@@ -29,9 +36,7 @@ test("An @ mention lists saved people and inserts the name", async ({ page, requ
   await request.put(`/api/plugins/library/items/people/${name.toLowerCase()}`, {
     data: { name, description: "Silver hair", data: { referenceIds: [] } },
   });
-  await open(page, "/create");
-  // On phones the drawer's prompt comes after the compact bar's.
-  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true }).last();
+  const prompt = await openComposer(page);
   await prompt.fill(`a portrait of @${name.slice(0, 4)}`);
   await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
   await expect(prompt).toHaveValue(`a portrait of @${name} `);
@@ -66,8 +71,7 @@ test("Cmd or Ctrl+Enter in the prompt sends the draft @shared", async ({ page })
 
 test("A double tap on the compact Send queues one job", async ({ page }) => {
   const posts = jobPosts(page);
-  await open(page, "/create");
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A red kite"));
+  await (await openComposer(page)).fill(unique("A red kite"));
   await open(page, "/images");
   const answered = page.waitForResponse(
     (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/jobs",

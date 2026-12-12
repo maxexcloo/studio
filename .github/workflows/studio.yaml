@@ -220,9 +220,11 @@ jobs:
         with:
           project-tools: true
       - run: mise run setup
+      # WebKit's pages are heavy for the runner's four vCPUs: two at once starve each other's timing.
       - env:
           PROJECT: ${{ matrix.project }}
-        run: frontend/e2e/container.sh --project "$PROJECT"
+          WORKERS: ${{ matrix.project == 'phone-webkit' && 1 || '' }}
+        run: frontend/e2e/container.sh --project "$PROJECT" ${WORKERS:+--workers "$WORKERS"}
       - name: Check Server Contract
         if: matrix.project == 'desktop'
         env:
