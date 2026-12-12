@@ -33,13 +33,8 @@ export const test = base.extend<{ seeded: Seeded }>({
 });
 // oxlint-enable no-empty-pattern
 
-/**
- * Opens a Studio path. A new browser's first load reloads once to adopt the account's saved state,
- * which would cut into the spec's first actions, so the account is already known to the page.
- */
-export async function open(page: Page, path: string) {
-  const me = (await (await page.request.get("/api/me")).json()) as { id: number };
-  await page.addInitScript((id) => localStorage.setItem("studio:account", id), String(me.id));
+/** Opens a Studio path. */
+export function open(page: Page, path: string) {
   return page.goto(path);
 }
 
