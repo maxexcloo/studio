@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch } from "solid-js";
+import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
@@ -48,6 +48,37 @@ const words = (v: string) =>
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+
+/** The strengths a LoRA suits; held as typed until both are numbers. */
+function StrengthRange(props: {
+  range?: number[];
+  onChange: (range: number[] | undefined) => void;
+}) {
+  const [text, setText] = createSignal(
+    untrack(() => [props.range?.[0] ?? "", props.range?.[1] ?? ""].map(String)),
+  );
+  const put = (i: number, v: string) => {
+    const next = text().with(i, v);
+    setText(next);
+    const [low, high] = next.map((t) => (t.trim() === "" ? NaN : Number(t)));
+    props.onChange(Number.isNaN(low!) || Number.isNaN(high!) ? undefined : [low!, high!]);
+  };
+  return (
+    <div class="grid grid-cols-2 gap-3">
+      <For each={["Minimum", "Maximum"]}>
+        {(label, i) => (
+          <TextField
+            label={label}
+            placeholder="Default"
+            inputmode="numeric"
+            value={text()[i()]!}
+            onChange={(v) => put(i(), v)}
+          />
+        )}
+      </For>
+    </div>
+  );
+}
 
 /** Each record kind's own form, between Description and Advanced JSON; a field left empty is removed. */
 export function Fields(props: {
@@ -126,6 +157,14 @@ export function Fields(props: {
           checked={d().hidden === true}
           onChange={(on) => props.set({ hidden: on || undefined })}
         />
+        <SwitchRow
+          label="Compare As On/Off"
+          hint="Dream compares it only with and without it, as enhancers are by default."
+          checked={d().compareOnOff ?? d().role === "enhancer"}
+          onChange={(on) =>
+            props.set({ compareOnOff: on === (d().role === "enhancer") ? undefined : on })
+          }
+        />
         <TextField
           label="Trigger Words"
           placeholder="Comma-separated"
@@ -141,6 +180,10 @@ export function Fields(props: {
           format={(v) => v.toFixed(2)}
           onChange={(strength) => props.set({ strength })}
         />
+        <StrengthRange
+          range={d().strengthRange}
+          onChange={(strengthRange) => props.set({ strengthRange })}
+        />
         <TextField
           label="Tags"
           placeholder="Comma-separated"
@@ -151,6 +194,11 @@ export function Fields(props: {
           label="Guidance"
           value={d().guidance}
           onChange={(guidance) => props.set({ guidance: guidance || undefined })}
+        />
+        <Text
+          label="Negative Prompt"
+          value={d().negative}
+          onChange={(negative) => props.set({ negative: negative || undefined })}
         />
         <Text
           label="Note"

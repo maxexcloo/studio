@@ -1,5 +1,5 @@
 import { Bookmark, Search, SquareCheck } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { toast } from "solid-sonner";
 
 import {
@@ -21,6 +21,7 @@ import { CivitaiModel } from "./civitai-detail";
 import { NoSaved, SavedPages, SaveSearch } from "./civitai-saved";
 import { MediaTile, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
+import { civitaiKind, setCivitaiKind } from "./open";
 import { Pending } from "./pending";
 
 type Tab = "models" | "images" | "videos" | "saved";
@@ -50,13 +51,14 @@ export default function Civitai() {
   const [text, setText] = createSignal(""),
     [q, setQ] = createSignal("");
   const [sort, setSort] = createSignal(MODEL_SORTS[0]!),
-    [type, setType] = createSignal("All Types"),
+    [type, setType] = createSignal(named(KINDS, civitaiKind() ?? "") ?? "All Types"),
     [base, setBase] = createSignal(ALL),
     [period, setPeriod] = createSignal("All Time");
   const [model, setModel] = createSignal<number>(),
     [media, setMedia] = createSignal<number>();
   const [selected, setSelected] = createSignal<Set<number>>();
   const [busy, setBusy] = createSignal(false);
+  onSettled(() => setCivitaiKind(undefined));
   const bases = useCivitaiEnums(),
     pages = useCivitaiPages(),
     bookmarks = useCivitaiBookmarks(),

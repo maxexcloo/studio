@@ -18,7 +18,7 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
-import { setBrowsing } from "../browse/open";
+import { openCivitai } from "../browse/open";
 import { useModelInComposer } from "./compose";
 import { Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
@@ -118,7 +118,7 @@ export function Models() {
           <Icon of={Download} />
         </Button>
         <Show when={hasPlugin(me, "civitai")}>
-          <Button variant="ghost" label="Civitai" onClick={() => setBrowsing("civitai")}>
+          <Button variant="ghost" label="Civitai" onClick={() => openCivitai("model")}>
             <Icon of={Globe} />
           </Button>
         </Show>
