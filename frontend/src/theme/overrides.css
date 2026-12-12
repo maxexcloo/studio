@@ -92,20 +92,28 @@
   }
 }
 
-/* Banners from solid-sonner, on the overlay surface. */
-.studio-toast {
+/* Banners from solid-sonner, shaped like the update banner: its surface, radius and padding. */
+.studio-toast[data-sonner-toast][data-styled="true"] {
   --border-radius: var(--radius-lg);
-  --normal-bg: var(--overlay);
+  --normal-bg: var(--surface);
   --normal-border: var(--border);
   --normal-text: var(--foreground);
   box-shadow: var(--overlay-shadow);
   font-size: var(--text-sm);
+  min-height: 3.25rem;
+  padding: 0.375rem 0.75rem;
+}
+@media (width <= 600px) {
+  .studio-toast[data-sonner-toast][data-styled="true"] {
+    width: calc(100vw - 2 * var(--page-inset));
+  }
 }
 .studio-toast[data-sonner-toast][data-styled="true"] [data-button] {
   background: var(--default);
   border-radius: var(--field-radius);
   color: var(--foreground);
   height: 2rem;
+  padding: 0 0.75rem;
 }
 
 html,
