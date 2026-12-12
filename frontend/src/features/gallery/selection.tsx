@@ -103,7 +103,9 @@ export function SelectionBar(props: {
             </Button>
           )}
         />
-        <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
+        <Show when={pickedJobs().length || picked().length}>
+          <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
+        </Show>
         <Show when={pickedJobs().length}>
           <Show when={pickedJobs().some((j) => j.status === "failed")}>
             <Button
