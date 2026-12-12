@@ -3,15 +3,10 @@ import { Copy, Download, Globe } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { useUsage } from "../../queries/admin";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
-import {
-  useDuplicates,
-  useLibraryItems,
-  useLibraryModels,
-  useMerge,
-  useRadianceAction,
-} from "../../queries/library";
+import { useLibraryItems, useLibraryModels, useRadianceAction } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -24,33 +19,26 @@ import { Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { GuideDialog } from "./guide-dialog";
+import { Duplicates } from "./model-duplicates";
+import {
+  FACETS,
+  kindOf,
+  ModelControls,
+  output,
+  statusOf,
+  type Card,
+  type Facet,
+  type Facets,
+  type Filters,
+} from "./model-view";
 import { Heading, Nothing, RecordRow, Rows, Toolbar } from "./parts";
 
-type Card = {
-  id: string;
-  state?: string;
-  capabilities?: Record<string, unknown>;
-  pinned?: boolean;
-};
 /** Statuses get colour only when they need attention; loaded ones stay plain. */
 const STATE: Record<string, [string, string]> = {
   loading: ["Loading", "chip--warning"],
   failed: ["Failed", "chip--danger"],
   parked: ["Parked", "chip--default"],
 };
-const KINDS: Record<string, string> = {
-  chat: "Text",
-  embedding: "Embedding",
-  video: "Video",
-  image: "Image",
-};
-/** The composer output a model makes, if it makes one. */
-const output = (m: Card) =>
-  (["image", "video"] as const).find((k) => m.capabilities?.[`${k}_generation`]);
-const kindOf = (m: Card) =>
-  KINDS[
-    Object.keys(KINDS).find((k) => m.capabilities?.[k] || m.capabilities?.[`${k}_generation`]) ?? ""
-  ];
 
 /** Models: Radiance's models with their state; administrators load, park and pin them. */
 export function Models() {
@@ -58,6 +46,8 @@ export function Models() {
   const [q, setQ] = createSignal("");
   const [card, setCard] = createSignal<Card>();
   const [dupes, setDupes] = createSignal(false);
+  const [filters, setFilters] = createSignal<Filters>({});
+  const [sort, setSort] = createSignal("Type");
   const models = useLibraryModels();
   const names = useModels();
   const act = useRadianceAction();
@@ -97,18 +87,53 @@ export function Models() {
     const failed = u.failed ? ` · ${Math.round((u.failed / u.runs) * 100)}% Failed` : "";
     return `${count(u.runs, "Run")}${failed}`;
   };
-  const cards = () =>
-    (models.data ?? [])
-      .map((row) => row.model as unknown as Card)
-      .filter((m) =>
-        `${m.id} ${modelName(names.data, m.id)}`.toLowerCase().includes(q().trim().toLowerCase()),
-      );
+  const facetsOf = (m: Card): Facets => ({
+    Family: familyOf(m.id) ?? "No Family",
+    Guide: guideOf(m.id) ?? "No Guide",
+    Status: statusOf(m),
+    Type: kindOf(m) ?? "Other",
+  });
+  const listed = () => (models.data ?? []).map((row) => row.model as unknown as Card);
+  const options = () =>
+    Object.fromEntries(
+      FACETS.map((f) => [f, [...new Set(listed().map((m) => facetsOf(m)[f]))].sort()]),
+    ) as Record<Facet, string[]>;
+  const cards = () => {
+    const by = sort(),
+      search = q().trim().toLowerCase(),
+      name = (m: Card) => modelName(names.data, m.id),
+      byName = (a: Card, b: Card) => name(a).localeCompare(name(b)) * (by === "Name Z–A" ? -1 : 1),
+      byFacet = (a: Card, b: Card) =>
+        by === "Most Runs"
+          ? (useOf(b.id)?.runs ?? 0) - (useOf(a.id)?.runs ?? 0)
+          : by.startsWith("Name")
+            ? 0
+            : facetsOf(a)[by as Facet].localeCompare(facetsOf(b)[by as Facet]);
+    return listed()
+      .filter(
+        (m) =>
+          `${m.id} ${name(m)}`.toLowerCase().includes(search) &&
+          FACETS.every((f) => !filters()[f] || facetsOf(m)[f] === filters()[f]),
+      )
+      .sort((a, b) => byFacet(a, b) || byName(a, b));
+  };
   return (
     <>
       <Toolbar q={q()} onQ={setQ} noun="Models">
-        <Button variant="secondary" onClick={() => setDupes(true)}>
+        <ModelControls
+          filters={filters()}
+          onFilter={(f, v) => setFilters((all) => ({ ...all, [f]: v }))}
+          onSort={setSort}
+          options={options()}
+          sort={sort()}
+        />
+        <Button
+          variant={desktop() ? "secondary" : "ghost"}
+          label={desktop() ? undefined : "Duplicates"}
+          onClick={() => setDupes(true)}
+        >
           <Icon of={Copy} />
-          Duplicates
+          <Show when={desktop()}>Duplicates</Show>
         </Button>
         <Button
           variant="ghost"
@@ -128,7 +153,12 @@ export function Models() {
         <Heading>{count(cards().length, "Model")}</Heading>
       </Show>
       <Rows>
-        <For each={cards()} fallback={<Nothing noun="models" filtered={!!q().trim()} />}>
+        <For
+          each={cards()}
+          fallback={
+            <Nothing noun="models" filtered={!!q().trim() || FACETS.some((f) => filters()[f])} />
+          }
+        >
           {(m) => (
             <RecordRow
               name={modelName(names.data, m.id)}
@@ -254,42 +284,5 @@ export function Models() {
         <Duplicates onClose={() => setDupes(false)} />
       </Show>
     </>
-  );
-}
-
-function Duplicates(props: { onClose: () => void }) {
-  const dupes = useDuplicates(() => "models");
-  const merge = useMerge();
-  const groups = () => Object.entries(dupes.data ?? {});
-  return (
-    <Modal open onOpenChange={() => props.onClose()} title="Duplicates" size="lg">
-      <div class="space-y-3 px-6 pb-5">
-        <For each={groups()} fallback={<p class="text-sm text-muted">No duplicates.</p>}>
-          {([name, list]) => (
-            <Rows>
-              <div class="flex min-h-13 items-center gap-3 py-2">
-                <div class="min-w-0 flex-1">
-                  <p class="text-sm">{name}</p>
-                  <p class="truncate text-xs text-muted">{list?.map((e) => e.id).join(", ")}</p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() =>
-                    merge.mutate({
-                      kind: "models",
-                      target: { id: list![0].id, version: list![0].version },
-                      sources: list!.slice(1).map((e) => ({ id: e.id, version: e.version })),
-                    })
-                  }
-                >
-                  Merge
-                </Button>
-              </div>
-            </Rows>
-          )}
-        </For>
-      </div>
-    </Modal>
   );
 }
