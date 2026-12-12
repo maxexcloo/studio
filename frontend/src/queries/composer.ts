@@ -13,7 +13,7 @@ import type {
 import { composerKeys, composerQueries, type PromptField } from "../data/core";
 import { libraryQueries } from "../data/plugins/library/queries";
 import { useChatModels } from "./chat";
-import { queryClient, withRollback } from "./client";
+import { optimistic, queryClient } from "./client";
 import { useWorkDefaults } from "./settings";
 
 type Job = StudioRequest<"POST /api/jobs/check">;
@@ -24,55 +24,51 @@ export const useRecent = (field: PromptField, q: () => string) =>
     select: (r) => r ?? [],
   }));
 type Recents = StorePromptRecord[] | null | undefined;
-/** Changes the cached Recent lists (a field's, or all) at once and restores them if the request fails. */
-const optimistic = <V>(
-  change: (list: StorePromptRecord[], v: V) => StorePromptRecord[],
+/** Changes the cached Recent lists (a field's, or all) at once; the undo restores them. */
+const changeRecents = (
+  change: (list: StorePromptRecord[]) => StorePromptRecord[],
   field?: PromptField,
 ) => {
   const filters = {
     queryKey: field ? [...composerKeys.promptLists, field] : composerKeys.promptLists,
   };
-  return {
-    onMutate: (v: V) => {
-      const previous = queryClient.getQueriesData<Recents>(filters);
-      queryClient.setQueriesData<Recents>(filters, (list) => list && change(list, v));
-      return previous;
-    },
-    onError: (_e: Error, _v: V, previous?: [readonly unknown[], Recents][]) =>
-      previous?.forEach(([key, data]) => queryClient.setQueryData(key, data)),
-  };
+  const previous = queryClient.getQueriesData<Recents>(filters);
+  queryClient.setQueriesData<Recents>(filters, (list) => list && change(list));
+  return () => previous.forEach(([key, data]) => queryClient.setQueryData(key, data));
 };
 /** Forgets every recent prompt of the field that isn't starred. */
-export const useClearRecent = (field: PromptField) =>
-  useMutation(() =>
-    withRollback({
-      mutationFn: () => api.request("DELETE /api/prompts", { query: { field } }),
-      ...optimistic<void>((list) => list.filter((p) => p.pinned), field),
-    }),
+export const useClearRecent = (field: PromptField) => {
+  const clear = useMutation(() => ({
+    mutationFn: () => api.request("DELETE /api/prompts", { query: { field } }),
+  }));
+  const run = optimistic<void>(clear, () =>
+    changeRecents((list) => list.filter((p) => p.pinned), field),
   );
-export const useForget = () =>
-  useMutation(() =>
-    withRollback({
-      mutationFn: (p: StorePromptRecord) =>
-        api.request("DELETE /api/prompts/{id}", {
-          params: { id: String(p.id) },
-        }),
-      ...optimistic((list, p: StorePromptRecord) => list.filter((r) => r.id !== p.id)),
-    }),
-  );
-export const usePin = () =>
-  useMutation(() =>
-    withRollback({
-      mutationFn: (p: StorePromptRecord) =>
-        api.request("PATCH /api/prompts/{id}", {
-          params: { id: String(p.id) },
-          body: { pinned: !p.pinned },
-        }),
-      ...optimistic((list, p: StorePromptRecord) =>
-        list.map((r) => (r.id === p.id ? { ...r, pinned: !p.pinned } : r)),
-      ),
-    }),
-  );
+  return { mutate: () => run() };
+};
+export const useForget = () => {
+  const forget = useMutation(() => ({
+    mutationFn: (p: StorePromptRecord) =>
+      api.request("DELETE /api/prompts/{id}", { params: { id: String(p.id) } }),
+  }));
+  return {
+    mutate: optimistic(forget, (p) => changeRecents((list) => list.filter((r) => r.id !== p.id))),
+  };
+};
+export const usePin = () => {
+  const pin = useMutation(() => ({
+    mutationFn: (p: StorePromptRecord) =>
+      api.request("PATCH /api/prompts/{id}", {
+        params: { id: String(p.id) },
+        body: { pinned: !p.pinned },
+      }),
+  }));
+  return {
+    mutate: optimistic(pin, (p) =>
+      changeRecents((list) => list.map((r) => (r.id === p.id ? { ...r, pinned: !p.pinned } : r))),
+    ),
+  };
+};
 /** Records a prompt's use on submit, so Recent counts it. */
 export const recordPrompt = (prompt: string) =>
   api.request("POST /api/prompts", { body: { prompt } });

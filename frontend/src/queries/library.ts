@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import type { LibraryEntry, LibraryLoraRating, StudioResponse } from "../api/types.gen";
 import { keepRateMinimum } from "../data/plugins/dream/queries";
 import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
-import { queryClient, withRollback } from "./client";
+import { optimistic, queryClient } from "./client";
 import { useKeepRates } from "./dream";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, useDeployment, useMe } from "./settings";
@@ -171,22 +171,21 @@ export const useRadianceAction = () =>
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.models }),
   }));
 /** Like, Dislike or clear a LoRA's rating, at once, rolling back if Studio refuses. */
-export const useRateLora = () =>
-  useMutation(() =>
-    withRollback({
-      mutationFn: (r: LibraryLoraRating) =>
-        api.request("PUT /api/plugins/library/loras/ratings", { body: { ratings: [r] } }),
-      onMutate: (r) => {
-        const previous = queryClient.getQueryData<Ratings>(libraryKeys.loraRatings);
-        queryClient.setQueryData<Ratings>(libraryKeys.loraRatings, {
-          items: [...(previous?.items ?? []).filter((each) => each.name !== r.name), r],
-        });
-        return { previous };
-      },
-      onError: (_e, _r, context) =>
-        queryClient.setQueryData(libraryKeys.loraRatings, context?.previous),
+export const useRateLora = () => {
+  const rate = useMutation(() => ({
+    mutationFn: (r: LibraryLoraRating) =>
+      api.request("PUT /api/plugins/library/loras/ratings", { body: { ratings: [r] } }),
+  }));
+  return {
+    mutate: optimistic(rate, (r) => {
+      const previous = queryClient.getQueryData<Ratings>(libraryKeys.loraRatings);
+      queryClient.setQueryData<Ratings>(libraryKeys.loraRatings, {
+        items: [...(previous?.items ?? []).filter((each) => each.name !== r.name), r],
+      });
+      return () => queryClient.setQueryData(libraryKeys.loraRatings, previous);
     }),
-  );
+  };
+};
 export const useCheckUpdates = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/civitai/updates/check"),

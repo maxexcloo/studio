@@ -5,8 +5,8 @@ import type { StorePushPreferences } from "../api/types.gen";
 import { keys, queries } from "../data/core";
 import { mcpKeys, mcpQueries } from "../data/plugins/mcp/queries";
 import { disablePush, enablePush, pushStatus } from "../pwa/push";
-import { queryClient, withRollback } from "./client";
-import { optimistic } from "./settings";
+import { optimistic, queryClient } from "./client";
+import { patchCached } from "./settings";
 
 const pushStatusKey = ["push-status"];
 
@@ -16,16 +16,19 @@ export const useDevices = () =>
 export const useMcpTokens = () =>
   useQuery(() => ({ ...mcpQueries.tokens(), select: (tokens) => tokens ?? [] }));
 
-export const useSaveNotifications = () =>
-  useMutation(() =>
-    withRollback({
-      mutationFn: (patch: Partial<StorePushPreferences>) =>
-        api.request("PUT /api/settings/notifications", { body: patch as StorePushPreferences }),
-      onMutate: (patch) =>
-        optimistic<StorePushPreferences>(keys.notifications, (p) => ({ ...p, ...patch })),
-      onError: (_e, _p, context) => context?.rollBack(),
-    }),
-  );
+export const useSaveNotifications = () => {
+  const save = useMutation(() => ({
+    mutationFn: (patch: Partial<StorePushPreferences>) =>
+      api.request("PUT /api/settings/notifications", { body: patch as StorePushPreferences }),
+  }));
+  return {
+    mutate: optimistic(
+      save,
+      (patch) =>
+        patchCached<StorePushPreferences>(keys.notifications, (p) => ({ ...p, ...patch })).rollBack,
+    ),
+  };
+};
 export const usePushStatus = () =>
   useQuery(() => ({ queryKey: pushStatusKey, queryFn: pushStatus }));
 const settle = () =>

@@ -10,9 +10,9 @@ import type {
 import { keys, queries, settingsKeys, settingsQueries } from "../data/core";
 import { cloudQueries } from "../data/plugins/cloud/queries";
 import { dreamKeys, dreamQueries } from "../data/plugins/dream/queries";
-import { queryClient, withRollback } from "./client";
+import { optimistic, queryClient } from "./client";
 import { useCloud } from "./models";
-import { optimistic } from "./settings";
+import { patchCached } from "./settings";
 
 export const useAdmin = () => useQuery(() => queries.admin());
 export const useDreamPolicy = () => useQuery(() => dreamQueries.policy());
@@ -122,14 +122,17 @@ export const useDeleteFailed = () =>
     },
   }));
 /** Holds every account's queue; the queue cache keeps its counts and takes the new hold. */
-export const useHoldQueue = () =>
-  useMutation(() =>
-    withRollback({
-      mutationFn: (paused: boolean) => api.request("PUT /api/admin/queue", { body: { paused } }),
-      onMutate: (paused) =>
-        optimistic<StoreQueueState>(keys.queue, (q) => ({ ...q, held: paused })),
-      onError: (_e, _p, context) => context?.rollBack(),
-    }),
-  );
+export const useHoldQueue = () => {
+  const hold = useMutation(() => ({
+    mutationFn: (paused: boolean) => api.request("PUT /api/admin/queue", { body: { paused } }),
+  }));
+  return {
+    mutate: optimistic(
+      hold,
+      (paused) =>
+        patchCached<StoreQueueState>(keys.queue, (q) => ({ ...q, held: paused })).rollBack,
+    ),
+  };
+};
 export const useRestart = () =>
   useMutation(() => ({ mutationFn: () => api.request("POST /api/admin/restart") }));

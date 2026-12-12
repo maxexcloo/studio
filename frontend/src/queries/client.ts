@@ -61,12 +61,14 @@ export function withRollback<TData, TError, TVars, TContext>(
 /**
  * Runs `apply` and shows it before `mutation` starts. Solid Query runs each mutation as an action,
  * whose transaction takes every write still unflushed when it opens, `onMutate`'s included, and
- * holds them until the request settles.
+ * holds them until the request settles. An `apply` that returns a function runs it as the undo if the request fails.
  */
 export const optimistic =
-  <V>(mutation: { mutate: (vars: V) => unknown }, apply: (vars: V) => void) =>
+  <V>(mutation: { mutate: (vars: V) => Promise<unknown> }, apply: (vars: V) => unknown) =>
   (vars: V) => {
-    apply(vars);
+    const undo = apply(vars);
     flush();
-    mutation.mutate(vars);
+    const request = mutation.mutate(vars);
+    if (typeof undo === "function") request.catch(undo as () => void);
+    return request;
   };
