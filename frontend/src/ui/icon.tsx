@@ -1,6 +1,22 @@
-import { Dynamic, type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import type { IconNode } from "lucide";
-import { For } from "solid-js";
+
+const SVG = "http://www.w3.org/2000/svg";
+const built = new WeakMap<IconNode, SVGSVGElement>();
+/** An icon's shapes, built once per icon and cloned for each use, rather than rendered shape by shape. */
+function shapes(of: IconNode) {
+  let svg = built.get(of);
+  if (!svg) {
+    svg = document.createElementNS(SVG, "svg");
+    for (const [tag, attrs] of of) {
+      const shape = document.createElementNS(SVG, tag);
+      for (const [name, value] of Object.entries(attrs)) shape.setAttribute(name, String(value));
+      svg.append(shape);
+    }
+    built.set(of, svg);
+  }
+  return [...(svg.cloneNode(true) as SVGSVGElement).children];
+}
 
 /** A Lucide icon from the framework-free `lucide` package (lucide-solid supports Solid 1 only). */
 export function Icon(props: { of: IconNode; class?: JSX.ClassValue }) {
@@ -16,7 +32,7 @@ export function Icon(props: { of: IconNode; class?: JSX.ClassValue }) {
       aria-hidden="true"
       class={["icon", props.class]}
     >
-      <For each={props.of}>{([tag, attrs]) => <Dynamic component={tag} {...attrs} />}</For>
+      {shapes(props.of)}
     </svg>
   );
 }
