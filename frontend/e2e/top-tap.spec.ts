@@ -40,7 +40,11 @@ test("A tap on the top bar's empty space scrolls a layer to the top", async ({ p
 
 test("A tap on the active tab scrolls the page to the top", async ({ page, request }) => {
   test.skip(!isPhone(page), "The tab's tap is for phones");
-  const id = await chatRuns(request, unique("Scrolled chat"), ["One", "Two", "Three", "Four"]);
+  const id = await chatRuns(
+    request,
+    unique("Scrolled chat"),
+    ["One", "Two", "Three", "Four"].map(unique),
+  );
   await open(page, `/chat/${id}`);
   const offset = await scrollDown(page);
   await page.getByRole("tab", { name: "Chat", exact: true }).tap();

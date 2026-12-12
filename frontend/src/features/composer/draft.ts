@@ -68,8 +68,7 @@ export const composerKind = (jobKind: string): Kind | undefined => {
   return kind === "image" || kind === "video" ? kind : undefined;
 };
 
-const KEY = accountKey("draft");
-const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as {
+const saved = JSON.parse(localStorage.getItem(accountKey("draft")) ?? "null") as {
   kind: Kind;
   image: Draft;
   video: Draft;
@@ -79,7 +78,7 @@ export const [composer, setComposer] = createStore<{ kind: Kind; image: Draft; v
   image: { ...fresh("image"), ...saved?.image },
   video: { ...fresh("video"), ...saved?.video },
 });
-const save = () => localStorage.setItem(KEY, JSON.stringify(snapshot(composer)));
+const save = () => localStorage.setItem(accountKey("draft"), JSON.stringify(snapshot(composer)));
 addEventListener("pagehide", save);
 document.addEventListener("visibilitychange", () => document.hidden && save());
 let timer = 0;
