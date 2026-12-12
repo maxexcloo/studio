@@ -101,7 +101,7 @@ export function Dock() {
   createEffect(
     () => !expanded() && draft().prompt,
     () => {
-      prompt.scrollLeft = 0;
+      if (prompt) prompt.scrollLeft = 0;
     },
   );
   // Desktops type straight away, caret at the end; phones focus only on a tap, so the keyboard stays down.
