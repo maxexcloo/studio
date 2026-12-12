@@ -189,6 +189,7 @@ function Form(props: { request: Request; onClose: () => void }) {
           }
         />
         <Fields
+          id={entry.id}
           kind={entry.kind}
           data={data()}
           set={setData}

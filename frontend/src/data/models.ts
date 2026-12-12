@@ -23,6 +23,9 @@ export type Profile = {
   transparent?: boolean;
   /** The only step count a distilled model takes, so neither Steps nor Quality applies. */
   fixedSteps?: number;
+  /** The card's default and most steps, where it states them and no one count is fixed. */
+  defaultSteps?: number;
+  maxSteps?: number;
   /** A cloud model's quality choices, where it offers any. */
   qualities?: string[];
   /** The largest image it makes, as width × height, and the number each side divides by. */

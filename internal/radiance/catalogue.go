@@ -57,6 +57,11 @@ type Model struct {
 		ImageDefaultSteps int      `json:"image_default_steps"`
 		Video             bool     `json:"video_generation"`
 		VideoMaxRefs      int      `json:"video_max_ref_images"`
+		// VideoFixedSteps is the only step count a distilled video model takes, else
+		// VideoDefaultSteps is its default and VideoMaxSteps its most; all 0 while the card doesn't say.
+		VideoFixedSteps   int `json:"video_fixed_steps"`
+		VideoDefaultSteps int `json:"video_default_steps"`
+		VideoMaxSteps     int `json:"video_max_steps"`
 		// VideoImageCond says whether a video model starts from a picture (input_reference);
 		// nil while Radiance's card does not say.
 		VideoImageCond *bool `json:"video_image_cond"`

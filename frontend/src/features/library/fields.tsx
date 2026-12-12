@@ -51,6 +51,7 @@ const words = (v: string) =>
 
 /** Each record kind's own form, between Description and Advanced JSON; a field left empty is removed. */
 export function Fields(props: {
+  id: string;
   kind: string;
   data: RecordData;
   set: (patch: Partial<RecordData>) => void;
@@ -164,7 +165,7 @@ export function Fields(props: {
         />
       </Match>
       <Match when={props.kind === "models"}>
-        <ModelFields data={d()} set={props.set} />
+        <ModelFields id={props.id} data={d()} set={props.set} />
       </Match>
       <Match when={props.kind === "phrases"}>
         <Labelled label="Section">

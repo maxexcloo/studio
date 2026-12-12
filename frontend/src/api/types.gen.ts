@@ -2678,7 +2678,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "length"?: QueueVideoLength; "loras"?: boolean; "maxPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "startFrame"?: boolean; "transparent"?: boolean; "videoReferences"?: number; "vision"?: boolean; };
+export type QueueCapabilities = { "audio"?: boolean; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "fixedSteps"?: number; "guidance"?: number; "inpaint"?: boolean; "kind": string; "length"?: QueueVideoLength; "loras"?: boolean; "maxPixels"?: number; "maxSteps"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "startFrame"?: boolean; "transparent"?: boolean; "videoReferences"?: number; "vision"?: boolean; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 

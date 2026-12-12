@@ -149,10 +149,42 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 			}
 		}
 	}
+	if route := job.Route(); route == "image" || route == "video" {
+		if err := l.holdSteps(ctx, account, job.Model, route, params); err != nil {
+			return err
+		}
+	}
 	// Mentions expand only when the job runs; this checks they fit, on a copy.
 	probe := *job
 	probe.References = slices.Clone(job.References)
 	return l.mentions(ctx, account, &probe, maps.Clone(params))
+}
+
+// holdSteps holds a model's steps to its card: a fixed schedule runs the one count, which the job
+// omits, and a card's maximum caps the steps. A card that says neither leaves them as they are.
+func (l library) holdSteps(ctx context.Context, account store.Account, model, route string, params map[string]json.RawMessage) error {
+	models, err := l.Radiance.Catalogue(ctx, l.Store, account)
+	if err != nil {
+		return err
+	}
+	for _, m := range models {
+		if m.ID != model {
+			continue
+		}
+		fixed, most := m.Capabilities.ImageFixedSteps, 0
+		if route == "video" {
+			fixed, most = m.Capabilities.VideoFixedSteps, m.Capabilities.VideoMaxSteps
+		}
+		var steps int
+		_ = json.Unmarshal(params["num_inference_steps"], &steps)
+		switch {
+		case fixed > 0:
+			delete(params, "num_inference_steps")
+		case most > 0 && steps > most:
+			params["num_inference_steps"], _ = json.Marshal(most)
+		}
+	}
+	return nil
 }
 
 func (l library) changed(ctx context.Context, event string, e Entry) {
