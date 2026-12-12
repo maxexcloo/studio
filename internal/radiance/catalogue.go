@@ -39,11 +39,11 @@ type Model struct {
 		// ImageMask says whether an edit model's edits take a mask, which instruction edits don't;
 		// nil while Radiance's card does not say, when the image limits below are 0.
 		ImageMask *bool `json:"image_edit_mask"`
-		// ImageMaxRefs is how many pictures an edit takes; ImageMaxPixels and ImageSizeMultiple
-		// bound the size an image model makes.
-		ImageMaxRefs      int `json:"image_max_ref_images"`
-		ImageMaxPixels    int `json:"image_max_output_pixels"`
-		ImageSizeMultiple int `json:"image_size_multiple"`
+		// ImageMaxRefs is how many pictures an edit takes, a float because a pool's card writes it
+		// as one (8.0); ImageMaxPixels and ImageSizeMultiple bound the size an image model makes.
+		ImageMaxRefs      float64 `json:"image_max_ref_images"`
+		ImageMaxPixels    int     `json:"image_max_output_pixels"`
+		ImageSizeMultiple int     `json:"image_size_multiple"`
 		// ImageTransparent says whether an image model makes a transparent background; false
 		// while the card doesn't say.
 		ImageTransparent bool `json:"image_transparent"`

@@ -131,7 +131,7 @@ func (q *Queue) referenceFieldsFor(ctx context.Context, job store.Job) ([]string
 	if err != nil {
 		return nil, err
 	}
-	if limit := cmp.Or(card.Capabilities.ImageMaxRefs, MaxReferences); job.Route() == "image" && len(job.References) > limit {
+	if limit := cmp.Or(int(card.Capabilities.ImageMaxRefs), MaxReferences); job.Route() == "image" && len(job.References) > limit {
 		return nil, fmt.Errorf("%w: this model takes up to %d references", ErrInvalidJob, limit)
 	}
 	roles := make([]string, len(job.References))
