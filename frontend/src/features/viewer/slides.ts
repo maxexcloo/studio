@@ -9,6 +9,17 @@ import { sound } from "./video";
 
 /** The active slide's zoom as a fraction of the media's own size. */
 export const [zoom, setZoom] = createSignal(0, { ownedWrite: true });
+const [levels, setLevels] = createSignal({ fit: 0, fill: 0 }, { ownedWrite: true });
+const near = (a: number, b: number) => Math.abs(a - b) < 0.005 * b;
+/** The name of the zoom the slide rests at, if it is one of Fit, Fill or Actual Size. */
+export const zoomName = () =>
+  near(zoom(), levels().fit)
+    ? "Fit"
+    : near(zoom(), levels().fill)
+      ? "Fill"
+      : near(zoom(), 1)
+        ? "Actual Size"
+        : "Zoom";
 
 export const slide = (m: StoreMedia): SlideData =>
   m.kind === "video"
@@ -54,6 +65,7 @@ export function slideContent(
   viewer.on("zoomPanUpdate", ({ slide }) => {
     if (!slide.isActive) return;
     setZoom(slide.currZoomLevel);
+    setLevels({ fit: slide.zoomLevels.fit, fill: slide.zoomLevels.fill });
     // Zooming in swaps the display copy for the original, which stays in place until it loads.
     const img = slide.content.element;
     if (slide.currZoomLevel > slide.zoomLevels.initial && img instanceof HTMLImageElement) {
@@ -63,6 +75,8 @@ export function slideContent(
   });
   viewer.on("contentActivate", ({ content }) => {
     setZoom(content.slide?.currZoomLevel ?? 0);
+    if (content.slide)
+      setLevels({ fit: content.slide.zoomLevels.fit, fill: content.slide.zoomLevels.fill });
     const v = content.element?.querySelector("video") ?? undefined;
     if (v) {
       v.muted = sound.muted;
@@ -142,8 +156,13 @@ export const zoomShortcuts = (pswp: () => PhotoSwipe | undefined) => [
   },
   {
     keys: "0",
-    label: "Fit",
-    run: () => pswp()?.currSlide && pswp()!.zoomTo(pswp()!.currSlide!.zoomLevels.fit),
+    label: "Cycle Fit, Fill & Actual Size",
+    run: () => {
+      const slide = pswp()?.currSlide;
+      if (!slide) return;
+      const next = [slide.zoomLevels.fill, 1].find((z) => z > slide.currZoomLevel * 1.005);
+      pswp()!.zoomTo(next ?? slide.zoomLevels.fit);
+    },
   },
 ];
 
