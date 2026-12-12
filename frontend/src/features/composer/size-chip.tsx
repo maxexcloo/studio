@@ -24,6 +24,8 @@ export function SizeChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const size = (pixels: number) => dimensions(draft().aspect, pixels, caps().sizeMultiple);
+  // What an unset size shows: the placeholders and the marked row.
+  const usual = () => size(tiers(composer.kind)[1].pixels);
   const chosen = () => draft().size.replace("x", " × ");
   const [w, setW] = createSignal(""),
     [h, setH] = createSignal("");
@@ -83,7 +85,7 @@ export function SizeChip() {
                     !!caps().maxPixels && d().w * d().h > caps().maxPixels! * 1.02;
                   return (
                     <Choice
-                      on={draft().size === `${d().w}x${d().h}`}
+                      on={(draft().size || `${usual().w}x${usual().h}`) === `${d().w}x${d().h}`}
                       disabled={tooBig()}
                       onClick={() => {
                         updateDraft({ size: `${d().w}x${d().h}` });
@@ -103,7 +105,7 @@ export function SizeChip() {
                 value={w()}
                 onChange={setW}
                 inputmode="numeric"
-                placeholder={String(size(tiers(composer.kind)[1].pixels).w)}
+                placeholder={String(usual().w)}
                 class="text-sm pointer-coarse:text-base"
               />
               <TextField
@@ -111,7 +113,7 @@ export function SizeChip() {
                 value={h()}
                 onChange={setH}
                 inputmode="numeric"
-                placeholder={String(size(tiers(composer.kind)[1].pixels).h)}
+                placeholder={String(usual().h)}
                 class="text-sm pointer-coarse:text-base"
               />
               <Button
