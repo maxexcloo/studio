@@ -18,7 +18,7 @@ async function newGuide(page: Page, name: string, instruction: string) {
   const dialog = page.getByRole("dialog", { name: "New Guide", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("textbox", { name: "Instruction", exact: true }).fill(instruction);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
   await search(page, "Guides", name);
 }

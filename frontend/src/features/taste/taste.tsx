@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
+import { count } from "../../lib/format";
 import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
@@ -58,7 +59,7 @@ export default function Taste() {
       <Learnt
         traits={taste.data!.learnt.liked ?? []}
         title="Learnt From Your Ratings"
-        hint={`${taste.data!.learnt.summary || "Like and dislike a few results, then Refresh."} From ${taste.data!.learnt.samples} ratings.`}
+        hint={`${taste.data!.learnt.summary || "Like and dislike a few results, then Refresh."} ${taste.data!.learnt.samples ? ` From ${count(taste.data!.learnt.samples, "rating")}.` : ""}`}
         action="Add to Likes"
         onAdd={(ref) => addRef("likes", ref)}
       />

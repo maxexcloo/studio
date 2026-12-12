@@ -69,7 +69,7 @@ export function PersonFields(props: {
           <For each={ideas.data?.options}>
             {(n) => (
               <button
-                class="chip chip--md chip--default min-h-11 md:min-h-8"
+                class="chip chip--md chip--default min-h-8 pointer-coarse:min-h-11"
                 onClick={() => {
                   props.onName?.(n);
                   setTried((t) => [...t, ...(ideas.data?.options ?? [])]);
@@ -94,7 +94,7 @@ export function PersonFields(props: {
                 aria-hidden="true"
                 onPointerDown={() => setDragging(i())}
                 onPointerUp={() => setDragging(-1)}
-                class="absolute top-1 left-1 grid size-8 cursor-grab place-items-center rounded-full bg-black/60 text-white max-md:hidden"
+                class="absolute top-1 left-1 grid size-8 cursor-grab place-items-center rounded-full bg-scrim text-white max-md:hidden"
               >
                 <Icon of={GripVertical} class="size-4" />
               </span>
@@ -110,7 +110,7 @@ export function PersonFields(props: {
                   <button
                     {...p}
                     aria-label="Image Actions"
-                    class="absolute top-1 right-1 grid size-8 place-items-center rounded-full bg-black/60 text-white"
+                    class="absolute top-1 right-1 grid size-8 place-items-center rounded-full bg-scrim text-white"
                   >
                     <Icon of={Ellipsis} />
                   </button>

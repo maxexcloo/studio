@@ -62,7 +62,7 @@ export function EditSetting(props: {
             <div class="max-h-64 space-y-0.5 overflow-y-auto">
               <For each={choices()} fallback={<Empty>Nothing to choose.</Empty>}>
                 {(c) => (
-                  <label class="flex min-h-11 items-center gap-3 text-sm md:min-h-9">
+                  <label class="flex min-h-9 items-center gap-3 text-sm pointer-coarse:min-h-11">
                     <input
                       type="checkbox"
                       class="size-4"

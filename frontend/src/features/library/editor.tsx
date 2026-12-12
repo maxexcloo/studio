@@ -5,7 +5,6 @@ import type { JSONValue, LibraryEntry, LibraryProposal } from "../../api/types.g
 import { dateTime } from "../../lib/format";
 import { useDecideProposal, useSaveItem, useVersions } from "../../queries/library";
 import { Button } from "../../ui/button";
-import { Disclosure } from "../../ui/disclosure";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { TextArea, TextField } from "../../ui/text-field";
@@ -100,7 +99,7 @@ function Form(props: { request: Request; onClose: () => void }) {
                   Cancel
                 </Button>
                 <Button onClick={submit} disabled={!entry.name.trim()}>
-                  Save
+                  {isNew() ? "Create" : "Save"}
                 </Button>
               </>
             }
@@ -199,7 +198,8 @@ function Form(props: { request: Request; onClose: () => void }) {
             })
           }
         />
-        <Disclosure title="Advanced JSON">
+        <section class="space-y-1">
+          <h3 class="text-xs text-muted">Advanced JSON</h3>
           <Json
             value={entry.data}
             onChange={(v) =>
@@ -208,7 +208,7 @@ function Form(props: { request: Request; onClose: () => void }) {
               })
             }
           />
-        </Disclosure>
+        </section>
       </div>
     </Sheet>
   );
