@@ -47,6 +47,8 @@ type Model struct {
 		ImageMaxRefs      float64 `json:"image_max_ref_images"`
 		ImageMaxPixels    int     `json:"image_max_output_pixels"`
 		ImageSizeMultiple int     `json:"image_size_multiple"`
+		// ImageMaxBatch is how many images one request makes, 0 while the card doesn't say.
+		ImageMaxBatch int `json:"image_max_batch"`
 		// ImageTransparent says whether an image model makes a transparent background; false
 		// while the card doesn't say.
 		ImageTransparent bool `json:"image_transparent"`

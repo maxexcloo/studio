@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -38,22 +39,10 @@ func RadianceProviders(client *radiance.Client, videoInterval time.Duration) map
 // more of the pool's work waits behind this job, nothing else of Studio's runs on Radiance and the
 // member's card fits the request. Radiance otherwise keeps a backlog on whichever member is
 // resident, which may hold one card of two.
-func (p imageProvider) backlogMember(ctx context.Context, job store.Job, request map[string]json.RawMessage, reporter *Reporter) error {
+func backlogMember(ctx context.Context, cards map[string]radiance.Model, job store.Job, request map[string]json.RawMessage, reporter *Reporter) error {
 	backlog, err := reporter.Backlog(ctx)
 	if err != nil || !backlog {
 		return err
-	}
-	raw, err := p.client.Models(ctx)
-	if err != nil {
-		return err
-	}
-	var catalogue struct{ Data []radiance.Model }
-	if err := json.Unmarshal(raw, &catalogue); err != nil {
-		return err
-	}
-	cards := map[string]radiance.Model{}
-	for _, card := range catalogue.Data {
-		cards[card.ID] = card
 	}
 	pool := cards[job.Model]
 	member, ok := cards[pool.Metadata.Backlog]
@@ -62,6 +51,23 @@ func (p imageProvider) backlogMember(ctx context.Context, job store.Job, request
 	}
 	request["model"], err = json.Marshal(member.ID)
 	return err
+}
+
+// cards reads Radiance's model cards by ID.
+func (p imageProvider) cards(ctx context.Context) (map[string]radiance.Model, error) {
+	raw, err := p.client.Models(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var catalogue struct{ Data []radiance.Model }
+	if err := json.Unmarshal(raw, &catalogue); err != nil {
+		return nil, err
+	}
+	cards := map[string]radiance.Model{}
+	for _, card := range catalogue.Data {
+		cards[card.ID] = card
+	}
+	return cards, nil
 }
 
 // memberFits reports whether a card's stated limits accept the request, as Radiance's pool routing reads
@@ -100,17 +106,20 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		request["partial_images"] = json.RawMessage("3")
 	}
 	delete(request, "response_format")
-	if err := p.backlogMember(ctx, job, request, reporter); err != nil {
+	cards, err := p.cards(ctx)
+	if err != nil {
 		return err
 	}
+	if err := backlogMember(ctx, cards, job, request, reporter); err != nil {
+		return err
+	}
+	var model string
+	_ = json.Unmarshal(request["model"], &model)
 	n := 1
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
 	_ = json.Unmarshal(request["partial_images"], &previews)
-	limit, err := p.batchLimit(ctx, job.Model)
-	if err != nil {
-		return err
-	}
+	limit := batchLimit(cards, model)
 	var saved int
 	reporter.Submitted()
 	first := time.Now()
@@ -178,29 +187,21 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	return nil
 }
 
-// batchLimit is how many images the model's card says one request makes, 0 while it doesn't say.
-func (p imageProvider) batchLimit(ctx context.Context, model string) (int, error) {
-	raw, err := p.client.Models(ctx)
-	if err != nil {
-		return 0, err
+// batchLimit is how many images one request to model makes, 0 while its card doesn't say. A pool
+// takes the smallest any member's card states, as a pool's card states its routed member's and
+// the request may reach another; remove that once Radiance's pool routes by n.
+func batchLimit(cards map[string]radiance.Model, model string) int {
+	card := cards[model]
+	if !card.Virtual {
+		return card.Capabilities.ImageMaxBatch
 	}
-	var catalogue struct {
-		Data []struct {
-			ID           string `json:"id"`
-			Capabilities struct {
-				Batch int `json:"image_max_batch"`
-			} `json:"capabilities"`
+	limit := 0
+	for _, member := range card.Pool {
+		if batch := cards[member].Capabilities.ImageMaxBatch; batch > 0 && (limit == 0 || batch < limit) {
+			limit = batch
 		}
 	}
-	if err := json.Unmarshal(raw, &catalogue); err != nil {
-		return 0, err
-	}
-	for _, card := range catalogue.Data {
-		if card.ID == model {
-			return card.Capabilities.Batch, nil
-		}
-	}
-	return 0, nil
+	return cmp.Or(limit, card.Capabilities.ImageMaxBatch)
 }
 
 // batches splits n images into requests of at most limit each; a limit of 0 means one request.
