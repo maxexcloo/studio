@@ -59,7 +59,7 @@ const SECTIONS: Section[] = [
     view: Prompts,
   },
 ];
-const [last, saveLast] = persisted("library", { section: "" });
+const [last, saveLast] = persisted("library", { section: "models" });
 
 /** Library: a large modal on desktop and a full-screen layer on phones; sections mount on first visit and keep their scroll. */
 export default function Library() {
@@ -93,7 +93,7 @@ export default function Library() {
         items={visible().map((s) => ({
           label: s.title,
           icon: <Icon of={s.icon} />,
-          disabled: s.id === current().id,
+          checked: s.id === current().id,
           onSelect: () => open(s.id),
         }))}
         trigger={(p) => (
