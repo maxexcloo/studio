@@ -213,7 +213,9 @@ type snapshot struct {
 	comparing  int
 	generating int
 	allowance  map[string]quota
-	ownJob     int64
+	// ownJob is when the account's own work last changed, and ownBusy whether any waits or runs.
+	ownJob  int64
+	ownBusy bool
 }
 
 func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
@@ -229,8 +231,9 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		}
 		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source!='comparison'),0),
 		    coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
-		    coalesce((SELECT max(created_at) FROM jobs WHERE account_id=?1 AND id NOT IN (SELECT job_id FROM dream_jobs)),0)
-		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.comparing, &v.generating, &v.ownJob); err != nil {
+		    coalesce((SELECT max(updated_at) FROM jobs WHERE account_id=?1 AND origin!='dream'),0),
+		    EXISTS(SELECT 1 FROM jobs WHERE account_id=?1 AND origin!='dream' AND status IN ('queued','running','cancelling'))
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.comparing, &v.generating, &v.ownJob, &v.ownBusy); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
@@ -318,6 +321,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return s.transition(ctx, id, state.Version, paused, "Dream access is disabled")
 	case v.generating > 0:
 		return nil
+	case v.ownBusy:
+		// Each of the account's jobs that finishes wakes Dream (jobFinished).
+		return s.transition(ctx, id, state.Version, waiting, "Dream waits while your own work runs")
 	}
 	// A pending card whose kind or provider was turned off since is withdrawn.
 	var stale []int64

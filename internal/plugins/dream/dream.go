@@ -146,9 +146,10 @@ func replyError(w http.ResponseWriter, err error) bool {
 	return false
 }
 
+// jobFinished wakes Dream when a job ends: Dream's own, or the account's, which Dream waits for.
 func (s *service) jobFinished(account int64, value any) {
-	if job, ok := value.(store.Job); ok && job.Staged {
-		if job.Status == "done" {
+	if job, ok := value.(store.Job); ok {
+		if job.Staged && job.Status == "done" {
 			s.discardWithdrawn(s.Context, account)
 		}
 		s.signal(account)
