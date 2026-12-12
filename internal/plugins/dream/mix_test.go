@@ -1,0 +1,136 @@
+package dream
+
+import (
+	"database/sql"
+	"math"
+	"math/rand/v2"
+	"testing"
+)
+
+func seeded() *rand.Rand { return rand.New(rand.NewPCG(1, 2)) }
+
+func draws(n int, pick func(*rand.Rand) string) map[string]int {
+	rng, out := seeded(), map[string]int{}
+	for range n {
+		out[pick(rng)]++
+	}
+	return out
+}
+
+func TestMixWeighsKeepRateSpreadAndTheLastClip(t *testing.T) {
+	m := mix{judged: map[string]tally{"model:a": {9, 10}, "model:b": {1, 10}}, used: map[string]int{"model:a": 18, "lora:ink": 4}, images: 20}
+	if got := m.weight("model:a"); math.Abs(got-10.0/12*spreadFloor) > 1e-9 {
+		t.Errorf("a model making most of the latest images keeps the floor of its weight: %v", got)
+	}
+	if got := m.weight("lora:ink"); math.Abs(got-.5*.8) > 1e-9 {
+		t.Errorf("an untried LoRA starts at one half, less its share of the latest images: %v", got)
+	}
+	m.used = nil
+	m.images = 0
+	if picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, nil, rng) }); picks["a"] < 3*picks["b"] {
+		t.Errorf("a model that keeps well should be drawn far more: %v", picks)
+	}
+	if picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, map[string]float64{"model:b": 5}, rng) }); picks["b"] <= picks["a"] {
+		t.Errorf("comparisons should still steer the draw: %v", picks)
+	}
+	clips := mix{last: "a"}
+	if picks := draws(1000, func(rng *rand.Rand) string { return clips.model([]string{"a", "b"}, nil, rng) }); picks["a"] > picks["b"]/2 {
+		t.Errorf("consecutive clips should change model: %v", picks)
+	}
+}
+
+func TestExploringSkipsPoorModelsAndFavoursTheLeastRun(t *testing.T) {
+	m := mix{judged: map[string]tally{"model:poor": {5, 20}, "model:early": {0, 3}, "lora:tried": {1, 1}}, runs: map[string]int{"often": 40, "early": 3}}
+	picks := draws(1000, func(rng *rand.Rand) string {
+		return m.explore([]string{"chosen", "often", "poor", "early", "new"}, "chosen", rng)
+	})
+	if picks["chosen"]+picks["poor"] > 0 {
+		t.Errorf("exploring should leave out the chosen model and one keeping under 30%%: %v", picks)
+	}
+	if picks["early"] == 0 {
+		t.Errorf("a model with too few judged results to call poor should still be explored: %v", picks)
+	}
+	if picks["new"] < picks["often"]*3/2 {
+		t.Errorf("the least-run model should count double: %v", picks)
+	}
+	if got := m.explore([]string{"chosen", "poor"}, "chosen", seeded()); got != "" {
+		t.Errorf("with nothing else to explore there is no model: %q", got)
+	}
+	if got := m.untried([]string{"tried", "fresh"}, seeded()); got != "fresh" {
+		t.Errorf("only an untried LoRA is explored: %q", got)
+	}
+}
+
+func TestComparisonsDrawTheOtherModel(t *testing.T) {
+	source := base{prompt: "a lighthouse", model: "a", params: map[string]any{}}
+	seen := map[string]bool{}
+	rng := seeded()
+	for range 50 {
+		for _, x := range comparisonAxes(source, []string{"a", "b", "c", "d"}, nil, nil, learnt{}, rng) {
+			if x.name == "model" {
+				if x.sides[0].Model != "a" || x.third == nil || x.third.Model == x.sides[1].Model || x.third.Model == "a" {
+					t.Fatalf("a model comparison pits the base against two other models: %+v", x)
+				}
+				seen[x.sides[1].Model] = true
+			}
+		}
+	}
+	if len(seen) != 3 {
+		t.Fatalf("the base should be compared with every other model in turn, not only the first: %v", seen)
+	}
+}
+
+func TestReadMixCountsOrdinaryVerdictsAndTheLastClip(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var m mix
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		card := func(kind, source, passReason, model, choice string) error {
+			var id, job int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,source,pass_reason)
+				VALUES (?,'single',?,'decided','fixture','fixture',0,1,?,?) RETURNING id`, a.ID, kind, source, passReason).Scan(&id); err != nil {
+				return err
+			}
+			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+				VALUES (?,?,?,'{"loras":[{"name":"ink","weight":1}]}','done',unixepoch()*1000,0) RETURNING id`, a.ID, kind, model).Scan(&job); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", id, job); err != nil {
+				return err
+			}
+			var media int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,job_id)
+				VALUES (?,?,'x',1,1,0,'image/png','fixture',?,0,?) RETURNING id`, a.ID, kind, model, job).Scan(&media); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)", id, media, choice)
+			return err
+		}
+		for _, c := range [][5]string{
+			{"image", "taste", "", "a", "keep"}, {"image", "explore", "taste", "a", "pass"}, {"image", "comparison", "", "a", "keep"},
+			{"image", "taste", "similar", "a", "pass"}, {"video", "animate", "", "v", "keep"},
+		} {
+			if err := card(c[0], c[1], c[2], c[3], c[4]); err != nil {
+				return err
+			}
+		}
+		var err error
+		if m, err = readMix(ctx, tx, a.ID, "image"); err != nil {
+			return err
+		}
+		clips, err := readMix(ctx, tx, a.ID, "video")
+		if clips.last != "v" {
+			t.Errorf("the last clip's model should be known: %q", clips.last)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.judged["model:a"]; got != (tally{1, 2}) {
+		t.Errorf("only ordinary keeps and passes for taste should count: %+v", got)
+	}
+	if m.images != 4 || m.used["lora:ink"] != 4 || m.runs["a"] != 4 || m.explored != 1 {
+		t.Errorf("every Dream image of the day counts towards the spread: %+v", m)
+	}
+}

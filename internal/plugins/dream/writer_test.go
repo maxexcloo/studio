@@ -1,0 +1,167 @@
+package dream
+
+import (
+	"database/sql"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
+	long := strings.Repeat("a quiet harbour at dawn ", 60)
+	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []string{long}, direction: len(visualDirections) + 1,
+		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"}, captions: []string{"A pier in fog"},
+		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}, person: "Featuring Ada."}
+	for range recentIdeas {
+		w.recent = append(w.recent, long)
+	}
+	messages := w.messages(strings.Repeat("g", 10))
+	system, user := messages[0].Content, messages[1].Content
+	for _, want := range []string{"image model image-model", visualDirections[1], "American English", "the brief comes first", "Prompting guide: gggggggggg"} {
+		if !strings.Contains(system, want) {
+			t.Errorf("the instruction should include %q:\n%s", want, system)
+		}
+	}
+	for _, want := range []string{"What they like: boats", "Project brief (Harbours):", "- Avoid: cars", "- Person: Featuring Ada.", "Liked prompts:",
+		"motifs to leave out this time: fog", "Disliked subjects to avoid: Clowns", "- A pier in fog", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
+		if !strings.Contains(user, want) {
+			t.Errorf("the writer should be given %q:\n%s", want, user)
+		}
+	}
+	if n := strings.Count(user, "- a quiet harbour"); n != shownIdeas+1 {
+		t.Errorf("the writer should see %d recent ideas and the liked prompt, not %d", shownIdeas, n)
+	}
+	for _, line := range strings.Split(user, "\n") {
+		if len([]rune(line)) > likeCharacters+2 {
+			t.Fatalf("every line should be bounded: %d runes", len([]rune(line)))
+		}
+	}
+}
+
+func TestWriterRejectsExclusionsAndRepeats(t *testing.T) {
+	w := writing{excluded: []string{"Clown"}, recent: []string{"A red boat drifts through fog at dawn, gulls circling the mast."}, liked: []string{"A cat on a windowsill"}}
+	for prompt, want := range map[string]string{
+		"":                       "no usable prompt",
+		"A sad clown at a fair.": `"Clown"`,
+		"a red boat drifts through fog at dawn; gulls circling the mast!": "repeated",
+		"A cat on a windowsill.":                         "repeated",
+		"A lighthouse keeper repairs a lamp in a storm.": "",
+	} {
+		if got := w.problem(prompt); want == "" && got != "" || want != "" && !strings.Contains(got, want) {
+			t.Errorf("%q: problem %q, want %q", prompt, got, want)
+		}
+	}
+}
+
+// fakeChat serves one chat model in the given state, answering with replies in turn, and records
+// what each chat was sent.
+func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Account, *[]string) {
+	db, a := dreamStore(t)
+	var sent []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[{"id":"writer","object":"model","state":"`+state+`","capabilities":{"chat":true}}]}`)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		sent = append(sent, string(body))
+		reply := replies[min(len(sent), len(replies))-1]
+		chunk, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]string{"content": reply}, "finish_reason": "stop"}}})
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: "+string(chunk)+"\n\ndata: [DONE]\n\n")
+	}))
+	t.Cleanup(upstream.Close)
+	return &service{Store: db, Radiance: radiance.New(upstream.URL, ""), Assistant: &radiance.Assistant{}}, a, &sent
+}
+
+func TestWriteIdeaRewritesARepeatAndKeepsWhatFollowsTheTemplate(t *testing.T) {
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A red boat in fog."}`, `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+	w := writing{template: "Create a scene of a boat.", reason: "Exploring a new concept", kind: "video", model: "video-model",
+		liked: []string{"A cat"}, recent: []string{"A red boat in fog"}, person: "Featuring Ada."}
+	c := card{Prompt: w.template + " The camera arcs around it.", Reason: "Exploring a boat", Inputs: json.RawMessage(`{"model":"video-model"}`)}
+	s.writeIdea(t.Context(), a, &c, w)
+	if want := "A lighthouse keeper repairs a lamp in a storm.\nFeaturing Ada. The camera arcs around it."; c.Prompt != want {
+		t.Fatalf("the written idea should replace the template, keeping the person and the motion:\n%q", c.Prompt)
+	}
+	if len(*sent) != 2 || !strings.Contains((*sent)[1], "Rejected prompt: A red boat in fog.") {
+		t.Fatalf("a repeated idea should be rewritten once: %v", *sent)
+	}
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if c.Reason != "Exploring a new concept" || in.Model != "video-model" || len(in.Likes) != 1 {
+		t.Errorf("the card should say what the written idea drew on: %q %+v", c.Reason, in)
+	}
+}
+
+func TestWriteIdeaKeepsTheTemplateWithoutAUsableReply(t *testing.T) {
+	for _, test := range []struct {
+		name, state string
+		replies     []string
+		asked       int
+	}{
+		{"no resident chat model", "cold", []string{`{"prompt":"A lighthouse."}`}, 0},
+		{"two unusable replies", "resident", []string{"Sorry, I can't.", `{"prompt":"A clown."}`}, 2},
+	} {
+		s, a, sent := fakeChat(t, test.state, test.replies...)
+		c := card{Prompt: "Create a scene of a boat.", Reason: "Exploring a boat", Inputs: json.RawMessage(`{}`)}
+		s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m", excluded: []string{"clown"}, reason: "Exploring a new concept"})
+		if c.Prompt != "Create a scene of a boat." || c.Reason != "Exploring a boat" || len(*sent) != test.asked {
+			t.Errorf("%s: the template should stay after %d chats: %q, %q, asked %d", test.name, test.asked, c.Prompt, c.Reason, len(*sent))
+		}
+	}
+	s := &service{}
+	c := card{Prompt: "Create a scene of a boat."}
+	s.writeIdea(t.Context(), store.Account{}, &c, writing{template: c.Prompt})
+	if c.Prompt != "Create a scene of a boat." {
+		t.Errorf("without an assistant the template should stay: %q", c.Prompt)
+	}
+}
+
+func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	w := writing{project: &project{ID: 1}}
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		for i, title := range []string{"Harbour", "Clown", "Harbour", "Pier", "Market", "Bridge"} {
+			var card, job, media int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,source)
+				VALUES (?,'single','image','decided',?,'fixture',0,?,'explore') RETURNING id`, a.ID, "idea "+title, i).Scan(&card); err != nil {
+				return err
+			}
+			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+				VALUES (?,'image','m','{}','done',0,0) RETURNING id`, a.ID).Scan(&job); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", card, job); err != nil {
+				return err
+			}
+			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,job_id,title,caption,tags)
+				VALUES (?,'image','x',1,1,0,'image/png','p','m',0,?,?,?,'["Fog"]') RETURNING id`, a.ID, job, title, "A "+title+" at dusk").Scan(&media); err != nil {
+				return err
+			}
+			choice := "keep"
+			if title == "Clown" {
+				choice = "pass"
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)", card, media, choice); err != nil {
+				return err
+			}
+		}
+		return builder{tx: tx, ctx: ctx, account: a}.history(&w)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(w.disliked, ",") != "Clown" || strings.Join(w.subjects, ",") != "Bridge,Market,Pier,Harbour" {
+		t.Errorf("subjects should be the latest distinct titles without disliked ones: %v, %v", w.subjects, w.disliked)
+	}
+	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != 5 || len(w.recent) != 6 {
+		t.Errorf("history should hold repeated tags, the latest captions and recent ideas: %+v", w)
+	}
+}

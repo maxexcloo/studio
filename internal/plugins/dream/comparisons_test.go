@@ -19,8 +19,9 @@ import (
 func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 	source := base{model: "a", params: map[string]any{}}
 	catalogue := map[string][]string{"a": {"add_detail", "ink"}}
+	rng := seeded()
 	for range 50 {
-		for _, x := range comparisonAxes(source, []string{"a"}, catalogue, nil, learnt{}) {
+		for _, x := range comparisonAxes(source, []string{"a"}, catalogue, nil, learnt{}, rng) {
 			switch x.name {
 			case "lora":
 				if x.subject != "lora:add_detail" || x.third != nil || x.sides[0].Label != "With add_detail" || x.sides[1].Label != "Without add_detail" {
@@ -33,7 +34,7 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 			}
 		}
 	}
-	for _, x := range comparisonAxes(source, []string{"a"}, catalogue, nil, learnt{loras: library.LoRAs{"add_detail": {}, "ink": {OnOff: true}}}) {
+	for _, x := range comparisonAxes(source, []string{"a"}, catalogue, nil, learnt{loras: library.LoRAs{"add_detail": {}, "ink": {OnOff: true}}}, seeded()) {
 		if x.name == "strength" && x.subject != "strength:add_detail" {
 			t.Fatalf("Compare As On/Off in the Library should decide: %+v", x)
 		}
@@ -45,9 +46,10 @@ func TestComparisonSidesDifferInOneWay(t *testing.T) {
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	source := base{model: "a", params: map[string]any{}}
+	rng := seeded()
 	for _, catalogue := range [][]string{{"ink", "glow"}, {"ink_style", "glow_style"}} {
 		for range 50 {
-			for _, x := range comparisonAxes(source, []string{"a"}, map[string][]string{"a": catalogue}, nil, learnt{}) {
+			for _, x := range comparisonAxes(source, []string{"a"}, map[string][]string{"a": catalogue}, nil, learnt{}, rng) {
 				sides := x.sides
 				if x.third != nil {
 					sides = append(sides, *x.third)
@@ -95,7 +97,7 @@ func TestComparisonsWithoutAPreferenceSettleTheirSubject(t *testing.T) {
 		t.Fatalf("three comparisons in a row without a preference should settle ink: %v", k.subjects)
 	}
 	source := base{model: "a", params: map[string]any{}}
-	for _, x := range comparisonAxes(source, []string{"a"}, map[string][]string{"a": {"ink", "glow"}}, nil, k) {
+	for _, x := range comparisonAxes(source, []string{"a"}, map[string][]string{"a": {"ink", "glow"}}, nil, k, seeded()) {
 		if x.name == "lora" && x.subject != "lora:glow" {
 			t.Fatalf("a settled LoRA should not be compared on or off: %+v", x)
 		}
@@ -168,7 +170,7 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 func TestFixedStepsModelsAreNotComparedOnSteps(t *testing.T) {
 	source := base{model: "a", params: map[string]any{"num_inference_steps": 8.0}}
 	steps := func(k learnt) bool {
-		for _, x := range comparisonAxes(source, []string{"a"}, nil, nil, k) {
+		for _, x := range comparisonAxes(source, []string{"a"}, nil, nil, k, seeded()) {
 			if x.name == "steps" {
 				return true
 			}

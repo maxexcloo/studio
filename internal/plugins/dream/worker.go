@@ -480,7 +480,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	jobs, err := s.makeJobs(ctx, a, pending, selected, state.work.VideoSeconds, catalogue)
+	jobs, err := s.makeJobs(ctx, a, pending, selected, state.work.VideoSeconds)
 	if errors.Is(err, errLimits) || errors.Is(err, errSource) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}
@@ -544,7 +544,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	s.Publish(id, "card", map[string]any{"id": pending.ID, "status": "generating"})
 	status := learning
-	if strings.HasPrefix(pending.Reason, "Exploring") {
+	if pending.Source == "explore" {
 		status = exploring
 	}
 	return s.transition(ctx, id, state.Version, status, "")

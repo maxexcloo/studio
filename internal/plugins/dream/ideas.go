@@ -62,7 +62,7 @@ var subjects = []string{
 
 var framing = []string{
 	"a wide composition with a clear foreground",
-	"an off-centre subject and generous negative space",
+	"an off-center subject and generous negative space",
 	"a close composition with a tactile texture",
 }
 var lighting = []string{"soft diffused light", "a warm rim light", "cool reflected light", "long directional shadows"}
@@ -194,6 +194,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	// afterwards only if Dream's state hasn't changed meanwhile.
 	var c card
 	var dropSteers bool
+	var draft writing
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, a)
 		if err != nil {
@@ -204,7 +205,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		}
 		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
 			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: steering,
-			learnt: learnt{families: families, fixedSteps: fixed}, dropSteers: &dropSteers}
+			learnt: learnt{families: families, fixedSteps: fixed}, dropSteers: &dropSteers, draft: &draft,
+			rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
 			Scan(&b.count, &b.kindCount); err != nil {
 			return err
@@ -216,6 +218,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return err
 		}
 		if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
+			return err
+		}
+		if b.mix, err = readMix(ctx, tx, a.ID, kind); err != nil {
 			return err
 		}
 		// More Like This, series, continuations and remasters take their turns before the mix
@@ -264,6 +269,11 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return err
 			}
 			if c.Prompt != "" && c.Members <= available {
+				if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
+					draft = writing{}
+				} else if err := b.history(&draft); err != nil {
+					return err
+				}
 				b.finish(&c)
 				return nil
 			}
@@ -272,6 +282,10 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	})
 	if err != nil {
 		return card{}, err
+	}
+	// The writer runs between the read and the write, before the card claims a model.
+	if draft.template != "" {
+		s.writeIdea(ctx, a, &c, draft)
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, a)
@@ -318,6 +332,10 @@ type builder struct {
 	kindCount int
 	// dropSteers is set when More Like This's result names a Taste exclusion.
 	dropSteers *bool
+	mix        mix
+	rng        *rand.Rand
+	// draft is what a new idea's writer is given.
+	draft *writing
 }
 
 // excluded reports whether a prompt names a word or tag the account's Taste never includes.
@@ -380,13 +398,16 @@ func (b builder) steered() (card, error) {
 	return withInputs(c, inputs{Steered: cardID, SourceID: mediaID, Model: model, Likes: []string{prompt}}), nil
 }
 
-// idea is a new idea: a project's brief, a prompt learnt from the account's likes, or exploration.
+// idea is a new idea: a project's brief, a prompt learnt from the account's likes, or exploration,
+// on a model drawn from the mix. Exploring takes turns over trying another model, an untried LoRA
+// and a new concept alone.
 func (b builder) idea() (card, error) {
 	share, err := exploreShare(b.ctx, b.tx, b.account.ID, b.settings.Exploration)
 	if err != nil {
 		return card{}, err
 	}
-	if !turn(b.count, share) && b.count%2 == 0 {
+	exploring := turn(b.count, share)
+	if !exploring && b.count%2 == 0 {
 		p, err := enabledProject(b.ctx, b.tx, b.account.ID)
 		if err != nil {
 			return card{}, err
@@ -395,19 +416,56 @@ func (b builder) idea() (card, error) {
 			return b.projectIdea(p)
 		}
 	}
-	if len(b.prompts) > 0 && !turn(b.count, share) {
+	in := inputs{Model: b.mix.model(b.models, b.learnt.scores, b.rng)}
+	params := map[string]any{}
+	var c card
+	// reason replaces the card's reason once the writer replaces a template's subject.
+	var reason string
+	if len(b.prompts) > 0 && !exploring {
 		like := b.prompts[b.count%len(b.prompts)]
-		c := card{Source: "taste", Reason: "Learnt from your ratings",
+		c = card{Source: "taste", Reason: "Learnt from your ratings",
 			Prompt: trimPrompt(like) + "\nTry " + framing[b.count%len(framing)] + "."}
-		return withInputs(c, inputs{Likes: []string{like}}), err
+		in.Likes = []string{like}
+	} else {
+		index := b.count
+		subject := subjects[index%len(subjects)]
+		frame := framing[(index/len(subjects))%len(framing)]
+		light := lighting[(index/(len(subjects)*len(framing)))%len(lighting)]
+		c = card{Source: "explore", Reason: "Exploring " + subject,
+			Prompt: "Create a scene of " + subject + " with " + frame + " and " + light + "."}
+		var open []string
+		other := b.mix.explore(b.models, in.Model, b.rng)
+		if other != "" {
+			open = append(open, "model")
+		}
+		var fresh string
+		if b.kind == "image" {
+			fitting := slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
+				return b.learnt.loras.Conflict(nil, name, "", b.learnt.families[in.Model]) != ""
+			})
+			if fresh = b.mix.untried(fitting, b.rng); fresh != "" {
+				open = append(open, "lora")
+			}
+		}
+		switch append(open, "prompt")[b.mix.explored%(len(open)+1)] {
+		case "model":
+			in.Model, c.Reason = other, "Exploring another model"
+		case "lora":
+			params["loras"], c.Reason = []lora{{Name: fresh, Weight: 1}}, "Trying the "+fresh+" LoRA"
+		default:
+			reason = "Exploring a new concept"
+		}
 	}
-	index := b.count
-	subject := subjects[index%len(subjects)]
-	frame := framing[(index/len(subjects))%len(framing)]
-	light := lighting[(index/(len(subjects)*len(framing)))%len(lighting)]
-	c := card{Source: "explore", Reason: "Exploring " + subject,
-		Prompt: "Create a scene of " + subject + " with " + frame + " and " + light + "."}
-	return withInputs(c, inputs{}), nil
+	// What comparisons taught steers ideas only while Dream's taste is on.
+	if b.steering.On && b.kind == "image" {
+		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.rng.Float64(), b.mix)
+	}
+	if len(params) > 0 {
+		in.Params = params
+	}
+	*b.draft = writing{template: c.Prompt, reason: reason, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
+		liked: b.liked(c.Source == "explore")}
+	return withInputs(c, in), nil
 }
 
 func (b builder) projectIdea(p project) (card, error) {
@@ -418,7 +476,15 @@ func (b builder) projectIdea(p project) (card, error) {
 	if p.Brief.Avoid != "" {
 		prompt += "\nAvoid: " + p.Brief.Avoid
 	}
+	models := b.models
+	if len(p.Constraints.Models) > 0 {
+		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
+	}
 	in := inputs{Project: p.Name, Styles: p.Brief.Styles}
+	if len(models) > 0 {
+		in.Model = b.mix.model(models, b.learnt.scores, b.rng)
+	}
+	draft := writing{kind: b.kind, model: in.Model, liked: b.liked(false), project: &p}
 	if p.Person != "" && b.account.Access.Features["characters"] {
 		var name, description string
 		var data []byte
@@ -432,13 +498,30 @@ func (b builder) projectIdea(p project) (card, error) {
 				limit = 1
 			}
 			in.Person, in.References = name, refs.ReferenceIDs[:min(limit, len(refs.ReferenceIDs))]
-			prompt += "\nFeaturing " + name + ". " + sentence(description)
+			draft.person = "Featuring " + name + ". " + sentence(description)
+			prompt += "\n" + draft.person
 		} else if !errors.Is(err, sql.ErrNoRows) && !strings.Contains(err.Error(), "no such table") {
 			return card{}, err
 		}
 	}
 	c := card{Source: "project", ProjectID: &p.ID, Reason: "Following the project brief for " + p.Name, Prompt: trimPrompt(prompt)}
+	draft.template = c.Prompt
+	*b.draft = draft
 	return withInputs(c, in), nil
+}
+
+// liked are the liked prompts a new idea's writer sees, taking turns through the account's best
+// liked; fewer for exploring.
+func (b builder) liked(explore bool) []string {
+	n := min(len(b.prompts), 3)
+	if explore {
+		n = min(n, 1)
+	}
+	out := make([]string, n)
+	for i := range out {
+		out[i] = b.prompts[(b.count+i)%len(b.prompts)]
+	}
+	return out
 }
 
 // comparison is a kept or liked image made two or three ways with one seed, varying one thing;
@@ -456,7 +539,7 @@ func (b builder) comparison() (card, error) {
 		if err != nil {
 			return card{}, err
 		}
-		axes := comparisonAxes(source, b.models, b.catalogue, p, b.learnt)
+		axes := comparisonAxes(source, b.models, b.catalogue, p, b.learnt, b.rng)
 		if len(axes) == 0 {
 			continue
 		}
