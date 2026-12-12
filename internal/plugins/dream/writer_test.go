@@ -16,6 +16,7 @@ import (
 func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	long := strings.Repeat("a quiet harbour at dawn ", 60)
 	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []string{long}, direction: len(visualDirections) + 1,
+		concept: "Create a scene of an alpine lake.", aim: "a new concept",
 		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"}, captions: []string{"A pier in fog"},
 		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}, person: "Featuring Ada."}
 	for range recentIdeas {
@@ -28,7 +29,11 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 			t.Errorf("the instruction should include %q:\n%s", want, system)
 		}
 	}
-	for _, want := range []string{"What they like: boats", "Project brief (Harbours):", "- Avoid: cars", "- Person: Featuring Ada.", "Liked prompts:",
+	// A writer told of a studio, with nothing else to go on, drew one in every idea.
+	if strings.Contains(system, "studio") {
+		t.Errorf("the instruction should set no scene of its own:\n%s", system)
+	}
+	for _, want := range []string{"What they like: boats", "Concept: Create a scene of an alpine lake.", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "- Person: Featuring Ada.", "Liked prompts:",
 		"motifs to leave out this time: fog", "Disliked subjects to avoid: Clowns", "- A pier in fog", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
@@ -50,8 +55,9 @@ func TestWriterRejectsExclusionsAndRepeats(t *testing.T) {
 		"":                       "no usable prompt",
 		"A sad clown at a fair.": `"Clown"`,
 		"a red boat drifts through fog at dawn; gulls circling the mast!": "repeated",
-		"A cat on a windowsill.":                         "repeated",
-		"A lighthouse keeper repairs a lamp in a storm.": "",
+		"A cat on a windowsill.": "repeated",
+		"A red boat drifts through fog at dawn while a ferry passes.": "repeated",
+		"A lighthouse keeper repairs a lamp in a storm.":              "",
 	} {
 		if got := w.problem(prompt); want == "" && got != "" || want != "" && !strings.Contains(got, want) {
 			t.Errorf("%q: problem %q, want %q", prompt, got, want)

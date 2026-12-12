@@ -417,6 +417,7 @@ func (b builder) idea() (card, error) {
 	var c card
 	// reason replaces the card's reason once the writer replaces a template's subject.
 	var reason string
+	var concept, aim string
 	if len(b.prompts) > 0 && !exploring {
 		like := b.prompts[b.count%len(b.prompts)]
 		c = card{Source: "taste", Reason: "Learnt from your ratings",
@@ -443,13 +444,14 @@ func (b builder) idea() (card, error) {
 				open = append(open, "lora")
 			}
 		}
+		concept = c.Prompt
 		switch append(open, "prompt")[b.mix.explored%(len(open)+1)] {
 		case "model":
-			in.Model, c.Reason = other, "Exploring another model"
+			in.Model, c.Reason, aim = other, "Exploring another model", "another model, so show what it does well"
 		case "lora":
-			params["loras"], c.Reason = []lora{{Name: fresh, Weight: 1}}, "Trying the "+fresh+" LoRA"
+			params["loras"], c.Reason, aim = []lora{{Name: fresh, Weight: 1}}, "Trying the "+fresh+" LoRA", "the "+fresh+" LoRA"
 		default:
-			reason = "Exploring a new concept"
+			reason, aim = "Exploring a new concept", "a new concept"
 		}
 	}
 	// What comparisons taught steers ideas only while Dream's taste is on.
@@ -460,7 +462,7 @@ func (b builder) idea() (card, error) {
 		in.Params = params
 	}
 	*b.draft = writing{template: c.Prompt, reason: reason, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
-		liked: b.liked(c.Source == "explore")}
+		concept: concept, aim: aim, liked: b.liked(c.Source == "explore")}
 	return withInputs(c, in), nil
 }
 
