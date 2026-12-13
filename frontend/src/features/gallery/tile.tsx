@@ -127,7 +127,7 @@ export function Tile(props: {
       </Show>
       <div
         class={[
-          "pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 p-(--tile-inset) text-xs text-white",
+          "pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 p-(--tile-inset) pr-18 pointer-coarse:pr-22 text-xs text-white",
           props.captions
             ? "bg-linear-to-t from-black/50 to-transparent pt-4"
             : "[@media(hover:hover)]:group-hover:bg-linear-to-t [@media(hover:hover)]:group-hover:from-black/50 [@media(hover:hover)]:group-hover:to-transparent [@media(hover:hover)]:group-hover:pt-4",
@@ -135,7 +135,7 @@ export function Tile(props: {
       >
         <span
           class={[
-            "truncate pr-20 font-medium",
+            "truncate font-medium",
             {
               "opacity-0 [@media(hover:hover)]:group-hover:opacity-100": !props.captions,
             },
@@ -145,7 +145,7 @@ export function Tile(props: {
         </span>
         <time
           datetime={new Date(props.item.createdAt).toISOString()}
-          class="w-fit rounded-sm bg-scrim px-1.5 leading-6 tabular-nums transition-opacity group-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
+          class="w-fit max-w-full truncate rounded-sm bg-scrim px-1.5 leading-6 tabular-nums transition-opacity group-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
         >
           {timeLabel(props.item.createdAt)}
           {props.byDay ? "" : `, ${dayLabel(props.item.createdAt)}`}
