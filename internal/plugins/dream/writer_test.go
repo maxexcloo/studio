@@ -42,6 +42,10 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
 	}
+	w.kind = "video"
+	if video := w.messages("")[0].Content; !strings.Contains(video, "live-action footage of a physical activity") || !strings.Contains(video, "never a photograph") {
+		t.Errorf("a video idea's opening scene should be live-action footage:\n%s", video)
+	}
 	if n := strings.Count(user, "- a quiet harbour"); n != shownIdeas+1 {
 		t.Errorf("the writer should see %d recent ideas and the liked prompt, not %d", shownIdeas, n)
 	}
