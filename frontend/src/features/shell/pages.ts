@@ -39,6 +39,3 @@ export function holdSwipes(p: Page) {
   setHeld((h) => [...h, p]);
   onCleanup(() => setHeld((h) => h.filter((_, i) => i !== h.indexOf(p))));
 }
-
-/** Whether the phone's conversation list sheet is open; desktop shows the list beside Chat. */
-export const [conversationsOpen, showConversations] = createSignal(false);
