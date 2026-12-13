@@ -214,3 +214,27 @@ test.fixme("A chat turn's Show in Gallery leads to what it made @shared", async 
   await openChat(page, title);
   await expect(page.getByRole("link", { name: "Show in Gallery (1)", exact: true })).toHaveCount(2);
 });
+
+test("Selecting chats deletes them together @shared", async ({ page, request }) => {
+  const [a, b, kept] = await Promise.all(
+    ["Bulk A", "Bulk B", "Bulk Keep"].map((p) => createChat(request, p)),
+  );
+  await open(page, "/chat");
+  const chats = page.getByRole("navigation", { name: "Chats", exact: true });
+  // A row's name ends in its time or day; its menu button's ends in Menu.
+  const row = (title: string) => chats.getByRole("button", { name: new RegExp(`^${title} \\d`) });
+  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill("Bulk");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await row(a.title).click();
+  await row(b.title).click();
+  await expect(page.getByText("2 Selected")).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete 2 Chats", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(row(a.title)).toHaveCount(0);
+  await expect(row(b.title)).toHaveCount(0);
+  await expect(row(kept.title)).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "Selection" })).toHaveCount(0);
+});
