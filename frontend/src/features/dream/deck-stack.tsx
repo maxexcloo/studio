@@ -112,7 +112,7 @@ const Stamp = (props: { to: Fling; class: string; children: string }) => (
   <span
     data-stamp={props.to}
     class={[
-      "pointer-events-none absolute rounded-md border-2 border-white bg-black/40 px-3 py-1 text-lg font-medium text-white opacity-0",
+      "pointer-events-none absolute rounded-md border-2 border-white bg-veil px-3 py-1 text-lg font-medium text-white opacity-0",
       props.class,
     ]}
   >

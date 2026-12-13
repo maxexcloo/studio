@@ -95,7 +95,7 @@ export function Split(props: {
         style={{ transform: `translateX(${(at() - 0.5) * 100}%)` }}
       >
         <span class="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_8px_rgb(0_0_0/0.6)]" />
-        <span class="absolute top-1/2 left-1/2 size-9 -translate-1/2 rounded-full border-2 border-white bg-black/40" />
+        <span class="absolute top-1/2 left-1/2 size-9 -translate-1/2 rounded-full border-2 border-white bg-veil" />
       </div>
       <span class={[label, "left-3"]}>{props.leftLabel}</span>
       <span class={[label, "right-3"]}>{props.rightLabel}</span>

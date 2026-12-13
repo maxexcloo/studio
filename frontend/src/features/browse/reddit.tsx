@@ -169,7 +169,7 @@ export default function Reddit() {
                         class="size-full object-cover transition-transform duration-(--duration-base) group-hover:scale-[1.03]"
                       />
                       <Show when={(p.media?.length ?? 0) > 1}>
-                        <span class="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
+                        <span class="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-white">
                           <Icon of={Images} class="size-3" />
                           {p.media!.length}
                         </span>

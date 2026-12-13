@@ -19,7 +19,7 @@
 }
 /* An off switch reads against the page in light mode too. */
 .switch {
-  --switch-control-bg: color-mix(in oklab, var(--foreground) 22%, var(--background));
+  --switch-control-bg: color-mix(in oklab, var(--foreground) 32%, var(--background));
 }
 .progress-bar .progress-bar__fill {
   width: 100%;

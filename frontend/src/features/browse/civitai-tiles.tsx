@@ -30,11 +30,11 @@ export function ModelTile(props: { model: CivitaiModel; marked?: boolean; onClic
           loading="lazy"
           class="size-full object-cover transition-transform duration-(--duration-base) group-hover:scale-[1.03]"
         />
-        <span class="absolute top-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
+        <span class="absolute top-2 left-2 rounded-full bg-scrim px-2 py-0.5 text-xs text-white">
           {props.model.type === "LORA" ? "LoRA" : props.model.type}
         </span>
         <Show when={props.model.installed}>
-          <span class="absolute top-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
+          <span class="absolute top-2 right-2 rounded-full bg-scrim px-2 py-0.5 text-xs text-white">
             In Library
           </span>
         </Show>
@@ -74,11 +74,11 @@ export function MediaTile(props: { item: CivitaiItem; marked?: boolean; onClick:
         class="w-full bg-default object-cover"
       />
       <Show when={props.item.kind === "video"}>
-        <span class="absolute top-2 left-2 rounded-full bg-black/60 p-1 text-white">
+        <span class="absolute top-2 left-2 rounded-full bg-scrim p-1 text-white">
           <Icon of={Play} class="size-3" />
         </span>
       </Show>
-      <span class="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white tabular-nums">
+      <span class="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-white tabular-nums">
         <Icon of={Heart} class="size-3" />
         {compact(props.item.stats?.likeCount ?? 0)}
       </span>

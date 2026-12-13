@@ -113,7 +113,7 @@ export function CardFace(props: FaceProps) {
                   aria-pressed={mark(m).selected ? "true" : "false"}
                   onClick={() => props.onTake?.(i())}
                   class={[
-                    "relative h-14 overflow-hidden rounded-sm bg-black/40 outline-none focus-visible:status-focused md:h-16",
+                    "relative h-14 overflow-hidden rounded-sm bg-veil outline-none focus-visible:status-focused md:h-16",
                     {
                       "ring-2 ring-white": !!mark(m).selected,
                       "outline-2 outline-offset-2 outline-white/60":
