@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -63,5 +64,22 @@ func TestOnlyAdministratorsResetAnotherAccount(t *testing.T) {
 	(&service{}).resetOwner(w, httptest.NewRequest(http.MethodPost, "/accounts/2/reset", nil), store.Account{ID: 1, Role: store.User})
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("an ordinary account reset another's taste: %d", w.Code)
+	}
+}
+
+func TestLearntWordsLeaveOutTheMotionFormat(t *testing.T) {
+	prompt := motion.H3FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] Live-action, a fisherman mends a net. [Shot 2] At 00:03.000, the fisherman (S1) says: <d>[English] Tide's turning.</d>\n\noverall_soundscape: Gulls.\n\nnon_diegetic_music: N/A"
+	liked, _ := traits([]sample{{prompt: prompt, weight: 1}}, defaultPreferences())
+	words := map[string]bool{}
+	for _, t := range liked {
+		words[t.Name] = true
+	}
+	for _, boilerplate := range []string{"target", "referenced", "picture", "multimodal", "soundscape", "diegetic", "english"} {
+		if words[boilerplate] {
+			t.Errorf("learnt %q from the motion format: %v", boilerplate, liked)
+		}
+	}
+	if !words["fisherman"] || !words["gulls"] {
+		t.Errorf("the description should still teach its words: %v", liked)
 	}
 }
