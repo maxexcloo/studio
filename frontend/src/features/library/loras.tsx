@@ -13,11 +13,12 @@ import {
   useRateLora,
 } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
+import { FilterPopup } from "../../ui/filter-popup";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
-import { Select } from "../../ui/select";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
 import { Pending } from "./downloads";
@@ -28,7 +29,7 @@ import { dataOf, Heading, ImportExport, RecordRow, Rows, Toolbar } from "./parts
 
 type View = "installed" | "available" | "outdated";
 const RATINGS = [
-  { value: "", label: "Any Rating" },
+  { value: "", label: "Any" },
   { value: "star", label: "Liked" },
   { value: "hide", label: "Disliked" },
   { value: "none", label: "Unrated" },
@@ -116,6 +117,15 @@ export function Loras() {
             },
           ]}
         />
+        <FilterPopup active={+!!rating()}>
+          <Segmented
+            label="Rating"
+            class="w-full"
+            value={rating()}
+            onChange={setRating}
+            options={RATINGS}
+          />
+        </FilterPopup>
         <Show when={hasPlugin(me, "civitai")}>
           <Button
             variant="ghost"
@@ -138,6 +148,12 @@ export function Loras() {
           ]}
         />
       </Toolbar>
+      <ActiveFilters active={rating()} onClear={() => setRating("")}>
+        <FilterChip
+          label={RATINGS.find((r) => r.value === rating())?.label ?? ""}
+          onRemove={() => setRating("")}
+        />
+      </ActiveFilters>
       <Pending directories={["loras"]} />
       <Heading
         action={
@@ -147,13 +163,6 @@ export function Loras() {
                 Checked Civitai {ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}
               </span>
             </Show>
-            <Select
-              label="Rating"
-              value={rating()}
-              options={RATINGS}
-              onChange={setRating}
-              class="w-auto"
-            />
           </div>
         }
       >

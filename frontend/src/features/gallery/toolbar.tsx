@@ -1,17 +1,19 @@
-import { Minus, Plus, Search, SlidersHorizontal, SquareCheck, Upload } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { Minus, Plus, Search, SquareCheck, Upload } from "lucide";
+import { createSignal, lazy, Loading, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
+import { LoadingState } from "../../ui/empty";
+import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Slider } from "../../ui/slider";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
-import { FilterPanel } from "./filters";
 import { ImportMenu } from "./import";
 import { selecting, setSelecting } from "./selection-state";
 import { activeCount, choices, choose, RUN_SORTS, TILES, type Kind, type Sort } from "./state";
 import { ViewMenu } from "./view-menu";
 
+const FilterBody = lazy(() => import("./filter-body").then((m) => ({ default: m.FilterBody })));
 const SORTS: SortChoice<Sort>[][] = [
   [
     { value: "newest", label: "Newest" },
@@ -25,7 +27,7 @@ const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
   ["most", "fewest"],
   ["name", "nameReverse"],
 ];
-/** Search, the View menu, Zoom, Sort, Filters, Select and Import; search expands over the row on phones. */
+/** The View menu, search, Zoom, Sort, Filters, Select and Import; search expands over the row on phones. */
 export function Toolbar(props: {
   kind: Kind;
   count?: number;
@@ -100,6 +102,7 @@ export function Toolbar(props: {
           </>
         }
       >
+        <ViewMenu kind={props.kind} />
         <div class="hidden md:flex md:w-64">{field(false)}</div>
         <Button
           class="md:hidden"
@@ -110,7 +113,6 @@ export function Toolbar(props: {
         >
           <Icon of={Search} />
         </Button>
-        <ViewMenu kind={props.kind} count={props.count} />
         <div class="ml-auto flex items-center gap-0.5 md:gap-1">
           <Show when={desktop()}>
             <Button
@@ -160,26 +162,11 @@ export function Toolbar(props: {
               disabled={empty()}
             />
           </Show>
-          <FilterPanel
-            kind={props.kind}
-            count={props.count}
-            trigger={(p) => (
-              <Button
-                {...p}
-                variant={activeCount(c()) ? "secondary" : "ghost"}
-                label="Filters"
-                class="relative"
-                disabled={grouped() || empty()}
-              >
-                <Icon of={SlidersHorizontal} />
-                <Show when={activeCount(c())}>
-                  <span class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-foreground px-1 text-xs leading-4 font-medium text-background tabular-nums">
-                    {activeCount(c())}
-                  </span>
-                </Show>
-              </Button>
-            )}
-          />
+          <FilterPopup active={activeCount(c())} class="w-128" disabled={grouped() || empty()}>
+            <Loading fallback={<LoadingState label="Loading Filters" />}>
+              <FilterBody kind={props.kind} />
+            </Loading>
+          </FilterPopup>
           <Button
             variant={selecting(props.kind) ? "secondary" : "ghost"}
             label="Select"

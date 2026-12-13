@@ -20,6 +20,9 @@ type Preferences struct {
 	// ChatReadFrom is when unread tracking began, in milliseconds: a conversation never viewed is
 	// unread only for what changed after it.
 	ChatReadFrom int64 `json:"chatReadFrom,omitempty"`
+	// CompactDays lets gallery days too small for a row share one, each keeping its heading;
+	// unset means off.
+	CompactDays *bool `json:"compactDays,omitempty"`
 	// Enhance is the Improve Prompt style that rewrites the account's prompts before they run,
 	// unless a run chooses its own; unset or off sends them as written.
 	Enhance string `json:"enhance,omitempty"`
@@ -32,6 +35,10 @@ type Preferences struct {
 	UpscaleSize   *string   `json:"upscaleSize,omitempty"`
 	// PromptHistory records submitted prompts for Recent; unset means on.
 	PromptHistory *bool `json:"promptHistory,omitempty"`
+	// SeenImages and SeenVideos are when the gallery's newest items were last in view, in
+	// milliseconds; later items are unseen.
+	SeenImages *int64 `json:"seenImages,omitempty"`
+	SeenVideos *int64 `json:"seenVideos,omitempty"`
 	// TileCaptions shows captions on gallery tiles; unset means off.
 	// ReviewFirst has the assistant's prompt proposals shown for review before a run; unset means yes.
 	ReviewFirst  *bool `json:"reviewFirst,omitempty"`

@@ -14,6 +14,8 @@ export const keys = {
   admin: ["admin"],
   collections: ["collections"],
   deployment: ["deployment"],
+  pageCounts: (kind: string) => ["gallery-counts", kind],
+  pageCountLists: ["gallery-counts"],
   derived: (id: number) => ["item", id, "derived"],
   detail: (id: number) => ["item", id, "detail"],
   facets: (filter: FacetFilter) => ["gallery-facets", filter],
@@ -104,6 +106,12 @@ export const queries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/gallery/filters", { query: filter, signal }),
       queryKey: keys.facets(filter),
+    }),
+  /** How many items each page of the gallery holds. */
+  pageCounts: (kind: "image" | "video") =>
+    queryOptions({
+      queryFn: ({ signal }) => api.request("GET /api/gallery/counts", { query: { kind }, signal }),
+      queryKey: keys.pageCounts(kind),
     }),
   /** Failed jobs, newest first, for retrying or clearing them together. */
   failedJobs: () =>

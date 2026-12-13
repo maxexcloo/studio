@@ -122,6 +122,21 @@ export function ShareSelected(props: { picked: StoreMedia[]; done: () => void })
   );
 }
 
+/** Share for a phone's overflow menu; nothing where files can't be shared. */
+export function shareItem(chosen: () => StoreMedia[], keep: (ids: number[]) => void): MenuItem[] {
+  if (!canShareFiles()) return [];
+  const picked = chosen();
+  const fits = picked.length <= MAX_SHARE;
+  if (fits) picked.forEach((m) => void prepare(m).catch(() => {}));
+  return [
+    {
+      label: "Share",
+      disabled: !fits,
+      onSelect: () => void shareFiles(picked).then((shared) => shared && keep([])),
+    },
+  ];
+}
+
 export function shareActions() {
   const copied = (what: string, text: string | Promise<string>) =>
     void Promise.resolve(text)

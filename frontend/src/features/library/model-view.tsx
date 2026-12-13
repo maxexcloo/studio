@@ -1,13 +1,11 @@
-import { SlidersHorizontal } from "lucide";
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
 
 import { modelState } from "../../data/models";
+import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
-import { CountBadge } from "../../ui/count-badge";
-import { Icon } from "../../ui/icon";
+import { FilterPopup } from "../../ui/filter-popup";
 import { DialogFooter, Modal } from "../../ui/modal";
-import { Popup } from "../../ui/popup";
 import type { SortChoice } from "../../ui/sort-menu";
 
 export type Card = {
@@ -60,47 +58,23 @@ export function ModelFilters(props: {
     props.onFilter(f, next === "All" ? undefined : next);
   };
   return (
-    <Popup
-      title="Filters"
-      class="w-96"
-      trigger={(p) => (
-        <Button {...p} variant={active() ? "secondary" : "ghost"} label="Filters" class="relative">
-          <Icon of={SlidersHorizontal} />
-          <Show when={active()}>
-            <CountBadge count={active()} />
-          </Show>
-        </Button>
-      )}
-      footer={(close) => (
-        <div class="flex w-full justify-between gap-2">
-          <Button
-            variant="ghost"
-            onClick={() => FACETS.forEach((f) => props.onFilter(f, undefined))}
-          >
-            Reset
-          </Button>
-          <Button onClick={close}>Done</Button>
-        </div>
-      )}
-    >
-      {() => (
-        <div class="space-y-4">
-          <For each={FACETS.filter((f) => props.options[f].length > 1 || props.filters[f])}>
-            {(f) => (
-              <section class="space-y-2">
-                <h3 class="text-xs text-muted">{f}</h3>
-                <Chips
-                  label={f}
-                  options={["All", ...props.options[f]]}
-                  value={[props.filters[f] ?? "All"]}
-                  onChange={(v) => pick(f, v)}
-                />
-              </section>
-            )}
-          </For>
-        </div>
-      )}
-    </Popup>
+    <FilterPopup active={active()}>
+      <div class="space-y-4">
+        <For each={FACETS.filter((f) => props.options[f].length > 1 || props.filters[f])}>
+          {(f) => (
+            <section class="space-y-2">
+              <h3 class="text-xs text-muted">{f}</h3>
+              <Chips
+                label={f}
+                options={["All", ...props.options[f]]}
+                value={[props.filters[f] ?? "All"]}
+                onChange={(v) => pick(f, v)}
+              />
+            </section>
+          )}
+        </For>
+      </div>
+    </FilterPopup>
   );
 }
 
@@ -118,3 +92,26 @@ export const RadianceCard = (props: { card: Card; title: string; onClose: () => 
     </div>
   </Modal>
 );
+
+/** The facets filtering Library › Models, one tap each to remove, with Clear All. */
+export function ModelFilterChips(props: {
+  filters: Filters;
+  onFilter: (facet: Facet, value: string | undefined) => void;
+}) {
+  return (
+    <ActiveFilters
+      active={FACETS.some((f) => props.filters[f])}
+      onClear={() => FACETS.forEach((f) => props.onFilter(f, undefined))}
+    >
+      <For each={FACETS.filter((f) => props.filters[f])}>
+        {(f) => (
+          <FilterChip
+            label={props.filters[f]!}
+            title={f}
+            onRemove={() => props.onFilter(f, undefined)}
+          />
+        )}
+      </For>
+    </ActiveFilters>
+  );
+}

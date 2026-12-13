@@ -1,21 +1,10 @@
-import { ArrowUp } from "lucide";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  lazy,
-  Loading,
-  Match,
-  onSettled,
-  Show,
-  Switch,
-} from "solid-js";
+import { createMemo, createSignal, lazy, Loading, Match, onSettled, Show, Switch } from "solid-js";
 
 import { useBack } from "../../lib/back";
-import { lastCreated, useTimeline } from "../../queries/media";
+import { useTimeline } from "../../queries/media";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
-import { Icon } from "../../ui/icon";
+import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
 import { scrollers } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
@@ -25,6 +14,7 @@ import { Results } from "./results";
 import { selecting, setSelecting } from "./selection-state";
 import { activeCount, choices, filterOf, transient, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
+import { useUnseen } from "./unseen";
 
 const Runs = lazy(() => import("./runs").then((m) => ({ default: m.Runs })));
 const Comparisons = lazy(() => import("../compare/list").then((m) => ({ default: m.Comparisons })));
@@ -49,7 +39,7 @@ export function Gallery(props: { kind: Kind }) {
       ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0)
       : undefined;
   const [dragging, setDragging] = createSignal(false);
-  const [fresh, setFresh] = createSignal(0, { ownedWrite: true });
+  const { setAtTop, atTop, unseen } = useUnseen(() => props.kind);
   const imports = useImport(() => props.kind);
   useBack(
     () => selecting(props.kind),
@@ -60,16 +50,11 @@ export function Gallery(props: { kind: Kind }) {
   onSettled(() => {
     scrollers.set(pageName(), scroller);
     const onScroll = () => {
-      if (scroller.scrollTop < 200) setFresh(0);
+      setAtTop(scroller.scrollTop < 200);
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
     return () => scroller.removeEventListener("scroll", onScroll);
   });
-  // New results while scrolled down raise a pill rather than moving the view.
-  createEffect(lastCreated, (m) => {
-    if (m?.kind === props.kind && scroller.scrollTop > 200) setFresh((n) => n + 1);
-  });
-
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
@@ -131,19 +116,11 @@ export function Gallery(props: { kind: Kind }) {
           </Switch>
         </Page>
       </div>
-      <Show when={fresh()}>
-        <button
-          type="button"
-          onClick={() => {
-            scroller.scrollTo({ top: 0, behavior: "smooth" });
-            setFresh(0);
-          }}
-          class="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground shadow-(--overlay-shadow)"
-          style={{ animation: "rise 250ms var(--ease-spring)" }}
-        >
-          <Icon of={ArrowUp} />
-          {fresh()} New {fresh() === 1 ? "Result" : "Results"}
-        </button>
+      <Show when={unseen() > 0 && !atTop()}>
+        <NewPill
+          count={unseen()}
+          onClick={() => scroller.scrollTo({ top: 0, behavior: "smooth" })}
+        />
       </Show>
       <Show when={dragging()}>
         <div class="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed border-foreground/40 bg-background/70 text-sm font-medium">

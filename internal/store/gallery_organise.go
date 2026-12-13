@@ -310,3 +310,29 @@ func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string
 	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET issue=?1, review='reviewed'
 		WHERE account_id=?2 AND id=?3 AND deleted_at IS NULL RETURNING `+mediaColumns, issue, account, id))
 }
+
+// GalleryCounts is how many items each page of the gallery holds.
+type GalleryCounts struct {
+	All     int `json:"all"`
+	Review  int `json:"review"`
+	Trash   int `json:"trash"`
+	Uploads int `json:"uploads"`
+}
+
+// CountPages counts what the gallery's pages hold for one kind of output.
+func (s *Store) CountPages(ctx context.Context, account int64, kind string) (GalleryCounts, error) {
+	var out GalleryCounts
+	for n, filter := range map[*int]GalleryFilter{
+		&out.All:     {Kind: kind},
+		&out.Review:  {Kind: kind, Review: "pending"},
+		&out.Trash:   {Kind: kind, Trash: true},
+		&out.Uploads: {Kind: kind, Origins: []string{"upload", "share"}},
+	} {
+		count, err := s.CountGallery(ctx, account, filter)
+		if err != nil {
+			return out, err
+		}
+		*n = count
+	}
+	return out, nil
+}

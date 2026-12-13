@@ -14,6 +14,7 @@ import { choices, type Kind } from "./state";
 
 type Actions = ReturnType<typeof useItemActions>;
 type Each = (fn: (m: StoreMedia) => void) => () => void;
+type Applied = { picked: StoreMedia[]; actions: Actions; keep: (ids: number[]) => void };
 
 /** A ghost menu button with a chevron, as the selection bar's menus use. */
 const trigger = (label: string) => (p: object) => (
@@ -23,34 +24,122 @@ const trigger = (label: string) => (p: object) => (
   </Button>
 );
 
-/** Animate with the first item's choices, applied to each selected image. */
-export function AnimateMenu(props: {
-  picked: StoreMedia[];
-  actions: Actions;
-  keep: (ids: number[]) => void;
-}) {
-  const items = () =>
-    props.actions.menus
-      .animate(props.picked[0])
-      .filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Motion)/.test(i.label))
-      .map((i) =>
-        i.checked === undefined
-          ? {
-              ...i,
-              onSelect: () => {
-                props.picked.forEach((m) =>
-                  props.actions.menus
-                    .animate(m)
-                    .find((x) => x.label === i.label)
-                    ?.onSelect?.(),
-                );
-                props.keep([]);
-              },
-            }
-          : i,
-      );
+/** The first item's choices, each applied to every selected item. */
+const applied = (
+  sel: Applied,
+  menu: (m: StoreMedia) => MenuItem[],
+  keepAsIs: (i: MenuItem) => boolean,
+) =>
+  menu(sel.picked[0]).map((i) =>
+    keepAsIs(i)
+      ? i
+      : {
+          ...i,
+          onSelect: () => {
+            sel.picked.forEach((m) =>
+              menu(m)
+                .find((x) => x.label === i.label)
+                ?.onSelect?.(),
+            );
+            sel.keep([]);
+          },
+        },
+  );
+
+export const animateItems = (sel: Applied): MenuItem[] =>
+  applied(
+    sel,
+    sel.actions.menus.animate,
+    (i) =>
+      i.checked !== undefined ||
+      i.label.includes("Composer") ||
+      /^(Custom|Review Motion)/.test(i.label),
+  ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Motion)/.test(i.label));
+
+export const editItems = (sel: Applied): MenuItem[] => {
+  const people = sel.picked.filter((m) => m.kind === "image").map((m) => m.id);
+  return [
+    ...applied(
+      sel,
+      sel.actions.menus.edit,
+      (i) => i.checked !== undefined || !!i.section?.includes("Model"),
+    ).filter(
+      (i) =>
+        !i.label.includes("Composer") &&
+        i.label !== "Ask for a Change…" &&
+        i.label !== "Save Person…",
+    ),
+    {
+      divider: true,
+      label: "Save Person…",
+      disabled: !people.length || people.length > 12,
+      onSelect: () => openSavePerson(people),
+    },
+  ];
+};
+
+export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
+  { label: "2×", onSelect: each((m) => actions.upscale(m, { scale: 2 })) },
+  { label: "4×", onSelect: each((m) => actions.upscale(m, { scale: 4 })) },
+];
+
+export const recreateItems = (each: Each, actions: Actions): MenuItem[] => [
+  { label: "Run Again", onSelect: each((m) => m.prompt && actions.again(m)) },
+  {
+    label: "Same Seed",
+    onSelect: each((m) => m.prompt && actions.again(m, { seed: m.settings.seed })),
+  },
+];
+
+/** The collections to add the ids to, then a new one. */
+export function useCollectionItems(ids: () => number[], kind: () => Kind) {
+  const addTo = useAddToCollection(),
+    removeFrom = useRemoveFromCollection(),
+    collections = useCollections();
+  const view = () => choices(kind()).view;
+  return (): MenuItem[] => [
+    ...[...(collections.isSuccess ? (collections.data ?? []) : [])]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((c) => ({
+        label: c.name,
+        hint: String(c.count),
+        onSelect: () => void addTo.mutate({ collection: c.id, ids: ids() }).catch(noop),
+      })),
+    {
+      divider: true,
+      label: "New Collection…",
+      onSelect: () =>
+        askText({
+          title: "New Collection",
+          label: "Name",
+          action: "Create",
+          run: (name) => void addTo.mutate({ name, ids: ids() }).catch(noop),
+        }),
+    },
+    ...(view().startsWith("collection:")
+      ? [
+          {
+            divider: true,
+            label: "Remove from Collection",
+            onSelect: () =>
+              void removeFrom
+                .mutate({ collection: view().slice(11), ids: ids() })
+                .then(() => setSelection(kind(), []))
+                .catch(noop),
+          },
+        ]
+      : []),
+  ];
+}
+
+export function AnimateMenu(props: Applied) {
   return (
-    <Menu label="Animate" placement="top-start" items={items()} trigger={trigger("Animate")} />
+    <Menu
+      label="Animate"
+      placement="top-start"
+      items={animateItems(props)}
+      trigger={trigger("Animate")}
+    />
   );
 }
 
@@ -59,16 +148,7 @@ export function UpscaleMenu(props: { each: Each; actions: Actions }) {
     <Menu
       label="Upscale"
       placement="top-start"
-      items={[
-        {
-          label: "2×",
-          onSelect: props.each((m) => props.actions.upscale(m, { scale: 2 })),
-        },
-        {
-          label: "4×",
-          onSelect: props.each((m) => props.actions.upscale(m, { scale: 4 })),
-        },
-      ]}
+      items={upscaleItems(props.each, props.actions)}
       trigger={trigger("Upscale")}
     />
   );
@@ -79,59 +159,17 @@ export function RecreateMenu(props: { each: Each; actions: Actions }) {
     <Menu
       label="Recreate"
       placement="top-start"
-      items={[
-        {
-          label: "Run Again",
-          onSelect: props.each((m) => m.prompt && props.actions.again(m)),
-        },
-        {
-          label: "Same Seed",
-          onSelect: props.each(
-            (m) => m.prompt && props.actions.again(m, { seed: m.settings.seed }),
-          ),
-        },
-      ]}
+      items={recreateItems(props.each, props.actions)}
       trigger={trigger("Recreate")}
     />
   );
 }
 
 export function CollectionMenu(props: { ids: number[]; kind: Kind }) {
-  const addTo = useAddToCollection(),
-    removeFrom = useRemoveFromCollection(),
-    collections = useCollections();
-  const view = () => choices(props.kind).view;
-  const items = (): MenuItem[] => [
-    ...(collections.isSuccess ? (collections.data ?? []) : []).map((c) => ({
-      label: c.name,
-      hint: String(c.count),
-      onSelect: () => void addTo.mutate({ collection: c.id, ids: props.ids }).catch(noop),
-    })),
-    {
-      divider: true,
-      label: "New Collection…",
-      onSelect: () =>
-        askText({
-          title: "New Collection",
-          label: "Name",
-          action: "Create",
-          run: (name) => void addTo.mutate({ name, ids: props.ids }).catch(noop),
-        }),
-    },
-    ...(view().startsWith("collection:")
-      ? [
-          {
-            divider: true,
-            label: "Remove from Collection",
-            onSelect: () =>
-              void removeFrom
-                .mutate({ collection: view().slice(11), ids: props.ids })
-                .then(() => setSelection(props.kind, []))
-                .catch(noop),
-          },
-        ]
-      : []),
-  ];
+  const items = useCollectionItems(
+    () => props.ids,
+    () => props.kind,
+  );
   return (
     <Menu
       label="Add to Collection"
@@ -142,52 +180,8 @@ export function CollectionMenu(props: { ids: number[]; kind: Kind }) {
   );
 }
 
-/** Edit with the first item's changes, applied to each selected image. */
-export function EditMenu(props: {
-  picked: StoreMedia[];
-  actions: Actions;
-  keep: (ids: number[]) => void;
-}) {
-  const items = () =>
-    props.actions.menus
-      .edit(props.picked[0])
-      .filter(
-        (i) =>
-          !i.label.includes("Composer") &&
-          i.label !== "Ask for a Change…" &&
-          i.label !== "Save Person…",
-      )
-      .map((i) =>
-        i.checked === undefined && !i.section?.includes("Model")
-          ? {
-              ...i,
-              onSelect: () => {
-                props.picked.forEach((m) =>
-                  props.actions.menus
-                    .edit(m)
-                    .find((x) => x.label === i.label)
-                    ?.onSelect?.(),
-                );
-                props.keep([]);
-              },
-            }
-          : i,
-      );
-  const people = () => props.picked.filter((m) => m.kind === "image").map((m) => m.id);
+export function EditMenu(props: Applied) {
   return (
-    <Menu
-      label="Edit"
-      placement="top-start"
-      items={[
-        ...items(),
-        {
-          divider: true,
-          label: "Save Person…",
-          disabled: !people().length || people().length > 12,
-          onSelect: () => openSavePerson(people()),
-        },
-      ]}
-      trigger={trigger("Edit")}
-    />
+    <Menu label="Edit" placement="top-start" items={editItems(props)} trigger={trigger("Edit")} />
   );
 }

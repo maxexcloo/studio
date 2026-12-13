@@ -127,7 +127,7 @@ export function Tile(props: {
       </Show>
       <div
         class={[
-          "pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-1 px-1.5 pb-1 text-xs text-white",
+          "pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 p-(--tile-inset) text-xs text-white",
           props.captions
             ? "bg-linear-to-t from-black/50 to-transparent pt-4"
             : "[@media(hover:hover)]:group-hover:bg-linear-to-t [@media(hover:hover)]:group-hover:from-black/50 [@media(hover:hover)]:group-hover:to-transparent [@media(hover:hover)]:group-hover:pt-4",
@@ -135,7 +135,7 @@ export function Tile(props: {
       >
         <span
           class={[
-            "min-w-0 flex-1 truncate font-medium",
+            "truncate pr-20 font-medium",
             {
               "opacity-0 [@media(hover:hover)]:group-hover:opacity-100": !props.captions,
             },
@@ -143,32 +143,26 @@ export function Tile(props: {
         >
           {[props.item.title, props.detail].filter(Boolean).join(" · ")}
         </span>
-        <Show when={starred()}>
-          <Icon
-            of={LIKE}
-            class="pop size-3.5 shrink-0 fill-star text-star drop-shadow [@media(hover:none)]:hidden"
-          />
-        </Show>
         <time
           datetime={new Date(props.item.createdAt).toISOString()}
-          class={[
-            "shrink-0 tabular-nums transition-opacity group-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0",
-            { "rounded-sm bg-scrim px-1 leading-5": !props.captions },
-          ]}
+          class="w-fit rounded-sm bg-scrim px-1.5 leading-6 tabular-nums transition-opacity group-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
         >
           {timeLabel(props.item.createdAt)}
           {props.byDay ? "" : `, ${dayLabel(props.item.createdAt)}`}
         </time>
-        <Show when={near() && !props.selecting && !props.upscale}>
-          <TileThumbs item={props.item} onStar={props.onStar} onHide={props.onHide} />
-        </Show>
       </div>
+      <Show when={near() && !props.selecting && !props.upscale}>
+        <TileThumbs item={props.item} onStar={props.onStar} onHide={props.onHide} />
+      </Show>
       <Show when={props.item.kind === "video"}>
-        <span class="absolute top-1.5 right-1.5 rounded-sm transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-100 bg-scrim px-1.5 text-xs leading-5 font-medium text-white tabular-nums">
+        <span class="absolute top-(--tile-inset) right-(--tile-inset) rounded-sm bg-scrim px-1.5 text-xs leading-6 font-medium text-white tabular-nums transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-100">
           {duration(props.item.duration)}
         </span>
       </Show>
-      <div class="absolute top-1.5 left-1.5 flex gap-1 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)] [&_svg]:size-3.5">
+      <div class="absolute top-(--tile-inset) left-(--tile-inset) flex h-6 items-center gap-1 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)] [&_svg]:size-3.5">
+        <Show when={starred() && !props.selecting}>
+          <Icon of={LIKE} class="pop shrink-0 fill-star text-star [@media(hover:none)]:hidden" />
+        </Show>
         <Show when={props.item.verdict === "hide"}>
           <Icon of={DISLIKE} />
         </Show>
@@ -185,7 +179,7 @@ export function Tile(props: {
       <Show when={props.selecting}>
         <span
           class={[
-            "absolute top-1.5 left-1.5 grid size-6 place-items-center rounded-full border-2",
+            "absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2",
             props.selected
               ? "tick border-white bg-accent text-accent-foreground"
               : "border-white/80 bg-veil",

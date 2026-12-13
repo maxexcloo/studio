@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide";
 import { Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
+import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import {
   useCollections,
@@ -28,19 +28,19 @@ import {
   type Kind,
 } from "./state";
 
-const VIEWS: [string, string][] = [
-  ["all", "All"],
-  ["review", "Review"],
-  ["runs", "Runs"],
-  ["comparisons", "Comparisons"],
-  ["uploads", "Uploads"],
-  ["trash", "Trash"],
+const VIEWS: [string, string, "all" | "review" | "trash" | "uploads" | undefined][] = [
+  ["all", "All", "all"],
+  ["review", "Review", "review"],
+  ["runs", "Runs", undefined],
+  ["comparisons", "Comparisons", undefined],
+  ["uploads", "Uploads", "uploads"],
+  ["trash", "Trash", "trash"],
 ];
 const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
 /** The View menu: views, saved views, collections and Save View; its button shows the view and its count, named by the view alone. */
-export function ViewMenu(props: { kind: Kind; count?: number }) {
+export function ViewMenu(props: { kind: Kind }) {
   const c = () => choices(props.kind);
   const me = useMe(),
     views = useViews(),
@@ -48,13 +48,25 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     renameCollection = useRenameCollection(),
     deleteCollection = useDeleteCollection(),
     saveView = useSaveView(),
-    deleteView = useDeleteView();
+    deleteView = useDeleteView(),
+    pages = usePageCounts(() => props.kind);
+  const byName = <T extends { name: string }>(list: T[] | null | undefined) =>
+    [...(list ?? [])].sort((a, b) => a.name.localeCompare(b.name));
   const go = (view: string) => {
     setTransient(props.kind, {});
     choose(props.kind, { view });
   };
   const saved = () => ready(views)?.find((v) => v.id === c().saved);
   const noun = () => (props.kind === "video" ? "Videos" : "Images");
+  const total = () => {
+    const v = c().view;
+    if (c().saved) return saved()?.count;
+    if (v.startsWith("collection:"))
+      return ready(collections)?.find((x) => `collection:${x.id}` === v)?.count;
+    return VIEWS.find(([id]) => id === v)?.[2] && pages.data
+      ? pages.data[VIEWS.find(([id]) => id === v)![2]!]
+      : undefined;
+  };
   const label = () => {
     if (c().view.startsWith("collection:"))
       return (
@@ -78,23 +90,24 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   const viewItems = (): MenuItem[] => [
     ...VIEWS.filter(
       ([v]) => v !== "comparisons" || hasPlugin(me, "compare") || hasPlugin(me, "dream"),
-    ).map(([v, l], i) => ({
+    ).map(([v, l, page], i) => ({
       divider: i === 0,
       label: l === "All" ? `All ${noun()}` : l,
+      hint: page && pages.data ? String(pages.data[page]) : undefined,
       checked: c().view === v && !c().saved,
       onSelect: () => {
         go(v);
         if (v === "all") clearFilters(props.kind);
       },
     })),
-    ...(ready(views) ?? []).map((v, i) => ({
+    ...byName(ready(views)).map((v, i) => ({
       section: i ? undefined : "Saved Views",
       label: v.name,
       hint: String(v.count),
       checked: c().saved === v.id,
       onSelect: () => openView(props.kind, v),
     })),
-    ...(ready(collections) ?? []).map((x, i) => ({
+    ...byName(ready(collections)).map((x, i) => ({
       section: i ? undefined : "Collections",
       label: x.name,
       hint: String(x.count),
@@ -201,9 +214,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           class="-ml-1 min-w-0 gap-1 px-2! text-base font-medium md:text-sm"
         >
           <span class="truncate">{label()}</span>
-          <Show when={props.count && desktop()}>
-            <span aria-hidden="true" class="font-normal text-muted tabular-nums">
-              {props.count}
+          <Show when={total() !== undefined}>
+            <span aria-hidden="true" class="shrink-0 text-xs font-normal text-muted tabular-nums">
+              {total()}
             </span>
           </Show>
           <Icon of={ChevronDown} class="shrink-0 text-muted" />

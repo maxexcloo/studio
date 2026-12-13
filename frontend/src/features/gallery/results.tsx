@@ -186,6 +186,7 @@ export function Results(props: {
             days={c().sort === "newest" || c().sort === "oldest"}
             tile={c().tile}
             captions={!desktop() && prefs.data?.tileCaptions === true}
+            compactDays={prefs.data?.compactDays === true}
             models={models.isSuccess ? models.data : undefined}
             lines={lines()}
             upscaling={upscales()}

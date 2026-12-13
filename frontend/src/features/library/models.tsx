@@ -25,6 +25,7 @@ import { Duplicates } from "./model-duplicates";
 import {
   FACETS,
   kindOf,
+  ModelFilterChips,
   ModelFilters,
   output,
   RadianceCard,
@@ -80,13 +81,9 @@ export function Models() {
     () => String(me.data?.id ?? ""),
   );
   const useOf = (id: string) => {
-    let runs = 0;
-    let failed = 0;
-    for (const u of usage.data ?? [])
-      if (u.model === id) {
-        runs += u.completed + u.failed;
-        failed += u.failed;
-      }
+    const mine = (usage.data ?? []).filter((u) => u.model === id);
+    const failed = mine.reduce((n, u) => n + u.failed, 0);
+    const runs = failed + mine.reduce((n, u) => n + u.completed, 0);
     return runs ? { runs, failed } : undefined;
   };
   const named = (id: string) => names.data?.find((m) => m.id === id);
@@ -127,6 +124,7 @@ export function Models() {
       )
       .sort((a, b) => (sorting.descending ? -1 : 1) * (byField(a, b) || byName(a, b)));
   };
+  const onFilter = (f: Facet, v?: string) => void setFilters((all) => ({ ...all, [f]: v }));
   const editModel = (m: Card) => {
     const saved = records.data?.find((r) => r.id === m.id);
     openEditor(
@@ -153,11 +151,7 @@ export function Models() {
           descending={sorting.descending}
           onDescending={(descending) => setSorting({ descending })}
         />
-        <ModelFilters
-          filters={filters()}
-          onFilter={(f, v) => setFilters((all) => ({ ...all, [f]: v }))}
-          options={options()}
-        />
+        <ModelFilters filters={filters()} onFilter={onFilter} options={options()} />
         <Button
           variant="ghost"
           label={desktop() ? undefined : "Duplicates"}
@@ -177,6 +171,7 @@ export function Models() {
           ]}
         />
       </Toolbar>
+      <ModelFilterChips filters={filters()} onFilter={onFilter} />
       <Pending directories={["models"]} />
       <Show when={cards().length}>
         <Heading>{count(cards().length, "Model")}</Heading>

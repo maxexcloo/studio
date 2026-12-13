@@ -156,6 +156,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/admin/accounts/{id}/work", a.authenticated(a.accountWork))
 	mux.HandleFunc("DELETE /api/admin/accounts/{id}/gallery", a.authenticated(a.deleteGallery))
 	mux.HandleFunc("GET /api/gallery/timeline", a.authenticated(a.timeline))
+	mux.HandleFunc("GET /api/gallery/counts", a.authenticated(a.pageCounts))
 	mux.HandleFunc("GET /api/gallery/filters", a.authenticated(a.facets))
 	mux.HandleFunc("GET /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
 	mux.HandleFunc("POST /api/admin/gallery/descriptions", a.authenticated(a.descriptions))

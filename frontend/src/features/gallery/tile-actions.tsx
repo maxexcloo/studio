@@ -7,13 +7,13 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 /** ⋯ over a tile for a pointer that hovers; it opens the grid's context menu at the button. */
 export function TileActions() {
   return (
-    <div class="absolute top-1.5 right-1.5 hidden opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 starting:opacity-0 [@media(hover:hover)]:flex">
+    <div class="absolute top-(--tile-inset) right-(--tile-inset) hidden opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 starting:opacity-0 [@media(hover:hover)]:flex">
       <button
         type="button"
         tabindex="-1"
         title="Actions"
         aria-label="Actions"
-        class="grid size-7 place-items-center rounded-full bg-scrim text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-focus"
+        class="grid size-6 place-items-center rounded-sm bg-scrim text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-focus"
         onClick={(e) => {
           e.stopPropagation();
           const r = e.currentTarget.getBoundingClientRect();
@@ -26,28 +26,26 @@ export function TileActions() {
           );
         }}
       >
-        <Icon of={Ellipsis} class="size-4" />
+        <Icon of={Ellipsis} class="size-3.5" />
       </button>
     </div>
   );
 }
 
-/** Like and Dislike on the caption row: always there on touch, on hover with a mouse. */
+/** Like and Dislike in the bottom-right corner: always there on touch, on hover with a mouse. */
 export function TileThumbs(props: {
   item: StoreMedia;
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
 }) {
   const thumb = (on: boolean, color: string) => [
-    "pointer-events-auto -my-2.5 grid size-8 pointer-coarse:size-11 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus",
-    on
-      ? `${color} [&_svg]:fill-current [&>span]:bg-white`
-      : "text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)]",
+    "pointer-events-auto grid size-9 pointer-coarse:size-11 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus",
+    on ? `${color} [&_svg]:fill-current [&>span]:bg-white` : "text-white [&>span]:bg-scrim",
   ];
   const liked = () => props.item.verdict === "star",
     disliked = () => props.item.verdict === "hide";
   return (
-    <span class="-mr-1.5 flex shrink-0 self-center opacity-100 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:starting:opacity-0">
+    <span class="absolute right-0 bottom-0 flex opacity-100 pointer-coarse:-mr-1 pointer-coarse:-mb-1 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:starting:opacity-0">
       <button
         type="button"
         tabindex="-1"

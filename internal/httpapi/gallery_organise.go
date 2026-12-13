@@ -35,6 +35,18 @@ func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 }
 
+func (a API) pageCounts(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	kind := r.URL.Query().Get("kind")
+	if kind != "image" && kind != "video" {
+		plugin.Problem(w, 400, "Choose image or video")
+		return
+	}
+	counts, err := a.DB.CountPages(r.Context(), session.Account.ID, kind)
+	if lookup(w, err) {
+		plugin.JSON(w, 200, counts)
+	}
+}
+
 func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	filter, err := a.parseGallery(r.URL.Query())
 	if err != nil {
