@@ -52,12 +52,13 @@ test("The gallery scrolls to follow the viewer, so closing lands on the item @sh
   request,
 }) => {
   const prompt = unique("A followed ridge");
-  await generate(request, { prompt, count: 30 });
+  // A request makes at most four images.
+  await Promise.all(Array.from({ length: 8 }, () => generate(request, { prompt, count: 4 })));
   await open(page, "/images");
   await searchGallery(page, prompt);
   await page.locator('[role="button"][data-id]').first().click();
   await viewerReady(page);
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < 28; i++) {
     const url = page.url();
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => page.url()).not.toBe(url);
