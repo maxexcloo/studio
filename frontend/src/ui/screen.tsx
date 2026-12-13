@@ -1,14 +1,22 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 
+import { useBack } from "../lib/back";
+
 /** A full-screen dialog: focus stays inside, Escape closes it and focus returns to what opened it. */
 export function Screen(props: {
   label: string;
   modal?: boolean;
   onClose: () => void;
   class?: string;
+  /** Its route opens and closes it, so Back already does. */
+  routed?: boolean;
   children: JSX.Element;
 }) {
+  useBack(
+    () => !props.routed,
+    () => props.onClose(),
+  );
   return (
     <Dialog open modal={props.modal} onOpenChange={(open) => !open && props.onClose()}>
       <Dialog.Portal>

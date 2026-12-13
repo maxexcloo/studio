@@ -4,9 +4,9 @@ import { SLIDE, SNAP } from "../theme/motion";
 import { drag, flung, pull, type Drag } from "./drag";
 
 /**
- * Motion for a bottom sheet: slides the panel in and out, and drags it from its handle to the
- * nearest snap point (fractions of its height, 0 = fully open), or the next one a flick points to,
- * and dismisses it past the last one.
+ * Motion for a bottom sheet: slides the panel in, drags it from its handle to the nearest snap
+ * point (fractions of its height, 0 = fully open), or the next one a flick points to, dismisses it
+ * past the last one, and slides it out from wherever it is once it has closed.
  */
 export function createSheetMotion(snaps: () => number[], onDismiss: () => void) {
   let panel!: HTMLElement,
@@ -26,9 +26,15 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
     animate(backdrop, { opacity: [0, 1] }, { duration: 0.2 });
     return animate(panel, { transform: ["translateY(100%)", "translateY(0px)"] }, SLIDE);
   };
-  const close = () => {
-    animate(backdrop, { opacity: 0 }, { duration: 0.2 });
-    return move(panel.offsetHeight, SLIDE);
+  // The closed sheet's nodes slide out from wherever they were (`Leave` plays it).
+  const exit = () => {
+    const at = getComputedStyle(panel).transform,
+      faded = getComputedStyle(backdrop).opacity;
+    for (const el of [panel, backdrop]) el.getAnimations().forEach((a) => a.cancel());
+    return [
+      animate(backdrop, { opacity: [faded, "0"] }, { duration: 0.2 }).finished,
+      animate(panel, { transform: [at, `translateY(${panel.offsetHeight}px)`] }, SLIDE).finished,
+    ];
   };
   let from = 0;
   const settle = (dy: number, vy: number) => {
@@ -79,6 +85,6 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
     body,
     handle,
     open,
-    close,
+    exit,
   };
 }

@@ -79,7 +79,7 @@ These rules recur across features; feature behaviour belongs to its code.
 ### Layers, Focus & Phones
 
 - Phones are narrow screens plus short touch screens up to 1000 px wide held sideways; landscape iPads keep the tablet layout.
-- Outside click and Escape close only the topmost layer; on phones the first outside tap is consumed. A closing layer stops counting while it fades. Escape keeps active text edits.
+- Outside click and Escape close only the topmost layer; on phones the first outside tap is consumed. A closing layer stops counting while it fades: overlays close at once and play their exit on their own nodes afterwards (`lib/leave.ts`), however they close. Escape keeps active text edits.
 - A trigger's tooltip keeps the trigger's `aria-expanded` and hides while its popup is open. Selects nested in a popover keep focus.
 - Chip popups anchor on desktop and become full-screen sheets on phones where content needs room; small forms stay floating. A chip popup's heading is one row: title and count, any saved-name picker with Save and ⋯, then compact subtle record actions. Choices apply as made.
 - On phones, full-screen dialogs and sheets take the solid page surface and pin their footer above the safe area, with one scroll owner per form; the page behind never shows or scrolls, even as the keyboard moves or iOS bounces. On touch screens popups and option lists open with the keyboard down; their search waits for a tap.
@@ -104,7 +104,7 @@ These rules recur across features; feature behaviour belongs to its code.
 
 - Script drags (deck cards, sheet handles) use `lib/drag.ts` on an element whose `touch-action` leaves them the axes they take; the pager stays native scroll-snap and the viewer stays PhotoSwipe's.
 - Phones swipe between the header's pages through the native scroll-snap pager. A page or view whose content swipes sideways (Dream, gallery Review) calls `holdSwipes` while it shows. Apart from the pager and media paging, nothing scrolls sideways on phones: bars wrap and lists fit.
-- In the installed iOS app (standalone display mode) every route change replaces the history entry, so the edge swipe has nothing in Studio to go back into; elsewhere, Safari included, routes push and browser Back steps through pages, the viewer (paging within it replaces) and narrowing. Studio's own Back and Close buttons navigate to their destination, never through history.
+- In the installed iOS app (standalone display mode) every route change replaces the history entry, so the edge swipe has nothing in Studio to go back into; elsewhere, Safari included, routes push and browser Back steps through pages, the viewer (paging within it replaces), narrowing and open sheets and dialogs, closing the top one first (`lib/back.ts`; route-backed ones are their route). Studio's own Back and Close buttons navigate to their destination, never through history.
 
 ### Tiles
 

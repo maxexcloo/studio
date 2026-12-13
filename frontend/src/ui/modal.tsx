@@ -3,6 +3,8 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { Show } from "solid-js";
 
+import { useBack } from "../lib/back";
+import { Leave } from "../lib/leave";
 import { tapOut } from "./backdrop";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -14,8 +16,9 @@ const widths = {
 };
 
 /**
- * HeroUI's modal on a Kobalte dialog, scrolling inside. Kobalte has no entering state, so the
- * container carries HeroUI's `data-entering` from mount and plays the enter animation once.
+ * HeroUI's modal on a Kobalte dialog, scrolling inside. Kobalte has no entering or exiting state,
+ * so the container carries HeroUI's `data-entering` from mount and plays the enter animation once,
+ * and once closed its nodes play HeroUI's exit.
  */
 export function Modal(props: {
   open: boolean;
@@ -29,14 +32,27 @@ export function Modal(props: {
   class?: string;
   children: JSX.Element;
 }) {
+  let overlay: HTMLElement | undefined, frame: HTMLDivElement | undefined;
+  useBack(
+    () => props.open,
+    () => props.onOpenChange(false),
+  );
+  const exit = () =>
+    [overlay, frame?.firstElementChild as HTMLElement | null].flatMap((el) => {
+      if (!el) return [];
+      el.removeAttribute("data-entering");
+      el.dataset.exiting = "true";
+      return el.getAnimations().map((a) => a.finished);
+    });
   return (
     <Dialog open={props.open} modal={props.modal} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
+        <Leave nodes={() => [overlay, frame]} play={exit} />
         <Dialog.Overlay
-          ref={tapOut(() => props.onOpenChange(false))}
+          ref={[(el: HTMLElement) => (overlay = el), tapOut(() => props.onOpenChange(false))]}
           class="modal__backdrop modal__backdrop--opaque cursor-pointer"
         />
-        <div class="modal__backdrop pointer-events-none">
+        <div ref={frame} class="modal__backdrop pointer-events-none">
           <div class="modal__container" data-entering="true" data-placement="center">
             <Dialog.Content
               class={[

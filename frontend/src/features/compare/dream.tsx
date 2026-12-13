@@ -62,7 +62,7 @@ export default function DreamComparison() {
     else toList();
   };
   return (
-    <Screen label="Comparison" onClose={toList}>
+    <Screen label="Comparison" routed onClose={toList}>
       <Errored fallback={<Empty>Couldn't load the comparison.</Empty>}>
         <Loading fallback={<LoadingState label="Loading Comparison" />}>
           <Show when={card()} keyed>

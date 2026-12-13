@@ -32,6 +32,7 @@ export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => 
       title="Project"
       placement="right"
       tall
+      routed
     >
       <Show when={props.id}>
         {(id) => (

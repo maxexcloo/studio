@@ -1,9 +1,12 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 import { ArrowLeft, X } from "lucide";
+import { animate } from "motion/mini";
 import { Show } from "solid-js";
 
 import { tapToTop } from "../lib/taps";
+import { Leave } from "../lib/leave";
+import { SLIDE } from "../theme/motion";
 import { tapOut } from "./backdrop";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -28,14 +31,28 @@ type LayerProps = {
  * menus, sheets and dialogs open above it.
  */
 export function Layer(props: LayerProps) {
+  let overlay: HTMLElement | undefined, frame: HTMLDivElement | undefined;
+  // Once closed it plays its entrance backwards.
+  const exit = () => [
+    animate(overlay!, { opacity: [1, 0] }, SLIDE).finished,
+    animate(
+      frame!.firstElementChild!,
+      { opacity: [1, 0], transform: ["none", "translateY(0.5rem)"] },
+      SLIDE,
+    ).finished,
+  ];
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <Dialog.Portal>
+        <Leave nodes={() => [overlay, frame]} play={exit} />
         <Dialog.Overlay
-          ref={tapOut(() => props.onClose())}
+          ref={[(el: HTMLElement) => (overlay = el), tapOut(() => props.onClose())]}
           class="modal__backdrop modal__backdrop--opaque z-60! hidden cursor-pointer animate-[fade_var(--duration-sheet)_var(--ease-out)] md:flex"
         />
-        <div class="pointer-events-none fixed inset-0 z-60 flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-10">
+        <div
+          ref={frame}
+          class="pointer-events-none fixed inset-0 z-60 flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-10"
+        >
           <Dialog.Content
             aria-label={props.label}
             // Focus the layer itself, so opening shows no focus ring and the phone keyboard stays closed.
