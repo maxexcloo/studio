@@ -28,9 +28,11 @@ type serviceDiagnostic struct {
 	ID     string `json:"id"`
 	State  string `json:"state"`
 	Models int    `json:"models"`
-	// Resident counts the models Radiance has loaded; Failed those that could not load.
+	// Resident counts the models Radiance has loaded; Failed those that could not load; Loading
+	// those it is loading now.
 	Resident int         `json:"resident"`
 	Failed   int         `json:"failed"`
+	Loading  int         `json:"loading"`
 	Queued   int         `json:"queued"`
 	Running  int         `json:"running"`
 	Usage    *cloudUsage `json:"usage,omitempty"`
@@ -57,6 +59,8 @@ func (a API) servicesStatus(w http.ResponseWriter, r *http.Request, session auth
 				rows[i].Resident++
 			case "failed":
 				rows[i].Failed++
+			case "loading":
+				rows[i].Loading++
 			}
 		}
 	}

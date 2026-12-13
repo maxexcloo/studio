@@ -32,9 +32,11 @@ export const running = (services: Service[] = []) =>
 export const ServiceState = (props: { service: Service }) => (
   <span class="flex items-center gap-1.5">
     <span class={["size-1.5 rounded-full", STATE[props.service.state]?.dot ?? "bg-muted"]} />
-    {props.service.state === "ready" && props.service.running
-      ? "Busy"
-      : (STATE[props.service.state]?.label ?? props.service.state)}
+    {props.service.state === "ready" && props.service.loading
+      ? "Loading Model"
+      : props.service.state === "ready" && props.service.running
+        ? "Busy"
+        : (STATE[props.service.state]?.label ?? props.service.state)}
   </span>
 );
 

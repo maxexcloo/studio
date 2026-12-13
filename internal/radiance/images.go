@@ -33,8 +33,13 @@ func (c *Client) Images(ctx context.Context, path string, request []byte, receiv
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 16<<10), 64<<20)
 	var data strings.Builder
+	loading := Loading(ctx)
 	for scanner.Scan() {
 		line := scanner.Text()
+		if model, ok := strings.CutPrefix(line, ": loading model "); ok && loading != nil {
+			loading(model)
+			loading = nil
+		}
 		if value, ok := strings.CutPrefix(line, "data:"); ok {
 			if data.Len() > 0 {
 				data.WriteByte('\n')

@@ -51,7 +51,10 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
     [
       held() && job().status === "queued" ? "Paused" : (STATUS[job().status] ?? job().status),
       modelName(models.data, job().model),
-      job().status === "queued" && `#${props.ctx.line.get(job().id)} in Line`,
+      job().status === "queued" &&
+        (models.data?.find((m) => m.id === job().model)?.state === "loading"
+          ? "Loading Model"
+          : `#${props.ctx.line.get(job().id)} in Line`),
       job().origin === "dream"
         ? `Dream · ${job().originDetail}`
         : job().origin === "chat"

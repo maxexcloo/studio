@@ -122,6 +122,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	limit := batchLimit(cards, model)
 	var saved int
 	reporter.Submitted()
+	ctx = radiance.WithLoading(ctx, reporter.Loading)
 	first := time.Now()
 	for _, size := range batches(n, limit) {
 		chunk := maps.Clone(request)
