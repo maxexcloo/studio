@@ -14,10 +14,13 @@ phone.addEventListener("change", sync);
 sync();
 export { desktop };
 
+export const ios =
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
 /** The installed iOS or iPadOS app, where an edge swipe is Back and leaves the app. */
 export const installedIos =
-  (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) &&
+  ios &&
   (matchMedia("(display-mode: standalone)").matches ||
     (navigator as { standalone?: boolean }).standalone === true);
 

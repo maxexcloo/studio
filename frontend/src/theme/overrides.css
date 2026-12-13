@@ -119,11 +119,22 @@ body,
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* Pan and tap only, so the page itself never pinch-zooms or double-tap zooms. */
+html {
+  touch-action: pan-x pan-y;
+}
+/* Below 16px iOS zooms the page when a field takes focus. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: var(--text-base);
+  }
+}
 body {
   background: var(--background);
   color: var(--foreground);
   font-feature-settings: "cv11", "ss01";
-  touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
