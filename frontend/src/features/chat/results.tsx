@@ -12,7 +12,7 @@ import { useItemActions } from "../gallery/actions";
 import { ContextMenu } from "../gallery/context-menu";
 import { Tile } from "../gallery/tile";
 import { openQueue } from "../queue/queue";
-import { viewerPath } from "../viewer/link";
+import { opened, viewerPath } from "../viewer/link";
 
 /** A phone hold opens the item menu sooner than Kobalte's own long press, as in the gallery. */
 const HOLD_MS = 400;
@@ -70,7 +70,13 @@ export function Results(props: { chat: string; media: StoreMedia[]; jobs: number
         onClick={(e) => {
           const m = at(e);
           if (held) return void (held = false);
-          if (m) return navigate(viewerPath(m, props.chat));
+          if (m) {
+            const ids = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-id]")].map((el) =>
+              Number(el.dataset.id),
+            );
+            opened.fromChat = true;
+            return navigate(viewerPath(m, { chat: props.chat, ids: [...new Set(ids)] }));
+          }
           const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
           if (job) openQueue(Number(job));
         }}

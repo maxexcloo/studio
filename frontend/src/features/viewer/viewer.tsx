@@ -17,7 +17,7 @@ import { revealTile } from "../gallery/reveal";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
-import { chatFilter, viewerChat, viewerHome, viewerPath } from "./link";
+import { chatFilter, closeViewer, viewerChat, viewerHome, viewerPath } from "./link";
 import { stepAway, useLiveItem } from "./live";
 import { extend, later, loaded, loadNear } from "./paging";
 import { usePosition } from "./position";
@@ -39,7 +39,7 @@ export default function Viewer() {
   const kind = (): Kind => (location.pathname.startsWith("/videos") ? "video" : "image");
   const chat = viewerChat(location.search);
   const source = useMediaList(
-    () => chatFilter(kind(), chat) ?? filterOf(kind(), choices(kind()), transient(kind())),
+    () => chatFilter(chat) ?? filterOf(kind(), choices(kind()), transient(kind())),
   );
   const paged = createMemo(() => loaded(source));
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
@@ -52,7 +52,7 @@ export default function Viewer() {
   const [video, setVideo] = createSignal<HTMLVideoElement>();
   const [following, setFollowing] = createSignal<StoreJob>();
   const id = () => Number(params.id);
-  const position = usePosition(kind, paged, id, () => source.hasNextPage);
+  const position = usePosition(kind, paged, id, () => source.hasNextPage, !!chat);
   const item = useLiveItem(id, list);
   const wide = () => desktop() && layout.panel;
   const together = () => !!item() && comparing(item()!);
@@ -125,7 +125,7 @@ export default function Viewer() {
       if (!pswp) return;
       const m = items[viewer.potentialIndex];
       pswp = undefined;
-      navigate(viewerHome(m.kind, chat), { replace: true });
+      closeViewer(navigate, m.kind, chat);
       // Closing refreshes a Viewed filter, which what was just viewed now changes, and focuses the tile it came from.
       if (!chat && choices(kind()).viewed) void source.refetch();
       if (!chat) requestAnimationFrame(() => revealTile(m.id));

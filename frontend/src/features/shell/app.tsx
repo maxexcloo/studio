@@ -74,7 +74,7 @@ function Shell(props: { children: JSX.Element }) {
   const location = useLocation();
   const navigate = useNavigate();
   createEffect(
-    () => [location.pathname.split("/")[1], viewerChat(location.search)] as const,
+    () => [location.pathname.split("/")[1], viewerChat(location.search)?.chat] as const,
     ([name, chat]) => {
       // A viewer opened from a chat keeps Chat underneath.
       if (chat) setPage("chat");
