@@ -38,7 +38,10 @@ test("Every settings section opens at its own address, administrators included @
 
 test("Settings groups You then Studio and switches between sections @shared", async ({ page }) => {
   await open(page, "/settings/account");
-  const nav = page.getByRole("navigation", { name: "Settings Sections", exact: true });
+  const nav = page.getByRole("navigation", {
+    name: "Settings Sections",
+    exact: true,
+  });
   await expect(nav.getByRole("heading", { level: 3 })).toHaveText(["You", "Studio"]);
   await nav.getByRole("button", { name: "Appearance", exact: true }).click();
   await expect(title(page, "Appearance")).toBeVisible();
@@ -74,23 +77,33 @@ test("Dream Policy forces Dream on for every account and back to each account's 
   await expect(page.getByRole("radio", { name: "Per Account", exact: true })).toBeChecked();
 });
 
-// Parity gap: Create Group closes its dialog but adds no row.
-test.fixme("Groups creates and deletes an access group @shared", async ({ page }) => {
+test("Groups creates, edits and deletes an access group @shared", async ({ page }) => {
   const name = unique("Friends");
+  // Groups are for several accounts, which single-user mode hides; the group routes still answer.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
+  });
   await open(page, "/settings/groups");
-  await page.getByRole("button", { name: "New Group…", exact: true }).click();
+  await page.getByRole("button", { name: "New Group", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New Group", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Create Group", exact: true }).click();
   await expect(dialog).toBeHidden();
-  const more = page.getByRole("button", { name: `More for ${name}`, exact: true });
+  const more = page.getByRole("button", {
+    name: `More for ${name}`,
+    exact: true,
+  });
   await expect(more).toBeVisible();
   await more.click();
-  await page.getByRole("menuitem", { name: /^Delete/ }).click();
-  await page
-    .getByRole("dialog", { name: /^Delete/ })
-    .getByRole("button", { name: /^Delete/ })
-    .click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit Group", exact: true });
+  await edit.getByRole("switch", { name: "Prompt Assistant", exact: true }).click();
+  await edit.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(edit).toBeHidden();
+  await expect(page.getByText("5 features")).toBeVisible();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expect(more).toHaveCount(0);
 });
 
@@ -103,7 +116,10 @@ test.fixme("Users creates an account and deletes it @shared", async ({ page }) =
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Create User", exact: true }).click();
   await expect(dialog).toBeHidden();
-  const more = page.getByRole("button", { name: `More for ${name}`, exact: true });
+  const more = page.getByRole("button", {
+    name: `More for ${name}`,
+    exact: true,
+  });
   await expect(more).toBeVisible();
   await more.click();
   await page.getByRole("menuitem", { name: /^Delete/ }).click();
@@ -123,7 +139,10 @@ test.describe(() => {
   }) => {
     await page.route("**/api/settings/usage", (route) =>
       route.request().method() === "PUT"
-        ? route.fulfill({ status: 500, json: { title: "The setting could not be saved" } })
+        ? route.fulfill({
+            status: 500,
+            json: { title: "The setting could not be saved" },
+          })
         : route.fallback(),
     );
     await open(page, "/settings/usage");

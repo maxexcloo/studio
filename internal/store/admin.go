@@ -17,6 +17,7 @@ type AdminAccount struct {
 }
 
 type AdminState struct {
+	Features         []Feature      `json:"features"`
 	Accounts         []AdminAccount `json:"accounts"`
 	Groups           []Group        `json:"groups"`
 	RestrictedModels []string       `json:"restrictedModels"`
@@ -24,7 +25,7 @@ type AdminState struct {
 }
 
 func (s *Store) Admin(ctx context.Context, actor int64) (AdminState, error) {
-	state := AdminState{Accounts: []AdminAccount{}, Groups: []Group{}}
+	state := AdminState{Accounts: []AdminAccount{}, Features: Features, Groups: []Group{}}
 	err := s.Read(ctx, func(tx *sql.Tx) error {
 		if err := requireAdmin(ctx, tx, actor); err != nil {
 			return err
