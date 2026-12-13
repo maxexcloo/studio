@@ -6,6 +6,7 @@ import { toast } from "solid-sonner";
 import { displayUrl, fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
+import { reducedMotion } from "../../theme/motion";
 import { sound } from "./video";
 
 /** The active slide's zoom as a fraction of the media's own size. */
@@ -95,6 +96,23 @@ export function slideContent(
     onVideo(v);
   });
   viewer.on("contentDeactivate", ({ content }) => content.element?.querySelector("video")?.pause());
+  // Every slide shows its thumbnail until its own image is decoded, so paging never shows a blank
+  // or half-drawn slide (PhotoSwipe gives only the first slide a thumbnail and draws the shown one
+  // as it loads).
+  viewer.addFilter("placeholderSrc", (src, content) => content.data.msrc ?? src);
+  viewer.on("contentAppend", (e) => {
+    const img = e.content.element;
+    if (!(img instanceof HTMLImageElement)) return;
+    e.preventDefault();
+    e.content.isDecoding = true;
+    void img
+      .decode()
+      .catch(() => {})
+      .finally(() => {
+        e.content.isDecoding = false;
+        e.content.appendImage();
+      });
+  });
   viewer.addFilter("thumbEl", (el, _data, i) => {
     const img = document.querySelector<HTMLElement>(`[data-id="${items()[i].id}"] img`),
       r = img?.getBoundingClientRect();
@@ -126,8 +144,9 @@ export const viewerOptions = (
   bgOpacity: 1,
   loop: false,
   preload: [2, 2],
-  showHideAnimationType: "none",
-  showAnimationDuration: 0,
+  // Opening zooms from the tile; closing is immediate, as the grid then scrolls to the item.
+  showHideAnimationType: "zoom",
+  showAnimationDuration: reducedMotion.matches ? 0 : 200,
   hideAnimationDuration: 0,
   tapAction: false,
   doubleTapAction: false,
