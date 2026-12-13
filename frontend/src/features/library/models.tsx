@@ -90,7 +90,6 @@ export function Models() {
     return runs ? { runs, failed } : undefined;
   };
   const named = (id: string) => names.data?.find((m) => m.id === id);
-  const familyOf = (id: string) => named(id)?.familyName;
   const entryOf = (id: string) => fleet()?.models?.find((e) => e.name === id);
   const usedOf = (id: string) => {
     const u = useOf(id);
@@ -99,7 +98,7 @@ export function Models() {
     return `${count(u.runs, "Run")}${failed}`;
   };
   const facetsOf = (m: Card): Facets => ({
-    Family: familyOf(m.id) ?? "No Family",
+    Family: named(m.id)?.familyName ?? "No Family",
     Guide: guideOf(m.id) ?? "No Guide",
     Status: statusOf(m),
     Type: kindOf(m) ?? "Other",
@@ -120,14 +119,13 @@ export function Models() {
           : by === "Name"
             ? 0
             : facetsOf(a)[by].localeCompare(facetsOf(b)[by]);
-    const sign = sorting.descending ? -1 : 1;
     return listed()
       .filter(
         (m) =>
           `${m.id} ${name(m)}`.toLowerCase().includes(search) &&
           FACETS.every((f) => !filters()[f] || facetsOf(m)[f] === filters()[f]),
       )
-      .sort((a, b) => sign * (byField(a, b) || byName(a, b)));
+      .sort((a, b) => (sorting.descending ? -1 : 1) * (byField(a, b) || byName(a, b)));
   };
   const editModel = (m: Card) => {
     const saved = records.data?.find((r) => r.id === m.id);
@@ -197,7 +195,7 @@ export function Models() {
               <RecordRow
                 name={modelName(names.data, m.id)}
                 flags={m.pinned ? ["Pinned"] : []}
-                meta={[kindOf(m), familyOf(m.id), guideOf(m.id), usedOf(m.id)]
+                meta={[kindOf(m), named(m.id)?.familyName, guideOf(m.id), usedOf(m.id)]
                   .filter(Boolean)
                   .join(" · ")}
                 onOpen={() => editModel(m)}
