@@ -11,6 +11,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
+import { VideoControls } from "../../ui/video-controls";
 import type { useItemActions } from "../gallery/actions";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
@@ -19,7 +20,7 @@ import { ORIGINS, useOriginThread } from "./origin";
 import { PromptField } from "./prompt";
 import type { zoomShortcuts } from "./slides";
 import { comparing, runPosition, showResults, Strip } from "./strip";
-import { VideoControls } from "./video";
+import { sound, saveSound } from "./video";
 import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;
@@ -177,7 +178,19 @@ export function ViewerChrome(props: {
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
           <Show when={props.video} keyed>
-            {(v) => <VideoControls video={v} />}
+            {(v) => (
+              <VideoControls
+                video={v}
+                muted={sound.muted}
+                onMute={(muted) => {
+                  saveSound({ muted });
+                  // Sound on also plays a video autoplay held back.
+                  if (!muted) void v.play().catch(() => {});
+                }}
+                seek
+                class="w-full max-w-xl"
+              />
+            )}
           </Show>
           <Show when={props.strip || desktop() || comparing(it())}>
             <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
