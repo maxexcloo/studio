@@ -64,7 +64,21 @@ export function Clip(props: { media: StoreMedia }) {
         onLoadedMetadata={() => setLength(video.duration || 0)}
         class="size-full bg-black object-cover"
       />
-      <div class="absolute right-3 bottom-24 flex gap-2">
+      <button
+        type="button"
+        aria-label="Seek"
+        data-no-swipe
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={seek}
+        onPointerMove={seek}
+        class="absolute inset-x-0 bottom-0 flex h-6 touch-none items-end"
+      >
+        <span
+          class="h-1 w-full origin-left bg-white shadow-[0_0_3px_rgb(0_0_0/0.8)]"
+          style={{ transform: `scaleX(${length() ? time() / length() : 0})` }}
+        />
+      </button>
+      <div class="absolute right-3 bottom-3 z-10 flex gap-2">
         <button
           type="button"
           aria-label={playing() ? "Pause" : "Play"}
@@ -91,19 +105,6 @@ export function Clip(props: { media: StoreMedia }) {
           <Icon of={prefs.muted ? VolumeX : Volume2} class="size-5" />
         </button>
       </div>
-      <button
-        type="button"
-        aria-label="Seek"
-        onClick={(e) => e.stopPropagation()}
-        onPointerDown={seek}
-        onPointerMove={seek}
-        class="absolute inset-x-0 bottom-0 flex h-6 touch-none items-end"
-      >
-        <span
-          class="h-1 w-full origin-left bg-white shadow-[0_0_3px_rgb(0_0_0/0.8)]"
-          style={{ transform: `scaleX(${length() ? time() / length() : 0})` }}
-        />
-      </button>
     </>
   );
 }

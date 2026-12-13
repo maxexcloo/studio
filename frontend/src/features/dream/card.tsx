@@ -110,7 +110,9 @@ export function CardFace(props: FaceProps) {
             <div
               onPointerMove={scrub}
               class={[
-                "absolute inset-x-0 bottom-0 flex touch-none items-end justify-center gap-1.5 bg-linear-to-t from-black/60 to-transparent px-2 pt-10 pb-3 transition-opacity duration-(--duration-base)",
+                "absolute inset-x-0 bottom-0 flex touch-none items-end justify-center gap-1.5 bg-linear-to-t from-black/60 to-transparent pt-10 pb-3 pl-2 transition-opacity duration-(--duration-base)",
+                // A playing clip's controls hold the bottom-right corner.
+                props.front && shown()?.kind === "video" ? "pr-28" : "pr-2",
                 { "pointer-events-none opacity-0": props.bare },
               ]}
             >
