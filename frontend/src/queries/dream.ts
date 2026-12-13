@@ -10,13 +10,7 @@ import type {
   DreamFeedbackInput,
   DreamPersonalInput,
 } from "../api/types.gen";
-import {
-  cardSeen,
-  dreamKeys,
-  dreamQueries,
-  type DreamCards,
-  type DreamKind,
-} from "../data/plugins/dream/queries";
+import { cardSeen, dreamKeys, dreamQueries, type DreamKind } from "../data/plugins/dream/queries";
 import { queryClient } from "./client";
 
 export type { DreamKind };
@@ -75,19 +69,6 @@ export function prefetchCards(next: DreamCard[]) {
       ahead.set(url, video);
     }
 }
-
-/** Puts a card back on top of its deck's cached cards, unless they hold it already. */
-export const restoreCard = (card: DreamCard) =>
-  queryClient.setQueryData<DreamCards>(
-    dreamQueries.cards(card.kind as DreamKind).queryKey,
-    (list) =>
-      list && {
-        ...list,
-        cards: list.cards?.some((c) => c.id === card.id)
-          ? list.cards
-          : [card, ...(list.cards ?? [])],
-      },
-  );
 
 /** Already decided or gone elsewhere: the deck moves on quietly. */
 export const isDecided = (error: unknown) =>

@@ -38,6 +38,13 @@ export const takeOff = (id: number, gone: boolean) =>
     return next;
   });
 
+/** Cards Undo brought back this session, the latest first, which the deck deals on top until judged again. */
+const [revived, setRevived] = createSignal<DreamCard[]>([]);
+export const revivedOf = (kind: DreamKind) => revived().filter((c) => c.kind === kind);
+export const bringBack = (card: DreamCard) =>
+  setRevived((all) => [card, ...all.filter((c) => c.id !== card.id)]);
+export const letGo = (id: number) => setRevived((all) => all.filter((c) => c.id !== id));
+
 /** The undone card's view, taken by the deck when the card comes back on top. */
 let undone: Judgement | undefined;
 export const reviveLater = (j: Judgement) => (undone = j);
