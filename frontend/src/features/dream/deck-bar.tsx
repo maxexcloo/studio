@@ -60,7 +60,7 @@ export function DeckBar(props: {
   let held = false;
   return (
     <div class="flex items-center gap-2">
-      <ActionBar>
+      <ActionBar page>
         <Show when={props.menus}>
           {(m) => (
             <MenuButton label="Animate" items={m().animate ?? []} disabled={!m().animate}>
@@ -79,7 +79,7 @@ export function DeckBar(props: {
           )}
         </Show>
       </ActionBar>
-      <ActionBar>
+      <ActionBar page>
         <ContextMenu
           onOpenChange={(open) => open && (held = true)}
           items={() => [
@@ -118,8 +118,9 @@ export function DeckBar(props: {
         </ActionButton>
         <ActionButton
           label={props.review ? "Skip" : "Accept"}
+          variant="primary"
           disabled={props.disabled}
-          class="w-16! bg-white! text-black! hover:bg-white/90! active:bg-white/70! @max-[21.5rem]:h-11! @max-[21.5rem]:w-12!"
+          class="w-16! @max-[21.5rem]:h-11! @max-[21.5rem]:w-12!"
           onClick={props.accept}
         >
           <Icon of={props.review ? SkipForward : Check} />
