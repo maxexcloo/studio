@@ -52,7 +52,7 @@ export function TopBar() {
           <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
             <span
               ref={setIndicator}
-              class="tabs__indicator inset-y-(--nest-inset) start-(--nest-inset) h-auto w-11 md:w-14"
+              class="tabs__indicator inset-y-(--nest-inset) start-(--nest-inset) h-auto w-11 max-[339px]:w-10 md:w-14"
             />
             <For each={pages()}>
               {(p) => (
@@ -64,7 +64,7 @@ export function TopBar() {
                   onClick={() => page() === p && scrollToTop(p)}
                   onPointerEnter={() => preload(p)}
                   onFocus={() => preload(p)}
-                  class="tabs__tab relative w-11 px-0 md:w-14"
+                  class="tabs__tab relative w-11 px-0 max-[339px]:w-10 md:w-14"
                 >
                   <Icon of={TABS[p].icon} class="size-5" />
                   <Show when={(p === "dream" || p === "images") && hasPlugin(me, "dream")}>

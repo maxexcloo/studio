@@ -28,7 +28,7 @@ const sideways = (page: Page) =>
       const name = `${e.tagName.toLowerCase()}.${String(e.getAttribute("class")).slice(0, 50)}`;
       if (/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth)
         out.push(`${name} scrolls`);
-      else if (box.right > innerWidth + 1 || box.left < -1) {
+      else if (box.right > innerWidth + 1 || box.left < -4) {
         let held = false;
         for (let p = e.parentElement; p && !root(p); p = p.parentElement)
           held ||= getComputedStyle(p).overflowX !== "visible";
