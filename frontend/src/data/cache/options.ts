@@ -1,6 +1,6 @@
-// Option factories typed on query-core, so the React and Solid apps share them. Each framework
-// package ships these identity helpers typed for its own hooks; these keep the same overloads,
-// whose order also lets `queryFn`, not `getNextPageParam`, decide the data type.
+// Option factories typed on query-core. solid-query's own helpers lack the overload that excludes
+// `skipToken` from `queryFn`, so their results don't fit `useQuery`; these keep that overload, whose
+// order also lets `queryFn`, not `getNextPageParam`, decide the data type.
 import type {
   DataTag,
   DefaultError,
