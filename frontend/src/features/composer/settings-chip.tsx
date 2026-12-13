@@ -20,7 +20,7 @@ const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 export function CountChip() {
   const count = useCount();
   return (
-    <Chip label="Count" floating text={`${count()} Image${count() > 1 ? "s" : ""}`} class="w-80">
+    <Chip label="Count" text={`${count()} Image${count() > 1 ? "s" : ""}`} class="w-80">
       {(close) => (
         <Segmented
           label="Count"
@@ -45,7 +45,6 @@ export function LengthChip() {
   return (
     <Chip
       label="Length"
-      floating
       text={
         draft().seconds ? `${draft().seconds} s` : length() ? `${length()} s` : "Default Length"
       }

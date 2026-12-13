@@ -12,8 +12,6 @@ type ChipProps = {
   text?: JSX.Element;
   icon?: JSX.Element;
   active?: boolean;
-  /** Phones keep a small anchored popover rather than a sheet. */
-  floating?: boolean;
   /** Chips beside full-height controls, such as the actions row, match them. */
   size?: "md" | "sm";
   class?: string;
@@ -26,7 +24,6 @@ export function Chip(props: ChipProps) {
   return (
     <Popup
       title={props.label}
-      floating={props.floating}
       class={props.class}
       footer={props.footer}
       trigger={(p) => (

@@ -61,7 +61,6 @@ function Picker() {
   return (
     <Chip
       label="Enhance"
-      floating
       icon={<Icon of={Sparkles} />}
       text={text()}
       active={level() !== OFF || previewed()}
