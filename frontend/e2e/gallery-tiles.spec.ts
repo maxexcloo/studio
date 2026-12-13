@@ -1,5 +1,5 @@
-import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { tile } from "./helpers";
+import { expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
+import { tile, viewButton } from "./helpers";
 
 test("A hovered tile likes and dislikes from its own buttons", async ({ page, request }) => {
   test.skip(isPhone(page), "Tile buttons show for a hovering pointer");
@@ -42,4 +42,40 @@ test("A failed run shows a tile, and Dream's stay in Dream @shared", async ({ pa
   await open(page, "/images");
   await expect(page.getByText("Run 2 broke", { exact: true })).toBeVisible();
   await expect(page.getByText("Run 1 broke", { exact: true })).toBeHidden();
+});
+
+test("A tapped menu row does not also tap the tile beneath it", async ({ page, request }) => {
+  test.skip(!isPhone(page), "A late click follows a touch screen's tap");
+  await generate(request, { prompt: unique("A pier under the menu") });
+  await open(page, "/images");
+  await expect(page.locator('[role="button"][data-id]').first()).toBeVisible();
+  await viewButton(page).tap();
+  const row = page.getByRole("menuitemradio", { name: "All Images", exact: true });
+  // A point on the current view's row that lies over a tile.
+  const point = await row.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    for (const tile of document.querySelectorAll('[role="button"][data-id]')) {
+      const t = tile.getBoundingClientRect();
+      const [left, right] = [Math.max(r.left, t.left), Math.min(r.right, t.right)];
+      const [top, bottom] = [Math.max(r.top, t.top), Math.min(r.bottom, t.bottom)];
+      if (left < right && top < bottom) return { x: (left + right) / 2, y: (top + bottom) / 2 };
+    }
+  });
+  expect(point).toBeTruthy();
+  // A phone's mouse events and click can arrive after the menu has gone: hold the tap's own back
+  // and send them once it has.
+  await page.evaluate(() => {
+    for (const type of ["mousedown", "mouseup", "click"])
+      window.addEventListener(type, (e) => e.isTrusted && e.stopImmediatePropagation(), true);
+  });
+  await page.touchscreen.tap(point!.x, point!.y);
+  await expect(page.getByRole("menu")).toBeHidden();
+  await page.evaluate(({ x, y }) => {
+    const options = { bubbles: true, cancelable: true, clientX: x, clientY: y };
+    const beneath = document.elementFromPoint(x, y)!;
+    for (const type of ["mousedown", "mouseup", "click"])
+      beneath.dispatchEvent(new MouseEvent(type, options));
+  }, point!);
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(viewer(page)).toBeHidden();
 });
