@@ -76,6 +76,10 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("tool-made media should have the MCP origin: %+v %v", made, err)
 	}
 
+	if n := string(requestOf(t, f, plain.Jobs[0].ID)["n"]); n != "1" {
+		t.Fatalf("a generate without a count should ask Radiance for one image, not its default: n=%q", n)
+	}
+
 	var upscaled struct{ Jobs []struct{ ID int64 } }
 	ok("upscale", fmt.Sprintf(`{"id":%d,"scale":4}`, made.ID), &upscaled)
 	if len(upscaled.Jobs) != 1 || string(requestOf(t, f, upscaled.Jobs[0].ID)["scale"]) != "4" {

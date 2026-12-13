@@ -66,7 +66,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs from models; each runs every prompt. Omit for the default model, or to pick by tier."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed when no model is named."},
-"count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500."},
+"count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Always pass the number the user asks for, such as 1 for one image; omit it only when they give none, for the account's default count."},
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
@@ -155,6 +155,17 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 	}
 	count := max(1, args.Count)
+	if args.Count == 0 && args.Kind == "image" {
+		work, _, err := s.Store.Work(ctx)
+		if err != nil {
+			return nil, err
+		}
+		prefs, err := s.Store.Preferences(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
+		count = max(1, work.For(prefs).ImageCount)
+	}
 	jobs := []store.Job{}
 	results := 0
 	for _, model := range models {
@@ -181,7 +192,8 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			for left := count; left > 0; left -= perJob {
 				n := min(left, perJob)
 				in.Count = nil
-				if n > 1 {
+				// Radiance makes its own default count unless told, so an image job always says.
+				if kind == "image" && (n > 1 || provider != store.ProviderCloud) {
 					batch := int64(n)
 					in.Count = &batch
 				}
