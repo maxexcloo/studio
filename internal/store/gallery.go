@@ -342,8 +342,11 @@ func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, err
 func (s *Store) Derived(ctx context.Context, account, item int64) ([]Media, error) {
 	return s.galleryRows(ctx, `
 		SELECT `+mediaColumns+` FROM media WHERE account_id = ? AND parent_id IS NOT ? AND hidden = 0 AND deleted_at IS NULL
-			AND EXISTS (SELECT 1 FROM json_each(media.settings, '$.references') WHERE value ->> 'id' = ?)
-		ORDER BY created_at, id`, account, item, item)
+			AND id IN (SELECT m.id FROM job_references r JOIN media m ON m.job_id = r.job_id WHERE r.media_id = ?
+				-- An item no job made, such as an import, keeps its references in its settings.
+				UNION ALL SELECT id FROM media WHERE job_id IS NULL
+					AND EXISTS (SELECT 1 FROM json_each(media.settings, '$.references') WHERE value ->> 'id' = ?))
+		ORDER BY created_at, id`, account, item, item, item)
 }
 
 func (s *Store) galleryRows(ctx context.Context, query string, args ...any) ([]Media, error) {
