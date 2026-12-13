@@ -46,7 +46,7 @@ export function ComposerDrawer(props: { onClose: () => void }) {
             </Show>
           </p>
         </Show>
-        <div class="min-h-32 flex-1" onClick={() => prompt.focus()}>
+        <div class="relative grid min-h-32 flex-1 *:grid" onClick={() => prompt.focus()}>
           <TextArea
             label="Prompt"
             ref={(el) => (prompt = el)}
@@ -57,11 +57,11 @@ export function ComposerDrawer(props: { onClose: () => void }) {
             }}
             rows={4}
             placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
-            class="min-h-32 border-0! bg-transparent! px-0! text-base! shadow-none! focus:ring-0!"
+            class="min-h-full! border-0! bg-transparent! pr-10! pl-0! text-base! shadow-none! focus:ring-0!"
           />
-        </div>
-        <div class="mb-2 flex justify-end">
-          <PromptTools />
+          <div class="absolute top-0 right-0">
+            <PromptTools />
+          </div>
         </div>
         <PromptMentions below field={() => prompt} />
         <Loading fallback={<LoadingState compact label="Loading Models" />}>
