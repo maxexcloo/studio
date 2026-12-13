@@ -58,15 +58,40 @@ const refreshing = new WeakSet<Promise<unknown>>();
 
 /**
  * Applies a change to one cached query. A query that is mid-fetch refetches once that fetch
- * settles, however many changes arrive, because its response may predate them.
+ * settles, however many changes arrive, because its response may predate them. A next-page fetch
+ * instead keeps the pages it started from, so the change is applied again once it lands.
  */
 export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) => T) {
   const query = client.getQueryCache().find<T>({ exact: true, queryKey: key });
   if (!query) return;
-  if (query.state.data !== undefined) client.setQueryData<T>(key, (data) => data && change(data));
+  const apply = () => client.setQueryData<T>(key, (data) => data && change(data));
+  if (query.state.data !== undefined) apply();
   const fetching = query.promise;
-  if (!fetching || refreshing.has(fetching)) return;
+  if (!fetching) return;
+  if (query.state.fetchMeta?.fetchMore) {
+    fetching.then(apply, apply);
+    return;
+  }
+  if (refreshing.has(fetching)) return;
   refreshing.add(fetching);
   const refresh = () => client.invalidateQueries({ exact: true, queryKey: key });
   fetching.then(refresh, refresh);
+}
+
+/** Queries waiting to refetch, by client, each listed once. */
+const due = new WeakMap<QueryClient, Map<string, { exact?: boolean; queryKey: QueryKey }>>();
+
+/** Refetches a query once per burst of changes, half a second after the burst's first. */
+export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boolean) {
+  let queued = due.get(client);
+  if (!queued) {
+    const batch = new Map<string, { exact?: boolean; queryKey: QueryKey }>();
+    queued = batch;
+    due.set(client, batch);
+    setTimeout(() => {
+      due.delete(client);
+      for (const filters of batch.values()) void client.invalidateQueries(filters);
+    }, 500);
+  }
+  queued.set(JSON.stringify([queryKey, exact]), { exact, queryKey });
 }

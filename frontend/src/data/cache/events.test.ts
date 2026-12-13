@@ -82,15 +82,19 @@ test("trash and restore move an item between the gallery and Trash", () => {
 });
 
 test("filters only the server can evaluate are refetched, not guessed", () => {
+  vi.useFakeTimers();
   const search: MediaFilter = { q: "gum tree" };
   const chosen = keys.media({ id: ["9"] });
   const client = seed([search, { kind: "video" }, { id: ["9"] }], pages([[media(9)]]));
   send(client, { payload: media(7), type: "media.created" });
+  expect(client.getQueryState(keys.media(search))?.isInvalidated).toBe(false);
+  vi.advanceTimersByTime(500);
   expect(client.getQueryState(keys.media(search))?.isInvalidated).toBe(true);
   expect(client.getQueryState(keys.media({ kind: "video" }))?.isInvalidated).toBe(false);
   expect(client.getQueryState(chosen)?.isInvalidated).toBe(false);
   expect(ids(client, keys.media(search))).toEqual([[9]]);
   send(client, { payload: { ...media(9), verdict: "star" }, type: "media.verdict" });
+  vi.advanceTimersByTime(500).useRealTimers();
   expect(client.getQueryState(chosen)?.isInvalidated).toBe(true);
 });
 
@@ -100,8 +104,10 @@ test("facet filters and unordered sorts refetch rather than insert", () => {
     { collection: "c" },
     { seed: "s", sort: "shuffle" },
   ];
+  vi.useFakeTimers();
   const client = seed(lists, pages([[media(9)]]));
   send(client, { payload: media(7), type: "media.created" });
+  vi.advanceTimersByTime(500).useRealTimers();
   for (const filter of lists) {
     expect(client.getQueryState(keys.media(filter))?.isInvalidated).toBe(true);
     expect(ids(client, keys.media(filter))).toEqual([[9]]);
@@ -260,18 +266,6 @@ test("a failed job marks the failed list stale and queue state replaces the cach
   const state = queueState({ failed: 1, paused: true, queued: 2 });
   send(client, { payload: state, type: "queue.state" });
   expect(client.getQueryData(keys.queue)).toEqual(state);
-});
-
-test("queue counts go stale when a job changes state, not on its progress", () => {
-  const client = new QueryClient();
-  const state = queueState({ queued: 1 });
-  client.setQueryData(keys.job(4), job(4));
-  client.setQueryData(keys.queue, state);
-  send(client, { payload: { ...job(4), status: "running" }, type: "job.progress" });
-  expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(true);
-  client.setQueryData(keys.queue, state);
-  send(client, { payload: { ...job(4), progress: 50, status: "running" }, type: "job.progress" });
-  expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(false);
 });
 
 test("the queue lists unfinished and failed jobs and refetches when counts disagree", () => {

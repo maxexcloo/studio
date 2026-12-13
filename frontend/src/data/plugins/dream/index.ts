@@ -1,32 +1,42 @@
 import { patch } from "../../cache/lists.ts";
-import { keys } from "../../cache/queries.ts";
+import { upsertMedia } from "../../cache/media.ts";
+import { keys, queries } from "../../cache/queries.ts";
 import type { StudioPlugin } from "../define.ts";
 import { cardSeen, dreamKeys, type DreamCards, type DreamState } from "./queries.ts";
 
 export default {
   events: {
-    // A card change moves its jobs, media, counts and every view and project it shows in. A decided
-    // card only leaves the decks, which need no reload for it.
+    // A card shows in the decks, comparisons, Past and projects; its status also moves the counts,
+    // and a verdict the keep rates. A decided card only leaves the decks, which need no reload for it.
     "dream.card": (card, client) => {
       cardSeen.set(card.id, performance.now());
-      const decided = "status" in card && card.status === "decided";
+      const status = "status" in card;
+      const decided = status && card.status === "decided";
+      const changed = [
+        ...("galleryAdded" in card ? (card.galleryAdded ?? []) : []),
+        ...("galleryRemoved" in card ? (card.galleryRemoved ?? []) : []),
+      ];
+      const verdict = "galleryAdded" in card || "galleryRemoved" in card;
       if (decided)
         client.setQueriesData<DreamCards>(
           { queryKey: dreamKeys.cards },
           (list) => list && { ...list, cards: (list.cards ?? []).filter((c) => c.id !== card.id) },
         );
-      void client.invalidateQueries({
-        queryKey: dreamKeys.all,
-        predicate: (q) => !decided || q.queryKey[2] !== "cards",
-      });
-      // Keeping or withdrawing a verdict adds media to or removes it from the gallery.
-      const changed = [
-        ...("galleryAdded" in card ? (card.galleryAdded ?? []) : []),
-        ...("galleryRemoved" in card ? (card.galleryRemoved ?? []) : []),
-      ];
-      if (changed.length === 0) return;
-      void client.invalidateQueries({ queryKey: keys.mediaLists });
-      for (const id of changed) void client.invalidateQueries({ queryKey: keys.item(id) });
+      for (const queryKey of [
+        ...(decided ? [] : [dreamKeys.cards]),
+        dreamKeys.comparisons,
+        dreamKeys.projects,
+        ...(status ? [dreamKeys.count, dreamKeys.state] : []),
+        ...(verdict || !status ? [dreamKeys.past] : []),
+        ...(verdict ? [dreamKeys.keepRates] : []),
+      ])
+        void client.invalidateQueries({ queryKey });
+      // Keeping or withdrawing a verdict shows or hides its media, which no media event reports.
+      for (const id of changed)
+        client.fetchQuery({ ...queries.item(id), staleTime: 0 }).then(
+          (item) => upsertMedia(client, item),
+          () => void client.invalidateQueries({ queryKey: keys.mediaLists }),
+        );
     },
     "dream.project": (_, client) => void client.invalidateQueries({ queryKey: dreamKeys.all }),
     "dream.proposal": (_, client) => void client.invalidateQueries({ queryKey: dreamKeys.inbox }),

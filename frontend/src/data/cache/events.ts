@@ -5,7 +5,7 @@ import type { QueryClient } from "@tanstack/query-core";
 
 import type { StoreMedia, StoreView, StudioEvent, StudioResponse } from "../../api/types.gen.ts";
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
-import { type Pages, patch } from "./lists.ts";
+import { type Pages, patch, refreshSoon } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia } from "./media.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
@@ -30,7 +30,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       // finished), not on progress.
       const moved = cachedJob(client, event.payload.id)?.status !== event.payload.status;
       upsertJob(client, event.payload);
-      // So do the unfinished count, the failed count and each model's usage.
+      // So do the unfinished count, the failed count and each model's usage, read once per burst.
       if (moved)
         for (const queryKey of [
           keys.models,
@@ -41,7 +41,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
           settingsKeys.maintenance,
           settingsKeys.usage,
         ])
-          void client.invalidateQueries({ queryKey });
+          refreshSoon(client, queryKey);
       if (event.type === "job.failed") void client.invalidateQueries({ queryKey: keys.failedJobs });
       break;
     }
@@ -168,24 +168,15 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
 }
 
 /**
- * Facet counts, page counts, timelines and each account's gallery size summarise the whole gallery, so any
- * media change rereads them, once per burst of changes.
+ * Facet counts, page counts, timelines and each account's gallery size summarise the whole gallery,
+ * so any media change rereads them, once per burst of changes.
  */
 function refreshSummaries(client: QueryClient) {
-  clearTimeout(summaryRefreshes.get(client));
-  summaryRefreshes.set(
-    client,
-    setTimeout(() => {
-      summaryRefreshes.delete(client);
-      for (const queryKey of [
-        keys.facetLists,
-        keys.pageCountLists,
-        keys.timelines,
-        settingsKeys.owners,
-      ])
-        void client.invalidateQueries({ queryKey });
-    }, 500),
-  );
+  for (const queryKey of [
+    keys.facetLists,
+    keys.pageCountLists,
+    keys.timelines,
+    settingsKeys.owners,
+  ])
+    refreshSoon(client, queryKey);
 }
-
-const summaryRefreshes = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
