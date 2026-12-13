@@ -6,6 +6,7 @@ import type {
   StoreGroupInput,
   StoreQueueState,
   StoreWorkDefaultsInput,
+  StoreWorkOverridesInput,
 } from "../api/types.gen";
 import { keys, queries, settingsKeys, settingsQueries } from "../data/core";
 import { cloudQueries } from "../data/plugins/cloud/queries";
@@ -35,6 +36,21 @@ export const useCatchUp = () =>
     mutationFn: () => api.request("POST /api/admin/gallery/descriptions"),
     onSuccess: (status) => queryClient.setQueryData(settingsKeys.descriptions, status),
   }));
+/** An account's own Defaults, which an administrator reads and sets from People. */
+export function useAccountWork(id: () => number) {
+  const key = () => ["admin", "account-work", id()];
+  const work = useQuery(() => ({
+    queryKey: key(),
+    queryFn: ({ signal }) =>
+      api.request("GET /api/admin/accounts/{id}/work", { params: { id: String(id()) }, signal }),
+  }));
+  const save = useMutation(() => ({
+    mutationFn: (body: StoreWorkOverridesInput) =>
+      api.request("PATCH /api/admin/accounts/{id}/work", { params: { id: String(id()) }, body }),
+    onSuccess: (saved) => queryClient.setQueryData(key(), saved),
+  }));
+  return { work, save };
+}
 export const useTextCredits = () => useCloud(cloudQueries.credits, null);
 
 type AccountPatch = {

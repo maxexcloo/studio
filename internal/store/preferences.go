@@ -167,6 +167,34 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 	return out, err
 }
 
+// AccountWork reads another account's Defaults overrides for an administrator.
+func (s *Store) AccountWork(ctx context.Context, admin, account int64) (WorkOverrides, error) {
+	if err := s.adminOf(ctx, admin, account); err != nil {
+		return WorkOverrides{}, err
+	}
+	prefs, err := s.Preferences(ctx, account)
+	return prefs.WorkOverrides, err
+}
+
+// PatchAccountWork changes only another account's Defaults overrides, for an administrator.
+func (s *Store) PatchAccountWork(ctx context.Context, admin, account int64, patch WorkOverrides) (Preferences, error) {
+	if err := s.adminOf(ctx, admin, account); err != nil {
+		return Preferences{}, err
+	}
+	return s.PatchPreferences(ctx, account, Preferences{WorkOverrides: patch})
+}
+
+// adminOf refuses an actor who isn't an administrator and an account that doesn't exist.
+func (s *Store) adminOf(ctx context.Context, admin, account int64) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		if err := requireAdmin(ctx, tx, admin); err != nil {
+			return err
+		}
+		var found int
+		return tx.QueryRowContext(ctx, `SELECT 1 FROM accounts WHERE id=? AND NOT deleted`, account).Scan(&found)
+	})
+}
+
 func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Preferences) (Preferences, error) {
 	if !patch.Valid() {
 		return Preferences{}, ErrPreferences

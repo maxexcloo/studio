@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cmp"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -30,6 +31,36 @@ func (a API) deleteGallery(w http.ResponseWriter, r *http.Request, session auth.
 	n, err := a.Media.DeleteGallery(r.Context(), session.Account.ID, account)
 	if adminResult(w, err) {
 		plugin.JSON(w, http.StatusOK, map[string]int64{"removed": n})
+	}
+}
+
+// accountWork is an account's own Settings › Defaults, which an administrator may set for them.
+func (a API) accountWork(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	account, ok := plugin.PathID(w, r, "id", "account")
+	if !ok {
+		return
+	}
+	var work store.WorkOverrides
+	var err error
+	if r.Method == http.MethodGet {
+		work, err = a.DB.AccountWork(r.Context(), session.Account.ID, account)
+	} else {
+		var form store.WorkOverrides
+		if !plugin.Decode(w, r, &form) {
+			return
+		}
+		var prefs store.Preferences
+		if prefs, err = a.DB.PatchAccountWork(r.Context(), session.Account.ID, account, form); errors.Is(err, store.ErrPreferences) {
+			plugin.Problem(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		work = prefs.WorkOverrides
+		if err == nil {
+			a.Events.Publish(account, "preferences.changed", prefs)
+		}
+	}
+	if adminResult(w, err) {
+		plugin.JSON(w, http.StatusOK, work)
 	}
 }
 

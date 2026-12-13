@@ -175,3 +175,24 @@ func TestPeopleTurnOffOnlyUncensoredModels(t *testing.T) {
 		t.Fatalf("features after turning off uncensored models: %v", account.Access.Features)
 	}
 }
+
+// An administrator sets another account's Defaults overrides and nothing else of theirs; an
+// ordinary account can't set anyone's.
+func TestAdministratorSetsAccountDefaults(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "")
+	other, err := f.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/admin/accounts/%d/work", other.ID)
+	request(t, f, "PATCH", path, `{"imageModel":"mine","imageCount":4}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", path, `{"imageCount":99}`, nil, 400).Body.Close()
+	got := readJSON[store.WorkOverrides](t, request(t, f, "GET", path, "", nil, 200))
+	if got.ImageModel == nil || *got.ImageModel != "mine" || got.ImageCount == nil || *got.ImageCount != 4 {
+		t.Fatalf("overrides: %+v", got)
+	}
+	if _, err := f.db.PatchAccountWork(t.Context(), other.ID, other.ID, store.WorkOverrides{}); !errors.Is(err, store.ErrForbidden) {
+		t.Fatalf("an ordinary account was not refused: %v", err)
+	}
+}

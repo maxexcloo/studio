@@ -324,6 +324,14 @@ export interface StudioRoutes {
     response: StoreAdminState;
     transport: "json";
   };
+  "GET /api/admin/accounts/{id}/work": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StoreWorkOverrides;
+    transport: "json";
+  };
   "GET /api/admin/failed": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1250,6 +1258,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
     response: StoreAdminAccount;
+    transport: "json";
+  };
+  "PATCH /api/admin/accounts/{id}/work": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoreWorkOverridesInput;
+    response: StoreWorkOverrides;
     transport: "json";
   };
   "PATCH /api/jobs/{id}/position": {
@@ -2821,6 +2837,10 @@ export type StoreView = { "count": number; "filters": JSONValue; "id": string; "
 export type StoreWorkDefaults = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
 export type StoreWorkDefaultsInput = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+
+export type StoreWorkOverrides = { "editModel"?: string; "imageCount"?: number; "imageModel"?: string; "textModel"?: string; "videoModel"?: string; "videoSeconds"?: number; };
+
+export type StoreWorkOverridesInput = { "editModel"?: string | null; "imageCount"?: number | null; "imageModel"?: string | null; "textModel"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
 
 export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"; "method": string; "params"?: JSONValue; };
 
