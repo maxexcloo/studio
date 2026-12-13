@@ -55,24 +55,31 @@ export function ViewerBar(props: {
     <>
       <For each={desktop() ? NAMED : NAMED.slice(0, 3)}>
         {([label, key, icon]) => (
-          <Menu
-            label={label}
-            placement="top-start"
-            items={[
-              ...props.actions.menus[key](props.item),
-              ...(key === "upscale" ? [] : suggestions(modes[key], props.item)),
-            ]}
-            trigger={(p) => (
-              <NamedAction
-                {...p}
-                data-menu={key}
-                label={label}
-                icon={<Icon of={icon} />}
-                menu
-                disabled={key === "animate" && props.item.kind !== "image"}
-              />
-            )}
-          />
+          <span
+            class="contents"
+            onPointerOver={() => key !== "upscale" && suggestions.want(modes[key])}
+            onFocusIn={() => key !== "upscale" && suggestions.want(modes[key])}
+            onClick={() => key !== "upscale" && suggestions.want(modes[key])}
+          >
+            <Menu
+              label={label}
+              placement="top-start"
+              items={[
+                ...props.actions.menus[key](props.item),
+                ...(key === "upscale" ? [] : suggestions.items(modes[key], props.item)),
+              ]}
+              trigger={(p) => (
+                <NamedAction
+                  {...p}
+                  data-menu={key}
+                  label={label}
+                  icon={<Icon of={icon} />}
+                  menu
+                  disabled={key === "animate" && props.item.kind !== "image"}
+                />
+              )}
+            />
+          </span>
         )}
       </For>
       <Show when={desktop()}>

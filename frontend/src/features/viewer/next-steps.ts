@@ -17,9 +17,9 @@ const written = (data?: NextSteps): data is Written =>
   !!data && !("status" in data) && !("error" in data);
 
 /**
- * The assistant's suggestions for an item's Edit, Recreate and Animate menus (`next-steps`), asked
- * for once the item has stayed open a moment so the menus open ready. Studio writes them in the
- * background and its `chat.next-steps` event fills them in. Motion ideas come with an image's
+ * The assistant's suggestions for an item's Edit, Recreate and Animate menus (`next-steps`), each
+ * asked for when its menu is about to open (`want`, on hover, focus or press). Studio writes them in
+ * the background and its `chat.next-steps` event fills them in. Motion ideas come with an image's
  * unnarrowed answer.
  */
 export function useNextSteps(
@@ -27,14 +27,10 @@ export function useNextSteps(
   actions: () => Pick<ReturnType<typeof useItemActions>, "change" | "motion">,
 ) {
   const me = useMe();
-  const [open, setOpen] = createSignal(false);
+  const [wanted, setWanted] = createSignal<ReadonlySet<Mode>>(new Set());
   createEffect(
     () => item().id,
-    () => {
-      setOpen(false);
-      const timer = setTimeout(() => setOpen(true), 800);
-      return () => clearTimeout(timer);
-    },
+    () => void setWanted(new Set<Mode>()),
   );
   const query = (mode: Mode) =>
     useQuery(() => {
@@ -44,7 +40,7 @@ export function useNextSteps(
       return {
         queryKey: key,
         enabled:
-          open() &&
+          wanted().has(mode) &&
           hasPlugin(me, "chat") &&
           !m.deletedAt &&
           (mode !== "motion" || m.kind === "image"),
@@ -64,7 +60,10 @@ export function useNextSteps(
       };
     });
   const queries = { edit: query("edit"), recreate: query("recreate"), motion: query("motion") };
-  return (mode: Mode, m: StoreMedia): MenuItem[] => {
+  const want = (mode: Mode) => {
+    if (!wanted().has(mode)) setWanted(new Set([...wanted(), mode]));
+  };
+  const items = (mode: Mode, m: StoreMedia): MenuItem[] => {
     const data = queries[mode].data as NextSteps | undefined;
     if (!written(data)) return [];
     const steps = (mode === "motion" ? data.motion : data.steps) ?? [];
@@ -76,4 +75,5 @@ export function useNextSteps(
         mode === "motion" ? actions().motion(m, s.request) : actions().change(m, s.request),
     }));
   };
+  return { items, want };
 }
