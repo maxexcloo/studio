@@ -51,7 +51,7 @@ export function ActiveFilters(props: {
 }) {
   return (
     <Show when={props.active}>
-      <div class="flex gap-2 overflow-x-auto overscroll-x-contain pb-3 [scrollbar-width:none] md:flex-wrap">
+      <div class="flex flex-wrap gap-2 pb-3">
         {props.children}
         <Button size="sm" variant="ghost" class="shrink-0" onClick={props.onClear}>
           Clear All
