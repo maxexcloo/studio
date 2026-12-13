@@ -57,9 +57,13 @@ export function Dock() {
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
     from: StoreMedia | undefined,
-    popupOpen = false;
+    popupOpen = false,
+    // Opened from within the app, so its entry sits above where the user was and Back returns there.
+    entered = false;
   const close = (refocus = true) => {
-    navigate(from ? viewerPath(from) : `/${page()}`);
+    if (entered) history.back();
+    else navigate(from ? viewerPath(from) : `/${page()}`, { replace: true });
+    entered = false;
     from = undefined;
     // Desktops get the compact prompt back; phones drop focus so the keyboard closes.
     requestAnimationFrame(() =>
@@ -97,7 +101,8 @@ export function Dock() {
     },
   );
   // Desktops type straight away, caret at the end; phones focus only on a tap, so the keyboard stays down.
-  createEffect(open, (o) => {
+  createEffect(open, (o, was) => {
+    if (o && was === false) entered = true;
     if (o && desktop())
       requestAnimationFrame(() => {
         prompt.focus({ preventScroll: true });
