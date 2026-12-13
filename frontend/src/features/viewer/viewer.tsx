@@ -39,7 +39,8 @@ export default function Viewer() {
   const source = useMediaList(() => filterOf(kind(), choices(kind()), transient(kind())));
   const paged = createMemo(() => loaded(source));
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
-  const [ui, setUi] = createSignal(true);
+  // The bars come in as the media starts zooming from its tile, not over the grid before it.
+  const [ui, setUi] = createSignal(false);
   const [strip, setStrip] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
   const [prompting, setPrompting] = createSignal(false);
@@ -164,8 +165,8 @@ export default function Viewer() {
       },
       onVerticalDrag: () => strip(),
     });
+    viewer.on("openingAnimationStart", () => setUi(true));
     viewer.init();
-    viewer.element?.classList.add("pswp--ui-visible");
     modal(viewer);
     placeArrow(wide());
     return () => {
