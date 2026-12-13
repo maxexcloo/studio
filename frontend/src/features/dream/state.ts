@@ -3,13 +3,12 @@ import { createSignal } from "solid-js";
 import type { DreamCard } from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
 import type { DreamKind } from "../../queries/dream";
-import type { Mark } from "./verdict";
 
 /** The deck's kind and the video mute choice, remembered across visits. */
 export const [prefs, savePrefs] = persisted("dream", { kind: "image" as DreamKind, muted: false });
 
 /** A judged card with what the deck showed of it, so Undo puts it back as it was. */
-export type Judgement = { card: DreamCard; focus: number; marks: Record<number, Mark> };
+export type Judgement = { card: DreamCard; liked: boolean };
 
 /** Judged cards per kind, newest last, so Undo works through the session even on an empty deck. */
 const [judged, setJudged] = createSignal<Record<DreamKind, Judgement[]>>({ image: [], video: [] });

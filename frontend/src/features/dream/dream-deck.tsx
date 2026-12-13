@@ -66,7 +66,7 @@ export function DreamDeck() {
     kind: c.kind,
     prompt: c.prompt,
     caption: captionOf(c, models.data, projectOf(c.projectId)?.name),
-    media: mediaOf(c),
+    media: mediaOf(c)[0],
     parent: c.parent,
   });
   const deck = createMemo(() => shown().map(deckCard));
@@ -90,24 +90,21 @@ export function DreamDeck() {
         canUndo={!!lastJudged(prefs.kind)}
         onUndo={undoLast}
         revive={revive}
-        onJudge={(card, action, { focus, marks, reason }) => {
+        onJudge={(card, action, { liked, reason }) => {
           const dream = shown().find((c) => c.id === card.id);
           if (!dream) return;
           takeOff(dream.id, true);
           letGo(dream.id);
-          pushJudged({ card: dream, focus, marks });
-          const ids = card.media.map((m) => m.id);
-          sendVerdict(dream, feedback(ids, action, focus, marks, reason)).catch(
-            (error: unknown) => {
-              // Decided elsewhere already, it stays off with nothing to undo.
-              if (!isDecided(error)) {
-                bringBack(dream);
-                takeOff(dream.id, false);
-                reportError(error);
-              }
-              dropJudged(dream);
-            },
-          );
+          pushJudged({ card: dream, liked });
+          sendVerdict(dream, feedback(action, liked, reason)).catch((error: unknown) => {
+            // Decided elsewhere already, it stays off with nothing to undo.
+            if (!isDecided(error)) {
+              bringBack(dream);
+              takeOff(dream.id, false);
+              reportError(error);
+            }
+            dropJudged(dream);
+          });
         }}
         details={(p) => (
           <Show when={shown().find((c) => c.id === p.card.id)}>
