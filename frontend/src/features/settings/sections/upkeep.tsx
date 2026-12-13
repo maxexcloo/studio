@@ -11,6 +11,7 @@ import {
 } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
+import { Empty } from "../../../ui/empty";
 import { Group, Row } from "../form";
 
 /** What still waits: captions and vectors only count while their pass is on. */
@@ -68,10 +69,7 @@ export function DangerZone() {
         title="Failed Items"
         hint="Failed generations stay in each person's queue until cleared."
       >
-        <For
-          each={failed.data?.owners}
-          fallback={<p class="py-4 text-sm text-muted">No failed items.</p>}
-        >
+        <For each={failed.data?.owners} fallback={<Empty>No failed items.</Empty>}>
           {(o) => (
             <Row label={name(o.accountId)}>
               <span class="text-sm text-muted tabular-nums">{count(o.count, "Failed Item")}</span>

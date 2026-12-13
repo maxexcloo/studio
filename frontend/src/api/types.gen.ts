@@ -2746,7 +2746,7 @@ export type StoreFeature = { "key": string; "label": string; };
 
 export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "origins": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; };
 
-export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "collection"?: string; "comparison"?: string; "finished"?: boolean; "from"?: number | null; "hasVideo"?: boolean | null; "kind"?: string; "loras"?: Array<string> | null; "maxDuration"?: number | null; "minDuration"?: number | null; "models"?: Array<string> | null; "originRef"?: string; "originals"?: boolean; "origins"?: Array<string> | null; "q"?: string; "review"?: string; "seed"?: string; "set"?: number; "sizes"?: Array<string> | null; "sort"?: string; "tags"?: Array<string> | null; "trash"?: boolean; "until"?: number | null; "verdict"?: string; "viewed"?: boolean | null; };
+export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "collection"?: string; "comparison"?: string; "from"?: number | null; "hasVideo"?: boolean | null; "kind"?: string; "loras"?: Array<string> | null; "maxDuration"?: number | null; "minDuration"?: number | null; "models"?: Array<string> | null; "originRef"?: string; "originals"?: boolean; "origins"?: Array<string> | null; "q"?: string; "review"?: string; "seed"?: string; "set"?: number; "sizes"?: Array<string> | null; "sort"?: string; "tags"?: Array<string> | null; "trash"?: boolean; "until"?: number | null; "verdict"?: string; "viewed"?: boolean | null; };
 
 export type StoreGalleryPeriod = { "items": number; "period": string; };
 
@@ -2780,9 +2780,9 @@ export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
-export type StorePreferences = { "appearance"?: StoreAppearance; "enhance"?: string; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "editModel"?: string; "enhance"?: string; "imageCount"?: number; "imageModel"?: string; "promptHistory"?: boolean; "textModel"?: string; "tileCaptions"?: boolean; "videoModel"?: string; "videoSeconds"?: number; };
 
-export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "enhance"?: string; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
+export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "editModel"?: string | null; "enhance"?: string; "imageCount"?: number | null; "imageModel"?: string | null; "promptHistory"?: boolean | null; "textModel"?: string | null; "tileCaptions"?: boolean | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
 
 export type StorePreset = "default" | "lavender" | "sky" | "studio";
 
@@ -2822,9 +2822,9 @@ export type StoreUsageRecord = { "completed": number; "day": string; "failed": n
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
 
-export type StoreWorkDefaults = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+export type StoreWorkDefaults = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
-export type StoreWorkDefaultsInput = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+export type StoreWorkDefaultsInput = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
 export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"; "method": string; "params"?: JSONValue; };
 

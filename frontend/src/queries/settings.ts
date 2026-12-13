@@ -69,11 +69,41 @@ export const hasPlugin = (me: MeQuery, id: string) =>
   !!me.data?.enabledPlugins?.includes(id) && me.data.access.features?.[id] !== false;
 export const usePreferences = () => useQuery(() => queries.preferences());
 export const useAppSettings = () =>
-  useQuery(() => ({ ...settingsQueries.configuration(), select: (list) => list ?? [] }));
+  useQuery(() => ({
+    ...settingsQueries.configuration(),
+    select: (list) => list ?? [],
+  }));
 export const useDeployment = () => useQuery(() => queries.deployment());
-export const useWorkDefaults = () => useQuery(() => composerQueries.work());
+/** Settings › Defaults as an administrator saved it, for everyone. */
+export const useStudioDefaults = () => useQuery(() => composerQueries.work());
+const OVERRIDES = [
+  "editModel",
+  "imageCount",
+  "imageModel",
+  "textModel",
+  "videoModel",
+  "videoSeconds",
+] as const;
+/** The defaults new work starts with: the account's own choices over Studio's. */
+export function useWorkDefaults() {
+  const preferences = usePreferences();
+  return useQuery(() => ({
+    ...composerQueries.work(),
+    select: (work) => {
+      const merged = { ...work };
+      for (const key of OVERRIDES) {
+        const own = preferences.data?.[key];
+        if (own) Object.assign(merged, { [key]: own });
+      }
+      return merged;
+    },
+  }));
+}
 export const useSessions = () =>
-  useQuery(() => ({ ...settingsQueries.sessions(), select: (list) => list ?? [] }));
+  useQuery(() => ({
+    ...settingsQueries.sessions(),
+    select: (list) => list ?? [],
+  }));
 export const useSignInInfo = () => useQuery(() => ({ ...queries.signIn(), retry: false }));
 
 /** Applies a patch to a cached value at once and puts it back if Studio refuses. */
@@ -116,7 +146,9 @@ export const useSavePreferences = () => {
             ({
               ...p,
               ...patch,
-              ...(patch.appearance && { appearance: { ...p.appearance, ...patch.appearance } }),
+              ...(patch.appearance && {
+                appearance: { ...p.appearance, ...patch.appearance },
+              }),
             }) as StorePreferences,
         ).rollBack,
     ),
@@ -125,7 +157,10 @@ export const useSavePreferences = () => {
 export const useSaveSetting = () => {
   const save = useMutation(() => ({
     mutationFn: ({ key, value }: { key: string; value: HttpapiAppSetting["value"] }) =>
-      api.request("PUT /api/admin/settings/{key}", { params: { key }, body: { value } }),
+      api.request("PUT /api/admin/settings/{key}", {
+        params: { key },
+        body: { value },
+      }),
     onSuccess: (list) => queryClient.setQueryData(settingsKeys.configuration, list ?? []),
   }));
   return {
@@ -157,7 +192,10 @@ export const useConnectRadiance = () =>
       if (list?.find((s) => s.key === "radiance.url")?.restart)
         await api.request("POST /api/admin/restart", {});
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queries.deployment().queryKey }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: queries.deployment().queryKey,
+      }),
   }));
 export const useSetUncensored = () => {
   const set = useMutation(() => ({
@@ -170,7 +208,10 @@ export const useSetUncensored = () => {
       (on) =>
         patchCached<Me>(keys.me, (me) => ({
           ...me,
-          access: { ...me.access, features: { ...me.access.features, uncensoredModels: on } },
+          access: {
+            ...me.access,
+            features: { ...me.access.features, uncensoredModels: on },
+          },
         })).rollBack,
     ),
   };

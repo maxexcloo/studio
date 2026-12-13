@@ -1,5 +1,6 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
+import { useModels } from "../../../queries/models";
 import {
   changePassword,
   hasPlugin,
@@ -17,6 +18,20 @@ import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { LEVELS, useEnhance } from "../../composer/enhance";
 import { Group, Row } from "../form";
+import { COUNTS, LENGTHS, ModelSelect, withStudioDefault } from "./defaults";
+
+const MODELS = {
+  imageModel: { label: "Image", kind: "image", edit: false, hint: undefined },
+  editModel: { label: "Edit", kind: "image", edit: true, hint: "Edit, Recreate and masks use it." },
+  videoModel: { label: "Video", kind: "video", edit: false, hint: undefined },
+  textModel: {
+    label: "Text",
+    kind: "chat",
+    edit: false,
+    hint: "Chats, prompt writing and captions.",
+  },
+} as const;
+type ModelKey = keyof typeof MODELS;
 
 /** Account: what Studio offers this person, and who is signed in. */
 export default function Account() {
@@ -26,6 +41,11 @@ export default function Account() {
   const save = useSavePreferences();
   const enhance = useEnhance();
   const uncensored = useSetUncensored();
+  const models = useModels();
+  const of = (kind: string, edit = false) =>
+    (models.data ?? []).filter(
+      (m) => m.capabilities.kind === kind && (!edit || m.capabilities.edit),
+    );
   const [changing, setChanging] = createSignal(false);
   const admin = () => isAdmin(me);
   return (
@@ -60,6 +80,39 @@ export default function Account() {
           checked={!!me.data?.access.features?.uncensoredModels}
           onChange={(on) => uncensored.mutate(on)}
         />
+      </Group>
+      <Group title="Defaults">
+        <For each={Object.entries(MODELS)}>
+          {([key, m]) => (
+            <Row label={m.label} hint={m.hint} stack>
+              <ModelSelect
+                label={`${m.label} Model`}
+                unset="Studio Default"
+                value={preferences.data?.[key as ModelKey] ?? ""}
+                models={of(m.kind, m.edit)}
+                onChange={(id) => save.mutate({ [key]: id })}
+              />
+            </Row>
+          )}
+        </For>
+        <Row label="Image Count" stack>
+          <Select
+            class="w-40"
+            label="Image Count"
+            value={String(preferences.data?.imageCount ?? 0)}
+            options={withStudioDefault(COUNTS)}
+            onChange={(v) => save.mutate({ imageCount: Number(v) })}
+          />
+        </Row>
+        <Row label="Video Length" stack>
+          <Select
+            class="w-40"
+            label="Video Length"
+            value={String(preferences.data?.videoSeconds ?? 0)}
+            options={withStudioDefault(LENGTHS)}
+            onChange={(v) => save.mutate({ videoSeconds: Number(v) })}
+          />
+        </Row>
       </Group>
       <Group title="Sign-In">
         <Row label="Name">

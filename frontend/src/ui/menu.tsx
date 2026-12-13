@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { Check, ChevronRight } from "lucide";
 import { For, Show } from "solid-js";
 
+import { swallowClick } from "./backdrop";
 import { Icon } from "./icon";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
@@ -50,6 +51,8 @@ export function Items(props: { items: MenuItem[] }) {
                     : (String(item.checked) as "true" | "false")
                 }
                 onSelect={() => item.onSelect?.()}
+                // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
+                onPointerUp={swallowClick}
                 class={[row, item.danger ? "menu-item--danger" : "menu-item--default"]}
               >
                 {item.icon}

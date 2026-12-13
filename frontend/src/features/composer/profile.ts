@@ -34,7 +34,7 @@ export function profiles(
         unknown: m.capabilities.kind === "unknown",
       })),
     ...cloud
-      .filter((m) => m.kind === `cloud.${kind}`)
+      .filter((m) => m.kind === kind)
       .map((m) => ({
         id: m.id,
         name: m.name,

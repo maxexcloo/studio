@@ -5,7 +5,7 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 import { useChat, useChatModels } from "../../queries/chat";
 import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
-import { LoadingState } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
@@ -106,17 +106,13 @@ export function Thread(props: { id: string }) {
         <div
           ref={scroller}
           onScroll={onScroll}
-          class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none]"
+          class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]"
         >
-          <Page width="reading">
-            <div ref={content} class="space-y-4 py-3">
+          <Page width="reading" class="flex flex-1 flex-col">
+            <div ref={content} class="flex flex-1 flex-col space-y-4 py-3">
               <Show
                 when={props.id !== "new"}
-                fallback={
-                  <p class="py-20 text-center text-sm text-muted">
-                    Ask anything, or describe an image to make.
-                  </p>
-                }
+                fallback={<Empty>Ask anything, or describe an image to make.</Empty>}
               >
                 <Loading fallback={<LoadingState label="Loading Chat" />}>
                   <Messages id={props.id} />

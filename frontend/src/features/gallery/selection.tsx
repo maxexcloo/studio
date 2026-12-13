@@ -2,8 +2,7 @@ import { Portal } from "@solidjs/web";
 import { ChevronDown, Download, RotateCcw, Trash2, X } from "lucide";
 import { Show } from "solid-js";
 
-import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { useCancel, useRetry } from "../../queries/jobs";
+import type { StoreMedia } from "../../api/types.gen";
 import { usePurge, useRestore } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -25,24 +24,15 @@ import { type Kind } from "./state";
 
 /**
  * The selection bar: the count, quick selects and only the bulk actions that apply. A finished
- * action keeps just the items it failed on selected. Jobs are selected by negative id.
+ * action keeps just the items it failed on selected.
  */
-export function SelectionBar(props: {
-  kind: Kind;
-  items: StoreMedia[];
-  jobs: StoreJob[];
-  trash: boolean;
-}) {
+export function SelectionBar(props: { kind: Kind; items: StoreMedia[]; trash: boolean }) {
   const restore = useRestore(),
-    purge = usePurge(),
-    cancel = useCancel(),
-    retry = useRetry();
+    purge = usePurge();
   const actions = useItemActions();
   const ids = () => [...selection(props.kind)];
   const { media, run, remove } = useBulkRun(() => props.kind);
   const picked = () => props.items.filter((m) => selection(props.kind).has(m.id));
-  const pickedJobs = () => props.jobs.filter((j) => selection(props.kind).has(-j.id));
-  const failedJobs = () => props.jobs.filter((j) => j.status === "failed");
   const keep = (failed: number[]) => setSelection(props.kind, failed);
   const each = (fn: (m: StoreMedia) => void) => () => {
     picked().forEach(fn);
@@ -59,7 +49,7 @@ export function SelectionBar(props: {
       <div
         role="toolbar"
         aria-label="Selection"
-        class="fixed bottom-(--safe-bottom) inset-x-2 z-30 flex md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-lg border border-border bg-overlay p-1.5 shadow-(--overlay-shadow) [scrollbar-width:none] "
+        class="fixed bottom-(--safe-bottom) inset-x-2 z-30 flex md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2 items-center gap-1 overflow-x-auto overscroll-x-contain nest-bar border border-border bg-overlay shadow-(--overlay-shadow) [scrollbar-width:none] "
         style={{ animation: "rise 250ms var(--ease-spring)" }}
       >
         <Button
@@ -79,20 +69,7 @@ export function SelectionBar(props: {
           items={[
             {
               label: "All",
-              onSelect: () =>
-                void selectAll(
-                  props.kind,
-                  props.jobs.map((j) => -j.id),
-                ),
-            },
-            {
-              label: "Failed",
-              disabled: !failedJobs().length,
-              onSelect: () =>
-                setSelection(
-                  props.kind,
-                  failedJobs().map((j) => -j.id),
-                ),
+              onSelect: () => void selectAll(props.kind),
             },
             { label: "None", onSelect: () => setSelection(props.kind, []) },
           ]}
@@ -103,42 +80,8 @@ export function SelectionBar(props: {
             </Button>
           )}
         />
-        <Show when={pickedJobs().length || picked().length}>
+        <Show when={picked().length}>
           <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
-        </Show>
-        <Show when={pickedJobs().length}>
-          <Show when={pickedJobs().some((j) => j.status === "failed")}>
-            <Button
-              variant="ghost"
-              size="sm"
-              class={btn}
-              onClick={() =>
-                settled(
-                  pickedJobs()
-                    .filter((j) => j.status === "failed")
-                    .map((j) => retry.mutate(j.id)),
-                  [],
-                )
-              }
-            >
-              <Icon of={RotateCcw} />
-              Retry
-            </Button>
-          </Show>
-          <Button
-            variant="ghost"
-            size="sm"
-            class={btn}
-            onClick={() =>
-              settled(
-                pickedJobs().map((j) => cancel.mutate(j.id)),
-                [],
-              )
-            }
-          >
-            <Icon of={X} />
-            {pickedJobs().every((j) => j.status === "failed") ? "Clear" : "Stop"}
-          </Button>
         </Show>
         <Show when={picked().length}>
           <Show
