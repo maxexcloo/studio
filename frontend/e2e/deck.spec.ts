@@ -31,7 +31,8 @@ async function showCard(page: Page, api: APIRequestContext, kind: string, count 
   await open(page, "/dream");
   const face = page.getByRole("button", { name: "Details" }).first();
   await expect(face).toBeVisible();
-  return page.locator("[class*='touch-none']").first();
+  // The top card: the one the stack leaves interactive.
+  return page.locator("[class*='touch-none'] > :not([inert])").first();
 }
 
 /** Drags the card from its middle by `dx` and `dy`. */
@@ -87,7 +88,7 @@ test("A short drag leaves the card in place", async ({ page, request }) => {
   });
   // Past the slop that starts a drag, short of what any flick needs.
   await drag(page, front, 14, 0);
-  await expect(front).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await expect(front).toHaveCSS("transform", "none");
   await expect(page.getByRole("button", { name: "Details" }).first()).toBeVisible();
   expect(judged).toBe(false);
 });

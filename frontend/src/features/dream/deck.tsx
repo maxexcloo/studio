@@ -6,13 +6,15 @@ import { burst, doubleTapper } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { Page } from "../../ui/page";
 import { openReport } from "../viewer/report";
+import { CardFace } from "./card";
 import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
-import { Behind, Front } from "./deck-stage";
+import { Stack, type Role, type StackControl } from "./deck-stack";
 import type { DeckMenus } from "./menus";
-import { flyOff, swipe, type Fling, type Stamps } from "./swipe";
+import type { Fling } from "./swipe";
 import type { Mark, Reason, Verdict } from "./verdict";
 
+const fit = (m?: StoreMedia) => (m ? m.width / m.height || 1 : 3 / 4);
 const VERDICTS: Record<Fling, Verdict> = { right: "accept", left: "dislike", up: "like" };
 const FLINGS: Record<Verdict, Fling> = { accept: "right", dislike: "left", like: "up" };
 
@@ -103,8 +105,9 @@ export function Deck(props: {
     burst(e.clientX, e.clientY, on);
   };
 
-  let front: HTMLDivElement | undefined, flight!: HTMLDivElement;
-  const stamps = {} as Stamps;
+  let stack: StackControl | undefined;
+  /** What each card in flight showed when judged, which it keeps as it leaves. */
+  const flown = new Map<number, Pick<Judged, "focus" | "marks">>();
   const reset = () => {
     setMarks((m) => {
       for (const id of Object.keys(m)) delete m[Number(id)];
@@ -113,24 +116,17 @@ export function Deck(props: {
     setBare(false);
     setOriginal(false);
   };
-  const unfling = () => {
-    if (!front) return;
-    for (const el of [front, ...Object.values(stamps)]) el.style.removeProperty("opacity");
-    front.style.removeProperty("transform");
-  };
   const judge = (action: Verdict, reason?: Reason) => {
     const c = card();
     if (!c) return;
-    if (props.hold) return unfling();
+    if (props.hold) return stack?.settle();
     const judged = {
       focus: focus(),
       marks: Object.fromEntries(ids().map((id) => [id, { ...marks[id] }])),
       reason,
     };
-    if (front) {
-      flyOff(front, FLINGS[action], flight);
-      unfling();
-    }
+    flown.set(c.id, judged);
+    stack?.fly(FLINGS[action]);
     reset();
     props.onJudge(c, action, judged);
   };
@@ -156,93 +152,78 @@ export function Deck(props: {
     if (m) openReport(m);
   };
 
+  /** A card's face: the top one live, one in flight as it was judged, the rest their first take. */
+  const face = (c: () => DeckCard, role: () => Role) => {
+    const top = () => role() === "top";
+    const view = () =>
+      top() ? { focus: focus(), marks } : role() === "leaving" ? flown.get(c().id) : undefined;
+    const shown = () =>
+      top() && original() && parent() ? [parent()!] : view() ? c().media : c().media.slice(0, 1);
+    const at = () => Math.min(view()?.focus ?? 0, shown().length - 1);
+    return (
+      <CardFace
+        front={top()}
+        ratio={fit(c().kind === "video" ? shown()[at()] : shown()[0])}
+        prompt={c().prompt}
+        caption={c().caption}
+        media={shown()}
+        focus={at()}
+        marks={view()?.marks}
+        bare={top() ? bare() : role() === "behind"}
+        onTake={tapTake}
+        onScrub={setFocus}
+        onImageTap={tapImage}
+        onWhy={() => setDetails(true)}
+      >
+        <Show when={top() && parent() && ids().length === 1}>
+          <button
+            type="button"
+            aria-pressed={original() ? "true" : "false"}
+            onClick={() => setOriginal((o) => !o)}
+            class={[
+              "absolute bottom-3 left-3 min-h-11 rounded-full bg-scrim px-4 text-sm text-white transition-opacity duration-(--duration-base)",
+              { "pointer-events-none opacity-0": bare() },
+            ]}
+          >
+            {original() ? "Original" : "Current"}
+          </button>
+        </Show>
+      </CardFace>
+    );
+  };
+
   return (
     // The gallery's own page already gives Review the inset and width.
     <Page
       class={`flex min-h-0 flex-1 flex-col pb-(--safe-bottom) ${props.review ? "max-w-none! px-0!" : "max-w-5xl"}`}
     >
       <div class="relative flex min-h-0 flex-1 flex-col" style={{ "container-type": "size" }}>
-        <Show when={card()?.id} keyed fallback={props.empty}>
-          <>
-            <Show when={props.cards[1]}>
-              {(n) => (
-                <div
-                  inert
-                  class="absolute inset-0 grid grid-cols-[minmax(0,1fr)] translate-y-3 scale-[0.94] place-items-center opacity-50"
-                >
-                  <Behind card={n()} />
-                </div>
-              )}
-            </Show>
-            <div
-              ref={(el) => {
-                front = el;
-                swipe(
-                  el,
-                  stamps,
-                  (to) => judge(VERDICTS[to]),
-                  () => props.details && setDetails(true),
-                );
-              }}
-              class="absolute inset-0 grid touch-none grid-cols-[minmax(0,1fr)] place-items-center will-change-transform select-none [-webkit-touch-callout:none]"
-            >
-              <Front
-                kind={card()!.kind}
-                prompt={card()!.prompt}
-                caption={card()!.caption}
-                media={original() && parent() ? [parent()!] : media()}
-                focus={focus()}
-                marks={marks}
-                bare={bare()}
-                onTake={tapTake}
-                onScrub={setFocus}
-                onImageTap={tapImage}
-                onWhy={() => setDetails(true)}
-              >
-                <Show when={parent() && ids().length === 1}>
-                  <button
-                    type="button"
-                    aria-pressed={original() ? "true" : "false"}
-                    onClick={() => setOriginal((o) => !o)}
-                    class={[
-                      "absolute bottom-3 left-3 min-h-11 rounded-full bg-scrim px-4 text-sm text-white transition-opacity duration-(--duration-base)",
-                      { "pointer-events-none opacity-0": bare() },
-                    ]}
-                  >
-                    {original() ? "Original" : "Current"}
-                  </button>
-                </Show>
-              </Front>
-              <Stamp ref={(el) => (stamps.right = el)} class="top-16 left-6 -rotate-12">
-                {props.review ? "Skip" : "Accept"}
-              </Stamp>
-              <Stamp ref={(el) => (stamps.left = el)} class="top-16 right-6 rotate-12">
-                Dislike
-              </Stamp>
-              <Stamp ref={(el) => (stamps.up = el)} class="bottom-28 left-1/2 -translate-x-1/2">
-                Like
-              </Stamp>
-            </div>
-            <Show when={props.details}>
-              {(render) =>
-                render()({
-                  get card() {
-                    return card()!;
-                  },
-                  get media() {
-                    return media()[focus()];
-                  },
-                  get open() {
-                    return details();
-                  },
-                  onOpenChange: setDetails,
-                  onReport: report,
-                })
-              }
-            </Show>
-          </>
+        <Show when={!card()}>{props.empty}</Show>
+        <Stack
+          cards={props.cards}
+          control={(c) => (stack = c)}
+          stamps={{ right: props.review ? "Skip" : "Accept", left: "Dislike", up: "Like" }}
+          onFling={(to) => judge(VERDICTS[to])}
+          onDetails={() => props.details && setDetails(true)}
+          face={face}
+        />
+        <Show when={card() && props.details}>
+          {(render) =>
+            render()({
+              get card() {
+                return card()!;
+              },
+              get media() {
+                return media()[focus()];
+              },
+              get open() {
+                return details();
+              },
+              onOpenChange: setDetails,
+              onReport: report,
+            })
+          }
         </Show>
-        <div ref={flight} inert class="pointer-events-none absolute inset-0" />
       </div>
       <Show when={picked() > 0 && picked() < ids().length}>
         <p class="truncate pt-2 text-center text-xs text-muted tabular-nums">
@@ -284,15 +265,3 @@ export function Deck(props: {
     </Page>
   );
 }
-
-const Stamp = (props: { ref: (el: HTMLElement) => void; class: string; children: string }) => (
-  <span
-    ref={props.ref}
-    class={[
-      "pointer-events-none absolute rounded-md border-2 border-white bg-black/40 px-3 py-1 text-lg font-medium text-white opacity-0",
-      props.class,
-    ]}
-  >
-    {props.children}
-  </span>
-);

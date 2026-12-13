@@ -166,8 +166,10 @@ export function CardFace(props: FaceProps) {
   );
 }
 
+// Decoded once loaded, even behind the top card, so it shows at once when its turn comes.
 const Still = (props: { media: StoreMedia }) => (
   <img
+    onLoad={(e) => void e.currentTarget.decode().catch(() => {})}
     src={props.media.kind === "video" ? posterUrl(props.media) : displayUrl(props.media)}
     alt={props.media.title}
     draggable="false"
