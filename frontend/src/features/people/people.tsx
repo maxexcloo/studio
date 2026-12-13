@@ -111,7 +111,7 @@ export function People() {
                       <button
                         {...t}
                         aria-label={`More for ${p.name}`}
-                        class="absolute top-2 right-2 grid size-9 place-items-center rounded-full bg-black/60 text-white"
+                        class="absolute top-2 right-2 grid size-9 place-items-center rounded-full bg-scrim text-white"
                       >
                         <Icon of={Ellipsis} />
                       </button>
