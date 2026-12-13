@@ -24,6 +24,7 @@ import { usePosition } from "./position";
 import { ready } from "./rows";
 import { modal, onSlide, slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
 import { comparing } from "./strip";
+import { togglePlay } from "./video";
 
 const [layout, saveLayout] = persisted("viewer", { panel: false });
 
@@ -178,14 +179,12 @@ export default function Viewer() {
     };
   }
 
-  // New pages join the open list at its end.
   createEffect(paged, (pages) => {
     if (!pswp) return;
     extend(pswp, items, later(items, pages));
     setList([...items]);
     loadMore();
   });
-  // Links to another item move the open viewer.
   createEffect(id, (n) => {
     const m = items.find((x) => x.id === n) ?? cachedMedia(n);
     if (pswp && m && items[pswp.potentialIndex]?.id !== n) goTo(m);
@@ -245,6 +244,7 @@ export default function Viewer() {
       },
     },
     { keys: "/", label: "Edit Prompt", run: () => item()?.prompt && setPrompting(true) },
+    { keys: "k or  ", label: "Play or Pause", run: () => togglePlay(video()) },
     { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
     { keys: "ArrowUp", label: "Details", run: showDetails },
     { keys: "Delete", label: "Move to Trash", run: () => item() && actions.remove(item()!) },

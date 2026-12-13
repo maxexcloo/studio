@@ -2688,7 +2688,7 @@ export type HttpapiJobSelectionInput = { "ids": Array<number> | null; };
 
 export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
 
-export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "models": number; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
+export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
 
 export type HttpapiSubmitProblem = { "field": string; "message": string; };
 

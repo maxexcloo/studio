@@ -24,6 +24,11 @@ func (r *Reporter) started() error {
 	return r.queue.update(r.run, job, "job.progress")
 }
 
+// Loading tells the account's screens that Radiance is loading the model its job waits on.
+func (r *Reporter) Loading(model string) {
+	r.queue.hub.Publish(r.run.job.AccountID, "model.loading", map[string]string{"model": model})
+}
+
 func (r *Reporter) Progress(progress int) error {
 	r.run.hear()
 	q := r.queue

@@ -216,14 +216,13 @@ export const zoomShortcuts = (pswp: () => PhotoSwipe | undefined) => [
 ];
 
 const shell = () => document.querySelector("[data-shell]");
-/** Makes the open viewer modal: the app behind it is inert and Close takes focus. */
+/** Makes the open viewer modal: the app behind it is inert and the viewer itself takes focus. */
 export function modal(viewer: PhotoSwipe) {
   viewer.on("close", () => shell()?.removeAttribute("inert"));
   viewer.element?.setAttribute("role", "dialog");
   viewer.element?.setAttribute("aria-modal", "true");
   viewer.element?.setAttribute("aria-label", "Viewer");
   shell()?.setAttribute("inert", "");
-  requestAnimationFrame(() =>
-    document.querySelector<HTMLElement>('[aria-label="Close"]')?.focus({ preventScroll: true }),
-  );
+  viewer.element?.setAttribute("tabindex", "-1");
+  requestAnimationFrame(() => viewer.element?.focus({ preventScroll: true }));
 }
