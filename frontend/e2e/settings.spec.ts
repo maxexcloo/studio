@@ -104,6 +104,10 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
   await expect(page.getByText("5 features")).toBeVisible();
   await more.click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete Group", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
   await expect(more).toHaveCount(0);
 });
 

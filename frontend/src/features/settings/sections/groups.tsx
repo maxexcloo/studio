@@ -6,6 +6,7 @@ import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { modelName, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
+import { Confirm } from "../../../ui/confirm";
 import { Icon } from "../../../ui/icon";
 import { Menu } from "../../../ui/menu";
 import { DialogFooter, Modal } from "../../../ui/modal";
@@ -18,6 +19,7 @@ export default function Groups() {
   const admin = useAdmin();
   const change = useAdminChange();
   const [editing, setEditing] = createSignal<StoreGroup | "new">();
+  const [deleting, setDeleting] = createSignal<StoreGroup>();
   const people = (id: string) => admin.data?.accounts?.filter((a) => a.groupId === id).length ?? 0;
   return (
     <>
@@ -64,7 +66,7 @@ export default function Groups() {
                     label: "Delete",
                     danger: true,
                     divider: true,
-                    onSelect: () => change.mutate({ op: "deleteGroup", group: g.id }),
+                    onSelect: () => setDeleting(g),
                   },
                 ]}
               />
@@ -72,6 +74,16 @@ export default function Groups() {
           )}
         </For>
       </Group>
+      <Confirm
+        open={!!deleting()}
+        onOpenChange={(open) => !open && setDeleting(undefined)}
+        title="Delete Group"
+        action="Delete"
+        danger
+        onConfirm={() => change.mutate({ op: "deleteGroup", group: deleting()!.id })}
+      >
+        {deleting()?.name} is deleted. This can't be undone.
+      </Confirm>
       <Show when={editing()}>
         {(g) => (
           <Modal
@@ -143,7 +155,7 @@ function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
           )}
         </For>
       </div>
-      <div class="space-y-3 rounded-lg bg-surface px-4 pb-4">
+      <div class="space-y-3 rounded-lg bg-surface px-4">
         <SwitchRow
           label="All Local Models"
           checked={group.allModels}

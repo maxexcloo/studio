@@ -121,6 +121,7 @@ export function CollectionMenu(props: { ids: number[]; kind: Kind }) {
     ...(view().startsWith("collection:")
       ? [
           {
+            divider: true,
             label: "Remove from Collection",
             onSelect: () =>
               void removeFrom
