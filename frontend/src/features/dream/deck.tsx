@@ -60,7 +60,7 @@ export function Deck(props: {
   /** Review: Skip in place of Accept, and no reasons for Dislike. */
   review?: boolean;
   details?: DeckDetails;
-  menus?: (media: StoreMedia) => DeckMenus;
+  menus?: (card: DeckCard, media: StoreMedia) => DeckMenus | undefined;
   /** Called with each result as it shows. */
   onShown?: (media: StoreMedia) => void;
   /** Verdicts wait, as while a new version of the card is being made. */
@@ -192,7 +192,7 @@ export function Deck(props: {
           canUndo={props.canUndo}
           undo={props.onUndo}
           disabled={!card() || !!props.hold}
-          menus={card() && media() ? props.menus?.(media()!) : undefined}
+          menus={card() && media() ? props.menus?.(card()!, media()!) : undefined}
           liked={liked()}
           dislike={(r) => judge("dislike", r)}
           like={() => judge("like")}

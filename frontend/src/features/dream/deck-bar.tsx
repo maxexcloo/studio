@@ -1,5 +1,14 @@
-import { Check, Clapperboard, Flag, RefreshCw, SkipForward, Undo2, WandSparkles } from "lucide";
-import { For } from "solid-js";
+import {
+  Check,
+  Clapperboard,
+  Ellipsis,
+  Flag,
+  RefreshCw,
+  SkipForward,
+  Undo2,
+  WandSparkles,
+} from "lucide";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -14,10 +23,13 @@ const NAMED = [
   ["Recreate", RefreshCw],
 ] as const;
 
+/** Phones, where eight slots no longer fit and Undo moves into ⋯; Tailwind's `max-[25rem]` is the same query. */
+const COMPACT = matchMedia("(width < 25rem)");
+
 /**
  * The viewer's bar for a deck: Animate, Edit and Recreate then Undo on the left, Like, Dislike and
- * Accept (the one filled verdict, in the viewer's ⋯ place) on the right. Holding or right-clicking
- * Dislike offers its reasons.
+ * ⋯ and Accept (the one filled verdict) on the right. Holding or right-clicking Dislike offers its
+ * reasons.
  */
 export function DeckBar(props: {
   canUndo: boolean;
@@ -34,6 +46,23 @@ export function DeckBar(props: {
 }) {
   // The press that opens Dislike's reasons ends in a click, which must not hide the card.
   let held = false;
+  const [compact, setCompact] = createSignal(COMPACT.matches);
+  const watch = () => setCompact(COMPACT.matches);
+  COMPACT.addEventListener("change", watch);
+  onCleanup(() => COMPACT.removeEventListener("change", watch));
+  const more = () => [
+    ...(compact()
+      ? [
+          {
+            label: "Undo",
+            icon: <Icon of={Undo2} />,
+            onSelect: props.undo,
+            disabled: !props.canUndo,
+          },
+        ]
+      : []),
+    ...(props.menus?.more ?? []),
+  ];
   const items = (label: string) => {
     const m = props.menus;
     return label === "Animate" ? m?.animate : label === "Edit" ? m?.edit : m?.recreate;
@@ -60,7 +89,12 @@ export function DeckBar(props: {
             />
           )}
         </For>
-        <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
+        <ActionButton
+          label="Undo"
+          class="max-[25rem]:hidden"
+          disabled={!props.canUndo}
+          onClick={props.undo}
+        >
           <Icon of={Undo2} />
         </ActionButton>
         <span class="mx-1 h-6 w-px bg-border max-md:ml-auto" />
@@ -100,6 +134,18 @@ export function DeckBar(props: {
             <Icon of={DISLIKE} />
           </ActionButton>
         </ContextMenu>
+        <Show when={more().length}>
+          <Menu
+            label="More"
+            placement="top-end"
+            items={more()}
+            trigger={(p) => (
+              <ActionButton {...p} label="More" disabled={props.disabled}>
+                <Icon of={Ellipsis} />
+              </ActionButton>
+            )}
+          />
+        </Show>
         <ActionButton
           label={props.review ? "Skip" : "Accept"}
           variant="primary"
