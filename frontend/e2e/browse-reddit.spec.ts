@@ -26,6 +26,7 @@ test("A pasted subreddit link opens it, and a new feed keeps it in the Lists men
   page,
 }) => {
   const birds = unique("birds").replace(" ", "");
+  const feed = unique("Herons");
   await openSource(page, "Reddit");
   await search(page).fill(`https://www.reddit.com/r/${birds}/`);
   await search(page).press("Enter");
@@ -35,10 +36,10 @@ test("A pasted subreddit link opens it, and a new feed keeps it in the Lists men
   await expect(post(page, "A heron at dawn")).toBeVisible();
   await browser(page).getByRole("button", { name: "Add to List", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Feed…", exact: true }).click();
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Herons");
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await browser(page).getByRole("button", { name: "Lists", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Herons", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: feed, exact: true })).toBeVisible();
 });
 
 test("A pasted share link opens its post @shared", async ({ page }) => {
