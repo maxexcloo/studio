@@ -14,12 +14,14 @@ type FleetModel struct {
 	// An adapter repeats its parent's queue and runs under its parent's leases.
 	Adapter bool `json:"adapter"`
 	// File is the base name of the model's file, which its ID need not match.
-	File       string   `json:"file"`
-	Aliases    []string `json:"aliases"`
-	State      string   `json:"state"`
-	InFlight   int      `json:"in_flight"`
-	Waiting    int      `json:"waiting"`
-	WaitingFor string   `json:"waiting_for"`
+	File    string   `json:"file"`
+	Aliases []string `json:"aliases"`
+	State   string   `json:"state"`
+	// ErrorCode is why a failed model failed, one of the load failure codes.
+	ErrorCode  string `json:"error_code"`
+	InFlight   int    `json:"in_flight"`
+	Waiting    int    `json:"waiting"`
+	WaitingFor string `json:"waiting_for"`
 	// TP is how many cards the model spans while resident.
 	TP int `json:"tp"`
 	// Charge is what the model holds on each of its cards, known once it has loaded.

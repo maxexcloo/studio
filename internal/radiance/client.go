@@ -52,24 +52,42 @@ func (c *Client) At(origin string) *Client { return New(origin, c.key) }
 type HTTPError struct {
 	Status  int
 	Message string
+	// Code is the error.code Radiance gave, such as insufficient_memory or weights_unavailable.
+	Code string
 	// RetryAfter is how long a refusal asked Studio to wait, from its Retry-After seconds.
 	RetryAfter time.Duration
 }
 
 func (e *HTTPError) Error() string {
+	if reason, ok := loadFailures[e.Code]; ok {
+		return reason
+	}
 	if e.Message == "" {
 		return fmt.Sprintf("Radiance returned HTTP %d", e.Status)
 	}
 	return fmt.Sprintf("Radiance returned HTTP %d: %s", e.Status, e.Message)
 }
 
-// Temporary is an error a retry may not meet again: 429, a 5xx other than 501, which says the
-// model will never serve the request, or a lost connection. What Studio or Radiance decided about
-// the request itself, such as a failed video or a missing reference, is permanent.
+// loadFailures are what Radiance's load failure codes say to a person. The first three come with
+// a 503 and Retry-After, so a retry may succeed; the last two are a 500 that no retry changes.
+var loadFailures = map[string]string{
+	"insufficient_memory": "Not enough memory right now",
+	"load_failed":         "The model failed to load",
+	"load_timeout":        "The model took too long to load",
+	"unsupported":         "Not supported on this machine",
+	"weights_unavailable": "Model files missing",
+}
+
+// LoadFailure is the short reason for a Radiance load failure code, empty for any other.
+func LoadFailure(code string) string { return loadFailures[code] }
+
+// Temporary is an error a retry may not meet again: 429, 503 or another 5xx but 500 and 501, which
+// say the request or model will never work, or a lost connection. What Studio or Radiance decided
+// about the request itself, such as a failed video or a missing reference, is permanent.
 func Temporary(err error) bool {
 	var response *HTTPError
 	if errors.As(err, &response) {
-		return response.Status == 429 || response.Status >= 500 && response.Status != http.StatusNotImplemented
+		return response.Status == 429 || response.Status > 501
 	}
 	return lost(err)
 }
@@ -85,8 +103,8 @@ func lost(err error) bool {
 }
 
 // Again reports how long to wait before sending a request again that Radiance couldn't take
-// yet: a 503 while it loads the model or a 429 while its queue is full, after its Retry-After, or
-// a connection lost while it restarts. Anything else, cancellation included, isn't worth another
+// yet: a 503 while it loads the model or a 429 while its queue is full, after its Retry-After
+// (at most maxRetryAfter), or a connection lost while it restarts. Anything else, cancellation included, isn't worth another
 // try.
 func Again(err error) (time.Duration, bool) {
 	var response *HTTPError
@@ -95,15 +113,19 @@ func Again(err error) (time.Duration, bool) {
 		if response.Status != http.StatusServiceUnavailable && response.Status != http.StatusTooManyRequests {
 			return 0, false
 		}
-		return cmp.Or(response.RetryAfter, 5*time.Second), true
+		return min(cmp.Or(response.RetryAfter, 5*time.Second), maxRetryAfter), true
 	case lost(err):
 		return 5 * time.Second, true
 	}
 	return 0, false
 }
 
+// maxRetryAfter caps how long a refusal's Retry-After holds a request.
+const maxRetryAfter = time.Minute
+
 type errorBody struct {
 	Error struct {
+		Code    string `json:"code"`
 		Message string `json:"message"`
 		Type    string `json:"type"`
 	} `json:"error"`
@@ -140,7 +162,7 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 		var body errorBody
 		_ = json.NewDecoder(io.LimitReader(res.Body, 16<<10)).Decode(&body)
 		seconds, _ := strconv.Atoi(res.Header.Get("Retry-After"))
-		return nil, &HTTPError{Status: res.StatusCode, Message: body.Error.Message, RetryAfter: time.Duration(seconds) * time.Second}
+		return nil, &HTTPError{Status: res.StatusCode, Message: body.Error.Message, Code: body.Error.Code, RetryAfter: time.Duration(seconds) * time.Second}
 	}
 	return res.Body, nil
 }

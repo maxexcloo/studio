@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -19,8 +20,12 @@ func TestStreamedRefusalsAreRetriedAsTheirStatusSays(t *testing.T) {
 	}
 
 	err := images("fixture:load-timeout")
-	if _, again := Again(err); !again {
+	if _, again := Again(err); !again || err.Error() != "The model took too long to load" {
 		t.Fatalf("a load timeout isn't sent again: %v", err)
+	}
+	err = images("fixture:weights-unavailable")
+	if _, again := Again(err); again || Temporary(err) || err.Error() != "Model files missing" {
+		t.Fatalf("missing weights are retried: %v", err)
 	}
 	err = images("fixture:refused-in-stream")
 	if _, again := Again(err); again || Temporary(err) || err.Error() != "Radiance returned HTTP 400: fixture refused the steps" {
@@ -40,5 +45,20 @@ func TestOnlyRefusalsAndLostConnectionsAreTemporary(t *testing.T) {
 	}
 	if !Temporary(&HTTPError{Status: 503}) {
 		t.Error("a 503 isn't temporary")
+	}
+	if Temporary(&HTTPError{Status: 500, Code: "unsupported"}) {
+		t.Error("a 500 is temporary")
+	}
+}
+
+func TestRetryAfterIsHonouredUpToACap(t *testing.T) {
+	if delay, again := Again(&HTTPError{Status: 503, Code: "insufficient_memory", RetryAfter: 7 * time.Second}); !again || delay != 7*time.Second {
+		t.Errorf("Retry-After = %v, %v", delay, again)
+	}
+	if delay, _ := Again(&HTTPError{Status: 503, RetryAfter: time.Hour}); delay != maxRetryAfter {
+		t.Errorf("a long Retry-After waits %v", delay)
+	}
+	if _, again := Again(&HTTPError{Status: 500, Code: "unsupported"}); again {
+		t.Error("a 500 is sent again")
 	}
 }

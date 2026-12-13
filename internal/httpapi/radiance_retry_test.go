@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -41,5 +42,36 @@ func TestRadianceBusyAndRestartsAreRetried(t *testing.T) {
 	doneResult(t, events)
 	if videos.Load() != 2 {
 		t.Fatalf("video submits: %d, want one more after the 404", videos.Load())
+	}
+}
+
+// A load failure that may pass (503, Retry-After) is sent again; one that won't (500) fails the job
+// at once with its short reason.
+func TestRadianceLoadFailuresRetryOnlyWhenTheyMayPass(t *testing.T) {
+	t.Parallel()
+	fake := radiancefake.New()
+	var sent atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/images/generations" {
+			sent.Add(1)
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	events := stream(t, f, "")
+	submit := func(prompt string) {
+		request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"`+prompt+`"}}`, nil, 202).Body.Close()
+	}
+	submit("fixture:unsupported")
+	if failed := string(eventOf(t, events, "job.failed").data); !strings.Contains(failed, "Not supported on this machine") || sent.Load() != 1 {
+		t.Fatalf("an unsupported model: %d requests, %s", sent.Load(), failed)
+	}
+	sent.Store(0)
+	submit("fixture:insufficient-memory")
+	for deadline := time.Now().Add(10 * time.Second); sent.Load() < 2; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("a 503 was sent %d times, want a retry", sent.Load())
+		}
 	}
 }

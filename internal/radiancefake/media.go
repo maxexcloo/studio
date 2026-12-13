@@ -71,17 +71,29 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 		problem(w, http.StatusBadRequest, "fixture accepts 1–16 images and up to 8 partial images")
 		return
 	}
+	// A model that fails to load refuses a request outside a stream as Radiance does.
+	switch input.Prompt {
+	case "fixture:insufficient-memory":
+		w.Header().Set("Retry-After", "1")
+		respond(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]string{"message": "fixture has no room", "type": "server_error", "code": "insufficient_memory"}})
+		return
+	case "fixture:unsupported":
+		respond(w, http.StatusInternalServerError, map[string]any{"error": map[string]string{"message": "fixture cannot run here", "type": "server_error", "code": "unsupported"}})
+		return
+	}
 	if input.Prompt == "fixture:fail" {
 		problem(w, http.StatusBadRequest, "fixture image generation failed")
 		return
 	}
 	if input.Stream {
 		w.Header().Set("Content-Type", "text/event-stream")
-		// Radiance streams a refusal made while the model loads untyped, and one made while it
-		// runs as an error event.
+		// A stream that ends in a load failure ends with the refusal's error body.
 		switch input.Prompt {
 		case "fixture:load-timeout":
-			_ = event(w, "", map[string]any{"error": map[string]string{"message": "fixture did not open within the load timeout", "type": "service_unavailable"}})
+			_ = event(w, "", map[string]any{"error": map[string]string{"message": "fixture did not open within the load timeout", "type": "server_error", "code": "load_timeout"}})
+			return
+		case "fixture:weights-unavailable":
+			_ = event(w, "", map[string]any{"error": map[string]string{"message": "fixture weights are missing", "type": "server_error", "code": "weights_unavailable"}})
 			return
 		case "fixture:refused-in-stream":
 			_ = event(w, "error", map[string]any{"type": "error", "error": map[string]string{"message": "fixture refused the steps", "type": "invalid_request_error"}})

@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -16,6 +17,8 @@ import (
 type fleetModel struct {
 	agent.FleetModel
 	State string `json:"state,omitempty"`
+	// Problem is why a failed model failed, from Radiance's error code.
+	Problem string `json:"problem,omitempty"`
 }
 
 type fleetFile struct {
@@ -69,17 +72,17 @@ func (l library) fleet(w http.ResponseWriter, r *http.Request, a store.Account) 
 }
 
 func (l library) withStates(ctx context.Context, f agent.Fleet) fleetFile {
-	states := map[string]string{}
+	states, problems := map[string]string{}, map[string]string{}
 	if live, err := l.Radiance.FleetLoad(ctx); err != nil {
 		slog.Warn("Studio could not read Radiance's fleet", "error", err)
 	} else {
 		for _, m := range live.Models {
-			states[m.ID] = m.State
+			states[m.ID], problems[m.ID] = m.State, radiance.LoadFailure(m.ErrorCode)
 		}
 	}
 	out := fleetFile{Version: f.Version, Models: make([]fleetModel, 0, len(f.Models))}
 	for _, m := range f.Models {
-		out.Models = append(out.Models, fleetModel{FleetModel: m, State: states[m.Name]})
+		out.Models = append(out.Models, fleetModel{FleetModel: m, State: states[m.Name], Problem: problems[m.Name]})
 	}
 	return out
 }
