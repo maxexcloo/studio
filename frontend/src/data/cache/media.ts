@@ -1,9 +1,19 @@
 // Keeps every cached gallery list in step with one media item, mirroring the server's filter
-// and order (internal/store/gallery.go). Filters the client cannot evaluate refetch instead.
+// and order (internal/store/gallery.go). Filters the client cannot evaluate refetch instead, once
+// per burst of changes.
 import type { QueryClient } from "@tanstack/query-core";
 
 import type { StoreMedia } from "../../api/types.gen.ts";
-import { contains, find, insert, patch, remove, replace, type Pages } from "./lists.ts";
+import {
+  contains,
+  find,
+  insert,
+  patch,
+  refreshSoon,
+  remove,
+  replace,
+  type Pages,
+} from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 
 const UPLOADS = ["upload", "share"];
@@ -98,10 +108,10 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
     if (fits === undefined) {
       if (present)
         patch(client, query.queryKey, (pages: Pages<StoreMedia>) => replace(pages, item));
-      void client.invalidateQueries({ exact: true, queryKey: query.queryKey });
+      refreshSoon(client, query.queryKey, true);
     } else if (fits) {
       patch(client, query.queryKey, (pages: Pages<StoreMedia>) =>
-        present ? replace(pages, item) : insert(pages, item, before(filter)),
+        contains(pages, item.id) ? replace(pages, item) : insert(pages, item, before(filter)),
       );
     } else if (present) {
       patch(client, query.queryKey, (pages: Pages<StoreMedia>) => remove(pages, item.id));

@@ -1,9 +1,11 @@
-import { QueryClient } from "@tanstack/query-core";
-import { expect, test } from "vitest";
+import { InfiniteQueryObserver, QueryClient } from "@tanstack/query-core";
+import { expect, test, vi } from "vitest";
 
-import { job, media } from "../fixtures.ts";
+import type { StoreMedia } from "../../api/types.gen.ts";
+import { ids, job, media, pages, queueState } from "../fixtures.ts";
 import { applyEvent } from "./events.ts";
-import { keys } from "./queries.ts";
+import type { Pages } from "./lists.ts";
+import { keys, type MediaFilter } from "./queries.ts";
 
 test("a gallery purge removes each item", () => {
   const client = new QueryClient();
@@ -14,8 +16,53 @@ test("a gallery purge removes each item", () => {
 });
 
 test("a job changing state refreshes the models' live state", () => {
+  vi.useFakeTimers();
   const client = new QueryClient();
   client.setQueryData(keys.models, []);
   applyEvent(client, { payload: job(4), type: "job.queued" });
+  vi.advanceTimersByTime(500).useRealTimers();
   expect(client.getQueryState(keys.models)?.isInvalidated).toBe(true);
+});
+
+test("queue counts go stale when a job changes state, not on its progress", () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  const state = queueState({ queued: 1 });
+  client.setQueryData(keys.job(4), job(4));
+  client.setQueryData(keys.queue, state);
+  applyEvent(client, { payload: { ...job(4), status: "running" }, type: "job.progress" });
+  vi.advanceTimersByTime(500);
+  expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(true);
+  client.setQueryData(keys.queue, state);
+  applyEvent(client, {
+    payload: { ...job(4), progress: 50, status: "running" },
+    type: "job.progress",
+  });
+  vi.advanceTimersByTime(500).useRealTimers();
+  expect(client.getQueryState(keys.queue)?.isInvalidated).toBe(false);
+});
+
+test("events during a next-page fetch apply to the pages it returns without refetching", async () => {
+  const client = new QueryClient();
+  const filter: MediaFilter = {};
+  const query = {
+    getNextPageParam: (page: Pages<StoreMedia>["pages"][number]) => page.nextCursor || undefined,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+      pageParam ? next : Promise.resolve(pages([[media(9), media(5)]], "more").pages[0]),
+    queryKey: keys.media(filter),
+  };
+  let answer!: (value: Pages<StoreMedia>["pages"][number]) => void;
+  const next = new Promise<Pages<StoreMedia>["pages"][number]>((resolve) => (answer = resolve));
+  await client.fetchInfiniteQuery(query);
+  const observer = new InfiniteQueryObserver(client, query);
+  const unsubscribe = observer.subscribe(() => {});
+  const fetching = observer.fetchNextPage();
+  const refetch = vi.spyOn(client, "invalidateQueries");
+  applyEvent(client, { payload: media(7), type: "media.created" });
+  answer(pages([[media(3)]]).pages[0]);
+  await fetching;
+  expect(ids(client, keys.media(filter))).toEqual([[9, 7, 5], [3]]);
+  expect(refetch.mock.calls.filter(([f]) => f?.queryKey?.[0] === "media")).toHaveLength(0);
+  unsubscribe();
 });
