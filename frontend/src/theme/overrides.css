@@ -36,6 +36,33 @@
   background: color-mix(in oklab, var(--brand) 90%, white);
 }
 
+/*
+ * Concentric corners: a rounded container sets --nest-radius (its radius) and --nest-inset (the gap between
+ * its edge and the controls inside, usually its padding), and the controls take that radius minus the
+ * inset, never below 0. Inside a pill (--nest-radius: 9999px) they are pills too.
+ */
+@utility nest {
+  --field-radius: max(0px, calc(var(--nest-radius) - var(--nest-inset)));
+  border-radius: var(--nest-radius);
+}
+/* The 16px bar with its controls 4px inside: toolbars, the selection bar and the viewer's bars. */
+@utility nest-bar {
+  --nest-inset: 0.25rem;
+  --nest-radius: var(--radius-lg);
+  @apply nest;
+  padding: var(--nest-inset);
+}
+@layer components {
+  .tabs__list-container {
+    --nest-inset: 0.25rem;
+    --nest-radius: var(--radius-lg);
+    @apply nest;
+  }
+  .tabs__list {
+    padding: var(--nest-inset);
+  }
+}
+
 /* Controls, menu rows and tabs share the field shape; menus pack their 32px rows with no gap. */
 .button,
 .toggle-button,
@@ -44,9 +71,6 @@
 .menu-item,
 .list-box-item {
   border-radius: var(--field-radius);
-}
-.tabs__list-container {
-  border-radius: var(--radius-lg);
 }
 .menu {
   gap: 0;
@@ -91,6 +115,10 @@
 /* Banners from solid-sonner, shaped like the update banner: its surface, radius and padding. */
 .studio-toast[data-sonner-toast][data-styled="true"] {
   --border-radius: var(--radius-lg);
+  /* Its buttons are 32px in a 52px banner. */
+  --nest-inset: 0.625rem;
+  --nest-radius: var(--radius-lg);
+  @apply nest;
   --normal-bg: var(--surface);
   --normal-border: var(--border);
   --normal-text: var(--foreground);
@@ -119,11 +147,22 @@ body,
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* Pan and tap only, so the page itself never pinch-zooms or double-tap zooms. */
+html {
+  touch-action: pan-x pan-y;
+}
+/* Below 16px iOS zooms the page when a field takes focus. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: var(--text-base);
+  }
+}
 body {
   background: var(--background);
   color: var(--foreground);
   font-feature-settings: "cv11", "ss01";
-  touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
@@ -210,7 +249,9 @@ body {
 .popover,
 .dropdown__popover,
 .select__popover {
-  border-radius: var(--radius-overlay);
+  --nest-inset: 0.25rem;
+  --nest-radius: var(--radius-overlay);
+  @apply nest;
 }
 * {
   scrollbar-width: thin;

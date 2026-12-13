@@ -7,6 +7,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { useUpload } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
+import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
 import { LoadingState, Spinner } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -72,17 +73,8 @@ export function Dock() {
     if (!expanded() || form.contains(target) || above(target)) return;
     if (form.querySelector("[aria-expanded='true']")) return;
     close(false);
-    // The press that collapses the dock does nothing else, such as opening the tile under it; one that ends without a click (a scroll) leaves the next gesture its click.
-    const swallow = (click: Event) => {
-      click.preventDefault();
-      click.stopPropagation();
-    };
-    document.addEventListener("click", swallow, { capture: true, once: true });
-    document.addEventListener(
-      "pointerdown",
-      () => document.removeEventListener("click", swallow, true),
-      { capture: true, once: true },
-    );
+    // The press that collapses the dock does nothing else, such as opening the tile under it.
+    swallowClick();
   };
   document.addEventListener("pointerdown", onPointerDown);
   onCleanup(() => document.removeEventListener("pointerdown", onPointerDown));
@@ -188,7 +180,8 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col rounded-xl border bg-overlay p-1.5 shadow-overlay transition-[border-color]",
+            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border bg-overlay shadow-overlay nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-color]",
+            expanded() ? "[--nest-radius:var(--radius-xl)]" : "[--nest-radius:9999px]",
             dragging() ? "border-foreground" : "border-border",
           ]}
         >

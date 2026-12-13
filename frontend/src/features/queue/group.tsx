@@ -29,7 +29,7 @@ export function GroupRow(props: { entry: Entry; ctx: RowContext; drag?: Drag }) 
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);
   return (
     <li class="py-2" {...props.drag?.li}>
-      <div class="flex items-center gap-2 rounded-md bg-default/60 py-1 pr-1 pl-3">
+      <div class="nest flex items-center gap-2 bg-default/60 py-(--nest-inset) pr-(--nest-inset) pl-3 [--nest-inset:--spacing(1)] [--nest-radius:var(--radius-md)]">
         <p class="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
           <span class="truncate">
             {props.entry.group === undefined

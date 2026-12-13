@@ -5,6 +5,7 @@ import type { JSONValue, LibraryEntry, LibraryProposal } from "../../api/types.g
 import { dateTime } from "../../lib/format";
 import { useDecideProposal, useSaveItem, useVersions } from "../../queries/library";
 import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { TextArea, TextField } from "../../ui/text-field";
@@ -249,10 +250,7 @@ function Versions(props: { kind: string; id: string; onRestore: (v: LibraryEntry
   );
   return (
     <div class="divide-y divide-separator rounded-lg bg-surface px-4">
-      <For
-        each={versions.data}
-        fallback={<p class="py-4 text-sm text-muted">No earlier versions.</p>}
-      >
+      <For each={versions.data} fallback={<Empty>No earlier versions.</Empty>}>
         {(v) => (
           <div class="flex min-h-13 items-center gap-3 py-2">
             <div class="min-w-0 flex-1">

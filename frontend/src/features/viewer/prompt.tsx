@@ -107,7 +107,7 @@ export function PromptField(props: {
       : []),
   ];
   return (
-    <div class="pointer-events-auto flex w-full max-w-3xl flex-col rounded-lg bg-chrome p-1 pl-4 text-white">
+    <div class="pointer-events-auto flex w-full max-w-3xl flex-col nest-bar bg-chrome pl-4 text-white">
       <div class="flex items-end gap-1">
         <TextArea
           label="Prompt"

@@ -80,7 +80,7 @@ export function ChatList(props: { open?: string }) {
       />
       <nav
         aria-label="Chats"
-        class="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-2"
+        class="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain px-2"
       >
         <Loading fallback={<LoadingState label="Loading Chats" />}>
           <Rows q={q()} open={props.open} />
@@ -102,7 +102,7 @@ function Rows(props: { q: string; open?: string }) {
     <>
       <For
         each={chatItems(chats.data)}
-        fallback={<Empty class="py-10">{props.q ? "No matches." : "No chats."}</Empty>}
+        fallback={<Empty>{props.q ? "No matches." : "No chats."}</Empty>}
       >
         {(c) => (
           <div class="group relative">

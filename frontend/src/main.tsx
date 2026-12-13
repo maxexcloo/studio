@@ -8,6 +8,7 @@ import { lazy, onSettled } from "solid-js";
 
 import { App } from "./features/shell/app";
 import { warmStart } from "./features/shell/warm";
+import { lockPageGestures } from "./lib/lock";
 import { installedIos, trackKeyboard } from "./lib/viewport";
 import { registerServiceWorker, reloadForChunk } from "./pwa/register";
 import { queryClient } from "./queries/client";
@@ -39,6 +40,7 @@ const Router = createRouter({
 });
 
 trackKeyboard();
+lockPageGestures();
 warmStart();
 const root = document.getElementById("root")!;
 render(

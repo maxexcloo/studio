@@ -7,7 +7,7 @@ import { Button, type ButtonProps } from "./button";
 export const ActionBar = (props: { children: JSX.Element }) => (
   <div
     role="toolbar"
-    class="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-white/10 bg-chrome p-1 text-white shadow-overlay"
+    class="pointer-events-auto flex items-center gap-0.5 nest-bar border border-white/10 bg-chrome text-white shadow-overlay"
   >
     {props.children}
   </div>

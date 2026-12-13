@@ -107,7 +107,8 @@ export default function Dream() {
         ref={scroller}
         class={[
           "min-h-0 flex-1",
-          view() === "deck" ? "flex flex-col" : "overflow-y-auto overscroll-y-contain",
+          "flex flex-col",
+          view() !== "deck" && "overflow-y-auto overscroll-y-contain",
         ]}
       >
         <Loading fallback={<LoadingState label="Loading Dream" />}>

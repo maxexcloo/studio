@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { resets } from "../../../lib/format";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
+import { Empty } from "../../../ui/empty";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
 import { Group, Row } from "../form";
@@ -59,10 +60,7 @@ export default function Usage() {
             onChange={setOwner}
           />
         </Row>
-        <For
-          each={rows()}
-          fallback={<p class="py-4 text-sm text-muted">No results in this period.</p>}
-        >
+        <For each={rows()} fallback={<Empty>No results in this period.</Empty>}>
           {(r) => (
             <div class="space-y-1.5 py-3">
               <div class="flex justify-between gap-3 text-sm">

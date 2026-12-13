@@ -1,16 +1,14 @@
 import { createEffect, createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
 
 import { warmPlaceholders } from "../../api/media";
-import type { StoreJob } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
-import { useQueueJobs, usePreviews } from "../../queries/jobs";
+import { useQueueJobs } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { stale } from "../queue/model";
 import { page } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences } from "./differences";
@@ -25,7 +23,6 @@ import {
   choices,
   clearFilters,
   filterOf,
-  listsWork,
   setTransient,
   transient,
   type Kind,
@@ -33,10 +30,9 @@ import {
 
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
 const Review = lazy(() => import("../dream/review").then((m) => ({ default: m.Review })));
-const ACTIVE = ["queued", "running", "cancelling", "failed"];
-const upscaling = (j: StoreJob) => j.action === "upscale" && j.status !== "failed";
+const ACTIVE = ["queued", "running", "cancelling"];
 
-/** The grid of results, with work tiles leading Today, the date scrubber and the selection bar. */
+/** The grid of finished results, with the date scrubber and the selection bar. */
 export function Results(props: {
   kind: Kind;
   scroller: HTMLElement;
@@ -66,7 +62,6 @@ export function Results(props: {
     (ready) => (ready ? warmPages(hasPlugin(me, "dream")) : undefined),
   );
   const jobs = useQueueJobs(),
-    previews = usePreviews(),
     prefs = usePreferences(),
     models = useModels();
   const trash = () => c().view === "trash";
@@ -80,46 +75,16 @@ export function Results(props: {
     ).filter((m) => (trash() ? !!m.deletedAt : !m.deletedAt)),
   );
   createEffect(items, warmPlaceholders);
-  // Dream's own work stays in Dream: its results join the gallery only once kept.
-  const work = createMemo(() =>
-    (listsWork(props.kind) ? (jobs.isSuccess ? (jobs.data ?? []) : []) : []).filter(
-      (j) =>
-        j.kind === props.kind &&
-        j.origin !== "dream" &&
-        ACTIVE.includes(j.status) &&
-        !upscaling(j) &&
-        !stale(j) &&
-        (c().generating || j.status === "failed"),
-    ),
-  );
   // An upscale shows on the tile it upscales, not as a tile of its own.
   const upscales = createMemo(
     () =>
       new Map(
         (jobs.isSuccess ? (jobs.data ?? []) : [])
-          .filter((j) => upscaling(j) && j.parentId && ACTIVE.includes(j.status))
+          .filter((j) => j.action === "upscale" && j.parentId && ACTIVE.includes(j.status))
           .map((j) => [j.parentId!, j]),
       ),
   );
-  const cells = createMemo((): Cell[] => [
-    ...work().flatMap((job) => {
-      const [w, h] = (job.requestSummary?.aspectRatio || "1:1").split(":").map(Number);
-      // A job shows a tile per result it will make; a failed one, a single tile.
-      return Array.from(
-        {
-          length:
-            job.kind === "video" || job.status === "failed" ? 1 : (job.requestSummary?.count ?? 1),
-        },
-        (_, index) => ({
-          type: "work" as const,
-          job,
-          index,
-          ratio: w / h || 1,
-        }),
-      );
-    }),
-    ...items().map((item) => ({ type: "media" as const, item })),
-  ]);
+  const cells = createMemo((): Cell[] => items().map((item) => ({ type: "media" as const, item })));
   const lines = createMemo(() => differences(cells(), models.isSuccess ? models.data : undefined));
   let grid: { scrollToDay: (day: string) => boolean } | undefined;
   const more = () => {
@@ -222,7 +187,6 @@ export function Results(props: {
             models={models.isSuccess ? models.data : undefined}
             lines={lines()}
             upscaling={upscales()}
-            previews={previews}
             scroller={props.scroller}
             onEnd={more}
             onStart={moreNewer}
@@ -254,7 +218,7 @@ export function Results(props: {
         />
       </Show>
       <Show when={selecting(props.kind)}>
-        <SelectionBar kind={props.kind} items={items()} jobs={work()} trash={trash()} />
+        <SelectionBar kind={props.kind} items={items()} trash={trash()} />
       </Show>
       <Show when={page() === (props.kind === "video" ? "videos" : "images")}>
         <GalleryKeys kind={props.kind} search={props.search} />

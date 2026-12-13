@@ -30,8 +30,6 @@ type GalleryFilter struct {
 	// Comparison is compared or standalone; it needs the Compare plugin.
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
-	// Finished leaves unfinished and failed work out; only the client merges work in.
-	Finished bool `json:"finished,omitempty"`
 	// Verdict is star, hide or neutral; hidden items list only when asked for.
 	Verdict string `json:"verdict,omitempty"`
 	From    *int64 `json:"from,omitempty"`

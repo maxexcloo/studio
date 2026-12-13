@@ -4,19 +4,18 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 import type { StoreJob } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
-import { useCancel, useRetry } from "../../queries/jobs";
+import { useCancel } from "../../queries/jobs";
 import { modelName, type Model } from "../../queries/models";
 import { Icon } from "../../ui/icon";
 import { useItemActions } from "./actions";
 import { ContextMenu } from "./context-menu";
 import { useGridInput } from "./grid-input";
-import { BAND, cellKey, HEADING, layout, TARGET, type Box, type Cell } from "./layout";
+import { BAND, cellKey, HEADING, layout, TARGET, type Cell } from "./layout";
 import { registerReveal } from "./reveal";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection } from "./selection-state";
 import { type Kind } from "./state";
 import { Lines, Tile } from "./tile";
-import { WorkTile } from "./work-tile";
 
 type GridProps = {
   kind: Kind;
@@ -24,7 +23,6 @@ type GridProps = {
   days: boolean;
   tile: "s" | "m" | "l";
   captions: boolean;
-  previews: (job: number) => Record<number, string>;
   /** Model names for captions; the line under a tile by item id. */
   models?: Model[];
   lines: ReadonlyMap<number, string>;
@@ -50,8 +48,7 @@ const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
  */
 export function Grid(props: GridProps) {
   const actions = useItemActions(),
-    cancel = useCancel(),
-    retry = useRetry();
+    cancel = useCancel();
   const [width, setWidth] = createSignal(0);
   const [margin, setMargin] = createSignal(0);
   const built = createMemo(() =>
@@ -202,38 +199,20 @@ export function Grid(props: GridProps) {
                   </For>
                   <For each={row().tiles} keyed={(t) => cellKey(t.cell)}>
                     {(t) => (
-                      <Show
-                        when={
-                          t().cell.type === "media" &&
-                          (t().cell as Extract<Cell, { type: "media" }>)
-                        }
-                        fallback={
-                          <Work
-                            cell={t().cell as Extract<Cell, { type: "work" }>}
-                            box={t().box}
-                            previews={props.previews}
-                            onStop={(id) => cancel.mutate(id)}
-                            onRetry={(id) => retry.mutate(id)}
-                          />
-                        }
-                      >
-                        {(c) => (
-                          <Tile
-                            item={c().item}
-                            box={t().box}
-                            captions={props.captions}
-                            detail={props.models ? modelName(props.models, c().item.model) : ""}
-                            byDay={props.days}
-                            selecting={selecting(props.kind)}
-                            selected={selection(props.kind).has(c().item.id)}
-                            eager={row().top + t().box.top < innerHeight}
-                            upscale={props.upscaling.get(c().item.id)}
-                            onStar={actions.star}
-                            onHide={actions.hide}
-                            onStop={(id) => cancel.mutate(id)}
-                          />
-                        )}
-                      </Show>
+                      <Tile
+                        item={t().cell.item}
+                        box={t().box}
+                        captions={props.captions}
+                        detail={props.models ? modelName(props.models, t().cell.item.model) : ""}
+                        byDay={props.days}
+                        selecting={selecting(props.kind)}
+                        selected={selection(props.kind).has(t().cell.item.id)}
+                        eager={row().top + t().box.top < innerHeight}
+                        upscale={props.upscaling.get(t().cell.item.id)}
+                        onStar={actions.star}
+                        onHide={actions.hide}
+                        onStop={(id) => cancel.mutate(id)}
+                      />
                     )}
                   </For>
                   <Lines tiles={row().tiles} lines={props.lines} />
@@ -244,29 +223,5 @@ export function Grid(props: GridProps) {
         </For>
       </div>
     </ContextMenu>
-  );
-}
-
-function Work(props: {
-  cell: Extract<Cell, { type: "work" }>;
-  box: Box;
-  previews: (job: number) => Record<number, string>;
-  onStop: (id: number) => void;
-  onRetry: (id: number) => void;
-}) {
-  return (
-    <WorkTile
-      job={props.cell.job}
-      index={props.cell.index}
-      box={props.box}
-      preview={
-        props.cell.job.status === "running"
-          ? props.previews(props.cell.job.id)[props.cell.index]
-          : undefined
-      }
-      onStop={() => props.onStop(props.cell.job.id)}
-      onRetry={() => props.onRetry(props.cell.job.id)}
-      onClear={() => props.onStop(props.cell.job.id)}
-    />
   );
 }

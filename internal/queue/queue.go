@@ -178,6 +178,12 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 		active = q.activeRun(id)
 		if active == nil {
 			job, err := q.db.Job(ctx, account, id)
+			if err == nil && !waitingOnly && (job.Status == "failed" || job.Status == "cancelled") {
+				// Stopping a finished job clears it from the queue.
+				if n, aerr := q.db.ArchiveJobs(ctx, account, []int64{id}); aerr == nil && n > 0 {
+					q.hub.Publish(account, "queue.cleared", map[string]int64{"cleared": n})
+				}
+			}
 			if err == nil && job.Status == "queued" {
 				q.mu.Lock()
 				delete(q.expansions, id)
