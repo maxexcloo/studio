@@ -15,7 +15,6 @@ import { Menu } from "../../ui/menu";
 import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { noop } from "../gallery/actions";
-import { choose } from "../gallery/state";
 import { LAYOUTS, type Layout } from "./compare";
 import { type Side, sidesOf } from "./sides";
 import { Stage } from "./stage";
@@ -32,10 +31,7 @@ export default function DreamComparison() {
   const navigate = useNavigate();
   const waiting = useWaitingComparisons(() => true);
   const judge = useJudge();
-  const toList = () => {
-    choose("image", { view: "comparisons" });
-    navigate("/images", { replace: true });
-  };
+  const toList = () => navigate("/dream/comparisons", { replace: true });
   const card = () => waiting.data?.find((c) => c.id === Number(params.id));
   // A judged or vanished comparison moves on to the next waiting one.
   createEffect(
@@ -114,7 +110,11 @@ function Judging(props: {
         if (s) pick(s);
       },
     })),
-    { keys: "t", label: "Tie", run: () => props.send({ action: "tie" }, "Tie") },
+    {
+      keys: "t",
+      label: "Tie",
+      run: () => props.send({ action: "tie" }, "Tie"),
+    },
   ]);
   const verdicts = (
     <>

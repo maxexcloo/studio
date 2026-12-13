@@ -88,18 +88,18 @@ export function ViewMenu(props: { kind: Kind }) {
       .filter(Boolean)
       .join(" · ") || noun();
   const viewItems = (): MenuItem[] => [
-    ...VIEWS.filter(
-      ([v]) => v !== "comparisons" || hasPlugin(me, "compare") || hasPlugin(me, "dream"),
-    ).map(([v, l, page], i) => ({
-      divider: i === 0,
-      label: l === "All" ? `All ${noun()}` : l,
-      hint: page && pages.data ? String(pages.data[page]) : undefined,
-      checked: c().view === v && !c().saved,
-      onSelect: () => {
-        go(v);
-        if (v === "all") clearFilters(props.kind);
-      },
-    })),
+    ...VIEWS.filter(([v]) => v !== "comparisons" || hasPlugin(me, "compare")).map(
+      ([v, l, page], i) => ({
+        divider: i === 0,
+        label: l === "All" ? `All ${noun()}` : l,
+        hint: page && pages.data ? String(pages.data[page]) : undefined,
+        checked: c().view === v && !c().saved,
+        onSelect: () => {
+          go(v);
+          if (v === "all") clearFilters(props.kind);
+        },
+      }),
+    ),
     ...byName(ready(views)).map((v, i) => ({
       section: i ? undefined : "Saved Views",
       label: v.name,

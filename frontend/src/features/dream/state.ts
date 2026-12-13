@@ -52,6 +52,7 @@ export const [statusOpen, setStatusOpen] = createSignal(false);
 
 export const DREAM_VIEWS = [
   { value: "deck", label: "Dream" },
+  { value: "comparisons", label: "Comparisons" },
   { value: "projects", label: "Projects" },
   { value: "suggestions", label: "Suggestions" },
   { value: "past", label: "Past" },

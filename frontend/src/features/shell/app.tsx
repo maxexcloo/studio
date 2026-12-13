@@ -79,7 +79,8 @@ function Shell(props: { children: JSX.Element }) {
       // A viewer opened from a chat keeps Chat underneath.
       if (chat) setPage("chat");
       else if (isPage(name)) setPage(name);
-      else if (name === "compare") setPage("images");
+      else if (name === "compare")
+        setPage(location.pathname.startsWith("/compare/dream/") ? "dream" : "images");
     },
   );
   const pages = usePages();
