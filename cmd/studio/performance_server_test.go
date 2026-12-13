@@ -126,7 +126,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 	err := data.db.Write(ctx, func(tx *sql.Tx) error {
 		for _, a := range data.accounts {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings)
-				VALUES (?,0,'exploring','{"pauseAfterUnseen":3,"mixComparisons":0}')`, a.ID); err != nil {
+				VALUES (?,0,'exploring','{"pauseAfterUnseenImages":3,"pauseAfterUnseenVideos":3,"mixComparisons":0}')`, a.ID); err != nil {
 				return err
 			}
 			for range 3 {

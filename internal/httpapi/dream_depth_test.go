@@ -151,7 +151,7 @@ func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
 	}
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":50,"mixComparisons":50,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitState(t, f, "waiting", "1 cards are unseen")
+	waitState(t, f, "waiting", "1 images are unseen")
 	counts := func() (feed, comparisons int) {
 		if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
 			return tx.QueryRow(`SELECT count(*) FILTER (WHERE source!='comparison'),count(*) FILTER (WHERE source='comparison')
@@ -258,15 +258,15 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	f := depthFixture(t, dreamUpstream(t, ""), 4, "")
 	state := readJSON[struct {
 		Settings struct {
-			MixNew           int
-			Images, Videos   bool
-			PauseAfterUnseen int
+			MixNew                                         int
+			Images, Videos                                 bool
+			PauseAfterUnseenImages, PauseAfterUnseenVideos int
 		}
 	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
-	if state.Settings.MixNew != 40 || !state.Settings.Images || !state.Settings.Videos || state.Settings.PauseAfterUnseen != 400 {
+	if state.Settings.MixNew != 40 || !state.Settings.Images || !state.Settings.Videos || state.Settings.PauseAfterUnseenImages != 500 || state.Settings.PauseAfterUnseenVideos != 250 {
 		t.Fatalf("Dream should start from legacy's defaults: %+v", state)
 	}
-	for _, body := range []string{`{"bogus":1}`, `{"mixNew":90}`, `{"pauseAfterUnseen":500}`, `{"exploration":"wild"}`, `{"videoSeconds":7}`} {
+	for _, body := range []string{`{"bogus":1}`, `{"mixNew":90}`, `{"pauseAfterUnseenImages":5000}`, `{"exploration":"wild"}`, `{"videoSeconds":7}`} {
 		request(t, f, "PUT", dreamAPI+"/settings", body, nil, 400).Body.Close()
 	}
 	policy := `{"imageLimit":4,"videoLimit":1,"unseenLimit":1,"hardCeiling":true,"override":"","imageIdleMinutes":%d,"imageSwitchMinutes":0,"videoIdleMinutes":0}`
@@ -303,7 +303,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 		t.Fatal(err)
 	}
 	request(t, f, "PUT", dreamAPI+"/policy", fmt.Sprintf(policy, 0), nil, 200).Body.Close()
-	waitState(t, f, "waiting", "1 cards are unseen")
+	waitState(t, f, "waiting", "1 images are unseen")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 1 || cards[0].Status != "ready" {
 		t.Fatalf("Dream should stop at the unseen limit: %+v", cards)
 	}
@@ -311,12 +311,12 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	locked := readJSON[struct {
 		Locked              []string
 		Settings, Effective struct {
-			Enabled          bool
-			PauseAfterUnseen int
+			Enabled                                        bool
+			PauseAfterUnseenImages, PauseAfterUnseenVideos int
 		}
 	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
 	if locked.Effective.Enabled || !locked.Settings.Enabled || len(locked.Locked) != 1 ||
-		locked.Settings.PauseAfterUnseen != 400 || locked.Effective.PauseAfterUnseen != 1 {
+		locked.Settings.PauseAfterUnseenImages != 500 || locked.Effective.PauseAfterUnseenImages != 1 || locked.Effective.PauseAfterUnseenVideos != 1 {
 		t.Fatalf("the override and unseen limit should apply when read, leaving the saved settings: %+v", locked)
 	}
 	request(t, f, "PUT", dreamAPI+"/settings", `{"enabled":true}`, nil, 400).Body.Close()

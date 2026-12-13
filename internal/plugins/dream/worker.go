@@ -209,7 +209,7 @@ type snapshot struct {
 	state      accountState
 	rules      policy
 	pending    []card
-	ready      int
+	deck       deckCounts
 	comparing  int
 	generating int
 	allowance  map[string]quota
@@ -229,11 +229,13 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		if v.rules, err = s.readPolicy(ctx, tx); err != nil {
 			return err
 		}
-		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source!='comparison'),0),
-		    coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
+		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
 		    coalesce((SELECT max(updated_at) FROM jobs WHERE account_id=?1 AND origin!='dream'),0),
 		    EXISTS(SELECT 1 FROM jobs WHERE account_id=?1 AND origin!='dream' AND status IN ('queued','running','cancelling'))
-		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.ready, &v.comparing, &v.generating, &v.ownJob, &v.ownBusy); err != nil {
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.ownJob, &v.ownBusy); err != nil {
+			return err
+		}
+		if v.deck, err = s.deck(ctx, tx, account); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
@@ -342,26 +344,42 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err := s.withdraw(ctx, id, stale); err != nil {
 		return err
 	}
-	// The feed's cards and comparisons each stop at their own unseen limit.
-	limit := state.Effective.unseen(v.rules)
-	feedFull, comparisonsFull := limit > 0 && v.ready >= limit, v.comparing >= comparisonUnseen
-	full := func(source string) bool {
-		if source == "comparison" {
-			return comparisonsFull
+	// Each kind's feed cards and the comparisons stop at their own unseen limits; a full kind
+	// leaves the other going, and only comparisons can still use a full kind.
+	kinds := v.kinds(s)
+	limitOf := func(kind string) int { return state.Effective.unseen(v.rules, kind) }
+	readyOf := func(kind string) int {
+		if kind == "video" {
+			return v.deck.Video.Ready
 		}
-		return feedFull
+		return v.deck.Image.Ready
 	}
-	unseen := fmt.Sprintf("Dream waits while %d cards are unseen; judge some to continue", limit)
-	if !feedFull {
+	kindFull := func(kind string) bool { return limitOf(kind) > 0 && readyOf(kind) >= limitOf(kind) }
+	comparisonsFull := v.comparing >= comparisonUnseen
+	var unseen string
+	for _, kind := range kinds {
+		if kindFull(kind) {
+			if unseen != "" {
+				unseen += " and "
+			}
+			unseen += fmt.Sprintf("%d %ss", limitOf(kind), kind)
+		}
+	}
+	if unseen != "" {
+		unseen = "Dream waits while " + unseen + " are unseen; judge some to continue"
+	} else {
 		unseen = fmt.Sprintf("Dream waits while %d comparisons are unseen; judge some to continue", comparisonUnseen)
 	}
-	if feedFull && (comparisonsFull || state.Effective.MixComparisons == 0) {
-		return s.transition(ctx, id, state.Version, waiting, unseen)
+	if comparisonsFull || state.Effective.MixComparisons == 0 {
+		open := slices.DeleteFunc(slices.Clone(kinds), kindFull)
+		if len(kinds) > 0 && len(open) == 0 {
+			return s.transition(ctx, id, state.Version, waiting, unseen)
+		}
+		kinds = open
 	}
 	if len(v.pending) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
 		return s.transition(ctx, id, state.Version, waiting, "All Dream Mix sources are off")
 	}
-	kinds := v.kinds(s)
 	// Kinds with a card already waiting go first.
 	slices.SortStableFunc(kinds, func(x, y string) int {
 		has := func(kind string) bool {
@@ -517,6 +535,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 	}
 	allowance := v.allowance[kind]
+	full := func(source string) bool {
+		if source == "comparison" {
+			return comparisonsFull
+		}
+		return kindFull(kind)
+	}
 	// A pending card too large for what today allows waits for tomorrow while smaller cards go ahead,
 	// as does one on a provider not making the kind now.
 	i := slices.IndexFunc(v.pending, func(c card) bool {
@@ -529,7 +553,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	} else {
 		pending, err = s.propose(ctx, a, state, kind, provider, selected, extra, cards, allowance.available(), catalogue, families,
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full)
-		if errors.Is(err, errNothing) && (feedFull || comparisonsFull) {
+		if errors.Is(err, errNothing) && (kindFull(kind) || comparisonsFull) {
 			return s.transition(ctx, id, state.Version, waiting, unseen)
 		}
 		if errors.Is(err, errNothing) {
@@ -557,7 +581,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return s.wait(ctx, id, state.Version, due, "Dream waits for Studio to be idle before changing the model")
 		}
 	}
-	comparison, lane := pending.Source == "comparison", limit
+	comparison, lane := pending.Source == "comparison", limitOf(kind)
 	if comparison {
 		lane = comparisonUnseen
 	}
@@ -579,7 +603,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		var actual int64
 		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='' WHERE id=?1 AND account_id=?2
 		    AND status='pending' AND (?3=0 OR (SELECT count(*) FROM dream_cards WHERE account_id=?2 AND status IN ('generating','ready')
-		    AND (source='comparison')=?4) < ?3) RETURNING id`, pending.ID, id, lane, comparison).Scan(&actual)
+		    AND (source='comparison')=?4 AND (?4 OR kind=?5)) < ?3) RETURNING id`, pending.ID, id, lane, comparison, pending.Kind).Scan(&actual)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errConflict
 		}
