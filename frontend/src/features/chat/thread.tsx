@@ -13,6 +13,7 @@ import { scrollers, showConversations } from "../shell/pages";
 import { Composer, type Failure } from "./composer";
 import { chatMenu, useOpenChat } from "./list";
 import { Messages } from "./messages";
+import { useUnread } from "./unread";
 
 /** One conversation: header, messages and the message box. Follows new text only while the end is in view. */
 export function Thread(props: { id: string }) {
@@ -25,6 +26,10 @@ export function Thread(props: { id: string }) {
         ? "No chat models are available."
         : undefined;
   const conversation = () => (chat.isSuccess ? chat.data.conversation : undefined);
+  const [unread, dismiss] = useUnread(
+    () => props.id,
+    () => (chat.isSuccess ? chat.data : undefined),
+  );
   const navigate = useNavigate();
   const openChat = useOpenChat();
   const [failure, setFailure] = createSignal<Failure>();
@@ -37,6 +42,17 @@ export function Thread(props: { id: string }) {
   const toEnd = () => {
     scroller.scrollTop = scroller.scrollHeight;
   };
+  const firstUnread = () =>
+    scroller.querySelector<HTMLElement>(`[data-message="${unread()?.first}"]`);
+  // The pill goes once the first new message has scrolled into view.
+  const seenUnread = () => {
+    const el = firstUnread();
+    if (!el) return;
+    const { top } = el.getBoundingClientRect(),
+      view = scroller.getBoundingClientRect();
+    if (top >= view.top && top < view.bottom) dismiss();
+  };
+  createEffect(unread, () => void requestAnimationFrame(seenUnread));
   const size = () => `${scroller.scrollHeight}x${scroller.clientHeight}`;
   createEffect(
     () => props.id,
@@ -51,6 +67,7 @@ export function Thread(props: { id: string }) {
     const follow = new ResizeObserver(() => {
       seen = size();
       if (atEnd) toEnd();
+      seenUnread();
     });
     follow.observe(content);
     follow.observe(scroller);
@@ -66,6 +83,7 @@ export function Thread(props: { id: string }) {
     if (size() !== seen) return;
     atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
     setAway(!atEnd);
+    seenUnread();
   };
   return (
     <div class="flex min-w-0 flex-1 flex-col">
@@ -138,6 +156,25 @@ export function Thread(props: { id: string }) {
             </div>
           </Page>
         </div>
+        <Show when={unread()}>
+          {(u) => (
+            <Button
+              variant="secondary"
+              size="sm"
+              class="absolute top-2 left-1/2 -translate-x-1/2 shadow-md"
+              onClick={() => {
+                firstUnread()?.scrollIntoView({
+                  block: "start",
+                  behavior: reducedMotion.matches ? "auto" : "smooth",
+                });
+                dismiss();
+              }}
+            >
+              {u().count} New
+              <Icon of={ArrowDown} />
+            </Button>
+          )}
+        </Show>
         <Show when={away()}>
           <Button
             variant="secondary"

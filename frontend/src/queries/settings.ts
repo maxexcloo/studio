@@ -149,6 +149,7 @@ export const useSavePreferences = () => {
               ...(patch.appearance && {
                 appearance: { ...p.appearance, ...patch.appearance },
               }),
+              ...(patch.chatRead && { chatRead: { ...p.chatRead, ...patch.chatRead } }),
             }) as StorePreferences,
         ).rollBack,
     ),

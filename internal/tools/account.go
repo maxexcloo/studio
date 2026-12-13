@@ -7,6 +7,7 @@ import (
 	"errors"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
+	"reflect"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -47,7 +48,7 @@ func (s services) setPreferences(ctx context.Context, a store.Account, raw json.
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if args.Changes == (store.Preferences{}) {
+	if reflect.ValueOf(args.Changes).IsZero() {
 		return nil, invalid("name a preference to change")
 	}
 	prefs, err := s.Store.PatchPreferences(ctx, a.ID, args.Changes)

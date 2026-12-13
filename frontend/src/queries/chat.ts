@@ -6,6 +6,7 @@ import { createStore } from "solid-js";
 import { api } from "../api/client";
 import type { ChatConversation, ChatMessage } from "../api/types.gen";
 import { queries } from "../data/core";
+import { relist } from "../data/plugins/chat";
 import {
   chatKeys,
   chatQueries,
@@ -13,7 +14,7 @@ import {
   type Drafts,
   type Thread,
 } from "../data/plugins/chat/queries";
-import { queryClient } from "./client";
+import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
 
 type ChatModel = { id: string; name: string; cloud: boolean };
@@ -153,11 +154,18 @@ export const useRenameChat = () =>
         body: { title: c.title, model: c.model },
       }),
   }));
-export const useDeleteChat = () =>
-  useMutation(() => ({
-    mutationFn: (id: string) =>
-      api.request("DELETE /api/plugins/chat/conversations/{id}", { params: { id } }),
+/** Deletes conversations, each leaving the list at once and coming back if its own delete fails. */
+export const useDeleteChats = () => {
+  const remove = useMutation(() => ({
+    mutationFn: (c: ChatConversation) =>
+      api.request("DELETE /api/plugins/chat/conversations/{id}", { params: { id: c.id } }),
   }));
+  const each = optimistic(remove, (c) => {
+    relist(queryClient, c.id);
+    return () => relist(queryClient, c.id, c);
+  });
+  return { mutate: (list: ChatConversation[]) => Promise.allSettled(list.map(each)) };
+};
 
 /** A new conversation's title: the first line of its first message. */
 export const titleFrom = (message: string) => {

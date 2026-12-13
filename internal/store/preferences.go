@@ -13,6 +13,12 @@ import (
 type Preferences struct {
 	// Appearance holds the header's Appearance settings; a patch changes only the settings it sets.
 	Appearance *Appearance `json:"appearance,omitempty"`
+	// ChatRead is where each conversation was last viewed, by its ID, so unread chats follow the
+	// account across devices; a patch changes only the conversations it names.
+	ChatRead map[string]ChatRead `json:"chatRead,omitempty"`
+	// ChatReadFrom is when unread tracking began, in milliseconds: a conversation never viewed is
+	// unread only for what changed after it.
+	ChatReadFrom int64 `json:"chatReadFrom,omitempty"`
 	// Enhance is the Improve Prompt style that rewrites the account's prompts before they run,
 	// unless a run chooses its own; unset or off sends them as written.
 	Enhance string `json:"enhance,omitempty"`
@@ -22,6 +28,12 @@ type Preferences struct {
 	PromptHistory *bool `json:"promptHistory,omitempty"`
 	// TileCaptions shows captions on gallery tiles; unset means off.
 	TileCaptions *bool `json:"tileCaptions,omitempty"`
+}
+
+// ChatRead is a conversation as last viewed: its update time in milliseconds and its last message.
+type ChatRead struct {
+	At      int64 `json:"at"`
+	Message int64 `json:"message"`
 }
 
 // Appearance is how the app looks for the account; each unset setting takes its default.

@@ -22,26 +22,19 @@ export async function createChat(api: APIRequestContext, prefix: string) {
   return { id, title };
 }
 
-/** Opens a chat from the list by searching its title; phones slide the list in first. */
+/** Opens a chat from the list by searching its title; phones open the list sheet first. */
 export async function openChat(page: Page, title: string) {
   await open(page, "/chat");
   if (isPhone(page)) {
     await page.getByRole("button", { name: "Chats", exact: true }).click();
-    await landed(page, "Conversations");
+    await expect(page.getByRole("dialog", { name: "Chats", exact: true })).toBeVisible();
   }
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
   await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(title);
   await chats.getByText(title, { exact: true }).click();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
-  await landed(page, "Chat");
+  await expect(page.getByRole("dialog", { name: "Chats", exact: true })).toBeHidden();
 }
-
-/**
- * Waits for the phone pager's slide to a page to finish: a click scrolling into view mid-slide
- * stops it, and Chromium then snaps back to the page it came from.
- */
-const landed = (page: Page, name: string) =>
-  expect(page.getByRole("region", { name, exact: true })).toBeInViewport({ ratio: 1 });
 
 /** Opens an empty chat. */
 export async function newChat(page: Page) {

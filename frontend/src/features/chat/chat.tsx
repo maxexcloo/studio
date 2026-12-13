@@ -2,25 +2,44 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, Errored, Loading, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { chatItems, useChats, useDeleteChat, useRenameChat } from "../../queries/chat";
+import { chatItems, useChats, useDeleteChats, useRenameChat } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { LoadingState } from "../../ui/empty";
 import { DialogFooter, Modal } from "../../ui/modal";
+import { Sheet } from "../../ui/sheet";
 import { TextField } from "../../ui/text-field";
+import { conversationsOpen, showConversations } from "../shell/pages";
 import { current, deleting, renaming, setCurrent, setDeleting, setRenaming } from "./current";
 import { handover } from "./links";
-import { ChatList } from "./list";
+import { ChatList, ChatTools } from "./list";
+import { selecting, setSelected, setSelecting } from "./selection";
 import { Thread } from "./thread";
 
-/** Chat: the list beside the thread on desktop; on phones the list is the pager page to the left. */
+/** Chat: the list in a panel beside the thread on desktop; on phones a sheet from the thread's Chats button. */
 export default function Chat() {
   return (
     <div class="flex h-full">
       <Show when={desktop()}>
-        <aside class="flex w-72 shrink-0 flex-col border-r border-separator pr-3 pb-4 pl-(--page-inset)">
+        <aside
+          aria-label="Chats"
+          class="my-2 ml-(--page-inset) flex w-80 shrink-0 flex-col rounded-lg border border-border bg-surface p-3"
+        >
           <ChatList />
         </aside>
+      </Show>
+      <Show when={!desktop()}>
+        <Sheet
+          open={conversationsOpen()}
+          onOpenChange={showConversations}
+          title="Chats"
+          actions={<ChatTools />}
+          tall
+        >
+          <div class="flex h-full flex-col">
+            <ChatList sheet />
+          </div>
+        </Sheet>
       </Show>
       <Loading fallback={<LoadingState label="Loading Chat" />}>
         <Open />
@@ -77,7 +96,7 @@ function Open() {
 
 function Dialogs() {
   const rename = useRenameChat();
-  const remove = useDeleteChat();
+  const remove = useDeleteChats();
   const navigate = useNavigate();
   const [title, setTitle] = createSignal(() => renaming()?.title ?? "");
   const save = () => {
@@ -117,19 +136,31 @@ function Dialogs() {
       <Confirm
         open={!!deleting()}
         onOpenChange={(open) => !open && setDeleting(undefined)}
-        title={`Delete ${deleting()?.title ?? "Chat"}`}
+        title={
+          deleting()?.length === 1
+            ? `Delete ${deleting()![0].title}`
+            : `Delete ${deleting()?.length} Chats`
+        }
         action="Delete"
         danger
         onConfirm={() => {
-          const c = deleting()!;
-          remove.mutate(c.id);
-          if (current() === c.id) {
+          const list = deleting()!;
+          if (list.some((c) => c.id === current())) {
             setCurrent(undefined);
             navigate("/chat", { replace: true });
           }
+          void remove.mutate(list).then((results) => {
+            if (!selecting()) return;
+            const failed = list.filter((_, i) => results[i].status === "rejected");
+            setSelected(new Set(failed.map((c) => c.id)));
+            if (!failed.length) setSelecting(false);
+          });
         }}
       >
-        The chat and its messages are deleted. Results it made stay in your gallery.
+        {deleting()?.length === 1
+          ? "The chat and its messages are"
+          : "The chats and their messages are"}{" "}
+        deleted. Results {deleting()?.length === 1 ? "it" : "they"} made stay in your gallery.
       </Confirm>
     </>
   );
