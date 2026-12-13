@@ -105,6 +105,7 @@ export function Menu(props: {
 }) {
   const [open, setOpen] = createSignal(false);
   useBack(open, () => setOpen(false));
+  let content: HTMLElement | undefined;
   return (
     <DropdownMenu
       open={open()}
@@ -115,7 +116,15 @@ export function Menu(props: {
       <DropdownMenu.Trigger as={props.trigger} />
       <DropdownMenu.Portal>
         <DropdownMenu.Content
+          ref={content}
           aria-label={props.label}
+          // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
+          // dialog it opened, so focus goes straight back there.
+          onCloseAutoFocus={() => {
+            const at = document.activeElement;
+            if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
+              queueMicrotask(() => at.focus({ preventScroll: true }));
+          }}
           class="dropdown__popover popover z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52 overflow-y-auto"
         >
           <div class="menu p-1">
