@@ -104,6 +104,17 @@ export const usePurge = () =>
 /** Creates the item's public share page, or returns the one it has. */
 export const shareLink = async (id: number) =>
   (await api.request("POST /api/media/{id}/shares", { params: { id: String(id) } })).url;
+/** Revokes every public share page of the item; resolves to how many it had. */
+export const revokeShares = async (id: number) => {
+  const params = { id: String(id) };
+  const shares = (await api.request("GET /api/media/{id}/shares", { params })) ?? [];
+  await Promise.all(
+    shares.map((s) =>
+      api.request("DELETE /api/media/{id}/shares/{share}", { params: { ...params, share: s.id } }),
+    ),
+  );
+  return shares.length;
+};
 export const useImportUrl = () =>
   useMutation(() => ({
     mutationFn: (url: string) => api.request("POST /api/media/import/url", { body: { url } }),
