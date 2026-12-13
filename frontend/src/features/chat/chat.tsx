@@ -7,43 +7,34 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { LoadingState } from "../../ui/empty";
 import { DialogFooter, Modal } from "../../ui/modal";
-import { Sheet } from "../../ui/sheet";
 import { TextField } from "../../ui/text-field";
-import { conversationsOpen, showConversations } from "../shell/pages";
 import { current, deleting, renaming, setCurrent, setDeleting, setRenaming } from "./current";
 import { handover } from "./links";
-import { ChatList, ChatTools } from "./list";
+import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
 import { Thread } from "./thread";
 
-/** Chat: the list in a panel beside the thread on desktop; on phones a sheet from the thread's Chats button. */
+/** Chat: the list as a sidebar beside the thread on desktop; on phones the list is the home and the thread opens over it. */
 export default function Chat() {
+  const location = useLocation();
+  const list = () => !desktop() && location.pathname === "/chat" && !handover();
   return (
     <div class="flex h-full">
       <Show when={desktop()}>
-        <aside
-          aria-label="Chats"
-          class="my-2 ml-(--page-inset) flex w-80 shrink-0 flex-col rounded-lg border border-border bg-surface p-3"
-        >
+        <aside aria-label="Chats" class="flex w-72 shrink-0 flex-col border-r border-separator p-3">
           <ChatList />
         </aside>
       </Show>
-      <Show when={!desktop()}>
-        <Sheet
-          open={conversationsOpen()}
-          onOpenChange={showConversations}
-          title="Chats"
-          actions={<ChatTools />}
-          tall
-        >
-          <div class="flex h-full flex-col">
-            <ChatList sheet />
-          </div>
-        </Sheet>
+      <Show when={list()}>
+        <div class="flex min-w-0 flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">
+          <ChatList />
+        </div>
       </Show>
-      <Loading fallback={<LoadingState label="Loading Chat" />}>
-        <Open />
-      </Loading>
+      <Show when={!list()}>
+        <Loading fallback={<LoadingState label="Loading Chat" />}>
+          <Open />
+        </Loading>
+      </Show>
       <Dialogs />
     </div>
   );
@@ -64,9 +55,9 @@ function Open() {
   });
   const id = () =>
     handover() ? "new" : (linked() ?? current() ?? chatItems(chats.data)[0]?.id ?? "new");
-  // A bare `/chat` takes the address of the chat it shows.
+  // A bare `/chat` takes the address of the chat it shows; on phones it is the list.
   createEffect(
-    () => (location.pathname === "/chat" ? id() : undefined),
+    () => (location.pathname === "/chat" && (desktop() || handover()) ? id() : undefined),
     (chat) => {
       if (chat) navigate(`/chat/${chat}`, { replace: true, scroll: false });
     },

@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowDown, Ellipsis, MessageSquarePlus, PanelLeft } from "lucide";
+import { ArrowDown, ArrowLeft, Ellipsis, MessageSquarePlus } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { useChat, useChatModels } from "../../queries/chat";
@@ -9,8 +9,9 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
-import { scrollers, showConversations } from "../shell/pages";
+import { scrollers } from "../shell/pages";
 import { Composer, type Failure } from "./composer";
+import { setHandover } from "./links";
 import { chatMenu, useOpenChat } from "./list";
 import { Messages } from "./messages";
 import { useUnread } from "./unread";
@@ -92,9 +93,12 @@ export function Thread(props: { id: string }) {
           variant="ghost"
           label="Chats"
           class="-ml-2 md:hidden"
-          onClick={() => showConversations(true)}
+          onClick={() => {
+            setHandover(undefined);
+            navigate("/chat");
+          }}
         >
-          <Icon of={PanelLeft} />
+          <Icon of={ArrowLeft} />
         </Button>
         <h2 class="min-w-0 flex-1 truncate text-center text-base font-medium md:text-left">
           {props.id === "new" ? "New Chat" : (conversation()?.title ?? "")}

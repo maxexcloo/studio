@@ -21,7 +21,6 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { SelectionBar } from "../../ui/selection-bar";
 import { TextField } from "../../ui/text-field";
-import { showConversations } from "../shell/pages";
 import { current, setDeleting, setRenaming } from "./current";
 import { setHandover } from "./links";
 import {
@@ -65,12 +64,11 @@ export function useOpenChat() {
   return (id: string) => {
     setHandover(undefined);
     navigate(`/chat/${id}`);
-    showConversations(false);
   };
 }
 
-/** Select and New Chat, in the list's header on desktop and the sheet's on phones. */
-export function ChatTools() {
+/** Select and New Chat, in the list's header. */
+function ChatTools() {
   const openChat = useOpenChat();
   return (
     <>
@@ -88,8 +86,8 @@ export function ChatTools() {
   );
 }
 
-/** Conversations newest first, searchable over titles and messages; the sheet gives phones its title and tools. */
-export function ChatList(props: { open?: string; sheet?: boolean }) {
+/** Conversations newest first, searchable over titles and messages. */
+export function ChatList() {
   const [typed, setTyped] = createSignal("");
   const [q, setQ] = createSignal("");
   let timer = 0;
@@ -103,12 +101,10 @@ export function ChatList(props: { open?: string; sheet?: boolean }) {
   onCleanup(exitSelecting);
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-2">
-      <Show when={!props.sheet}>
-        <div class="flex h-9 shrink-0 items-center gap-1 pl-1">
-          <h2 class="flex-1 text-base font-medium">Chats</h2>
-          <ChatTools />
-        </div>
-      </Show>
+      <div class="flex h-9 shrink-0 items-center gap-1 pl-1">
+        <h2 class="flex-1 text-base font-medium">Chats</h2>
+        <ChatTools />
+      </div>
       <TextField
         label="Search Chats"
         hideLabel
@@ -123,7 +119,7 @@ export function ChatList(props: { open?: string; sheet?: boolean }) {
         class="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain px-2"
       >
         <Loading fallback={<LoadingState label="Loading Chats" />}>
-          <Rows q={q()} open={props.open} />
+          <Rows q={q()} />
         </Loading>
       </nav>
       <Show when={selecting()}>
@@ -132,7 +128,10 @@ export function ChatList(props: { open?: string; sheet?: boolean }) {
           count={selected().size}
           onExit={exitSelecting}
           select={[
-            { label: "All", onSelect: () => setSelected(new Set(all().map((c) => c.id))) },
+            {
+              label: "All",
+              onSelect: () => setSelected(new Set(all().map((c) => c.id))),
+            },
             { label: "None", onSelect: () => setSelected(new Set<string>()) },
           ]}
         >
@@ -153,7 +152,7 @@ export function ChatList(props: { open?: string; sheet?: boolean }) {
   );
 }
 
-function Rows(props: { q: string; open?: string }) {
+function Rows(props: { q: string }) {
   const navigate = useNavigate();
   const openChat = useOpenChat();
   const chats = useChats(() => props.q);
@@ -174,7 +173,7 @@ function Rows(props: { q: string; open?: string }) {
               type="button"
               onClick={() => (selecting() ? toggleSelected(c.id) : openChat(c.id))}
               aria-pressed={selecting() ? (selected().has(c.id) ? "true" : "false") : undefined}
-              aria-current={!selecting() && c.id === (props.open ?? current()) ? "page" : undefined}
+              aria-current={!selecting() && c.id === current() ? "page" : undefined}
               class={[
                 "flex min-h-14 w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-default aria-[current]:bg-default aria-pressed:bg-default md:min-h-12",
                 selecting() ? "pr-2" : "pr-12",

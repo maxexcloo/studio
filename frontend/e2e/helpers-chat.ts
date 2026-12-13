@@ -1,7 +1,7 @@
 // Chat in the Solid app: it has no address per chat, so a chat is opened from its list.
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, isPhone, open, unique } from "./fixtures";
+import { expect, open, unique } from "./fixtures";
 
 export const messageBox = (page: Page) =>
   page.getByRole("textbox", { name: "Message", exact: true });
@@ -22,18 +22,13 @@ export async function createChat(api: APIRequestContext, prefix: string) {
   return { id, title };
 }
 
-/** Opens a chat from the list by searching its title; phones open the list sheet first. */
+/** Opens a chat from the list by searching its title; on phones the list is the chat home. */
 export async function openChat(page: Page, title: string) {
   await open(page, "/chat");
-  if (isPhone(page)) {
-    await page.getByRole("button", { name: "Chats", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Chats", exact: true })).toBeVisible();
-  }
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
   await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(title);
   await chats.getByText(title, { exact: true }).click();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Chats", exact: true })).toBeHidden();
 }
 
 /** Opens an empty chat. */

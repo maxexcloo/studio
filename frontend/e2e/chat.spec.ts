@@ -1,4 +1,4 @@
-import { chatRuns, expect, isPhone, open, solidPng, test, unique, upload } from "./fixtures";
+import { chatRuns, expect, open, solidPng, test, unique, upload } from "./fixtures";
 import { pick } from "./helpers";
 import { createChat, log, messageBox, newChat, openChat, say, send } from "./helpers-chat";
 
@@ -73,7 +73,6 @@ test("Chat search finds a chat by what its reply said @shared", async ({ page, r
     .toBe("assistant");
 
   await open(page, "/chat");
-  if (isPhone(page)) await page.getByRole("button", { name: "Chats", exact: true }).click();
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
   const search = page.getByRole("textbox", { name: "Search Chats", exact: true });
   await search.fill(word.toLowerCase());
@@ -81,6 +80,26 @@ test("Chat search finds a chat by what its reply said @shared", async ({ page, r
   await expect(chats.getByRole("button").filter({ hasText: /Fixture Chat$/ })).toHaveCount(1);
   await search.fill(`${word} nowhere`);
   await expect(chats.getByText("No matches.", { exact: true })).toBeVisible();
+});
+
+test("The chat list stays beside the thread on desktop and opens it over the list on phones", async ({
+  page,
+  request,
+}) => {
+  const { title } = await createChat(request, unique("Sidebar"));
+  await openChat(page, title);
+  const chats = page.getByRole("navigation", { name: "Chats", exact: true });
+  if (page.viewportSize()!.width < 600) {
+    await expect(chats).toBeHidden();
+    await page.getByRole("button", { name: "Chats", exact: true }).click();
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(chats).toBeVisible();
+  } else {
+    await expect(chats.getByRole("button", { name: new RegExp(`^${title} `) })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  }
 });
 
 test("Typing @ in a chat message offers saved people and Enter picks one, not Send @shared", async ({
