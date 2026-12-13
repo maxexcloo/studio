@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -77,6 +78,8 @@ type run struct {
 	previews map[int]Preview
 	// timedOut is set when the run went its kind's deadline without a word from Radiance.
 	timedOut bool
+	// saved is when the run's progress was last written, which happens at most every progressEvery.
+	saved time.Time
 	// heard is when Radiance last reported on the run, in Unix nanoseconds.
 	heard atomic.Int64
 	// lapsed ends once the run goes its deadline without a word from Radiance, or Studio stops; a
@@ -245,6 +248,13 @@ func (q *Queue) Drain(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// Running lists the jobs whose runs have not returned.
+func (q *Queue) Running() []int64 {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return slices.Sorted(maps.Keys(q.active))
 }
 
 // launch starts a job's run, or returns nil and leaves a queued Radiance job waiting while its

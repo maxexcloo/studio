@@ -550,8 +550,13 @@ func truncateWhy(text, fallback string) string {
 }
 
 func (s *service) chat(ctx context.Context, instruction string) (string, error) {
-	reply, err := s.Radiance.Chat(ctx, s.Models.Vision, []radiance.ChatMessage{{Role: "user", Content: instruction}}, nil, nil)
-	return reply.Content, err
+	var text string
+	err := s.Background.Do(ctx, radiance.Text, s.Models.Vision, func(ctx context.Context) error {
+		reply, err := s.Radiance.Chat(ctx, s.Models.Vision, []radiance.ChatMessage{{Role: "user", Content: instruction}}, nil, nil)
+		text = reply.Content
+		return err
+	})
+	return text, err
 }
 
 // Reviews: a result whose review keeps failing is set aside after reviewAttempts, retrying after

@@ -101,8 +101,8 @@ type GalleryFacets struct {
 }
 
 // Facets keeps each result until the account's media revision moves. Reading the revision first
-// means a kept result is never older than it. Collections and comparisons change apart from
-// media, so facets filtered by them are always read afresh.
+// means a kept result is never older than it. Collections, comparisons, viewed and review marks
+// and searched text change apart from the revision, so facets filtered by them are always read afresh.
 func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter) (GalleryFacets, error) {
 	var revision int64
 	if err := s.read.QueryRowContext(ctx, "SELECT coalesce(max(revision), 0) FROM media_revisions WHERE account_id = ?", account).Scan(&revision); err != nil {
@@ -112,7 +112,7 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		Account int64
 		Filter  GalleryFilter
 	}{account, filter})
-	keep := filter.Collection == "" && filter.Comparison == ""
+	keep := filter.Collection == "" && filter.Comparison == "" && filter.Viewed == nil && filter.Review == "" && filter.Search == ""
 	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
 		return hit.value, nil
 	}
