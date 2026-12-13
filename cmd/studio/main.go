@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -112,7 +113,7 @@ var errRestart = errors.New("restart")
 
 // serve runs Studio. Given settings, the app settings stored in its database fill what the file
 // leaves out of cfg.
-func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings) error {
+func serve(ctx context.Context, cfg config.Config, open func(context.Context, string) (*store.Store, error), settings *httpapi.Settings) (err error) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -159,12 +160,29 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
 	providers := queue.RadianceProviders(client, time.Second)
 	providers["upscale"] = queue.NewUpscale(db, files, client, time.Second)
-	jobCtx, stopJobs := context.WithCancel(context.Background())
-	jobs := queue.New(jobCtx, db, files, hub, providers)
+	jobs := queue.New(ctx, db, files, hub, providers)
 	jobs.AutoRetry(time.Duration(cfg.Generation.RetryDelay)*time.Second, cfg.Generation.RetryAttempts)
+	// A job Radiance holds resumes from its ID after a restart, so stopping cancels job work too.
+	tasks := &taskGroup{running: map[string]int{}}
+	var server *http.Server
 	defer func() {
-		stopJobs()
-		jobs.Wait()
+		stop()
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		finished := make(chan struct{})
+		go func() {
+			tasks.wg.Wait()
+			jobs.Wait()
+			close(finished)
+		}()
+		if server != nil {
+			err = errors.Join(err, server.Shutdown(shutdown))
+		}
+		select {
+		case <-finished:
+		case <-shutdown.Done():
+			slog.Warn("Studio stopping with work still running", "tasks", tasks.names(), "jobs", jobs.Running())
+		}
 	}()
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
@@ -174,7 +192,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if a := cfg.Agent; a != nil && a.URL != "" {
 		services.Agent = agent.NewClient(a.URL, a.APIKey)
 	} else if a != nil {
-		services.Agent, err = agent.Start(jobCtx, agent.Config{MaxBytes: agent.MaxBytes, Fleet: a.RadianceConfig,
+		services.Agent, err = agent.Start(ctx, agent.Config{MaxBytes: agent.MaxBytes, Fleet: a.RadianceConfig,
 			Directories: map[string]string{"loras": a.LoRADir, "models": a.ModelDir},
 			Sources:     agent.Sources(a.CivitaiToken, a.HFToken)})
 		if err != nil {
@@ -211,29 +229,24 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if cfg.Shares != nil {
 		shareKey = []byte(cfg.Shares.SigningKey)
 	}
-	server := newServer(ctx, cfg.Server.Address(), httpapi.API{
+	server = newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Version: version,
 		ShareKey: shareKey, Settings: settings, Agent: services.Agent != nil,
 	})
-	var tasks sync.WaitGroup
 	if described != nil {
-		tasks.Go(func() { described.Run(ctx) })
+		tasks.Go("describe", func() { described.Run(ctx) })
 	}
-	tasks.Go(func() { files.Reap(ctx) })
-	tasks.Go(func() { files.Measure(ctx) })
-	tasks.Go(func() { files.MeasureDimensions(ctx) })
-	tasks.Go(func() { files.MakeDisplays(ctx) })
-	tasks.Go(func() { pushService.Run(ctx) })
-	for _, part := range enabled {
+	tasks.Go("reap", func() { files.Reap(ctx) })
+	tasks.Go("measure", func() { files.Measure(ctx) })
+	tasks.Go("measure dimensions", func() { files.MeasureDimensions(ctx) })
+	tasks.Go("make displays", func() { files.MakeDisplays(ctx) })
+	tasks.Go("push", func() { pushService.Run(ctx) })
+	for name, part := range enabled {
 		for _, task := range part.Tasks {
-			tasks.Go(func() { task(ctx) })
+			tasks.Go(name, func() { task(ctx) })
 		}
 	}
-	defer func() {
-		stop()
-		tasks.Wait()
-	}()
 	listener, err := net.Listen("tcp", cfg.Server.Address())
 	if err != nil {
 		return err
@@ -247,13 +260,37 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 			return err
 		}
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		err := server.Shutdown(shutdown)
-		jobs.Drain(shutdown)
-		return err
 	}
 	return nil
+}
+
+// taskGroup runs Studio's background work by name, so a stop that runs out of time can say what is left.
+type taskGroup struct {
+	wg      sync.WaitGroup
+	mu      sync.Mutex
+	running map[string]int
+}
+
+func (t *taskGroup) Go(name string, task func()) {
+	t.mu.Lock()
+	t.running[name]++
+	t.mu.Unlock()
+	t.wg.Go(func() {
+		defer func() {
+			t.mu.Lock()
+			if t.running[name]--; t.running[name] == 0 {
+				delete(t.running, name)
+			}
+			t.mu.Unlock()
+		}()
+		task()
+	})
+}
+
+func (t *taskGroup) names() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Sorted(maps.Keys(t.running))
 }
 
 // checkStored checks the file with the settings stored in its database, if there is one yet, as
