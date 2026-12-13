@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"slices"
@@ -60,16 +61,43 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 	b := builder{kind: "image", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": {width: 1024, height: 1024}},
 		steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "1.5", Never: true}}}}}
-	seen := map[string]bool{}
-	for range 50 {
-		seen[b.aspect("m")] = true
+	shapeOf := func() any {
+		params := map[string]any{}
+		b.aspect("m", params)
+		return cmp.Or(params["size"], params["target"])
 	}
-	if !seen[""] || !seen["832x1248"] || len(seen) != 2 {
+	seen := map[any]bool{}
+	for range 50 {
+		seen[shapeOf()] = true
+	}
+	if !seen[nil] || !seen["832x1248"] || len(seen) != 2 {
 		t.Fatalf("new ideas should keep the model's shape or go portrait, never landscape: %v", seen)
 	}
 	b.provider = store.ProviderCloud
-	if got := b.aspect("m"); got != "" {
-		t.Fatalf("cloud ideas keep their own shape: %q", got)
+	if got := shapeOf(); got != nil {
+		t.Fatalf("cloud ideas keep their own shape: %v", got)
+	}
+
+	// A clip leans to the shapes Taste learnt the person likes, as an aspect ratio Radiance sizes.
+	b = builder{kind: "video", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": {width: 1344, height: 768}},
+		steering: taste.Steering{On: true, Shapes: map[string]float64{"0.67": 8.75, "0.56": 5, "0.75": 1, "1.75": 1}}}
+	counts := map[string]int{}
+	for range 1000 {
+		params := map[string]any{}
+		b.aspect("m", params)
+		target, _ := params["target"].(map[string]string)
+		counts[cmp.Or(target["aspect_ratio"], "own")]++
+	}
+	if counts["2:3"]+counts["9:16"] < 650 || counts["2:3"] < counts["9:16"] || counts["own"] > 200 || counts["3:2"] > 100 || len(counts) != 5 {
+		t.Fatalf("clips should be mostly 2:3 and 9:16: %v", counts)
+	}
+}
+
+func TestAspectRatioReadsAShapeAsRadianceDoes(t *testing.T) {
+	for ratio, want := range map[float64]string{0.67: "2:3", 0.56: "9:16", 0.75: "3:4", 1.5: "3:2", 1.75: "7:4", 1.78: "16:9", 1: "1:1"} {
+		if got := aspectRatio(ratio); got != want {
+			t.Errorf("aspectRatio(%v) = %s, want %s", ratio, got, want)
+		}
 	}
 }
 

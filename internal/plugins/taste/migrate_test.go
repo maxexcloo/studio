@@ -85,7 +85,7 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(p.Phrases(), []string{"Clown", "neon"}) || len(p.Likes.Refs) != 5 || len(p.Dislikes.Refs) != 3 {
+	if !slices.Equal(p.Phrases(), []string{"Clown", "neon"}) || len(p.Likes.Refs) != 5 || len(p.Dislikes.Refs) != 3 || p.Shapes["0.67"] != 1 {
 		t.Fatalf("picks or exclusions not kept: %+v", p)
 	}
 }

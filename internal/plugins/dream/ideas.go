@@ -477,8 +477,8 @@ func (b builder) idea() (card, error) {
 	if b.steering.On && b.kind == "image" && !onCloud {
 		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.rng.Float64(), b.mix)
 	}
-	if size := b.aspect(in.Model); size != "" && !onCloud {
-		params["size"] = size
+	if !onCloud {
+		b.aspect(in.Model, params)
 	}
 	if len(params) > 0 {
 		in.Params = params
@@ -568,34 +568,75 @@ func (b builder) character(in *inputs) (string, error) {
 	return "Featuring " + p.name + ". " + sentence(p.description), nil
 }
 
-// aspect is a new image idea's size, drawn from the model's own shape, landscape, portrait and the
-// shapes the person likes, leaving out those they never want, at about the model's own pixels; ""
-// keeps the model's own.
-func (b builder) aspect(model string) string {
+// aspect sets a new idea's shape, drawn from the model's own, landscape, portrait and the shapes
+// the person likes or Taste learnt they like, each weighted by its learnt score and how they mark
+// it, leaving out those they never want: an image's size at about the model's own pixels, or a
+// clip's target aspect ratio, from which Radiance makes the model's canvas. The model's own shape
+// sets nothing.
+func (b builder) aspect(model string, params map[string]any) {
 	own := b.shapes[model]
-	if b.kind != "image" || b.provider != store.ProviderRadiance || own.width <= 0 || own.height <= 0 {
-		return ""
+	if b.provider != store.ProviderRadiance || own.width <= 0 || own.height <= 0 {
+		return
 	}
-	shapes := []float64{float64(own.width) / float64(own.height), 3. / 2, 2. / 3}
+	name := func(ratio float64) string { return strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64) }
+	ratios := []float64{float64(own.width) / float64(own.height), 3. / 2, 2. / 3}
 	for _, ref := range b.steering.Likes.Refs {
-		if ratio, err := strconv.ParseFloat(ref.ID, 64); ref.Kind == "shapes" && err == nil && ratio >= .25 && ratio <= 4 {
-			shapes = append(shapes, ratio)
+		if ratio, err := strconv.ParseFloat(ref.ID, 64); ref.Kind == "shapes" && err == nil {
+			ratios = append(ratios, ratio)
 		}
 	}
-	shapes = slices.DeleteFunc(shapes, func(ratio float64) bool {
-		return b.steering.Lean("shapes", strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64)) == 0
-	})
-	if len(shapes) == 0 {
-		return ""
+	for _, learnt := range slices.Sorted(maps.Keys(b.steering.Shapes)) {
+		if ratio, err := strconv.ParseFloat(learnt, 64); err == nil {
+			ratios = append(ratios, ratio)
+		}
 	}
-	ratio := shapes[b.rng.IntN(len(shapes))]
+	var shapes, weights []float64
+	seen := map[string]bool{}
+	total := 0.0
+	for _, ratio := range ratios {
+		key := name(ratio)
+		weight := (1 + b.steering.Shapes[key]) * b.steering.Lean("shapes", key)
+		if ratio < .25 || ratio > 4 || seen[key] || weight <= 0 {
+			continue
+		}
+		seen[key] = true
+		shapes, weights, total = append(shapes, ratio), append(weights, weight), total+weight
+	}
+	if len(shapes) == 0 {
+		return
+	}
+	ratio, draw := shapes[0], b.rng.Float64()*total
+	for i, weight := range weights {
+		if ratio = shapes[i]; draw < weight {
+			break
+		}
+		draw -= weight
+	}
+	if name(ratio) == name(float64(own.width)/float64(own.height)) {
+		return
+	}
+	if b.kind == "video" {
+		params["target"] = map[string]string{"aspect_ratio": aspectRatio(ratio)}
+		return
+	}
 	area := float64(own.width * own.height)
 	width := math.Floor(math.Sqrt(area*ratio)/16) * 16
 	height := math.Floor(area/width/16) * 16
-	if width < 16 || height < 16 || int(width) == own.width && int(height) == own.height {
-		return ""
+	if width >= 16 && height >= 16 && (int(width) != own.width || int(height) != own.height) {
+		params["size"] = fmt.Sprintf("%dx%d", int(width), int(height))
 	}
-	return fmt.Sprintf("%dx%d", int(width), int(height))
+}
+
+// aspectRatio writes a shape as Radiance's w:h, the nearest with a height of at most 16.
+func aspectRatio(ratio float64) string {
+	width, height, miss := 1, 1, math.Inf(1)
+	for h := 1; h <= 16; h++ {
+		w := max(1, int(math.Round(ratio*float64(h))))
+		if off := math.Abs(float64(w)/float64(h) - ratio); off < miss-1e-9 {
+			width, height, miss = w, h, off
+		}
+	}
+	return fmt.Sprintf("%d:%d", width, height)
 }
 
 func (b builder) projectIdea(p project) (card, error) {
