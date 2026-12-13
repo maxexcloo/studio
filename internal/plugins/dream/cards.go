@@ -71,7 +71,12 @@ type cardPage struct {
 	NextCursor string `json:"nextCursor,omitempty"`
 }
 
-// cards is the Dream feed: the ready cards but comparisons, which wait in their own queue; the
+// apart holds a card out of the Dream feed for its own queue: a comparison, or any card with more
+// than one result to choose between, such as a series. The feed deals one result per card.
+const apart = `(c.source='comparison' OR (SELECT count(*) FROM dream_jobs d JOIN media m ON m.job_id=d.job_id
+	WHERE d.card_id=c.id AND d.active=1 AND m.deleted_at IS NULL)>1)`
+
+// cards is the Dream feed: the ready cards but those apart, which wait in the comparisons queue; the
 // unfinished ones are counted apart.
 func (s *service) cards(w http.ResponseWriter, r *http.Request, a store.Account) {
 	s.cardsView(w, r, a, "active", 0)
@@ -142,8 +147,8 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'aiScore',m.ai_score,'aiNote',m.ai_note) ORDER BY m.media_id)
 		FROM dream_members m WHERE m.card_id=c.id)
 		FROM dream_cards c WHERE c.account_id=?1 AND (?2='' OR c.kind=?2)
-		AND (CASE ?3 WHEN 'active' THEN c.status='ready' AND c.id>?5 AND c.source!='comparison'
-			WHEN 'comparisons' THEN c.status IN ('pending','generating','ready') AND c.id>?5 AND c.source='comparison'
+		AND (CASE ?3 WHEN 'active' THEN c.status='ready' AND c.id>?5 AND NOT `+apart+`
+			WHEN 'comparisons' THEN c.id>?5 AND (c.status='ready' AND `+apart+` OR c.status IN ('pending','generating') AND c.source='comparison')
 			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
 		ORDER BY CASE WHEN ?3='comparisons' THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
 	if err != nil {

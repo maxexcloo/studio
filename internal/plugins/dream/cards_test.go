@@ -8,12 +8,16 @@ import (
 	"testing"
 )
 
-func TestComparisonsStayOutOfTheFeed(t *testing.T) {
+func TestComparisonsAndSetsStayOutOfTheFeed(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	var comparison int64
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		comparison = comparisonCard(t, tx, a.ID, "ready", "", 0, nil)
+		set := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil, nil})
+		if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET format='set',source='series' WHERE id=?", set); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source)
 			VALUES (?,'single','image','ready','reef','x',0,'explore')`, a.ID)
 		return err
@@ -41,8 +45,15 @@ func TestComparisonsStayOutOfTheFeed(t *testing.T) {
 	queue := read(func(w *httptest.ResponseRecorder) {
 		s.comparisons(w, httptest.NewRequestWithContext(ctx, "GET", "/comparisons", nil), a)
 	})
-	if !slices.Equal(feed, []string{"explore"}) || !slices.Equal(queue, []string{"comparison"}) {
-		t.Fatalf("the feed should hold generations and the queue comparison %d: %v, %v", comparison, feed, queue)
+	if !slices.Equal(feed, []string{"explore"}) || !slices.Equal(queue, []string{"comparison", "series"}) {
+		t.Fatalf("the feed should hold single results and the queue comparison %d and the set: %v, %v", comparison, feed, queue)
+	}
+	var counts deckCounts
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { counts, err = s.deck(ctx, tx, a.ID); return }); err != nil {
+		t.Fatal(err)
+	}
+	if counts.Image.Ready != 1 || counts.Image.Comparisons != 2 {
+		t.Fatalf("the counts should match the feed and the queue: %+v", counts.Image)
 	}
 }
 
