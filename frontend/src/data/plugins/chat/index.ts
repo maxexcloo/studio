@@ -26,7 +26,7 @@ const inPages = (list: List | undefined, change: (items: Conversation[]) => Conv
  * Drops a conversation from every loaded page of the list and of each search, and when it changed
  * puts it first in the list and back in place in a search, whose query decides what it holds.
  */
-function relist(client: QueryClient, id: string, changed?: Conversation) {
+export function relist(client: QueryClient, id: string, changed?: Conversation) {
   client.setQueriesData<List>({ queryKey: chatKeys.search() }, (list) =>
     inPages(list, (items) =>
       items.flatMap((each) => (each.id !== id ? [each] : changed ? [changed] : [])),

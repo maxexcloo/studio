@@ -2,7 +2,6 @@ import { Film, Image, MessageSquare, WandSparkles } from "lucide";
 import { createSignal, onCleanup } from "solid-js";
 
 import { scrollTop } from "../../lib/taps";
-import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
 
 /** The owner's page order. */
@@ -41,8 +40,5 @@ export function holdSwipes(p: Page) {
   onCleanup(() => setHeld((h) => h.filter((_, i) => i !== h.indexOf(p))));
 }
 
-let pager: HTMLElement | undefined;
-export const setPager = (el: HTMLElement) => (pager = el);
-/** Slides the phone pager between the conversation list and Chat; desktop has no list slot. */
-export const showConversations = (show: boolean) =>
-  !desktop() && pager?.scrollTo({ left: show ? 0 : pager.clientWidth, behavior: "smooth" });
+/** Whether the phone's conversation list sheet is open; desktop shows the list beside Chat. */
+export const [conversationsOpen, showConversations] = createSignal(false);
