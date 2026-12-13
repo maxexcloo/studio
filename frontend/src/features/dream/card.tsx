@@ -7,6 +7,7 @@ import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { duration } from "../../lib/format";
 import { modelName, type Model } from "../../queries/models";
 import { LIKE, Icon } from "../../ui/icon";
+import { plainPrompt } from "./caption";
 import { Clip } from "./clip";
 import type { Mark } from "./verdict";
 
@@ -58,7 +59,7 @@ type FaceProps = {
   children?: JSX.Element;
 };
 
-/** A card: the prompt and its caption on a line each above the media, which fits inside the rest, and the takes over its bottom edge. */
+/** A card: the prompt, plainly, and its caption on a line each above the media, which fits inside the rest, and the takes over its bottom edge. */
 export function CardFace(props: FaceProps) {
   const shown = () => props.media[Math.min(props.focus ?? 0, props.media.length - 1)];
   const mark = (m: StoreMedia): Mark => props.marks?.[m.id] ?? {};
@@ -80,7 +81,7 @@ export function CardFace(props: FaceProps) {
           { "pointer-events-none opacity-0": props.bare },
         ]}
       >
-        <span class="w-full truncate text-sm">{props.prompt}</span>
+        <span class="w-full truncate text-sm">{plainPrompt(props.prompt)}</span>
         <span class="w-full truncate text-xs text-muted">{props.caption}</span>
       </button>
       <div class="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-overlay">
