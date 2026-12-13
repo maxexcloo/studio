@@ -1,6 +1,6 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Ellipsis, Search } from "lucide";
-import { createContext, createSignal, For, Show, useContext } from "solid-js";
+import { Ellipsis, Search, Upload } from "lucide";
+import { createContext, createSignal, For, onSettled, Show, untrack, useContext } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { LibraryEntry } from "../../api/types.gen";
@@ -45,21 +45,50 @@ export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as Recor
 /** Where a phone's section toolbar goes: the Layer header, for the current section only. */
 export const BarSlot = createContext<() => HTMLElement | undefined>(() => undefined);
 
-/** A section's sticky top, one height in every section: search, then the section's own filters and New. */
+/** Sections whose phone toolbar outgrew the header, so later visits stack it at once. */
+const tooWide = new Set<string>();
+
+/** The current section's title, which desktop toolbars lead with. */
+export const SectionTitle = createContext("");
+
+/**
+ * A section's sticky top, one height in every section: on desktop the section's title, then search,
+ * then the section's controls in one order: Sort, Filters, views, tools, Import & Export, New.
+ */
 export function Toolbar(props: {
   q: string;
   onQ: (q: string) => void;
   noun: string;
-  /** Keeps the toolbar on its own phone row, for controls too wide to sit beside the picker. */
-  stacked?: boolean;
   children?: JSX.Element;
 }) {
   const slot = useContext(BarSlot);
+  const title = useContext(SectionTitle);
   const [open, setOpen] = createSignal(false);
+  // A phone toolbar sits beside the picker where it fits, else on its own row below the header.
+  const [stacked, setStacked] = createSignal(
+    untrack(() => tooWide.has(props.noun)),
+    {
+      ownedWrite: true,
+    },
+  );
+  let row: HTMLDivElement | undefined;
+  onSettled(() => {
+    if (!row) return;
+    const fit = new ResizeObserver(() => {
+      if (!row || row.scrollWidth <= row.clientWidth) return;
+      tooWide.add(props.noun);
+      setStacked(true);
+    });
+    fit.observe(row);
+    return () => fit.disconnect();
+  });
   // On phones search is an icon that takes the whole row while open or filled.
   const field = () => desktop() || open() || !!props.q;
   const bar = () => (
     <>
+      <Show when={desktop() && title}>
+        <h2 class="mr-2 shrink-0 text-lg font-medium">{title}</h2>
+      </Show>
       <Show
         when={field()}
         fallback={
@@ -69,7 +98,7 @@ export function Toolbar(props: {
         }
       >
         <TextField
-          class="min-w-48 flex-1 max-md:min-w-0"
+          class="min-w-0 md:max-w-64 max-md:flex-1"
           label={`Search ${props.noun}`}
           hideLabel
           placeholder={`Search ${props.noun}`}
@@ -81,22 +110,48 @@ export function Toolbar(props: {
           onBlur={() => setOpen(false)}
         />
       </Show>
-      <Show when={desktop() || !field()}>{props.children}</Show>
+      <Show when={desktop() || !field()}>
+        <div class="contents md:ml-auto md:flex md:items-center md:gap-2">{props.children}</div>
+      </Show>
     </>
   );
   return (
     <Show
-      when={!desktop() && !props.stacked && slot()}
+      when={!desktop() && !stacked() && slot()}
       fallback={
-        <div class="sticky top-0 z-10 -mx-(--page-inset) flex min-h-16 flex-wrap items-center gap-2 bg-background px-(--page-inset) py-3 md:bg-overlay max-md:min-h-14 max-md:flex-nowrap max-md:py-1.5">
+        <div class="sticky top-0 z-10 -mx-(--page-inset) flex min-h-16 flex-wrap items-center gap-2 bg-background px-(--page-inset) py-3 md:bg-overlay max-md:min-h-14 max-md:py-1.5">
           {bar()}
         </div>
       }
     >
-      {(el) => <Portal mount={el()}>{bar()}</Portal>}
+      {(el) => (
+        <Portal mount={el()}>
+          {/* Content wider than the slot overflows rightwards, where scrollWidth measures it. */}
+          <div ref={row} class="flex min-w-0 flex-1">
+            <div class={["flex items-center gap-1", field() ? "flex-1" : "ml-auto w-max"]}>
+              {bar()}
+            </div>
+          </div>
+        </Portal>
+      )}
     </Show>
   );
 }
+
+/** A section's Import & Export menu: labelled groups such as Browse and Export; it hides with no items. */
+export const ImportExport = (props: { items: MenuItem[] }) => (
+  <Show when={props.items.length}>
+    <Menu
+      label="Import & Export"
+      items={props.items}
+      trigger={(p) => (
+        <Button {...p} variant="ghost" label="Import & Export">
+          <Icon of={Upload} />
+        </Button>
+      )}
+    />
+  </Show>
+);
 
 /** A list's heading: its count, with any note at the right. */
 export const Heading = (props: { children: JSX.Element; action?: JSX.Element }) => (

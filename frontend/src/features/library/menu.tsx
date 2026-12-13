@@ -21,7 +21,7 @@ function exportEntry(e: LibraryEntry) {
   URL.revokeObjectURL(url);
 }
 
-/** Every record's menu, in one order: Use in Composer, Edit…, Copy ID, Download, Duplicate…, Versions…, Delete. */
+/** Every record's menu: Use in Composer and Edit, then the rest and the kind's own A–Z, then Delete. */
 export function useRecordMenu() {
   const navigate = useNavigate();
   const remove = useDeleteItem();
@@ -39,14 +39,13 @@ export function useRecordMenu() {
         ]
       : []),
     { label: "Edit", onSelect: () => openEditor({ entry: e }) },
-    ...extra,
-    {
-      label: "Copy ID",
-      onSelect: () => void copy(e.id),
-    },
-    { label: "Download", onSelect: () => exportEntry(e) },
-    { label: "Duplicate…", onSelect: () => openEditor({ entry: blank(e.kind, e), isNew: true }) },
-    { label: "Versions…", onSelect: () => openEditor({ entry: e, versions: true }) },
+    ...[
+      ...extra,
+      { label: "Copy ID", onSelect: () => void copy(e.id) },
+      { label: "Download", onSelect: () => exportEntry(e) },
+      { label: "Duplicate…", onSelect: () => openEditor({ entry: blank(e.kind, e), isNew: true }) },
+      { label: "Versions…", onSelect: () => openEditor({ entry: e, versions: true }) },
+    ].sort((a, b) => a.label.localeCompare(b.label)),
     {
       label: "Delete",
       danger: true,

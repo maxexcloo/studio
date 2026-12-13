@@ -1,20 +1,21 @@
 import { useNavigate } from "@solidjs/router";
-import { Copy, Download, Globe } from "lucide";
+import { Copy } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
+import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import { useUsage } from "../../queries/admin";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useLibraryItems, useLibraryModels, useRadianceAction } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { DialogFooter, Modal } from "../../ui/modal";
-import { openCivitai } from "../browse/open";
+import { SortMenu } from "../../ui/sort-menu";
+import { useBrowseItems } from "../browse/entries";
 import { useModelInComposer } from "./compose";
 import { Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
@@ -24,15 +25,18 @@ import { Duplicates } from "./model-duplicates";
 import {
   FACETS,
   kindOf,
-  ModelControls,
+  ModelFilters,
   output,
+  RadianceCard,
+  SORTS,
   statusOf,
   type Card,
   type Facet,
   type Facets,
   type Filters,
+  type ModelSort,
 } from "./model-view";
-import { Heading, RecordRow, Rows, Toolbar } from "./parts";
+import { Heading, ImportExport, RecordRow, Rows, Toolbar } from "./parts";
 
 /** Statuses get colour only when they need attention; loaded ones stay plain. */
 const STATE: Record<string, [string, string]> = {
@@ -41,6 +45,11 @@ const STATE: Record<string, [string, string]> = {
   parked: ["Parked", "chip--default"],
 };
 
+const [sorting, setSorting] = persisted("library-models-sort", {
+  by: "Type" as ModelSort,
+  descending: false,
+});
+
 /** Models: Radiance's models with their state; administrators load, park and pin them. */
 export function Models() {
   const navigate = useNavigate();
@@ -48,7 +57,7 @@ export function Models() {
   const [card, setCard] = createSignal<Card>();
   const [dupes, setDupes] = createSignal(false);
   const [filters, setFilters] = createSignal<Filters>({});
-  const [sort, setSort] = createSignal("Type");
+  const browse = useBrowseItems();
   const models = useLibraryModels();
   const names = useModels();
   const act = useRadianceAction();
@@ -81,7 +90,6 @@ export function Models() {
     return runs ? { runs, failed } : undefined;
   };
   const named = (id: string) => names.data?.find((m) => m.id === id);
-  const familyOf = (id: string) => named(id)?.familyName;
   const entryOf = (id: string) => fleet()?.models?.find((e) => e.name === id);
   const usedOf = (id: string) => {
     const u = useOf(id);
@@ -90,7 +98,7 @@ export function Models() {
     return `${count(u.runs, "Run")}${failed}`;
   };
   const facetsOf = (m: Card): Facets => ({
-    Family: familyOf(m.id) ?? "No Family",
+    Family: named(m.id)?.familyName ?? "No Family",
     Guide: guideOf(m.id) ?? "No Guide",
     Status: statusOf(m),
     Type: kindOf(m) ?? "Other",
@@ -101,23 +109,23 @@ export function Models() {
       FACETS.map((f) => [f, [...new Set(listed().map((m) => facetsOf(m)[f]))].sort()]),
     ) as Record<Facet, string[]>;
   const cards = () => {
-    const by = sort(),
+    const by = sorting.by,
       search = q().trim().toLowerCase(),
       name = (m: Card) => modelName(names.data, m.id),
-      byName = (a: Card, b: Card) => name(a).localeCompare(name(b)) * (by === "Name Z–A" ? -1 : 1),
-      byFacet = (a: Card, b: Card) =>
-        by === "Most Runs"
-          ? (useOf(b.id)?.runs ?? 0) - (useOf(a.id)?.runs ?? 0)
-          : by.startsWith("Name")
+      byName = (a: Card, b: Card) => name(a).localeCompare(name(b)),
+      byField = (a: Card, b: Card) =>
+        by === "Runs"
+          ? (useOf(a.id)?.runs ?? 0) - (useOf(b.id)?.runs ?? 0)
+          : by === "Name"
             ? 0
-            : facetsOf(a)[by as Facet].localeCompare(facetsOf(b)[by as Facet]);
+            : facetsOf(a)[by].localeCompare(facetsOf(b)[by]);
     return listed()
       .filter(
         (m) =>
           `${m.id} ${name(m)}`.toLowerCase().includes(search) &&
           FACETS.every((f) => !filters()[f] || facetsOf(m)[f] === filters()[f]),
       )
-      .sort((a, b) => byFacet(a, b) || byName(a, b));
+      .sort((a, b) => (sorting.descending ? -1 : 1) * (byField(a, b) || byName(a, b)));
   };
   const editModel = (m: Card) => {
     const saved = records.data?.find((r) => r.id === m.id);
@@ -137,34 +145,37 @@ export function Models() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Models" stacked={hasPlugin(me, "civitai")}>
-        <ModelControls
+      <Toolbar q={q()} onQ={setQ} noun="Models">
+        <SortMenu
+          groups={SORTS}
+          value={sorting.by}
+          onChange={(by) => setSorting({ by, descending: by === "Runs" })}
+          descending={sorting.descending}
+          onDescending={(descending) => setSorting({ descending })}
+        />
+        <ModelFilters
           filters={filters()}
           onFilter={(f, v) => setFilters((all) => ({ ...all, [f]: v }))}
-          onSort={setSort}
           options={options()}
-          sort={sort()}
         />
         <Button
-          variant={desktop() ? "secondary" : "ghost"}
+          variant="ghost"
           label={desktop() ? undefined : "Duplicates"}
           onClick={() => setDupes(true)}
         >
           <Icon of={Copy} />
           <Show when={desktop()}>Duplicates</Show>
         </Button>
-        <Button
-          variant="ghost"
-          label="Download All"
-          onClick={() => location.assign("/api/plugins/library/export/models")}
-        >
-          <Icon of={Download} />
-        </Button>
-        <Show when={hasPlugin(me, "civitai")}>
-          <Button variant="ghost" label="Civitai" onClick={() => openCivitai("model")}>
-            <Icon of={Globe} />
-          </Button>
-        </Show>
+        <ImportExport
+          items={[
+            ...browse({ civitai: "model", reddit: false }),
+            {
+              section: "Export",
+              label: "Export Models",
+              onSelect: () => location.assign("/api/plugins/library/export/models"),
+            },
+          ]}
+        />
       </Toolbar>
       <Pending directories={["models"]} />
       <Show when={cards().length}>
@@ -184,7 +195,7 @@ export function Models() {
               <RecordRow
                 name={modelName(names.data, m.id)}
                 flags={m.pinned ? ["Pinned"] : []}
-                meta={[kindOf(m), familyOf(m.id), guideOf(m.id), usedOf(m.id)]
+                meta={[kindOf(m), named(m.id)?.familyName, guideOf(m.id), usedOf(m.id)]
                   .filter(Boolean)
                   .join(" · ")}
                 onOpen={() => editModel(m)}
@@ -256,22 +267,11 @@ export function Models() {
       </Show>
       <Show when={card()}>
         {(m) => (
-          <Modal
-            open
-            onOpenChange={() => setCard(undefined)}
+          <RadianceCard
+            card={m()}
             title={modelName(names.data, m().id)}
-            size="lg"
-          >
-            <div class="space-y-3 px-6 pb-5 text-sm">
-              <p class="text-muted">Radiance owns this card; Studio shows it as it is.</p>
-              <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
-                {JSON.stringify(m(), null, 2)}
-              </pre>
-              <DialogFooter>
-                <Button onClick={() => setCard(undefined)}>Done</Button>
-              </DialogFooter>
-            </div>
-          </Modal>
+            onClose={() => setCard(undefined)}
+          />
         )}
       </Show>
       <Show when={guiding()} keyed>

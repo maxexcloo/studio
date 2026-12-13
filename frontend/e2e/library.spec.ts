@@ -78,6 +78,22 @@ test("Models lists Radiance's models and opens one's editor @shared", async ({ p
   await expect(page.getByRole("dialog", { name: /Model$/ })).toBeVisible();
 });
 
+test("Models sorts by name either way and opens Civitai from Import & Export @shared", async ({
+  page,
+}) => {
+  await open(page, "/library/models");
+  const names = page.getByRole("button", { name: /^Fixture / });
+  await page.getByRole("button", { name: "Sort", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
+  const first = await names.first().textContent();
+  await page.getByRole("button", { name: "Sort", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Z–A", exact: true }).click();
+  await expect(names.first()).not.toHaveText(first!);
+  await page.getByRole("button", { name: "Import & Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Civitai", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Browse", exact: true })).toBeVisible();
+});
+
 test("LoRAs splits installed from available and outdated @shared", async ({ page }) => {
   await open(page, "/library/loras");
   await expect(page.getByRole("radio", { name: /^Installed/ })).toBeChecked();

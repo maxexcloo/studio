@@ -3,9 +3,8 @@ import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
 import { useImportUrl, useUpload } from "../../queries/media";
-import { hasPlugin, useMe } from "../../queries/settings";
 import { Menu } from "../../ui/menu";
-import { setBrowsing } from "../browse/open";
+import { useBrowseItems } from "../browse/entries";
 import { noop } from "./actions";
 import { askText, confirmAction } from "./dialogs";
 import { save } from "./share";
@@ -51,10 +50,10 @@ export async function droppedFiles(data: DataTransfer) {
   return out;
 }
 
-/** Import & Export: outside sources, the clipboard, a URL, files and folders, and a ZIP of every match. */
+/** Import & Export: the outside browsers, the clipboard, a URL, files and folders, and a ZIP of every match. */
 export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Element }) {
   const imports = useImport(() => props.kind);
-  const me = useMe();
+  const browse = useBrowseItems();
   const pick = (folder: boolean) => {
     const input = Object.assign(document.createElement("input"), {
       type: "file",
@@ -104,19 +103,8 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
       label="Import & Export"
       trigger={props.trigger}
       items={[
-        ...(hasPlugin(me, "civitai")
-          ? [{ section: "Import", label: "Civitai…", onSelect: () => setBrowsing("civitai") }]
-          : []),
-        ...(hasPlugin(me, "reddit")
-          ? [
-              {
-                section: hasPlugin(me, "civitai") ? undefined : "Import",
-                label: "Reddit…",
-                onSelect: () => setBrowsing("reddit"),
-              },
-            ]
-          : []),
-        { label: "From Clipboard", onSelect: () => void clipboard() },
+        ...browse(),
+        { section: "Import", label: "From Clipboard", onSelect: () => void clipboard() },
         {
           label: "From URL…",
           onSelect: () =>
@@ -128,9 +116,9 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
               run: imports.url,
             }),
         },
-        { label: "Upload Files…", onSelect: () => pick(false) },
+        { divider: true, label: "Upload Files…", onSelect: () => pick(false) },
         { label: "Upload Folder…", onSelect: () => pick(true) },
-        { divider: true, label: "Export Gallery…", onSelect: exportAll },
+        { section: "Export", label: "Export Gallery…", onSelect: exportAll },
       ]}
     />
   );

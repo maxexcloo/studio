@@ -51,7 +51,6 @@ export function People() {
           New Person
         </Button>
       </Toolbar>
-      <Heading>{count(shown().length, "Person", "People")}</Heading>
       <Show
         when={shown().length}
         fallback={
@@ -62,6 +61,7 @@ export function People() {
           </Empty>
         }
       >
+        <Heading>{count(shown().length, "Person", "People")}</Heading>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           <For each={shown()}>
             {(p) => {

@@ -1,9 +1,11 @@
-import { Globe, RefreshCw } from "lucide";
+import { RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
+import { persisted } from "../../lib/persisted";
+import { desktop } from "../../lib/viewport";
 import {
   useCheckUpdates,
   useLibraryItems,
@@ -16,12 +18,13 @@ import { Empty } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
-import { openCivitai } from "../browse/open";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { useBrowseItems } from "../browse/entries";
 import { Pending } from "./downloads";
 import { openEditor } from "./editor";
 import { LoraTest } from "./lora-test";
 import { useRecordMenu } from "./menu";
-import { dataOf, Heading, RecordRow, Rows, Toolbar } from "./parts";
+import { dataOf, Heading, ImportExport, RecordRow, Rows, Toolbar } from "./parts";
 
 type View = "installed" | "available" | "outdated";
 const RATINGS = [
@@ -30,6 +33,25 @@ const RATINGS = [
   { value: "hide", label: "Disliked" },
   { value: "none", label: "Unrated" },
 ];
+type Sort = "added" | "family" | "name";
+const SORTS: SortChoice<Sort>[][] = [
+  [
+    { value: "added", label: "Added", order: ["Oldest First", "Newest First"] },
+    { value: "family", label: "Family" },
+    { value: "name", label: "Name", order: ["A–Z", "Z–A"] },
+  ],
+];
+const [sorting, setSorting] = persisted("library-loras-sort", {
+  by: "name" as Sort,
+  descending: false,
+});
+const byName = (a: LibraryEntry, b: LibraryEntry) => a.name.localeCompare(b.name);
+const compare = (by: Sort) => (a: LibraryEntry, b: LibraryEntry) =>
+  (by === "added"
+    ? (a.savedAt ?? 0) - (b.savedAt ?? 0)
+    : by === "family"
+      ? (dataOf(a).family ?? "").localeCompare(dataOf(b).family ?? "")
+      : 0) || byName(a, b);
 
 /** LoRAs: those installed, those on Civitai not yet downloaded, and those with a newer version. */
 export function Loras() {
@@ -42,6 +64,7 @@ export function Loras() {
   const me = useMe();
   const check = useCheckUpdates();
   const menu = useRecordMenu();
+  const browse = useBrowseItems();
   const of = (v: View) =>
     (loras.data ?? []).filter(
       (l) =>
@@ -49,7 +72,9 @@ export function Loras() {
         (!rating() || (ratings.data?.get(l.id) ?? "none") === rating()) &&
         (v === "available" ? !l.installed : l.installed && (v === "installed" || l.outdated)),
     );
-  const shown = createMemo(() => of(view()));
+  const shown = createMemo(() =>
+    of(view()).sort((a, b) => (sorting.descending ? -1 : 1) * compare(sorting.by)(a, b)),
+  );
   const checked = () => Math.max(0, ...(loras.data ?? []).map((l) => l.latest?.checkedAt ?? 0));
   const meta = (l: LibraryEntry) => {
     const d = dataOf(l);
@@ -64,7 +89,14 @@ export function Loras() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="LoRAs" stacked>
+      <Toolbar q={q()} onQ={setQ} noun="LoRAs">
+        <SortMenu
+          groups={SORTS}
+          value={sorting.by}
+          onChange={(by) => setSorting({ by, descending: by === "added" })}
+          descending={sorting.descending}
+          onDescending={(descending) => setSorting({ descending })}
+        />
         <Segmented
           label="Show"
           value={view()}
@@ -85,14 +117,26 @@ export function Loras() {
           ]}
         />
         <Show when={hasPlugin(me, "civitai")}>
-          <Button variant="secondary" disabled={check.isPending} onClick={() => check.mutate()}>
+          <Button
+            variant="ghost"
+            label={desktop() ? undefined : "Check for Updates"}
+            disabled={check.isPending}
+            onClick={() => check.mutate()}
+          >
             <Icon of={RefreshCw} />
-            Check for Updates
-          </Button>
-          <Button variant="ghost" label="Civitai" onClick={() => openCivitai("lora")}>
-            <Icon of={Globe} />
+            <Show when={desktop()}>Check for Updates</Show>
           </Button>
         </Show>
+        <ImportExport
+          items={[
+            ...browse({ civitai: "lora", reddit: false }),
+            {
+              section: "Export",
+              label: "Export LoRAs",
+              onSelect: () => location.assign("/api/plugins/library/export/loras"),
+            },
+          ]}
+        />
       </Toolbar>
       <Pending directories={["loras"]} />
       <Heading
@@ -113,7 +157,7 @@ export function Loras() {
           </div>
         }
       >
-        {count(shown().length, "LoRA")}
+        {shown().length ? count(shown().length, "LoRA") : ""}
       </Heading>
       <Show
         when={shown().length}

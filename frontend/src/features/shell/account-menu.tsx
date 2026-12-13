@@ -8,18 +8,20 @@ import { useSaveTheme } from "../../theme/account";
 import { MODES, PRESETS, theme } from "../../theme/presets";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { useBrowseItems } from "../browse/entries";
 import { openInstall } from "./install";
 import { preloadSettings } from "./preload";
 import { openShortcuts } from "./shortcuts-sheet";
 
 const standalone = matchMedia("(display-mode: standalone)").matches;
 
-/** The avatar's menu: appearance, then Library, People, Settings, shortcuts, install and sign-out. */
+/** The avatar's menu: appearance, then Library, People, Settings, the outside browsers, shortcuts, install and sign-out. */
 export function AccountMenu(props: { class: string }) {
   const navigate = useNavigate();
   const me = useMe();
   const saveTheme = useSaveTheme();
   const deployment = useDeployment();
+  const browse = useBrowseItems();
   const items = (): MenuItem[] => [
     ...MODES.map((m, i) => ({
       label: m.label,
@@ -43,8 +45,17 @@ export function AccountMenu(props: { class: string }) {
       divider: true,
       onSelect: () => navigate("/library"),
     },
-    { label: "People", icon: <Icon of={Users} />, onSelect: () => navigate("/library/people") },
-    { label: "Settings", icon: <Icon of={Settings} />, onSelect: () => navigate("/settings") },
+    {
+      label: "People",
+      icon: <Icon of={Users} />,
+      onSelect: () => navigate("/library/people"),
+    },
+    {
+      label: "Settings",
+      icon: <Icon of={Settings} />,
+      onSelect: () => navigate("/settings"),
+    },
+    ...browse({ icons: true }),
     ...[
       ...(desktop()
         ? [
