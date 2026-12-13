@@ -158,9 +158,10 @@ export function Thread(props: { id: string }) {
         </div>
         <Show when={unread()}>
           {(u) => (
-            <button
-              type="button"
-              class="absolute top-2 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm shadow-(--overlay-shadow) hover:bg-default"
+            <Button
+              variant="secondary"
+              size="sm"
+              class="absolute top-2 left-1/2 -translate-x-1/2 shadow-md"
               onClick={() => {
                 firstUnread()?.scrollIntoView({
                   block: "start",
@@ -171,7 +172,7 @@ export function Thread(props: { id: string }) {
             >
               {u().count} New
               <Icon of={ArrowDown} />
-            </button>
+            </Button>
           )}
         </Show>
         <Show when={away()}>
