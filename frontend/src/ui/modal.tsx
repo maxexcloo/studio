@@ -62,6 +62,16 @@ export function Modal(props: {
               ]}
               data-placement="center"
               onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
+              // Kobalte focuses the first control, Close, a frame after opening: focus already
+              // inside stays, and a field marked autofocus wins.
+              onOpenAutoFocus={(e: Event) => {
+                const content = e.currentTarget as HTMLElement;
+                if (content.contains(document.activeElement)) return e.preventDefault();
+                const field = content.querySelector<HTMLElement>("[autofocus]");
+                if (!field) return;
+                e.preventDefault();
+                field.focus();
+              }}
             >
               <div class="modal__header flex-row! items-center px-6 pt-5 pb-2">
                 <Dialog.Title class="modal__heading flex-1 text-lg! font-semibold!">

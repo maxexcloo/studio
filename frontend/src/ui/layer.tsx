@@ -55,10 +55,12 @@ export function Layer(props: LayerProps) {
         >
           <Dialog.Content
             aria-label={props.label}
-            // Focus the layer itself, so opening shows no focus ring and the phone keyboard stays closed.
+            // Focus the layer itself, so opening shows no focus ring and the phone keyboard stays closed;
+            // focus already inside, given in the frame Kobalte waits, stays.
             onOpenAutoFocus={(e: Event) => {
               e.preventDefault();
-              (e.currentTarget as HTMLElement).focus();
+              const layer = e.currentTarget as HTMLElement;
+              if (!layer.contains(document.activeElement)) layer.focus();
             }}
             tabindex="-1"
             class="pointer-events-auto flex h-full w-full animate-[rise_var(--duration-sheet)_var(--ease-out)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"

@@ -71,6 +71,22 @@ export function Pager() {
   });
   onSettled(() => {
     if (indicator) indicator.ontransitionend = () => (indicator!.style.transition = "");
+    // Only a swipe (a touch or a sideways wheel) turns the page; any other scroll of the pager,
+    // such as an element brought into view, settles back on the page shown.
+    let touching = false,
+      swiping = false;
+    const resting = () => {
+      const at = el.scrollLeft / el.clientWidth;
+      return Math.abs(at - Math.round(at)) < 0.01;
+    };
+    const onTouch = (e: TouchEvent) => {
+      touching = e.touches.length > 0;
+      if (touching) swiping = true;
+      else if (resting()) swiping = false;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) swiping = true;
+    };
     let frame = 0;
     const onScroll = () => {
       frame ||= requestAnimationFrame(() => {
@@ -78,11 +94,17 @@ export function Pager() {
         const at = el.scrollLeft / el.clientWidth;
         if (indicator)
           indicator.style.transform = `translateX(${Math.min(pages().length - 1, Math.max(0, at)) * 100}%)`;
-        // Swiping past halfway updates the route, without a history entry, so the switcher follows;
-        // page sub-routes such as /dream/projects count, but an open viewer stays put.
         const here = pages()[Math.round(at)];
         setSeen(here);
-        if (Math.abs(at - Math.round(at)) < 0.01) setRest(here);
+        const rested = resting();
+        if (rested) setRest(here);
+        if (!swiping) {
+          if (rested && here !== page()) jump(page());
+          return;
+        }
+        if (rested && !touching) swiping = false;
+        // Swiping past halfway updates the route, without a history entry, so the switcher follows;
+        // page sub-routes such as /dream/projects count, but an open viewer stays put.
         if (
           here &&
           here !== page() &&
@@ -93,6 +115,10 @@ export function Pager() {
       });
     };
     el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("touchstart", onTouch, { passive: true });
+    el.addEventListener("touchend", onTouch, { passive: true });
+    el.addEventListener("touchcancel", onTouch, { passive: true });
+    el.addEventListener("wheel", onWheel, { passive: true });
     // Only a width change re-seats the pager; the toolbar or keyboard changing its height mid-swipe must not.
     let width = el.clientWidth;
     const resize = new ResizeObserver(() => {
