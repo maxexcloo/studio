@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -42,7 +42,7 @@ var (
 // spoken is a motion prompt's spoken lines: H3's <d> lines, or quoted ones in prose.
 func spoken(family, prompt string) []string {
 	var lines []string
-	if family == h3Family {
+	if family == motion.H3Family {
 		for _, match := range h3Speech.FindAllStringSubmatch(prompt, -1) {
 			lines = append(lines, match[1])
 		}
@@ -56,7 +56,7 @@ func spoken(family, prompt string) []string {
 
 // h3Shots checks H3's sections and shot markers, and counts the shots.
 func h3Shots(c motionCase, prompt string, fail func(string, bool)) int {
-	fail("first frame", !strings.HasPrefix(prompt, h3FirstFrame+"\n\n"))
+	fail("first frame", !strings.HasPrefix(prompt, motion.H3FirstFrame+"\n\n"))
 	description := strings.Index(prompt, "integrated_multimodal_description: [Shot 1]")
 	soundscape := strings.Index(prompt, "\n\noverall_soundscape: ")
 	music := strings.Index(prompt, "\n\nnon_diegetic_music: ")
@@ -97,7 +97,7 @@ func checkMotion(c motionCase, prompt string) []string {
 			failed = append(failed, check)
 		}
 	}
-	h3 := c.Family == h3Family
+	h3 := c.Family == motion.H3Family
 	fail("grounded", !slices.ContainsFunc(c.Subject, func(word string) bool { return strings.Contains(text, word) }))
 	fail("camera", !names(text, cameraMoves) && !strings.Contains(text, "static"))
 	shots := 1
@@ -106,7 +106,7 @@ func checkMotion(c motionCase, prompt string) []string {
 	} else {
 		shots += len(proseCut.FindAllString(text, -1))
 	}
-	fail("too many shots", shots > clipShots(c.Seconds))
+	fail("too many shots", shots > motion.Shots(c.Seconds))
 	fail("one shot", shots < 2 && c.Seconds >= 5 && !slices.Contains(singleTakeThemes, c.Theme))
 	lines := spoken(c.Family, prompt)
 	fail("no dialogue", len(lines) == 0 && c.People && c.Theme == "animate:dialogue")
@@ -116,11 +116,11 @@ func checkMotion(c motionCase, prompt string) []string {
 	for _, line := range lines {
 		speech += len(strings.Fields(line))
 	}
-	fail("too much speech", speech > clipSpeech(c.Seconds)*3/2)
+	fail("too much speech", speech > motion.Speech(c.Seconds)*3/2)
 	fail("sound", !h3 && !soundCue.MatchString(text))
 	fail("filler", filler.MatchString(text))
 	fail("idle", idle.MatchString(text))
-	count, budget := len(strings.Fields(prompt)), clipWords(c.Seconds, h3)
+	count, budget := len(strings.Fields(prompt)), motion.Words(c.Seconds, h3)
 	fail("length", count < budget/3 || count > budget*3/2)
 	return failed
 }
@@ -209,34 +209,8 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 	}
 }
 
-func TestMotionInstructionFollowsTheModel(t *testing.T) {
+func TestMotionIdeasInstructionAsksForKinds(t *testing.T) {
 	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
-	brief := animateBrief{theme: "Reveal.", seconds: 8, family: h3Family, video: queue.Capabilities{Kind: "video", Audio: true}}
-	h3 := brief.instruction("MiniMax H3", item)
-	for _, want := range []string{"caption, tags and source prompt", "a small scene with intent", "up to 3 shots", "at least two unless",
-		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
-		"about 16 spoken words", "non_diegetic_music:", "about 250 words", "whip pan", "rack focus"} {
-		if !strings.Contains(h3, want) {
-			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
-		}
-	}
-	if strings.Contains(h3, "continuous shot") || strings.Contains(h3, "For the target video") {
-		t.Errorf("H3 instruction asks for one shot or its first-frame line:\n%s", h3)
-	}
-	brief.family, brief.seconds = "ltx2", 4
-	ltx := brief.instruction("LTX-2.5", item)
-	if !strings.Contains(ltx, "Write one paragraph") || !strings.Contains(ltx, "in double quotes") || !strings.Contains(ltx, "one shot carried by") ||
-		strings.Contains(ltx, "integrated_multimodal_description") {
-		t.Errorf("LTX instruction:\n%s", ltx)
-	}
-	brief.video.Audio = false
-	if silent := brief.instruction("Silent", item); !strings.Contains(silent, "makes no sound") || strings.Contains(silent, "lip-synced") {
-		t.Errorf("silent instruction:\n%s", silent)
-	}
-	written := animateBrief{family: h3Family}.finish("integrated_multimodal_description: [Shot 1] ...")
-	if !strings.HasPrefix(written, h3FirstFrame+"\n\n") || (animateBrief{family: h3Family}).finish(written) != written {
-		t.Errorf("H3 prompt lacks one first-frame line:\n%s", written)
-	}
 	ideas := nextStepsInstruction(item, "", true)
 	for _, want := range []string{`"approach": "dialogue|action|camera|twist|sequence|mood"`, "four different kinds", "at most 50 words", "What it shows: An older man"} {
 		if !strings.Contains(ideas, want) {
