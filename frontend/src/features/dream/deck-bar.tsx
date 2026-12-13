@@ -8,6 +8,9 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { ContextMenu } from "../gallery/context-menu";
 import { REASONS, type Reason } from "./verdict";
 
+/** Below this the two bars no longer fit side by side at full size, so their controls narrow. */
+const FIT = "@max-[21.5rem]:size-11!";
+
 /** An icon action whose options open above it, marked with a small caret. */
 function MenuButton(props: {
   label: string;
@@ -21,7 +24,12 @@ function MenuButton(props: {
       placement="top-start"
       items={props.items}
       trigger={(p) => (
-        <ActionButton {...p} label={props.label} disabled={props.disabled} class="relative">
+        <ActionButton
+          {...p}
+          label={props.label}
+          disabled={props.disabled}
+          class={["relative", FIT]}
+        >
           {props.children}
           <span
             aria-hidden="true"
@@ -52,7 +60,7 @@ export function DeckBar(props: {
   let held = false;
   return (
     <div class="flex items-center gap-2">
-      <ActionBar>
+      <ActionBar page>
         <Show when={props.menus}>
           {(m) => (
             <MenuButton label="Animate" items={m().animate ?? []} disabled={!m().animate}>
@@ -60,7 +68,7 @@ export function DeckBar(props: {
             </MenuButton>
           )}
         </Show>
-        <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
+        <ActionButton label="Undo" class={FIT} disabled={!props.canUndo} onClick={props.undo}>
           <Icon of={Undo2} />
         </ActionButton>
         <Show when={props.menus}>
@@ -71,7 +79,7 @@ export function DeckBar(props: {
           )}
         </Show>
       </ActionBar>
-      <ActionBar>
+      <ActionBar page>
         <ContextMenu
           onOpenChange={(open) => open && (held = true)}
           items={() => [
@@ -92,7 +100,7 @@ export function DeckBar(props: {
           <ActionButton
             label="Dislike"
             disabled={props.disabled}
-            class="active:bg-danger/25 active:text-danger"
+            class={["active:bg-danger/25 active:text-danger", FIT]}
             onPointerDown={() => (held = false)}
             onClick={() => (held ? (held = false) : props.dislike())}
           >
@@ -103,15 +111,16 @@ export function DeckBar(props: {
           label="Like"
           disabled={props.disabled}
           on={props.liked}
-          class="active:text-star"
+          class={["active:text-star", FIT]}
           onClick={props.like}
         >
           <Icon of={LIKE} class={{ "fill-star text-star": props.liked }} />
         </ActionButton>
         <ActionButton
           label={props.review ? "Skip" : "Accept"}
+          variant="primary"
           disabled={props.disabled}
-          class="w-16! bg-white! text-black! hover:bg-white/90! active:bg-white/70!"
+          class="w-16! @max-[21.5rem]:h-11! @max-[21.5rem]:w-12!"
           onClick={props.accept}
         >
           <Icon of={props.review ? SkipForward : Check} />

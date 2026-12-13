@@ -1,6 +1,6 @@
 // Dream: deck counts and state and the card deck per kind.
-// Verdicts leave the deck at once and come back on failure or Undo.
 import { useMutation, useQuery } from "@tanstack/solid-query";
+import { createSignal } from "solid-js";
 
 import { api, StudioError } from "../api/client";
 import { displayUrl, fileUrl, posterUrl } from "../api/media";
@@ -11,12 +11,13 @@ import type {
   DreamPersonalInput,
 } from "../api/types.gen";
 import {
+  cardSeen,
   dreamKeys,
   dreamQueries,
   type DreamCards,
   type DreamKind,
 } from "../data/plugins/dream/queries";
-import { optimistic, queryClient } from "./client";
+import { queryClient } from "./client";
 
 export type { DreamKind };
 const refreshCounts = () =>
@@ -25,8 +26,6 @@ const refreshCounts = () =>
     queryClient.invalidateQueries({ queryKey: dreamKeys.state }),
   ]);
 
-/** Cards ready and comparisons waiting, for the tab badges. */
-export const useDreamCount = () => useQuery(() => dreamQueries.count());
 export const useDreamState = () => useQuery(() => dreamQueries.state());
 export const useCards = (kind: () => DreamKind) =>
   useQuery(() => ({
@@ -77,67 +76,92 @@ export function prefetchCards(next: DreamCard[]) {
     }
 }
 
-const cardsKey = (card: DreamCard) => dreamQueries.cards(card.kind as DreamKind).queryKey;
-const patchCards = (card: DreamCard, change: (cards: DreamCard[]) => DreamCard[]) =>
+/** Puts a card back on top of its deck's cached cards, unless they hold it already. */
+export const restoreCard = (card: DreamCard) =>
   queryClient.setQueryData<DreamCards>(
-    cardsKey(card),
-    (list) => list && { ...list, cards: change(list.cards ?? []) },
+    dreamQueries.cards(card.kind as DreamKind).queryKey,
+    (list) =>
+      list && {
+        ...list,
+        cards: list.cards?.some((c) => c.id === card.id)
+          ? list.cards
+          : [card, ...(list.cards ?? [])],
+      },
   );
-const dropCard = (card: DreamCard) =>
-  patchCards(card, (cards) => cards.filter((c) => c.id !== card.id));
-const restoreCard = (card: DreamCard) =>
-  patchCards(card, (cards) => [card, ...cards.filter((c) => c.id !== card.id)]);
 
 /** Already decided or gone elsewhere: the deck moves on quietly. */
 export const isDecided = (error: unknown) =>
   error instanceof StudioError && (error.status === 404 || error.status === 409);
 
-/** A verdict and its Undo run in order. */
-const judging = { id: "dream-verdicts" };
 /**
- * Accept or Dislike All: the card leaves at once and returns if Studio refuses. A card decided
- * elsewhere already (409, or 404 once gone) stays gone and the deck refreshes. Either way the
- * card has no verdict of ours, so `onUndecided` takes it off the Undo list.
+ * A verdict (-1 ready) or Undo (+1) sent but maybe not yet in the cached count. Studio has saved it
+ * once its request settles or its card's event arrives, so a count fetched after that includes it.
  */
-export const useVerdict = (onUndecided: (card: DreamCard) => void) =>
-  optimistic(
-    useMutation(() => ({
-      mutationFn: ({ card, verdict }: { card: DreamCard; verdict: DreamFeedbackInput }) =>
-        api
-          .request("PUT /api/plugins/dream/cards/{id}/verdict", {
-            params: { id: String(card.id) },
-            body: verdict,
-          })
-          .catch((error: unknown) => {
-            if (!isDecided(error)) throw error;
-            onUndecided(card);
-            return queryClient.invalidateQueries({ queryKey: cardsKey(card) });
-          }),
-      scope: judging,
-      onError: (_e, { card }) => {
-        restoreCard(card);
-        onUndecided(card);
-      },
-      onSettled: refreshCounts,
-    })),
-    ({ card }) => dropCard(card),
+type Change = { id: number; kind: DreamKind; by: number; made: number; settled?: number };
+const [changes, setChanges] = createSignal<Change[]>([]);
+const counted = (c: Change, asOf: number) => {
+  const seen = cardSeen.get(c.id);
+  return (
+    Math.min(c.settled ?? Infinity, seen !== undefined && seen > c.made ? seen : Infinity) <= asOf
   );
-/** `onFail` puts the card back on the Undo list when Studio refuses. */
-export const useUndoVerdict = (onFail: (card: DreamCard) => void) =>
-  optimistic(
-    useMutation(() => ({
-      mutationFn: (card: DreamCard) =>
-        api.request("DELETE /api/plugins/dream/cards/{id}/verdict", {
-          params: { id: String(card.id) },
-        }),
-      scope: judging,
-      onError: (_e, card) => {
-        dropCard(card);
-        onFail(card);
-      },
-      onSettled: refreshCounts,
-    })),
-    restoreCard,
+};
+
+/** Cards ready and comparisons waiting, for the tab badges, with this session's verdicts at once. */
+export function useDreamCount() {
+  const count = useQuery(() => dreamQueries.count());
+  return {
+    get data() {
+      const data = count.data;
+      const pending = changes().filter((c) => !counted(c, data.asOf));
+      if (!pending.length) return data;
+      const next = { ...data, image: { ...data.image }, video: { ...data.video } };
+      for (const c of pending) next[c.kind].ready = Math.max(0, next[c.kind].ready + c.by);
+      return next;
+    },
+  };
+}
+
+/** Each item's verdict and Undo run in order; different items' run at once. */
+const lanes = new Map<string, Promise<unknown>>();
+function inLane(key: string, request: () => Promise<unknown>) {
+  const sent = (lanes.get(key) ?? Promise.resolve()).then(request, request);
+  lanes.set(
+    key,
+    sent.catch(() => {}),
+  );
+  return sent;
+}
+function send(card: DreamCard, by: number, request: () => Promise<unknown>) {
+  const change: Change = { id: card.id, kind: card.kind as DreamKind, by, made: performance.now() };
+  setChanges((all) => [...all, change]);
+  return inLane(`card:${card.id}`, request).then(
+    () => {
+      change.settled = performance.now();
+      void queryClient.invalidateQueries({ queryKey: dreamKeys.count });
+    },
+    (error: unknown) => {
+      setChanges((all) => all.filter((c) => c !== change));
+      throw error;
+    },
+  );
+}
+
+/**
+ * Sends a verdict the deck has already applied. These are plain requests rather than mutations: a
+ * mutation's transaction would hold the deck and its counts until Studio answered.
+ */
+export const sendVerdict = (card: DreamCard, verdict: DreamFeedbackInput) =>
+  send(card, -1, () =>
+    api.request("PUT /api/plugins/dream/cards/{id}/verdict", {
+      params: { id: String(card.id) },
+      body: verdict,
+    }),
+  );
+export const sendUndo = (card: DreamCard) =>
+  send(card, 1, () =>
+    api.request("DELETE /api/plugins/dream/cards/{id}/verdict", {
+      params: { id: String(card.id) },
+    }),
   );
 /** More Like This steers Dream's next ideas toward the shown take. */
 export const useMoreLikeThis = () =>
@@ -213,21 +237,27 @@ export const useKeepRates = (enabled: () => boolean) =>
   useQuery(() => ({ ...dreamQueries.keepRates(), enabled: enabled() }));
 
 export type ReviewAction = "like" | "dislike" | "skip";
-/** Gallery Review: Like and Dislike star and hide an item as the gallery does; Skip leaves it unrated and marks it reviewed. Undo puts it back. */
-export const useReviewJudge = (
-  onFail: (id: number, action: ReviewAction, undo?: boolean) => void,
-) =>
-  useMutation(() => ({
-    mutationFn: ({ id, action, undo }: { id: number; action: ReviewAction; undo?: boolean }) =>
-      action === "skip"
-        ? api.request("PATCH /api/media/{id}/marks", {
-            params: { id: String(id) },
-            body: { review: undo ? "pending" : "reviewed" },
-          })
-        : api.request("PUT /api/media/{id}/verdict", {
-            params: { id: String(id) },
-            body: { verdict: undo ? "neutral" : action === "like" ? "star" : "hide" },
-          }),
-    scope: { id: "review-verdicts" },
-    onError: (e, { id, action, undo }) => isDecided(e) || onFail(id, action, undo),
-  }));
+/**
+ * Gallery Review: Like and Dislike star and hide an item as the gallery does; Skip leaves it unrated
+ * and marks it reviewed. Undo puts it back. Sent as Dream's verdicts are, already applied.
+ */
+export const sendReview = ({
+  id,
+  action,
+  undo,
+}: {
+  id: number;
+  action: ReviewAction;
+  undo?: boolean;
+}) =>
+  inLane(`media:${id}`, () =>
+    action === "skip"
+      ? api.request("PATCH /api/media/{id}/marks", {
+          params: { id: String(id) },
+          body: { review: undo ? "pending" : "reviewed" },
+        })
+      : api.request("PUT /api/media/{id}/verdict", {
+          params: { id: String(id) },
+          body: { verdict: undo ? "neutral" : action === "like" ? "star" : "hide" },
+        }),
+  );

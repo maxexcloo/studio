@@ -24,6 +24,9 @@ export const dreamKeys = {
   state: ["plugin", "dream", "state"],
 } as const;
 
+/** When each card's latest event arrived, which a count fetched after it includes. */
+export const cardSeen = new Map<number, number>();
+
 /** A keep rate shows once this many verdicts back it. */
 export const keepRateMinimum = 10;
 
@@ -41,10 +44,16 @@ export const dreamQueries = {
         api.request("GET /api/plugins/dream/comparisons", { query: { kind }, signal }),
       queryKey: [...dreamKeys.comparisons, kind],
     }),
-  /** Ready, pending and failed feed cards per kind, and ready comparisons; ready ones are the unseen. */
+  /**
+   * Ready, pending and failed feed cards per kind, and ready comparisons; ready ones are the unseen.
+   * `asOf` is when the fetch began, so a change Studio saved before then is counted.
+   */
   count: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/dream/count", { signal }),
+      queryFn: async ({ signal }) => {
+        const asOf = performance.now();
+        return { ...(await api.request("GET /api/plugins/dream/count", { signal })), asOf };
+      },
       queryKey: dreamKeys.count,
     }),
   /** How often recent verdicts kept each model's and LoRA's results. */

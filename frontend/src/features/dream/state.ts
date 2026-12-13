@@ -24,6 +24,20 @@ export const dropJudged = (card: DreamCard) =>
 export const popJudged = (kind: DreamKind) =>
   setJudged((all) => ({ ...all, [kind]: all[kind].slice(0, -1) }));
 
+/**
+ * Cards judged this session, which leave the deck at once whatever the cached cards still hold, and
+ * come back on Undo or when Studio refuses the verdict.
+ */
+const [off, setOff] = createSignal<ReadonlySet<number>>(new Set());
+export const isOff = (id: number) => off().has(id);
+export const takeOff = (id: number, gone: boolean) =>
+  setOff((ids) => {
+    const next = new Set(ids);
+    if (gone) next.add(id);
+    else next.delete(id);
+    return next;
+  });
+
 /** The undone card's view, taken by the deck when the card comes back on top. */
 let undone: Judgement | undefined;
 export const reviveLater = (j: Judgement) => (undone = j);
