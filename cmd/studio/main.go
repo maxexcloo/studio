@@ -160,24 +160,31 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
 	providers := queue.RadianceProviders(client, time.Second)
 	providers["upscale"] = queue.NewUpscale(db, files, client, time.Second)
-	jobs := queue.New(ctx, db, files, hub, providers)
+	jobCtx, stopJobs := context.WithCancel(context.Background())
+	jobs := queue.New(jobCtx, db, files, hub, providers)
 	jobs.AutoRetry(time.Duration(cfg.Generation.RetryDelay)*time.Second, cfg.Generation.RetryAttempts)
-	// A job Radiance holds resumes from its ID after a restart, so stopping cancels job work too.
 	tasks := &taskGroup{running: map[string]int{}}
 	var server *http.Server
+	// One deadline covers the whole stop. Work without a Radiance ID may finish first, as a restart
+	// would send it again; the rest is cancelled, since a job Radiance holds resumes from its ID.
 	defer func() {
 		stop()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		if server != nil {
+			err = errors.Join(err, server.Shutdown(shutdown))
+		}
+		jobs.Drain(shutdown)
+		if running := jobs.Running(); len(running) > 0 {
+			slog.Info("Studio cancelling jobs", "jobs", running)
+		}
+		stopJobs()
 		finished := make(chan struct{})
 		go func() {
 			tasks.wg.Wait()
 			jobs.Wait()
 			close(finished)
 		}()
-		if server != nil {
-			err = errors.Join(err, server.Shutdown(shutdown))
-		}
 		select {
 		case <-finished:
 		case <-shutdown.Done():

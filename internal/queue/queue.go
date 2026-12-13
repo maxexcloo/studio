@@ -228,6 +228,28 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 
 func (q *Queue) Wait() { q.wg.Wait() }
 
+// Drain gives work without a remote ID time to finish before the host interrupts it.
+func (q *Queue) Drain(ctx context.Context) {
+	q.mu.Lock()
+	active := make([]*run, 0, len(q.active))
+	for _, run := range q.active {
+		active = append(active, run)
+	}
+	q.mu.Unlock()
+	for _, run := range active {
+		run.mu.Lock()
+		wait := run.job.RadianceID == ""
+		run.mu.Unlock()
+		if wait {
+			select {
+			case <-run.done:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}
+}
+
 // Running lists the jobs whose runs have not returned.
 func (q *Queue) Running() []int64 {
 	q.mu.Lock()
