@@ -6,8 +6,7 @@ import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { viewerGestures } from "../../lib/gestures";
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
-import { viewerOptions, zoomShortcuts } from "../viewer/slides";
-import { pauseAll } from "../viewer/slides";
+import { pauseAll, viewerOptions, zoomShortcuts } from "../viewer/slides";
 import { sound } from "../viewer/video";
 import { setViewing } from "./open";
 
