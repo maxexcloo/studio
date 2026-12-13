@@ -1772,14 +1772,6 @@ export interface StudioRoutes {
     response: DreamAccountState;
     transport: "json";
   };
-  "POST /api/plugins/dream/retry": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: void;
-    transport: "json";
-  };
   "POST /api/plugins/dream/visit": {
     params: Record<string, never>;
     query: Record<string, never>;

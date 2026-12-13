@@ -493,44 +493,6 @@ func restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card int64) error
 	return err
 }
 
-func (s *service) retry(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	var changed []int64
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards SET status='pending',error='',attempts=0 WHERE account_id=? AND status='failed' RETURNING id`, a.ID)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return err
-			}
-			changed = append(changed, id)
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return err
-		}
-		rows.Close()
-		for _, id := range changed {
-			if _, err := tx.ExecContext(ctx, "UPDATE dream_jobs SET active=0 WHERE card_id=?", id); err != nil {
-				return err
-			}
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE dream_accounts SET status=CASE WHEN paused THEN 'paused' ELSE 'learning' END,error='',version=version+1 WHERE account_id=?`, a.ID)
-		return err
-	})
-	if replyError(w, err) {
-		for _, id := range changed {
-			s.Publish(a.ID, "card", map[string]any{"id": id, "status": "pending"})
-		}
-		s.signal(a.ID)
-		w.WriteHeader(204)
-	}
-}
-
 // more keeps a single card's result (or names a kept member of a decided card) and steers the
 // next new image ideas toward it.
 func (s *service) more(w http.ResponseWriter, r *http.Request, a store.Account) {

@@ -111,7 +111,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/past", Handler: s.access(s.past)},
 			{Method: "POST", Path: "/pause", Handler: s.access(s.pause)},
 			{Method: "POST", Path: "/resume", Handler: s.access(s.pause)},
-			{Method: "POST", Path: "/retry", Handler: s.access(s.retry)},
 			{Method: "PUT", Path: "/cards/{id}/verdict", Handler: s.access(s.verdict)},
 			{Method: "DELETE", Path: "/cards/{id}/verdict", Handler: s.access(s.undo)},
 			{Method: "POST", Path: "/cards/{id}/more", Handler: s.access(s.more)},
