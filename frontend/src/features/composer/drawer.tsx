@@ -21,7 +21,7 @@ export function ComposerDrawer(props: { onClose: () => void }) {
     requestAnimationFrame(() => prompt.focus({ preventScroll: true }));
   });
   return (
-    <Sheet open onOpenChange={(open) => !open && props.onClose()} title="Composer" tall>
+    <Sheet open onOpenChange={(open) => !open && props.onClose()} title="Composer" tall routed>
       <form
         aria-label="Composer"
         onSubmit={(e) => e.preventDefault()}

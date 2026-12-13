@@ -54,7 +54,7 @@ export default function Compare() {
     </Empty>
   );
   return (
-    <Screen label="Comparison" onClose={back}>
+    <Screen label="Comparison" routed onClose={back}>
       <Errored fallback={gone}>
         <Loading fallback={<LoadingState label="Loading Comparison" />}>
           <Show when={comparison.data} fallback={gone}>

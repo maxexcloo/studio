@@ -3,6 +3,8 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { onSettled, Show } from "solid-js";
 
+import { useBack } from "../lib/back";
+import { Leave } from "../lib/leave";
 import { createSheetMotion } from "../lib/sheet";
 import { desktop } from "../lib/viewport";
 import { tapOut } from "./backdrop";
@@ -23,35 +25,32 @@ type SheetProps = {
   snaps?: number[];
   /** Full height rather than fitting its content. */
   tall?: boolean;
+  /** Its route opens and closes it, so Back already does. */
+  routed?: boolean;
 };
 
-/** HeroUI's drawer on a Kobalte dialog, moved by Motion: it animates out before it closes. */
+/** HeroUI's drawer on a Kobalte dialog, moved by Motion: it closes at once and slides out after. */
 export function Sheet(props: SheetProps) {
-  const motion = createSheetMotion(
-    () => props.snaps ?? [0],
-    () => dismiss(),
-  );
-  let closing = false;
-  const dismiss = () => {
-    if (closing) return;
-    closing = true;
-    return motion.close().then(() => {
-      closing = false;
-      props.onOpenChange(false);
-    });
-  };
+  const dismiss = () => props.onOpenChange(false);
+  const motion = createSheetMotion(() => props.snaps ?? [0], dismiss);
+  useBack(() => props.open && !props.routed, dismiss);
   const placement = () => (desktop() ? (props.placement ?? "bottom") : "bottom");
+  let backdrop: HTMLElement | undefined, frame: HTMLDivElement | undefined;
   return (
-    <Dialog
-      open={props.open}
-      onOpenChange={(open) => (open ? props.onOpenChange(true) : dismiss())}
-    >
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
+        <Leave nodes={() => [backdrop, frame]} play={motion.exit} />
         <Dialog.Overlay
-          ref={[motion.backdrop, tapOut(() => dismiss())]}
+          ref={[motion.backdrop, (el: HTMLElement) => (backdrop = el), tapOut(() => dismiss())]}
           class="drawer__backdrop drawer__backdrop--opaque top-(--vvtop)! cursor-pointer"
         />
-        <Panel {...props} placement={placement()} motion={motion} dismiss={dismiss} />
+        <Panel
+          {...props}
+          placement={placement()}
+          motion={motion}
+          dismiss={dismiss}
+          frame={(el) => (frame = el)}
+        />
       </Dialog.Portal>
     </Dialog>
   );
@@ -62,6 +61,7 @@ function Panel(
     placement: "bottom" | "right";
     motion: ReturnType<typeof createSheetMotion>;
     dismiss: () => void;
+    frame: (el: HTMLDivElement) => void;
   },
 ) {
   let panel!: HTMLDivElement;
@@ -70,6 +70,7 @@ function Panel(
   });
   return (
     <div
+      ref={props.frame}
       class={[
         "drawer__content top-(--vvtop)!",
         `drawer__content--${props.placement}`,
