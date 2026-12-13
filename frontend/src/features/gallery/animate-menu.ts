@@ -4,13 +4,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { useModels } from "../../queries/models";
 import type { MenuItem } from "../../ui/menu";
 import { askText } from "./dialogs";
-import {
-  setLength,
-  setModifiers,
-  setVideoModel,
-  useItemChoices,
-  type useItemJobs,
-} from "./item-jobs";
+import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { instruction, ready, useStyleChoices } from "./menu-parts";
 
 const MOTIONS = ["Slow Push In", "Drift Across", "Gentle Pull Back", "Orbit Left", "Handheld Walk"];
@@ -42,7 +36,9 @@ export function useAnimateMenu(
       disabled: !ticked.includes(t.id) && ticked.length >= MAX_MODIFIERS,
       keepOpen: true,
       onSelect: () =>
-        setModifiers(ticked.includes(t.id) ? ticked.filter((x) => x !== t.id) : [...ticked, t.id]),
+        choices.setModifiers(
+          ticked.includes(t.id) ? ticked.filter((x) => x !== t.id) : [...ticked, t.id],
+        ),
     }));
   };
   const review = (m: StoreMedia) =>
@@ -62,14 +58,14 @@ export function useAnimateMenu(
       section: i ? undefined : "Length",
       label: s ? `${s} s` : "Auto",
       checked: choices.length() === s,
-      onSelect: () => setLength(s),
+      onSelect: () => choices.setLength(s),
     })),
     ...videoModels().map((x, i) => ({
       section: i ? undefined : "Model",
       label: x.name,
       checked: choices.videoModel() === x.id,
       disabled: x.state === "parked",
-      onSelect: () => setVideoModel(x.id),
+      onSelect: () => choices.setVideoModel(x.id),
     })),
     ...(writing() ? modifiers() : []),
     ...[

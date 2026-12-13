@@ -2,15 +2,19 @@ import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
-import { persisted } from "../../lib/persisted";
 import { useChatModels } from "../../queries/chat";
 import { askAssistant } from "../../queries/composer";
-import { useWorkDefaults } from "../../queries/settings";
+import { usePreferences, useSavePreferences, useWorkDefaults } from "../../queries/settings";
 import { summarise } from "../composer/proposal";
 
 export type Proposal = { before: string; summary: string };
 /** Review Prompt: on, a change opens the assistant's proposal for review; off, an image change queues at once. */
-export const [review, saveReview] = persisted("viewer-review", { first: true });
+export function useReviewFirst() {
+  const preferences = usePreferences(),
+    save = useSavePreferences();
+  const first = () => preferences.data?.reviewFirst ?? true;
+  return { first, toggle: () => save.mutate({ reviewFirst: !first() }) };
+}
 // Each item keeps its edit and proposal while the viewer steps away and back.
 export const drafts = new Map<number, { text: string; proposal?: Proposal }>();
 
@@ -29,9 +33,10 @@ export async function requestChange(
   m: StoreMedia,
   change: string,
   writer: string,
+  reviewFirst: boolean,
   before = m.prompt,
 ) {
-  if (!review.first && m.kind === "image") {
+  if (!reviewFirst && m.kind === "image") {
     await api
       .request("POST /api/plugins/chat/edit", {
         body: { change, id: m.id, mode: "recreate", model: writer },
