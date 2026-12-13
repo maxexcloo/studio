@@ -109,7 +109,7 @@ export function Strip(props: {
       <div
         ref={el}
         class={[
-          "flex w-full gap-1 overflow-x-auto px-3 py-0.5 overscroll-x-contain [scrollbar-width:none]",
+          "flex max-h-30 w-full flex-wrap gap-1 overflow-y-auto px-3 py-0.5 md:max-h-none md:flex-nowrap md:overflow-x-auto md:overscroll-x-contain md:[scrollbar-width:none]",
           { hidden: source() === "compare" },
         ]}
       >

@@ -28,13 +28,13 @@ export function Segmented<T extends string>(props: {
             <SegmentedControl.Item
               value={o.value}
               data-selected={dataTrue(props.value === o.value)}
-              class="tabs__tab flex-1 gap-1.5 px-3 has-focus-visible:status-focused [&_svg]:size-4"
+              class="tabs__tab min-w-0 flex-1 gap-1.5 px-3 max-md:px-1.5 has-focus-visible:status-focused [&_svg]:size-4"
             >
               <SegmentedControl.ItemInput />
               <Show when={props.value === o.value}>
                 <span class="tabs__indicator" />
               </Show>
-              <SegmentedControl.ItemLabel class="flex cursor-[inherit] items-center gap-1.5">
+              <SegmentedControl.ItemLabel class="block min-w-0 cursor-[inherit] truncate">
                 {o.label}
               </SegmentedControl.ItemLabel>
             </SegmentedControl.Item>

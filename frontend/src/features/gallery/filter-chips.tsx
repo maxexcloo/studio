@@ -89,7 +89,7 @@ export function FilterChips(props: { kind: Kind }) {
     t().thread;
   return (
     <Show when={any()}>
-      <div class="flex gap-2 overflow-x-auto overscroll-x-contain pb-3 [scrollbar-width:none] md:flex-wrap">
+      <div class="flex flex-wrap gap-2 pb-3">
         <Show when={t().jump}>
           {(j) => (
             <Chip

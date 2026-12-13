@@ -12,7 +12,7 @@ export const ActionBar = (props: { page?: boolean; children: JSX.Element }) => (
   <div
     role="toolbar"
     class={[
-      "pointer-events-auto flex items-center gap-0.5 nest-bar border shadow-overlay",
+      "pointer-events-auto flex flex-wrap items-center gap-0.5 nest-bar border shadow-overlay",
       props.page
         ? "border-border bg-default text-foreground"
         : "border-white/10 bg-chrome text-white",

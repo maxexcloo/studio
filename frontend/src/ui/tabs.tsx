@@ -16,7 +16,7 @@ export function TabList<T extends string>(props: {
 }) {
   return (
     <KTabs value={props.value} onChange={(v) => props.onChange(v as T)} class={props.class}>
-      <div class="tabs__list-container overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
+      <div class="tabs__list-container">
         <KTabs.List
           aria-label={props.label}
           class="tabs__list isolate"
@@ -27,7 +27,7 @@ export function TabList<T extends string>(props: {
               <KTabs.Trigger
                 value={o.value}
                 data-selected={dataTrue(props.value === o.value)}
-                class={["tabs__tab gap-1.5 whitespace-nowrap", { "px-2": props.compact }]}
+                class={["tabs__tab min-w-0 gap-1.5 whitespace-nowrap", { "px-2": props.compact }]}
               >
                 <Show when={props.value === o.value}>
                   <span class="tabs__indicator" />
