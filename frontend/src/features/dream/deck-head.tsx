@@ -1,6 +1,7 @@
 import { Pause, Play, RotateCcw } from "lucide";
 import { Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import {
   useDreamCount,
   useDreamState,
@@ -60,24 +61,31 @@ export function useUndoLast() {
   };
 }
 
-/** Retries every failed card, with the newest failure's reason as its tooltip. */
-function RetryFailed() {
+/** The failed cards and one action to retry them all, with the newest failure's reason. */
+export function useFailed() {
   const count = useDreamCount();
   const retry = useRetryFailed();
-  const failed = () => count.data.image.failed + count.data.video.failed;
-  const reason = () =>
-    count.data[prefs.kind].error ?? count.data.image.error ?? count.data.video.error;
+  return {
+    count: () => count.data.image.failed + count.data.video.failed,
+    reason: () => count.data[prefs.kind].error ?? count.data.image.error ?? count.data.video.error,
+    retry: () => retry.mutate(),
+  };
+}
+
+/** Retries every failed card; phones keep it in the Dream menu, where the header has no room. */
+function RetryFailed() {
+  const failed = useFailed();
   return (
-    <Show when={failed()}>
+    <Show when={desktop() && failed.count()}>
       <Button
         variant="ghost"
         size="sm"
-        aria-label={`Retry ${failed()} Failed`}
-        title={reason()}
-        onClick={() => retry.mutate()}
+        aria-label={`Retry ${failed.count()} Failed`}
+        title={failed.reason()}
+        onClick={failed.retry}
       >
         <Icon of={RotateCcw} />
-        {failed()} Failed
+        {failed.count()} Failed
       </Button>
     </Show>
   );

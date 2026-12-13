@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { Ellipsis, Gauge, Settings2, Sparkles } from "lucide";
+import { Ellipsis, Gauge, RotateCcw, Settings2, Sparkles } from "lucide";
 import { Loading, Match, onSettled, Show, Switch } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -13,13 +13,54 @@ import { Select } from "../../ui/select";
 import { TabList } from "../../ui/tabs";
 import { holdSwipes, scrollers } from "../shell/pages";
 import { DreamStatus } from "./allocation";
-import { DeckControls } from "./deck-head";
+import { DeckControls, useFailed } from "./deck-head";
 import { DreamDeck } from "./dream-deck";
 import { Past } from "./past";
 import { Projects } from "./projects";
 import { DreamSettings } from "./settings-sheet";
 import { DREAM_VIEWS, setSettingsOpen, setStatusOpen, type DreamView } from "./state";
 import { Suggestions } from "./suggestions";
+
+/** The Dream menu; on phones it also retries failed cards, which the header has no room for. */
+function DreamMenu() {
+  const navigate = useNavigate();
+  const failed = useFailed();
+  return (
+    <Menu
+      trigger={(p) => (
+        <Button {...p} variant="ghost" label="Dream Menu">
+          <Icon of={Ellipsis} />
+        </Button>
+      )}
+      items={[
+        ...(!desktop() && failed.count()
+          ? [
+              {
+                label: `Retry ${failed.count()} Failed`,
+                icon: <Icon of={RotateCcw} />,
+                onSelect: failed.retry,
+              },
+            ]
+          : []),
+        {
+          label: "Dream Settings…",
+          icon: <Icon of={Settings2} />,
+          onSelect: () => setSettingsOpen(true),
+        },
+        {
+          label: "Dream Status…",
+          icon: <Icon of={Gauge} />,
+          onSelect: () => setStatusOpen(true),
+        },
+        {
+          label: "Taste",
+          icon: <Icon of={Sparkles} />,
+          onSelect: () => navigate("/settings/taste"),
+        },
+      ]}
+    />
+  );
+}
 
 /** Dream: the deck to judge, and the projects, suggestions and past results behind it (`/dream/:view`). */
 export default function Dream() {
@@ -58,30 +99,9 @@ export default function Dream() {
             <DeckControls />
           </Loading>
         </Show>
-        <Menu
-          trigger={(p) => (
-            <Button {...p} variant="ghost" label="Dream Menu">
-              <Icon of={Ellipsis} />
-            </Button>
-          )}
-          items={[
-            {
-              label: "Dream Settings…",
-              icon: <Icon of={Settings2} />,
-              onSelect: () => setSettingsOpen(true),
-            },
-            {
-              label: "Dream Status…",
-              icon: <Icon of={Gauge} />,
-              onSelect: () => setStatusOpen(true),
-            },
-            {
-              label: "Taste",
-              icon: <Icon of={Sparkles} />,
-              onSelect: () => navigate("/settings/taste"),
-            },
-          ]}
-        />
+        <Loading>
+          <DreamMenu />
+        </Loading>
       </Page>
       <div
         ref={scroller}
