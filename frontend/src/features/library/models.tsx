@@ -81,6 +81,7 @@ export function Models() {
     return runs ? { runs, failed } : undefined;
   };
   const familyOf = (id: string) => names.data?.find((m) => m.id === id)?.familyName;
+  const civitaiOf = (id: string) => names.data?.find((m) => m.id === id)?.civitai;
   const entryOf = (id: string) => fleet()?.models?.find((e) => e.name === id);
   const usedOf = (id: string) => {
     const u = useOf(id);
@@ -238,6 +239,14 @@ export function Models() {
                           label: "Remove from Radiance",
                           danger: true,
                           onSelect: () => setRemoving(m.id),
+                        },
+                      ]
+                    : []),
+                  ...(civitaiOf(m.id)
+                    ? [
+                        {
+                          label: "Open Civitai Page",
+                          onSelect: () => open(civitaiOf(m.id), "_blank"),
                         },
                       ]
                     : []),

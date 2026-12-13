@@ -34,6 +34,8 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		Capabilities queue.Capabilities `json:"capabilities"`
 		Family       string             `json:"family,omitempty"`
 		FamilyName   string             `json:"familyName,omitempty"`
+		// Civitai is the model page of a fine-tune, from its card.
+		Civitai string `json:"civitai,omitempty"`
 	}
 	names, err := library.ModelNames(r.Context(), a.DB)
 	if err != nil {
@@ -45,13 +47,23 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 		return
 	}
+	brands := map[string]string{}
+	for _, model := range models {
+		if model.Metadata.FamilyName != "" && model.Metadata.Brand != "" {
+			brands[model.Metadata.FamilyName] = model.Metadata.Brand
+		}
+	}
 	entries := make([]entry, 0, len(models))
 	for _, model := range models {
 		if model.Member {
 			continue
 		}
 		name := cmp.Or(model.Metadata.Name, names[model.ID], radiance.ModelName(model.ID))
-		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Family, radiance.FamilyName(model.Family)})
+		var familyName string
+		if model.Family != "" {
+			familyName = cmp.Or(brands[model.Family], radiance.ModelName(model.Family))
+		}
+		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Family, familyName, model.Metadata.Civitai})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }

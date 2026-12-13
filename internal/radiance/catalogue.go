@@ -30,8 +30,11 @@ type Model struct {
 	Member bool `json:"-"`
 	// Metadata holds the facts radiance.yaml states for the model; Studio reads its own keys.
 	Metadata struct {
-		Name   string `json:"name"`
-		Family string `json:"family"`
+		Name string `json:"name"`
+		// Brand is the family's display name, such as "Ideogram 4.6"; FamilyName is its key.
+		Brand      string `json:"brand"`
+		Civitai    string `json:"civitai"`
+		FamilyName string `json:"family_name"`
 		// Backlog is, on a pool's card, the member its owner set up for a run of requests, such as
 		// one engine across both cards.
 		Backlog string `json:"backlog"`
@@ -103,7 +106,7 @@ type Model struct {
 		LoRAs *bool `json:"loras"`
 	} `json:"capabilities"`
 	Card json.RawMessage `json:"-"`
-	// Family is the model family its Library entry names; Radiance's card states none.
+	// Family is the model family the card names, else its Library entry.
 	Family string `json:"-"`
 }
 
@@ -166,7 +169,7 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		}
 		model.Card = card
 		if account.AllowsModel(model.ID) && !restricted[model.ID] && !restricted[pool] {
-			model.Family = cmp.Or(model.Metadata.Family, known[model.ID].Family)
+			model.Family = cmp.Or(model.Metadata.FamilyName, known[model.ID].Family)
 			models = append(models, model)
 		}
 	}
