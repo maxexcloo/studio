@@ -4,10 +4,10 @@ import { Group } from "../settings/form";
 import { Side } from "./side";
 
 const AREAS: [string, string][] = [
-  ["chat", "Chats"],
+  ["chats", "Chats"],
   ["dream", "Dream"],
-  ["prompts", "Prompt Writing"],
   ["suggestions", "Suggestions"],
+  ["writing", "Prompt Writing"],
 ];
 
 /** Likes and dislikes in the person's words, with their models and LoRAs, and where Studio uses them. */

@@ -622,7 +622,9 @@ func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string) {
 			named[i] = l.Name
 		}
 	}
-	kept := k.Combine(named, prompt, family)
+	// A LoRA the Library has no family for may not fit the model, so it stays off.
+	known := slices.DeleteFunc(slices.Clone(named), func(name string) bool { return k.Of(name).Family == "" })
+	kept := k.Combine(known, prompt, family)
 	if len(kept) == len(named) {
 		return
 	}

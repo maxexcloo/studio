@@ -48,7 +48,7 @@ export function DeckEmpty() {
         </Empty>
       </Match>
       <Match when={state.data.paused}>
-        <Empty>Dream is paused. Resume it above to make new cards.</Empty>
+        <Empty action={switchKind}>Dream is paused. Resume it above to make new cards.</Empty>
       </Match>
       <Match when={quota().limit > 0 && quota().used >= quota().limit}>
         <Empty
@@ -70,6 +70,7 @@ export function DeckEmpty() {
           {kind().pending
             ? `${kind().pending} on the way.`
             : "New cards arrive as Dream makes them."}
+          {kind().failed ? ` ${kind().failed} failed; see Dream Status.` : ""}
         </Empty>
       </Match>
     </Switch>

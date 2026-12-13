@@ -41,16 +41,27 @@ export const workerRegistration = new Promise<ServiceWorkerRegistration | undefi
   settle = resolve;
 });
 
+async function runsNewestBundle() {
+  const entry = document.querySelector("script[type=module][src]")?.getAttribute("src");
+  const shell = await fetch("/", { cache: "no-store" }).then(
+    (r) => r.text(),
+    () => "",
+  );
+  return !!entry && shell.includes(entry);
+}
+
 export async function registerServiceWorker() {
   if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator))
     return settle(undefined);
   // The first worker to take control is this build's own; any later one is a newer build.
   let controlled = navigator.serviceWorker.controller !== null;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
+  navigator.serviceWorker.addEventListener("controllerchange", async () => {
     if (!controlled) {
       controlled = true;
       return;
     }
+    // A page the old worker served from the network already runs the newest bundle.
+    if (await runsNewestBundle()) return;
     updateReady = true;
     updateListeners.forEach((listener) => listener());
   });
