@@ -11,6 +11,7 @@ import {
   Switch,
 } from "solid-js";
 
+import { useBack } from "../../lib/back";
 import { lastCreated, useTimeline } from "../../queries/media";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -21,7 +22,7 @@ import { FilterChips } from "./filter-chips";
 import { droppedFiles, useImport } from "./import";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
-import { selecting } from "./selection-state";
+import { selecting, setSelecting } from "./selection-state";
 import { activeCount, choices, filterOf, transient, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
 
@@ -50,6 +51,10 @@ export function Gallery(props: { kind: Kind }) {
   const [dragging, setDragging] = createSignal(false);
   const [fresh, setFresh] = createSignal(0, { ownedWrite: true });
   const imports = useImport(() => props.kind);
+  useBack(
+    () => selecting(props.kind),
+    () => setSelecting(props.kind, false),
+  );
   let scroller!: HTMLDivElement, search: HTMLInputElement | undefined;
 
   onSettled(() => {

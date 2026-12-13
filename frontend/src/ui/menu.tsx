@@ -1,8 +1,9 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
 import { Check, ChevronRight } from "lucide";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
+import { useBack } from "../lib/back";
 import { swallowClick } from "./backdrop";
 import { Icon } from "./icon";
 
@@ -102,8 +103,15 @@ export function Menu(props: {
   /** Text above the rows, such as who the account menu belongs to. */
   header?: JSX.Element;
 }) {
+  const [open, setOpen] = createSignal(false);
+  useBack(open, () => setOpen(false));
   return (
-    <DropdownMenu placement={props.placement ?? "bottom-end"} gutter={6}>
+    <DropdownMenu
+      open={open()}
+      onOpenChange={setOpen}
+      placement={props.placement ?? "bottom-end"}
+      gutter={6}
+    >
       <DropdownMenu.Trigger as={props.trigger} />
       <DropdownMenu.Portal>
         <DropdownMenu.Content
