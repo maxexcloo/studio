@@ -18,7 +18,7 @@ import { Details, EditDetails } from "./details";
 import { ORIGINS, useOriginThread } from "./origin";
 import { PromptField } from "./prompt";
 import type { zoomShortcuts } from "./slides";
-import { comparing, showResults, Strip } from "./strip";
+import { comparing, runPosition, showResults, Strip } from "./strip";
 import { VideoControls } from "./video";
 import { ZoomControls } from "./zoom";
 
@@ -135,7 +135,7 @@ export function ViewerChrome(props: {
                 {meta(it(), props.models)}
               </span>
               <span role="status" aria-label="Current Result" class="shrink-0">
-                {props.position}
+                {runPosition(props.list, it()) ?? props.position}
               </span>
             </p>
           </div>

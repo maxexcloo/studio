@@ -25,6 +25,17 @@ export const comparing = (m: StoreMedia) => !!m.comparisonId && strip.source ===
 export const showResults = () => saveStrip({ source: "results" });
 export const showSides = () => saveStrip({ source: "compare" });
 
+const runOf = (list: StoreMedia[], item: StoreMedia) =>
+  item.setId ? list.filter((m) => m.setId === item.setId) : [item];
+
+/** "2 / 4" within the item's run while the strip shows it, else undefined. */
+export function runPosition(list: StoreMedia[], item: StoreMedia) {
+  const run = runOf(list, item);
+  return strip.source === "run" && run.length > 1
+    ? `${run.findIndex((m) => m.id === item.id) + 1} / ${run.length}`
+    : undefined;
+}
+
 /** Each version's generations from the original, marked only where the tree branches. */
 function depths(versions: StoreMedia[]) {
   const byId = new Map(versions.map((v) => [v.id, v]));
@@ -60,8 +71,7 @@ export function Strip(props: {
             queueStatuses.includes(j.status),
         )
       : [];
-  const run = () =>
-    props.item.setId ? props.list.filter((m) => m.setId === props.item.setId) : [props.item];
+  const run = () => runOf(props.list, props.item);
   const lists = (): Record<Source, StoreMedia[]> => ({
     results: props.list,
     run: run(),
@@ -95,16 +105,23 @@ export function Strip(props: {
   return (
     <div class="pointer-events-auto flex w-full max-w-3xl flex-col items-center gap-2">
       <Show when={available().length > 1}>
-        <Segmented<Source>
-          label="Show"
-          class="[&_.tabs__list]:bg-scrim [&_.tabs__tab]:text-white"
-          value={source()!}
-          onChange={(s) => saveStrip({ source: s })}
-          options={available().map((value) => ({
-            value,
-            label: LABELS[value],
-          }))}
-        />
+        {/* A click leaves focus on the radio, which would take the arrow keys from paging. */}
+        <div
+          onPointerUp={() =>
+            requestAnimationFrame(() => (document.activeElement as HTMLElement)?.blur())
+          }
+        >
+          <Segmented<Source>
+            label="Show"
+            class="[&_.tabs__list]:bg-scrim [&_.tabs__tab]:text-white"
+            value={source()!}
+            onChange={(s) => saveStrip({ source: s })}
+            options={available().map((value) => ({
+              value,
+              label: LABELS[value],
+            }))}
+          />
+        </div>
       </Show>
       <div
         ref={el}
