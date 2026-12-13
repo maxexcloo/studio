@@ -68,42 +68,47 @@ export function Health(props: { close: () => void }) {
   const services = useServices(),
     me = useMe(),
     navigate = useNavigate();
-  const kinds = () => (
-    <For each={running(services.data ?? undefined)}>
-      {(s) => (
-        <span
-          class="flex items-center gap-1"
-          title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
-        >
-          {KINDS[s.id] ?? s.id}
-          <ServiceState service={s} />
-          {s.queued ? ` · ${s.queued} Queued` : ""}
-        </span>
-      )}
-    </For>
+  const row = "flex min-h-6 items-center justify-between gap-3 whitespace-nowrap tabular-nums";
+  const rows = () => (
+    <>
+      <For each={running(services.data ?? undefined)}>
+        {(s) => (
+          <span
+            class={row}
+            title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
+          >
+            <span class="truncate">{KINDS[s.id] ?? s.id}</span>
+            <span class="flex shrink-0 items-center gap-1.5">
+              <ServiceState service={s} />
+              {s.queued ? ` · ${s.queued} Queued` : ""}
+            </span>
+          </span>
+        )}
+      </For>
+      <For each={(services.data ?? []).filter((s) => s.usage)}>
+        {(s) => (
+          <span class={row}>
+            <span class="truncate">Cloud Today</span>
+            <span class="shrink-0">
+              {s.usage!.used} of {s.usage!.limit} · {resets(s.usage!.resetsAt)}
+            </span>
+          </span>
+        )}
+      </For>
+    </>
   );
   return (
-    <div class="w-full space-y-1.5 text-xs text-muted">
-      <Show
-        when={isAdmin(me)}
-        fallback={<div class="flex flex-wrap gap-x-4 gap-y-1">{kinds()}</div>}
-      >
+    <div class="w-full text-xs text-muted">
+      <Show when={isAdmin(me)} fallback={<div class="flex flex-col">{rows()}</div>}>
         <button
           type="button"
           aria-label="Open Workers"
           onClick={() => (props.close(), navigate("/settings/workers"))}
-          class="flex flex-wrap gap-x-4 gap-y-1 rounded-sm text-left hover:text-foreground"
+          class="flex w-full flex-col rounded-sm text-left hover:text-foreground"
         >
-          {kinds()}
+          {rows()}
         </button>
       </Show>
-      <For each={(services.data ?? []).filter((s) => s.usage)}>
-        {(s) => (
-          <p class="tabular-nums">
-            Cloud {s.usage!.used} of {s.usage!.limit} Today · {resets(s.usage!.resetsAt)}
-          </p>
-        )}
-      </For>
     </div>
   );
 }
