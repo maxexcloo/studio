@@ -56,9 +56,8 @@ export function ViewerBar(props: {
                 {...p}
                 data-menu={key}
                 variant="ghost"
-                size="sm"
                 disabled={key === "animate" && props.item.kind !== "image"}
-                class="h-10 shrink-0 gap-1 px-3 text-white hover:bg-white/10 disabled:opacity-40"
+                class="h-12 shrink-0 gap-1 px-3 text-white hover:bg-white/10 disabled:opacity-40"
               >
                 {label}
                 <Icon of={ChevronDown} class="size-3.5 opacity-60" />
@@ -70,11 +69,10 @@ export function ViewerBar(props: {
       <Show when={desktop()}>
         <Button
           variant="ghost"
-          size="sm"
           aria-pressed={props.prompting}
           disabled={!props.item.prompt}
           onClick={() => props.onPrompt()}
-          class="h-10 shrink-0 gap-1 px-3 text-white hover:bg-white/10 disabled:opacity-40 aria-pressed:bg-white/15"
+          class="h-12 shrink-0 gap-1 px-3 text-white hover:bg-white/10 disabled:opacity-40 aria-pressed:bg-white/15"
         >
           Prompt
         </Button>

@@ -33,6 +33,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
     <Chip
       label={field() === "negative" ? "Recent Negative Prompts" : "Recent"}
       icon={<Icon of={History} />}
+      size="md"
       class="w-96"
       footer={
         <div class="flex w-full items-center justify-between gap-2">

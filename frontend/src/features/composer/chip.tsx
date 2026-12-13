@@ -14,6 +14,8 @@ type ChipProps = {
   active?: boolean;
   /** Phones keep a small anchored popover rather than a sheet. */
   floating?: boolean;
+  /** Chips beside full-height controls, such as the actions row, match them. */
+  size?: "md" | "sm";
   class?: string;
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   children: (close: () => void) => JSX.Element;
@@ -34,7 +36,8 @@ export function Chip(props: ChipProps) {
           aria-label={props.text ? undefined : props.label}
           title={props.text ? undefined : props.label}
           class={[
-            "button button--sm shrink-0 gap-1.5 [&_svg]:size-4",
+            "button shrink-0 gap-1.5 [&_svg]:size-4",
+            `button--${props.size ?? "sm"}`,
             props.active ? "button--primary" : "button--secondary",
             { "button--icon-only": !props.text },
           ]}
