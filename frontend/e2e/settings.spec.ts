@@ -98,7 +98,7 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
   await more.click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit Group", exact: true });
-  await edit.getByRole("switch", { name: "Prompt Assistant", exact: true }).click();
+  await edit.getByRole("switch", { name: "Prompt Assistant", exact: true }).click({ force: true });
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();
   await expect(page.getByText("5 features")).toBeVisible();
