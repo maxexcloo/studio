@@ -44,6 +44,7 @@
   --radius-3xl: 1.5rem;
   /* Grid and work tiles. */
   --radius-tile: 0.25rem;
+  --tile-inset: 0.375rem;
   /* Menus, selects and popovers. */
   --radius-overlay: var(--radius-lg);
 
