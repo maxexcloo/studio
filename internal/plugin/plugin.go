@@ -49,8 +49,8 @@ type Services struct {
 	Publish func(account int64, event string, payload any) error
 	// Library is filled in when Library, part of every Studio, loads.
 	Library *Library
-	// Cloud is filled in when the Cloud plugin loads with a chat gateway; its functions stay nil
-	// otherwise.
+	// Cloud is filled in when the Cloud plugin loads, its chat functions only with a chat gateway;
+	// its functions stay nil otherwise.
 	Cloud *Cloud
 	// Models are the vision and embedding models Studio's own AI work uses.
 	Models config.Models
@@ -70,6 +70,8 @@ type Cloud struct {
 	Converse func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error)
 	// Models lists the gateway's cloud chat models ("cloud/…").
 	Models func(ctx context.Context) ([]string, error)
+	// Usage is an account's cloud generations today and the daily limit; nil without the Cloud plugin.
+	Usage func(ctx context.Context, account int64) (used, limit int, err error)
 }
 
 // Posts lets core tools import a site's post from its link without depending on its plugin.

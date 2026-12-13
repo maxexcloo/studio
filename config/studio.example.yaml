@@ -201,9 +201,13 @@
 #     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
 #     # (app)
 #     enabled: false
-#     # Cloud image models Dream may use; they need the Cloud plugin. (app)
+#     # Cloud image models Dream may use, wherever Settings › Defaults has Dream make images and
+#     # for one in ten new ideas on Radiance while under half the Cloud limit is used; they need the
+#     # Cloud plugin. (app)
 #     cloud-image-models: [grok-imagine-image]
-#     # Cloud video models Dream may use; they need the Cloud plugin. (app)
+#     # Cloud video models Dream may use, wherever Settings › Defaults has Dream make videos and
+#     # for one in ten new ideas on Radiance while under half the Cloud limit is used; they need the
+#     # Cloud plugin. (app)
 #     cloud-video-models: [grok-imagine-video]
 #     # Radiance image models Dream may use; with none, Dream uses every image model Radiance offers
 #     # once image-daily-limit is set. Dream needs Taste. (app)

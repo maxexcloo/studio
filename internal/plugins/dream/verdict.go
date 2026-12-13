@@ -278,50 +278,55 @@ func (s *service) decided(account, id int64, action string, outcome decision) {
 	}
 	s.signal(account)
 	s.proposals.signal(account)
-	if len(outcome.kept) > 0 {
-		go s.upscaleKept(account, outcome.kept)
-	}
 }
 
-// upscaleKept queues Upscale Kept Results' upscale of each kept result without one, on the first
-// upscaler Radiance serves for its kind. It runs after the verdict, so a failure only logs.
-func (s *service) upscaleKept(id int64, kept []int64) {
-	ctx := s.Context
-	a, err := s.Store.EnabledAccount(ctx, id)
-	if err != nil {
-		slog.Warn("Dream could not upscale kept results", "account", id, "error", err)
-		return
+// upscaleSince is how far back Upscale Kept Results reaches for kept results without an upscale.
+const upscaleSince = 7 * 24 * time.Hour
+
+// upscaleNext queues Upscale Kept Results' upscale of one result kept or liked in Dream this past
+// week without one, on the first upscaler Radiance serves for its kind, once the account's own work
+// has been idle for the policy's image delay and no other Dream upscale waits or runs. Each that
+// finishes wakes Dream for the next.
+func (s *service) upscaleNext(ctx context.Context, a store.Account, state accountState, rules policy, ownJob int64, now time.Time) error {
+	if state.Effective.UpscaleKept == "off" || now.Before(time.UnixMilli(ownJob).Add(rules.idle("image"))) {
+		return nil
 	}
-	var state accountState
-	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		state, err = s.readState(ctx, tx, a)
+	var media int64
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT m.id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
+			WHERE c.account_id=?1 AND m.account_id=?1 AND dm.choice IN ('keep','like') AND c.decided_at>=?2 AND m.deleted_at IS NULL
+			AND m.upscale_id IS NULL AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=?1 AND j.kind='upscale' AND j.parent_id=m.id)
+			AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=?1 AND j.kind='upscale' AND j.origin='dream' AND j.status IN ('queued','running','cancelling'))
+			ORDER BY c.decided_at DESC LIMIT 1`, a.ID, now.Add(-upscaleSince).UnixMilli()).Scan(&media)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return err
-	}); err != nil || state.Effective.UpscaleKept == "off" {
-		return
+	}
+	item, err := s.Store.Media(ctx, a.ID, media)
+	if err != nil {
+		return err
 	}
 	options, err := s.Queue.UpscaleOptions(ctx, a)
 	if err != nil {
-		slog.Warn("Dream could not upscale kept results", "account", id, "error", err)
-		return
+		slog.Warn("Dream could not read the upscalers for kept results", "account", a.ID, "error", err)
+		return nil
+	}
+	i := slices.IndexFunc(options.Engines, func(e queue.UpscaleEngine) bool { return item.Kind == "image" || e.Videos })
+	if i < 0 {
+		return nil
 	}
 	request := json.RawMessage(`{}`)
 	if state.Effective.UpscaleKept == "4x" {
 		request = json.RawMessage(`{"scale":4}`)
 	}
-	for _, media := range kept {
-		item, err := s.Store.Media(ctx, id, media)
-		if err != nil || item.UpscaleID != nil {
-			continue
-		}
-		i := slices.IndexFunc(options.Engines, func(e queue.UpscaleEngine) bool { return item.Kind == "image" || e.Videos })
-		if i < 0 {
-			continue
-		}
-		job := store.Job{Kind: "upscale", Model: options.Engines[i].ID, Request: request, ParentID: &media, Origin: "dream"}
-		if _, err := s.Queue.Admit(ctx, a, job); err != nil {
-			slog.Warn("Dream could not upscale a kept result", "media", media, "error", err)
-		}
+	job := store.Job{Kind: "upscale", Model: options.Engines[i].ID, Request: request, ParentID: &media, Origin: "dream"}
+	if _, err := s.Queue.Admit(ctx, a, job); err != nil {
+		slog.Warn("Dream could not upscale a kept result", "media", media, "error", err)
 	}
+	return nil
 }
 
 func (s *service) teaching(ctx context.Context, account int64, project bool) (bool, error) {

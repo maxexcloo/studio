@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -24,13 +25,13 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	change := func(models, editors []string) (card, inputs, writing) {
+	change := func(models []string, cards map[string]queue.Capabilities) (card, inputs, writing) {
 		t.Helper()
 		var c card
 		var draft writing
 		err := db.Read(ctx, func(tx *sql.Tx) error {
 			b := builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
-				models: models, editors: editors, steering: taste.Steering{On: true}, draft: &draft, rng: seeded()}
+				models: models, cards: cards, steering: taste.Steering{On: true}, draft: &draft, rng: seeded()}
 			var err error
 			c, err = b.change()
 			return err
@@ -42,7 +43,7 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 		_ = json.Unmarshal(c.Inputs, &in)
 		return c, in, draft
 	}
-	c, in, draft := change([]string{"maker", "editor"}, []string{"editor"})
+	c, in, draft := change([]string{"maker", "editor"}, map[string]queue.Capabilities{"editor": {Edit: true}})
 	if c.Source != "change" || in.Mode != "edit" || in.Model != "editor" || !slices.Equal(in.References, []int64{source}) ||
 		in.Params["size"] != "832x1216" || draft.change == "" || draft.source != "a lantern in fog" {
 		t.Fatalf("a change should edit the kept image on the editing model: %+v %+v %+v", c, in, draft)
@@ -69,5 +70,127 @@ func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 	b.provider = store.ProviderCloud
 	if got := b.aspect("m"); got != "" {
 		t.Fatalf("cloud ideas keep their own shape: %q", got)
+	}
+}
+
+func TestNewIdeasTakeTurnsOnCloudModelsAndCharacters(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	a.Access.Features = map[string]bool{"characters": true}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+			VALUES (?,'people','ada','Ada','A sailor with a red scarf','{"referenceIds":[7,8,9]}',0,1)`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	idea := func(count int) (card, inputs, writing) {
+		t.Helper()
+		var c card
+		var draft writing
+		err := db.Read(ctx, func(tx *sql.Tx) error {
+			b := builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+				models: []string{"plain", "editor"}, cloud: []string{"grok-imagine-image"}, count: count, draft: &draft, rng: seeded(),
+				cards: map[string]queue.Capabilities{"editor": {Edit: true, References: 2}}}
+			var err error
+			c, err = b.idea()
+			b.finish(&c)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var in inputs
+		_ = json.Unmarshal(c.Inputs, &in)
+		return c, in, draft
+	}
+	if c, in, _ := idea(9); c.Provider != store.ProviderCloud || in.Model != "grok-imagine-image" || in.Params["size"] != nil {
+		t.Fatalf("one new idea in ten should run on a cloud model: %+v %+v", c, in)
+	}
+	c, in, draft := idea(4)
+	if c.Provider != store.ProviderRadiance || in.Model != "editor" || in.Person != "Ada" || !slices.Equal(in.References, []int64{7, 8}) ||
+		draft.person != "Featuring Ada. A sailor with a red scarf." {
+		t.Fatalf("a character should feature on a model that takes their references, up to its limit: %+v %+v %+v", c, in, draft)
+	}
+	if c, in, _ := idea(0); c.Provider != store.ProviderRadiance || in.Person != "" || in.Model == "grok-imagine-image" {
+		t.Fatalf("other ideas stay on Radiance without a character: %+v %+v", c, in)
+	}
+}
+
+func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
+	card := queue.Capabilities{Length: &queue.VideoLength{MinFrames: 49, MaxFrames: 193, FrameStep: 8, FPS: 24}, DefaultSteps: 30, MaxSteps: 50}
+	seen := map[any]bool{}
+	for range 50 {
+		params := map[string]any{}
+		clipSettings(params, card, "animate", 0)
+		seen[params["seconds"]] = true
+	}
+	if len(seen) != 2 || !seen["5"] || !seen["8"] {
+		t.Fatalf("a clip should take a length its card makes: %v", seen)
+	}
+	params := map[string]any{"seconds": "3"}
+	clipSettings(params, card, "remaster", 0)
+	if params["seconds"] != "3" || params["num_inference_steps"] != 50 {
+		t.Fatalf("a remaster keeps its length and runs at the card's most steps: %v", params)
+	}
+	clipSettings(params, card, "extend", 10)
+	if params["seconds"] != "10" {
+		t.Fatalf("Settings › Defaults' length wins: %v", params)
+	}
+}
+
+func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var source, edit int64
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		insert := func(prompt string) (id int64, err error) {
+			err = tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+				VALUES (?,'image','x',1,1,0,'image/png',?,'editor',0) RETURNING id`, a.ID, prompt).Scan(&id)
+			return id, err
+		}
+		var err error
+		if source, err = insert("a lantern in fog"); err != nil {
+			return err
+		}
+		if edit, err = insert("a lantern in fog at dawn"); err != nil {
+			return err
+		}
+		var card int64
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,source_id,inputs)
+			VALUES (?,'single','image','decided','x','x',0,'change',?,'{"mode":"edit"}') RETURNING id`, a.ID, source).Scan(&card); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,'keep')", card, edit)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge := func(cards map[string]queue.Capabilities) (card, inputs) {
+		t.Helper()
+		var c card
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip", "keys"}, cards: cards, rng: seeded()}
+			var err error
+			c, err = b.bridge()
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var in inputs
+		_ = json.Unmarshal(c.Inputs, &in)
+		return c, in
+	}
+	if c, _ := bridge(map[string]queue.Capabilities{"clip": {StartFrame: true}}); c.Prompt != "" {
+		t.Fatalf("without a keyframe model there is nothing to bridge: %+v", c)
+	}
+	c, in := bridge(map[string]queue.Capabilities{"keys": {StartFrame: true, EndFrame: true}})
+	if c.Source != "animate" || *c.SourceID != edit || in.Model != "keys" || !slices.Equal(in.References, []int64{source, edit}) ||
+		!slices.Equal(in.Roles, []string{"start", "end"}) {
+		t.Fatalf("a kept edit should animate from its source to itself on a keyframe model: %+v %+v", c, in)
 	}
 }
