@@ -263,7 +263,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 			PauseAfterUnseen int
 		}
 	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
-	if state.Settings.MixNew != 40 || !state.Settings.Images || !state.Settings.Videos || state.Settings.PauseAfterUnseen != 60 {
+	if state.Settings.MixNew != 40 || !state.Settings.Images || !state.Settings.Videos || state.Settings.PauseAfterUnseen != 400 {
 		t.Fatalf("Dream should start from legacy's defaults: %+v", state)
 	}
 	for _, body := range []string{`{"bogus":1}`, `{"mixNew":90}`, `{"pauseAfterUnseen":500}`, `{"exploration":"wild"}`, `{"videoSeconds":7}`} {
@@ -316,7 +316,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 		}
 	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
 	if locked.Effective.Enabled || !locked.Settings.Enabled || len(locked.Locked) != 1 ||
-		locked.Settings.PauseAfterUnseen != 60 || locked.Effective.PauseAfterUnseen != 1 {
+		locked.Settings.PauseAfterUnseen != 400 || locked.Effective.PauseAfterUnseen != 1 {
 		t.Fatalf("the override and unseen limit should apply when read, leaving the saved settings: %+v", locked)
 	}
 	request(t, f, "PUT", dreamAPI+"/settings", `{"enabled":true}`, nil, 400).Body.Close()
