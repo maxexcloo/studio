@@ -71,6 +71,16 @@ function Glyph() {
   );
 }
 
+/** Opens the queue as its header button does, with a job's row in view. */
+export function openQueue(job: number) {
+  document.querySelector<HTMLElement>("[data-queue]")?.click();
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() =>
+      document.querySelector(`[data-queue-job="${job}"]`)?.scrollIntoView({ block: "nearest" }),
+    ),
+  );
+}
+
 /** The queue: a popover on desktop and a sheet on phones, titled with its size. */
 export function Queue(props: { class: string }) {
   const jobs = useQueueJobs(),
@@ -97,6 +107,7 @@ export function Queue(props: { class: string }) {
           {...p}
           type="button"
           aria-label="Queue"
+          data-queue
           title={summary(state.isSuccess ? state.data : undefined, list())}
           class={props.class}
         >

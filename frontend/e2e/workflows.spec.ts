@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique } from "./fixtures";
 import { action, chooseView, pick, tile, viewerReady } from "./helpers";
+import { createChat, log, openChat, say } from "./helpers-chat";
 
 /** Escape closes the details panel first when it is shown, then the viewer. */
 async function leaveViewer(page: Page) {
@@ -25,6 +26,29 @@ test("A result opens in the viewer and Escape returns to the gallery", async ({
   await viewerReady(page);
   await leaveViewer(page);
   await expect(tile(page, media!)).toBeVisible();
+});
+
+test("A chat's generation shows as tiles that open the viewer over the chat and close back to it", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Tiles");
+  await openChat(page, title);
+  const prompt = unique("A harbour at dawn");
+  await say(
+    page,
+    `fixture:tool generate ${JSON.stringify({ prompt, models: ["fixture-image"], count: 2 })}`,
+  );
+  const tiles = log(page).locator('[role="button"][data-id]');
+  await expect(tiles).toHaveCount(2);
+  await tiles.first().click();
+  await expect(page).toHaveURL(new RegExp(`/images/\\d+\\?chat=${id}$`));
+  await viewerReady(page);
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(new RegExp(`/chat/${id}$`), { timeout: 500 });
+  }).toPass();
+  await expect(tiles).toHaveCount(2);
 });
 
 test("The header's tabs switch between Images and Videos", async ({ page }) => {

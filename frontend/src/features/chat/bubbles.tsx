@@ -67,7 +67,13 @@ export function Reply(props: {
         <Markdown text={props.message.content!} />
       </Show>
       <For each={props.message.tool_calls}>
-        {(call) => <Tool name={call.function.name} result={props.results.get(call.id)} />}
+        {(call) => (
+          <Tool
+            chat={props.id}
+            name={call.function.name}
+            result={props.results.get(`${props.message.id}:${call.id}`)}
+          />
+        )}
       </For>
       <Show when={props.ends}>
         <div class="flex flex-wrap items-center gap-x-2">

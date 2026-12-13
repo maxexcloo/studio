@@ -26,15 +26,18 @@ export function Messages(props: { id: string }) {
   const messages = () => chat.data.messages ?? [];
   const running = () => chat.data.conversation.status === "running";
   const lastTurn = () => messages().at(-1)?.turn;
-  // Tool messages show inside the call that asked for them.
-  const results = createMemo(
-    () =>
-      new Map(
-        messages().flatMap((m) =>
-          m.role === "tool" && m.tool_call_id ? [[m.tool_call_id, m.content ?? ""] as const] : [],
-        ),
-      ),
-  );
+  // Tool messages show inside the call that asked for them, by the asking message and call ID,
+  // since models may reuse call IDs from one reply to the next.
+  const results = createMemo(() => {
+    const map = new Map<string, string>();
+    let asker = 0;
+    for (const m of messages()) {
+      if (m.role === "assistant") asker = m.id;
+      else if (m.role === "tool" && m.tool_call_id)
+        map.set(`${asker}:${m.tool_call_id}`, m.content ?? "");
+    }
+    return map;
+  });
   const replyText = (turn: string) =>
     messages()
       .filter((m) => m.turn === turn && m.role === "assistant" && m.content)

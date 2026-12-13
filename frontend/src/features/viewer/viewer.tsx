@@ -17,7 +17,7 @@ import { revealTile } from "../gallery/reveal";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
-import { viewerPath } from "./link";
+import { chatFilter, viewerChat, viewerHome, viewerPath } from "./link";
 import { stepAway, useLiveItem } from "./live";
 import { extend, later, loaded, loadNear } from "./paging";
 import { usePosition } from "./position";
@@ -36,7 +36,10 @@ export default function Viewer() {
     jobs = useQueueJobs(),
     marks = useMarks();
   const kind = (): Kind => (location.pathname.startsWith("/videos") ? "video" : "image");
-  const source = useMediaList(() => filterOf(kind(), choices(kind()), transient(kind())));
+  const chat = viewerChat(location.search);
+  const source = useMediaList(
+    () => chatFilter(kind(), chat) ?? filterOf(kind(), choices(kind()), transient(kind())),
+  );
   const paged = createMemo(() => loaded(source));
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
   // The bars come in as the media starts zooming from its tile, not over the grid before it.
@@ -85,8 +88,7 @@ export default function Viewer() {
     pswp?.goTo(i);
   };
 
-  // Opens once the list has loaded, so a cold deep link opens like a tap from the grid; an item
-  // beyond the loaded pages is fetched on its own.
+  // Opens once the list loads, as a tap from the grid would; an item past it is fetched alone.
   const listed = createMemo(() => !source.isPending);
   createEffect(listed, (ready) => {
     if (!ready) return;
@@ -97,7 +99,7 @@ export default function Viewer() {
       stale = false;
     fetchItem(untrack(id)).then(
       (m) => stale || (close = show(m, pages)),
-      () => stale || navigate(kind() === "video" ? "/videos" : "/images", { replace: true }),
+      () => stale || navigate(viewerHome(kind(), chat), { replace: true }),
     );
     return () => ((stale = true), close?.());
   });
@@ -114,7 +116,7 @@ export default function Viewer() {
     pswp = viewer;
     slideContent(viewer, () => items, setVideo);
     onSlide(viewer, (i) => {
-      navigate(viewerPath(items[i]), { replace: true, scroll: false });
+      navigate(viewerPath(items[i], chat), { replace: true, scroll: false });
       setLast(i === items.length - 1);
       loadNear(source, i, items.length);
     });
@@ -122,7 +124,8 @@ export default function Viewer() {
       if (!pswp) return;
       const m = items[viewer.potentialIndex];
       pswp = undefined;
-      navigate(m.kind === "video" ? "/videos" : "/images", { replace: true });
+      navigate(viewerHome(m.kind, chat), { replace: true });
+      if (chat) return;
       // Closing refreshes a Viewed filter, which what was just viewed now changes, and focuses the tile it came from.
       if (choices(kind()).viewed) void source.refetch();
       requestAnimationFrame(() => revealTile(m.id));
@@ -228,7 +231,7 @@ export default function Viewer() {
       label: "Upscale or Show Upscale",
       run: () =>
         item()?.upscaleId
-          ? navigate(viewerPath({ id: item()!.upscaleId!, kind: item()!.kind }))
+          ? navigate(viewerPath({ id: item()!.upscaleId!, kind: item()!.kind }, chat))
           : openMenu("upscale"),
     },
     { keys: "r", label: "Run Again", run: () => item()?.prompt && actions.again(item()!) },
