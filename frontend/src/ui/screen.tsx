@@ -23,10 +23,12 @@ export function Screen(props: {
         <Dialog.Content
           aria-label={props.label}
           data-screen
-          // Focus the screen itself, so opening shows no focus ring and the phone keyboard stays closed.
+          // Focus the screen itself, so opening shows no focus ring and the phone keyboard stays closed;
+          // focus already inside, given in the frame Kobalte waits, stays.
           onOpenAutoFocus={(e: Event) => {
             e.preventDefault();
-            (e.currentTarget as HTMLElement).focus();
+            const screen = e.currentTarget as HTMLElement;
+            if (!screen.contains(document.activeElement)) screen.focus();
           }}
           onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
           tabindex="-1"

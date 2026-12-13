@@ -82,9 +82,11 @@ function Panel(
       <Dialog.Content
         ref={[(el: HTMLDivElement) => (panel = el), props.motion.panel]}
         data-placement={props.placement}
-        // On phones, focus the panel rather than its first field so the keyboard stays closed, unless asked.
+        // On phones, focus the panel rather than its first field so the keyboard stays closed, unless
+        // asked; focus already inside, given in the frame Kobalte waits, stays.
         onOpenAutoFocus={(e: Event) => {
           e.preventDefault();
+          if (panel.contains(document.activeElement)) return;
           (desktop() || props.keyboard
             ? (panel.querySelector<HTMLElement>("textarea, input") ?? panel)
             : panel
