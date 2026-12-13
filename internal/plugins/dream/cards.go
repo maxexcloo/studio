@@ -45,6 +45,8 @@ type card struct {
 	Choices []memberState   `json:"choices"`
 	// Parent is what the first result was made from, shown as its original.
 	Parent *store.Media `json:"parent,omitempty"`
+	// clip is what a video card's motion writer is given while it is proposed.
+	clip clipWriting
 }
 
 // memberState is one result's verdict and Dream's own review of it against a project brief.

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -163,7 +164,8 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 				names[[2]string{v, kind}] = true
 			}
 		}
-		for _, word := range strings.FieldsFunc(strings.ToLower(radiance.Truncate(item.prompt+" "+item.title+" "+item.tags, 1600)),
+		// Words come from what a prompt describes, not the format Studio writes around it.
+		for _, word := range strings.FieldsFunc(strings.ToLower(radiance.Truncate(motion.Descriptive(item.prompt)+" "+item.title+" "+item.tags, 1600)),
 			func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsNumber(c) }) {
 			if len(word) >= 4 && !strings.Contains(ignoredWords, " "+word+" ") {
 				names[[2]string{word, "words"}] = true

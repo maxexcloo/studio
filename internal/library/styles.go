@@ -20,8 +20,8 @@ type Style struct {
 	Description string `json:"description"`
 	Kind        string `json:"kind"`
 	Instruction string `json:"instruction"`
-	// Video is an Animate theme's direction in the video models' own terms, for clips no writer
-	// prepares, such as Dream's.
+	// Video is an Animate theme's direction in the video models' own terms, for Dream's clips when
+	// no chat model can write their motion prompt.
 	Video    string   `json:"video,omitempty"`
 	Modifier bool     `json:"modifier,omitempty"`
 	Actions  []string `json:"actions,omitempty"`

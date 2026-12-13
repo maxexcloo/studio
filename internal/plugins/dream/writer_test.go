@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -38,6 +41,10 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
+	}
+	w.kind = "video"
+	if video := w.messages("")[0].Content; !strings.Contains(video, "live-action footage of a physical activity") || !strings.Contains(video, "never a photograph") {
+		t.Errorf("a video idea's opening scene should be live-action footage:\n%s", video)
 	}
 	if n := strings.Count(user, "- a quiet harbour"); n != shownIdeas+1 {
 		t.Errorf("the writer should see %d recent ideas and the liked prompt, not %d", shownIdeas, n)
@@ -72,7 +79,8 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 	var sent []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
-			io.WriteString(w, `{"data":[{"id":"writer","object":"model","state":"`+state+`","capabilities":{"chat":true}}]}`)
+			io.WriteString(w, `{"data":[{"id":"writer","object":"model","state":"`+state+`","capabilities":{"chat":true}},
+				{"id":"h3","object":"model","state":"cold","metadata":{"family_name":"minimax_h3"},"capabilities":{"video_generation":true,"video_audio_shift":1}}]}`)
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
@@ -86,14 +94,14 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 	return &service{Store: db, Radiance: radiance.New(upstream.URL, ""), Assistant: &radiance.Assistant{}}, a, &sent
 }
 
-func TestWriteIdeaRewritesARepeatAndKeepsWhatFollowsTheTemplate(t *testing.T) {
+func TestWriteIdeaRewritesARepeatAndKeepsThePerson(t *testing.T) {
 	s, a, sent := fakeChat(t, "resident", `{"prompt":"A red boat in fog."}`, `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 	w := writing{template: "Create a scene of a boat.", reason: "Exploring a new concept", kind: "video", model: "video-model",
 		liked: []string{"A cat"}, recent: []string{"A red boat in fog"}, person: "Featuring Ada."}
-	c := card{Prompt: w.template + " The camera arcs around it.", Reason: "Exploring a boat", Inputs: json.RawMessage(`{"model":"video-model"}`)}
+	c := card{Prompt: w.template, Reason: "Exploring a boat", Inputs: json.RawMessage(`{"model":"video-model"}`)}
 	s.writeIdea(t.Context(), a, &c, w)
-	if want := "A lighthouse keeper repairs a lamp in a storm.\nFeaturing Ada. The camera arcs around it."; c.Prompt != want {
-		t.Fatalf("the written idea should replace the template, keeping the person and the motion:\n%q", c.Prompt)
+	if want := "A lighthouse keeper repairs a lamp in a storm.\nFeaturing Ada."; c.Prompt != want {
+		t.Fatalf("the written idea should replace the template, keeping the person:\n%q", c.Prompt)
 	}
 	if len(*sent) != 2 || !strings.Contains((*sent)[1], "Rejected prompt: A red boat in fog.") {
 		t.Fatalf("a repeated idea should be rewritten once: %v", *sent)
@@ -188,5 +196,60 @@ func TestWriteChangeAppliesTheTemplateToTheSourcePrompt(t *testing.T) {
 	unchanged.writeChange(t.Context(), a, &c, w)
 	if c.Prompt != "template" {
 		t.Fatalf("a reply that changes nothing should keep the template: %q", c.Prompt)
+	}
+}
+
+// h3Reply is a motion prompt as the writer returns it for MiniMax H3.
+const h3Reply = `integrated_multimodal_description: [Shot 1] Live-action, handheld, a medium shot of the woman in black leggings and a cropped gray hoodie shown in <Picture 1>, mid-stride on a wet beach boardwalk at dawn; the camera tracks beside her with small amplitude at slow speed as she slows to a stop at the railing. [Shot 2] At 00:04.000, the camera cuts to a close-up of her face as she catches her breath and turns to someone just out of frame; the woman with a bright, breathless voice (S1) says: <d>[English] One more lap, then coffee.</d>
+
+overall_soundscape: Waves break below the boardwalk, her trainers slap the wet boards and gulls call overhead.
+
+non_diegetic_music: N/A`
+
+func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
+	ctx := t.Context()
+	s, a, sent := fakeChat(t, "resident", h3Reply)
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	var image int64
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,caption)
+			VALUES (?,'image','x',832,1248,0,'image/png','photo of a woman running on a boardwalk','m',0,'A woman in black leggings runs on a wet boardwalk at dawn.') RETURNING id`, a.ID).Scan(&image)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cards := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
+	c := card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`),
+		clip: clipWriting{opening: image, theme: "Reveal."}}
+	s.writeClip(ctx, a, &c, cards, 8)
+	if !strings.HasPrefix(c.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1]") || !strings.HasSuffix(c.Prompt, "non_diegetic_music: N/A") {
+		t.Fatalf("an H3 clip should take the written sections after one first-frame line, with nothing after its music:\n%s", c.Prompt)
+	}
+	if len(*sent) != 1 || !strings.Contains((*sent)[0], "A woman in black leggings runs") || !strings.Contains((*sent)[0], "Theme: Reveal.") ||
+		!strings.Contains((*sent)[0], "lip-synced") || !strings.Contains((*sent)[0], "The clip lasts 8 seconds") {
+		t.Fatalf("the writer should be given the picture, the theme, the model's sound and the clip's length: %v", *sent)
+	}
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if in.Params["seconds"] != "8" {
+		t.Fatalf("the card should keep the length the writer paced: %+v", in.Params)
+	}
+
+	s, a, sent = fakeChat(t, "resident", h3Reply)
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	c = card{Kind: "video", Source: "explore", Prompt: "A woman runs along a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"h3"}`)}
+	s.writeClip(ctx, a, &c, cards, 8)
+	if !strings.HasPrefix(c.Prompt, "integrated_multimodal_description: [Shot 1]") || len(*sent) != 1 ||
+		!strings.Contains((*sent)[0], `openingScene`) || !strings.Contains((*sent)[0], "receives only your prompt") {
+		t.Fatalf("a new idea's clip opens on its scene, without a first-frame line:\n%s\n%v", c.Prompt, *sent)
+	}
+
+	c = card{Kind: "video", Source: "explore", Prompt: "A woman runs along a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"h3"}`)}
+	(&service{}).writeClip(ctx, a, &c, cards, 8)
+	if c.Prompt != "A woman runs along a wet boardwalk at dawn." {
+		t.Fatalf("without a chat model the clip keeps its prompt: %q", c.Prompt)
 	}
 }

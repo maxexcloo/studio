@@ -77,33 +77,19 @@ var lighting = []string{"soft diffused light", "a warm rim light", "cool reflect
 
 const seriesLength = 4
 
-// motions direct Dream's clips without a theme in the video models' terms, each one continuous shot
-// of the one main subject, taking turns between an action, a camera move, a reveal, a reaction and
-// a line of dialogue.
-var motions = []string{
-	"One continuous shot with no cuts: the main subject carries one bold action through to its end, the handheld camera tracking steadily with it, with the sounds of effort and impact.",
-	"One continuous shot with no cuts: the camera arcs slowly around the main subject as it keeps doing what it is doing, then eases back to reveal the whole place, the ambience swelling.",
-	"One continuous shot with no cuts: the camera pushes in slowly on the main subject as its action builds and plays out in a single steady motion, with the sounds of each moment.",
-	"One continuous shot with no cuts: a sudden sound from just out of frame, the main subject turns toward it and the camera follows its look in one smooth pan, holding on its reaction.",
-	"One continuous shot with no cuts: if a person is in the frame, they say one short, natural line to someone just out of frame and react as the camera holds on them; otherwise the place answers with a sound and the camera drifts in on what made it.",
-}
-
-func (b builder) motion() string { return motions[b.kindCount%len(motions)] }
-
-// themeMotion is an Animate theme's video line, for a project that stores the theme by its ID or
-// its writer instruction. The instruction itself speaks to a writer, never to a video model, so a
-// theme without a video line takes the usual turn.
-func (b builder) themeMotion(theme string) (string, error) {
+// theme finds a project's Animate theme, stored by its ID or its writer instruction; an unknown
+// one is a writer instruction of its own.
+func (b builder) theme(theme string) (library.Style, error) {
 	themes, err := library.Styles(b.ctx, b.s.Store, b.account, "animate")
 	if err != nil {
-		return "", err
+		return library.Style{}, err
 	}
 	for _, style := range themes {
-		if (style.ID == theme || style.Instruction == theme) && style.Video != "" {
-			return style.Video, nil
+		if style.ID == theme || style.Instruction == theme {
+			return style, nil
 		}
 	}
-	return b.motion(), nil
+	return library.Style{Instruction: theme}, nil
 }
 
 // category is the deck mix group a card's source belongs to.
@@ -293,6 +279,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	} else if draft.template != "" {
 		s.writeIdea(ctx, a, &c, draft)
 	}
+	if c.Kind == "video" && c.Source != "remaster" {
+		s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds)
+	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		current, err := s.readState(ctx, tx, a)
 		if err != nil {
@@ -374,8 +363,8 @@ func (b builder) finish(c *card) {
 	if c.Members == 0 {
 		c.Members = 1
 	}
-	if b.kind == "video" && c.Source != "animate" && c.Source != "remaster" && c.Source != "extend" {
-		c.Prompt += " " + b.motion()
+	if b.kind == "video" && c.Source != "remaster" {
+		c.clip.excluded = b.steering.Phrases()
 	}
 	if len(c.Inputs) == 0 {
 		c.Inputs = json.RawMessage("{}")
@@ -488,8 +477,8 @@ func (b builder) idea() (card, error) {
 	if b.steering.On && b.kind == "image" && !onCloud {
 		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.rng.Float64(), b.mix)
 	}
-	if size := b.aspect(in.Model); size != "" && !onCloud {
-		params["size"] = size
+	if !onCloud {
+		b.aspect(in.Model, params)
 	}
 	if len(params) > 0 {
 		in.Params = params
@@ -579,34 +568,75 @@ func (b builder) character(in *inputs) (string, error) {
 	return "Featuring " + p.name + ". " + sentence(p.description), nil
 }
 
-// aspect is a new image idea's size, drawn from the model's own shape, landscape, portrait and the
-// shapes the person likes, leaving out those they never want, at about the model's own pixels; ""
-// keeps the model's own.
-func (b builder) aspect(model string) string {
+// aspect sets a new idea's shape, drawn from the model's own, landscape, portrait and the shapes
+// the person likes or Taste learnt they like, each weighted by its learnt score and how they mark
+// it, leaving out those they never want: an image's size at about the model's own pixels, or a
+// clip's target aspect ratio, from which Radiance makes the model's canvas. The model's own shape
+// sets nothing.
+func (b builder) aspect(model string, params map[string]any) {
 	own := b.shapes[model]
-	if b.kind != "image" || b.provider != store.ProviderRadiance || own.width <= 0 || own.height <= 0 {
-		return ""
+	if b.provider != store.ProviderRadiance || own.width <= 0 || own.height <= 0 {
+		return
 	}
-	shapes := []float64{float64(own.width) / float64(own.height), 3. / 2, 2. / 3}
+	name := func(ratio float64) string { return strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64) }
+	ratios := []float64{float64(own.width) / float64(own.height), 3. / 2, 2. / 3}
 	for _, ref := range b.steering.Likes.Refs {
-		if ratio, err := strconv.ParseFloat(ref.ID, 64); ref.Kind == "shapes" && err == nil && ratio >= .25 && ratio <= 4 {
-			shapes = append(shapes, ratio)
+		if ratio, err := strconv.ParseFloat(ref.ID, 64); ref.Kind == "shapes" && err == nil {
+			ratios = append(ratios, ratio)
 		}
 	}
-	shapes = slices.DeleteFunc(shapes, func(ratio float64) bool {
-		return b.steering.Lean("shapes", strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64)) == 0
-	})
-	if len(shapes) == 0 {
-		return ""
+	for _, learnt := range slices.Sorted(maps.Keys(b.steering.Shapes)) {
+		if ratio, err := strconv.ParseFloat(learnt, 64); err == nil {
+			ratios = append(ratios, ratio)
+		}
 	}
-	ratio := shapes[b.rng.IntN(len(shapes))]
+	var shapes, weights []float64
+	seen := map[string]bool{}
+	total := 0.0
+	for _, ratio := range ratios {
+		key := name(ratio)
+		weight := (1 + b.steering.Shapes[key]) * b.steering.Lean("shapes", key)
+		if ratio < .25 || ratio > 4 || seen[key] || weight <= 0 {
+			continue
+		}
+		seen[key] = true
+		shapes, weights, total = append(shapes, ratio), append(weights, weight), total+weight
+	}
+	if len(shapes) == 0 {
+		return
+	}
+	ratio, draw := shapes[0], b.rng.Float64()*total
+	for i, weight := range weights {
+		if ratio = shapes[i]; draw < weight {
+			break
+		}
+		draw -= weight
+	}
+	if name(ratio) == name(float64(own.width)/float64(own.height)) {
+		return
+	}
+	if b.kind == "video" {
+		params["target"] = map[string]string{"aspect_ratio": aspectRatio(ratio)}
+		return
+	}
 	area := float64(own.width * own.height)
 	width := math.Floor(math.Sqrt(area*ratio)/16) * 16
 	height := math.Floor(area/width/16) * 16
-	if width < 16 || height < 16 || int(width) == own.width && int(height) == own.height {
-		return ""
+	if width >= 16 && height >= 16 && (int(width) != own.width || int(height) != own.height) {
+		params["size"] = fmt.Sprintf("%dx%d", int(width), int(height))
 	}
-	return fmt.Sprintf("%dx%d", int(width), int(height))
+}
+
+// aspectRatio writes a shape as Radiance's w:h, the nearest with a height of at most 16.
+func aspectRatio(ratio float64) string {
+	width, height, miss := 1, 1, math.Inf(1)
+	for h := 1; h <= 16; h++ {
+		w := max(1, int(math.Round(ratio*float64(h))))
+		if off := math.Abs(float64(w)/float64(h) - ratio); off < miss-1e-9 {
+			width, height, miss = w, h, off
+		}
+	}
+	return fmt.Sprintf("%d:%d", width, height)
 }
 
 func (b builder) projectIdea(p project) (card, error) {
@@ -867,9 +897,6 @@ func (b builder) change() (card, error) {
 	return card{}, nil
 }
 
-// bridgeMotion directs a clip between a kept image and a kept edit of it.
-const bridgeMotion = "The clip moves naturally from the opening frame to the closing frame in one continuous shot, with the sounds of the place."
-
 // bridge animates from a kept or liked image to a kept or liked edit of it, on a video model whose
 // card starts and ends on a picture; each edit once.
 func (b builder) bridge() (card, error) {
@@ -908,10 +935,11 @@ func (b builder) bridge() (card, error) {
 		}
 	}
 	c := card{Source: "animate", SourceID: &edit, Reason: "Animating from an image you kept to your kept edit of it",
-		Prompt: trimPrompt(prompt) + "\n" + bridgeMotion}
+		Prompt: trimPrompt(prompt)}
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
+	c.clip = clipWriting{opening: source, closing: edit}
 	return withInputs(c, inputs{SourceID: edit, Model: b.mix.model(keyframes, b.learnt.scores, b.rng),
 		References: []int64{source, edit}, Roles: []string{"start", "end"}}), nil
 }
@@ -991,9 +1019,6 @@ func (b builder) remaster() (card, error) {
 	return card{}, nil
 }
 
-// continueMotion directs a clip that starts from the last frame of the clip it continues.
-const continueMotion = "Continue one beat from the first frame. Keep recognizable faces, body proportions, clothing, subject scale and framing. Continue the existing camera movement."
-
 // continuation continues a clip kept or liked in Dream this past week until its chain of extends
 // reaches Target Length.
 func (b builder) continuation() (card, error) {
@@ -1066,17 +1091,19 @@ func (b builder) extend(target int) (card, error) {
 		if target > 0 {
 			reason = fmt.Sprintf("Continuing a clip you kept to %d seconds", target)
 		}
-		c := card{Source: "extend", SourceID: &clip.id, Reason: reason, Prompt: trimPrompt(strings.TrimSuffix(clip.prompt, "\n"+continueMotion)) + "\n" + continueMotion}
+		c := card{Source: "extend", SourceID: &clip.id, Reason: reason, Prompt: trimPrompt(clip.prompt)}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
+		c.clip = clipWriting{opening: clip.id}
 		return withInputs(c, inputs{SourceID: clip.id, Model: clip.model, Params: carried(clip.params)}), nil
 	}
 	return card{}, nil
 }
 
 // animate turns a liked or kept image into a clip, with its project's animation theme, on a
-// video model its project allows; an image whose project allows none is left.
+// video model its project allows; an image whose project allows none is left. Without a writer the
+// clip keeps the image's prompt and the theme's video line.
 func (b builder) animate() (card, error) {
 	bases, err := kept(b.ctx, b.tx, b.account.ID, "animate", 20, true)
 	if bases = b.usable(bases); err != nil {
@@ -1087,23 +1114,30 @@ func (b builder) animate() (card, error) {
 		if err != nil {
 			return card{}, err
 		}
-		motion := b.motion()
+		models, prompt := b.models, trimPrompt(source.prompt)
+		var theme library.Style
 		if p != nil {
-			if len(p.Constraints.Models) > 0 && !slices.ContainsFunc(b.models, func(m string) bool { return slices.Contains(p.Constraints.Models, m) }) {
-				continue
+			if len(p.Constraints.Models) > 0 {
+				models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
+				if len(models) == 0 {
+					continue
+				}
 			}
 			if p.AnimationTheme != "" {
-				if motion, err = b.themeMotion(p.AnimationTheme); err != nil {
+				if theme, err = b.theme(p.AnimationTheme); err != nil {
 					return card{}, err
+				}
+				if theme.Video != "" {
+					prompt = trimPrompt(prompt + "\n" + theme.Video)
 				}
 			}
 		}
-		c := card{Source: "animate", SourceID: &source.id, Reason: "Animating an image you liked",
-			Prompt: trimPrompt(source.prompt) + "\n" + motion}
+		c := card{Source: "animate", SourceID: &source.id, Reason: "Animating an image you liked", Prompt: prompt}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{SourceID: source.id, References: []int64{source.id}}), nil
+		c.clip = clipWriting{opening: source.id, theme: theme.Instruction}
+		return withInputs(c, inputs{SourceID: source.id, Model: b.mix.model(models, b.learnt.scores, b.rng), References: []int64{source.id}}), nil
 	}
 	return card{}, nil
 }

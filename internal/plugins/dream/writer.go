@@ -13,7 +13,9 @@ import (
 	"unicode"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -150,7 +152,8 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		"Don't make it any more sexual or explicit than their taste or brief already is.",
 	)
 	if w.kind == "video" {
-		system = append(system, "Describe the opening scene of one continuous shot with a single main subject and one consistent setting and light; Studio adds the motion after your prompt.")
+		system = append(system, "Describe the clip's opening scene as live-action footage of a physical activity under way in a real place, in one consistent setting and light; Studio writes what happens from it afterwards.",
+			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
 	}
 	system = append(system, plugin.AmericanEnglish, `Reply with JSON only: {"prompt": "<the prompt>"}.`, "Prompting guide: "+cmp.Or(guide, "(none)"))
 	var user []string
@@ -244,7 +247,7 @@ func opening(text string) string {
 // cloud assistant model, else a Radiance chat model that is already resident. An unusable reply is
 // rewritten once; without a chat model, or when it fails, the template stays.
 func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w writing) {
-	if s.Assistant == nil || s.Radiance == nil || !strings.HasPrefix(c.Prompt, w.template) {
+	if s.Assistant == nil || s.Radiance == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
@@ -276,11 +279,10 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		idea := strings.TrimSpace(written.Prompt)
 		wrong := w.problem(idea)
 		if wrong == "" {
-			suffix := strings.TrimPrefix(c.Prompt, w.template)
 			if w.person != "" {
 				idea += "\n" + w.person
 			}
-			c.Prompt = trimPrompt(idea) + suffix
+			c.Prompt = trimPrompt(idea)
 			if w.reason != "" {
 				c.Reason = w.reason
 			}
@@ -345,6 +347,80 @@ func (s *service) writeChange(ctx context.Context, a store.Account, c *card, w w
 	prompt := strings.TrimSpace(written.Prompt)
 	if prompt == "" || normalised(prompt) == normalised(w.source) || excluded(prompt, w.excluded) {
 		slog.Warn("Dream's writer replied with an unusable change; the change keeps its template")
+		return
+	}
+	c.Prompt = trimPrompt(prompt)
+}
+
+// clipWriting is what a video card's motion writer is given: the pictures its clip opens and ends
+// on (an image, or a clip it continues), none for a new idea, which opens on the card's prompt; the
+// project's Animate theme; and what their taste never includes.
+type clipWriting struct {
+	opening, closing int64
+	theme            string
+	excluded         []string
+}
+
+// writeClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
+// writes for its model, as Chat's Animate does. Without a chat model, or with an unusable reply,
+// the prompt stays.
+func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards map[string]queue.Capabilities, seconds int) {
+	w := c.clip
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if in.Params == nil {
+		in.Params = map[string]any{}
+	}
+	// The writer paces the clip to the length its jobs then keep.
+	clipSettings(in.Params, cards[in.Model], c.Source, seconds)
+	c.Inputs, _ = json.Marshal(in)
+	if s.Assistant == nil || s.Radiance == nil || in.Model == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, writerWait)
+	defer cancel()
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		slog.Warn("Dream's motion writer could not read Radiance's models; the clip keeps its prompt", "error", err)
+		return
+	}
+	brief := motion.Brief{Model: in.Model, Theme: w.theme, Scene: c.Prompt}
+	brief.Seconds, _ = number(in.Params["seconds"])
+	for _, m := range models {
+		if m.ID == in.Model {
+			brief.Family = m.Family
+		}
+	}
+	capabilities, err := library.Capabilities(ctx, s.Store, models)
+	if err != nil {
+		slog.Warn("Dream's motion writer could not read the model's card; the clip keeps its prompt", "model", in.Model, "error", err)
+		return
+	}
+	brief.Audio = capabilities[in.Model].Audio
+	if brief.Guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model), "animate"); err != nil {
+		slog.Warn("Dream's motion writer could not read the model's prompting guide", "model", in.Model, "error", err)
+	}
+	for id, frame := range map[int64]**store.Media{w.opening: &brief.Opening, w.closing: &brief.Closing} {
+		if id == 0 {
+			continue
+		}
+		item, err := s.Store.Media(ctx, a.ID, id)
+		if err != nil {
+			slog.Warn("Dream's motion writer could not read the clip's picture; the clip keeps its prompt", "media", id, "error", err)
+			return
+		}
+		*frame = &item
+	}
+	reply, ok, err := s.writerReply(ctx, models, brief.Messages())
+	if err != nil || !ok {
+		if err != nil {
+			slog.Warn("Dream's motion writer failed; the clip keeps its prompt", "error", err)
+		}
+		return
+	}
+	prompt := brief.Finish(reply)
+	if prompt == "" || excluded(prompt, w.excluded) {
+		slog.Warn("Dream's motion writer replied with an unusable prompt; the clip keeps its prompt")
 		return
 	}
 	c.Prompt = trimPrompt(prompt)

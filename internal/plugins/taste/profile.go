@@ -328,6 +328,8 @@ type Steering struct {
 	Dislikes Side   `json:"dislikes"`
 	Learnt   string `json:"learnt"`
 	Never    Side   `json:"never"`
+	// Shapes are the learnt scores of the shapes their liked results had, by ratio.
+	Shapes map[string]float64 `json:"shapes,omitempty"`
 }
 
 // Phrases lists the words and tags never to include.
@@ -411,7 +413,11 @@ func (s *service) steering(ctx context.Context, account int64, area string) (Ste
 	}
 	liked, disliked := traits(samples, p)
 	learnt := map[string][]string{}
+	out.Shapes = map[string]float64{}
 	for _, t := range liked {
+		if t.Kind == "shapes" {
+			out.Shapes[t.Name] = t.Score
+		}
 		if !owned(p, t) {
 			learnt[t.Kind] = append(learnt[t.Kind], t.Name)
 		}
