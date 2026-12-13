@@ -18,8 +18,8 @@ type card struct {
 	// Members is how many results the card holds: a comparison has two or three sides, a set a series.
 	Members int `json:"members"`
 	// Source names where the idea came from (explore, taste, project, steer, comparison, series,
-	// revisit, remaster, animate or love); a comparison's Question is what it asks, Axis the
-	// setting its sides vary and Subject what they show.
+	// revisit, change, remaster, animate, extend or love); a comparison's Question is what it asks,
+	// Axis the setting its sides vary and Subject what they show.
 	Source      string         `json:"source"`
 	Question    string         `json:"question,omitempty"`
 	Axis        string         `json:"axis,omitempty"`

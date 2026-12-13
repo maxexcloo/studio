@@ -405,6 +405,8 @@ func (s *service) step(ctx context.Context, id int64) error {
 	now := time.Now()
 	var kind string
 	var selected []string
+	// lean is read once a kind has models; a model the person never wants is left out.
+	var lean *leaning
 	var until, rested time.Time
 	var capped, unavailable bool
 	for _, candidate := range kinds {
@@ -424,6 +426,17 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
 		}
 		if len(selected) == 0 {
+			unavailable = true
+			continue
+		}
+		if lean == nil {
+			read, err := s.readLeaning(ctx, id)
+			if err != nil {
+				return err
+			}
+			lean = &read
+		}
+		if selected = slices.DeleteFunc(selected, func(m string) bool { return !lean.allows("model:" + m) }); len(selected) == 0 {
 			unavailable = true
 			continue
 		}
@@ -466,8 +479,14 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 	}
 	var catalogue map[string][]string
+	// editors are the image models whose cards say they edit pictures.
+	var editors []string
 	if provider == store.ProviderRadiance && kind == "image" {
 		catalogue = s.loraCatalogue(ctx, a, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
+		for model, names := range catalogue {
+			catalogue[model] = slices.DeleteFunc(names, func(name string) bool { return !lean.allows("lora:" + name) })
+		}
+		editors = slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return !cards[m].Edit })
 	}
 	allowance := v.allowance[kind]
 	// A pending card too large for what today allows waits for tomorrow while smaller cards go ahead.
@@ -476,7 +495,8 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if i >= 0 {
 		pending = v.pending[i]
 	} else {
-		pending, err = s.propose(ctx, a, state, kind, provider, selected, allowance.available(), catalogue, families, s.shapes(ctx, a, kind, provider, selected, cards), full)
+		pending, err = s.propose(ctx, a, state, kind, provider, selected, editors, allowance.available(), catalogue, families,
+			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full)
 		if errors.Is(err, errNothing) && (feedFull || comparisonsFull) {
 			return s.transition(ctx, id, state.Version, waiting, unseen)
 		}
@@ -487,7 +507,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	jobs, err := s.makeJobs(ctx, a, pending, selected, families, state.work.VideoSeconds)
+	jobs, err := s.makeJobs(ctx, a, pending, selected, families, state.work.VideoSeconds, *lean)
 	if errors.Is(err, errLimits) || errors.Is(err, errSource) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}

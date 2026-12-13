@@ -638,12 +638,12 @@ func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string) {
 	}
 }
 
-// loraShare is how often a learnt idea loads a LoRA the account's comparisons favour.
+// loraShare is how often a learnt idea loads a LoRA the account's comparisons or Taste favour.
 const loraShare = .4
 
 // prefer steers a new idea's request by what comparisons taught: a favoured LoRA at its favoured
-// strength for loraShare of ideas, one making much of the latest images weighing less, and the
-// model's favoured steps and guidance.
+// strength for loraShare of ideas, one making much of the latest images weighing less, else one
+// the person likes or stars, and the model's favoured steps and guidance.
 func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, roll float64, m mix) {
 	best := func(prefix string) (string, float64) {
 		var name string
@@ -662,7 +662,11 @@ func prefer(params map[string]any, model string, scores map[string]float64, cata
 		return name, top
 	}
 	if _, set := params["loras"]; !set && roll < loraShare {
-		if name, _ := best("lora:"); name != "" && slices.Contains(catalogue, name) {
+		name, _ := best("lora:")
+		if !slices.Contains(catalogue, name) {
+			name = m.favourite(catalogue)
+		}
+		if name != "" {
 			weight := 1.0
 			if strength, _ := best("strength:" + name + "@"); strength != "" {
 				weight, _ = strconv.ParseFloat(strength, 64)

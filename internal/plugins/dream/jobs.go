@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -30,7 +32,7 @@ func labels(c card) []string {
 }
 
 // makeJobs builds a card's jobs, keeping a project card within its project's limits.
-func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, families map[string]string, seconds int) ([]store.Job, error) {
+func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, families map[string]string, seconds int, lean leaning) ([]store.Job, error) {
 	var in inputs
 	if len(c.Inputs) > 0 {
 		if err := json.Unmarshal(c.Inputs, &in); err != nil {
@@ -49,6 +51,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if m, err = readMix(ctx, tx, a.ID, c.Kind); err != nil {
 			return err
 		}
+		m.lean = lean
 		if scores, err = axisScores(ctx, tx, a.ID); err != nil || c.ProjectID == nil {
 			return err
 		}
@@ -72,8 +75,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 	}
 	// A remaster's model is its point; a side's model is what its comparison asks about; an extend
-	// continues its clip on the clip's own model.
-	fixed := c.Source == "remaster" || c.Source == "comparison" || c.Source == "extend"
+	// continues its clip on the clip's own model; a change edits on an editing model or recreates
+	// on its source's.
+	fixed := c.Source == "remaster" || c.Source == "comparison" || c.Source == "extend" || c.Source == "change"
 	if in.Model != "" && fixed && !slices.Contains(models, in.Model) {
 		return nil, errLimits
 	}
@@ -125,8 +129,13 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if i < len(in.Prompts) {
 			prompt = in.Prompts[i]
 		}
+		withoutUnwanted(params, lean)
 		fitLoRAs(params, loras, prompt, families[memberModel])
-		params["prompt"], params["seed"] = prompt, memberSeed
+		params["prompt"] = prompt
+		// A recreated change keeps its source's seed.
+		if _, kept := params["seed"]; !kept || c.Source != "change" {
+			params["seed"] = memberSeed
+		}
 		if c.Kind == "video" && seconds > 0 {
 			params["seconds"] = strconv.Itoa(seconds)
 		}
@@ -135,7 +144,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return nil, fmt.Errorf("encode Dream input: %w", err)
 		}
 		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, SetID: &set, Origin: "dream",
-			Action: cardActions[c.Source]}
+			Action: cmp.Or(in.Mode, cardActions[c.Source])}
 		for _, id := range in.References {
 			job.References = append(job.References, store.Reference{ID: id})
 		}
@@ -150,6 +159,30 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		jobs = append(jobs, job)
 	}
 	return jobs, nil
+}
+
+// withoutUnwanted leaves out of a request's LoRAs those the person never wants or hides.
+func withoutUnwanted(params map[string]any, lean leaning) {
+	entries, _ := params["loras"].([]any)
+	if len(entries) == 0 {
+		return
+	}
+	kept := slices.DeleteFunc(slices.Clone(entries), func(entry any) bool {
+		name, _ := entry.(string)
+		if l, ok := entry.(map[string]any); ok {
+			name, _ = l["name"].(string)
+		} else if i := strings.LastIndex(name, ":"); i > 0 {
+			if _, err := strconv.ParseFloat(name[i+1:], 64); err == nil {
+				name = name[:i]
+			}
+		}
+		return !lean.allows("lora:" + name)
+	})
+	if len(kept) == 0 {
+		delete(params, "loras")
+		return
+	}
+	params["loras"] = kept
 }
 
 // cardSet returns the staged set a card's results join, making it the first time.

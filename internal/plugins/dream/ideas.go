@@ -9,6 +9,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,10 @@ type inputs struct {
 	// Params are request settings every member keeps, such as a source's LoRAs and size.
 	Params map[string]any `json:"params,omitempty"`
 	Series string         `json:"series,omitempty"`
+	// Change names the Library change template a change card applies, and Mode whether it edits
+	// the image itself or recreates it with the source's seed.
+	Change string `json:"change,omitempty"`
+	Mode   string `json:"mode,omitempty"`
 }
 
 // side is one variant of a comparison: same idea and seed, one setting changed.
@@ -102,7 +107,7 @@ func category(source string) string {
 	switch source {
 	case "comparison":
 		return "comparison"
-	case "revisit", "series", "remaster", "animate", "extend":
+	case "revisit", "series", "remaster", "animate", "extend", "change":
 		return "existing"
 	case "love":
 		return ""
@@ -172,13 +177,9 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 	return adaptive, rows.Err()
 }
 
-func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models []string,
-	available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, full func(source string) bool) (card, error) {
+func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models, editors []string,
+	available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, lean leaning, full func(source string) bool) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
-	if err != nil {
-		return card{}, err
-	}
-	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "dream")
 	if err != nil {
 		return card{}, err
 	}
@@ -200,7 +201,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return errConflict
 		}
 		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-			models: models, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: steering,
+			models: models, editors: editors, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: lean.steering,
 			learnt: learnt{families: families, fixedSteps: fixed}, dropSteers: &dropSteers, draft: &draft,
 			rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
@@ -219,6 +220,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		if b.mix, err = readMix(ctx, tx, a.ID, kind); err != nil {
 			return err
 		}
+		b.mix.lean = lean
 		// More Like This, series, continuations and remasters take their turns before the mix
 		// while the feed has room. A mix category with no room is skipped.
 		for _, first := range []func() (card, error){b.steered, b.series, b.continuation, b.remaster} {
@@ -265,7 +267,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return err
 			}
 			if c.Prompt != "" && c.Members <= available {
-				if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
+				if c.Source == "change" {
+					draft.excluded = b.steering.Phrases()
+				} else if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
 					draft = writing{}
 				} else if err := b.history(&draft); err != nil {
 					return err
@@ -280,7 +284,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		return card{}, err
 	}
 	// The writer runs between the read and the write, before the card claims a model.
-	if draft.template != "" {
+	if draft.change != "" {
+		s.writeChange(ctx, a, &c, draft)
+	} else if draft.template != "" {
 		s.writeIdea(ctx, a, &c, draft)
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -310,14 +316,16 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 
 // builder drafts one new card for an account inside the proposing read.
 type builder struct {
-	s         *service
-	tx        *sql.Tx
-	ctx       context.Context
-	account   store.Account
-	settings  personal
-	kind      string
-	provider  store.Provider
-	models    []string
+	s        *service
+	tx       *sql.Tx
+	ctx      context.Context
+	account  store.Account
+	settings personal
+	kind     string
+	provider store.Provider
+	models   []string
+	// editors are the models whose cards say they edit pictures.
+	editors   []string
 	available int
 	prompts   []string
 	catalogue map[string][]string
@@ -458,12 +466,45 @@ func (b builder) idea() (card, error) {
 	if b.steering.On && b.kind == "image" {
 		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.rng.Float64(), b.mix)
 	}
+	if size := b.aspect(in.Model); size != "" {
+		params["size"] = size
+	}
 	if len(params) > 0 {
 		in.Params = params
 	}
 	*b.draft = writing{template: c.Prompt, reason: reason, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
 		concept: concept, aim: aim, liked: b.liked(c.Source == "explore")}
 	return withInputs(c, in), nil
+}
+
+// aspect is a new image idea's size, drawn from the model's own shape, landscape, portrait and the
+// shapes the person likes, leaving out those they never want, at about the model's own pixels; ""
+// keeps the model's own.
+func (b builder) aspect(model string) string {
+	own := b.shapes[model]
+	if b.kind != "image" || b.provider != store.ProviderRadiance || own.width <= 0 || own.height <= 0 {
+		return ""
+	}
+	shapes := []float64{float64(own.width) / float64(own.height), 3. / 2, 2. / 3}
+	for _, ref := range b.steering.Likes.Refs {
+		if ratio, err := strconv.ParseFloat(ref.ID, 64); ref.Kind == "shapes" && err == nil && ratio >= .25 && ratio <= 4 {
+			shapes = append(shapes, ratio)
+		}
+	}
+	shapes = slices.DeleteFunc(shapes, func(ratio float64) bool {
+		return b.steering.Lean("shapes", strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64)) == 0
+	})
+	if len(shapes) == 0 {
+		return ""
+	}
+	ratio := shapes[b.rng.IntN(len(shapes))]
+	area := float64(own.width * own.height)
+	width := math.Floor(math.Sqrt(area*ratio)/16) * 16
+	height := math.Floor(area/width/16) * 16
+	if width < 16 || height < 16 || int(width) == own.width && int(height) == own.height {
+		return ""
+	}
+	return fmt.Sprintf("%dx%d", int(width), int(height))
 }
 
 func (b builder) projectIdea(p project) (card, error) {
@@ -627,8 +668,9 @@ func (b builder) series() (card, error) {
 	return withInputs(c, in), nil
 }
 
-// existing revisits a liked or kept image on its model with its LoRAs and size, or animates one;
-// Clip Continuations' share of clips extends a kept or liked clip instead.
+// existing revisits a liked or kept image on its model with its LoRAs and size, changes one for
+// changeShare of image turns, or animates one; Clip Continuations' share of clips extends a kept or
+// liked clip instead.
 func (b builder) existing() (card, error) {
 	if b.kind == "video" {
 		if turn(b.kindCount, float64(b.settings.ClipContinuations)/100) {
@@ -637,6 +679,11 @@ func (b builder) existing() (card, error) {
 			}
 		}
 		return b.animate()
+	}
+	if turn(b.kindCount, changeShare) {
+		if c, err := b.change(); err != nil || c.Prompt != "" {
+			return c, err
+		}
 	}
 	bases, err := kept(b.ctx, b.tx, b.account.ID, "revisit", 20, true)
 	if bases = b.usable(bases); err != nil || len(bases) == 0 {
@@ -653,6 +700,66 @@ func (b builder) existing() (card, error) {
 	}
 	return withInputs(c, inputs{SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
 		Params: carried(source.params), References: source.references}), nil
+}
+
+// changeShare is the share of Existing Work image turns that change a kept or liked image.
+const changeShare = .5
+
+// change applies a Library change template to a kept or liked image: an edit on a model whose card
+// edits pictures, with the image as its reference, or else, where the template allows, a
+// recreation on the image's own model with its seed and settings. The writer applies the change to
+// the image's prompt; without one, the change is named after the prompt.
+func (b builder) change() (card, error) {
+	if b.kind != "image" || b.provider != store.ProviderRadiance {
+		return card{}, nil
+	}
+	templates, err := library.Styles(b.ctx, b.s.Store, b.account, "change")
+	if err != nil || len(templates) == 0 {
+		return card{}, err
+	}
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "change", 20, false)
+	if bases = b.usable(bases); err != nil {
+		return card{}, err
+	}
+	for _, source := range bases {
+		p, err := b.project(source.projectID)
+		if err != nil {
+			return card{}, err
+		}
+		allowed := func(model string) bool {
+			return p == nil || len(p.Constraints.Models) == 0 || slices.Contains(p.Constraints.Models, model)
+		}
+		editors := slices.DeleteFunc(slices.Clone(b.editors), func(m string) bool { return !allowed(m) })
+		recreates := slices.Contains(b.models, source.model) && allowed(source.model)
+		for _, i := range b.rng.Perm(len(templates)) {
+			template := templates[i]
+			in := inputs{SourceID: source.id, Likes: []string{source.prompt}, Change: template.Name}
+			reason := "Editing an image you kept: "
+			switch {
+			case len(editors) > 0 && template.Allows("edit"):
+				in.Mode, in.Model, in.References = "edit", b.mix.model(editors, b.learnt.scores, b.rng), []int64{source.id}
+				if size, ok := source.params["size"]; ok {
+					in.Params = map[string]any{"size": size}
+				}
+			case recreates && template.Allows("recreate"):
+				in.Mode, in.Model, in.References, in.Params = "recreate", source.model, source.references, carried(source.params)
+				if seed, ok := source.params["seed"]; ok {
+					in.Params["seed"] = seed
+				}
+				reason = "Recreating an image you kept: "
+			default:
+				continue
+			}
+			c := card{Source: "change", SourceID: &source.id, Reason: reason + template.Name,
+				Prompt: trimPrompt(source.prompt) + "\nChange: " + sentence(template.Description)}
+			if p != nil {
+				c.ProjectID = &p.ID
+			}
+			*b.draft = writing{kind: b.kind, model: in.Model, change: template.Instruction, source: source.prompt, mode: in.Mode}
+			return withInputs(c, in), nil
+		}
+	}
+	return card{}, nil
 }
 
 // remasterShare is the share of video turns that remaster a kept or liked clip while one qualifies.
