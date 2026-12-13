@@ -2778,9 +2778,9 @@ export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
-export type StorePreferences = { "appearance"?: StoreAppearance; "enhance"?: string; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "editModel"?: string; "enhance"?: string; "imageCount"?: number; "imageModel"?: string; "promptHistory"?: boolean; "textModel"?: string; "tileCaptions"?: boolean; "videoModel"?: string; "videoSeconds"?: number; };
 
-export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "enhance"?: string; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
+export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "editModel"?: string | null; "enhance"?: string; "imageCount"?: number | null; "imageModel"?: string | null; "promptHistory"?: boolean | null; "textModel"?: string | null; "tileCaptions"?: boolean | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
 
 export type StorePreset = "default" | "lavender" | "sky" | "studio";
 
@@ -2820,9 +2820,9 @@ export type StoreUsageRecord = { "completed": number; "day": string; "failed": n
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
 
-export type StoreWorkDefaults = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+export type StoreWorkDefaults = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
-export type StoreWorkDefaultsInput = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+export type StoreWorkDefaultsInput = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
 export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"; "method": string; "params"?: JSONValue; };
 

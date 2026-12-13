@@ -443,6 +443,11 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 		if err != nil {
 			return "", err
 		}
+		prefs, err := s.Store.Preferences(ctx, a.ID)
+		if err != nil {
+			return "", err
+		}
+		work = work.For(prefs)
 		defaults := map[string]string{"image": work.ImageModel, "edit": cmp.Or(work.EditModel, work.ImageModel), "video": work.VideoModel, "chat": work.TextModel}
 		if model := defaults[kind]; model != "" {
 			return model, nil

@@ -16,6 +16,8 @@ type Preferences struct {
 	// Enhance is the Improve Prompt style that rewrites the account's prompts before they run,
 	// unless a run chooses its own; unset or off sends them as written.
 	Enhance string `json:"enhance,omitempty"`
+	// WorkOverrides are the account's own Settings › Defaults.
+	WorkOverrides
 	// PromptHistory records submitted prompts for Recent; unset means on.
 	PromptHistory *bool `json:"promptHistory,omitempty"`
 	// TileCaptions shows captions on gallery tiles; unset means off.
@@ -120,7 +122,7 @@ var ErrPreferences = errors.New("Set each preference to one of its choices")
 
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
-	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200
+	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid()
 }
 
 // Valid reports whether every set Appearance setting holds one of its choices.

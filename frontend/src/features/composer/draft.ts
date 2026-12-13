@@ -25,6 +25,7 @@ export type Draft = {
   model: string;
   aspect: string;
   size: string;
+  /** Images a run makes; 0 follows the defaults. */
   count: number;
   seconds: number;
   steps?: number;
@@ -50,7 +51,7 @@ const fresh = (kind: Kind): Draft => ({
   model: "",
   aspect: kind === "video" ? "16:9" : "1:1",
   size: "",
-  count: 1,
+  count: 0,
   seconds: 0,
   seed: "",
   transparent: false,

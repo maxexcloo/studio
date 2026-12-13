@@ -11,24 +11,20 @@ import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { lengths } from "./profile";
-import { useCurrent } from "./submit";
+import { useCount, useCurrent } from "./submit";
 
 const COUNTS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: String(n) }));
 const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 
 /** Count 1–8 for local image models; cloud models make one at a time. */
 export function CountChip() {
+  const count = useCount();
   return (
-    <Chip
-      label="Count"
-      floating
-      text={`${draft().count} Image${draft().count > 1 ? "s" : ""}`}
-      class="w-80"
-    >
+    <Chip label="Count" floating text={`${count()} Image${count() > 1 ? "s" : ""}`} class="w-80">
       {(close) => (
         <Segmented
           label="Count"
-          value={String(draft().count)}
+          value={String(count())}
           onChange={(n) => {
             updateDraft({ count: Number(n) });
             close();

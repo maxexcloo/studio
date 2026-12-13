@@ -16,8 +16,8 @@ const (
 )
 
 // WorkDefaults are Settings › Defaults: each kind's default model, where Dream runs for
-// every account and the starting video length, Dream's too (0 for each model's own). Blank models
-// leave the choice to the client.
+// every account, the starting image count (0 for one) and the starting video length, Dream's
+// too (0 for each model's own). Blank models leave the choice to the client.
 type WorkDefaults struct {
 	ImageModel         string   `json:"imageModel"`
 	VideoModel         string   `json:"videoModel"`
@@ -25,6 +25,7 @@ type WorkDefaults struct {
 	TextModel          string   `json:"textModel"`
 	DreamImageProvider Provider `json:"dreamImageProvider"`
 	DreamVideoProvider Provider `json:"dreamVideoProvider"`
+	ImageCount         int      `json:"imageCount"`
 	VideoSeconds       int      `json:"videoSeconds"`
 }
 
@@ -35,7 +36,7 @@ type SavedWork struct {
 }
 
 // ErrWorkDefaults explains what Settings › Defaults accepts.
-var ErrWorkDefaults = errors.New("Choose model IDs, radiance or cloud for Dream, and a video length of 0, 5, 8, 10 or 15 seconds")
+var ErrWorkDefaults = errors.New("Choose model IDs, radiance or cloud for Dream, an image count of 0 to 8, and a video length of 0, 5, 8, 10 or 15 seconds")
 
 // DefaultWork is Settings › Defaults before an administrator saves it: Dream runs on Radiance.
 func DefaultWork() WorkDefaults {
@@ -57,11 +58,51 @@ func (w WorkDefaults) DreamProvider(kind string) Provider {
 	return w.DreamImageProvider
 }
 
-// Valid reports whether the defaults name trimmed model IDs, a Dream provider and a known length.
+// WorkOverrides are an account's own values for the fields of WorkDefaults that suit one
+// account; unset, blank or 0 takes Settings › Defaults.
+type WorkOverrides struct {
+	EditModel    *string `json:"editModel,omitempty"`
+	ImageCount   *int    `json:"imageCount,omitempty"`
+	ImageModel   *string `json:"imageModel,omitempty"`
+	TextModel    *string `json:"textModel,omitempty"`
+	VideoModel   *string `json:"videoModel,omitempty"`
+	VideoSeconds *int    `json:"videoSeconds,omitempty"`
+}
+
+// For is the defaults an account sees: its own overrides over these.
+func (w WorkDefaults) For(p Preferences) WorkDefaults {
+	for mine, studio := range map[*string]*string{p.EditModel: &w.EditModel, p.ImageModel: &w.ImageModel, p.TextModel: &w.TextModel, p.VideoModel: &w.VideoModel} {
+		if mine != nil && *mine != "" {
+			*studio = *mine
+		}
+	}
+	for mine, studio := range map[*int]*int{p.ImageCount: &w.ImageCount, p.VideoSeconds: &w.VideoSeconds} {
+		if mine != nil && *mine != 0 {
+			*studio = *mine
+		}
+	}
+	return w
+}
+
+// Valid reports whether the overrides name trimmed model IDs and a known count and length.
+func (o WorkOverrides) Valid() bool {
+	return WorkDefaults{EditModel: deref(o.EditModel), ImageModel: deref(o.ImageModel), TextModel: deref(o.TextModel),
+		VideoModel: deref(o.VideoModel), ImageCount: deref(o.ImageCount), VideoSeconds: deref(o.VideoSeconds),
+		DreamImageProvider: ProviderRadiance, DreamVideoProvider: ProviderRadiance}.Valid()
+}
+
+func deref[T any](p *T) (v T) {
+	if p != nil {
+		v = *p
+	}
+	return v
+}
+
+// Valid reports whether the defaults name trimmed model IDs, a Dream provider and a count of 0 to 8 and a known length.
 func (w WorkDefaults) Valid() bool {
 	models := []string{w.ImageModel, w.VideoModel, w.EditModel, w.TextModel}
 	providers := []Provider{ProviderRadiance, ProviderCloud}
 	return !slices.ContainsFunc(models, func(m string) bool { return len(m) > 256 || strings.TrimSpace(m) != m }) &&
 		slices.Contains(providers, w.DreamImageProvider) && slices.Contains(providers, w.DreamVideoProvider) &&
-		slices.Contains([]int{0, 5, 8, 10, 15}, w.VideoSeconds)
+		w.ImageCount >= 0 && w.ImageCount <= 8 && slices.Contains([]int{0, 5, 8, 10, 15}, w.VideoSeconds)
 }

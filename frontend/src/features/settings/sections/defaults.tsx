@@ -13,7 +13,7 @@ import {
   useSaveWorkDefaults,
 } from "../../../queries/admin";
 import { modelName, useModels, type Model } from "../../../queries/models";
-import { hasPlugin, useMe, useWorkDefaults } from "../../../queries/settings";
+import { hasPlugin, useMe, useStudioDefaults } from "../../../queries/settings";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
@@ -25,10 +25,19 @@ const LENGTHS = [0, 5, 8, 10, 15].map((n) => ({
   value: String(n),
   label: n ? `${n} seconds` : "Auto",
 }));
+const COUNTS = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+  value: String(n),
+  label: n ? String(n) : "Default",
+}));
+/** Choices for a count or length an account may leave to Studio's default (0). */
+export const withStudioDefault = (options: { value: string; label: string }[]) =>
+  options.map((o) => (o.value === "0" ? { ...o, label: "Studio Default" } : o));
+export { COUNTS, LENGTHS };
 
-/** A model picker over ids, showing their names; unset means the first ready one. */
-function ModelSelect(props: {
+/** A model picker over ids, showing their names; unset means `unset`, by default the first ready one. */
+export function ModelSelect(props: {
   label: string;
+  unset?: string;
   value: string;
   models: Model[];
   onChange: (id: string) => void;
@@ -39,7 +48,7 @@ function ModelSelect(props: {
       label={props.label}
       value={props.value || NONE}
       options={[
-        { value: NONE, label: "Default (First Ready)" },
+        { value: NONE, label: props.unset ?? "Default (First Ready)" },
         ...props.models.map((m) => ({ value: m.id, label: m.name })),
       ]}
       onChange={(id) => props.onChange(id === NONE ? "" : id)}
@@ -49,7 +58,7 @@ function ModelSelect(props: {
 
 /** Defaults: the models new work starts with, for everyone. */
 export default function Defaults() {
-  const work = useWorkDefaults();
+  const work = useStudioDefaults();
   const models = useModels();
   const save = useSaveWorkDefaults();
   const set = (patch: Partial<StoreWorkDefaults>) => save.mutate({ ...work.data!, ...patch });
@@ -82,6 +91,15 @@ export default function Defaults() {
                 value={w().imageModel}
                 models={of("image")}
                 onChange={(imageModel) => set({ imageModel })}
+              />
+            </Row>
+            <Row label="Count" hint="Images a run makes; Default makes one." stack>
+              <Select
+                class="w-40"
+                label="Image Count"
+                value={String(w().imageCount)}
+                options={COUNTS}
+                onChange={(v) => set({ imageCount: Number(v) })}
               />
             </Row>
             <Row label="Edit Model" hint="Edit, Recreate and masks use it." stack>

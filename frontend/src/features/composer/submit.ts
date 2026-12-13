@@ -17,6 +17,12 @@ import { faces, named, usePeople } from "./people";
 import { profiles, roleOf, slots, stateOf, type Profile } from "./profile";
 import { busy, previewed } from "./proposal";
 
+/** How many images a run makes: the draft's, else the defaults', else one. */
+export function useCount() {
+  const work = useWorkDefaults();
+  return () => draft().count || work.data?.imageCount || 1;
+}
+
 /**
  * The models for the current output and the one the run uses: the draft's, or, while its prompt
  * names people and that model can't edit, Studio's edit model, which keeps their faces. The draft
@@ -66,7 +72,7 @@ export function useCurrent() {
 const plain = (v: StoreJobInputInput) => JSON.parse(JSON.stringify(v)) as StoreJobInputInput;
 
 /** Studio's request for a draft, with only what the model takes and the draft changed. */
-export function request(d: Draft, p: Profile) {
+export function request(d: Draft, p: Profile, count: number) {
   const video = p.caps.kind === "video";
   const enhance = previewed() ? "off" : d.enhance;
   if (p.cloud)
@@ -83,7 +89,7 @@ export function request(d: Draft, p: Profile) {
   return plain({
     prompt: d.prompt.trim(),
     negative: p.caps.negative ? d.negative.trim() || undefined : undefined,
-    count: video ? undefined : d.count,
+    count: video ? undefined : count,
     size: d.size || undefined,
     steps: p.caps.fixedSteps ? undefined : d.steps,
     guidance: d.guidance,
@@ -129,13 +135,13 @@ function blockers(
 }
 
 /** The submit label: Generate 4 Images, Edit Image, Generate Video, or Compare · N. */
-export function label(d: Draft, p: Profile | undefined, short: boolean) {
+export function label(d: Draft, p: Profile | undefined, short: boolean, count: number) {
   if (d.compare) return `Compare · ${variantCount(d.compare, d)}`;
   const editing = p?.caps.kind !== "video" && !!d.references.length && !!p?.caps.edit;
   if (short) return editing ? "Edit" : "Generate";
   if (p?.caps.kind === "video") return "Generate Video";
   if (editing) return "Edit Image";
-  const n = p?.cloud ? 1 : d.count;
+  const n = p?.cloud ? 1 : count;
   return n > 1 ? `Generate ${n} Images` : "Generate Image";
 }
 
@@ -179,12 +185,13 @@ export function useGenerate() {
     compare = useCompareRun(),
     usage = useCloudUsage();
   const { current, list, missing } = useCurrent();
+  const count = useCount();
   const reasons = () => blockers(draft(), current(), list(), usage.data);
   const job = () => ({
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
     model: current()!.id,
-    request: request(draft(), current()!),
+    request: request(draft(), current()!, count()),
   });
   const submitDraft = async () => {
     const d = draft(),
