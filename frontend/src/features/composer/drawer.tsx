@@ -1,4 +1,4 @@
-import { onSettled, Show, lazy, Loading } from "solid-js";
+import { Show, lazy, Loading } from "solid-js";
 
 import { LoadingState, Spinner } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -17,11 +17,15 @@ const Panel = lazy(() => import("./panel"));
  */
 export function ComposerDrawer(props: { onClose: () => void }) {
   let prompt!: HTMLTextAreaElement;
-  onSettled(() => {
-    requestAnimationFrame(() => prompt.focus({ preventScroll: true }));
-  });
   return (
-    <Sheet open onOpenChange={(open) => !open && props.onClose()} title="Composer" tall routed>
+    <Sheet
+      open
+      onOpenChange={(open) => !open && props.onClose()}
+      title="Composer"
+      tall
+      routed
+      keyboard
+    >
       <form
         aria-label="Composer"
         onSubmit={(e) => e.preventDefault()}
