@@ -40,9 +40,7 @@ export function TileThumbs(props: {
 }) {
   const thumb = (on: boolean, color: string) => [
     "pointer-events-auto grid size-9 pointer-coarse:size-11 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus",
-    on
-      ? `${color} [&_svg]:fill-current [&>span]:bg-white`
-      : "text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)]",
+    on ? `${color} [&_svg]:fill-current [&>span]:bg-white` : "text-white [&>span]:bg-scrim",
   ];
   const liked = () => props.item.verdict === "star",
     disliked = () => props.item.verdict === "hide";

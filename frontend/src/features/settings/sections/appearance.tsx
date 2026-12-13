@@ -65,6 +65,12 @@ export default function Appearance() {
       </Group>
       <Group title="Gallery">
         <SwitchRow
+          label="Compact Days"
+          hint="Days with only a few results share a row, each keeping its heading."
+          checked={preferences.data?.compactDays ?? false}
+          onChange={(compactDays) => save.mutate({ compactDays })}
+        />
+        <SwitchRow
           label="Tile Captions"
           hint="Pin each tile's title on phones. Desktop shows it on hover."
           checked={preferences.data?.tileCaptions ?? false}

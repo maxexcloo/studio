@@ -23,6 +23,8 @@ type GridProps = {
   days: boolean;
   tile: "s" | "m" | "l";
   captions: boolean;
+  /** Days too small for a row share one. */
+  compactDays: boolean;
   /** Model names for captions; the line under a tile by item id. */
   models?: Model[];
   lines: ReadonlyMap<number, string>;
@@ -59,6 +61,7 @@ export function Grid(props: GridProps) {
           TARGET[props.tile][desktop() ? 1 : 0],
           props.days ? HEADING[desktop() ? 1 : 0] : 0,
           props.lines,
+          props.compactDays,
         )
       : { rows: [], height: 0, tops: new Map<number, number>(), days: new Map<string, number>() },
   );
@@ -187,13 +190,19 @@ export function Grid(props: GridProps) {
                   <For each={row().headings}>
                     {(h) => (
                       <h2
-                        class="absolute inset-x-0 flex items-end pb-1.5 text-sm font-medium md:pb-2"
+                        class={[
+                          "absolute flex items-end pb-1.5 text-sm font-medium md:pb-2",
+                          { "inset-x-0": h.left === undefined },
+                        ]}
                         style={{
                           top: `${h.top}px`,
                           height: `${h.height}px`,
+                          ...(h.left === undefined
+                            ? {}
+                            : { left: `${h.left}px`, width: `${h.width}px` }),
                         }}
                       >
-                        {h.label}
+                        <span class="truncate">{h.label}</span>
                       </h2>
                     )}
                   </For>
