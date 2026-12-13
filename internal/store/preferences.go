@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -24,9 +25,16 @@ type Preferences struct {
 	Enhance string `json:"enhance,omitempty"`
 	// WorkOverrides are the account's own Settings › Defaults.
 	WorkOverrides
+	// Modifiers are the Animate menu's ticked modifier styles; UpscaleEngine and UpscaleSize are
+	// the Upscale menu's engine and size ("2x" or a long side); unset takes the first engine and 2x.
+	Modifiers     *[]string `json:"modifiers,omitempty"`
+	UpscaleEngine *string   `json:"upscaleEngine,omitempty"`
+	UpscaleSize   *string   `json:"upscaleSize,omitempty"`
 	// PromptHistory records submitted prompts for Recent; unset means on.
 	PromptHistory *bool `json:"promptHistory,omitempty"`
 	// TileCaptions shows captions on gallery tiles; unset means off.
+	// ReviewFirst has the assistant's prompt proposals shown for review before a run; unset means yes.
+	ReviewFirst  *bool `json:"reviewFirst,omitempty"`
 	TileCaptions *bool `json:"tileCaptions,omitempty"`
 }
 
@@ -134,7 +142,13 @@ var ErrPreferences = errors.New("Set each preference to one of its choices")
 
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
-	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid()
+	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid() && p.menusValid()
+}
+
+func (p Preferences) menusValid() bool {
+	short := func(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
+	return (p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
+		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) }))
 }
 
 // Valid reports whether every set Appearance setting holds one of its choices.

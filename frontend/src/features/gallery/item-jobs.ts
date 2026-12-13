@@ -9,11 +9,16 @@ import type {
   StoreMedia,
   StudioRequest,
 } from "../../api/types.gen";
-import { persisted } from "../../lib/persisted";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
 import { useCloudModels, useModels, type Model } from "../../queries/models";
-import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
+import {
+  hasPlugin,
+  useMe,
+  usePreferences,
+  useSavePreferences,
+  useWorkDefaults,
+} from "../../queries/settings";
 import { useChangeWriter } from "../viewer/change";
 
 /** Failures already show through the mutation cache's toast. */
@@ -22,23 +27,6 @@ export const noop = () => {};
 export const json = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
 const plain = (v: StoreJobInputInput) => json(v) as StoreJobInputInput;
 
-// The menus' own picks, remembered per account; until one is made the choice follows Settings › Work Defaults.
-const [picked, pick] = persisted<{
-  length?: number;
-  video?: string;
-  edit?: string;
-  engine?: string;
-  count?: number;
-  modifiers?: string[];
-  size?: string;
-}>("item-menus", {});
-export const setLength = (length: number) => pick({ length });
-export const setVideoModel = (video: string) => pick({ video });
-export const setEditModel = (edit: string) => pick({ edit });
-export const setEngine = (engine: string) => pick({ engine });
-export const setCount = (count: number) => pick({ count });
-export const setModifiers = (modifiers: string[]) => pick({ modifiers });
-export const setSize = (size: string) => pick({ size });
 /** An upscale's size: a scale, or a long side to reach. */
 export type Size = { scale: number } | { target: number };
 const sizeKey = (s: Size) => ("scale" in s ? `${s.scale}x` : String(s.target));
@@ -49,9 +37,11 @@ const sizeOf = (key: string | undefined): Size =>
       ? { target: Number(key) }
       : { scale: 2 };
 
-/** The length, video model, edit model and upscaler an item's menus act with: the pick, else Studio's default. */
+/** The length, video model, edit model, count and upscaler an item's menus act with, and the setters that keep them on the account. */
 export function useItemChoices() {
   const work = useWorkDefaults(),
+    preferences = usePreferences(),
+    save = useSavePreferences(),
     models = useModels(),
     upscalers = useUpscalers();
   const first = (list: Model[]) => list.find((m) => m.state === "resident") ?? list[0];
@@ -60,25 +50,32 @@ export function useItemChoices() {
   const dflt = (id: string | undefined, list: Model[]) =>
     (list.find((m) => m.id === id) ?? first(list))?.id;
   return {
-    count: () => picked.count ?? 1,
-    modifiers: () => picked.modifiers ?? [],
-    size: () => sizeKey(sizeOf(picked.size)),
-    sizeRequest: () => sizeOf(picked.size),
+    count: () => (work.isSuccess && work.data.imageCount) || 1,
+    modifiers: () => preferences.data?.modifiers ?? [],
+    size: () => sizeKey(sizeOf(preferences.data?.upscaleSize)),
+    sizeRequest: () => sizeOf(preferences.data?.upscaleSize),
     editModel: () =>
       dflt(
-        picked.edit ?? (work.isSuccess ? work.data.editModel : undefined),
+        work.isSuccess ? work.data.editModel : undefined,
         of((m) => !!m.capabilities?.edit),
       ),
     engine: (video: boolean) => {
       const list = (upscalers.isSuccess ? upscalers.data : []).filter((e) => !video || e.videos);
-      return list.find((e) => e.id === picked.engine)?.id ?? list[0]?.id;
+      return list.find((e) => e.id === preferences.data?.upscaleEngine)?.id ?? list[0]?.id;
     },
-    length: () => picked.length ?? (work.isSuccess ? work.data.videoSeconds : 0),
+    length: () => (work.isSuccess ? work.data.videoSeconds : 0),
     videoModel: () =>
       dflt(
-        picked.video ?? (work.isSuccess ? work.data.videoModel : undefined),
+        work.isSuccess ? work.data.videoModel : undefined,
         of((m) => m.capabilities?.kind === "video"),
       ),
+    setCount: (imageCount: number) => save.mutate({ imageCount }),
+    setEditModel: (editModel: string) => save.mutate({ editModel }),
+    setEngine: (upscaleEngine: string) => save.mutate({ upscaleEngine }),
+    setLength: (videoSeconds: number) => save.mutate({ videoSeconds }),
+    setModifiers: (modifiers: string[]) => save.mutate({ modifiers }),
+    setSize: (upscaleSize: string) => save.mutate({ upscaleSize }),
+    setVideoModel: (videoModel: string) => save.mutate({ videoModel }),
   };
 }
 

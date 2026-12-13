@@ -2776,9 +2776,9 @@ export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
-export type StorePreferences = { "appearance"?: StoreAppearance; "chatRead"?: Record<string, StoreChatRead>; "chatReadFrom"?: number; "editModel"?: string; "enhance"?: string; "imageCount"?: number; "imageModel"?: string; "promptHistory"?: boolean; "textModel"?: string; "tileCaptions"?: boolean; "videoModel"?: string; "videoSeconds"?: number; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "chatRead"?: Record<string, StoreChatRead>; "chatReadFrom"?: number; "editModel"?: string; "enhance"?: string; "imageCount"?: number; "imageModel"?: string; "modifiers"?: Array<string> | null; "promptHistory"?: boolean; "reviewFirst"?: boolean; "textModel"?: string; "tileCaptions"?: boolean; "upscaleEngine"?: string; "upscaleSize"?: string; "videoModel"?: string; "videoSeconds"?: number; };
 
-export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "editModel"?: string | null; "enhance"?: string; "imageCount"?: number | null; "imageModel"?: string | null; "promptHistory"?: boolean | null; "textModel"?: string | null; "tileCaptions"?: boolean | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
+export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "editModel"?: string | null; "enhance"?: string; "imageCount"?: number | null; "imageModel"?: string | null; "modifiers"?: Array<string> | null | null; "promptHistory"?: boolean | null; "reviewFirst"?: boolean | null; "textModel"?: string | null; "tileCaptions"?: boolean | null; "upscaleEngine"?: string | null; "upscaleSize"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
 
 export type StorePreset = "default" | "lavender" | "sky" | "studio";
 

@@ -9,7 +9,7 @@ import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea } from "../../ui/text-field";
-import { review, saveReview } from "../viewer/change";
+import { useReviewFirst } from "../viewer/change";
 import { applyPatch, Ideas, labelOf, Suggested } from "./assistant-parts";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
@@ -28,6 +28,7 @@ export function AssistantChip() {
 
 function Tools() {
   const gen = useGenerate();
+  const review = useReviewFirst();
   const current = gen.current;
   const model = useAssistantModel();
   const [custom, setCustom] = createSignal(false);
@@ -69,7 +70,7 @@ function Tools() {
       (out) => {
         applyPatch(out.patch ?? {});
         // With Review Prompt off the change runs at once.
-        if (!review.first) {
+        if (!review.first()) {
           setBusy("");
           flush();
           void gen.run();
@@ -143,7 +144,7 @@ function Tools() {
               >
                 Custom…
               </Choice>
-              <Choice on={review.first} onClick={() => saveReview({ first: !review.first })}>
+              <Choice on={review.first()} onClick={review.toggle}>
                 Review Prompt
               </Choice>
             </div>

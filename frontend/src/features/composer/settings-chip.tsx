@@ -11,7 +11,7 @@ import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { lengths } from "./profile";
-import { useCount, useCurrent } from "./submit";
+import { useCount, useCurrent, useLength } from "./submit";
 
 const COUNTS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: String(n) }));
 const randomSeed = () => String(Math.floor(Math.random() * 4e9));
@@ -40,12 +40,15 @@ export function CountChip() {
 /** Video Length: the seconds the model's card allows, or its default. */
 export function LengthChip() {
   const { current } = useCurrent();
+  const length = useLength(current);
   const range = () => lengths(current()?.caps ?? { kind: "video" });
   return (
     <Chip
       label="Length"
       floating
-      text={draft().seconds ? `${draft().seconds} s` : "Default Length"}
+      text={
+        draft().seconds ? `${draft().seconds} s` : length() ? `${length()} s` : "Default Length"
+      }
       class="w-60"
     >
       {(close) => (
@@ -56,7 +59,7 @@ export function LengthChip() {
               updateDraft({ seconds: 0 });
               close();
             }}
-            hint={range().fallback ? `${range().fallback} s` : undefined}
+            hint={length() || range().fallback ? `${length() || range().fallback} s` : undefined}
           >
             Default Length
           </Choice>

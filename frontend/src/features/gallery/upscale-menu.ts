@@ -6,7 +6,7 @@ import { useCancel, useQueueJobs } from "../../queries/jobs";
 import type { MenuItem } from "../../ui/menu";
 import { viewerPath } from "../viewer/link";
 import { openUpscaleCompare } from "../viewer/upscale";
-import { setEngine, setSize, useItemChoices, type useItemJobs } from "./item-jobs";
+import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { ready } from "./menu-parts";
 
 /** A long side named as the composer names sizes: 2048 px reads 2K. */
@@ -42,14 +42,14 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       section: i ? undefined : "Size",
       label,
       checked: choices.size() === key,
-      onSelect: () => setSize(key),
+      onSelect: () => choices.setSize(key),
     })),
     ...(ready(upscalers) ?? []).map((e, i) => ({
       section: i ? undefined : "Model",
       label: e.id === "seedvr2" ? "SeedVR2" : "Real-ESRGAN",
       checked: choices.engine(m.kind === "video") === e.id,
       disabled: m.kind === "video" && !e.videos,
-      onSelect: () => setEngine(e.id),
+      onSelect: () => choices.setEngine(e.id),
     })),
     { divider: true, label: "Upscale", onSelect: () => jobs.upscale(m, choices.sizeRequest()) },
     {

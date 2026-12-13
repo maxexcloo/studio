@@ -11,8 +11,18 @@ import { useWorkDefaults } from "../../queries/settings";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, type Draft } from "./draft";
 import { faces, named, usePeople } from "./people";
-import { profiles, roleOf, slots, stateOf, type Profile } from "./profile";
+import { lengths, profiles, roleOf, slots, stateOf, type Profile } from "./profile";
 import { busy, previewed } from "./proposal";
+
+/** The video length a run asks for: the draft's, else the defaults' when the model allows it, else the model's own (0). */
+export function useLength(current: () => Profile | undefined) {
+  const work = useWorkDefaults();
+  return () => {
+    if (draft().seconds) return draft().seconds;
+    const own = work.data?.videoSeconds ?? 0;
+    return current() && lengths(current()!.caps).choices.includes(own) ? own : 0;
+  };
+}
 
 /** How many images a run makes: the draft's, else the defaults', else one. */
 export function useCount() {
@@ -69,7 +79,7 @@ export function useCurrent() {
 const plain = (v: StoreJobInputInput) => JSON.parse(JSON.stringify(v)) as StoreJobInputInput;
 
 /** Studio's request for a draft, with only what the model takes and the draft changed. */
-export function request(d: Draft, p: Profile, count: number) {
+export function request(d: Draft, p: Profile, count: number, seconds: number) {
   const video = p.caps.kind === "video";
   const enhance = previewed() ? "off" : d.enhance;
   if (p.cloud)
@@ -78,7 +88,7 @@ export function request(d: Draft, p: Profile, count: number) {
       enhance,
       size: d.size || undefined,
       quality: d.quality && p.qualities?.includes(d.quality) ? d.quality : undefined,
-      seconds: video ? d.seconds || undefined : undefined,
+      seconds: video ? seconds || undefined : undefined,
     });
   const loras = p.caps.loras ? d.loras.filter((l) => l.enabled) : [];
   const roles = slots(p.caps, d.videoMode).map(roleOf);
@@ -93,7 +103,7 @@ export function request(d: Draft, p: Profile, count: number) {
     seed: d.seed ? Number(d.seed) : undefined,
     sampler: d.sampler && p.caps.samplers?.includes(d.sampler) ? d.sampler : undefined,
     background: p.caps.transparent && d.transparent ? "transparent" : undefined,
-    seconds: video && d.seconds ? d.seconds : undefined,
+    seconds: video && seconds ? seconds : undefined,
     loras: loras.length
       ? loras.map(({ name, strength, triggers }) => ({
           name,
@@ -157,12 +167,13 @@ export function useGenerate() {
     usage = useCloudUsage();
   const { current, list, missing } = useCurrent();
   const count = useCount();
+  const length = useLength(current);
   const reasons = () => blockers(draft(), current(), list(), usage.data);
   const job = () => ({
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
     model: current()!.id,
-    request: request(draft(), current()!, count()),
+    request: request(draft(), current()!, count(), length()),
   });
   const submitDraft = async () => {
     const d = draft(),

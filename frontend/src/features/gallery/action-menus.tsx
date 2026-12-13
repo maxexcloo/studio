@@ -7,18 +7,11 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
 import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
 import { useRecreateWithAI } from "../composer/write-recreation";
-import { drafts, requestChange, useChangeWriter } from "../viewer/change";
+import { drafts, requestChange, useChangeWriter, useReviewFirst } from "../viewer/change";
 import { viewerPath } from "../viewer/link";
 import { useAnimateMenu } from "./animate-menu";
 import { askText } from "./dialogs";
-import {
-  noop,
-  setCount,
-  setEditModel,
-  useItemChoices,
-  type Options,
-  type useItemJobs,
-} from "./item-jobs";
+import { noop, useItemChoices, type Options, type useItemJobs } from "./item-jobs";
 import { useSavePreset } from "./item-saves";
 import { instruction, ready, useStyleChoices } from "./menu-parts";
 import { openSavePerson } from "./save-person";
@@ -38,7 +31,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const { again, base, edit } = jobs;
   const navigate = useNavigate();
   const me = useMe(),
-    writer = useChangeWriter();
+    writer = useChangeWriter(),
+    review = useReviewFirst();
   const choices = useItemChoices();
   const models = useModels(),
     styles = useStyleChoices();
@@ -89,7 +83,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
                 section: i ? undefined : "Model",
                 label: modelName(ready(models), x.id),
                 checked: choices.editModel() === x.id,
-                onSelect: () => setEditModel(x.id),
+                onSelect: () => choices.setEditModel(x.id),
               })),
             {
               divider: true,
@@ -113,7 +107,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         section: i ? undefined : "Count",
         label: String(n),
         checked: choices.count() === n,
-        onSelect: () => setCount(n),
+        onSelect: () => choices.setCount(n),
       })),
       {
         divider: true,
@@ -206,7 +200,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     const model = writer();
     if (!model || !hasPlugin(me, "chat"))
       return m.kind === "image" ? edit(m, t) : again(m, { prompt: `${m.prompt}, ${t}` });
-    void requestChange(m, t, model).then((out) => {
+    void requestChange(m, t, model, review.first()).then((out) => {
       if (!out) return;
       drafts.set(m.id, { text: out.text, proposal: out.proposal });
       navigate(viewerPath(m));

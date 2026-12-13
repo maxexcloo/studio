@@ -12,7 +12,7 @@ import { TextArea } from "../../ui/text-field";
 import { chatAbout } from "../chat/links";
 import { type useItemActions } from "../gallery/actions";
 import { askText } from "../gallery/dialogs";
-import { drafts, requestChange, review, saveReview, useChangeWriter } from "./change";
+import { drafts, requestChange, useChangeWriter, useReviewFirst } from "./change";
 
 /**
  * The item's prompt over the actions: edit it and Generate runs the item again with it. Ask for a
@@ -27,6 +27,7 @@ export function PromptField(props: {
   const navigate = useNavigate();
   const me = useMe();
   const writer = useChangeWriter();
+  const review = useReviewFirst();
   const m = untrack(() => props.item);
   const kept = drafts.get(m.id);
   const [text, setText] = createSignal(kept?.text ?? m.prompt);
@@ -59,7 +60,7 @@ export function PromptField(props: {
     if (!writer()) return;
     setAsking(true);
     try {
-      const out = await requestChange(m, change, writer()!, text());
+      const out = await requestChange(m, change, writer()!, review.first(), text());
       if (!out) return;
       setProposal(out.proposal);
       setText(out.text);
@@ -100,8 +101,8 @@ export function PromptField(props: {
           {
             divider: true,
             label: "Review Prompt",
-            checked: review.first,
-            onSelect: () => saveReview({ first: !review.first }),
+            checked: review.first(),
+            onSelect: review.toggle,
           },
         ]
       : []),
