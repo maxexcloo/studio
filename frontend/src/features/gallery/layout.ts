@@ -1,4 +1,4 @@
-import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import type { StoreMedia } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
 
 const GAP = 2;
@@ -13,10 +13,8 @@ export const BAND = 800;
 /** Target lane widths for Small, Medium and Large tiles: [phone, desktop]. */
 export const TARGET = { s: [120, 180], m: [190, 260], l: [390, 400] } as const;
 
-/** A grid tile: a result, or one result of a job that is waiting, running or failed. */
-export type Cell =
-  | { type: "media"; item: StoreMedia }
-  | { type: "work"; job: StoreJob; index: number; ratio: number };
+/** A grid tile: a finished result. */
+export type Cell = { type: "media"; item: StoreMedia };
 /** Where a tile sits in its band. */
 export type Box = { left: number; top: number; width: number; height: number };
 export type Placed = { cell: Cell; box: Box };
@@ -29,9 +27,8 @@ export type Row = {
 };
 
 // Items without a known size (and odd aspect strings) lay out square.
-const ratioOf = (c: Cell) =>
-  Math.min(2.2, Math.max(0.5, (c.type === "media" ? c.item.width / c.item.height : c.ratio) || 1));
-export const cellKey = (c: Cell) => (c.type === "media" ? c.item.id : -(c.job.id * 100 + c.index));
+const ratioOf = (c: Cell) => Math.min(2.2, Math.max(0.5, c.item.width / c.item.height || 1));
+export const cellKey = (c: Cell) => c.item.id;
 const dayKey = (t: number) => {
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -39,7 +36,7 @@ const dayKey = (t: number) => {
 
 /**
  * A masonry of lanes: each tile joins the leftmost of the shortest lanes, under a `heading`-tall
- * heading per day unless it is 0; work tiles lead Today. A tile with a line (by item id) leaves room
+ * heading per day unless it is 0. A tile with a line (by item id) leaves room
  * for it. `tops` and `days` give each tile's and each day's place in the whole.
  */
 export function layout(
@@ -59,7 +56,7 @@ export function layout(
   let lanes: number[] = [];
   let day: string | undefined;
   for (const cell of cells) {
-    const at = cell.type === "media" ? cell.item.createdAt : Date.now();
+    const at = cell.item.createdAt;
     const key = days ? dayKey(at) : "";
     if (key !== day) {
       const top = day === undefined ? 0 : Math.max(...lanes);
@@ -75,8 +72,7 @@ export function layout(
     const shortest = Math.min(...lanes);
     const at2 = lanes.findIndex((t) => t <= shortest + GAP);
     const height = lane / ratioOf(cell);
-    const line =
-      cell.type === "media" && lane >= LINE_MIN_WIDTH && lines.has(cell.item.id) ? LINE : 0;
+    const line = lane >= LINE_MIN_WIDTH && lines.has(cell.item.id) ? LINE : 0;
     placed.push({
       cell,
       box: { left: at2 * (lane + GAP), top: lanes[at2], width: lane, height },

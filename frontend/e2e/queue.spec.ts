@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, open, test } from "./fixtures";
+import { expect, generate, open, test } from "./fixtures";
 
 // Pausing or clearing the queue would reach every spec on the shared account, so these read the
 // seeded failure and leave it in place.
@@ -27,6 +27,13 @@ test("The queue lists a failure with Radiance's reason", async ({ page }) => {
   await expect(queue.getByText(/fixture image generation failed/)).toBeVisible();
   await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
   await expect(page.getByText("Clear Failed", { exact: true })).toBeVisible();
+});
+
+test("Clearing a failed job takes it out of the queue @shared", async ({ request }) => {
+  const { id } = await generate(request, { prompt: "fixture:fail" }, "failed");
+  await request.delete(`/api/jobs/${id}`);
+  const listed = await (await request.get("/api/jobs?status=failed&limit=100")).json();
+  expect((listed.items ?? []).map((j: { id: number }) => j.id)).not.toContain(id);
 });
 
 test("A queue row expands to its details and collapses again @shared", async ({ page }) => {

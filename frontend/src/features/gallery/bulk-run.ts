@@ -8,8 +8,8 @@ import { type Kind } from "./state";
 /** The selection's bulk actions: a finished one keeps just the items it failed on selected and ends the selection (Like keeps it). */
 export function useBulkRun(kind: () => Kind) {
   const bulk = useBulk();
-  // Media IDs, loaded or not (Select All reaches past the loaded pages); work tiles are negative.
-  const media = () => [...selection(kind())].filter((id) => id > 0);
+  // Media IDs, loaded or not (Select All reaches past the loaded pages).
+  const media = () => [...selection(kind())];
   // Undo gives each item the verdict it had, in one call per verdict.
   const rate = (list: number[]) => {
     const was = Map.groupBy(list, (id) => cachedMedia(id)?.verdict || "neutral");
