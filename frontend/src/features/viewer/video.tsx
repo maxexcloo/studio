@@ -9,6 +9,9 @@ import { Icon } from "../../ui/icon";
 /** The sound choice, remembered across items and visits. */
 export const [sound, saveSound] = persisted("viewer-sound", { muted: true });
 
+export const togglePlay = (v?: HTMLVideoElement) =>
+  v && (v.paused ? void v.play().catch(() => {}) : v.pause());
+
 /** Play, sound and a scrubber for the viewer's active video. */
 export function VideoControls(props: { video: HTMLVideoElement }) {
   const [playing, setPlaying] = createSignal(false, { ownedWrite: true });
@@ -46,12 +49,7 @@ export function VideoControls(props: { video: HTMLVideoElement }) {
   };
   return (
     <div class="pointer-events-auto flex w-full max-w-xl items-center gap-1 nest-bar bg-chrome text-white">
-      <ActionButton
-        label={playing() ? "Pause" : "Play"}
-        onClick={() =>
-          props.video.paused ? void props.video.play().catch(() => {}) : props.video.pause()
-        }
-      >
+      <ActionButton label={playing() ? "Pause" : "Play"} onClick={() => togglePlay(props.video)}>
         <Icon of={playing() ? Pause : Play} />
       </ActionButton>
       <span class="w-10 shrink-0 text-right text-xs tabular-nums">{duration(time())}</span>
