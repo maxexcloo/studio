@@ -125,10 +125,9 @@ export default function Viewer() {
       const m = items[viewer.potentialIndex];
       pswp = undefined;
       navigate(viewerHome(m.kind, chat), { replace: true });
-      if (chat) return;
       // Closing refreshes a Viewed filter, which what was just viewed now changes, and focuses the tile it came from.
-      if (choices(kind()).viewed) void source.refetch();
-      requestAnimationFrame(() => revealTile(m.id));
+      if (!chat && choices(kind()).viewed) void source.refetch();
+      if (!chat) requestAnimationFrame(() => revealTile(m.id));
     });
 
     // A tap toggles the UI at once; a double tap undoes that, then zooms in at the point or back out, as do the pinch and
