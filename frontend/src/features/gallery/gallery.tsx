@@ -38,6 +38,9 @@ export function Gallery(props: { kind: Kind }) {
     c().view !== "runs" && c().view !== "comparisons" && timeline.isSuccess
       ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0)
       : undefined;
+  // One memo for Results to read: an inline conditional there, remade on every read, hangs Solid when
+  // Review replaces the grid before the timeline loads.
+  const days = createMemo(() => (timeline.isSuccess ? (timeline.data ?? []) : []));
   const [dragging, setDragging] = createSignal(false);
   const { setAtTop, atTop, unseen } = useUnseen(() => props.kind);
   const imports = useImport(() => props.kind);
@@ -97,7 +100,7 @@ export function Gallery(props: { kind: Kind }) {
                     kind={props.kind}
                     scroller={scroller}
                     search={() => search}
-                    days={timeline.isSuccess ? (timeline.data ?? []) : []}
+                    days={days()}
                   />
                 </Loading>
               </Guard>
