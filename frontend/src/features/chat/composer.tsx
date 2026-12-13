@@ -276,6 +276,7 @@ export function Composer(props: {
               <Button
                 type="submit"
                 label="Send"
+                class="rounded-full!"
                 disabled={(!text().trim() && !attachments().length) || !model() || uploading()}
                 onPointerDown={(e: PointerEvent) => e.preventDefault()}
               >
@@ -285,6 +286,7 @@ export function Composer(props: {
           >
             <Button
               label="Stop"
+              class="rounded-full!"
               onClick={() => props.conversation && stop.mutate(props.conversation.id)}
             >
               <Icon of={Square} class="fill-current" />

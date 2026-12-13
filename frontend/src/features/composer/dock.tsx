@@ -188,7 +188,8 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border bg-overlay shadow-overlay nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-color]",
+            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border bg-overlay shadow-overlay nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-color]",
+            expanded() ? "[--nest-radius:var(--radius-xl)]" : "[--nest-radius:9999px]",
             dragging() ? "border-foreground" : "border-border",
           ]}
         >
