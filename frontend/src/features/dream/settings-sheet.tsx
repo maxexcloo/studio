@@ -4,6 +4,7 @@ import { createSignal, For, Loading, Show } from "solid-js";
 import type { DreamPersonal } from "../../api/types.gen";
 import { useDreamState, useSaveAllocation, useSaveDreamSettings } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
+import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
@@ -12,6 +13,8 @@ import { setSettingsOpen, settingsOpen } from "./state";
 type Numeric = {
   [K in keyof DreamPersonal]: DreamPersonal[K] extends number ? K : never;
 }[keyof DreamPersonal];
+
+const lengths: Record<number, string> = { 0: "Off", 20: "20 s", 30: "30 s" };
 
 /** Dream Settings: what Dream makes and how much. Values an administrator set show locked. */
 export function DreamSettings() {
@@ -121,7 +124,20 @@ function Fields() {
       <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
       <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
       <h3 class="pt-4 text-xs text-muted">Videos</h3>
-      <Range name="targetLength" label="Target Length" min={2} max={10} unit=" s" />
+      <Show
+        when={!locked("targetLength")}
+        fallback={<LockedRow label="Target Length" value={lengths[value("targetLength")]} />}
+      >
+        <div class="space-y-1 py-1">
+          <span class="text-sm">Target Length</span>
+          <Segmented
+            label="Target Length"
+            value={String(value("targetLength"))}
+            options={Object.entries(lengths).map(([value, label]) => ({ value, label }))}
+            onChange={(v) => save.mutate({ targetLength: Number(v) })}
+          />
+        </div>
+      </Show>
       <h3 class="pt-4 text-xs text-muted">Daily Limits</h3>
       <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
         {([key, label]) => (

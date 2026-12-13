@@ -77,14 +77,15 @@ var lighting = []string{"soft diffused light", "a warm rim light", "cool reflect
 
 const seriesLength = 4
 
-// motions direct Dream's clips without a theme in the video models' terms, taking turns between
-// an action beat, a cut sequence, a camera piece, a twist and a line of dialogue.
+// motions direct Dream's clips without a theme in the video models' terms, each one continuous shot
+// of the one main subject, taking turns between an action, a camera move, a reveal, a reaction and
+// a line of dialogue.
 var motions = []string{
-	"The main subject launches into one bold action with what is around it, a handheld tracking shot running with it; the camera cuts to a low-angle close-up as it lands, with the sounds of effort and impact.",
-	"The main subject begins an action in the opening framing; the camera cuts to an extreme close-up of the hands or object at the heart of it, then to a wide shot as it pays off, with the sounds of each moment.",
-	"The camera arcs around the main subject at slow speed as it continues what it is doing, then cranes up and pulls out to reveal the whole place, the ambience swelling as the shot settles.",
-	"A sudden sound from just out of frame interrupts the moment; the main subject snaps its head toward it, the camera whip pans after its look, then cuts back to a close-up of its reaction.",
-	"If a person is in the frame, they say one short, natural line to someone just out of frame, and the camera cuts to a close-up of the reply and their reaction; otherwise the place answers with a sound and the camera pushes in on what made it.",
+	"One continuous shot with no cuts: the main subject carries one bold action through to its end, the handheld camera tracking steadily with it, with the sounds of effort and impact.",
+	"One continuous shot with no cuts: the camera arcs slowly around the main subject as it keeps doing what it is doing, then eases back to reveal the whole place, the ambience swelling.",
+	"One continuous shot with no cuts: the camera pushes in slowly on the main subject as its action builds and plays out in a single steady motion, with the sounds of each moment.",
+	"One continuous shot with no cuts: a sudden sound from just out of frame, the main subject turns toward it and the camera follows its look in one smooth pan, holding on its reaction.",
+	"One continuous shot with no cuts: if a person is in the frame, they say one short, natural line to someone just out of frame and react as the camera holds on them; otherwise the place answers with a sound and the camera drifts in on what made it.",
 }
 
 func (b builder) motion() string { return motions[b.kindCount%len(motions)] }

@@ -167,9 +167,12 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	return jobs, nil
 }
 
-// clipLengths are the lengths in seconds Dream draws a clip's from, where Settings › Defaults sets
-// none and the model's card states what it makes.
+// clipLengths are the lengths in seconds Dream draws a clip's from, shortest first, where Settings ›
+// Defaults sets none and the model's card states what it makes. The longest the card allows takes
+// longerShare of the draws, so clips lean long.
 var clipLengths = []float64{5, 8, 10}
+
+const longerShare = 0.7
 
 // clipSettings sets a clip's length: Settings › Defaults' length, else one the model's card makes
 // drawn from clipLengths, unless the card carries its source's. A remaster runs at the most steps
@@ -185,7 +188,11 @@ func clipSettings(params map[string]any, card queue.Capabilities, source string,
 			return frames > float64(l.MaxFrames) || frames < float64(l.MinFrames)
 		})
 		if len(lengths) > 0 {
-			params["seconds"] = strconv.Itoa(int(lengths[rand.IntN(len(lengths))]))
+			pick := len(lengths) - 1
+			if rand.Float64() >= longerShare {
+				pick = rand.IntN(len(lengths))
+			}
+			params["seconds"] = strconv.Itoa(int(lengths[pick]))
 		}
 	}
 	if source == "remaster" && card.FixedSteps == 0 && card.MaxSteps > card.DefaultSteps {
