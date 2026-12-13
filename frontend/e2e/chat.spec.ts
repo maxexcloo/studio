@@ -95,7 +95,7 @@ test("The chat list stays beside the thread on desktop and opens it over the lis
     await expect(page).toHaveURL(/\/chat$/);
     await expect(chats).toBeVisible();
   } else {
-    await expect(chats.getByRole("button", { name: new RegExp(`^${title} `) })).toHaveAttribute(
+    await expect(chats.getByRole("button", { name: new RegExp(`^${title} \\d`) })).toHaveAttribute(
       "aria-current",
       "page",
     );
