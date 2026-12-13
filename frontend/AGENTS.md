@@ -62,7 +62,7 @@ These rules recur across features; feature behaviour belongs to its code.
 
 ### Actions & Menus
 
-- Search clears only its query; filters keep it. Every Library section's toolbar has search, even while empty: a field where there is room, otherwise an icon. Library and Settings filter popovers show choices inline as chips, All first, sections A–Z.
+- Search clears only its query; filters keep it. Every Library section's toolbar has search, even while empty: a field where there is room, otherwise an icon. Filters work one way in the gallery and Library: a Filters popup shows every filter with its choices in view, applied as picked with no footer, and active filters sit as chips under the toolbar, one tap each to remove, with Clear All. Chips show All first, sections A–Z.
 - Named controls that open a picker or menu show a small ▾ (Animate ▾, Copy ▾), except the gallery's Filter and Import and ⋯. Icon-only controls have accessible names and tooltips.
 - Menus run settings (segmented choices, switches, checked options), then choices, then after a divider the action that runs or leaves the menu. The usual action comes first, Delete last. An action's settings sit in its menu, not a dialog. Ambiguous options carry a one-line description, except in item action menus. A chosen option shows a check after its name in every list.
 - Order: Images, Videos, Text, with Cloud after Videos where it is their peer; sized choices small to large; other peers, and menu items within each group, A–Z unless their order means something (sizes, durations, counts, time ranges, steps), except settings first, Like before Dislike, and Name A–Z, Name Z–A, Refresh, Custom… and Delete last. Settings and Library pages and groups sort A–Z, except You before Studio, Defaults (Images, Videos, Dream, Text), Taste (Likes, Dislikes, Use My Taste In, then what was learnt), About last with its usage statistics after its own groups, and Installed leading the view selector it defaults. Rows put settings before actions, with the Danger Zone last.
@@ -70,7 +70,7 @@ These rules recur across features; feature behaviour belongs to its code.
 - Item actions keep the same groups and order on tiles, context menus, the viewer and the selection bar, from one definition of their availability, labels, icons, groups and order; there is no ⋯ More, except the viewer's ⋯ for its overflow, whose items each carry an icon. Context menus show Discover and Share in unlabelled sections. Desktop menus open options in side submenus on hover or keyboard; scrollable and phone menus move into options with Back.
 - Assistant menus share one shape: settings, then templates in group submenus (General for ungrouped, groups A–Z), then suggestions as plain items, with Custom… and Refresh after the divider. An empty prompt offers only ideas. They open, apply, Undo and close the same on every surface, phone editor included.
 - Retry, Stop and Cancel for jobs live only in the Queue.
-- Action bars name their menus on desktop and show the rest as icons; phones use icons with accessible names, except the phone viewer, which names them in a row of their own above its touch-sized icons. When a bar outgrows its row, names drop from the end, then phone controls narrow, then it wraps, never scrolls.
+- Action bars name their menus on desktop and show the rest as icons; phones use icons with accessible names, except the phone viewer, which names them in a row of their own above its touch-sized icons. When a bar outgrows its row, names drop from the end, then phone controls narrow, then it wraps, never scrolls; the phone gallery selection bar keeps Like, Dislike and Trash and folds the rest into ⋯.
 - Animate's modifiers (at most three, ticked per account, listed before the themes) apply on top of the chosen theme and do nothing alone.
 - Like (Studio's star) and Dislike (its hide) are the only ratings. They teach taste: Dislike hides an item with Undo and the Disliked filter shows it again, and Dislike ▾ (held in a deck) gives the reason, which Studio also reports. Dream and Gallery Review share the deck's Dislike, Like and third answer: Accept keeps a Dream result unrated, Skip leaves a gallery item unrated. D dislikes and F likes everywhere; a deck answers A for Accept and S for Skip. Comparisons have no rating of their own: picking a winner changes no rating, and Like and Dislike apply to the variants. Comparisons and sets support side selection, and the viewer's actions and Details follow the selected side.
 - An action nothing available can run is greyed out, whole menu included, with no message saying why; the gallery selection bar instead shows only applicable actions. Real failures still report.
@@ -108,6 +108,8 @@ These rules recur across features; feature behaviour belongs to its code.
 
 ### Tiles
 
+- Tile overlays sit in the corners on `--tile-inset`: marks and the selection tick top-left, duration and ⋯ top-right, time bottom-left, Like and Dislike bottom-right.
+- Unseen results off-screen raise `ui/new-pill.tsx` (N New ↑), which scrolls to them; the account's last-seen time advances when the newest results show at the top.
 - A tap on a gallery tile opens the viewer at once and nothing on a tile waits for a second tap, so a tile has no double-tap; liking there is the thumbs buttons. A phone hold opens the item menu after 400 ms.
 
 ### Dismissing
