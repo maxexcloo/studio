@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, open, test } from "./fixtures";
+import { expect, isPhone, open, settled, test } from "./fixtures";
 
 const routes = [
   "/images",
@@ -44,8 +44,8 @@ for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
     for (const route of [...routes, `/images/${seeded.media[0]}`]) {
       await open(page, route);
-      await page.evaluate(() => document.fonts.ready);
-      await expect(page.locator("main, [role=dialog], [role=region]").first()).toBeVisible();
+      await expect(page.locator("#root button").first()).toBeVisible();
+      await settled(page);
       expect(await sideways(page), route).toEqual([]);
     }
   });
