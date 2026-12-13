@@ -189,11 +189,12 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   });
   const accept = page.getByRole("button", { name: "Accept", exact: true });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
-  const top = page.getByRole("button", { name: "Details" });
+  // The top card comes first; the one behind it stays rendered.
+  const top = page.getByRole("button", { name: "Details" }).first();
   await accept.click();
   await expect(top).toContainText("A swiped card 2");
   await accept.click();
-  await expect(top).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Details" })).toHaveCount(0);
   await undo.click();
   await expect(top).toContainText("A swiped card 2");
   await undo.click();
