@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
 )
@@ -46,8 +47,17 @@ func (r *Reporter) Progress(progress int) error {
 		return nil
 	}
 	job.Progress = progress
+	if time.Since(r.run.saved) < progressEvery {
+		r.run.job = job
+		q.hub.Publish(job.AccountID, "job.progress", job)
+		return nil
+	}
+	r.run.saved = time.Now()
 	return q.update(r.run, job, "job.progress")
 }
+
+// progressEvery is how often a run's progress is written; screens hear each step as it comes.
+const progressEvery = 5 * time.Second
 
 func (r *Reporter) Partial(index, step int, preview Preview) {
 	r.run.hear()
