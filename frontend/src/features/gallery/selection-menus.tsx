@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { useAddToCollection, useCollections } from "../../queries/views";
+import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -9,6 +9,8 @@ import type { useItemActions } from "./actions";
 import { askText } from "./dialogs";
 import { noop } from "./item-jobs";
 import { openSavePerson } from "./save-person";
+import { setSelection } from "./selection-state";
+import { choices, type Kind } from "./state";
 
 type Actions = ReturnType<typeof useItemActions>;
 type Each = (fn: (m: StoreMedia) => void) => () => void;
@@ -94,9 +96,11 @@ export function RecreateMenu(props: { each: Each; actions: Actions }) {
   );
 }
 
-export function CollectionMenu(props: { ids: number[] }) {
+export function CollectionMenu(props: { ids: number[]; kind: Kind }) {
   const addTo = useAddToCollection(),
+    removeFrom = useRemoveFromCollection(),
     collections = useCollections();
+  const view = () => choices(props.kind).view;
   const items = (): MenuItem[] => [
     ...(collections.isSuccess ? (collections.data ?? []) : []).map((c) => ({
       label: c.name,
@@ -114,6 +118,18 @@ export function CollectionMenu(props: { ids: number[] }) {
           run: (name) => void addTo.mutate({ name, ids: props.ids }).catch(noop),
         }),
     },
+    ...(view().startsWith("collection:")
+      ? [
+          {
+            label: "Remove from Collection",
+            onSelect: () =>
+              void removeFrom
+                .mutate({ collection: view().slice(11), ids: props.ids })
+                .then(() => setSelection(props.kind, []))
+                .catch(noop),
+          },
+        ]
+      : []),
   ];
   return (
     <Menu

@@ -3,11 +3,18 @@ import { Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { useCollections, useDeleteView, useSaveView, useViews } from "../../queries/views";
+import {
+  useCollections,
+  useDeleteCollection,
+  useDeleteView,
+  useRenameCollection,
+  useSaveView,
+  useViews,
+} from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { askText } from "./dialogs";
+import { askText, confirmAction } from "./dialogs";
 import {
   RATINGS,
   activeCount,
@@ -38,6 +45,8 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   const me = useMe(),
     views = useViews(),
     collections = useCollections(),
+    renameCollection = useRenameCollection(),
+    deleteCollection = useDeleteCollection(),
     saveView = useSaveView(),
     deleteView = useDeleteView();
   const go = (view: string) => {
@@ -56,6 +65,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       (c().view === "all" ? `All ${noun()}` : (VIEWS.find(([v]) => v === c().view)?.[1] ?? "All"))
     );
   };
+  const collection = () => ready(collections)?.find((x) => `collection:${x.id}` === c().view);
   const autoName = () =>
     [
       ...c().model,
@@ -141,6 +151,39 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
             onSelect: () => {
               void deleteView.mutate(saved()!.id);
               choose(props.kind, { saved: undefined });
+            },
+          },
+        ]
+      : []),
+    ...(collection()
+      ? [
+          {
+            divider: !saved(),
+            label: "Rename Collection…",
+            onSelect: () =>
+              askText({
+                title: "Rename Collection",
+                label: "Name",
+                action: "Rename",
+                initial: collection()!.name,
+                run: (name) => void renameCollection.mutate({ id: collection()!.id, name }),
+              }),
+          },
+          {
+            label: "Delete Collection",
+            danger: true,
+            onSelect: () => {
+              const { id, name } = collection()!;
+              confirmAction({
+                title: "Delete Collection",
+                action: "Delete",
+                body: `${name} is deleted; its items stay in the gallery.`,
+                danger: true,
+                run: () => {
+                  go("all");
+                  void deleteCollection.mutate(id);
+                },
+              });
             },
           },
         ]

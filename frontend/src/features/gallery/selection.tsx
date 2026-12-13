@@ -172,7 +172,7 @@ export function SelectionBar(props: {
                   Download
                 </Button>
                 <ShareSelected picked={picked()} done={() => keep([])} />
-                <CollectionMenu ids={ids()} />
+                <CollectionMenu ids={ids()} kind={props.kind} />
                 <Button
                   variant="ghost"
                   size="sm"
