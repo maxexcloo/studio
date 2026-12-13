@@ -80,10 +80,12 @@ export function Results(props: {
     ).filter((m) => (trash() ? !!m.deletedAt : !m.deletedAt)),
   );
   createEffect(items, warmPlaceholders);
+  // Dream's own work stays in Dream: its results join the gallery only once kept.
   const work = createMemo(() =>
     (listsWork(props.kind) ? (jobs.isSuccess ? (jobs.data ?? []) : []) : []).filter(
       (j) =>
         j.kind === props.kind &&
+        j.origin !== "dream" &&
         ACTIVE.includes(j.status) &&
         !upscaling(j) &&
         !stale(j) &&
