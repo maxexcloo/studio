@@ -18,6 +18,7 @@ import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { CivitaiModel } from "./civitai-detail";
+import { ALL, KINDS, MEDIA_SORTS, MODEL_SORTS, PERIODS } from "./civitai-options";
 import { NoSaved, SavedPages, SaveSearch } from "./civitai-saved";
 import { MediaTile, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
@@ -26,23 +27,6 @@ import { Pending } from "./pending";
 
 type Tab = "models" | "images" | "videos" | "saved";
 
-const MODEL_SORTS = ["Highest Rated", "Most Downloaded", "Newest"];
-const MEDIA_SORTS = ["Most Reactions", "Most Comments", "Newest"];
-const PERIODS: Record<string, string> = {
-  "All Time": "AllTime",
-  "This Year": "Year",
-  "This Month": "Month",
-  "This Week": "Week",
-  Today: "Day",
-};
-const KINDS: Record<string, string | undefined> = {
-  "All Types": undefined,
-  Checkpoints: "model",
-  LoRAs: "lora",
-  LoCons: "locon",
-  VAEs: "vae",
-};
-const ALL = "All Bases";
 const named = (map: Record<string, string | undefined>, value: string) =>
   Object.keys(map).find((k) => map[k] === value);
 
@@ -50,7 +34,8 @@ export default function Civitai() {
   const [tab, setTab] = createSignal<Tab>("models");
   const [text, setText] = createSignal(""),
     [q, setQ] = createSignal("");
-  const [sort, setSort] = createSignal(MODEL_SORTS[0]!),
+  const [modelSort, setModelSort] = createSignal(MODEL_SORTS[0]!),
+    [mediaSort, setMediaSort] = createSignal(MEDIA_SORTS[0]!),
     [type, setType] = createSignal(named(KINDS, civitaiKind() ?? "") ?? "All Types"),
     [base, setBase] = createSignal(ALL),
     [period, setPeriod] = createSignal("All Time");
@@ -64,31 +49,34 @@ export default function Civitai() {
     bookmarks = useCivitaiBookmarks(),
     bookmark = useCivitaiBookmark(),
     importer = useCivitaiImport();
+  const isMedia = () => tab() === "images" || tab() === "videos";
   const filters = () => ({
-    sort: sort(),
     period: PERIODS[period()]!,
     ...(q() ? { q: q() } : {}),
     ...(base() !== ALL ? { baseModel: base() } : {}),
   });
-  const models = useCivitaiModels(() => ({
-    ...filters(),
-    ...(KINDS[type()] ? { kind: [KINDS[type()]!] } : {}),
-  }));
+  const models = useCivitaiModels(
+    () => ({
+      ...filters(),
+      sort: modelSort(),
+      ...(KINDS[type()] ? { kind: [KINDS[type()]!] } : {}),
+    }),
+    () => !isMedia(),
+  );
   const kind = () => (tab() === "videos" ? "video" : "image");
-  const images = useCivitaiMedia(() => ({ ...filters(), kind: kind() }));
+  const images = useCivitaiMedia(
+    () => ({ ...filters(), sort: mediaSort(), kind: kind() }),
+    isMedia,
+  );
   const modelList = () => models.data?.pages.flatMap((p) => p.items ?? []) ?? [];
   const mediaList = () => images.data?.pages.flatMap((p) => p.items ?? []) ?? [];
-  const isMedia = () => tab() === "images" || tab() === "videos";
   const source = () => (isMedia() ? images : models);
   const marked = () => new Set((bookmarks.data ?? []).map((b) => b.id));
   const shown = () =>
     tab() === "saved" ? modelList().filter((m) => marked().has(m.id)) : modelList();
-  const sorts = () => (isMedia() ? MEDIA_SORTS : MODEL_SORTS);
   const switchTab = (next: Tab) => {
     setTab(next);
     setSelected(undefined);
-    const valid = next === "images" || next === "videos" ? MEDIA_SORTS : MODEL_SORTS;
-    if (!valid.includes(sort())) setSort(valid[0]!);
   };
   // The listing on screen as a saved page's path, which the plugin takes per kind.
   const path = createMemo(() => {
@@ -98,19 +86,21 @@ export default function Civitai() {
       if (KINDS[type()]) f.set("types", KINDS[type()]!);
     } else if (q()) f.set("prompt", q());
     if (base() !== ALL) f.set("baseModels", base());
-    f.set("sort", sort());
+    f.set("sort", isMedia() ? mediaSort() : modelSort());
     f.set("period", PERIODS[period()]!);
     return `/${tab() === "saved" ? "models" : tab()}?${f}`;
   });
   const openPage = (saved: string) => {
     const url = new URL(saved, "https://studio.invalid");
     const p = url.searchParams;
-    setTab(url.pathname.slice(1) as Tab);
+    const next = url.pathname.slice(1) as Tab;
+    setTab(next);
     setQ(p.get("query") ?? p.get("prompt") ?? "");
     setText(q());
     setType(named(KINDS, p.get("types") ?? "") ?? "All Types");
     setBase(p.get("baseModels") ?? ALL);
-    setSort(p.get("sort") ?? sorts()[0]!);
+    if (next === "images" || next === "videos") setMediaSort(p.get("sort") ?? MEDIA_SORTS[0]!);
+    else setModelSort(p.get("sort") ?? MODEL_SORTS[0]!);
     setPeriod(named(PERIODS, p.get("period") ?? "") ?? "All Time");
   };
   const toggle = (id: number) =>
@@ -175,7 +165,13 @@ export default function Civitai() {
           />
         </form>
         <Show when={tab() !== "saved"}>
-          <Select label="Sort" class="w-44" value={sort()} options={sorts()} onChange={setSort} />
+          <Select
+            label="Sort"
+            class="w-44"
+            value={isMedia() ? mediaSort() : modelSort()}
+            options={isMedia() ? MEDIA_SORTS : MODEL_SORTS}
+            onChange={isMedia() ? setMediaSort : setModelSort}
+          />
           <Select
             label="Period"
             class="w-36"

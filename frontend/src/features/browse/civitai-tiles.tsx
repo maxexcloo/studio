@@ -48,10 +48,14 @@ export function ModelTile(props: { model: CivitaiModel; marked?: boolean; onClic
             <Icon of={Download} class="size-3" />
             {compact(props.model.stats?.downloadCount ?? 0)}
           </span>
-          <span class="flex items-center gap-0.5">
-            <Icon of={Star} class="size-3" />
-            {(props.model.stats?.rating ?? 0).toFixed(1)}
-          </span>
+          <Show when={props.model.stats?.rating}>
+            {(rating) => (
+              <span class="flex items-center gap-0.5">
+                <Icon of={Star} class="size-3" />
+                {rating().toFixed(1)}
+              </span>
+            )}
+          </Show>
         </p>
       </div>
     </button>
