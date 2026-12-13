@@ -14,7 +14,6 @@ import type { DeckMenus } from "./menus";
 import type { Fling } from "./swipe";
 import type { Mark, Reason, Verdict } from "./verdict";
 
-const fit = (m?: StoreMedia) => (m ? m.width / m.height || 1 : 3 / 4);
 const VERDICTS: Record<Fling, Verdict> = { right: "accept", left: "dislike", up: "like" };
 const FLINGS: Record<Verdict, Fling> = { accept: "right", dislike: "left", like: "up" };
 
@@ -163,7 +162,6 @@ export function Deck(props: {
     return (
       <CardFace
         front={top()}
-        ratio={fit(c().kind === "video" ? shown()[at()] : shown()[0])}
         prompt={c().prompt}
         caption={c().caption}
         media={shown()}
@@ -231,7 +229,12 @@ export function Deck(props: {
           {ids().length - picked()}
         </p>
       </Show>
-      <div class={["flex shrink-0 justify-center pt-2", { hidden: !card() && !props.canUndo }]}>
+      <div
+        class={[
+          "@container flex shrink-0 justify-center pt-2",
+          { hidden: !card() && !props.canUndo },
+        ]}
+      >
         <DeckBar
           review={props.review}
           canUndo={props.canUndo}

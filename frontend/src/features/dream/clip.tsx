@@ -62,7 +62,7 @@ export function Clip(props: { media: StoreMedia }) {
         onPause={() => setPlaying(false)}
         onTimeUpdate={() => setTime(video.currentTime)}
         onLoadedMetadata={() => setLength(video.duration || 0)}
-        class="size-full bg-black object-cover"
+        class="size-full object-contain"
       />
       <button
         type="button"
