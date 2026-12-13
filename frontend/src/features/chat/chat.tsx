@@ -23,7 +23,7 @@ export default function Chat() {
       <Show when={desktop()}>
         <aside
           aria-label="Chats"
-          class="my-2 ml-(--page-inset) flex w-72 shrink-0 flex-col rounded-lg border border-border bg-surface p-3"
+          class="my-2 ml-(--page-inset) flex w-80 shrink-0 flex-col rounded-lg border border-border bg-surface p-3"
         >
           <ChatList />
         </aside>

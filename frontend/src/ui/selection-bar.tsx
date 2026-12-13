@@ -25,7 +25,7 @@ export function SelectionBar(props: {
       class={[
         "flex items-center gap-1 overflow-x-auto overscroll-x-contain rounded-lg border border-border bg-overlay p-1.5 [scrollbar-width:none]",
         props.inline
-          ? "shrink-0"
+          ? "shrink-0 flex-wrap"
           : "fixed bottom-(--safe-bottom) inset-x-2 z-30 shadow-(--overlay-shadow) md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2",
       ]}
       style={{ animation: "rise 250ms var(--ease-spring)" }}
