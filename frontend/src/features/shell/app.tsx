@@ -15,6 +15,7 @@ import { setBrowsing } from "../browse/open";
 import { Dock } from "../composer/dock";
 import { narrowFromLink } from "../gallery/state";
 import { ConnectRadiance } from "../settings/connect-radiance";
+import { viewerChat } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { trackFinishedAway } from "./finished-away";
 import { InstallSheet } from "./install";
@@ -73,9 +74,11 @@ function Shell(props: { children: JSX.Element }) {
   const location = useLocation();
   const navigate = useNavigate();
   createEffect(
-    () => location.pathname.split("/")[1],
-    (name) => {
-      if (isPage(name)) setPage(name);
+    () => [location.pathname.split("/")[1], viewerChat(location.search)] as const,
+    ([name, chat]) => {
+      // A viewer opened from a chat keeps Chat underneath.
+      if (chat) setPage("chat");
+      else if (isPage(name)) setPage(name);
       else if (name === "compare") setPage("images");
     },
   );

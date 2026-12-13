@@ -163,7 +163,7 @@ test("Chat looks at gallery images through Review Images @shared", async ({ page
   await openChat(page, title);
   await say(page, `fixture:tool review {"ids":[${id}]}`);
   await expect(log(page).getByText("Review Images", { exact: true })).toBeVisible();
-  await expect(log(page).getByRole("button", { name: /^Open / })).toHaveCount(1);
+  await expect(log(page).locator('[role="button"][data-id]')).toHaveCount(1);
   // The fake model says how many images reached it.
   await expect(log(page).getByText(/^I see 1 image\./)).toBeVisible();
 });
@@ -176,32 +176,26 @@ test("A chat's Results From This Chat lead to what it made", async ({ page, requ
   await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
   await pick(page, "Results From This Chat");
   await expect(page).toHaveURL(/\/images$/);
-  const tiles = page.locator('[role="button"][data-id]');
+  // Chat stays mounted beside the gallery with its own tiles.
+  const tiles = page.locator('[role="button"][data-id]:not([role="log"] *)');
   await expect(tiles).toHaveCount(2);
 });
 
-test("A chat result takes the viewer's actions, to tweak, run again and rate", async ({
+test("A chat result's tile rates it and opens the gallery's item menu", async ({
   page,
   request,
 }) => {
-  const prompt = unique("A green kite");
-  const title = unique("Kite Tweaks");
-  await chatRuns(request, title, [prompt]);
-  await openChat(page, title);
-  const actions = page.getByRole("group", { name: `Actions for ${prompt}`, exact: true });
-  const like = actions.getByRole("button", { name: "Like", exact: true });
-  await like.click();
-  await expect(like).toHaveAttribute("aria-pressed", "true");
-  await actions.getByRole("button", { name: "More Result Actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
-});
-
-test("A chat result's Recreate in Composer opens the composer", async ({ page, request }) => {
   const title = unique("Kite Tweaks");
   await chatRuns(request, title, [unique("A green kite")]);
   await openChat(page, title);
-  await log(page).getByRole("button", { name: "Recreate in Composer", exact: true }).click();
-  await expect(page).toHaveURL(/\/create$/);
+  const result = log(page).locator('[role="button"][data-id]');
+  // A mouse shows the thumbs on hover.
+  await result.hover();
+  await result.getByRole("button", { name: "Like", exact: true }).click();
+  await expect(result.getByRole("button", { name: "Unlike", exact: true })).toBeVisible();
+  await result.click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toBeVisible();
 });
 
 // Parity gap: a chat turn has no Show in Gallery link that narrows to that turn's results.

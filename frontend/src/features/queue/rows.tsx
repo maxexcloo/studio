@@ -67,7 +67,11 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
   };
 
   return (
-    <li class={["py-3", { "pl-4": props.nested }]} {...props.drag?.li}>
+    <li
+      data-queue-job={props.job.id}
+      class={["py-3", { "pl-4": props.nested }]}
+      {...props.drag?.li}
+    >
       <div class="flex items-start gap-3">
         <button
           type="button"
