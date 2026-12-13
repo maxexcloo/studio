@@ -8,19 +8,19 @@ import { hasPlugin, useMe } from "../../queries/settings";
 const PAGES = ["chat", "images", "videos", "dream"] as const;
 export type Page = (typeof PAGES)[number];
 export const isPage = (name: string): name is Page => (PAGES as readonly string[]).includes(name);
-export const TABS: Record<Page, { icon: typeof Image; label: string }> = {
-  chat: { icon: MessageSquare, label: "Chat" },
+/** `plugin` marks a page that goes while that plugin is off. */
+export const TABS: Record<Page, { icon: typeof Image; label: string; plugin?: string }> = {
+  chat: { icon: MessageSquare, label: "Chat", plugin: "chat" },
   images: { icon: Image, label: "Images" },
   videos: { icon: Film, label: "Videos" },
-  dream: { icon: WandSparkles, label: "Dream" },
+  dream: { icon: WandSparkles, label: "Dream", plugin: "dream" },
 };
 
-/** Pages that belong to a plugin and go while it is off. */
-const PLUGIN: Partial<Record<Page, string>> = { chat: "chat", dream: "dream" };
 /** The pages to show: all until Studio says which plugins run. */
 export function usePages() {
   const me = useMe();
-  return (): Page[] => PAGES.filter((p) => !PLUGIN[p] || !me.isSuccess || hasPlugin(me, PLUGIN[p]));
+  return (): Page[] =>
+    PAGES.filter((p) => !TABS[p].plugin || !me.isSuccess || hasPlugin(me, TABS[p].plugin));
 }
 
 const linked = window.location.pathname.slice(1).split("/")[0] ?? "";
