@@ -113,7 +113,8 @@ export function Grid(props: GridProps) {
   createEffect(
     () => virtual.items().at(-1)?.index ?? 0,
     (last) => {
-      if (last > untrack(rows).length - 8) props.onEnd();
+      // Asks once the overscan reaches the last band, so the first screen loads one page.
+      if (last >= untrack(rows).length - 1) props.onEnd();
     },
   );
 
