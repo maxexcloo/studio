@@ -269,3 +269,14 @@ body {
     scrollbar-width: none;
   }
 }
+
+/* A scroller whose clipped ends fade rather than cut a tile in half. */
+@utility fade-x {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 1rem,
+    #000 calc(100% - 1rem),
+    transparent
+  );
+}
