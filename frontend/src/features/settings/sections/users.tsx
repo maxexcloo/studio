@@ -12,10 +12,10 @@ import { DialogFooter, Modal } from "../../../ui/modal";
 import { Select } from "../../../ui/select";
 import { TextField } from "../../../ui/text-field";
 import { CopyButton, Group } from "../form";
-import { AccountDefaults } from "./work-overrides";
+import { PersonSettings } from "./person";
 
 type Dialog = {
-  kind: "new" | "rename" | "password" | "defaults" | "gallery" | "delete";
+  kind: "new" | "rename" | "password" | "settings" | "gallery" | "delete";
   account?: StoreAdminAccount;
 };
 /** A readable generated password, shown once. */
@@ -94,8 +94,8 @@ export default function Users() {
                     onSelect: () => setDialog({ kind: "password", account: a }),
                   },
                   {
-                    label: "Defaults…",
-                    onSelect: () => setDialog({ kind: "defaults", account: a }),
+                    label: "Settings…",
+                    onSelect: () => setDialog({ kind: "settings", account: a }),
                   },
                   {
                     label: "Group",
@@ -166,8 +166,8 @@ export default function Users() {
             />
           </Modal>
         </Match>
-        <Match when={dialog()?.kind === "defaults"}>
-          <AccountDefaults account={dialog()!.account!} onClose={close} />
+        <Match when={dialog()?.kind === "settings"}>
+          <PersonSettings account={dialog()!.account!} onClose={close} />
         </Match>
         <Match when={dialog()?.kind === "gallery"}>
           <Confirm

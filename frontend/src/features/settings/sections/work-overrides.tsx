@@ -1,13 +1,7 @@
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
 
-import type {
-  StoreAdminAccount,
-  StoreWorkOverrides,
-  StoreWorkOverridesInput,
-} from "../../../api/types.gen";
-import { useAccountWork } from "../../../queries/admin";
+import type { StoreWorkOverrides, StoreWorkOverridesInput } from "../../../api/types.gen";
 import { useModels } from "../../../queries/models";
-import { Modal } from "../../../ui/modal";
 import { Select } from "../../../ui/select";
 import { Group, Row } from "../form";
 import { COUNTS, LENGTHS, ModelSelect, withStudioDefault } from "./defaults";
@@ -69,19 +63,5 @@ export function DefaultsGroup(props: {
         />
       </Row>
     </Group>
-  );
-}
-
-/** One person's Defaults, over Studio's; each change saves at once. */
-export function AccountDefaults(props: { account: StoreAdminAccount; onClose: () => void }) {
-  const { work, save } = useAccountWork(() => props.account.id);
-  return (
-    <Modal open onOpenChange={props.onClose} title={`${props.account.name}'s Defaults`} size="md">
-      <div class="px-6 pb-5">
-        <Show when={work.data}>
-          {(value) => <DefaultsGroup value={value()} onChange={(patch) => save.mutate(patch)} />}
-        </Show>
-      </div>
-    </Modal>
   );
 }

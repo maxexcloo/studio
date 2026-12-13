@@ -1,0 +1,50 @@
+import { Show } from "solid-js";
+
+import type { StoreAdminAccount } from "../../../api/types.gen";
+import { useAccountPreferences } from "../../../queries/admin";
+import { hasPlugin, useMe } from "../../../queries/settings";
+import { Modal } from "../../../ui/modal";
+import { SwitchRow } from "../../../ui/switch";
+import { TastePreferences } from "../../taste/preferences";
+import { Group } from "../form";
+import { DefaultsGroup } from "./work-overrides";
+
+/** What an administrator sets for one person, with the components of their own Settings; each change saves at once. */
+export function PersonSettings(props: { account: StoreAdminAccount; onClose: () => void }) {
+  const me = useMe();
+  const { dream, saveTaste, saveWork, setDream, taste, work } = useAccountPreferences(
+    () => props.account.id,
+    { dream: hasPlugin(me, "dream"), taste: hasPlugin(me, "taste") },
+  );
+  return (
+    <Modal open onOpenChange={props.onClose} title={`${props.account.name}'s Settings`} size="md">
+      <div class="space-y-4 px-6 pb-5">
+        <Show when={dream.data}>
+          {(state) => (
+            <Group title="Dream">
+              <SwitchRow
+                label="Dream"
+                hint="Make new media from this person's taste."
+                checked={!state().paused}
+                onChange={(on) => setDream.mutate(on)}
+              />
+            </Group>
+          )}
+        </Show>
+        <Show when={work.data}>
+          {(value) => (
+            <DefaultsGroup value={value()} onChange={(patch) => saveWork.mutate(patch)} />
+          )}
+        </Show>
+        <Show when={taste.data}>
+          {(value) => (
+            <TastePreferences
+              prefs={value().preferences}
+              onSave={(patch) => saveTaste.mutate(patch)}
+            />
+          )}
+        </Show>
+      </div>
+    </Modal>
+  );
+}

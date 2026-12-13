@@ -196,3 +196,28 @@ func TestAdministratorSetsAccountDefaults(t *testing.T) {
 		t.Fatalf("an ordinary account was not refused: %v", err)
 	}
 }
+
+// An administrator edits another account's Taste and Dream; the account starts with Dream paused.
+func TestAdministratorSetsAccountTasteAndDream(t *testing.T) {
+	t.Parallel()
+	f := dreamFixture(t, "", 4)
+	other, err := f.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := fmt.Sprintf("/api/plugins/taste/accounts/%d/profile", other.ID)
+	request(t, f, "PATCH", base, `{"likes":{"text":"coastlines","refs":[]}}`, nil, 200).Body.Close()
+	if got := readJSON[struct {
+		Preferences struct{ Likes struct{ Text string } }
+	}](t, request(t, f, "GET", base, "", nil, 200)); got.Preferences.Likes.Text != "coastlines" {
+		t.Fatalf("taste: %+v", got)
+	}
+	dream := fmt.Sprintf("/api/plugins/dream/accounts/%d/", other.ID)
+	if got := readJSON[struct{ Paused bool }](t, request(t, f, "GET", dream+"state", "", nil, 200)); !got.Paused {
+		t.Fatal("a new account's Dream is not paused")
+	}
+	request(t, f, "POST", dream+"resume", "", nil, 200).Body.Close()
+	if got := readJSON[struct{ Paused bool }](t, request(t, f, "GET", dream+"state", "", nil, 200)); got.Paused {
+		t.Fatal("Dream did not resume")
+	}
+}

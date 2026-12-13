@@ -195,13 +195,51 @@ func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 }
 
 func (s *service) readProfile(w http.ResponseWriter, r *http.Request, a store.Account) {
-	p, err := s.profile(r.Context(), a.ID)
+	s.readProfileOf(w, r, a.ID)
+}
+
+func (s *service) readProfileOf(w http.ResponseWriter, r *http.Request, account int64) {
+	p, err := s.profile(r.Context(), account)
 	if respond(w, err) {
 		plugin.JSON(w, 200, p)
 	}
 }
 
 func (s *service) editProfile(w http.ResponseWriter, r *http.Request, a store.Account) {
+	s.editProfileOf(w, r, a.ID)
+}
+
+// ownerProfile is an administrator's read or edit of another account's profile (Settings › Users).
+func (s *service) ownerProfile(w http.ResponseWriter, r *http.Request, a store.Account) {
+	owner, ok := s.owner(w, r, a)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodGet {
+		s.readProfileOf(w, r, owner)
+	} else {
+		s.editProfileOf(w, r, owner)
+	}
+}
+
+// owner is the existing account a path names, for an administrator.
+func (s *service) owner(w http.ResponseWriter, r *http.Request, a store.Account) (int64, bool) {
+	if a.Role != store.Administrator {
+		respond(w, store.ErrForbidden)
+		return 0, false
+	}
+	owner, ok := plugin.PathID(w, r, "id", "account")
+	if !ok {
+		return 0, false
+	}
+	ctx := r.Context()
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=?", owner).Scan(&owner)
+	})
+	return owner, respond(w, err)
+}
+
+func (s *service) editProfileOf(w http.ResponseWriter, r *http.Request, account int64) {
 	var edit preferenceEdit
 	if !plugin.Decode(w, r, &edit) {
 		return
@@ -209,7 +247,7 @@ func (s *service) editProfile(w http.ResponseWriter, r *http.Request, a store.Ac
 	ctx := r.Context()
 	invalid := false
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		p, err := readPreferences(ctx, tx, a.ID)
+		p, err := readPreferences(ctx, tx, account)
 		if err != nil {
 			return err
 		}
@@ -222,7 +260,7 @@ func (s *service) editProfile(w http.ResponseWriter, r *http.Request, a store.Ac
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO taste_profiles VALUES (?,?)
-			ON CONFLICT(account_id) DO UPDATE SET value=excluded.value`, a.ID, string(raw))
+			ON CONFLICT(account_id) DO UPDATE SET value=excluded.value`, account, string(raw))
 		return err
 	})
 	if invalid {
@@ -232,8 +270,8 @@ func (s *service) editProfile(w http.ResponseWriter, r *http.Request, a store.Ac
 	if !respond(w, err) {
 		return
 	}
-	s.Publish(a.ID, "changed", map[string]string{"action": "preferences"})
-	s.readProfile(w, r, a)
+	s.Publish(account, "changed", map[string]string{"action": "preferences"})
+	s.readProfileOf(w, r, account)
 }
 
 // forget resets what Studio learnt for account, keeping the person's preferences unless clear is set.
@@ -275,19 +313,8 @@ func (s *service) clearProfile(w http.ResponseWriter, r *http.Request, a store.A
 
 // resetOwner is an administrator's Reset Learnt Taste for another account (Settings › Users).
 func (s *service) resetOwner(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator {
-		respond(w, store.ErrForbidden)
-		return
-	}
-	owner, ok := plugin.PathID(w, r, "id", "account")
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=?", owner).Scan(&owner)
-	})
-	if respond(w, err) && respond(w, s.forget(ctx, owner, false)) {
+	owner, ok := s.owner(w, r, a)
+	if ok && respond(w, s.forget(r.Context(), owner, false)) {
 		s.Publish(owner, "changed", map[string]string{"action": "reset"})
 		w.WriteHeader(204)
 	}

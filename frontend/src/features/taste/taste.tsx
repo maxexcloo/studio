@@ -4,19 +4,10 @@ import type { TasteRef } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
-import { Chips } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
-import { Group } from "../settings/form";
 import { KeepRates, Learnt } from "./learnt";
 import { sameRef } from "./names";
-import { Side } from "./side";
-
-const AREAS: [string, string][] = [
-  ["chat", "Chats"],
-  ["dream", "Dream"],
-  ["prompts", "Prompt Writing"],
-  ["suggestions", "Suggestions"],
-];
+import { TastePreferences } from "./preferences";
 
 /** Taste: what you like and dislike in your words, where Studio uses it, and what it learnt from your ratings. */
 export default function Taste() {
@@ -32,30 +23,7 @@ export default function Taste() {
   };
   return (
     <Show when={taste.data}>
-      <Side
-        title="Likes"
-        side={prefs().likes}
-        placeholder="Soft natural light, coastlines, film photography…"
-        onSave={(likes) => save.mutate({ likes })}
-      />
-      <Side
-        title="Dislikes"
-        side={prefs().dislikes}
-        placeholder="Oversaturated colour, text in images…"
-        onSave={(dislikes) => save.mutate({ dislikes })}
-      />
-      <Group title="Use My Taste In">
-        <div class="py-4">
-          <Chips
-            label="Use My Taste In"
-            options={AREAS.map(([, l]) => l)}
-            value={AREAS.filter(([a]) => prefs().areas?.includes(a)).map(([, l]) => l)}
-            onChange={(labels) =>
-              save.mutate({ areas: AREAS.filter(([, l]) => labels.includes(l)).map(([a]) => a) })
-            }
-          />
-        </div>
-      </Group>
+      <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
       <Learnt
         traits={taste.data!.learnt.liked ?? []}
         title="Learnt From Your Ratings"

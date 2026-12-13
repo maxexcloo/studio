@@ -764,6 +764,14 @@ export interface StudioRoutes {
     response: CompareRunInput;
     transport: "json";
   };
+  "GET /api/plugins/dream/accounts/{id}/state": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "paused": boolean; };
+    transport: "json";
+  };
   "GET /api/plugins/dream/cards": {
     params: Record<string, never>;
     query: { "cursor"?: string; "kind"?: string; };
@@ -1052,6 +1060,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/plugins/taste/accounts/{id}/profile": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: TasteProfile;
+    transport: "json";
+  };
   "GET /api/plugins/taste/profile": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1306,6 +1322,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "name": string; };
     response: AgentFile;
+    transport: "json";
+  };
+  "PATCH /api/plugins/taste/accounts/{id}/profile": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: TastePreferenceEditInput;
+    response: TasteProfile;
     transport: "json";
   };
   "PATCH /api/plugins/taste/profile": {
@@ -1690,6 +1714,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: CompareSubmission;
+    transport: "json";
+  };
+  "POST /api/plugins/dream/accounts/{id}/pause": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DreamAccountState;
+    transport: "json";
+  };
+  "POST /api/plugins/dream/accounts/{id}/resume": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DreamAccountState;
     transport: "json";
   };
   "POST /api/plugins/dream/cards/{id}/ask": {
