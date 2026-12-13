@@ -183,11 +183,11 @@ func TestFixedStepsModelsAreNotComparedOnSteps(t *testing.T) {
 	}
 }
 
-// Radiance refuses a LoRA of another family, and every Studio LoRA on a model that takes none.
+// Radiance refuses a LoRA of another family, and every Studio LoRA on a model that takes none; a LoRA with no recorded family stays off.
 func TestRequestsKeepOnlyLoRAsTheirModelTakes(t *testing.T) {
 	k := library.LoRAs{"ink": {Family: "krea2"}, "moss_skin": {Family: "moss_image"}}
 	for family, want := range map[string]int{"krea2": 1, "flux3": 0, "": 0} {
-		params := map[string]any{"loras": []lora{{Name: "ink", Weight: 1}, {Name: "moss_skin", Weight: 1}}}
+		params := map[string]any{"loras": []lora{{Name: "ink", Weight: 1}, {Name: "unrecorded", Weight: 1}, {Name: "moss_skin", Weight: 1}}}
 		fitLoRAs(params, k, "a gum tree", family)
 		raw, _ := json.Marshal(params["loras"])
 		var kept []lora
