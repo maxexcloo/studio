@@ -71,12 +71,10 @@ export function Choice(props: {
       aria-pressed={props.on ? "true" : "false"}
       class="flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 pointer-coarse:min-h-11"
     >
-      <span class="min-w-0 flex-1">
-        {props.children}
-        <Show when={props.on}>
-          <Icon of={Check} class="ml-2 inline" />
-        </Show>
-      </span>
+      <span class="min-w-0 flex-1">{props.children}</span>
+      <Show when={props.on}>
+        <Icon of={Check} class="shrink-0" />
+      </Show>
       <Show when={props.hint}>
         <span class="shrink-0 text-xs text-muted tabular-nums">{props.hint}</span>
       </Show>
