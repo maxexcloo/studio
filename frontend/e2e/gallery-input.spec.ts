@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeViewer, pick, searchFor, tile, viewerReady } from "./helpers";
+import { closeViewer, pick, searchFor, searchGallery, tile, viewerReady } from "./helpers";
 
 test("Delete on a selection moves it to Trash @shared", async ({ page, request }) => {
   test.skip(isPhone(page), "Phones have no keyboard");
@@ -45,4 +45,25 @@ test("A single-choice menu closes on pick @shared", async ({ page, request }) =>
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Oldest");
   await expect(page.getByRole("menu")).toBeHidden();
+});
+
+test("The gallery scrolls to follow the viewer, so closing lands on the item @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A followed ridge");
+  // A request makes at most four images.
+  await Promise.all(Array.from({ length: 8 }, () => generate(request, { prompt, count: 4 })));
+  await open(page, "/images");
+  await searchGallery(page, prompt);
+  await page.locator('[role="button"][data-id]').first().click();
+  await viewerReady(page);
+  for (let i = 0; i < 28; i++) {
+    const url = page.url();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => page.url()).not.toBe(url);
+  }
+  const id = Number(new URL(page.url()).pathname.split("/").at(-1));
+  await closeViewer(page);
+  await expect(tile(page, id)).toBeInViewport();
 });

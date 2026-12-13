@@ -149,7 +149,19 @@ export function Grid(props: GridProps) {
     props.scroller.scrollTop = top + margin() - props.scroller.clientHeight / 2;
     requestAnimationFrame(() => requestAnimationFrame(() => tile()?.focus()));
   };
-  onSettled(() => registerReveal(reveal));
+  // Centres the tile unless it is already in view, instantly, so the viewer's close lands on it.
+  const follow = (id: number) => {
+    const r = grid.querySelector<HTMLElement>(`[data-id="${id}"]`)?.getBoundingClientRect(),
+      view = props.scroller.getBoundingClientRect();
+    if (r && r.bottom > view.top && r.top < view.bottom) return;
+    const top = built().tops.get(id);
+    if (top === undefined) return;
+    props.scroller.scrollTo({
+      top: top + margin() - props.scroller.clientHeight / 2,
+      behavior: "instant",
+    });
+  };
+  onSettled(() => registerReveal(reveal, follow));
   const pin = (id: number) => {
     const top = built().tops.get(id);
     if (top !== undefined) anchor = { key: id, top };

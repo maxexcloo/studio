@@ -13,7 +13,7 @@ import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../
 import { useModels } from "../../queries/models";
 import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
-import { revealTile } from "../gallery/reveal";
+import { followTile, revealTile } from "../gallery/reveal";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
@@ -118,6 +118,7 @@ export default function Viewer() {
     slideContent(viewer, () => items, setVideo);
     onSlide(viewer, (i) => {
       navigate(viewerPath(items[i], chat), { replace: true, scroll: false });
+      if (!chat) followTile(items[i].id);
       setLast(i === items.length - 1);
       loadNear(source, i, items.length);
     });
@@ -130,7 +131,6 @@ export default function Viewer() {
       if (!chat && choices(kind()).viewed) void source.refetch();
       if (!chat) requestAnimationFrame(() => revealTile(m.id));
     });
-
     // A tap toggles the UI at once; a double tap undoes that, then zooms in at the point or back out, as do the pinch and
     // the wheel. On desktop a click well beside the media closes; near misses within 32 px are ignored.
     let uiBefore = true,
