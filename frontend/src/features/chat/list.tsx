@@ -32,7 +32,7 @@ import {
   setSelecting,
   toggleSelected,
 } from "./selection";
-import { isUnread } from "./unread";
+import { useIsUnread } from "./unread";
 
 /** A conversation's menu, shared by its list row and the thread header. */
 export function chatMenu(c: ChatConversation, navigate: (to: string) => void): MenuItem[] {
@@ -159,6 +159,7 @@ function Rows(props: { q: string; open?: string }) {
   const chats = useChats(() => props.q);
   const chatModels = useChatModels();
   const models = useModels();
+  const isUnread = useIsUnread();
   const model = (id: string) =>
     chatModels.data.find((m) => m.id === id)?.name ?? modelName(models.data, id);
   return (

@@ -2724,6 +2724,10 @@ export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreCo
 
 export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "layout"?: StoreLayout | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "theme"?: StoreTheme | null; };
 
+export type StoreChatRead = { "at": number; "message": number; };
+
+export type StoreChatReadInput = { "at": number; "message": number; };
+
 export type StoreCollection = { "count": number; "id": string; "name": string; };
 
 export type StoreColourScheme = "auto" | "dark" | "light";
@@ -2772,9 +2776,9 @@ export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
-export type StorePreferences = { "appearance"?: StoreAppearance; "editModel"?: string; "enhance"?: string; "imageCount"?: number; "imageModel"?: string; "promptHistory"?: boolean; "textModel"?: string; "tileCaptions"?: boolean; "videoModel"?: string; "videoSeconds"?: number; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "chatRead"?: Record<string, StoreChatRead>; "chatReadFrom"?: number; "editModel"?: string; "enhance"?: string; "imageCount"?: number; "imageModel"?: string; "promptHistory"?: boolean; "textModel"?: string; "tileCaptions"?: boolean; "videoModel"?: string; "videoSeconds"?: number; };
 
-export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "editModel"?: string | null; "enhance"?: string; "imageCount"?: number | null; "imageModel"?: string | null; "promptHistory"?: boolean | null; "textModel"?: string | null; "tileCaptions"?: boolean | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
+export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "editModel"?: string | null; "enhance"?: string; "imageCount"?: number | null; "imageModel"?: string | null; "promptHistory"?: boolean | null; "textModel"?: string | null; "tileCaptions"?: boolean | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
 
 export type StorePreset = "default" | "lavender" | "sky" | "studio";
 
