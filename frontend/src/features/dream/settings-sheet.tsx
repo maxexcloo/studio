@@ -64,6 +64,8 @@ function Fields() {
       setLocal({});
     }, 400);
   };
+  // Dream accepts 1 up to the administrator's unseen limit, which may be below a step.
+  const unseenStep = (step: number) => Math.min(step, state.data.limits.unseenLimit);
   const Range = (p: {
     name: Numeric;
     label: string;
@@ -78,7 +80,7 @@ function Fields() {
     >
       <Slider
         label={p.label}
-        value={value(p.name)}
+        value={Math.min(p.max, Math.max(p.min, value(p.name)))}
         min={p.min}
         max={p.max}
         step={p.step}
@@ -105,20 +107,22 @@ function Fields() {
         checked={value("videos")}
         onChange={(videos) => save.mutate({ videos })}
       />
-      <Range
-        name="pauseAfterUnseenImages"
-        label="Pause After Unseen Images"
-        min={50}
-        max={1000}
-        step={50}
-      />
-      <Range
-        name="pauseAfterUnseenVideos"
-        label="Pause After Unseen Videos"
-        min={25}
-        max={500}
-        step={25}
-      />
+      <Show when={state.data.limits.unseenLimit > 0}>
+        <Range
+          name="pauseAfterUnseenImages"
+          label="Pause After Unseen Images"
+          min={unseenStep(50)}
+          max={state.data.limits.unseenLimit}
+          step={unseenStep(50)}
+        />
+        <Range
+          name="pauseAfterUnseenVideos"
+          label="Pause After Unseen Videos"
+          min={unseenStep(25)}
+          max={state.data.limits.unseenLimit}
+          step={unseenStep(25)}
+        />
+      </Show>
       <h3 class="pt-4 text-xs text-muted">Mix</h3>
       <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
       <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
