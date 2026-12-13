@@ -15,8 +15,15 @@
 - Merge a PR once Verified passes; main's full run gates release.
 - Each green main run (race-enabled Go tests, every browser project, the images) releases: it publishes `studio:<YYYY.M.D.run>` and `studio:latest` and, unless kubelab already runs a newer release, opens kubelab's `studio-release` pull request, which deploys it to studio.excloo.com once kubelab's Check passes. studio-agent (`cmd/studio-agent`), which manages Radiance's files and fleet file beside it, gets the same version only when `cmd/studio-agent`, `internal/agent`, `go.mod` or the `Dockerfile` changed since the deployed one, and the same pull request bumps it in `apps/base/radiance`. Deployment configuration belongs to kubelab (`apps/base/studio`). A red main does not release and is fixed forward. Roll back by reverting on `main`, since Release deploys only versions newer than kubelab's.
 - Open a pull request for large changes. Merge only what is ready for production. Production rollout and account permissions stay separate decisions. Product direction, secrets and other people's accounts stay the user's decisions.
-- Orca workers and every worktree they create nest under the `studio` workspace, except Radiance work, which lives in its own Orca project (`~/Projects/radiance`); none is top-level. Each worker removes its own branches, worktrees, scratch files and test resources once its work merges.
 - Single-user mode keeps working for local development.
+
+## Agent Work
+
+- The lead works in waves from `todo.md`: at most four workers at once, one owner per area (gallery, viewer, composer, Dream, Chat, Library, Settings, backend core, CI). Shared generated files such as `types.gen.ts` are regenerated, never hand-merged.
+- A brief is about 15 lines: the outcome a user sees, the files the worker owns, what is ruled out and the checks to run. It points to findings by path rather than pasting them and carries no history or other workers' status.
+- Workers run only `npm run check`, `npm test -- --maxWorkers=2`, `go vet ./...` and focused `go test -p 2` packages, and at most one browser run happens on the machine at a time. They push, enable auto-merge (`gh pr merge --auto --squash`), report the PR number in one line and exit. A failed Verified becomes a new brief from `gh run view --log-failed`, not a worker left watching CI.
+- A spec that fails main without a code cause gets `test.fixme` and a `todo.md` line in the fix-forward PR, and is fixed in its own brief.
+- Orca workers and every worktree they create nest under the `studio` workspace, except Radiance work, which lives in its own Orca project (`~/Projects/radiance`); none is top-level. Each worker removes its own branches, worktrees, scratch files and test resources once its work merges.
 
 ## Verification
 
