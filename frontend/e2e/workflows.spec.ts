@@ -42,13 +42,16 @@ test("A chat's generation shows as tiles that open the viewer over the chat and 
   const tiles = log(page).locator('[role="button"][data-id]');
   await expect(tiles).toHaveCount(2);
   await tiles.first().click();
-  await expect(page).toHaveURL(new RegExp(`/images/\\d+\\?chat=${id}$`));
+  await expect(page).toHaveURL(new RegExp(`/images/\\d+\\?chat=${id}&ids=\\d+,\\d+$`));
   await viewerReady(page);
+  await expect(page.getByText("1 / 2", { exact: true })).toBeVisible();
   await expect(async () => {
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(new RegExp(`/chat/${id}$`), { timeout: 500 });
   }).toPass();
   await expect(tiles).toHaveCount(2);
+  await page.goBack();
+  await expect(page).not.toHaveURL(new RegExp(`/chat/${id}$`));
 });
 
 test("The header's tabs switch between Images and Videos", async ({ page }) => {

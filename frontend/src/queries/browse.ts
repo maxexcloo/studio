@@ -75,12 +75,12 @@ export const importRedditMedia = (p: RedditPost, index: number) => {
   });
 };
 
-export const useCivitaiModels = (query: () => CivitaiModelQuery) =>
-  useInfiniteQuery(() => civitaiQueries.models(query()));
+export const useCivitaiModels = (query: () => CivitaiModelQuery, enabled = () => true) =>
+  useInfiniteQuery(() => ({ ...civitaiQueries.models(query()), enabled: enabled() }));
 export const useCivitaiModel = (id: () => number | undefined) =>
   useQuery(() => ({ ...civitaiQueries.model(id()!), enabled: id() !== undefined }));
-export const useCivitaiMedia = (query: () => CivitaiMediaQuery) =>
-  useInfiniteQuery(() => civitaiQueries.media(query()));
+export const useCivitaiMedia = (query: () => CivitaiMediaQuery, enabled = () => true) =>
+  useInfiniteQuery(() => ({ ...civitaiQueries.media(query()), enabled: enabled() }));
 export const useCivitaiMetadata = (id: () => number) =>
   useQuery(() => civitaiQueries.metadata(id()));
 export const useCivitaiEnums = () =>

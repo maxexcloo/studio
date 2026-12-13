@@ -28,7 +28,7 @@ export function Segmented<T extends string>(props: {
             <SegmentedControl.Item
               value={o.value}
               data-selected={dataTrue(props.value === o.value)}
-              class="tabs__tab min-w-0 flex-1 gap-1.5 px-3 max-md:px-1.5 has-focus-visible:status-focused [&_svg]:size-4"
+              class="tabs__tab min-w-0 flex-auto gap-1.5 px-3 max-md:px-1.5 has-focus-visible:status-focused [&_svg]:size-4"
             >
               <SegmentedControl.ItemInput />
               <Show when={props.value === o.value}>

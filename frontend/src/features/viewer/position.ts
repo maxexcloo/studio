@@ -5,14 +5,20 @@ import { choices, filterOf, transient, type Kind } from "../gallery/state";
 /**
  * "3 / 804": the item's place in the gallery's list and among every match, counted as the gallery
  * counts them, not only those paged in. Without that count it gives no total while more pages
- * remain.
+ * remain. Among a chat card's results, which are the whole list, it is "1 / 2".
  */
 export function usePosition(
   kind: () => Kind,
   pages: () => StoreMedia[],
   id: () => number,
   more: () => boolean,
+  scoped: boolean,
 ) {
+  if (scoped)
+    return () => {
+      const i = pages().findIndex((m) => m.id === id());
+      return i < 0 ? "" : `${i + 1} / ${pages().length}`;
+    };
   const timeline = useTimeline(() => {
     const f = filterOf(kind(), choices(kind()), { ...transient(kind()), jump: undefined });
     // The timeline answers time orders only, and the count is the same in any order.
