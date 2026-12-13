@@ -149,12 +149,12 @@ export default function Library() {
                 <div
                   ref={(el) => bodies.set(s.id, el)}
                   class={[
-                    "min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-(--safe-bottom)",
-                    { hidden: current().id !== s.id },
+                    "min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain pb-(--safe-bottom)",
+                    current().id === s.id ? "flex" : "hidden",
                   ]}
                 >
                   <BarSlot value={() => (current().id === s.id ? bar() : undefined)}>
-                    <Page width="reading">
+                    <Page width="reading" class="flex flex-1 flex-col">
                       <Guard what={s.title}>
                         <Dynamic component={s.view} />
                       </Guard>
