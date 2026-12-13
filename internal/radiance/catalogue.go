@@ -207,6 +207,17 @@ func ResidentChat(models []Model, preferred string) (string, bool) {
 	return first, first != ""
 }
 
+// Brands maps each family key the cards name to its display name, such as "Ideogram 4.6".
+func Brands(models []Model) map[string]string {
+	brands := map[string]string{}
+	for _, model := range models {
+		if model.Metadata.FamilyName != "" && model.Metadata.Brand != "" {
+			brands[model.Metadata.FamilyName] = model.Metadata.Brand
+		}
+	}
+	return brands
+}
+
 // Kin lists a model, then the other models of its family, which share its prompting style.
 func Kin(models []Model, id string) []string {
 	kin := []string{id}

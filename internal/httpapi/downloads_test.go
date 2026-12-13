@@ -186,7 +186,7 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 
 	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-image", `{"name":"Gum Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/models/fixture-video", `{"name":"Fixture Video","data":{"kind":"video","family":"ltx"}}`, nil, 201).Body.Close()
-	// fixture-video-frames has no record, so its type comes from the card Studio last saw.
+	// fixture-video-frames has no record, so its type comes from the card Studio last saw and its family from the card.
 	// Each model carries the Library record's name, else its ID read as words.
 	named := map[string]string{}
 	for _, m := range readJSON[struct{ Data []struct{ ID, Name string } }](t, request(t, f, "GET", "/api/models", "", nil, 200)).Data {
@@ -200,8 +200,8 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 	for _, file := range files.Files {
 		got = append(got, fmt.Sprintf("%s/%s %s %s", file.Directory, file.Name, file.Type, file.Family))
 	}
-	want = []string{"loras/canon_krea2.safetensors lora ", "loras/styled.safetensors lora flux", "models/fixture-image.rad image sdxl",
-		"models/fixture-video-frames.rad video ", "models/fixture-video-weights-v4.rad video ltx"}
+	want = []string{"loras/canon_krea2.safetensors lora ", "loras/styled.safetensors lora flux", "models/fixture-image.rad image Sdxl",
+		"models/fixture-video-frames.rad video LTX-2", "models/fixture-video-weights-v4.rad video Ltx"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("files %q, want %q", got, want)
 	}
