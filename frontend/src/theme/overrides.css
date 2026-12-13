@@ -159,6 +159,11 @@ html {
     font-size: var(--text-base);
   }
 }
+/* Nothing scrolls sideways: a clip, unlike hidden, cannot be scrolled by focus or selection. */
+body,
+#root {
+  overflow: clip;
+}
 body {
   background: var(--background);
   color: var(--foreground);

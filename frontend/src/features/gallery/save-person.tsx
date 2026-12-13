@@ -47,7 +47,7 @@ function Dialog(props: { ids: number[]; onClose: () => void }) {
   return (
     <Modal open onOpenChange={(o) => !o && props.onClose()} title="Save Person" size="lg">
       <form onSubmit={submit} class="space-y-4 px-6 pb-5">
-        <div class="flex gap-1.5 overflow-x-auto">
+        <div class="flex flex-wrap gap-1.5">
           <For each={props.ids}>
             {(id) => (
               <img src={thumbUrl({ id })} alt="" class="size-14 shrink-0 rounded-sm object-cover" />
