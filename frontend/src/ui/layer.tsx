@@ -82,7 +82,7 @@ export function Layer(props: LayerProps) {
               </Dialog.Title>
               <div
                 ref={props.bar}
-                class="flex min-w-0 flex-1 items-center justify-end empty:hidden"
+                class="flex min-w-0 flex-1 items-center justify-end overflow-hidden empty:hidden"
               />
               <Button variant="ghost" label="Close" class="ml-auto" onClick={() => props.onClose()}>
                 <Icon of={X} />

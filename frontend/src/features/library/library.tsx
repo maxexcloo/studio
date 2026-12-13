@@ -28,7 +28,7 @@ import { Files } from "./files";
 import { Guides } from "./guides";
 import { Loras } from "./loras";
 import { Models } from "./models";
-import { BarSlot } from "./parts";
+import { BarSlot, SectionTitle } from "./parts";
 import { Prompts } from "./prompts";
 
 type Section = {
@@ -36,28 +36,46 @@ type Section = {
   title: string;
   icon: IconNode;
   view: Component;
+  group: (typeof GROUPS)[number];
   admin?: boolean;
   agent?: boolean;
   feature?: string;
 };
+const GROUPS = ["Model Setup", "Prompting", "Yours"] as const;
 const SECTIONS: Section[] = [
   {
     id: "files",
     title: "Files",
     icon: HardDrive,
     view: Files,
+    group: "Model Setup",
     admin: true,
     agent: true,
   },
-  { id: "guides", title: "Guides", icon: BookOpen, view: Guides },
-  { id: "loras", title: "LoRAs", icon: Layers, view: Loras, feature: "loras" },
-  { id: "models", title: "Models", icon: Cpu, view: Models, admin: true },
-  { id: "people", title: "People", icon: Users, view: People, feature: "characters" },
+  {
+    id: "loras",
+    title: "LoRAs",
+    icon: Layers,
+    view: Loras,
+    group: "Model Setup",
+    feature: "loras",
+  },
+  { id: "models", title: "Models", icon: Cpu, view: Models, group: "Model Setup", admin: true },
+  { id: "guides", title: "Guides", icon: BookOpen, view: Guides, group: "Prompting" },
   {
     id: "prompts",
     title: "Prompts & Templates",
     icon: FileText,
     view: Prompts,
+    group: "Prompting",
+  },
+  {
+    id: "people",
+    title: "People",
+    icon: Users,
+    view: People,
+    group: "Yours",
+    feature: "characters",
   },
 ];
 const [last, saveLast] = persisted("library", { section: "models" });
@@ -92,7 +110,8 @@ export default function Library() {
       <Menu
         label="Library Section"
         placement="bottom-start"
-        items={visible().map((s) => ({
+        items={visible().map((s, i, all) => ({
+          section: s.group !== all[i - 1]?.group ? s.group : undefined,
           label: s.title,
           icon: <Icon of={s.icon} />,
           checked: s.id === current().id,
@@ -127,18 +146,22 @@ export default function Library() {
           }
         >
           <Show when={desktop()}>
-            <nav
-              aria-label="Library Sections"
-              class="w-60 shrink-0 space-y-0.5 overflow-y-auto px-3"
-            >
-              <For each={visible()}>
-                {(s) => (
-                  <NavItem
-                    label={s.title}
-                    icon={<Icon of={s.icon} />}
-                    current={current().id === s.id}
-                    onClick={() => open(s.id)}
-                  />
+            <nav aria-label="Library Sections" class="w-60 shrink-0 overflow-y-auto px-3">
+              <For each={GROUPS.filter((g) => visible().some((s) => s.group === g))}>
+                {(group) => (
+                  <div class="space-y-0.5 pb-4">
+                    <h3 class="px-3 pb-1 text-xs text-muted">{group}</h3>
+                    <For each={visible().filter((s) => s.group === group)}>
+                      {(s) => (
+                        <NavItem
+                          label={s.title}
+                          icon={<Icon of={s.icon} />}
+                          current={current().id === s.id}
+                          onClick={() => open(s.id)}
+                        />
+                      )}
+                    </For>
+                  </div>
                 )}
               </For>
             </nav>
@@ -154,11 +177,13 @@ export default function Library() {
                   ]}
                 >
                   <BarSlot value={() => (current().id === s.id ? bar() : undefined)}>
-                    <Page width="reading" class="flex flex-1 flex-col">
-                      <Guard what={s.title}>
-                        <Dynamic component={s.view} />
-                      </Guard>
-                    </Page>
+                    <SectionTitle value={s.title}>
+                      <Page width="reading" class="flex flex-1 flex-col">
+                        <Guard what={s.title}>
+                          <Dynamic component={s.view} />
+                        </Guard>
+                      </Page>
+                    </SectionTitle>
                   </BarSlot>
                 </div>
               </Show>

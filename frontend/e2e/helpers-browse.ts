@@ -5,11 +5,11 @@ import { expect, open } from "./fixtures";
 
 export const browser = (page: Page) => page.getByRole("dialog", { name: "Browse", exact: true });
 
-/** Opens Browse on a source from the gallery's Import & Export menu. */
+/** Opens Browse on a source from the account menu's Browse group. */
 export async function openSource(page: Page, source: "Civitai" | "Reddit") {
   await open(page, "/images");
-  await page.getByRole("button", { name: "Import & Export", exact: true }).click();
-  await page.getByRole("menuitem", { name: `${source}…`, exact: true }).click();
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menuitem", { name: source, exact: true }).click();
   await expect(browser(page)).toBeVisible();
   return browser(page);
 }

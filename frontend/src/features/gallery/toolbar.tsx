@@ -1,22 +1,29 @@
-import { ArrowDownUp, Minus, Plus, Search, SlidersHorizontal, SquareCheck, Upload } from "lucide";
+import { Minus, Plus, Search, SlidersHorizontal, SquareCheck, Upload } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
 import { Slider } from "../../ui/slider";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { FilterPanel } from "./filters";
 import { ImportMenu } from "./import";
 import { selecting, setSelecting } from "./selection-state";
 import { activeCount, choices, choose, RUN_SORTS, TILES, type Kind, type Sort } from "./state";
 import { ViewMenu } from "./view-menu";
 
-const SORTS: [Sort, string][] = [
-  ["newest", "Newest"],
-  ["oldest", "Oldest"],
-  ["starred", "Liked First"],
-  ["shuffle", "Shuffle"],
+const SORTS: SortChoice<Sort>[][] = [
+  [
+    { value: "newest", label: "Newest" },
+    { value: "oldest", label: "Oldest" },
+  ],
+  [{ value: "starred", label: "Liked First" }],
+  [{ value: "shuffle", label: "Shuffle" }],
+];
+const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
+  ["newest", "oldest"],
+  ["most", "fewest"],
+  ["name", "nameReverse"],
 ];
 /** Search, the View menu, Zoom, Sort, Filters, Select and Import; search expands over the row on phones. */
 export function Toolbar(props: {
@@ -39,18 +46,14 @@ export function Toolbar(props: {
   const grouped = () => c().view === "runs" || c().view === "comparisons";
   // An empty gallery has nothing to search, sort or select; runs and comparisons take no filters or selection.
   const empty = () => props.count === 0 && !c().q && !activeCount(c());
-  const sortItems = (): MenuItem[] =>
-    grouped()
-      ? (Object.entries(RUN_SORTS) as [keyof typeof RUN_SORTS, string][]).map(([v, l]) => ({
-          label: c().view === "comparisons" ? l.replace("Items", "Variants") : l,
-          checked: c().runSort === v,
-          onSelect: () => choose(props.kind, { runSort: v }),
-        }))
-      : SORTS.filter(([v]) => v !== "starred" || c().view !== "review").map(([v, l]) => ({
-          label: l,
-          checked: c().sort === v,
-          onSelect: () => choose(props.kind, { sort: v }),
-        }));
+  const runSorts = () =>
+    RUN_GROUPS.map((group) =>
+      group.map((v) => ({
+        value: v,
+        label:
+          c().view === "comparisons" ? RUN_SORTS[v].replace("Items", "Variants") : RUN_SORTS[v],
+      })),
+    );
   const field = (autofocus: boolean) => (
     <label class="relative flex min-w-0 flex-1 items-center md:max-w-72">
       <Icon of={Search} class="pointer-events-none absolute left-3 text-muted" />
@@ -139,15 +142,26 @@ export function Toolbar(props: {
               <Icon of={Plus} />
             </Button>
           </Show>
-          <Menu
-            label="Sort"
-            items={sortItems()}
-            trigger={(p) => (
-              <Button {...p} variant="ghost" label="Sort" disabled={empty()}>
-                <Icon of={ArrowDownUp} />
-              </Button>
-            )}
-          />
+          <Show
+            when={grouped()}
+            fallback={
+              <SortMenu
+                groups={SORTS.map((g) =>
+                  g.filter((o) => o.value !== "starred" || c().view !== "review"),
+                ).filter((g) => g.length)}
+                value={c().sort}
+                onChange={(sort) => choose(props.kind, { sort })}
+                disabled={empty()}
+              />
+            }
+          >
+            <SortMenu
+              groups={runSorts()}
+              value={c().runSort}
+              onChange={(runSort) => choose(props.kind, { runSort })}
+              disabled={empty()}
+            />
+          </Show>
           <FilterPanel
             kind={props.kind}
             count={props.count}

@@ -143,7 +143,7 @@ export function Prompts() {
     });
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun={about().label} stacked>
+      <Toolbar q={q()} onQ={setQ} noun={about().label}>
         <Segmented
           label="Type"
           value={type()}
