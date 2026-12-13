@@ -150,7 +150,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		"Don't make it any more sexual or explicit than their taste or brief already is.",
 	)
 	if w.kind == "video" {
-		system = append(system, "Describe the opening scene and its subject; Studio adds the motion after your prompt.")
+		system = append(system, "Describe the opening scene of one continuous shot with a single main subject and one consistent setting and light; Studio adds the motion after your prompt.")
 	}
 	system = append(system, plugin.AmericanEnglish, `Reply with JSON only: {"prompt": "<the prompt>"}.`, "Prompting guide: "+cmp.Or(guide, "(none)"))
 	var user []string

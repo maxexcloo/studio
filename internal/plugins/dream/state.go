@@ -54,7 +54,7 @@ const mixBudget = 100
 
 func (s *service) defaults(state accountState) personal {
 	return personal{
-		Enabled: true, PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, ClipContinuations: 35,
+		Enabled: true, PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, ClipContinuations: 50, TargetLength: 20,
 		Images: s.runs("image", state.provider("image")), Videos: s.runs("video", state.provider("video")),
 		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible", UpscaleKept: "2x",
 	}
