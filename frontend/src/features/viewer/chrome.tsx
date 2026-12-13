@@ -173,7 +173,7 @@ export function ViewerChrome(props: {
           )}
         </Show>
         <div
-          class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-(--safe-bottom) md:pb-3"
+          class="@container absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-(--safe-bottom) md:pb-3"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
           <Show when={props.video} keyed>

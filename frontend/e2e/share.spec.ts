@@ -25,8 +25,10 @@ test("Share on a phone hands the file to the share sheet", async ({ page, seeded
   });
   await open(page, `/images/${seeded.uploads[0]}`);
   await viewerReady(page);
-  await action(page, "Share").click();
-  await pick(page, "Share…");
+  // Phones keep Share in the viewer's ⋯; its options open as a submenu, taken by a tap.
+  await action(page, "More").click();
+  await page.getByRole("menuitem", { name: "Share", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Share…", exact: true }).tap();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { shared?: string[] }).shared))
     .toEqual(["Coast.png image/png true"]);
