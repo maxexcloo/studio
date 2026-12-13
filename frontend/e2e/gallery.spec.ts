@@ -100,6 +100,18 @@ test("The viewer steps to the next item with the arrow key and back @shared", as
   await expect(page).toHaveURL(new RegExp(`/images/${newer}$`));
 });
 
+test("Review opens while its timeline is still loading @shared", async ({ page, request }) => {
+  await generate(request, { prompt: unique("A reviewed reef") });
+  // A large gallery's timeline answers after its list.
+  await page.route("**/api/gallery/timeline?*review=*", async (route) => {
+    await new Promise((later) => setTimeout(later, 1500));
+    await route.continue();
+  });
+  await open(page, "/images");
+  await chooseView(page, "Review");
+  await expect(page.getByRole("button", { name: "Like", exact: true })).toBeVisible();
+});
+
 test("Select deletes a selection to Trash", async ({ page, request }) => {
   const [first] = (await generate(request, { prompt: unique("A selected shell") })).results;
   const [second] = (await generate(request, { prompt: unique("A selected stone") })).results;
