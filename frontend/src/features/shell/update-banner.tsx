@@ -13,7 +13,7 @@ export function UpdateBanner() {
     <Show when={updateReady()}>
       <div
         role="status"
-        class="mx-2 mb-1 flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm md:mx-auto md:w-full md:max-w-xl"
+        class="mx-2 mb-1 flex items-center gap-3 nest-bar border border-border bg-surface px-3 text-sm [--nest-inset:--spacing(1.5)] md:mx-auto md:w-full md:max-w-xl"
       >
         <span class="flex-1">A new version of Studio is ready.</span>
         <Button size="sm" variant="tertiary" onClick={() => setUpdateReady(false)}>
