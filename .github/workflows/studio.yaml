@@ -194,8 +194,7 @@ jobs:
           echo "candidate=$IMAGE_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
           echo "agent=$AGENT_IMAGE@$AGENT_DIGEST" >> "$GITHUB_OUTPUT"
 
-  # Functional browser specs against Studio and the fake Radiance, one job per project. Pull requests
-  # run desktop's and phone-webkit's, the iPhone engine; the full suite runs every project.
+  # Functional browser specs against Studio and the fake Radiance, one job per project.
   browser:
     name: Browser (${{ matrix.project }})
     runs-on: ubuntu-latest
@@ -203,7 +202,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(github.event_name == 'pull_request' && '["desktop","phone-webkit"]' || '["desktop","phone","phone-webkit"]') }}
+        project: [desktop, phone, phone-webkit]
     steps:
       - uses: actions/checkout@v7
         with:

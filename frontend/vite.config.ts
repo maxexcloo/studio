@@ -7,7 +7,7 @@ export default defineConfig(({ command }) => {
   const target = command === "serve" ? process.env.STUDIO_ORIGIN : undefined;
   if (command === "serve" && !target) throw new Error("Set STUDIO_ORIGIN to a running Studio");
   return {
-    build: { emptyOutDir: true, outDir: "dist", target: "es2023" },
+    build: { emptyOutDir: false, outDir: "dist", target: "es2023" },
     plugins: [solid(), tailwindcss()],
     server: {
       host: "127.0.0.1",

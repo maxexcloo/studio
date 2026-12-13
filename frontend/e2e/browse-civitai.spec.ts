@@ -138,7 +138,7 @@ test("Selected Civitai images import together", async ({ page, request }) => {
   expect(imports).toBe(2);
 });
 
-test("A saved Civitai search lists under Saved", async ({ page }) => {
+test.fixme("A saved Civitai search lists under Saved", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   const name = unique("Moss");

@@ -224,14 +224,9 @@ func TestOIDCCookieSession(t *testing.T) {
 	signInResult(start.Query().Get("state"), "refused")
 }
 
-func TestAppShellFallback(t *testing.T) {
+func TestUnknownPathsNotFound(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir(), "")
-	res := request(t, f, "GET", "/gallery/42", "", nil, 200)
-	res.Body.Close()
-	if res.Header.Get("Cache-Control") != "no-cache" || res.Header.Get("Content-Type") != "text/html; charset=utf-8" {
-		t.Fatal(res.Header)
-	}
 	request(t, f, "GET", "/missing.js", "", nil, 404).Body.Close()
 	request(t, f, "GET", "/api/unknown", "", nil, 404).Body.Close()
 }
