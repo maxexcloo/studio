@@ -32,7 +32,7 @@ type Config struct {
 	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is resident or a card has room for it."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles, guides and people."`
 	Shares     *Shares           `yaml:"shares" doc:"Signs share links so owners can copy an existing link again; without it each link shows only when it is made."`
-	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins, each off until enabled."`
+	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat and Compare run unless turned off, the rest once enabled."`
 }
 
 type Server struct {

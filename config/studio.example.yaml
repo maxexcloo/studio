@@ -120,7 +120,7 @@
 #   # The environment variable holding at least 32 random bytes that sign share links.
 #   signing-key-env: STUDIO_SHARE_SIGNING_KEY
 
-# # The compiled-in plugins, each off until enabled.
+# # The compiled-in plugins; Chat and Compare run unless turned off, the rest once enabled.
 # plugins:
 #   chat:
 #     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
