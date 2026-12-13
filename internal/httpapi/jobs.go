@@ -47,12 +47,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 		return
 	}
-	brands := map[string]string{}
-	for _, model := range models {
-		if model.Metadata.FamilyName != "" && model.Metadata.Brand != "" {
-			brands[model.Metadata.FamilyName] = model.Metadata.Brand
-		}
-	}
+	brands := radiance.Brands(models)
 	entries := make([]entry, 0, len(models))
 	for _, model := range models {
 		if model.Member {

@@ -22,7 +22,7 @@ import (
 // has type "lora" and its record's family, matched by the file's stem. A model file is matched to
 // the fleet model that names it, or by its stem while the fleet can't be read, and takes the type
 // and family its Library record names; without a record, its type is the kind of the card Studio
-// last saw, as cards name no family.
+// last saw. A model file's family is its card's, else its record's.
 func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !l.Downloads(w, a) {
 		return
@@ -36,6 +36,17 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 	fleet, err := l.Radiance.FleetLoad(ctx)
 	if err != nil {
 		slog.Warn("Studio could not read Radiance's fleet to match model files", "error", err)
+	}
+	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
+	if err != nil {
+		slog.Warn("Studio could not read Radiance's cards to name model files' families", "error", err)
+	}
+	families := map[string]string{}
+	brands := radiance.Brands(models)
+	for _, m := range models {
+		if m.Family != "" {
+			families[m.ID] = cmp.Or(brands[m.Family], radiance.ModelName(m.Family))
+		}
 	}
 	byFile := map[string]string{}
 	for _, m := range fleet.Models {
@@ -86,6 +97,9 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 			}
 		}
 		listing.Files[n].Type, listing.Files[n].Family = r.kind, r.family
+		if file.Directory == modelKind {
+			listing.Files[n].Family = cmp.Or(families[id], r.family)
+		}
 	}
 	plugin.JSON(w, 200, listing)
 }
