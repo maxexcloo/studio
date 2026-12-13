@@ -31,7 +31,9 @@ export function useUnread(id: () => string, thread: () => Thread | undefined) {
   // Tracking starts the first time any device looks, so old chats do not all show as unread.
   createEffect(
     () => (prefs.isSuccess && prefs.data.chatReadFrom === undefined ? true : undefined),
-    () => void save.mutate({ chatReadFrom: Date.now() }),
+    (start) => {
+      if (start) void save.mutate({ chatReadFrom: Date.now() });
+    },
   );
   createEffect(
     () => {
