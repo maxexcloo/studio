@@ -53,10 +53,16 @@ test("The gallery scrolls to follow the viewer, so closing lands on the item @sh
 }) => {
   const prompt = unique("A followed ridge");
   // A request makes at most four images.
-  await Promise.all(Array.from({ length: 8 }, () => generate(request, { prompt, count: 4 })));
+  const jobs = await Promise.all(
+    Array.from({ length: 8 }, () => generate(request, { prompt, count: 4 })),
+  );
+  const ids = jobs.flatMap((j) => j.results.map(String));
   await open(page, "/images");
   await searchGallery(page, prompt);
-  await page.locator('[role="button"][data-id]').first().click();
+  // Other specs' newer items lead the grid until the search applies.
+  const first = page.locator('[role="button"][data-id]').first();
+  await expect.poll(async () => ids.includes((await first.getAttribute("data-id"))!)).toBe(true);
+  await first.click();
   await viewerReady(page);
   for (let i = 0; i < 28; i++) {
     const url = page.url();
