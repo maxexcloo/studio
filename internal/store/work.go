@@ -57,6 +57,18 @@ func (w WorkDefaults) DreamProvider(kind string) Provider {
 	return w.DreamImageProvider
 }
 
+// For is the defaults an account sees: its own image, edit and video models over these.
+func (w WorkDefaults) For(p Preferences) WorkDefaults {
+	own := func(mine *string, studio string) string {
+		if mine != nil && *mine != "" {
+			return *mine
+		}
+		return studio
+	}
+	w.EditModel, w.ImageModel, w.VideoModel = own(p.EditModel, w.EditModel), own(p.ImageModel, w.ImageModel), own(p.VideoModel, w.VideoModel)
+	return w
+}
+
 // Valid reports whether the defaults name trimmed model IDs, a Dream provider and a known length.
 func (w WorkDefaults) Valid() bool {
 	models := []string{w.ImageModel, w.VideoModel, w.EditModel, w.TextModel}

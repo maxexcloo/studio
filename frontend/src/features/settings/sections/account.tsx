@@ -1,5 +1,6 @@
 import { createSignal, Show } from "solid-js";
 
+import { useModels } from "../../../queries/models";
 import {
   changePassword,
   hasPlugin,
@@ -17,6 +18,7 @@ import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { LEVELS, useEnhance } from "../../composer/enhance";
 import { Group, Row } from "../form";
+import { ModelSelect } from "./defaults";
 
 /** Account: what Studio offers this person, and who is signed in. */
 export default function Account() {
@@ -26,6 +28,11 @@ export default function Account() {
   const save = useSavePreferences();
   const enhance = useEnhance();
   const uncensored = useSetUncensored();
+  const models = useModels();
+  const of = (kind: string, edit = false) =>
+    (models.data ?? []).filter(
+      (m) => m.capabilities.kind === kind && (!edit || m.capabilities.edit),
+    );
   const [changing, setChanging] = createSignal(false);
   const admin = () => isAdmin(me);
   return (
@@ -60,6 +67,35 @@ export default function Account() {
           checked={!!me.data?.access.features?.uncensoredModels}
           onChange={(on) => uncensored.mutate(on)}
         />
+      </Group>
+      <Group title="Default Models">
+        <Row label="Image" stack>
+          <ModelSelect
+            label="Image Model"
+            unset="Studio Default"
+            value={preferences.data?.imageModel ?? ""}
+            models={of("image")}
+            onChange={(imageModel) => save.mutate({ imageModel })}
+          />
+        </Row>
+        <Row label="Edit" hint="Edit, Recreate and masks use it." stack>
+          <ModelSelect
+            label="Edit Model"
+            unset="Studio Default"
+            value={preferences.data?.editModel ?? ""}
+            models={of("image", true)}
+            onChange={(editModel) => save.mutate({ editModel })}
+          />
+        </Row>
+        <Row label="Video" stack>
+          <ModelSelect
+            label="Video Model"
+            unset="Studio Default"
+            value={preferences.data?.videoModel ?? ""}
+            models={of("video")}
+            onChange={(videoModel) => save.mutate({ videoModel })}
+          />
+        </Row>
       </Group>
       <Group title="Sign-In">
         <Row label="Name">

@@ -13,7 +13,7 @@ import {
   useSaveWorkDefaults,
 } from "../../../queries/admin";
 import { modelName, useModels, type Model } from "../../../queries/models";
-import { hasPlugin, useMe, useWorkDefaults } from "../../../queries/settings";
+import { hasPlugin, useMe, useStudioDefaults } from "../../../queries/settings";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
@@ -26,9 +26,10 @@ const LENGTHS = [0, 5, 8, 10, 15].map((n) => ({
   label: n ? `${n} seconds` : "Auto",
 }));
 
-/** A model picker over ids, showing their names; unset means the first ready one. */
-function ModelSelect(props: {
+/** A model picker over ids, showing their names; unset means `unset`, by default the first ready one. */
+export function ModelSelect(props: {
   label: string;
+  unset?: string;
   value: string;
   models: Model[];
   onChange: (id: string) => void;
@@ -39,7 +40,7 @@ function ModelSelect(props: {
       label={props.label}
       value={props.value || NONE}
       options={[
-        { value: NONE, label: "Default (First Ready)" },
+        { value: NONE, label: props.unset ?? "Default (First Ready)" },
         ...props.models.map((m) => ({ value: m.id, label: m.name })),
       ]}
       onChange={(id) => props.onChange(id === NONE ? "" : id)}
@@ -49,7 +50,7 @@ function ModelSelect(props: {
 
 /** Defaults: the models new work starts with, for everyone. */
 export default function Defaults() {
-  const work = useWorkDefaults();
+  const work = useStudioDefaults();
   const models = useModels();
   const save = useSaveWorkDefaults();
   const set = (patch: Partial<StoreWorkDefaults>) => save.mutate({ ...work.data!, ...patch });

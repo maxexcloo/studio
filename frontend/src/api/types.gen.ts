@@ -2778,9 +2778,9 @@ export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
-export type StorePreferences = { "appearance"?: StoreAppearance; "enhance"?: string; "promptHistory"?: boolean; "tileCaptions"?: boolean; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "editModel"?: string; "enhance"?: string; "imageModel"?: string; "promptHistory"?: boolean; "tileCaptions"?: boolean; "videoModel"?: string; };
 
-export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "enhance"?: string; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; };
+export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "editModel"?: string | null; "enhance"?: string; "imageModel"?: string | null; "promptHistory"?: boolean | null; "tileCaptions"?: boolean | null; "videoModel"?: string | null; };
 
 export type StorePreset = "default" | "lavender" | "sky" | "studio";
 

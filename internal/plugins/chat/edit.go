@@ -48,7 +48,11 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		if err != nil {
 			return editResult{}, err
 		}
-		input.GenerationModel = work.EditModel
+		prefs, err := s.Store.Preferences(ctx, a.ID)
+		if err != nil {
+			return editResult{}, err
+		}
+		input.GenerationModel = work.For(prefs).EditModel
 	}
 	if input.GenerationModel == "" {
 		input.GenerationModel = item.Model
