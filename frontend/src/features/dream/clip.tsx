@@ -1,5 +1,5 @@
 import { Pause, Play, Volume2, VolumeX } from "lucide";
-import { createEffect, createSignal, onSettled } from "solid-js";
+import { createEffect, createSignal, onCleanup, onSettled } from "solid-js";
 
 import { fileUrl, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -33,6 +33,7 @@ export function Clip(props: { media: StoreMedia }) {
       void play();
     },
   );
+  onCleanup(() => video.pause());
   onSettled(() => {
     let resume = false;
     const visibility = () => {
