@@ -353,8 +353,8 @@ func TestDreamMoreLikeThisAndVariations(t *testing.T) {
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	second := depthCards(t, f, "/cards")[0]
-	if second.ID == first.ID || second.Source != "revisit" || second.SourceID == nil || *second.SourceID != first.Jobs[0].Media[0].ID {
-		t.Fatalf("existing work should revisit the kept result: %+v", second)
+	if second.ID == first.ID || second.Source != "revisit" && second.Source != "change" || second.SourceID == nil || *second.SourceID != first.Jobs[0].Media[0].ID {
+		t.Fatalf("existing work should revisit or change the kept result: %+v", second)
 	}
 	request(t, f, "POST", fmt.Sprintf("%s/cards/%d/more", dreamAPI, second.ID), `{}`, nil, 204).Body.Close()
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
@@ -500,6 +500,27 @@ func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"like"}`, nil, 204).Body.Close()
 	if mediaVerdict(t, f, cards[0].Jobs[0].Media[0].ID) != "neutral" {
 		t.Fatal("with Dream's taste off, a Super Like should stay out of the taste")
+	}
+}
+
+// A model the person's Taste marks never is left out of Dream's mix.
+func TestDreamNeverUsesAModelTasteRulesOut(t *testing.T) {
+	t.Parallel()
+	f := depthFixture(t, dreamUpstream(t, ""), 3, "")
+	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":3,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[{"kind":"models","id":"fixture-image-a","never":true}]}}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.state", "quota_reached")
+	cards := depthCards(t, f, "/cards")
+	if len(cards) != 3 {
+		t.Fatalf("Dream should make its three images: %+v", cards)
+	}
+	for _, c := range cards {
+		if len(c.Jobs) != 1 || c.Jobs[0].Model != "fixture-image-b" {
+			t.Fatalf("Dream used a model Taste rules out: %+v", c)
+		}
 	}
 }
 

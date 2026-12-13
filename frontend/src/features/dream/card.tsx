@@ -12,6 +12,7 @@ import type { Mark } from "./verdict";
 
 const SOURCES: Record<string, string> = {
   animate: "Animates an image",
+  change: "Changes a kept image",
   comparison: "Comparison",
   explore: "New ground",
   extend: "Continues a kept clip",

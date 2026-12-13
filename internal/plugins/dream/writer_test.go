@@ -171,3 +171,22 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 		t.Errorf("history should hold repeated tags, the latest captions and recent ideas: %+v", w)
 	}
 }
+
+func TestWriteChangeAppliesTheTemplateToTheSourcePrompt(t *testing.T) {
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A lantern in fog at dawn."}`)
+	w := writing{kind: "image", model: "editor", mode: "edit", change: "Move it to another time of day.", source: "A lantern in fog."}
+	c := card{Prompt: "A lantern in fog.\nChange: Another time of day."}
+	s.writeChange(t.Context(), a, &c, w)
+	if c.Prompt != "A lantern in fog at dawn." {
+		t.Fatalf("the written change should replace the template: %q", c.Prompt)
+	}
+	if len(*sent) != 1 || !strings.Contains((*sent)[0], "Change: Move it to another time of day.") || !strings.Contains((*sent)[0], "edits the source image") {
+		t.Fatalf("the writer should be given the change and the mode: %v", *sent)
+	}
+	unchanged, a, _ := fakeChat(t, "resident", `{"prompt":"a lantern in fog"}`)
+	c.Prompt = "template"
+	unchanged.writeChange(t.Context(), a, &c, w)
+	if c.Prompt != "template" {
+		t.Fatalf("a reply that changes nothing should keep the template: %q", c.Prompt)
+	}
+}

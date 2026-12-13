@@ -306,6 +306,20 @@ type Steering struct {
 // Phrases lists the words and tags never to include.
 func (s Steering) Phrases() []string { return s.Never.phrases() }
 
+// Lean is how much to favour a model, LoRA or shape (kind as a Ref's): none for one marked never,
+// double for a liked one and lessWeight for a disliked one while the area's taste is on, else 1.
+func (s Steering) Lean(kind, id string) float64 {
+	switch {
+	case hasFold(s.Never.ids(kind), id):
+		return 0
+	case hasFold(s.Likes.ids(kind), id):
+		return 2
+	case hasFold(s.Dislikes.ids(kind), id):
+		return lessWeight
+	}
+	return 1
+}
+
 // Lines labels the steering for a text model, Never last.
 func (s Steering) Lines() []string {
 	var lines []string

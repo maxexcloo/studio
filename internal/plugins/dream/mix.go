@@ -7,7 +7,11 @@ import (
 	"errors"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
 )
 
 // Dream's model and LoRA mix: each weighs by its keep rate over Dream's latest judged results,
@@ -48,6 +52,49 @@ type mix struct {
 	last string
 	// explored counts the explore cards made, which take turns over what they explore.
 	explored int
+	lean     leaning
+}
+
+// leaning is how much the person's Taste and Library LoRA ratings favour each model and LoRA;
+// Dream never uses one at 0.
+type leaning struct {
+	steering taste.Steering
+	// ratings are the account's Library LoRA ratings: star or hide.
+	ratings map[string]string
+}
+
+func (l leaning) of(key string) float64 {
+	kind, id, _ := strings.Cut(key, ":")
+	switch kind {
+	case "model":
+		return l.steering.Lean("models", id)
+	case "lora":
+		switch w := l.steering.Lean("loras", id); l.ratings[id] {
+		case "hide":
+			return 0
+		case "star":
+			return 2 * w
+		default:
+			return w
+		}
+	}
+	return 1
+}
+
+func (l leaning) allows(key string) bool { return l.of(key) > 0 }
+
+// readLeaning reads the account's Taste steering for Dream and its Library LoRA ratings.
+func (s *service) readLeaning(ctx context.Context, account int64) (leaning, error) {
+	steering, err := taste.SteeringFor(ctx, s.Store, account, "dream")
+	if err != nil {
+		return leaning{}, err
+	}
+	ratings, err := library.LoRARatings(ctx, s.Store, account)
+	l := leaning{steering: steering, ratings: map[string]string{}}
+	for _, r := range ratings {
+		l.ratings[r.Name] = *r.Rating
+	}
+	return l, err
 }
 
 // readMix reads the mix for an account's kind. Judged results are the person's own keeps and
@@ -144,8 +191,8 @@ func (m mix) spread(key string) float64 {
 	return max(spreadFloor, 1-float64(m.used[key])/float64(m.images))
 }
 
-// weight is a model's or LoRA's keep rate times its spread.
-func (m mix) weight(key string) float64 { return m.judged[key].rate() * m.spread(key) }
+// weight is a model's or LoRA's keep rate times its spread and the person's leaning.
+func (m mix) weight(key string) float64 { return m.judged[key].rate() * m.spread(key) * m.lean.of(key) }
 
 // model draws a model by its weight and what comparisons taught of it, leaving the last clip's
 // model lastClipWeight.
@@ -171,7 +218,7 @@ func (m mix) explore(models []string, chosen string, rng *rand.Rand) string {
 		fewest = min(fewest, m.runs[model])
 	}
 	return drawn(rng, others, func(model string) float64 {
-		w := m.judged["model:"+model].rate()
+		w := m.judged["model:"+model].rate() * m.lean.of("model:"+model)
 		if m.runs[model] == fewest {
 			w *= 2
 		}
@@ -181,11 +228,27 @@ func (m mix) explore(models []string, chosen string, rng *rand.Rand) string {
 
 // untried is a LoRA of the catalogue no judged result has loaded yet, drawn evenly; "" without one.
 func (m mix) untried(catalogue []string, rng *rand.Rand) string {
-	fresh := slices.DeleteFunc(slices.Clone(catalogue), func(name string) bool { return m.judged["lora:"+name].total > 0 })
+	fresh := slices.DeleteFunc(slices.Clone(catalogue), func(name string) bool {
+		return m.judged["lora:"+name].total > 0 || !m.lean.allows("lora:"+name)
+	})
 	if len(fresh) == 0 {
 		return ""
 	}
 	return fresh[rng.IntN(len(fresh))]
+}
+
+// favourite is the catalogue's LoRA the person favours most, less its share of the latest images;
+// "" without one they favour.
+func (m mix) favourite(catalogue []string) string {
+	var name string
+	var top float64
+	for _, candidate := range catalogue {
+		lean := m.lean.of("lora:" + candidate)
+		if w := lean * m.spread("lora:"+candidate); lean > 1 && w > top {
+			name, top = candidate, w
+		}
+	}
+	return name
 }
 
 // drawn picks one of items by weight; the last where every weight is zero.
