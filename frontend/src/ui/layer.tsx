@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { ArrowLeft, X } from "lucide";
 import { Show } from "solid-js";
 
-import { tapToTop } from "../features/shell/pages";
+import { tapToTop } from "../lib/taps";
 import { tapOut } from "./backdrop";
 import { Button } from "./button";
 import { Icon } from "./icon";

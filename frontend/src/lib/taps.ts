@@ -1,3 +1,5 @@
+import { reducedMotion } from "../theme/motion";
+
 /** Returns true when a tap on the same key follows the last one within `ms`. */
 export function doubleTapper(ms = 300) {
   let last = 0,
@@ -20,3 +22,15 @@ export function burst(x: number, y: number, on: boolean) {
   el.addEventListener("animationend", () => el.remove());
   document.body.append(el);
 }
+
+/** Scrolls to the top, smoothly unless motion is reduced. */
+export const scrollTop = (el: HTMLElement | undefined) =>
+  el?.scrollTo({ top: 0, behavior: reducedMotion.matches ? "instant" : "smooth" });
+/**
+ * A bar's tap-to-top, as on iOS: a tap on its empty space, outside any control. A native listener,
+ * because iOS sends no click to a delegated one on a non-interactive element.
+ */
+export const tapToTop = (scroller: () => HTMLElement | undefined) => (el: HTMLElement) =>
+  el.addEventListener("click", (e) => {
+    if (!(e.target as Element).closest("button, a")) scrollTop(scroller());
+  });

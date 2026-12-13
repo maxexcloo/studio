@@ -2,6 +2,7 @@ import { Tabs } from "@kobalte/core/tabs";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { Errored, For, Loading, Show } from "solid-js";
 
+import { tapToTop } from "../../lib/taps";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { CountBadge } from "../../ui/count-badge";
@@ -10,7 +11,7 @@ import { dataTrue } from "../../ui/state";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
 import { setIndicator } from "./pager";
-import { page, scrollers, scrollToTop, tapToTop, TABS, usePages, type Page } from "./pages";
+import { page, scrollers, scrollToTop, TABS, usePages, type Page } from "./pages";
 import { preload } from "./preload";
 
 /** The owner's top bar: logo, icon-only tabs with a sliding indicator, then the queue and the avatar menu. */

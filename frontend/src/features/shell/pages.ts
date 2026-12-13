@@ -1,9 +1,9 @@
 import { Film, Image, MessageSquare, WandSparkles } from "lucide";
 import { createSignal, onCleanup } from "solid-js";
 
+import { scrollTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { reducedMotion } from "../../theme/motion";
 
 /** The owner's page order. */
 const PAGES = ["chat", "images", "videos", "dream"] as const;
@@ -30,16 +30,6 @@ export const [page, setPage] = createSignal<Page>(isPage(linked) ? linked : "ima
 
 /** Each page's scroller, so the logo, an empty header tap or the active tab can scroll it to the top. */
 export const scrollers = new Map<Page, HTMLElement>();
-export const scrollTop = (el: HTMLElement | undefined) =>
-  el?.scrollTo({ top: 0, behavior: reducedMotion.matches ? "instant" : "smooth" });
-/**
- * A bar's tap-to-top, as on iOS: a tap on its empty space, outside any control. A native listener,
- * because iOS sends no click to a delegated one on a non-interactive element.
- */
-export const tapToTop = (scroller: () => HTMLElement | undefined) => (el: HTMLElement) =>
-  el.addEventListener("click", (e) => {
-    if (!(e.target as Element).closest("button, a")) scrollTop(scroller());
-  });
 export const scrollToTop = (p: Page) => scrollTop(scrollers.get(p));
 
 const [held, setHeld] = createSignal<Page[]>([]);
