@@ -1,47 +1,24 @@
-import type { JSX } from "@solidjs/web";
-import { Check, Clapperboard, Flag, SkipForward, Sparkles, Undo2 } from "lucide";
-import { Show } from "solid-js";
+import { Check, Clapperboard, Flag, RefreshCw, SkipForward, Undo2, WandSparkles } from "lucide";
+import { For } from "solid-js";
 
-import { ActionBar, ActionButton } from "../../ui/action-bar";
+import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu } from "../../ui/menu";
 import { ContextMenu } from "../gallery/context-menu";
+import type { DeckMenus } from "./menus";
 import { REASONS, type Reason } from "./verdict";
 
-/** Below this the two bars no longer fit side by side at full size, so their controls narrow. */
-const FIT = "@max-[21.5rem]:size-11!";
+const NAMED = [
+  ["Animate", Clapperboard],
+  ["Edit", WandSparkles],
+  ["Recreate", RefreshCw],
+] as const;
 
-/** An icon action whose options open above it, marked with a small caret. */
-function MenuButton(props: {
-  label: string;
-  items: MenuItem[];
-  disabled?: boolean;
-  children: JSX.Element;
-}) {
-  return (
-    <Menu
-      label={props.label}
-      placement="top-start"
-      items={props.items}
-      trigger={(p) => (
-        <ActionButton
-          {...p}
-          label={props.label}
-          disabled={props.disabled}
-          class={["relative", FIT]}
-        >
-          {props.children}
-          <span
-            aria-hidden="true"
-            class="absolute right-2 bottom-2.5 size-0 border-x-[3px] border-t-[4px] border-x-transparent border-t-current opacity-60"
-          />
-        </ActionButton>
-      )}
-    />
-  );
-}
-
-/** Undo beside the bar of Dislike, Like and Accept, the one filled verdict; holding or right-clicking Dislike offers its reasons. */
+/**
+ * The viewer's bar for a deck: Animate, Edit and Recreate then Undo on the left, Like, Dislike and
+ * Accept (the one filled verdict, in the viewer's ⋯ place) on the right. Holding or right-clicking
+ * Dislike offers its reasons.
+ */
 export function DeckBar(props: {
   canUndo: boolean;
   undo: () => void;
@@ -53,33 +30,49 @@ export function DeckBar(props: {
   report: () => void;
   /** Gallery Review: Skip in place of Accept, and no reasons. */
   review?: boolean;
-  /** Animate and AI around Undo, for the result shown. */
-  menus?: { animate?: MenuItem[]; ai: MenuItem[] };
+  menus?: DeckMenus;
 }) {
   // The press that opens Dislike's reasons ends in a click, which must not hide the card.
   let held = false;
+  const items = (label: string) => {
+    const m = props.menus;
+    return label === "Animate" ? m?.animate : label === "Edit" ? m?.edit : m?.recreate;
+  };
   return (
-    <div class="flex items-center gap-2">
+    <div class="max-md:w-full max-md:[&>*]:w-full max-md:[&>*]:justify-between">
       <ActionBar page>
-        <Show when={props.menus}>
-          {(m) => (
-            <MenuButton label="Animate" items={m().animate ?? []} disabled={!m().animate}>
-              <Icon of={Clapperboard} />
-            </MenuButton>
+        <For each={props.menus ? NAMED : []}>
+          {([label, icon]) => (
+            <Menu
+              label={label}
+              placement="top-start"
+              items={items(label) ?? []}
+              trigger={(p) => (
+                <NamedAction
+                  {...p}
+                  label={label}
+                  icon={<Icon of={icon} />}
+                  menu
+                  disabled={!items(label)}
+                  class={label === "Animate" ? "@max-xs:hidden" : undefined}
+                />
+              )}
+            />
           )}
-        </Show>
-        <ActionButton label="Undo" class={FIT} disabled={!props.canUndo} onClick={props.undo}>
+        </For>
+        <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
           <Icon of={Undo2} />
         </ActionButton>
-        <Show when={props.menus}>
-          {(m) => (
-            <MenuButton label="AI" items={m().ai} disabled={props.disabled}>
-              <Icon of={Sparkles} />
-            </MenuButton>
-          )}
-        </Show>
-      </ActionBar>
-      <ActionBar page>
+        <span class="mx-1 h-6 w-px bg-border max-md:ml-auto" />
+        <ActionButton
+          label="Like"
+          disabled={props.disabled}
+          on={props.liked}
+          class="active:text-star"
+          onClick={props.like}
+        >
+          <Icon of={LIKE} class={{ "fill-star text-star": props.liked }} />
+        </ActionButton>
         <ContextMenu
           onOpenChange={(open) => open && (held = true)}
           items={() => [
@@ -100,7 +93,7 @@ export function DeckBar(props: {
           <ActionButton
             label="Dislike"
             disabled={props.disabled}
-            class={["active:bg-danger/25 active:text-danger", FIT]}
+            class="active:bg-danger/25 active:text-danger"
             onPointerDown={() => (held = false)}
             onClick={() => (held ? (held = false) : props.dislike())}
           >
@@ -108,19 +101,10 @@ export function DeckBar(props: {
           </ActionButton>
         </ContextMenu>
         <ActionButton
-          label="Like"
-          disabled={props.disabled}
-          on={props.liked}
-          class={["active:text-star", FIT]}
-          onClick={props.like}
-        >
-          <Icon of={LIKE} class={{ "fill-star text-star": props.liked }} />
-        </ActionButton>
-        <ActionButton
           label={props.review ? "Skip" : "Accept"}
           variant="primary"
+          class="@max-xs:size-11!"
           disabled={props.disabled}
-          class="w-16! @max-[21.5rem]:h-11! @max-[21.5rem]:w-12!"
           onClick={props.accept}
         >
           <Icon of={props.review ? SkipForward : Check} />

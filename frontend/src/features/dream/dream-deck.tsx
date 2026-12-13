@@ -77,10 +77,7 @@ export function DreamDeck() {
         cards={deck()}
         empty={<DeckEmpty />}
         hold={making(shown()[0])}
-        menus={(card, media) => {
-          const dream = shown().find((c) => c.id === card.id);
-          return dream && menus(dream, media);
-        }}
+        menus={menus}
         onShown={(m) => {
           if (m.viewedAt || sent.has(m.id)) return;
           sent.add(m.id);
