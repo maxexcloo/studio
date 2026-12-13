@@ -69,6 +69,12 @@ export function DreamStatus() {
               <p class="text-xs text-muted tabular-nums">
                 {k.q.used}/{k.q.limit} today · {count.data[k.kind].ready} ready
               </p>
+              <Show when={count.data[k.kind].failed}>
+                <p class="text-xs text-danger">
+                  {count.data[k.kind].failed} failed.
+                  {count.data[k.kind].error ? ` Latest error: ${count.data[k.kind].error}` : ""}
+                </p>
+              </Show>
               <Show when={k.hard}>
                 <p class="text-xs text-muted">Administrator's daily ceiling reached.</p>
               </Show>
