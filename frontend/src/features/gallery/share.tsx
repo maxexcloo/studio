@@ -9,7 +9,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
-import { shareLink } from "../../queries/media";
+import { revokeShares, shareLink } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -131,6 +131,14 @@ export function shareActions() {
     if (canShareFiles()) void prepare(m).catch(() => {});
     return [
       { label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) },
+      {
+        label: "Revoke Links",
+        onSelect: () =>
+          void revokeShares(m.id).then(
+            (n) => toast.success(n ? "Links revoked." : "Nothing is shared."),
+            () => toast.error("Couldn't revoke the links."),
+          ),
+      },
       { label: "Copy Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
       { label: "Copy Details", onSelect: () => copied("Details", details(m)) },
       { divider: true, label: "Share…", onSelect: () => void shareFiles([m]) },

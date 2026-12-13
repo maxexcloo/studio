@@ -326,21 +326,16 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	if found := ids(t, f, "/api/media?tag=bright+foreground&q=synthetic"); len(found) != 3 {
 		t.Fatalf("captions and tags are not searchable: %v", found)
 	}
-	var similar pages[store.Media]
+	var similar []int64
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		similar = readJSON[pages[store.Media]](t, request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d&strictness=close", items[0]), "", nil, 200))
-		if len(similar.Items) == 2 || time.Now().After(deadline) {
+		similar, _, _ = d.service.Similar(t.Context(), 1, items[0], "close")
+		if len(similar) == 2 || time.Now().After(deadline) {
 			break
 		}
 	}
-	if len(similar.Items) != 2 || similar.Items[0].ID != items[1] || similar.Items[1].ID != items[2] {
-		t.Fatalf("similar ranking: %+v", similar)
+	if len(similar) != 2 || similar[0] != items[1] || similar[1] != items[2] {
+		t.Fatalf("similar ranking: %v", similar)
 	}
-	if got := ids(t, f, fmt.Sprintf("/api/media?similar=%d&q=again", items[0])); !slices.Equal(got, []int64{items[1]}) {
-		t.Fatalf("similar ignored filters: %v", got)
-	}
-	request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d&strictness=exact", items[0]), "", nil, 400).Body.Close()
-	request(t, f, "GET", "/api/media?similar=999", "", nil, 404).Body.Close()
 
 	// Administrators hear what the pass has left once it stops.
 	until(t, events, func(ev event) bool {
@@ -449,11 +444,9 @@ func TestFinishedResultsAreOutlinedWithAResidentChatModel(t *testing.T) {
 	}
 }
 
-func TestSimilarIsOffWithoutAnEmbeddingModel(t *testing.T) {
+func TestDescriptionsAreOffWithoutAnEmbeddingModel(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir(), "")
-	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "", "{}", 64, 64, 1000}})
-	request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d", items[0]), "", nil, 409).Body.Close()
 	request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 409).Body.Close()
 }
 

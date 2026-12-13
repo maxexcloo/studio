@@ -14,7 +14,7 @@ function instant(value: string | undefined) {
   return /^\d+$/.test(value) ? Number(value) : undefined;
 }
 
-/** Filters and orders only the server can evaluate, such as tags, Similar or a random order. */
+/** Filters and orders only the server can evaluate, such as tags or a random order. */
 const SERVER_ONLY = [
   "aspect",
   "collection",
@@ -23,7 +23,6 @@ const SERVER_ONLY = [
   "origin",
   "originals",
   "review",
-  "similar",
   "size",
   "tag",
   "viewed",

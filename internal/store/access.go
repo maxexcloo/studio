@@ -15,15 +15,38 @@ const User = "user"
 var ErrForbidden = errors.New("Administrator access required")
 var ErrAccountConflict = errors.New("Account or group conflicts with existing access settings")
 
-// features names each feature a group can grant, as its refusal names it.
-var features = map[string]string{"characters": "characters", "cloudModels": "cloud models", "dream": "Dream",
-	"loras": "LoRAs", "promptAssistant": "the prompt assistant", "uncensoredModels": "uncensored models"}
+// Feature is a capability a group can grant: Label names it in the app, Refusal in the error shown
+// to someone without it.
+type Feature struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Refusal string `json:"-"`
+}
+
+// Features lists every feature a group can grant.
+var Features = []Feature{
+	{"characters", "Characters", "characters"},
+	{"cloudModels", "Cloud Models", "cloud models"},
+	{"dream", "Dream", "Dream"},
+	{"loras", "LoRAs", "LoRAs"},
+	{"promptAssistant", "Prompt Assistant", "the prompt assistant"},
+	{"uncensoredModels", "Uncensored Models", "uncensored models"},
+}
+
+// features indexes Features by key.
+var features = func() map[string]Feature {
+	m := make(map[string]Feature, len(Features))
+	for _, f := range Features {
+		m[f.Key] = f
+	}
+	return m
+}()
 
 // FeatureError refuses an account whose group does not grant a feature.
 type FeatureError string
 
 func (f FeatureError) Error() string {
-	return "Your account does not have access to " + features[string(f)]
+	return "Your account does not have access to " + features[string(f)].Refusal
 }
 
 type Group struct {

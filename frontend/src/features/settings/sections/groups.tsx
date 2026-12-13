@@ -1,11 +1,12 @@
 import { Ellipsis } from "lucide";
 import { createSignal, createStore, For, Show, snapshot } from "solid-js";
 
-import type { StoreGroup } from "../../../api/types.gen";
+import type { StoreFeature, StoreGroup } from "../../../api/types.gen";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { modelName, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
+import { Confirm } from "../../../ui/confirm";
 import { Icon } from "../../../ui/icon";
 import { Menu } from "../../../ui/menu";
 import { DialogFooter, Modal } from "../../../ui/modal";
@@ -13,31 +14,12 @@ import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { Group } from "../form";
 
-const FEATURES: [string, string][] = [
-  ["chat", "Chat"],
-  ["civitai", "Civitai"],
-  ["cloud", "Cloud Models"],
-  ["compare", "Compare"],
-  ["dream", "Dream"],
-  ["library", "Library"],
-  ["mcp", "MCP"],
-  ["reddit", "Reddit"],
-  ["taste", "Taste"],
-];
-
-const blank = (): StoreGroup => ({
-  id: "",
-  name: "",
-  allModels: true,
-  features: Object.fromEntries(FEATURES.map(([f]) => [f, true])),
-  models: [],
-});
-
 /** Groups: which features and local models each group of people may use. */
 export default function Groups() {
   const admin = useAdmin();
   const change = useAdminChange();
   const [editing, setEditing] = createSignal<StoreGroup | "new">();
+  const [deleting, setDeleting] = createSignal<StoreGroup>();
   const people = (id: string) => admin.data?.accounts?.filter((a) => a.groupId === id).length ?? 0;
   return (
     <>
@@ -84,7 +66,7 @@ export default function Groups() {
                     label: "Delete",
                     danger: true,
                     divider: true,
-                    onSelect: () => change.mutate({ op: "deleteGroup", group: g.id }),
+                    onSelect: () => setDeleting(g),
                   },
                 ]}
               />
@@ -92,6 +74,16 @@ export default function Groups() {
           )}
         </For>
       </Group>
+      <Confirm
+        open={!!deleting()}
+        onOpenChange={(open) => !open && setDeleting(undefined)}
+        title="Delete Group"
+        action="Delete"
+        danger
+        onConfirm={() => change.mutate({ op: "deleteGroup", group: deleting()!.id })}
+      >
+        {deleting()?.name} is deleted. This can't be undone.
+      </Confirm>
       <Show when={editing()}>
         {(g) => (
           <Modal
@@ -111,17 +103,30 @@ export default function Groups() {
   );
 }
 
+const blank = (features?: StoreFeature[] | null): StoreGroup => ({
+  id: "",
+  name: "",
+  allModels: true,
+  features: Object.fromEntries((features ?? []).map((f) => [f.key, true])),
+  models: [],
+});
+
 function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
+  const admin = useAdmin();
   const change = useAdminChange();
   const models = useModels();
   const [group, setGroup] = createStore<StoreGroup>((draft) => {
-    Object.assign(draft, structuredClone(snapshot(props.group)) ?? blank());
-  }, blank());
+    Object.assign(draft, structuredClone(snapshot(props.group)) ?? blank(admin.data?.features));
+  }, blank(admin.data?.features));
   const names = () => (models.data ?? []).map((m) => modelName(models.data, m.id));
   const save = (e: SubmitEvent) => {
     e.preventDefault();
     const id = group.id || group.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    change.mutate({ op: "group", isNew: !props.group, group: { ...snapshot(group), id } });
+    change.mutate({
+      op: "group",
+      isNew: !props.group,
+      group: { ...snapshot(group), id },
+    });
     props.onDone();
   };
   return (
@@ -136,21 +141,21 @@ function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
         }
       />
       <div class="divide-y divide-separator rounded-lg bg-surface px-4">
-        <For each={FEATURES}>
-          {([f, label]) => (
+        <For each={admin.data?.features}>
+          {(f) => (
             <SwitchRow
-              label={label}
-              checked={!!group.features?.[f]}
+              label={f.label}
+              checked={!!group.features?.[f.key]}
               onChange={(on) =>
                 setGroup((g) => {
-                  g.features = { ...g.features, [f]: on };
+                  g.features = { ...g.features, [f.key]: on };
                 })
               }
             />
           )}
         </For>
       </div>
-      <div class="space-y-3 rounded-lg bg-surface px-4 pb-4">
+      <div class="space-y-3 rounded-lg bg-surface px-4">
         <SwitchRow
           label="All Local Models"
           checked={group.allModels}

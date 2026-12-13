@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"cmp"
 	"database/sql"
 	"errors"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
-	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -103,32 +101,7 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		// IDs answers ids=true: every match's ID, in no order, without the items.
 		IDs        []int64 `json:"ids,omitempty"`
 		NextCursor string  `json:"nextCursor,omitempty"`
-		// Pending means Similar's item hasn't been read yet.
-		Pending bool `json:"pending,omitempty"`
 	}{Items: []store.Media{}}
-	if raw := query.Get("similar"); raw != "" {
-		source, err := positive(raw)
-		strictness := cmp.Or(query.Get("strictness"), "similar")
-		if err != nil || gallery.Strictness[strictness] == 0 {
-			plugin.Problem(w, http.StatusBadRequest, "Choose an item and a strictness of close, similar or loose")
-			return
-		}
-		if _, err := a.DB.Media(r.Context(), owner, source); !lookup(w, err) {
-			return
-		}
-		f.IDs, result.Pending, err = a.Gallery.Similar(r.Context(), owner, source, strictness)
-		if errors.Is(err, gallery.ErrOff) {
-			plugin.Problem(w, http.StatusConflict, "Similar needs a gallery embedding model")
-			return
-		}
-		if !lookup(w, err) {
-			return
-		}
-		if len(f.IDs) == 0 {
-			plugin.JSON(w, http.StatusOK, result)
-			return
-		}
-	}
 	if query.Get("ids") == "true" {
 		result.IDs, err = a.DB.GalleryIDs(r.Context(), owner, f)
 		if lookup(w, err) {

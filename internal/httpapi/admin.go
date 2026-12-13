@@ -6,7 +6,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
@@ -159,21 +158,9 @@ func (a API) adminGroup(w http.ResponseWriter, r *http.Request, session auth.Ses
 		return
 	}
 	group.Name = strings.TrimSpace(group.Name)
-	if group.Name == "" || len(group.Name) > 80 || len(group.Models) > 500 {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a group name and valid model grants")
+	if !group.Valid() {
+		plugin.Problem(w, http.StatusBadRequest, "Provide a group name, valid model grants and only known features")
 		return
-	}
-	for _, model := range group.Models {
-		if strings.TrimSpace(model) == "" || len(model) > 256 {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid model grant")
-			return
-		}
-	}
-	for key := range group.Features {
-		if !slices.Contains([]string{"characters", "cloudModels", "dream", "loras", "promptAssistant", "uncensoredModels"}, key) {
-			plugin.Problem(w, http.StatusBadRequest, "Unknown group feature")
-			return
-		}
 	}
 	status := http.StatusOK
 	if key == "" {

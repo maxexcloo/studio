@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { StoreGalleryFilterInput } from "../api/types.gen";
+import type { StoreCollection, StoreGalleryFilterInput } from "../api/types.gen";
 // Saved views and collections: the gallery's named ways of narrowing the list.
-import { queries } from "../data/core";
+import { keys, queries } from "../data/core";
+import { optimistic, queryClient } from "./client";
 
 export const useViews = () => useQuery(() => queries.views());
 export const useCollections = () => useQuery(() => queries.collections());
@@ -47,5 +48,52 @@ export const useAddToCollection = () =>
             params: { collection },
             body: { ids },
           })
-        : api.request("POST /api/gallery/collections", { body: { name: name!, mediaIds: ids } }),
+        : api.request("POST /api/gallery/collections", {
+            body: { name: name!, mediaIds: ids },
+          }),
+  }));
+
+/** Changes the cached collection list at once; the undo restores it. */
+const changeCollections = (change: (list: StoreCollection[]) => StoreCollection[]) => {
+  const previous = queryClient.getQueryData<StoreCollection[] | null>(keys.collections);
+  queryClient.setQueryData<StoreCollection[] | null>(
+    keys.collections,
+    (list) => list && change(list),
+  );
+  return () => queryClient.setQueryData(keys.collections, previous);
+};
+export const useRenameCollection = () => {
+  const rename = useMutation(() => ({
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      api.request("PUT /api/gallery/collections/{collection}", {
+        params: { collection: id },
+        body: { name },
+      }),
+  }));
+  return {
+    mutate: optimistic(rename, ({ id, name }) =>
+      changeCollections((list) => list.map((c) => (c.id === id ? { ...c, name } : c))),
+    ),
+  };
+};
+export const useDeleteCollection = () => {
+  const remove = useMutation(() => ({
+    mutationFn: (id: string) =>
+      api.request("DELETE /api/gallery/collections/{collection}", {
+        params: { collection: id },
+      }),
+  }));
+  return {
+    mutate: optimistic(remove, (id) =>
+      changeCollections((list) => list.filter((c) => c.id !== id)),
+    ),
+  };
+};
+export const useRemoveFromCollection = () =>
+  useMutation(() => ({
+    mutationFn: ({ collection, ids }: { collection: string; ids: number[] }) =>
+      api.request("DELETE /api/gallery/collections/{collection}/media", {
+        params: { collection },
+        body: { ids },
+      }),
   }));
