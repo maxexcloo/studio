@@ -101,6 +101,15 @@ function Shell(props: { children: JSX.Element }) {
       if (!list.includes(p)) navigate("/images", { replace: true });
     },
   );
+  // A comparison whose plugin is off goes to Images too.
+  createEffect(
+    () => [location.pathname, me.isSuccess] as const,
+    ([path, ready]) => {
+      const plugin = path.startsWith("/compare/dream/") ? "dream" : "compare";
+      if (ready && path.startsWith("/compare/") && !hasPlugin(me, plugin))
+        navigate("/images", { replace: true });
+    },
+  );
   // Chat's links narrow the gallery; the address then drops the query so a reload shows it whole.
   createEffect(
     () => [location.pathname, location.search] as const,
