@@ -147,7 +147,6 @@
         "src/features/chat/markdown.tsx",
         "src/features/chat/mentions.tsx",
         "src/features/chat/tool.tsx",
-        "src/features/compare/list.tsx",
         "src/features/compare/side.tsx",
         "src/features/composer/build.tsx",
         "src/features/composer/chip.tsx",

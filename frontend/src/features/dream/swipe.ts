@@ -21,7 +21,7 @@ const stampsOf = (card: HTMLElement) =>
  * Drags the top card of `stage`. The card follows the finger with the stamp it would give and
  * brings the next card forward; only transforms and opacity change, once a frame, with no layout
  * read. A far drag or a flick right, left or up commits; down opens the details; anything less
- * settles back through the cards' own transition. The take strip and seek bar keep their presses.
+ * settles back through the cards' own transition. The clip's controls keep their presses.
  */
 export function swipe(
   stage: HTMLElement,
@@ -66,7 +66,7 @@ export function swipe(
   };
   drag(stage, {
     start: (e) => {
-      if ((e.target as Element).closest("[data-take], [data-no-swipe]")) return false;
+      if ((e.target as Element).closest("[data-no-swipe]")) return false;
       parts = h.parts();
       if (!parts) return false;
       stamps = stampsOf(parts.card);

@@ -5,7 +5,7 @@ import type { DeckCard } from "./deck";
 import { swipe, type Fling } from "./swipe";
 
 /** How many cards stay rendered: the top one and two behind it, their media decoded ahead. */
-const DEPTH = 3;
+export const DEPTH = 3;
 
 /** A card's place: flying off, on top, or waiting behind. */
 export type Role = "leaving" | "top" | "behind";
@@ -59,7 +59,12 @@ export function Stack(props: {
         const top = props.cards[0];
         if (!top) return;
         setLeaving((l) => [...l, top]);
-        void gesture.fly(to).then(() => setLeaving((l) => l.filter((c) => c !== top)));
+        void gesture.fly(to).then(() => {
+          // Brought back by Undo mid-flight, the card keeps its element, which drops the flight's end.
+          if (near().some((c) => c.id === top.id))
+            for (const a of els.get(top.id)?.getAnimations() ?? []) a.cancel();
+          setLeaving((l) => l.filter((c) => c !== top));
+        });
       },
     });
   });

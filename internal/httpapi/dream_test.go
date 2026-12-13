@@ -211,7 +211,8 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	}
 	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
-	cards = dreamCards(t, f)
+	// Two variations are two results to choose between, so they wait with the comparisons.
+	cards = dreamComparisons(t, f)
 	if len(cards) != 1 || cards[0].ID != variationID || len(cards[0].Jobs) != 2 || jobs.Load() != 5 {
 		t.Fatalf("a larger limit did not release the variations: %+v", cards)
 	}

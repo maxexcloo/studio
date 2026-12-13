@@ -2,11 +2,21 @@ import { ChevronDown, Pause, Play } from "lucide";
 import { Show } from "solid-js";
 
 import { reportError } from "../../queries/client";
-import { restoreCard, sendUndo, useDreamCount, useDreamState, usePause } from "../../queries/dream";
+import { sendUndo, useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { lastJudged, popJudged, prefs, pushJudged, reviveLater, savePrefs, takeOff } from "./state";
+import {
+  bringBack,
+  lastJudged,
+  letGo,
+  popJudged,
+  prefs,
+  pushJudged,
+  reviveLater,
+  savePrefs,
+  takeOff,
+} from "./state";
 
 type Kind = "image" | "video";
 export const KINDS = [
@@ -48,23 +58,23 @@ export function KindSwitch(props: { ready?: boolean }) {
   );
 }
 
-/** Takes the last judged card back onto the deck at once; it leaves again if Studio refuses. */
+/**
+ * Takes the last judged card back onto the top of the deck at once, so each Undo steps back one more
+ * verdict; the card leaves again if Studio refuses.
+ */
 export function undoLast() {
   const j = lastJudged(prefs.kind);
   if (!j) return;
   popJudged(prefs.kind);
   reviveLater(j);
-  restoreCard(j.card);
+  bringBack(j.card);
   takeOff(j.card.id, false);
-  sendUndo(j.card).then(
-    // Its verdict's event may have taken it off the cached cards meanwhile.
-    () => restoreCard(j.card),
-    (error: unknown) => {
-      takeOff(j.card.id, true);
-      pushJudged(j);
-      reportError(error);
-    },
-  );
+  sendUndo(j.card).catch((error: unknown) => {
+    takeOff(j.card.id, true);
+    letGo(j.card.id);
+    pushJudged(j);
+    reportError(error);
+  });
 }
 
 /** Pause or Resume Dream, in the header on the deck; paused says so in words. */

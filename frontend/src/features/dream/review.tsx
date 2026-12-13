@@ -28,7 +28,7 @@ export function Review(props: {
     kind: m.kind,
     prompt: m.prompt,
     caption: modelName(models.data, m.model),
-    media: [m],
+    media: m,
   });
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
   const apply = ({ id, action, undo }: { id: number; action: ReviewAction; undo?: boolean }) =>

@@ -11,7 +11,7 @@ import { dataTrue } from "../../ui/state";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
 import { setIndicator } from "./pager";
-import { page, scrollers, scrollToTop, TABS, usePages, type Page } from "./pages";
+import { page, scrollers, scrollToTop, TABS, usePages } from "./pages";
 import { preload } from "./preload";
 
 /** The owner's top bar: logo, icon-only tabs with a sliding indicator, then the queue and the avatar menu. */
@@ -67,9 +67,9 @@ export function TopBar() {
                   class="tabs__tab relative h-8! w-11 px-0 pointer-coarse:h-11! max-[339px]:w-10 md:w-14"
                 >
                   <Icon of={TABS[p].icon} class="size-5" />
-                  <Show when={(p === "dream" || p === "images") && hasPlugin(me, "dream")}>
+                  <Show when={p === "dream" && hasPlugin(me, "dream")}>
                     <Errored fallback={null}>
-                      <TabBadge page={p} />
+                      <TabBadge />
                     </Errored>
                   </Show>
                 </Tabs.Trigger>
@@ -93,13 +93,14 @@ const INSET = "[--nest-inset:--spacing(0.5)] md:[--nest-inset:--spacing(1)]";
 const CELL =
   "button button--ghost button--icon-only relative h-8 w-10 px-0 pointer-coarse:h-11 pointer-coarse:w-11 text-muted hover:text-foreground aria-expanded:text-foreground";
 
-/** Dream's cards ready on its tab and comparisons waiting on Images'. */
-function TabBadge(props: { page: Page }) {
+/** Dream's cards ready and comparisons waiting, on its tab. */
+function TabBadge() {
   const counts = useDreamCount();
   const count = () =>
-    props.page === "dream"
-      ? (counts.data?.image.ready ?? 0) + (counts.data?.video.ready ?? 0)
-      : (counts.data?.image.comparisons ?? 0) + (counts.data?.video.comparisons ?? 0);
+    (["image", "video"] as const).reduce(
+      (n, k) => n + (counts.data?.[k].ready ?? 0) + (counts.data?.[k].comparisons ?? 0),
+      0,
+    );
   return (
     <Loading fallback={null}>
       <Show when={count()}>{(n) => <CountBadge count={n()} />}</Show>

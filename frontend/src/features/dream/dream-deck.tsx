@@ -10,12 +10,25 @@ import { useModels } from "../../queries/models";
 import { page } from "../shell/pages";
 import { AskSheet } from "./ask";
 import { captionOf } from "./card";
+import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty } from "./deck-empty";
 import { undoLast } from "./deck-head";
+import { DEPTH } from "./deck-stack";
 import { Details } from "./details";
 import { useDeckMenus } from "./menus";
-import { dropJudged, isOff, lastJudged, prefs, pushJudged, revive, takeOff } from "./state";
+import {
+  bringBack,
+  dropJudged,
+  isOff,
+  lastJudged,
+  letGo,
+  prefs,
+  pushJudged,
+  revive,
+  revivedOf,
+  takeOff,
+} from "./state";
 import { feedback } from "./verdict";
 
 /**
@@ -24,7 +37,15 @@ import { feedback } from "./verdict";
  */
 export function DreamDeck() {
   const cards = useCards(() => prefs.kind);
-  const shown = createMemo(() => (cards.isSuccess ? cards.data : []).filter((c) => !isOff(c.id)));
+  // The cards on screen, which keep their places as others arrive.
+  let showing: number[] = [];
+  const shown = createMemo(() => {
+    const dealt = deal(cards.isSuccess ? cards.data : [], revivedOf(prefs.kind), showing).filter(
+      (c) => !isOff(c.id),
+    );
+    showing = dealt.slice(0, DEPTH).map((c) => c.id);
+    return dealt;
+  });
   const models = useModels();
   const projects = useProjects();
   const menus = useDeckMenus();
@@ -45,7 +66,7 @@ export function DreamDeck() {
     kind: c.kind,
     prompt: c.prompt,
     caption: captionOf(c, models.data, projectOf(c.projectId)?.name),
-    media: mediaOf(c),
+    media: mediaOf(c)[0],
     parent: c.parent,
   });
   const deck = createMemo(() => shown().map(deckCard));
@@ -69,25 +90,24 @@ export function DreamDeck() {
         canUndo={!!lastJudged(prefs.kind)}
         onUndo={undoLast}
         revive={revive}
-        onJudge={(card, action, { focus, marks, reason }) => {
+        onJudge={(card, action, { liked, reason }) => {
           const dream = shown().find((c) => c.id === card.id);
           if (!dream) return;
           takeOff(dream.id, true);
-          pushJudged({ card: dream, focus, marks });
-          const ids = card.media.map((m) => m.id);
-          sendVerdict(dream, feedback(ids, action, focus, marks, reason)).catch(
-            (error: unknown) => {
-              // Decided elsewhere already, it stays off with nothing to undo.
-              if (!isDecided(error)) {
-                takeOff(dream.id, false);
-                reportError(error);
-              }
-              dropJudged(dream);
-            },
-          );
+          letGo(dream.id);
+          pushJudged({ card: dream, liked });
+          sendVerdict(dream, feedback(action, liked, reason)).catch((error: unknown) => {
+            // Decided elsewhere already, it stays off with nothing to undo.
+            if (!isDecided(error)) {
+              bringBack(dream);
+              takeOff(dream.id, false);
+              reportError(error);
+            }
+            dropJudged(dream);
+          });
         }}
         details={(p) => (
-          <Show when={cards.data.find((c) => c.id === p.card.id)}>
+          <Show when={shown().find((c) => c.id === p.card.id)}>
             {(c) => (
               <Details
                 open={p.open}
