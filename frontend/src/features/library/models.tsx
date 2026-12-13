@@ -136,7 +136,7 @@ export function Models() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Models">
+      <Toolbar q={q()} onQ={setQ} noun="Models" stacked={hasPlugin(me, "civitai")}>
         <ModelControls
           filters={filters()}
           onFilter={(f, v) => setFilters((all) => ({ ...all, [f]: v }))}

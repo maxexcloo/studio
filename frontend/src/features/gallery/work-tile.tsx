@@ -37,6 +37,11 @@ export function WorkTile(props: {
       return progress >= 100 ? "Saving" : progress > 0 ? `${Math.round(progress)}%` : "Starting";
     return queuePosition ? `Waiting · ${queuePosition} in Line` : "Waiting";
   };
+  // The status Radiance answered with, else a plain label; the full error is the tile's tooltip.
+  const reason = () => {
+    const status = props.job.error?.match(/HTTP (\d{3})/)?.[1];
+    return status ? `Error ${status}` : "Run Failed";
+  };
   return (
     <div
       data-job={props.job.id}
@@ -78,8 +83,8 @@ export function WorkTile(props: {
         </div>
         <Show when={failed()} fallback={<p class="line-clamp-2 text-muted">{props.job.prompt}</p>}>
           <div class="w-full min-w-0 space-y-2">
-            <p class="line-clamp-3 break-words text-foreground">
-              {props.job.error ?? "The run failed."}
+            <p class="text-foreground" title={props.job.error}>
+              {reason()}
             </p>
             <div class="flex flex-wrap justify-center gap-1.5">
               <Show when={props.job.retryable}>
