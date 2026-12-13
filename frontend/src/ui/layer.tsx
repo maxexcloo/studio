@@ -4,8 +4,8 @@ import { ArrowLeft, X } from "lucide";
 import { animate } from "motion/mini";
 import { Show } from "solid-js";
 
-import { tapToTop } from "../lib/taps";
 import { Leave } from "../lib/leave";
+import { tapToTop } from "../lib/taps";
 import { SLIDE } from "../theme/motion";
 import { tapOut } from "./backdrop";
 import { Button } from "./button";
