@@ -119,8 +119,8 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 	generated := make(chan string, 1)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" && cold.Load() {
-			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold","capabilities":{"image_generation":true,"image_edit":true,"image_max_output_pixels":65536}},
-				{"id":"library-video","state":"cold","capabilities":{"video_generation":true,"video_keyframes":true,"video_max_ref_images":1}},
+			io.WriteString(w, `{"object":"list","data":[{"id":"fixture-image","state":"cold","metadata":{"brand":"SDXL","family_name":"sdxl"},"capabilities":{"image_generation":true,"image_edit":true,"image_max_output_pixels":65536}},
+				{"id":"library-video","state":"cold","metadata":{"brand":"LTX","family_name":"ltx"},"capabilities":{"video_generation":true,"video_keyframes":true,"video_max_ref_images":1}},
 				{"id":"chat/library-video","state":"cold","parent":"library-video"},{"id":"fixture-cold","state":"cold"}]}`)
 			return
 		}
@@ -159,7 +159,7 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 	cold.Store(true)
 	// A name that runs on a parent model isn't listed; a cold card Radiance has never listed
 	// capabilities for is listed as unknown, and takes work, which Radiance loads it for.
-	want := "fixture-image image 4 true true sdxl SDXL, library-video video 1 false false, fixture-cold unknown 0 false false"
+	want := "fixture-image image 4 true true sdxl SDXL, library-video video 1 false false ltx LTX, fixture-cold unknown 0 false false"
 	if got := kinds(); got != want {
 		t.Fatalf("cold models: %s", got)
 	}

@@ -15,7 +15,7 @@ func TestPoolsListOnceWithTheirMetadata(t *testing.T) {
 		if r.URL.Path == "/v1/models" {
 			io.WriteString(w, `{"object":"list","data":[
 				{"id":"pool-x","state":"cold","virtual":true,"pool":["pool-x-fast","pool-x-1card"],"routes_to":"pool-x-fast",
-					"metadata":{"name":"Pool X","family":"krea2"},"capabilities":{"image_generation":true}},
+					"metadata":{"name":"Pool X","family_name":"krea2"},"capabilities":{"image_generation":true}},
 				{"id":"pool-x-fast","state":"cold","capabilities":{"image_generation":true}},
 				{"id":"pool-x-1card","state":"cold","capabilities":{"image_generation":true}}]}`)
 			return

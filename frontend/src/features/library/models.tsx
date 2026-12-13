@@ -80,7 +80,8 @@ export function Models() {
       }
     return runs ? { runs, failed } : undefined;
   };
-  const familyOf = (id: string) => names.data?.find((m) => m.id === id)?.familyName;
+  const named = (id: string) => names.data?.find((m) => m.id === id);
+  const familyOf = (id: string) => named(id)?.familyName;
   const entryOf = (id: string) => fleet()?.models?.find((e) => e.name === id);
   const usedOf = (id: string) => {
     const u = useOf(id);
@@ -241,6 +242,11 @@ export function Models() {
                         },
                       ]
                     : []),
+                  {
+                    label: "Civitai Page",
+                    disabled: !named(m.id)?.civitai,
+                    onSelect: () => open(named(m.id)?.civitai, "_blank"),
+                  },
                   { label: "Radiance Card…", divider: !entryOf(m.id), onSelect: () => setCard(m) },
                 ]}
               />

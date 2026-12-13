@@ -59,29 +59,3 @@ func CloudModelName(id string) string {
 	}
 	return ModelName(strings.Join(words, " "))
 }
-
-// familyNames are families' published names, which their identifiers can't spell.
-var familyNames = map[string]string{
-	"flux3":         "FLUX.3 [klein]",
-	"krea2":         "Krea 2",
-	"ltx":           "LTX",
-	"ltx2":          "LTX-2",
-	"minimax_h3":    "MiniMax H3",
-	"moss_image":    "MOSS-Image",
-	"qwen_image":    "Qwen-Image",
-	"qwen_image_21": "Qwen-Image 2.1",
-	"sdxl":          "SDXL",
-	"zimage":        "Z-Image",
-}
-
-// FamilyName is a model family as people read it: a written name stays, an identifier
-// ("qwen_image") is spelt out.
-func FamilyName(family string) string {
-	if name, ok := familyNames[strings.ToLower(family)]; ok {
-		return name
-	}
-	if strings.ContainsFunc(family, func(r rune) bool { return unicode.IsUpper(r) || r == ' ' }) {
-		return family
-	}
-	return ModelName(family)
-}
