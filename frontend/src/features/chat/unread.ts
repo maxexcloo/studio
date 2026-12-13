@@ -16,7 +16,10 @@ export const isUnread = (c: { id: string; updatedAt: number }) => {
  */
 export function useUnread(id: () => string, thread: () => Thread | undefined) {
   const [unread, setUnread] = createSignal<{ first: number; count: number }>();
+  // Where the conversation was read to when it was opened; the thread may still be catching up then.
   let viewed = "";
+  let from: number | undefined;
+  let open = false;
   createEffect(
     () => {
       const t = thread();
@@ -26,17 +29,17 @@ export function useUnread(id: () => string, thread: () => Thread | undefined) {
     ([chat, at]) => {
       if (!chat) {
         viewed = "";
+        setUnread(undefined);
         return;
       }
-      const t = thread()!;
-      const messages = t.messages ?? [];
+      const messages = thread()!.messages ?? [];
       if (viewed !== chat) {
         viewed = chat;
-        const from = chatPrefs.read[chat]?.message;
-        const fresh =
-          from === undefined
-            ? []
-            : messages.filter((m) => m.role === "assistant" && m.content && m.id > from);
+        from = chatPrefs.read[chat]?.message;
+        open = true;
+      }
+      if (open && from !== undefined) {
+        const fresh = messages.filter((m) => m.role === "assistant" && m.content && m.id > from!);
         setUnread(fresh.length ? { first: fresh[0].id, count: fresh.length } : undefined);
       }
       saveChatPrefs({
@@ -44,5 +47,11 @@ export function useUnread(id: () => string, thread: () => Thread | undefined) {
       });
     },
   );
-  return [unread, () => setUnread(undefined)] as const;
+  return [
+    unread,
+    () => {
+      open = false;
+      setUnread(undefined);
+    },
+  ] as const;
 }

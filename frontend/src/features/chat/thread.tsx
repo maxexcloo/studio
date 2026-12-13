@@ -47,7 +47,10 @@ export function Thread(props: { id: string }) {
   // The pill goes once the first new message has scrolled into view.
   const seenUnread = () => {
     const el = firstUnread();
-    if (el && el.getBoundingClientRect().top >= scroller.getBoundingClientRect().top) dismiss();
+    if (!el) return;
+    const { top } = el.getBoundingClientRect(),
+      view = scroller.getBoundingClientRect();
+    if (top >= view.top && top < view.bottom) dismiss();
   };
   createEffect(unread, () => void requestAnimationFrame(seenUnread));
   const size = () => `${scroller.scrollHeight}x${scroller.clientHeight}`;
