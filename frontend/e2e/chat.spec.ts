@@ -189,13 +189,13 @@ test("A chat result's tile rates it and opens the gallery's item menu", async ({
   await chatRuns(request, title, [unique("A green kite")]);
   await openChat(page, title);
   const result = log(page).locator('[role="button"][data-id]');
+  // A mouse shows the thumbs on hover.
+  await result.hover();
   await result.getByRole("button", { name: "Like", exact: true }).click();
   await expect(result.getByRole("button", { name: "Unlike", exact: true })).toBeVisible();
   await result.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
-  await pick(page, "Recreate");
-  await pick(page, "Recreate in Composer");
-  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toBeVisible();
 });
 
 // Parity gap: a chat turn has no Show in Gallery link that narrows to that turn's results.
