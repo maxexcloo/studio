@@ -44,11 +44,11 @@ export function TopBar() {
         </Show>
       </button>
       <Tabs value={page()} onChange={(p) => navigate(`/${p}`)}>
-        <div class="tabs__list-container">
-          <Tabs.List class="tabs__list relative isolate p-0.5 md:p-1" data-orientation="horizontal">
+        <div class={`tabs__list-container ${INSET}`}>
+          <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
             <span
               ref={setIndicator}
-              class="tabs__indicator inset-y-0.5 start-0.5 h-auto w-11 md:inset-y-1 md:start-1 md:w-14"
+              class="tabs__indicator inset-y-(--nest-inset) start-(--nest-inset) h-auto w-11 md:w-14"
             />
             <For each={pages()}>
               {(p) => (
@@ -74,13 +74,16 @@ export function TopBar() {
           </Tabs.List>
         </div>
       </Tabs>
-      <div class="tabs__list-container flex justify-self-end p-0.5 md:p-1">
+      <div class={`tabs__list-container flex justify-self-end p-(--nest-inset) ${INSET}`}>
         <Queue class={CELL} />
         <AccountMenu class={CELL} />
       </div>
     </header>
   );
 }
+
+/** The header pills sit their segments 2px inside on a phone, 4px on desktop. */
+const INSET = "[--nest-inset:--spacing(0.5)] md:[--nest-inset:--spacing(1)]";
 
 /** A control in the header's right-hand pill: a tab's height, with a muted icon like an unselected tab. */
 const CELL =

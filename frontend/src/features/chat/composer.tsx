@@ -186,7 +186,7 @@ export function Composer(props: {
           <Mentions query={mention()!} onPick={mentionPick} onClose={() => setMention(undefined)} />
         </Loading>
       </Show>
-      <div class="rounded-xl border border-border bg-surface p-1.5 focus-within:border-foreground/30">
+      <div class="border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30">
         <Show when={attachments().length}>
           <div class="flex flex-wrap gap-1.5 p-1">
             <For each={attachments()}>
@@ -276,6 +276,7 @@ export function Composer(props: {
               <Button
                 type="submit"
                 label="Send"
+                class="rounded-full!"
                 disabled={(!text().trim() && !attachments().length) || !model() || uploading()}
                 onPointerDown={(e: PointerEvent) => e.preventDefault()}
               >
@@ -285,6 +286,7 @@ export function Composer(props: {
           >
             <Button
               label="Stop"
+              class="rounded-full!"
               onClick={() => props.conversation && stop.mutate(props.conversation.id)}
             >
               <Icon of={Square} class="fill-current" />
