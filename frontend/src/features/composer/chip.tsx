@@ -12,8 +12,8 @@ type ChipProps = {
   text?: JSX.Element;
   icon?: JSX.Element;
   active?: boolean;
-  /** Phones keep a small anchored popover rather than a sheet. */
-  floating?: boolean;
+  /** Chips beside full-height controls, such as the actions row, match them. */
+  size?: "md" | "sm";
   class?: string;
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   children: (close: () => void) => JSX.Element;
@@ -24,7 +24,6 @@ export function Chip(props: ChipProps) {
   return (
     <Popup
       title={props.label}
-      floating={props.floating}
       class={props.class}
       footer={props.footer}
       trigger={(p) => (
@@ -34,7 +33,8 @@ export function Chip(props: ChipProps) {
           aria-label={props.text ? undefined : props.label}
           title={props.text ? undefined : props.label}
           class={[
-            "button button--sm shrink-0 gap-1.5 [&_svg]:size-4",
+            "button shrink-0 gap-1.5 [&_svg]:size-4",
+            `button--${props.size ?? "sm"}`,
             props.active ? "button--primary" : "button--secondary",
             { "button--icon-only": !props.text },
           ]}
@@ -68,12 +68,10 @@ export function Choice(props: {
       aria-pressed={props.on ? "true" : "false"}
       class="flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 pointer-coarse:min-h-11"
     >
-      <span class="min-w-0 flex-1">
-        {props.children}
-        <Show when={props.on}>
-          <Icon of={Check} class="ml-2 inline" />
-        </Show>
-      </span>
+      <span class="min-w-0 flex-1">{props.children}</span>
+      <Show when={props.on}>
+        <Icon of={Check} class="shrink-0" />
+      </Show>
       <Show when={props.hint}>
         <span class="shrink-0 text-xs text-muted tabular-nums">{props.hint}</span>
       </Show>

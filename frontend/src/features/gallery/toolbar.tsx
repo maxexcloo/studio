@@ -115,7 +115,6 @@ export function Toolbar(props: {
           <Show when={desktop()}>
             <Button
               variant="ghost"
-              size="sm"
               label="Zoom Out"
               disabled={zoom() === 0}
               onClick={() => choose(props.kind, { tile: TILES[zoom() - 1] })}
@@ -134,7 +133,6 @@ export function Toolbar(props: {
             />
             <Button
               variant="ghost"
-              size="sm"
               label="Zoom In"
               disabled={zoom() === TILES.length - 1}
               onClick={() => choose(props.kind, { tile: TILES[zoom() + 1] })}

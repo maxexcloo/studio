@@ -86,15 +86,40 @@ export function Unfinished() {
         `${count(maintenance.data.unfinished, "item")} waiting or running for everyone`
       }
       action={
-        <Segmented
-          label="Show"
-          value={status()}
-          onChange={setStatus}
-          options={[
-            { value: "waiting", label: "Waiting" },
-            { value: "failed", label: "Failed" },
-          ]}
-        />
+        <div class="flex items-center gap-2">
+          <Show when={shown().length > 1}>
+            <Show
+              when={status() === "failed"}
+              fallback={
+                <Button
+                  variant="secondary"
+                  onClick={() => act.mutate({ action: "stop", ids: ids() })}
+                >
+                  Stop All
+                </Button>
+              }
+            >
+              <Button
+                variant="secondary"
+                onClick={() => act.mutate({ action: "retry", ids: ids() })}
+              >
+                Retry All
+              </Button>
+              <Button variant="ghost" onClick={() => act.mutate({ action: "clear", ids: ids() })}>
+                Clear All
+              </Button>
+            </Show>
+          </Show>
+          <Segmented
+            label="Show"
+            value={status()}
+            onChange={setStatus}
+            options={[
+              { value: "waiting", label: "Waiting" },
+              { value: "failed", label: "Failed" },
+            ]}
+          />
+        </div>
       }
     >
       <Preview items={shown()} limit={6} fallback={<Empty>Nothing here.</Empty>}>
@@ -138,37 +163,6 @@ export function Unfinished() {
           </div>
         )}
       </Preview>
-      <Show when={shown().length > 1}>
-        <div class="flex justify-end gap-2 py-3">
-          <Show
-            when={status() === "failed"}
-            fallback={
-              <Button
-                size="sm"
-                variant="danger"
-                onClick={() => act.mutate({ action: "stop", ids: ids() })}
-              >
-                Stop All
-              </Button>
-            }
-          >
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => act.mutate({ action: "retry", ids: ids() })}
-            >
-              Retry All
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => act.mutate({ action: "clear", ids: ids() })}
-            >
-              Clear All
-            </Button>
-          </Show>
-        </div>
-      </Show>
     </Group>
   );
 }

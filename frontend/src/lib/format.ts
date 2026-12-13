@@ -6,16 +6,20 @@ const weekday = new Intl.DateTimeFormat("en-AU", {
     month: "short",
   }),
   date = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short" }),
-  dateYear = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" }),
+  weekdayYear = new Intl.DateTimeFormat("en-AU", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }),
   time = new Intl.DateTimeFormat("en-AU", { hour: "numeric", minute: "2-digit" });
 
-/** "Today", "Yesterday", "Sun 6 Dec", or "6 Dec 2025" in other years. */
+/** "Today", "Yesterday", "Sun, 6 Dec", or "Sat, 6 Dec 2025" in other years. */
 export function dayLabel(t: number) {
   const diff = Math.round((day(Date.now()) - day(t)) / 86_400_000);
   if (diff === 0) return "Today";
   if (diff === 1) return "Yesterday";
-  if (diff < 7) return weekday.format(t);
-  return (new Date(t).getFullYear() === new Date().getFullYear() ? date : dateYear).format(t);
+  return (new Date(t).getFullYear() === new Date().getFullYear() ? weekday : weekdayYear).format(t);
 }
 export const timeLabel = (t: number) => time.format(t);
 /** "6 Dec". */
