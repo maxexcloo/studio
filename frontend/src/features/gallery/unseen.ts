@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import { useMediaList } from "../../queries/media";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { page } from "../shell/pages";
-import { activeCount, choices, filterOf, transient, type Kind } from "./state";
+import { activeCount, choices, transient, type Kind } from "./state";
 
 /**
  * The newest results the account has not had in view: later than its last-seen time, which moves
@@ -11,7 +11,8 @@ import { activeCount, choices, filterOf, transient, type Kind } from "./state";
  */
 export function useUnseen(kind: () => Kind) {
   const c = () => choices(kind());
-  const list = useMediaList(() => filterOf(kind(), c(), transient(kind())));
+  // Always the plain list's query: following the view's query here hangs the page on entering Review.
+  const list = useMediaList(() => ({ kind: kind(), sort: "newest" }));
   const prefs = usePreferences();
   const save = useSavePreferences();
   const [atTop, setAtTop] = createSignal(true, { ownedWrite: true });
