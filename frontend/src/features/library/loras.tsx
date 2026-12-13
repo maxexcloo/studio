@@ -115,52 +115,54 @@ export function Loras() {
       >
         {count(shown().length, "LoRA")}
       </Heading>
-      <Rows>
-        <For
-          each={shown()}
-          fallback={
-            <Empty class="col-span-full">
-              {q().trim()
-                ? "No LoRAs match."
-                : {
-                    installed: "No LoRAs installed yet.",
-                    available: "No LoRAs available.",
-                    outdated: "Every LoRA is up to date.",
-                  }[view()]}
-            </Empty>
-          }
-        >
-          {(l) => (
-            <RecordRow
-              name={l.name}
-              flags={l.uncensored ? ["Uncensored"] : []}
-              cover={dataOf(l).cover}
-              meta={meta(l)}
-              onOpen={() => openEditor({ entry: l })}
-              trailing={l.installed ? <Rating name={l.id} /> : undefined}
-              menu={menu(l, [
-                ...(dataOf(l).triggers?.length
-                  ? [
-                      {
-                        label: "Copy Trigger Words",
-                        onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
-                      },
-                    ]
-                  : []),
-                { label: "Test…", disabled: !l.installed, onSelect: () => setTesting(l) },
-                ...(dataOf(l).source
-                  ? [
-                      {
-                        label: "Open Source Page",
-                        onSelect: () => open(dataOf(l).source, "_blank", "noreferrer"),
-                      },
-                    ]
-                  : []),
-              ])}
-            />
-          )}
-        </For>
-      </Rows>
+      <Show
+        when={shown().length}
+        fallback={
+          <Empty>
+            {q().trim()
+              ? "No LoRAs match."
+              : {
+                  installed: "No LoRAs installed yet.",
+                  available: "No LoRAs available.",
+                  outdated: "Every LoRA is up to date.",
+                }[view()]}
+          </Empty>
+        }
+      >
+        <Rows>
+          <For each={shown()}>
+            {(l) => (
+              <RecordRow
+                name={l.name}
+                flags={l.uncensored ? ["Uncensored"] : []}
+                cover={dataOf(l).cover}
+                meta={meta(l)}
+                onOpen={() => openEditor({ entry: l })}
+                trailing={l.installed ? <Rating name={l.id} /> : undefined}
+                menu={menu(l, [
+                  ...(dataOf(l).triggers?.length
+                    ? [
+                        {
+                          label: "Copy Trigger Words",
+                          onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
+                        },
+                      ]
+                    : []),
+                  { label: "Test…", disabled: !l.installed, onSelect: () => setTesting(l) },
+                  ...(dataOf(l).source
+                    ? [
+                        {
+                          label: "Open Source Page",
+                          onSelect: () => open(dataOf(l).source, "_blank", "noreferrer"),
+                        },
+                      ]
+                    : []),
+                ])}
+              />
+            )}
+          </For>
+        </Rows>
+      </Show>
       <Show when={testing()}>
         {(l) => <LoraTest lora={l()} onClose={() => setTesting(undefined)} />}
       </Show>

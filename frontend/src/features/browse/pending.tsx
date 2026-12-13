@@ -18,7 +18,6 @@ export function Pending(props: {
       }
     >
       <Empty
-        class="py-16"
         action={
           <Button variant="secondary" onClick={() => void props.query.refetch()}>
             Try Again

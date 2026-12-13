@@ -34,7 +34,7 @@ export function Past() {
   const [confirming, setConfirming] = createSignal(false);
   const week = () => past.data.pages[0].week;
   return (
-    <div class="mx-auto max-w-5xl space-y-3 px-(--page-inset) pb-8">
+    <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col space-y-3 px-(--page-inset) pb-8">
       <div class="space-y-0.5 py-1">
         <p class="text-sm tabular-nums">
           This week: Made {week().made} · Decided {week().decided} · Kept {week().kept}
@@ -61,53 +61,52 @@ export function Past() {
           Delete All Discards
         </Button>
       </div>
-      <div class="grid grid-cols-3 gap-1 md:grid-cols-6">
-        <For
-          each={results()}
-          fallback={<Empty class="col-span-full">Nothing here this week.</Empty>}
-        >
-          {(r) => (
-            <div class="group relative aspect-square overflow-hidden rounded-sm bg-default">
-              <button
-                type="button"
-                aria-label={r.prompt}
-                onClick={() => navigate(viewerPath({ id: r.mediaId, kind: r.kind }))}
-                class="size-full outline-none focus-visible:status-focused"
-              >
-                <img
-                  src={thumbUrl({ id: r.mediaId })}
-                  alt=""
-                  loading="lazy"
-                  class={["size-full object-cover", { "opacity-50": r.choice === "pass" }]}
-                />
-              </button>
-              <Show when={r.choice === "like"}>
-                <Icon
-                  of={LIKE}
-                  class="pointer-events-none absolute bottom-1 left-1 fill-white text-white"
-                />
-              </Show>
-              <Show when={r.hidden}>
-                <Icon
-                  of={DISLIKE}
-                  class="pointer-events-none absolute bottom-1 left-1 text-white"
-                />
-              </Show>
-              <Show when={r.choice === "pass"}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  label="Keep"
-                  class="absolute top-0 right-0 bg-transparent! text-white drop-shadow md:top-1 md:right-1 md:bg-black/50! md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                  onClick={() => accept.mutate(r.mediaId)}
+      <Show when={results().length} fallback={<Empty>Nothing here this week.</Empty>}>
+        <div class="grid grid-cols-3 gap-1 md:grid-cols-6">
+          <For each={results()}>
+            {(r) => (
+              <div class="group relative aspect-square overflow-hidden rounded-sm bg-default">
+                <button
+                  type="button"
+                  aria-label={r.prompt}
+                  onClick={() => navigate(viewerPath({ id: r.mediaId, kind: r.kind }))}
+                  class="size-full outline-none focus-visible:status-focused"
                 >
-                  <Icon of={Check} />
-                </Button>
-              </Show>
-            </div>
-          )}
-        </For>
-      </div>
+                  <img
+                    src={thumbUrl({ id: r.mediaId })}
+                    alt=""
+                    loading="lazy"
+                    class={["size-full object-cover", { "opacity-50": r.choice === "pass" }]}
+                  />
+                </button>
+                <Show when={r.choice === "like"}>
+                  <Icon
+                    of={LIKE}
+                    class="pointer-events-none absolute bottom-1 left-1 fill-white text-white"
+                  />
+                </Show>
+                <Show when={r.hidden}>
+                  <Icon
+                    of={DISLIKE}
+                    class="pointer-events-none absolute bottom-1 left-1 text-white"
+                  />
+                </Show>
+                <Show when={r.choice === "pass"}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label="Keep"
+                    class="absolute top-0 right-0 bg-transparent! text-white drop-shadow md:top-1 md:right-1 md:bg-black/50! md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                    onClick={() => accept.mutate(r.mediaId)}
+                  >
+                    <Icon of={Check} />
+                  </Button>
+                </Show>
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
       <Show when={past.hasNextPage}>
         <div class="flex justify-center">
           <Button

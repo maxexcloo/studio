@@ -169,85 +169,85 @@ export function Models() {
       <Show when={cards().length}>
         <Heading>{count(cards().length, "Model")}</Heading>
       </Show>
-      <Rows>
-        <For
-          each={cards()}
-          fallback={
-            <Empty class="col-span-full">
-              {q().trim() || FACETS.some((f) => filters()[f])
-                ? "No models match."
-                : "No models yet."}
-            </Empty>
-          }
-        >
-          {(m) => (
-            <RecordRow
-              name={modelName(names.data, m.id)}
-              flags={m.pinned ? ["Pinned"] : []}
-              meta={[kindOf(m), familyOf(m.id), guideOf(m.id), usedOf(m.id)]
-                .filter(Boolean)
-                .join(" · ")}
-              onOpen={() => editModel(m)}
-              trailing={
-                <Show when={m.state && STATE[m.state]}>
-                  {(s) => <span class={["chip chip--sm shrink-0", s()[1]]}>{s()[0]}</span>}
-                </Show>
-              }
-              menu={[
-                ...(output(m)
-                  ? [
-                      {
-                        label: "Use in Composer",
-                        onSelect: () => {
-                          useModelInComposer(output(m)!, m.id);
-                          navigate("/create");
+      <Show
+        when={cards().length}
+        fallback={
+          <Empty>
+            {q().trim() || FACETS.some((f) => filters()[f]) ? "No models match." : "No models yet."}
+          </Empty>
+        }
+      >
+        <Rows>
+          <For each={cards()}>
+            {(m) => (
+              <RecordRow
+                name={modelName(names.data, m.id)}
+                flags={m.pinned ? ["Pinned"] : []}
+                meta={[kindOf(m), familyOf(m.id), guideOf(m.id), usedOf(m.id)]
+                  .filter(Boolean)
+                  .join(" · ")}
+                onOpen={() => editModel(m)}
+                trailing={
+                  <Show when={m.state && STATE[m.state]}>
+                    {(s) => <span class={["chip chip--sm shrink-0", s()[1]]}>{s()[0]}</span>}
+                  </Show>
+                }
+                menu={[
+                  ...(output(m)
+                    ? [
+                        {
+                          label: "Use in Composer",
+                          onSelect: () => {
+                            useModelInComposer(output(m)!, m.id);
+                            navigate("/create");
+                          },
                         },
-                      },
-                    ]
-                  : []),
-                { label: "Edit", onSelect: () => editModel(m) },
-                { label: "Guide…", onSelect: () => setGuiding(m.id) },
-                {
-                  label: "Load",
-                  divider: true,
-                  disabled: m.state === "resident",
-                  onSelect: () => act.mutate({ name: m.id, action: "load" }),
-                },
-                {
-                  label: "Park",
-                  disabled: m.state !== "resident",
-                  onSelect: () => act.mutate({ name: m.id, action: "park" }),
-                },
-                {
-                  label: "Unload",
-                  disabled: m.state !== "resident" && m.state !== "parked",
-                  onSelect: () => act.mutate({ name: m.id, action: "unload" }),
-                },
-                {
-                  label: m.pinned ? "Unpin" : "Pin",
-                  onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
-                },
-                ...(entryOf(m.id)
-                  ? [
-                      {
-                        label: "Edit Radiance…",
-                        divider: true,
-                        onSelect: () =>
-                          setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
-                      },
-                      {
-                        label: "Remove from Radiance",
-                        danger: true,
-                        onSelect: () => setRemoving(m.id),
-                      },
-                    ]
-                  : []),
-                { label: "Radiance Card…", divider: !entryOf(m.id), onSelect: () => setCard(m) },
-              ]}
-            />
-          )}
-        </For>
-      </Rows>
+                      ]
+                    : []),
+                  { label: "Edit", onSelect: () => editModel(m) },
+                  { label: "Guide…", onSelect: () => setGuiding(m.id) },
+                  {
+                    label: "Load",
+                    divider: true,
+                    disabled: m.state === "resident",
+                    onSelect: () => act.mutate({ name: m.id, action: "load" }),
+                  },
+                  {
+                    label: "Park",
+                    disabled: m.state !== "resident",
+                    onSelect: () => act.mutate({ name: m.id, action: "park" }),
+                  },
+                  {
+                    label: "Unload",
+                    disabled: m.state !== "resident" && m.state !== "parked",
+                    onSelect: () => act.mutate({ name: m.id, action: "unload" }),
+                  },
+                  {
+                    label: m.pinned ? "Unpin" : "Pin",
+                    onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
+                  },
+                  ...(entryOf(m.id)
+                    ? [
+                        {
+                          label: "Edit Radiance…",
+                          divider: true,
+                          onSelect: () =>
+                            setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
+                        },
+                        {
+                          label: "Remove from Radiance",
+                          danger: true,
+                          onSelect: () => setRemoving(m.id),
+                        },
+                      ]
+                    : []),
+                  { label: "Radiance Card…", divider: !entryOf(m.id), onSelect: () => setCard(m) },
+                ]}
+              />
+            )}
+          </For>
+        </Rows>
+      </Show>
       <Show when={card()}>
         {(m) => (
           <Modal

@@ -116,7 +116,7 @@ export function Comparisons(props: { kind: Kind }) {
     </div>
   );
   return (
-    <div class="space-y-4">
+    <div class="flex flex-1 flex-col space-y-4">
       <div class="px-2 md:px-0">
         <Segmented label="Show" value={show()} onChange={setShow} options={SHOWS} />
       </div>

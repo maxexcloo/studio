@@ -52,76 +52,78 @@ export function People() {
         </Button>
       </Toolbar>
       <Heading>{count(shown().length, "Person", "People")}</Heading>
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        <For
-          each={shown()}
-          fallback={
-            <Empty class="col-span-full">
-              {q().trim() || filter() === "short"
-                ? "No people match."
-                : "No people yet. Add one, then use them in the composer."}
-            </Empty>
-          }
-        >
-          {(p) => {
-            const images = () => dataOf(p).referenceIds ?? [];
-            return (
-              <div class="relative overflow-hidden rounded-lg bg-surface">
-                <Show
-                  when={images()[0]}
-                  fallback={
-                    <span class="grid aspect-square place-items-center bg-default text-muted">
-                      <Icon of={User} class="size-8" />
+      <Show
+        when={shown().length}
+        fallback={
+          <Empty>
+            {q().trim() || filter() === "short"
+              ? "No people match."
+              : "No people yet. Add one, then use them in the composer."}
+          </Empty>
+        }
+      >
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <For each={shown()}>
+            {(p) => {
+              const images = () => dataOf(p).referenceIds ?? [];
+              return (
+                <div class="relative overflow-hidden rounded-lg bg-surface">
+                  <Show
+                    when={images()[0]}
+                    fallback={
+                      <span class="grid aspect-square place-items-center bg-default text-muted">
+                        <Icon of={User} class="size-8" />
+                      </span>
+                    }
+                  >
+                    {(cover) => (
+                      <button
+                        class="block w-full"
+                        aria-label={`Preview ${p.name}`}
+                        onClick={() => setPreview(p)}
+                      >
+                        <img
+                          src={thumbUrl({ id: cover() })}
+                          alt=""
+                          loading="lazy"
+                          class="aspect-square w-full object-cover object-top"
+                        />
+                      </button>
+                    )}
+                  </Show>
+                  <button class="block w-full text-left" onClick={() => openEditor({ entry: p })}>
+                    <span class="block space-y-0.5 p-3">
+                      <span class="block truncate text-base md:text-sm">{p.name}</span>
+                      <span class="block truncate text-xs text-muted">
+                        {p.description || "No description"}
+                      </span>
+                      <span class="block text-xs text-muted">
+                        {images().length} images
+                        {missing(images().length)
+                          ? ` · ${missing(images().length)} more would help`
+                          : ""}
+                      </span>
                     </span>
-                  }
-                >
-                  {(cover) => (
-                    <button
-                      class="block w-full"
-                      aria-label={`Preview ${p.name}`}
-                      onClick={() => setPreview(p)}
-                    >
-                      <img
-                        src={thumbUrl({ id: cover() })}
-                        alt=""
-                        loading="lazy"
-                        class="aspect-square w-full object-cover object-top"
-                      />
-                    </button>
-                  )}
-                </Show>
-                <button class="block w-full text-left" onClick={() => openEditor({ entry: p })}>
-                  <span class="block space-y-0.5 p-3">
-                    <span class="block truncate text-base md:text-sm">{p.name}</span>
-                    <span class="block truncate text-xs text-muted">
-                      {p.description || "No description"}
-                    </span>
-                    <span class="block text-xs text-muted">
-                      {images().length} images
-                      {missing(images().length)
-                        ? ` · ${missing(images().length)} more would help`
-                        : ""}
-                    </span>
-                  </span>
-                </button>
-                <Menu
-                  label={`${p.name} Actions`}
-                  trigger={(t) => (
-                    <button
-                      {...t}
-                      aria-label={`More for ${p.name}`}
-                      class="absolute top-2 right-2 grid size-9 place-items-center rounded-full bg-black/60 text-white"
-                    >
-                      <Icon of={Ellipsis} />
-                    </button>
-                  )}
-                  items={menu(p)}
-                />
-              </div>
-            );
-          }}
-        </For>
-      </div>
+                  </button>
+                  <Menu
+                    label={`${p.name} Actions`}
+                    trigger={(t) => (
+                      <button
+                        {...t}
+                        aria-label={`More for ${p.name}`}
+                        class="absolute top-2 right-2 grid size-9 place-items-center rounded-full bg-black/60 text-white"
+                      >
+                        <Icon of={Ellipsis} />
+                      </button>
+                    )}
+                    items={menu(p)}
+                  />
+                </div>
+              );
+            }}
+          </For>
+        </div>
+      </Show>
       <Modal
         open={!!preview()}
         onOpenChange={(o) => !o && setPreview(undefined)}

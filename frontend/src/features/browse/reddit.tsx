@@ -144,7 +144,7 @@ export default function Reddit() {
           </Button>
         </Show>
       </div>
-      <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-6 md:px-6">
+      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-6 md:px-6">
         <Show
           when={!listing.isPending && !listing.isError}
           fallback={<Pending what="Reddit" query={listing} />}

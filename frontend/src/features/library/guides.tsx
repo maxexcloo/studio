@@ -42,32 +42,30 @@ export function Guides() {
       <Show when={shown().length}>
         <Heading>{count(shown().length, "Guide")}</Heading>
       </Show>
-      <Rows>
-        <For
-          each={shown()}
-          fallback={
-            <Empty class="col-span-full">
-              {q().trim() ? "No guides match." : "No guides yet."}
-            </Empty>
-          }
-        >
-          {(g) => (
-            <RecordRow
-              name={g.name}
-              meta={g.description || dataOf(g).instruction?.slice(0, 80)}
-              onOpen={() => openEditor({ entry: g })}
-              menu={menu(g)}
-              trailing={
-                <span class="shrink-0 text-xs text-muted" title={used(g.id).join(", ")}>
-                  {used(g.id).length
-                    ? `${used(g.id).length} ${used(g.id).length === 1 ? "Model" : "Models"}`
-                    : "No Models"}
-                </span>
-              }
-            />
-          )}
-        </For>
-      </Rows>
+      <Show
+        when={shown().length}
+        fallback={<Empty>{q().trim() ? "No guides match." : "No guides yet."}</Empty>}
+      >
+        <Rows>
+          <For each={shown()}>
+            {(g) => (
+              <RecordRow
+                name={g.name}
+                meta={g.description || dataOf(g).instruction?.slice(0, 80)}
+                onOpen={() => openEditor({ entry: g })}
+                menu={menu(g)}
+                trailing={
+                  <span class="shrink-0 text-xs text-muted" title={used(g.id).join(", ")}>
+                    {used(g.id).length
+                      ? `${used(g.id).length} ${used(g.id).length === 1 ? "Model" : "Models"}`
+                      : "No Models"}
+                  </span>
+                }
+              />
+            )}
+          </For>
+        </Rows>
+      </Show>
     </>
   );
 }

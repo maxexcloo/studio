@@ -23,7 +23,7 @@ export function Projects() {
   const location = useLocation();
   const open = () => Number(location.pathname.split("/")[3]) || undefined;
   return (
-    <div class="mx-auto max-w-5xl space-y-3 px-(--page-inset) pb-8">
+    <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col space-y-3 px-(--page-inset) pb-8">
       <div class="flex items-center gap-2 py-1">
         <p class="flex-1 text-sm text-muted">Dream takes turns between your enabled projects.</p>
         <Button size="sm" onClick={() => setEditing("new")}>
@@ -31,14 +31,16 @@ export function Projects() {
           New Project
         </Button>
       </div>
-      <div class="grid gap-3 md:grid-cols-2">
-        <For
-          each={projects.data}
-          fallback={<Empty>No projects yet. A project tells Dream what to explore.</Empty>}
-        >
-          {(p) => <ProjectCard project={p} onEdit={() => setEditing(p)} />}
-        </For>
-      </div>
+      <Show
+        when={projects.data.length}
+        fallback={<Empty>No projects yet. A project tells Dream what to explore.</Empty>}
+      >
+        <div class="grid gap-3 md:grid-cols-2">
+          <For each={projects.data}>
+            {(p) => <ProjectCard project={p} onEdit={() => setEditing(p)} />}
+          </For>
+        </div>
+      </Show>
       <ProjectSheet id={open()} onEdit={setEditing} />
       <ProjectForm project={editing()} onClose={() => setEditing(undefined)} />
     </div>

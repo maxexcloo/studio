@@ -6,6 +6,7 @@ import { useRestart } from "../../../queries/admin";
 import { useAppSettings, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
+import { Empty } from "../../../ui/empty";
 import { Icon } from "../../../ui/icon";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
@@ -101,10 +102,7 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
           </Row>
         </Group>
       </Show>
-      <For
-        each={groups()}
-        fallback={<p class="py-8 text-center text-sm text-muted">No settings match.</p>}
-      >
+      <For each={groups()} fallback={<Empty>No settings match.</Empty>}>
         {(g) => (
           <Group title={g.group}>
             <For each={g.list}>{(s) => <Setting setting={s} choices={choices().get(s.key)} />}</For>

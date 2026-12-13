@@ -90,9 +90,9 @@ export default function Settings() {
             {(s) => (
               <div
                 ref={body}
-                class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pt-4 pb-(--safe-bottom) md:pt-0"
+                class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain pt-4 pb-(--safe-bottom) md:pt-0"
               >
-                <Page width="reading" class="space-y-6">
+                <Page width="reading" class="flex flex-1 flex-col space-y-6">
                   <h2 class="hidden px-4 text-lg font-medium md:block">{s.title}</h2>
                   <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
                     <Guard what={s.title}>
