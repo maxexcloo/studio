@@ -73,8 +73,8 @@ export function Dock() {
     if (!expanded() || form.contains(target) || above(target)) return;
     if (form.querySelector("[aria-expanded='true']")) return;
     close(false);
-    // The press that collapses the dock does nothing else, such as opening the tile under it.
-    swallowClick();
+    // The press that collapses the dock doesn't open the tile under it; header and toolbar controls still act.
+    if (target.closest("[data-id]")) swallowClick();
   };
   document.addEventListener("pointerdown", onPointerDown);
   onCleanup(() => document.removeEventListener("pointerdown", onPointerDown));
