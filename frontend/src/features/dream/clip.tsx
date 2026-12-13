@@ -4,6 +4,7 @@ import { createEffect, createSignal, onCleanup, onSettled } from "solid-js";
 import { fileUrl, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
+import { page } from "../shell/pages";
 import { prefs, savePrefs } from "./state";
 
 const round = "grid size-11 place-items-center rounded-full bg-scrim text-white";
@@ -11,7 +12,7 @@ const round = "grid size-11 place-items-center rounded-full bg-scrim text-white"
 /**
  * The shown take's video, with Play or Pause, sound and a progress bar to seek by. Switching
  * takes keeps the playhead, so takes play in step; sound follows the remembered mute; the clip
- * pauses while the page is hidden and plays on when it returns.
+ * pauses while the page is hidden, and when another page shows, and plays on when the tab returns.
  */
 export function Clip(props: { media: StoreMedia }) {
   let video!: HTMLVideoElement;
@@ -34,6 +35,10 @@ export function Clip(props: { media: StoreMedia }) {
     },
   );
   onCleanup(() => video.pause());
+  // The pager keeps Dream mounted while another page shows.
+  createEffect(page, (p) => {
+    if (p !== "dream") video.pause();
+  });
   onSettled(() => {
     let resume = false;
     const visibility = () => {

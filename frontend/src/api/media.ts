@@ -12,7 +12,7 @@ export const fileUrl = (m: Pick<StoreMedia, "id">) =>
 export const displayUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/file", { ...params(m), query: { size: "display" } });
 export const posterUrl = (m: Pick<StoreMedia, "id">) =>
-  api.url("GET /api/media/{id}/frame", params(m));
+  api.url("GET /api/media/{id}/frame", { ...params(m), query: { at: "0" } });
 const placeholders = new Map<string, string>();
 /** An item's ThumbHash as an image URL, or none until Studio has made one. */
 export function placeholderUrl(m: Pick<StoreMedia, "thumbhash">) {

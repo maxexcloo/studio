@@ -120,6 +120,22 @@ export function slideContent(
         e.content.appendImage();
       });
   });
+  // A picture that fails keeps its thumbnail and loads again until the server is back.
+  viewer.addFilter("contentErrorElement", (_el, content) =>
+    Object.assign(document.createElement("img"), {
+      src: content.data.msrc ?? "",
+      className: "size-full object-contain",
+    }),
+  );
+  viewer.on("loadError", ({ content }) => {
+    if (!content.isImageContent()) return;
+    const timer = setTimeout(() => {
+      content.element?.remove();
+      content.isAttached = false;
+      content.load(false, true);
+    }, 5000);
+    viewer.on("destroy", () => clearTimeout(timer));
+  });
   viewer.addFilter("thumbEl", (el, _data, i) => {
     const img = document.querySelector<HTMLElement>(`[data-id="${items()[i].id}"] img`),
       r = img?.getBoundingClientRect();
