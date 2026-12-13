@@ -25,6 +25,7 @@ import { Duplicates } from "./model-duplicates";
 import {
   FACETS,
   kindOf,
+  ModelFilterChips,
   ModelFilters,
   output,
   RadianceCard,
@@ -177,6 +178,10 @@ export function Models() {
           ]}
         />
       </Toolbar>
+      <ModelFilterChips
+        filters={filters()}
+        onFilter={(f, v) => setFilters((all) => ({ ...all, [f]: v }))}
+      />
       <Pending directories={["models"]} />
       <Show when={cards().length}>
         <Heading>{count(cards().length, "Model")}</Heading>
