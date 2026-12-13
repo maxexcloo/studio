@@ -66,23 +66,25 @@ export function Messages(props: { id: string }) {
                 Earlier messages are outside this model's context
               </div>
             </Show>
-            <Switch>
-              <Match when={m.role === "user"}>
-                <Mine id={props.id} message={m} model={model()} busy={running()} />
-              </Match>
-              <Match when={m.role === "assistant"}>
-                <Reply
-                  id={props.id}
-                  message={m}
-                  results={results()}
-                  text={replyText(m.turn)}
-                  model={model()}
-                  ends={lastOfTurn(m) && !(running() && m.turn === lastTurn())}
-                  last={m.turn === lastTurn()}
-                  busy={running()}
-                />
-              </Match>
-            </Switch>
+            <div data-message={m.id}>
+              <Switch>
+                <Match when={m.role === "user"}>
+                  <Mine id={props.id} message={m} model={model()} busy={running()} />
+                </Match>
+                <Match when={m.role === "assistant"}>
+                  <Reply
+                    id={props.id}
+                    message={m}
+                    results={results()}
+                    text={replyText(m.turn)}
+                    model={model()}
+                    ends={lastOfTurn(m) && !(running() && m.turn === lastTurn())}
+                    last={m.turn === lastTurn()}
+                    busy={running()}
+                  />
+                </Match>
+              </Switch>
+            </div>
           </>
         )}
       </For>

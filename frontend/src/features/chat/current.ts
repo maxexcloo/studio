@@ -5,10 +5,11 @@ import { persisted } from "../../lib/persisted";
 
 /** The open conversation; "new" is a chat not yet started, unset opens the latest. */
 export const [current, setCurrent] = createSignal<string>();
-/** The last model picked, and each conversation's unsent draft. */
+/** The last model picked, each conversation's unsent draft, and what each was last seen at: its update time and last message. */
 export const [chatPrefs, saveChatPrefs] = persisted("chat", {
   model: "",
   drafts: {} as Record<string, string>,
+  read: {} as Record<string, { at: number; message: number }>,
 });
 export const saveDraft = (id: string, text: string) =>
   saveChatPrefs({ drafts: { ...chatPrefs.drafts, [id]: text } });

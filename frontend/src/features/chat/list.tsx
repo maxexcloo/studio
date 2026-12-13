@@ -32,6 +32,7 @@ import {
   setSelecting,
   toggleSelected,
 } from "./selection";
+import { isUnread } from "./unread";
 
 /** A conversation's menu, shared by its list row and the thread header. */
 export function chatMenu(c: ChatConversation, navigate: (to: string) => void): MenuItem[] {
@@ -194,7 +195,18 @@ function Rows(props: { q: string; open?: string }) {
               </Show>
               <span class="flex min-w-0 flex-1 flex-col">
                 <span class="flex w-full items-baseline gap-2">
-                  <span class="min-w-0 flex-1 truncate text-base md:text-sm">{c.title}</span>
+                  <span
+                    class={[
+                      "min-w-0 flex-1 truncate text-base md:text-sm",
+                      { "font-semibold": isUnread(c) },
+                    ]}
+                  >
+                    {c.title}
+                  </span>
+                  <Show when={isUnread(c)}>
+                    <span class="size-2 shrink-0 self-center rounded-full bg-brand" />
+                    <span class="sr-only">Unread</span>
+                  </Show>
                   <span class="text-xs text-muted tabular-nums">{when(c.updatedAt)}</span>
                 </span>
                 <span class="truncate text-xs text-muted">
