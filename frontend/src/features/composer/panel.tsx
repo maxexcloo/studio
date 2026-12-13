@@ -25,7 +25,7 @@ import { RecentChip } from "./recent";
 import { ReferencesChip } from "./references";
 import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
 import { SizeChip } from "./size-chip";
-import { error, label, sent, useGenerate } from "./submit";
+import { error, label, sent, useCount, useGenerate } from "./submit";
 
 /** "≈ 25 s · 2 Credits" before spending. */
 function Estimate(props: { job: StudioRequest<"POST /api/estimate"> }) {
@@ -52,7 +52,8 @@ function Estimate(props: { job: StudioRequest<"POST /api/estimate"> }) {
  */
 export default function Panel(props: { flush?: boolean; onSent: () => void }) {
   const me = useMe(),
-    gen = useGenerate();
+    gen = useGenerate(),
+    count = useCount();
   const caps = () => gen.current()?.caps;
   const [undo, setUndo] = createSignal<{ run: () => void; at: number } | null>(null);
   const undoable = createMemo(() => {
@@ -197,7 +198,7 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
             when={sent()}
             fallback={
               <>
-                {label(draft(), gen.current(), !desktop())}
+                {label(draft(), gen.current(), !desktop(), count())}
                 <Icon of={ArrowUp} />
               </>
             }

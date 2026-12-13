@@ -76,19 +76,26 @@ export const useAppSettings = () =>
 export const useDeployment = () => useQuery(() => queries.deployment());
 /** Settings › Defaults as an administrator saved it, for everyone. */
 export const useStudioDefaults = () => useQuery(() => composerQueries.work());
-/** The defaults new work starts with: the account's own models over Studio's. */
+const OVERRIDES = [
+  "editModel",
+  "imageCount",
+  "imageModel",
+  "textModel",
+  "videoModel",
+  "videoSeconds",
+] as const;
+/** The defaults new work starts with: the account's own choices over Studio's. */
 export function useWorkDefaults() {
   const preferences = usePreferences();
   return useQuery(() => ({
     ...composerQueries.work(),
     select: (work) => {
-      const own = preferences.data;
-      return {
-        ...work,
-        editModel: own?.editModel || work.editModel,
-        imageModel: own?.imageModel || work.imageModel,
-        videoModel: own?.videoModel || work.videoModel,
-      };
+      const merged = { ...work };
+      for (const key of OVERRIDES) {
+        const own = preferences.data?.[key];
+        if (own) Object.assign(merged, { [key]: own });
+      }
+      return merged;
     },
   }));
 }

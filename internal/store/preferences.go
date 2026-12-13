@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -17,15 +16,12 @@ type Preferences struct {
 	// Enhance is the Improve Prompt style that rewrites the account's prompts before they run,
 	// unless a run chooses its own; unset or off sends them as written.
 	Enhance string `json:"enhance,omitempty"`
-	// EditModel, ImageModel and VideoModel are the account's own default models; unset or blank
-	// takes Settings › Defaults.
-	EditModel  *string `json:"editModel,omitempty"`
-	ImageModel *string `json:"imageModel,omitempty"`
+	// WorkOverrides are the account's own Settings › Defaults.
+	WorkOverrides
 	// PromptHistory records submitted prompts for Recent; unset means on.
 	PromptHistory *bool `json:"promptHistory,omitempty"`
 	// TileCaptions shows captions on gallery tiles; unset means off.
-	TileCaptions *bool   `json:"tileCaptions,omitempty"`
-	VideoModel   *string `json:"videoModel,omitempty"`
+	TileCaptions *bool `json:"tileCaptions,omitempty"`
 }
 
 // Appearance is how the app looks for the account; each unset setting takes its default.
@@ -126,10 +122,7 @@ var ErrPreferences = errors.New("Set each preference to one of its choices")
 
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
-	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 &&
-		!slices.ContainsFunc([]*string{p.EditModel, p.ImageModel, p.VideoModel}, func(m *string) bool {
-			return m != nil && (len(*m) > 256 || strings.TrimSpace(*m) != *m)
-		})
+	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid()
 }
 
 // Valid reports whether every set Appearance setting holds one of its choices.

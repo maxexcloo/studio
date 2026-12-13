@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { useModels } from "../../../queries/models";
 import {
@@ -18,7 +18,20 @@ import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { LEVELS, useEnhance } from "../../composer/enhance";
 import { Group, Row } from "../form";
-import { ModelSelect } from "./defaults";
+import { COUNTS, LENGTHS, ModelSelect, withStudioDefault } from "./defaults";
+
+const MODELS = {
+  imageModel: { label: "Image", kind: "image", edit: false, hint: undefined },
+  editModel: { label: "Edit", kind: "image", edit: true, hint: "Edit, Recreate and masks use it." },
+  videoModel: { label: "Video", kind: "video", edit: false, hint: undefined },
+  textModel: {
+    label: "Text",
+    kind: "chat",
+    edit: false,
+    hint: "Chats, prompt writing and captions.",
+  },
+} as const;
+type ModelKey = keyof typeof MODELS;
 
 /** Account: what Studio offers this person, and who is signed in. */
 export default function Account() {
@@ -68,32 +81,36 @@ export default function Account() {
           onChange={(on) => uncensored.mutate(on)}
         />
       </Group>
-      <Group title="Default Models">
-        <Row label="Image" stack>
-          <ModelSelect
-            label="Image Model"
-            unset="Studio Default"
-            value={preferences.data?.imageModel ?? ""}
-            models={of("image")}
-            onChange={(imageModel) => save.mutate({ imageModel })}
+      <Group title="Defaults">
+        <For each={Object.entries(MODELS)}>
+          {([key, m]) => (
+            <Row label={m.label} hint={m.hint} stack>
+              <ModelSelect
+                label={`${m.label} Model`}
+                unset="Studio Default"
+                value={preferences.data?.[key as ModelKey] ?? ""}
+                models={of(m.kind, m.edit)}
+                onChange={(id) => save.mutate({ [key]: id })}
+              />
+            </Row>
+          )}
+        </For>
+        <Row label="Image Count" stack>
+          <Select
+            class="w-40"
+            label="Image Count"
+            value={String(preferences.data?.imageCount ?? 0)}
+            options={withStudioDefault(COUNTS)}
+            onChange={(v) => save.mutate({ imageCount: Number(v) })}
           />
         </Row>
-        <Row label="Edit" hint="Edit, Recreate and masks use it." stack>
-          <ModelSelect
-            label="Edit Model"
-            unset="Studio Default"
-            value={preferences.data?.editModel ?? ""}
-            models={of("image", true)}
-            onChange={(editModel) => save.mutate({ editModel })}
-          />
-        </Row>
-        <Row label="Video" stack>
-          <ModelSelect
-            label="Video Model"
-            unset="Studio Default"
-            value={preferences.data?.videoModel ?? ""}
-            models={of("video")}
-            onChange={(videoModel) => save.mutate({ videoModel })}
+        <Row label="Video Length" stack>
+          <Select
+            class="w-40"
+            label="Video Length"
+            value={String(preferences.data?.videoSeconds ?? 0)}
+            options={withStudioDefault(LENGTHS)}
+            onChange={(v) => save.mutate({ videoSeconds: Number(v) })}
           />
         </Row>
       </Group>
