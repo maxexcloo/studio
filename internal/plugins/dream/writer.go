@@ -53,7 +53,8 @@ type writing struct {
 	concept, aim string
 	loras, liked []string
 	project      *project
-	// person is the project's person line, kept after the written idea.
+	// person is the line naming the project's person or a featured character, kept after the
+	// written idea.
 	person    string
 	steering  []string
 	excluded  []string
@@ -182,6 +183,9 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		}
 		add("Project brief ("+p.Name+"):", brief, 2000)
 		add("The project's recent ideas:", w.projectIdeas, ideaCharacters)
+	}
+	if w.person != "" && w.project == nil {
+		user = append(user, "The idea features this person, whose reference pictures the model sees; give them a natural role in the scene: "+clip(w.person, likeCharacters))
 	}
 	if len(w.liked) == 0 {
 		user = append(user, "Liked prompts: (none yet)")

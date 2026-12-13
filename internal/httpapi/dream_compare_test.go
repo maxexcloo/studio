@@ -143,8 +143,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	request(t, f, "POST", variant, "", nil, 404).Body.Close()
 }
 
-// Dream runs where Settings › Defaults says, and a change there alone moves it, withdrawing
-// cards waiting for the old provider even while Dream waits on unseen cards.
+// Dream runs where Settings › Defaults says until the Cloud limit is used up, then on Radiance.
 func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())
@@ -168,24 +167,11 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	events := stream(t, f, "")
 	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
-	if waiting := unfinishedCards(t, f); len(cards) != 1 || cards[0].Status != "ready" || len(cards[0].Jobs) != 1 ||
-		cards[0].Jobs[0].Model != "grok-imagine-image" || len(cards[0].Jobs[0].Media) != 1 || len(waiting) != 1 || waiting[0].Status != "pending" {
-		t.Fatalf("Dream did not run on cloud or reflect the cloud quota: %+v, %+v", cards, waiting)
-	}
-
-	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":1}`, nil, 200).Body.Close()
-	waitDream(t, events, "dream.state", "waiting")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
-	waitDream(t, events, "dream.card", "withdrawn")
-
-	request(t, f, "PUT", dreamAPI+"/settings", `{"pauseAfterUnseen":60}`, nil, 200).Body.Close()
-	waitDream(t, events, "dream.card", "ready")
-	cards = dreamCards(t, f)
-	if newest := cards[0]; newest.Status != "ready" || len(newest.Jobs) != 1 || newest.Jobs[0].Model != radiancefake.ImageModel {
-		t.Fatalf("Dream did not move to Radiance: %+v", cards)
+	if len(cards) != 2 || len(cards[1].Jobs) != 1 || cards[1].Jobs[0].Model != "grok-imagine-image" ||
+		len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel {
+		t.Fatalf("Dream should run on cloud, then on Radiance once the Cloud limit is used: %+v", cards)
 	}
 }
 

@@ -22,8 +22,8 @@ var errQuota = errors.New("Dream daily quota reached")
 type Plugin struct{}
 
 type settings struct {
-	CloudImageModels []string `yaml:"cloud-image-models" options:"models:cloud:image" doc:"Cloud image models Dream may use; they need the Cloud plugin." example:"[grok-imagine-image]" app:"true"`
-	CloudVideoModels []string `yaml:"cloud-video-models" options:"models:cloud:video" doc:"Cloud video models Dream may use; they need the Cloud plugin." example:"[grok-imagine-video]" app:"true"`
+	CloudImageModels []string `yaml:"cloud-image-models" options:"models:cloud:image" doc:"Cloud image models Dream may use, wherever Settings › Defaults has Dream make images and for one in ten new ideas on Radiance while under half the Cloud limit is used; they need the Cloud plugin." example:"[grok-imagine-image]" app:"true"`
+	CloudVideoModels []string `yaml:"cloud-video-models" options:"models:cloud:video" doc:"Cloud video models Dream may use, wherever Settings › Defaults has Dream make videos and for one in ten new ideas on Radiance while under half the Cloud limit is used; they need the Cloud plugin." example:"[grok-imagine-video]" app:"true"`
 	ImageModels      []string `yaml:"image-models" options:"models:image" doc:"Radiance image models Dream may use; with none, Dream uses every image model Radiance offers once image-daily-limit is set. Dream needs Taste." example:"[image-model]" app:"true"`
 	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; the first remasters kept videos. With none, Dream uses every video model Radiance offers once video-daily-limit is set." example:"[video-model]" app:"true"`
 	ImageLimit       int      `yaml:"image-daily-limit" min:"1" max:"10000" doc:"Dream's daily image allocation for each account until Dream Policy sets one; required with image models." example:"12" app:"true"`

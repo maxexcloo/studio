@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -32,7 +33,8 @@ func labels(c card) []string {
 }
 
 // makeJobs builds a card's jobs, keeping a project card within its project's limits.
-func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, families map[string]string, seconds int, lean leaning) ([]store.Job, error) {
+func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models []string, families map[string]string, cards map[string]queue.Capabilities,
+	seconds int, lean leaning) ([]store.Job, error) {
 	var in inputs
 	if len(c.Inputs) > 0 {
 		if err := json.Unmarshal(c.Inputs, &in); err != nil {
@@ -136,8 +138,8 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if _, kept := params["seed"]; !kept || c.Source != "change" {
 			params["seed"] = memberSeed
 		}
-		if c.Kind == "video" && seconds > 0 {
-			params["seconds"] = strconv.Itoa(seconds)
+		if c.Kind == "video" {
+			clipSettings(params, cards[memberModel], c.Source, seconds)
 		}
 		request, err := json.Marshal(params)
 		if err != nil {
@@ -145,8 +147,12 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, SetID: &set, Origin: "dream",
 			Action: cmp.Or(in.Mode, cardActions[c.Source])}
-		for _, id := range in.References {
-			job.References = append(job.References, store.Reference{ID: id})
+		for i, id := range in.References {
+			ref := store.Reference{ID: id}
+			if i < len(in.Roles) {
+				ref.Role = in.Roles[i]
+			}
+			job.References = append(job.References, ref)
 		}
 		if c.ProjectID != nil {
 			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
@@ -159,6 +165,32 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		jobs = append(jobs, job)
 	}
 	return jobs, nil
+}
+
+// clipLengths are the lengths in seconds Dream draws a clip's from, where Settings › Defaults sets
+// none and the model's card states what it makes.
+var clipLengths = []float64{5, 8, 10}
+
+// clipSettings sets a clip's length: Settings › Defaults' length, else one the model's card makes
+// drawn from clipLengths, unless the card carries its source's. A remaster runs at the most steps
+// the model's card allows.
+func clipSettings(params map[string]any, card queue.Capabilities, source string, seconds int) {
+	_, carried := params["seconds"]
+	switch l := card.Length; {
+	case seconds > 0:
+		params["seconds"] = strconv.Itoa(seconds)
+	case !carried && l != nil && l.FPS > 0:
+		lengths := slices.DeleteFunc(slices.Clone(clipLengths), func(s float64) bool {
+			frames := s * l.FPS
+			return frames > float64(l.MaxFrames) || frames < float64(l.MinFrames)
+		})
+		if len(lengths) > 0 {
+			params["seconds"] = strconv.Itoa(int(lengths[rand.IntN(len(lengths))]))
+		}
+	}
+	if source == "remaster" && card.FixedSteps == 0 && card.MaxSteps > card.DefaultSteps {
+		params["num_inference_steps"] = card.MaxSteps
+	}
 }
 
 // withoutUnwanted leaves out of a request's LoRAs those the person never wants or hides.

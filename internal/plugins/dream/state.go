@@ -34,8 +34,8 @@ type personal struct {
 	Exploration    string `json:"exploration"`
 	ImageSeries    string `json:"imageSeries"`
 	VideoRemasters string `json:"videoRemasters"`
-	// UpscaleKept upscales each kept or liked result 2x or 4x on the first upscaler that takes it,
-	// or is off.
+	// UpscaleKept upscales results kept or liked this past week 2x or 4x on the first upscaler that
+	// takes them, one at a time while the account's own work is idle, or is off.
 	UpscaleKept string `json:"upscaleKept"`
 }
 
@@ -54,7 +54,7 @@ func (s *service) defaults(state accountState) personal {
 	return personal{
 		Enabled: true, PauseAfterUnseen: 400, MixNew: 40, MixComparisons: 30, MixExisting: 30, ClipContinuations: 35,
 		Images: s.runs("image", state.provider("image")), Videos: s.runs("video", state.provider("video")),
-		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible", UpscaleKept: "off",
+		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible", UpscaleKept: "2x",
 	}
 }
 

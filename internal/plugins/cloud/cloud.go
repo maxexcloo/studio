@@ -89,13 +89,17 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		}
 		fallback[kind] = model
 	}
-	var shared *plugin.Cloud
+	shared := &plugin.Cloud{}
 	if cfg.Chat != nil {
 		if shared, err = cfg.Chat.cloud(); err != nil {
 			return plugin.Contribution{}, err
 		}
 	}
 	c := &cloud{deps.Store, client, cfg.Limit, cfg.Hosts, fallback, grok, &gatewayModels{client: client}}
+	shared.Usage = func(ctx context.Context, account int64) (int, int, error) {
+		q, err := c.quota(ctx, account, time.Now().UTC())
+		return q.Used, q.Limit, err
+	}
 	migrations, _ := fs.Sub(migration, "migrations")
 	return plugin.Contribution{Migrations: migrations, Cloud: shared,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},

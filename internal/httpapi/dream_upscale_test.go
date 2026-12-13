@@ -37,7 +37,9 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 	exec(t, f, `INSERT INTO dream_jobs(card_id,job_id) VALUES (1,?)`, made.ID)
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/1/verdict", dreamAPI), `{"action":"keep"}`, nil, 204).Body.Close()
 
-	// Keeping the card queues its result's upscale, as Dream's own work.
+	// Once Dream runs and the account's own work is idle, it upscales the kept result as its own work.
+	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":0,"videoLimit":0,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	var upscale store.Job
 	if json.Unmarshal(eventOf(t, events, "job.done").data, &upscale) != nil || upscale.Kind != "upscale" || upscale.Origin != "dream" ||
 		upscale.ParentID == nil || *upscale.ParentID != made.Results[0].ID || len(upscale.Results) != 1 {

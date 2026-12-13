@@ -325,10 +325,15 @@ func (s *service) step(ctx context.Context, id int64) error {
 		// Each of the account's jobs that finishes wakes Dream (jobFinished).
 		return s.transition(ctx, id, state.Version, waiting, "Dream waits while your own work runs")
 	}
-	// A pending card whose kind or provider was turned off since is withdrawn.
+	now := time.Now()
+	if err := s.upscaleNext(ctx, a, state, v.rules, v.ownJob, now); err != nil {
+		return err
+	}
+	// A pending card whose kind was turned off since, or whose provider can no longer make it, is
+	// withdrawn; a card on the other provider waits for its turn.
 	var stale []int64
 	v.pending = slices.DeleteFunc(v.pending, func(c card) bool {
-		off := !state.Effective.makes(c.Kind) || state.provider(c.Kind) != c.Provider
+		off := !state.Effective.makes(c.Kind) || !s.runs(c.Kind, c.Provider) || c.Provider == store.ProviderCloud && !state.cloud
 		if off {
 			stale = append(stale, c.ID)
 		}
@@ -372,14 +377,31 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return s.transition(ctx, id, state.Version, waiting, "Turn on Make Images or Make Videos")
 	}
+	// cloudLeft is what today's Cloud limit leaves the account and cloudSpare whether under half
+	// of it is used; once it is used up, a kind Dream makes in the cloud runs on Radiance where it
+	// can, and cloud cards wait for tomorrow.
+	cloudLeft, cloudSpare := 0, false
+	if state.cloud && s.Cloud != nil && s.Cloud.Usage != nil && len(s.CloudImageModels)+len(s.CloudVideoModels) > 0 {
+		used, limit, err := s.Cloud.Usage(ctx, id)
+		if err != nil {
+			return err
+		}
+		cloudLeft, cloudSpare = limit-used, used*2 < limit
+	}
+	where := func(kind string) store.Provider {
+		if state.provider(kind) == store.ProviderCloud && cloudLeft <= 0 && s.runs(kind, store.ProviderRadiance) {
+			return store.ProviderRadiance
+		}
+		return state.provider(kind)
+	}
 	// A kind takes its configured models that Radiance offers now, or with none configured every
 	// model of the kind Radiance offers, each pool once rather than its members; Studio asks
 	// Radiance once.
 	var cards map[string]queue.Capabilities
 	var listed []radiance.Model
 	selectable := func(kind string) ([]string, error) {
-		selected := slices.Clone(s.models(kind, state.provider(kind)))
-		if state.provider(kind) != store.ProviderRadiance {
+		selected := slices.Clone(s.models(kind, where(kind)))
+		if where(kind) != store.ProviderRadiance {
 			return selected, nil
 		}
 		if listed == nil {
@@ -402,7 +424,6 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return slices.DeleteFunc(selected, func(name string) bool { return !offered[name] }), nil
 	}
-	now := time.Now()
 	var kind string
 	var selected []string
 	// lean is read once a kind has models; a model the person never wants is left out.
@@ -416,7 +437,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			}
 			continue
 		}
-		if v.allowance[candidate].available() == 0 {
+		if v.allowance[candidate].available() == 0 || where(candidate) == store.ProviderCloud && cloudLeft <= 0 {
 			capped = true
 			continue
 		}
@@ -470,7 +491,17 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return nil
 	}
-	provider := state.provider(kind)
+	provider := where(kind)
+	// cloudModels are the kind's cloud models the person may use, which a Radiance kind adds to its
+	// new ideas while the Cloud limit has room to spare.
+	var cloudModels []string
+	if provider == store.ProviderRadiance && cloudLeft > 0 {
+		cloudModels = slices.DeleteFunc(slices.Clone(s.models(kind, store.ProviderCloud)), func(m string) bool { return !lean.allows("model:" + m) })
+	}
+	extra := cloudModels
+	if !cloudSpare {
+		extra = nil
+	}
 	// A model takes LoRAs, of its family, only where its capabilities say so, as in the composer.
 	families := map[string]string{}
 	for _, model := range listed {
@@ -479,23 +510,24 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 	}
 	var catalogue map[string][]string
-	// editors are the image models whose cards say they edit pictures.
-	var editors []string
 	if provider == store.ProviderRadiance && kind == "image" {
 		catalogue = s.loraCatalogue(ctx, a, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
 		for model, names := range catalogue {
 			catalogue[model] = slices.DeleteFunc(names, func(name string) bool { return !lean.allows("lora:" + name) })
 		}
-		editors = slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return !cards[m].Edit })
 	}
 	allowance := v.allowance[kind]
-	// A pending card too large for what today allows waits for tomorrow while smaller cards go ahead.
-	i := slices.IndexFunc(v.pending, func(c card) bool { return c.Kind == kind && c.Members <= allowance.available() && !full(c.Source) })
+	// A pending card too large for what today allows waits for tomorrow while smaller cards go ahead,
+	// as does one on a provider not making the kind now.
+	i := slices.IndexFunc(v.pending, func(c card) bool {
+		return c.Kind == kind && c.Members <= allowance.available() && !full(c.Source) &&
+			(c.Provider == provider || c.Provider == store.ProviderCloud && len(cloudModels) > 0)
+	})
 	var pending card
 	if i >= 0 {
 		pending = v.pending[i]
 	} else {
-		pending, err = s.propose(ctx, a, state, kind, provider, selected, editors, allowance.available(), catalogue, families,
+		pending, err = s.propose(ctx, a, state, kind, provider, selected, extra, cards, allowance.available(), catalogue, families,
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full)
 		if errors.Is(err, errNothing) && (feedFull || comparisonsFull) {
 			return s.transition(ctx, id, state.Version, waiting, unseen)
@@ -507,14 +539,18 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	jobs, err := s.makeJobs(ctx, a, pending, selected, families, state.work.VideoSeconds, *lean)
+	models := selected
+	if pending.Provider != provider {
+		models = cloudModels
+	}
+	jobs, err := s.makeJobs(ctx, a, pending, models, families, cards, state.work.VideoSeconds, *lean)
 	if errors.Is(err, errLimits) || errors.Is(err, errSource) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}
 	if err != nil {
 		return err
 	}
-	if provider == store.ProviderRadiance && v.rules.ImageSwitchMinutes > 0 && kind == "image" {
+	if pending.Provider == store.ProviderRadiance && v.rules.ImageSwitchMinutes > 0 && kind == "image" {
 		if due, err := s.switchDue(ctx, jobs, v.rules); err != nil {
 			return err
 		} else if now.Before(due) {
@@ -557,7 +593,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return nil
 	})
-	if errors.Is(err, errQuota) || errors.Is(err, queue.ErrDailyLimit) {
+	// The Cloud limit stops only cloud cards: the next step reads it used up.
+	if errors.Is(err, queue.ErrDailyLimit) {
+		s.signal(id)
+		return nil
+	}
+	if errors.Is(err, errQuota) {
 		return s.limited(ctx, id, state.Version, err.Error())
 	}
 	if errors.Is(err, errConflict) {

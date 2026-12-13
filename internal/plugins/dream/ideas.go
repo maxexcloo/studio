@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -45,6 +46,8 @@ type inputs struct {
 	// the image itself or recreates it with the source's seed.
 	Change string `json:"change,omitempty"`
 	Mode   string `json:"mode,omitempty"`
+	// Roles are the references' roles, in order; without one a reference takes its kind's default.
+	Roles []string `json:"referenceRoles,omitempty"`
 }
 
 // side is one variant of a comparison: same idea and seed, one setting changed.
@@ -177,8 +180,8 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 	return adaptive, rows.Err()
 }
 
-func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models, editors []string,
-	available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, lean leaning, full func(source string) bool) (card, error) {
+func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models, cloud []string,
+	cards map[string]queue.Capabilities, available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, lean leaning, full func(source string) bool) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
 	if err != nil {
 		return card{}, err
@@ -201,7 +204,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return errConflict
 		}
 		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-			models: models, editors: editors, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: lean.steering,
+			models: models, cloud: cloud, cards: cards, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: lean.steering,
 			learnt: learnt{families: families, fixedSteps: fixed}, dropSteers: &dropSteers, draft: &draft,
 			rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
@@ -324,8 +327,10 @@ type builder struct {
 	kind     string
 	provider store.Provider
 	models   []string
-	// editors are the models whose cards say they edit pictures.
-	editors   []string
+	// cloud are the cloud models a Radiance kind's new ideas may take a turn on.
+	cloud []string
+	// cards are the Radiance models' capabilities.
+	cards     map[string]queue.Capabilities
 	available int
 	prompts   []string
 	catalogue map[string][]string
@@ -358,7 +363,10 @@ func (b builder) usable(bases []base) []base {
 
 // finish fills in what every card has, before it's written.
 func (b builder) finish(c *card) {
-	c.Kind, c.Provider, c.CreatedAt = b.kind, b.provider, time.Now().UnixMilli()
+	c.Kind, c.CreatedAt = b.kind, time.Now().UnixMilli()
+	if c.Provider == "" {
+		c.Provider = b.provider
+	}
 	if c.Format == "" {
 		c.Format = "single"
 	}
@@ -421,6 +429,19 @@ func (b builder) idea() (card, error) {
 		}
 	}
 	in := inputs{Model: b.mix.model(b.models, b.learnt.scores, b.rng)}
+	// A turn on a cloud model or featuring a character keeps its model while exploring.
+	onCloud := len(b.cloud) > 0 && turn(b.count, cloudShare)
+	if onCloud {
+		in.Model = b.mix.model(b.cloud, b.learnt.scores, b.rng)
+	}
+	var person string
+	if !onCloud && turn(b.count+characterOffset, characterShare) {
+		var err error
+		if person, err = b.character(&in); err != nil {
+			return card{}, err
+		}
+	}
+	fixedModel := onCloud || person != ""
 	params := map[string]any{}
 	var c card
 	// reason replaces the card's reason once the writer replaces a template's subject.
@@ -440,11 +461,11 @@ func (b builder) idea() (card, error) {
 			Prompt: "Create a scene of " + subject + " with " + frame + " and " + light + "."}
 		var open []string
 		other := b.mix.explore(b.models, in.Model, b.rng)
-		if other != "" {
+		if other != "" && !fixedModel {
 			open = append(open, "model")
 		}
 		var fresh string
-		if b.kind == "image" {
+		if b.kind == "image" && !onCloud {
 			fitting := slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
 				return b.learnt.loras.Conflict(nil, name, "", b.learnt.families[in.Model]) != ""
 			})
@@ -463,18 +484,98 @@ func (b builder) idea() (card, error) {
 		}
 	}
 	// What comparisons taught steers ideas only while Dream's taste is on.
-	if b.steering.On && b.kind == "image" {
+	if b.steering.On && b.kind == "image" && !onCloud {
 		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.rng.Float64(), b.mix)
 	}
-	if size := b.aspect(in.Model); size != "" {
+	if size := b.aspect(in.Model); size != "" && !onCloud {
 		params["size"] = size
 	}
 	if len(params) > 0 {
 		in.Params = params
 	}
+	if onCloud {
+		c.Provider = store.ProviderCloud
+	}
+	if person != "" {
+		c.Prompt = trimPrompt(c.Prompt + "\n" + person)
+	}
 	*b.draft = writing{template: c.Prompt, reason: reason, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
-		concept: concept, aim: aim, liked: b.liked(c.Source == "explore")}
+		concept: concept, aim: aim, liked: b.liked(c.Source == "explore"), person: person}
 	return withInputs(c, in), nil
+}
+
+// cloudShare is how often a Radiance kind's new idea runs on a cloud model while the Cloud limit
+// has room to spare.
+const cloudShare = .1
+
+// characterShare is how often a new idea features one of the account's Library characters, on a
+// model whose card takes their reference pictures; characterOffset keeps its turns off the cloud's.
+const (
+	characterShare  = .1
+	characterOffset = 5
+)
+
+// character features one of the account's Library characters with reference pictures in a new
+// idea: it draws a model whose card takes reference pictures (an editing image model, or a video
+// model's reference images) and sets the references it takes. It returns the line that names them,
+// or "" without a character or a model to carry one.
+func (b builder) character(in *inputs) (string, error) {
+	if !b.account.Access.Features["characters"] {
+		return "", nil
+	}
+	limits := map[string]int{}
+	for _, model := range b.models {
+		card := b.cards[model]
+		switch {
+		case b.kind == "image" && card.Edit:
+			limits[model] = min(4, card.References)
+		case b.kind == "video":
+			limits[model] = card.VideoReferences
+		}
+		if limits[model] <= 0 {
+			delete(limits, model)
+		}
+	}
+	if len(limits) == 0 {
+		return "", nil
+	}
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT name,description,data FROM library_items WHERE owner_id=? AND kind='people' ORDER BY id`, b.account.ID)
+	if err != nil {
+		if strings.Contains(err.Error(), "no such table") {
+			return "", nil
+		}
+		return "", err
+	}
+	type person struct {
+		name, description string
+		refs              []int64
+	}
+	var people []person
+	for rows.Next() {
+		var p person
+		var data []byte
+		if err := rows.Scan(&p.name, &p.description, &data); err != nil {
+			rows.Close()
+			return "", err
+		}
+		var refs struct{ ReferenceIDs []int64 }
+		_ = json.Unmarshal(data, &refs)
+		if p.refs = refs.ReferenceIDs; len(p.refs) > 0 {
+			people = append(people, p)
+		}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(people) == 0 {
+		return "", err
+	}
+	p := people[b.rng.IntN(len(people))]
+	in.Model = b.mix.model(slices.Sorted(maps.Keys(limits)), b.learnt.scores, b.rng)
+	in.Person, in.References, in.Roles = p.name, p.refs[:min(limits[in.Model], len(p.refs))], nil
+	if b.kind == "video" {
+		for range in.References {
+			in.Roles = append(in.Roles, "reference")
+		}
+	}
+	return "Featuring " + p.name + ". " + sentence(p.description), nil
 }
 
 // aspect is a new image idea's size, drawn from the model's own shape, landscape, portrait and the
@@ -678,6 +779,9 @@ func (b builder) existing() (card, error) {
 				return c, err
 			}
 		}
+		if c, err := b.bridge(); err != nil || c.Prompt != "" {
+			return c, err
+		}
 		return b.animate()
 	}
 	if turn(b.kindCount, changeShare) {
@@ -703,7 +807,7 @@ func (b builder) existing() (card, error) {
 }
 
 // changeShare is the share of Existing Work image turns that change a kept or liked image.
-const changeShare = .5
+const changeShare = 1. / 3
 
 // change applies a Library change template to a kept or liked image: an edit on a model whose card
 // edits pictures, with the image as its reference, or else, where the template allows, a
@@ -729,7 +833,7 @@ func (b builder) change() (card, error) {
 		allowed := func(model string) bool {
 			return p == nil || len(p.Constraints.Models) == 0 || slices.Contains(p.Constraints.Models, model)
 		}
-		editors := slices.DeleteFunc(slices.Clone(b.editors), func(m string) bool { return !allowed(m) })
+		editors := slices.DeleteFunc(slices.Clone(b.models), func(m string) bool { return !b.cards[m].Edit || !allowed(m) })
 		recreates := slices.Contains(b.models, source.model) && allowed(source.model)
 		for _, i := range b.rng.Perm(len(templates)) {
 			template := templates[i]
@@ -760,6 +864,55 @@ func (b builder) change() (card, error) {
 		}
 	}
 	return card{}, nil
+}
+
+// bridgeMotion directs a clip between a kept image and a kept edit of it.
+const bridgeMotion = "The clip moves naturally from the opening frame to the closing frame in one continuous shot, with the sounds of the place."
+
+// bridge animates from a kept or liked image to a kept or liked edit of it, on a video model whose
+// card starts and ends on a picture; each edit once.
+func (b builder) bridge() (card, error) {
+	var keyframes []string
+	for _, model := range b.models {
+		if b.cards[model].EndFrame {
+			keyframes = append(keyframes, model)
+		}
+	}
+	if len(keyframes) == 0 {
+		return card{}, nil
+	}
+	var edit, source int64
+	var prompt string
+	var projectID *int64
+	err := b.tx.QueryRowContext(b.ctx, `SELECT m.id,c.source_id,m.prompt,c.project_id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id
+		JOIN media m ON m.id=dm.media_id JOIN media x ON x.id=c.source_id
+		WHERE c.account_id=?1 AND m.account_id=?1 AND c.source='change' AND c.inputs->>'mode'='edit' AND dm.choice IN ('keep','like')
+		AND m.deleted_at IS NULL AND m.hidden=0 AND x.deleted_at IS NULL AND m.prompt!=''
+		AND NOT EXISTS(SELECT 1 FROM dream_cards a WHERE a.account_id=?1 AND a.source='animate' AND a.source_id=m.id)
+		ORDER BY m.id DESC LIMIT 1`, b.account.ID).Scan(&edit, &source, &prompt, &projectID)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && excluded(prompt, b.steering.Phrases()) {
+		return card{}, nil
+	}
+	if err != nil {
+		return card{}, err
+	}
+	p, err := b.project(projectID)
+	if err != nil {
+		return card{}, err
+	}
+	if p != nil && len(p.Constraints.Models) > 0 {
+		keyframes = slices.DeleteFunc(keyframes, func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
+		if len(keyframes) == 0 {
+			return card{}, nil
+		}
+	}
+	c := card{Source: "animate", SourceID: &edit, Reason: "Animating from an image you kept to your kept edit of it",
+		Prompt: trimPrompt(prompt) + "\n" + bridgeMotion}
+	if p != nil {
+		c.ProjectID = &p.ID
+	}
+	return withInputs(c, inputs{SourceID: edit, Model: b.mix.model(keyframes, b.learnt.scores, b.rng),
+		References: []int64{source, edit}, Roles: []string{"start", "end"}}), nil
 }
 
 // remasterShare is the share of video turns that remaster a kept or liked clip while one qualifies.
