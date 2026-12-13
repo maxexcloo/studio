@@ -201,8 +201,7 @@
         "src/features/viewer/details.tsx",
         "src/features/viewer/lineage.tsx",
         "src/features/viewer/report.tsx",
-        "src/features/viewer/strip.tsx",
-        "src/features/viewer/video.tsx"
+        "src/features/viewer/strip.tsx"
       ],
       "rules": {
         "studio/no-raw-control": "off"
@@ -276,7 +275,6 @@
         "src/features/viewer/report.tsx",
         "src/features/viewer/strip.tsx",
         "src/features/viewer/upscale.tsx",
-        "src/features/viewer/video.tsx",
         "src/features/viewer/zoom.tsx"
       ],
       "rules": {

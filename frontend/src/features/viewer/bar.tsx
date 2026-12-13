@@ -1,12 +1,23 @@
-import { ChevronDown, Compass, Download, Ellipsis, FileText, Flag, Info, Share } from "lucide";
+import {
+  Clapperboard,
+  Compass,
+  Download,
+  Ellipsis,
+  FileText,
+  Flag,
+  Info,
+  Maximize2,
+  RefreshCw,
+  Share,
+  WandSparkles,
+} from "lucide";
 import { For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { queueStatuses } from "../../data/core";
 import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
-import { ActionBar, ActionButton } from "../../ui/action-bar";
-import { Button } from "../../ui/button";
+import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import type { useItemActions } from "../gallery/actions";
@@ -14,16 +25,16 @@ import { useNextSteps } from "./next-steps";
 
 type Actions = ReturnType<typeof useItemActions>;
 const NAMED = [
-  ["Animate", "animate"],
-  ["Edit", "edit"],
-  ["Recreate", "recreate"],
-  ["Upscale", "upscale"],
+  ["Animate", "animate", Clapperboard],
+  ["Edit", "edit", WandSparkles],
+  ["Recreate", "recreate", RefreshCw],
+  ["Upscale", "upscale", Maximize2],
 ] as const;
 
 /**
- * The viewer's actions: named menus (Animate, Edit, Recreate, Upscale) and the icon actions. On
- * phones the names sit in a row above the 44 px icons; on desktop they share one bar. Each named
- * trigger carries `data-menu`, so keys can open it.
+ * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has
+ * room, then the icon actions and ⋯. Phones keep Animate, Edit, Recreate, Like and Dislike and fold
+ * the rest into ⋯. Each create menu's trigger carries `data-menu`, so keys can open it.
  */
 export function ViewerBar(props: {
   item: StoreMedia;
@@ -42,8 +53,8 @@ export function ViewerBar(props: {
   const modes = { animate: "motion", edit: "edit", recreate: "recreate" } as const;
   const named = () => (
     <>
-      <For each={NAMED}>
-        {([label, key]) => (
+      <For each={desktop() ? NAMED : NAMED.slice(0, 3)}>
+        {([label, key, icon]) => (
           <Menu
             label={label}
             placement="top-start"
@@ -52,36 +63,53 @@ export function ViewerBar(props: {
               ...(key === "upscale" ? [] : suggestions(modes[key], props.item)),
             ]}
             trigger={(p) => (
-              <Button
+              <NamedAction
                 {...p}
                 data-menu={key}
-                variant="ghost"
+                label={label}
+                icon={<Icon of={icon} />}
+                menu
                 disabled={key === "animate" && props.item.kind !== "image"}
-                class="h-12 shrink-0 gap-1 px-3 text-white hover:bg-white/10 disabled:opacity-40"
-              >
-                {label}
-                <Icon of={ChevronDown} class="size-3.5 opacity-60" />
-              </Button>
+              />
             )}
           />
         )}
       </For>
       <Show when={desktop()}>
-        <Button
-          variant="ghost"
-          aria-pressed={props.prompting}
+        <NamedAction
+          label="Prompt"
+          icon={<Icon of={FileText} />}
+          on={props.prompting}
           disabled={!props.item.prompt}
           onClick={() => props.onPrompt()}
-          class="h-12 shrink-0 gap-1 px-3 text-white hover:bg-white/10 disabled:opacity-40 aria-pressed:bg-white/15"
-        >
-          Prompt
-        </Button>
+          class="aria-pressed:bg-white/15"
+        />
       </Show>
     </>
   );
-  const more = (): MenuItem[] =>
-    props.actions
-      .all(props.item)
+  const more = (): MenuItem[] => {
+    const all = props.actions.all(props.item);
+    const fold = (labels: string[]) => all.filter((i) => labels.includes(i.label));
+    const phone: MenuItem[] = desktop()
+      ? []
+      : [
+          ...fold(["Upscale", "Discover", "Share"]),
+          {
+            label: "Download",
+            icon: <Icon of={Download} />,
+            onSelect: () => props.actions.download(props.item),
+          },
+          ...fold(["Report…"]),
+          {
+            divider: true,
+            label: "Prompt",
+            icon: <Icon of={FileText} />,
+            disabled: !props.item.prompt,
+            onSelect: props.onPrompt,
+          },
+          { label: "Details", icon: <Icon of={Info} />, onSelect: props.onDetails },
+        ];
+    const rest = all
       .filter((i) =>
         [
           "Title & Notes…",
@@ -91,21 +119,9 @@ export function ViewerBar(props: {
           "Delete Permanently",
         ].includes(i.label),
       )
-      .map((i, n): MenuItem => ({ ...i, divider: n === 0 ? false : i.divider }))
-      .concat(
-        desktop()
-          ? []
-          : [
-              {
-                divider: true as boolean | undefined,
-                label: "Prompt",
-                icon: <Icon of={FileText} />,
-                disabled: !props.item.prompt,
-                onSelect: props.onPrompt,
-              },
-              { label: "Details", icon: <Icon of={Info} />, onSelect: props.onDetails },
-            ],
-      );
+      .map((i, n): MenuItem => ({ ...i, divider: n === 0 ? phone.length > 0 : i.divider }));
+    return [...phone, ...rest];
+  };
   const jobs = useQueueJobs();
   // Verdicts wait while a new version of this result is made.
   const making = () =>
@@ -137,33 +153,34 @@ export function ViewerBar(props: {
       >
         <Icon of={DISLIKE} />
       </ActionButton>
-      <ActionButton label="Report" onClick={() => props.actions.report(props.item)}>
-        <Icon of={Flag} />
-      </ActionButton>
-      <Menu
-        label="Share"
-        placement="top-end"
-        items={props.actions.menus.share(props.item)}
-        trigger={(p) => (
-          <ActionButton {...p} label="Share">
-            <Icon of={Share} />
-          </ActionButton>
-        )}
-      />
-      <Menu
-        label="Discover"
-        placement="top-end"
-        items={props.actions.menus.discover(props.item)}
-        trigger={(p) => (
-          <ActionButton {...p} label="Discover">
-            <Icon of={Compass} />
-          </ActionButton>
-        )}
-      />
-      <ActionButton label="Download" onClick={() => props.actions.download(props.item)}>
-        <Icon of={Download} />
-      </ActionButton>
+      {/* Phones keep these in ⋯ so the bar fits one row at 320 px. */}
       <Show when={desktop()}>
+        <ActionButton label="Report" onClick={() => props.actions.report(props.item)}>
+          <Icon of={Flag} />
+        </ActionButton>
+        <Menu
+          label="Share"
+          placement="top-end"
+          items={props.actions.menus.share(props.item)}
+          trigger={(p) => (
+            <ActionButton {...p} label="Share">
+              <Icon of={Share} />
+            </ActionButton>
+          )}
+        />
+        <Menu
+          label="Discover"
+          placement="top-end"
+          items={props.actions.menus.discover(props.item)}
+          trigger={(p) => (
+            <ActionButton {...p} label="Discover">
+              <Icon of={Compass} />
+            </ActionButton>
+          )}
+        />
+        <ActionButton label="Download" onClick={() => props.actions.download(props.item)}>
+          <Icon of={Download} />
+        </ActionButton>
         <ActionButton
           label="Details"
           on={props.details}
@@ -186,22 +203,12 @@ export function ViewerBar(props: {
     </>
   );
   return (
-    <Show
-      when={desktop()}
-      fallback={
-        <div class="flex w-full flex-col gap-2 [&>*]:w-full [&>*]:justify-between">
-          <div class="pointer-events-auto flex flex-wrap gap-1 nest-bar border border-white/10 bg-chrome text-white shadow-overlay">
-            {named()}
-          </div>
-          <ActionBar>{icons()}</ActionBar>
-        </div>
-      }
-    >
+    <div class="max-md:w-full max-md:[&>*]:w-full max-md:[&>*]:justify-between">
       <ActionBar>
-        <div class="flex items-center gap-0.5 pr-1">{named()}</div>
+        {named()}
         <span class="mx-1 h-6 w-px bg-white/15" />
         {icons()}
       </ActionBar>
-    </Show>
+    </div>
   );
 }
