@@ -25,6 +25,8 @@ type SheetProps = {
   snaps?: number[];
   /** Full height rather than fitting its content. */
   tall?: boolean;
+  /** Focus the first field on phones too, raising the keyboard. */
+  keyboard?: boolean;
   /** Its route opens and closes it, so Back already does. */
   routed?: boolean;
 };
@@ -80,10 +82,10 @@ function Panel(
       <Dialog.Content
         ref={[(el: HTMLDivElement) => (panel = el), props.motion.panel]}
         data-placement={props.placement}
-        // On phones, focus the panel rather than its first field so the keyboard stays closed.
+        // On phones, focus the panel rather than its first field so the keyboard stays closed, unless asked.
         onOpenAutoFocus={(e: Event) => {
           e.preventDefault();
-          (desktop()
+          (desktop() || props.keyboard
             ? (panel.querySelector<HTMLElement>("textarea, input") ?? panel)
             : panel
           ).focus();

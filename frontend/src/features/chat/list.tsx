@@ -12,6 +12,7 @@ import {
 import { createSignal, For, Loading, onCleanup, Show } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
+import { useBack } from "../../lib/back";
 import { dayLabel, timeLabel } from "../../lib/format";
 import { chatItems, useChatModels, useChats } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
@@ -69,6 +70,7 @@ export function useOpenChat() {
 
 /** Select and New Chat, in the list's header. */
 function ChatTools() {
+  useBack(selecting, exitSelecting);
   const openChat = useOpenChat();
   return (
     <>
