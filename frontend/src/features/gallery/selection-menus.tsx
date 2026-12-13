@@ -92,11 +92,11 @@ export const recreateItems = (each: Each, actions: Actions): MenuItem[] => [
 ];
 
 /** The collections to add the ids to, then a new one. */
-export function useCollectionItems(ids: () => number[], kind: Kind) {
+export function useCollectionItems(ids: () => number[], kind: () => Kind) {
   const addTo = useAddToCollection(),
     removeFrom = useRemoveFromCollection(),
     collections = useCollections();
-  const view = () => choices(kind).view;
+  const view = () => choices(kind()).view;
   return (): MenuItem[] => [
     ...[...(collections.isSuccess ? (collections.data ?? []) : [])]
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -124,7 +124,7 @@ export function useCollectionItems(ids: () => number[], kind: Kind) {
             onSelect: () =>
               void removeFrom
                 .mutate({ collection: view().slice(11), ids: ids() })
-                .then(() => setSelection(kind, []))
+                .then(() => setSelection(kind(), []))
                 .catch(noop),
           },
         ]
@@ -166,7 +166,10 @@ export function RecreateMenu(props: { each: Each; actions: Actions }) {
 }
 
 export function CollectionMenu(props: { ids: number[]; kind: Kind }) {
-  const items = useCollectionItems(() => props.ids, props.kind);
+  const items = useCollectionItems(
+    () => props.ids,
+    () => props.kind,
+  );
   return (
     <Menu
       label="Add to Collection"

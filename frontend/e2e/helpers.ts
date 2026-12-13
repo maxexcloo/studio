@@ -60,15 +60,18 @@ export async function openFilters(page: Page) {
   return panel;
 }
 
-/** Picks one option of a filter category: the category list shows one category's options at a time. */
-export async function pickFilter(panel: Locator, category: string, option: string) {
-  await panel.getByRole("tab", { name: category, exact: true }).click();
-  await panel.getByText(option, { exact: true }).click();
-}
+/** Picks one option of a filter category: every category shows its options in the open panel. */
+export const pickFilter = (panel: Locator, category: string, option: string) =>
+  panel
+    .getByRole("radiogroup", { name: category, exact: true })
+    .getByText(option, { exact: true })
+    .click();
 
-/** Closes the Filters panel through its primary button. */
-export const closeFilters = (panel: Locator) =>
-  panel.getByRole("button", { name: /^(Done|Show \d+)$/ }).click();
+/** Closes the Filters panel, which applies each choice as it is made. */
+export async function closeFilters(panel: Locator) {
+  await panel.page().keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+}
 
 export const selectionBar = (page: Page) =>
   page.getByRole("toolbar", { name: "Selection", exact: true });

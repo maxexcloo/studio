@@ -215,7 +215,9 @@ export function ViewMenu(props: { kind: Kind }) {
         >
           <span class="truncate">{label()}</span>
           <Show when={total() !== undefined}>
-            <span class="shrink-0 text-xs font-normal text-muted tabular-nums">{total()}</span>
+            <span aria-hidden="true" class="shrink-0 text-xs font-normal text-muted tabular-nums">
+              {total()}
+            </span>
           </Show>
           <Icon of={ChevronDown} class="shrink-0 text-muted" />
         </Button>

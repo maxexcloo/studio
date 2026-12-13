@@ -49,7 +49,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[]; trash: bo
       keep(list.filter((_, i) => r[i].status === "rejected")),
     );
   const btn = "shrink-0";
-  const collectionItems = useCollectionItems(ids, props.kind);
+  const collectionItems = useCollectionItems(ids, () => props.kind);
   const selectItems = (): MenuItem[] => [
     { label: "All", onSelect: () => void selectAll(props.kind) },
     { label: "None", onSelect: () => setSelection(props.kind, []) },
