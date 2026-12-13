@@ -8,13 +8,14 @@ import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
 /**
- * The selection bar's frame: Exit, the count, the Select menu and the bulk actions after them.
- * It floats over the page, or with `inline` sits in the panel that holds the list.
+ * The selection bar's frame: Exit, the count, the Select menu when given and the bulk actions after
+ * them, wrapping rather than scrolling. It floats over the page, or with `inline` sits in the panel
+ * that holds the list.
  */
 export function SelectionBar(props: {
   count: number;
   onExit: () => void;
-  select: MenuItem[];
+  select?: MenuItem[];
   inline?: boolean;
   children?: JSX.Element;
 }) {
@@ -23,10 +24,10 @@ export function SelectionBar(props: {
       role="toolbar"
       aria-label="Selection"
       class={[
-        "flex items-center gap-1 overflow-x-auto overscroll-x-contain nest-bar border border-border bg-overlay [scrollbar-width:none]",
+        "flex flex-wrap items-center gap-1 nest-bar border border-border bg-overlay",
         props.inline
-          ? "shrink-0 flex-wrap"
-          : "fixed bottom-(--safe-bottom) inset-x-2 z-30 shadow-(--overlay-shadow) md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2",
+          ? "shrink-0"
+          : "fixed inset-x-(--page-inset) bottom-(--safe-bottom) z-30 shadow-(--overlay-shadow) md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*var(--page-inset))] md:-translate-x-1/2",
       ]}
       style={{ animation: "rise 250ms var(--ease-spring)" }}
     >
@@ -34,17 +35,21 @@ export function SelectionBar(props: {
         <Icon of={X} />
       </Button>
       <span class="shrink-0 px-1 text-sm font-medium tabular-nums">{props.count} Selected</span>
-      <Menu
-        label="Select"
-        placement="top-start"
-        items={props.select}
-        trigger={(p) => (
-          <Button {...p} variant="ghost" size="sm" class="shrink-0">
-            Select
-            <Icon of={ChevronDown} />
-          </Button>
+      <Show when={props.select}>
+        {(items) => (
+          <Menu
+            label="Select"
+            placement="top-start"
+            items={items()}
+            trigger={(p) => (
+              <Button {...p} variant="ghost" size="sm" class="shrink-0">
+                Select
+                <Icon of={ChevronDown} />
+              </Button>
+            )}
+          />
         )}
-      />
+      </Show>
       {props.children}
     </div>
   );

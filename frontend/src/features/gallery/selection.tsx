@@ -1,24 +1,31 @@
-import { Download, RotateCcw, Trash2 } from "lucide";
+import { Download, Ellipsis, RotateCcw, Trash2 } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { desktop } from "../../lib/viewport";
 import { usePurge, useRestore } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { SelectionBar as Bar } from "../../ui/selection-bar";
 import { useItemActions } from "./actions";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
 import { selectAll } from "./select-all";
 import {
+  animateItems,
   AnimateMenu,
-  EditMenu,
   CollectionMenu,
+  editItems,
+  EditMenu,
+  recreateItems,
   RecreateMenu,
+  upscaleItems,
   UpscaleMenu,
+  useCollectionItems,
 } from "./selection-menus";
 import { selection, setSelecting, setSelection } from "./selection-state";
-import { downloadAll, ShareSelected } from "./share";
+import { downloadAll, shareItem, ShareSelected } from "./share";
 import { type Kind } from "./state";
 
 /**
@@ -42,17 +49,44 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[]; trash: bo
       keep(list.filter((_, i) => r[i].status === "rejected")),
     );
   const btn = "shrink-0";
+  const collectionItems = useCollectionItems(ids, props.kind);
+  const selectItems = (): MenuItem[] => [
+    { label: "All", onSelect: () => void selectAll(props.kind) },
+    { label: "None", onSelect: () => setSelection(props.kind, []) },
+  ];
+  // A phone's bar keeps the likes and Trash in reach; everything else is in one ⋯, A–Z.
+  const overflow = (): MenuItem[] => [
+    { label: "Select", items: selectItems() },
+    ...(picked().length
+      ? [
+          { divider: true, label: "Add to Collection", items: collectionItems() },
+          ...(props.kind === "image"
+            ? [{ label: "Animate", items: animateItems({ picked: picked(), actions, keep }) }]
+            : []),
+          {
+            label: "Download",
+            onSelect: () => {
+              downloadAll(picked());
+              keep([]);
+            },
+          },
+          ...(props.kind === "image"
+            ? [{ label: "Edit", items: editItems({ picked: picked(), actions, keep }) }]
+            : []),
+          { label: "Recreate", items: recreateItems(each, actions) },
+          ...shareItem(picked, keep),
+          { label: "Upscale", items: upscaleItems(each, actions) },
+        ]
+      : []),
+  ];
 
   return (
     <Bar
       count={selection(props.kind).size}
       onExit={() => setSelecting(props.kind, false)}
-      select={[
-        { label: "All", onSelect: () => void selectAll(props.kind) },
-        { label: "None", onSelect: () => setSelection(props.kind, []) },
-      ]}
+      select={desktop() ? selectItems() : undefined}
     >
-      <Show when={picked().length}>
+      <Show when={desktop() && picked().length}>
         <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
       </Show>
       <Show when={picked().length}>
@@ -60,42 +94,57 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[]; trash: bo
           when={props.trash}
           fallback={
             <>
-              <Button variant="ghost" size="sm" class={btn} onClick={() => run("star")}>
-                <Icon of={LIKE} />
-                Like
-              </Button>
-              <Button variant="ghost" size="sm" class={btn} onClick={() => run("hide")}>
-                <Icon of={DISLIKE} />
-                Dislike
-              </Button>
-              <Show when={props.kind === "image"}>
-                <EditMenu picked={picked()} actions={actions} keep={keep} />
-                <AnimateMenu picked={picked()} actions={actions} keep={keep} />
-              </Show>
-              <UpscaleMenu each={each} actions={actions} />
-              <RecreateMenu each={each} actions={actions} />
               <Button
                 variant="ghost"
                 size="sm"
+                label={desktop() ? undefined : "Like"}
                 class={btn}
-                onClick={() => {
-                  downloadAll(picked());
-                  keep([]);
-                }}
+                onClick={() => run("star")}
               >
-                <Icon of={Download} />
-                Download
+                <Icon of={LIKE} />
+                <Show when={desktop()}>Like</Show>
               </Button>
-              <ShareSelected picked={picked()} done={() => keep([])} />
-              <CollectionMenu ids={ids()} kind={props.kind} />
               <Button
                 variant="ghost"
                 size="sm"
+                label={desktop() ? undefined : "Dislike"}
+                class={btn}
+                onClick={() => run("hide")}
+              >
+                <Icon of={DISLIKE} />
+                <Show when={desktop()}>Dislike</Show>
+              </Button>
+              <Show when={desktop()}>
+                <Show when={props.kind === "image"}>
+                  <EditMenu picked={picked()} actions={actions} keep={keep} />
+                  <AnimateMenu picked={picked()} actions={actions} keep={keep} />
+                </Show>
+                <UpscaleMenu each={each} actions={actions} />
+                <RecreateMenu each={each} actions={actions} />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class={btn}
+                  onClick={() => {
+                    downloadAll(picked());
+                    keep([]);
+                  }}
+                >
+                  <Icon of={Download} />
+                  Download
+                </Button>
+                <ShareSelected picked={picked()} done={() => keep([])} />
+                <CollectionMenu ids={ids()} kind={props.kind} />
+              </Show>
+              <Button
+                variant="ghost"
+                size="sm"
+                label={desktop() ? undefined : "Move to Trash"}
                 class={[btn, "text-danger"]}
                 onClick={() => confirmDelete(media().length, remove)}
               >
                 <Icon of={Trash2} />
-                Move to Trash
+                <Show when={desktop()}>Move to Trash</Show>
               </Button>
             </>
           }
@@ -135,6 +184,18 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[]; trash: bo
             Delete Permanently
           </Button>
         </Show>
+      </Show>
+      <Show when={!desktop()}>
+        <Menu
+          label="More Actions"
+          placement="top-end"
+          items={overflow()}
+          trigger={(p) => (
+            <Button {...p} variant="ghost" label="More Actions" class={btn}>
+              <Icon of={Ellipsis} />
+            </Button>
+          )}
+        />
       </Show>
     </Bar>
   );
