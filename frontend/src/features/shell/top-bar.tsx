@@ -64,7 +64,7 @@ export function TopBar() {
                   onClick={() => page() === p && scrollToTop(p)}
                   onPointerEnter={() => preload(p)}
                   onFocus={() => preload(p)}
-                  class="tabs__tab relative w-11 px-0 max-[339px]:w-10 md:w-14"
+                  class="tabs__tab relative h-8! w-11 px-0 pointer-coarse:h-11! max-[339px]:w-10 md:w-14"
                 >
                   <Icon of={TABS[p].icon} class="size-5" />
                   <Show when={(p === "dream" || p === "images") && hasPlugin(me, "dream")}>
@@ -91,7 +91,7 @@ const INSET = "[--nest-inset:--spacing(0.5)] md:[--nest-inset:--spacing(1)]";
 
 /** A control in the header's right-hand pill: a tab's height, with a muted icon like an unselected tab. */
 const CELL =
-  "button button--ghost button--icon-only relative h-8 w-10 px-0 pointer-coarse:w-11 text-muted hover:text-foreground aria-expanded:text-foreground";
+  "button button--ghost button--icon-only relative h-8 w-10 px-0 pointer-coarse:h-11 pointer-coarse:w-11 text-muted hover:text-foreground aria-expanded:text-foreground";
 
 /** Dream's cards ready on its tab and comparisons waiting on Images'. */
 function TabBadge(props: { page: Page }) {
