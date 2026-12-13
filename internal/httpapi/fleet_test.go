@@ -23,7 +23,7 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	t.Cleanup(rad.Close)
 	models := t.TempDir()
 	file := filepath.Join(models, "radiance.yaml")
-	original := "models:\n  fixture-video:\n    model: " + models + "/video.rad\n"
+	original := "models:\n  fixture-heavy:\n    model: " + models + "/video.rad\n  fixture-video:\n    model: " + models + "/video.rad\n"
 	for name, text := range map[string]string{"radiance.yaml": original, "video.rad": "weights", "new.rad": "weights"} {
 		if err := os.WriteFile(filepath.Join(models, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
@@ -45,15 +45,15 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 
 	type view struct {
 		Version string
-		Models  []struct{ Name, State string }
+		Models  []struct{ Name, State, Problem string }
 	}
 	current := readJSON[view](t, request(t, f, "GET", "/api/plugins/library/fleet", "", nil, 200))
-	if len(current.Models) != 1 || current.Models[0].State != "cold" {
+	if len(current.Models) != 2 || current.Models[0].Problem != "Model files missing" || current.Models[1].State != "cold" {
 		t.Fatalf("fleet: %+v", current)
 	}
 	add := `{"version":"` + current.Version + `","model":"` + models + `/new.rad","tp":1,"metadata":{"family":"flux"}}`
 	added := readJSON[view](t, request(t, f, "PUT", "/api/plugins/library/fleet/models/new-model", add, nil, 200))
-	if _, reloads := fleet.Admin(); len(added.Models) != 2 || reloads != 1 {
+	if _, reloads := fleet.Admin(); len(added.Models) != 3 || reloads != 1 {
 		t.Fatalf("added %+v after %d reloads", added, reloads)
 	}
 

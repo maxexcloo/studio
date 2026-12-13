@@ -196,7 +196,11 @@ export function Models() {
                 onOpen={() => editModel(m)}
                 trailing={
                   <Show when={m.state && STATE[m.state]}>
-                    {(s) => <span class={["chip chip--sm shrink-0", s()[1]]}>{s()[0]}</span>}
+                    {(s) => (
+                      <span class={["chip chip--sm shrink-0", s()[1]]}>
+                        {(m.state === "failed" && entryOf(m.id)?.problem) || s()[0]}
+                      </span>
+                    )}
                   </Show>
                 }
                 menu={[

@@ -114,7 +114,7 @@ func (f *Fleet) status(w http.ResponseWriter, _ *http.Request) {
 		{"id": "fixture-assistant", "state": chat["state"], "in_flight": inFlight, "waiting": waiting},
 		{"id": EmbedModel, "state": embed, "in_flight": 0, "waiting": 0},
 		{"id": "fixture-video", "file": "fixture-video-weights-v4.rad", "state": "cold", "in_flight": 0, "waiting": 0},
-		{"id": "fixture-heavy", "state": "failed", "in_flight": 0, "waiting": 0},
+		{"id": "fixture-heavy", "state": "failed", "error": "weights missing", "error_code": "weights_unavailable", "in_flight": 0, "waiting": 0},
 		{"id": "fixture-parked", "state": "parked", "in_flight": 0, "waiting": 0},
 	}
 	if twoCard {
