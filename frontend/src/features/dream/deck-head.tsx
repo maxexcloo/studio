@@ -39,8 +39,8 @@ export function KindSwitch(props: { ready?: boolean }) {
       trigger={(p) => (
         <Button
           {...p}
-          variant="ghost"
-          class="shrink-0 gap-1 px-2! text-base font-medium md:text-sm"
+          variant="secondary"
+          class="shrink-0 gap-1 px-2! text-base font-normal md:text-sm"
         >
           <span>{current().label}</span>
           <Show when={ready(prefs.kind) !== undefined}>
