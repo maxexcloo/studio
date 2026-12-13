@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { optimistic } from "../../queries/client";
-import { useReviewJudge, type ReviewAction } from "../../queries/dream";
+import { reportError } from "../../queries/client";
+import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
 import { useModels, modelName } from "../../queries/models";
 import { holdSwipes, page } from "../shell/pages";
 import { Deck, type DeckCard } from "./deck";
@@ -31,14 +31,18 @@ export function Review(props: {
     media: [m],
   });
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);
-  const judge = optimistic(
-    useReviewJudge((id, action, undo) =>
-      setDone((d) => (undo ? [...d, { id, action }] : d.filter((x) => x.id !== id))),
-    ),
-    ({ id, action, undo }) =>
-      setDone((d) => (undo ? d.filter((x) => x.id !== id) : [...d, { id, action }])),
-  );
-  const left = () => props.items.filter((m) => !done().some((d) => d.id === m.id));
+  const apply = ({ id, action, undo }: { id: number; action: ReviewAction; undo?: boolean }) =>
+    setDone((d) => (undo ? d.filter((x) => x.id !== id) : [...d, { id, action }]));
+  const judge = (j: { id: number; action: ReviewAction; undo?: boolean }) => {
+    apply(j);
+    sendReview(j).catch((error: unknown) => {
+      if (isDecided(error)) return;
+      apply({ ...j, undo: !j.undo });
+      reportError(error);
+    });
+  };
+  const left = createMemo(() => props.items.filter((m) => !done().some((d) => d.id === m.id)));
+  const cards = createMemo(() => left().map(deckCard));
   createEffect(
     () => left().length,
     (n) => {
@@ -48,7 +52,7 @@ export function Review(props: {
   return (
     <Deck
       review
-      cards={left().map(deckCard)}
+      cards={cards()}
       empty={props.empty}
       active={page() === props.page}
       canUndo={done().length > 0}

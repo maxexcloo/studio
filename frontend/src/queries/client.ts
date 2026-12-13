@@ -9,7 +9,11 @@ import { createQueryClient } from "../data/core";
  * report once as a toast, unless the mutation sets `meta: { inlineError: true }` because its form
  * shows the error in place.
  */
-export const queryClient = createQueryClient((error) => toast.error(error.message));
+export const queryClient = createQueryClient((error) => reportError(error));
+
+/** The one failure notice, for changes sent outside a mutation too. */
+export const reportError = (error: unknown) =>
+  void toast.error(error instanceof Error ? error.message : String(error));
 
 /**
  * The projection that holds a query's data skips re-merging a page object it merged before, so an

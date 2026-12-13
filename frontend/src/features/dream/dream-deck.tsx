@@ -1,7 +1,8 @@
-import { createEffect, Show } from "solid-js";
+import { createEffect, createMemo, Show } from "solid-js";
 
 import type { DreamCard } from "../../api/types.gen";
-import { mediaOf, prefetchCards, useCards, useVerdict } from "../../queries/dream";
+import { reportError } from "../../queries/client";
+import { isDecided, mediaOf, prefetchCards, sendVerdict, useCards } from "../../queries/dream";
 import { useProjects } from "../../queries/dream-projects";
 import { useQueueJobs } from "../../queries/jobs";
 import { useMarks } from "../../queries/media";
@@ -11,19 +12,21 @@ import { AskSheet } from "./ask";
 import { captionOf } from "./card";
 import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty } from "./deck-empty";
-import { useUndoLast } from "./deck-head";
+import { undoLast } from "./deck-head";
 import { Details } from "./details";
 import { useDeckMenus } from "./menus";
-import { dropJudged, lastJudged, prefs, pushJudged, revive } from "./state";
+import { dropJudged, isOff, lastJudged, prefs, pushJudged, revive, takeOff } from "./state";
 import { feedback } from "./verdict";
 
-/** Dream's deck: its ready cards, judged into Dream's feedback. */
+/**
+ * Dream's deck: its ready cards, judged into Dream's feedback. A verdict takes its card off at once
+ * and goes to Studio behind it; the card comes back if Studio refuses.
+ */
 export function DreamDeck() {
   const cards = useCards(() => prefs.kind);
+  const shown = createMemo(() => (cards.isSuccess ? cards.data : []).filter((c) => !isOff(c.id)));
   const models = useModels();
   const projects = useProjects();
-  const verdict = useVerdict(dropJudged);
-  const undo = useUndoLast();
   const menus = useDeckMenus();
   const marks = useMarks();
   const queue = useQueueJobs();
@@ -45,15 +48,16 @@ export function DreamDeck() {
     media: mediaOf(c),
     parent: c.parent,
   });
-  createEffect(() => cards.data.slice(1, 7), prefetchCards);
+  const deck = createMemo(() => shown().map(deckCard));
+  createEffect(() => shown().slice(1, 7), prefetchCards);
   return (
     <Show when={cards.data}>
       <Deck
-        cards={cards.isSuccess ? cards.data.map(deckCard) : []}
+        cards={deck()}
         empty={<DeckEmpty />}
-        hold={making(cards.data[0])}
+        hold={making(shown()[0])}
         menus={(card, media) => {
-          const dream = cards.data.find((c) => c.id === card.id);
+          const dream = shown().find((c) => c.id === card.id);
           return dream && menus(dream, media);
         }}
         onShown={(m) => {
@@ -63,22 +67,24 @@ export function DreamDeck() {
         }}
         active={page() === "dream"}
         canUndo={!!lastJudged(prefs.kind)}
-        onUndo={undo}
+        onUndo={undoLast}
         revive={revive}
         onJudge={(card, action, { focus, marks, reason }) => {
-          const dream = cards.data.find((c) => c.id === card.id);
+          const dream = shown().find((c) => c.id === card.id);
           if (!dream) return;
-          verdict({
-            card: dream,
-            verdict: feedback(
-              card.media.map((m) => m.id),
-              action,
-              focus,
-              marks,
-              reason,
-            ),
-          });
+          takeOff(dream.id, true);
           pushJudged({ card: dream, focus, marks });
+          const ids = card.media.map((m) => m.id);
+          sendVerdict(dream, feedback(ids, action, focus, marks, reason)).catch(
+            (error: unknown) => {
+              // Decided elsewhere already, it stays off with nothing to undo.
+              if (!isDecided(error)) {
+                takeOff(dream.id, false);
+                reportError(error);
+              }
+              dropJudged(dream);
+            },
+          );
         }}
         details={(p) => (
           <Show when={cards.data.find((c) => c.id === p.card.id)}>

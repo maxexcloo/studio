@@ -1,13 +1,24 @@
 import { patch } from "../../cache/lists.ts";
 import { keys } from "../../cache/queries.ts";
 import type { StudioPlugin } from "../define.ts";
-import { dreamKeys, type DreamState } from "./queries.ts";
+import { cardSeen, dreamKeys, type DreamCards, type DreamState } from "./queries.ts";
 
 export default {
   events: {
-    // A card change moves its jobs, media, counts and every view and project it shows in.
+    // A card change moves its jobs, media, counts and every view and project it shows in. A decided
+    // card only leaves the decks, which need no reload for it.
     "dream.card": (card, client) => {
-      void client.invalidateQueries({ queryKey: dreamKeys.all });
+      cardSeen.set(card.id, performance.now());
+      const decided = "status" in card && card.status === "decided";
+      if (decided)
+        client.setQueriesData<DreamCards>(
+          { queryKey: dreamKeys.cards },
+          (list) => list && { ...list, cards: (list.cards ?? []).filter((c) => c.id !== card.id) },
+        );
+      void client.invalidateQueries({
+        queryKey: dreamKeys.all,
+        predicate: (q) => !decided || q.queryKey[2] !== "cards",
+      });
       // Keeping or withdrawing a verdict adds media to or removes it from the gallery.
       const changed = [
         ...("galleryAdded" in card ? (card.galleryAdded ?? []) : []),
