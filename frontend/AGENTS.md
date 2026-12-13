@@ -103,7 +103,7 @@ These rules recur across features; feature behaviour belongs to its code.
 ### Pages & History
 
 - Script drags (deck cards, sheet handles) use `lib/drag.ts` on an element whose `touch-action` leaves them the axes they take; the pager stays native scroll-snap and the viewer stays PhotoSwipe's.
-- Phones swipe between the header's pages through the native scroll-snap pager. A page or view whose content swipes sideways (Dream, gallery Review) calls `holdSwipes` while it shows. Apart from the pager and media paging, nothing scrolls sideways on phones: bars wrap and lists fit.
+- Phones swipe between the header's pages through the native scroll-snap pager. A page or view whose content swipes sideways (Dream, gallery Review) calls `holdSwipes` while it shows. Apart from the pager, media paging and the viewer's thumbnail strip, one row scrolling within itself, nothing scrolls sideways on phones: bars wrap and lists fit.
 - In the installed iOS app (standalone display mode) every route change replaces the history entry, so the edge swipe has nothing in Studio to go back into; elsewhere, Safari included, routes push and browser Back steps through pages, the viewer (paging within it replaces), narrowing and open sheets and dialogs, closing the top one first (`lib/back.ts`; route-backed ones are their route). Studio's own Back and Close buttons navigate to their destination, never through history.
 
 ### Tiles

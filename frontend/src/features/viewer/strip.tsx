@@ -48,8 +48,9 @@ function depths(versions: StoreMedia[]) {
 
 /**
  * The thumbnail strip centred on the current item, over the viewer's results, the item's run or
- * its versions (the choice is remembered). Versions list newest first, with runs still being made
- * ahead of them and branches indented. Thumbnails load lazily.
+ * its versions (the choice is remembered), in one row that scrolls sideways within itself. Versions
+ * list newest first, with runs still being made ahead of them and branches indented. Thumbnails load
+ * lazily.
  */
 export function Strip(props: {
   list: StoreMedia[];
@@ -126,7 +127,7 @@ export function Strip(props: {
       <div
         ref={el}
         class={[
-          "md:fade-x flex max-h-30 w-full flex-wrap gap-1 overflow-y-auto px-3 py-0.5 md:max-h-none md:flex-nowrap md:overflow-x-auto md:overscroll-x-contain md:[scrollbar-width:none]",
+          "fade-x flex w-full gap-1 overflow-x-auto overscroll-x-contain px-3 py-0.5 [scrollbar-width:none]",
           { hidden: source() === "compare" },
         ]}
       >
