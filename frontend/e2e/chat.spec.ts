@@ -234,8 +234,9 @@ test("Selecting chats deletes them together @shared", async ({ page, request }) 
   );
   await open(page, "/chat");
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
-  // A row's name ends in its time or day; its menu button's ends in Menu.
-  const row = (title: string) => chats.getByRole("button", { name: new RegExp(`^${title} \\d`) });
+  // A row's name ends in its time or day, after Unread when new; its menu button's ends in Menu.
+  const row = (title: string) =>
+    chats.getByRole("button", { name: new RegExp(`^${title} (Unread )?\\d`) });
   await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill("Bulk");
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await row(a.title).click();
