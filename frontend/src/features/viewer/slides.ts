@@ -39,6 +39,10 @@ export const slide = (m: StoreMedia): SlideData =>
 const preview = (m: StoreMedia) =>
   (!document.querySelector(`[data-id="${m.id}"]`) && placeholderUrl(m)) || thumbUrl(m);
 
+export function pauseAll(viewer: PhotoSwipe) {
+  viewer.element?.querySelectorAll("video").forEach((v) => v.pause());
+}
+
 /** Videos as plain elements that play on the active slide, and the thumbnail PhotoSwipe takes its image from. */
 export function slideContent(
   viewer: PhotoSwipe,
@@ -96,6 +100,9 @@ export function slideContent(
     onVideo(v);
   });
   viewer.on("contentDeactivate", ({ content }) => content.element?.querySelector("video")?.pause());
+  // The exit animation keeps the slides on screen, so a playing video stops as closing starts.
+  viewer.on("close", () => pauseAll(viewer));
+  viewer.on("destroy", () => pauseAll(viewer));
   // Every slide shows its thumbnail until its own image is decoded, so paging never shows a blank
   // or half-drawn slide (PhotoSwipe gives only the first slide a thumbnail and draws the shown one
   // as it loads).
