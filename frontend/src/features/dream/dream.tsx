@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { Ellipsis, Gauge, RotateCcw, Settings2, Sparkles } from "lucide";
+import { Ellipsis, Gauge, Settings2, Sparkles } from "lucide";
 import { Loading, Match, onSettled, Show, Switch } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -13,7 +13,7 @@ import { Select } from "../../ui/select";
 import { TabList } from "../../ui/tabs";
 import { holdSwipes, scrollers } from "../shell/pages";
 import { DreamStatus } from "./allocation";
-import { DeckControls, useFailed } from "./deck-head";
+import { KindSwitch, PauseToggle } from "./deck-head";
 import { DreamDeck } from "./dream-deck";
 import { Past } from "./past";
 import { Projects } from "./projects";
@@ -21,10 +21,8 @@ import { DreamSettings } from "./settings-sheet";
 import { DREAM_VIEWS, setSettingsOpen, setStatusOpen, type DreamView } from "./state";
 import { Suggestions } from "./suggestions";
 
-/** The Dream menu; on phones it also retries failed cards, which the header has no room for. */
 function DreamMenu() {
   const navigate = useNavigate();
-  const failed = useFailed();
   return (
     <Menu
       trigger={(p) => (
@@ -33,15 +31,6 @@ function DreamMenu() {
         </Button>
       )}
       items={[
-        ...(!desktop() && failed.count()
-          ? [
-              {
-                label: `Retry ${failed.count()} Failed`,
-                icon: <Icon of={RotateCcw} />,
-                onSelect: failed.retry,
-              },
-            ]
-          : []),
         {
           label: "Dream Settings…",
           icon: <Icon of={Settings2} />,
@@ -84,7 +73,7 @@ export default function Dream() {
           fallback={
             <Select
               label="Dream Views"
-              class="w-26 shrink-0"
+              class="w-22 shrink-0"
               value={view()}
               onChange={(v) => show(v as DreamView)}
               options={[...DREAM_VIEWS]}
@@ -93,10 +82,15 @@ export default function Dream() {
         >
           <TabList label="Dream Views" value={view()} onChange={show} options={[...DREAM_VIEWS]} />
         </Show>
+        <Show when={view() === "deck"}>
+          <Loading>
+            <KindSwitch ready />
+          </Loading>
+        </Show>
         <span class="flex-1" />
         <Show when={view() === "deck"}>
           <Loading>
-            <DeckControls />
+            <PauseToggle />
           </Loading>
         </Show>
         <Loading>

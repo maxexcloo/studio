@@ -77,12 +77,12 @@ export function CardFace(props: FaceProps) {
         aria-label="Details"
         onClick={() => props.onWhy?.()}
         class={[
-          "flex h-8 w-full shrink-0 items-center gap-2 rounded-sm text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
+          "flex h-10 w-full shrink-0 items-center gap-2 rounded-sm text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
           { "pointer-events-none opacity-0": props.bare },
         ]}
       >
-        <span class="min-w-0 flex-1 truncate">{props.prompt}</span>
-        <span class="max-w-[45%] shrink-0 truncate text-xs text-muted">{props.caption}</span>
+        <span class="line-clamp-2 min-w-0 flex-1">{props.prompt}</span>
+        <span class="line-clamp-2 max-w-[45%] shrink-0 text-xs text-muted">{props.caption}</span>
       </button>
       <div
         class="grid min-h-0 flex-1 content-center justify-center"

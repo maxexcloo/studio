@@ -189,11 +189,6 @@ export const useResetLimit = () =>
       api.request("POST /api/plugins/dream/reset-limit", { body: { kind } }),
     onSettled: refreshCounts,
   }));
-export const useRetryFailed = () =>
-  useMutation(() => ({
-    mutationFn: () => api.request("POST /api/plugins/dream/retry"),
-    onSettled: refreshCounts,
-  }));
 export const useSaveDreamSettings = () =>
   useMutation(() => ({
     mutationFn: (patch: Partial<DreamPersonalInput>) =>
