@@ -80,7 +80,6 @@ export function FilterChips(props: { kind: Kind }) {
     c().date ||
     c().rating ||
     c().viewed ||
-    c().generating ||
     c().comparison ||
     c().originals ||
     c().length !== "any" ||
@@ -185,12 +184,6 @@ export function FilterChips(props: { kind: Kind }) {
           <Chip
             label={VIEWED[c().viewed as keyof typeof VIEWED]}
             onRemove={() => choose(props.kind, { viewed: "" })}
-          />
-        </Show>
-        <Show when={c().generating}>
-          <Chip
-            label="Show Generating"
-            onRemove={() => choose(props.kind, { generating: false })}
           />
         </Show>
         <Show when={c().comparison}>

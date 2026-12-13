@@ -260,10 +260,7 @@ test.fixme("Uploads and Trash have their own address, which Back leaves @shared"
   // Views are remembered choices, not addresses; /images/uploads and /images/trash do not exist.
 });
 
-test("Generating work stays out of the gallery until Show Generating is on @shared", async ({
-  page,
-  request,
-}) => {
+test("Failed and waiting work stay out of the gallery @shared", async ({ page, request }) => {
   const prompt = unique("A hidden kettle");
   const [done] = (await generate(request, { prompt })).results;
   await page.route(/\/api\/jobs\?.*status=/, async (route) => {
@@ -273,17 +270,8 @@ test("Generating work stays out of the gallery until Show Generating is on @shar
     await route.fulfill({ response, json: { ...body, items: [waiting, ...(body.items ?? [])] } });
   });
   await open(page, "/images");
-  const waiting = page.locator(`[data-job="${2 ** 31 - 1}"]`);
   await expect(tile(page, done!)).toBeVisible();
-  await expect(waiting).toBeHidden();
-  const filters = await openFilters(page);
-  await filters.getByRole("tab", { name: "Generating", exact: true }).click();
-  await filters
-    .getByRole("switch", { name: "Show Generating", exact: true })
-    .click({ force: true });
-  await closeFilters(filters);
-  await expect(waiting).toBeVisible();
-  await expect(tile(page, done!)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
 });
 
 test("An empty gallery names Radiance's gap and the page that fixes it @shared", async ({

@@ -16,7 +16,7 @@ test("A hovered tile likes and dislikes from its own buttons", async ({ page, re
   await expect(tile(page, hidden!)).toBeHidden();
 });
 
-test("A failed run shows a tile, and Dream's stay in Dream @shared", async ({ page }) => {
+test("Failed runs stay out of the gallery, Dream's and the rest @shared", async ({ page }) => {
   const job = (id: number, origin: string) => ({
     action: "",
     createdAt: Date.now(),
@@ -40,6 +40,7 @@ test("A failed run shows a tile, and Dream's stay in Dream @shared", async ({ pa
     route.fulfill({ json: { items: [job(1, "dream"), job(2, "composer")] } }),
   );
   await open(page, "/images");
-  await expect(page.getByText("Run 2 broke", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Queue", exact: true })).toBeVisible();
   await expect(page.getByText("Run 1 broke", { exact: true })).toBeHidden();
+  await expect(page.getByText("Run 2 broke", { exact: true })).toBeHidden();
 });

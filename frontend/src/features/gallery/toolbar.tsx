@@ -171,8 +171,9 @@ export function Toolbar(props: {
           <Button
             variant={selecting(props.kind) ? "secondary" : "ghost"}
             label="Select"
+            aria-pressed={selecting(props.kind)}
             disabled={grouped() || empty()}
-            onClick={() => setSelecting(props.kind, true)}
+            onClick={() => setSelecting(props.kind, !selecting(props.kind))}
           >
             <Icon of={SquareCheck} />
           </Button>

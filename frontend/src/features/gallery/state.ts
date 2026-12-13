@@ -23,8 +23,6 @@ export type Choices = Record<Facet, string[]> & {
   date: DateRange;
   rating: "" | "star" | "neutral" | "hide";
   viewed: "" | "viewed" | "unviewed";
-  /** Shows queued and running work as tiles; failed work always shows. */
-  generating: boolean;
   comparison: "" | "compared" | "standalone";
   originals: boolean;
   length: Length;
@@ -43,7 +41,6 @@ const fresh = (): Choices => ({
   date: "",
   rating: "",
   viewed: "",
-  generating: false,
   comparison: "",
   originals: false,
   length: "any",
@@ -88,7 +85,6 @@ export const clearFilters = (kind: Kind) =>
     date: "",
     rating: "",
     viewed: "",
-    generating: false,
     comparison: "",
     originals: false,
     length: "any",
@@ -119,13 +115,6 @@ const transients = {
 } as const;
 export const transient = (kind: Kind) => transients[kind][0]();
 export const setTransient = (kind: Kind, t: Transient) => transients[kind][1](t);
-/** Whether the list can lead with queued work: not under a search, rating, date jump or set. */
-export const listsWork = (kind: Kind) => {
-  const c = choices(kind),
-    t = transient(kind);
-  return c.view === "all" && !c.q.trim() && !c.rating && !t.jump && !t.set;
-};
-
 /** A link's `?ids=` or `?origin=&origin-ref=` narrows the gallery until the chip is removed; true when it did. */
 export function narrowFromLink(kind: Kind, search: string) {
   const q = new URLSearchParams(search);
@@ -214,7 +203,6 @@ export const activeCount = (c: Choices) =>
   (c.date ? 1 : 0) +
   (c.rating ? 1 : 0) +
   (c.viewed ? 1 : 0) +
-  (c.generating ? 1 : 0) +
   (c.comparison ? 1 : 0) +
   (c.originals ? 1 : 0) +
   (c.length !== "any" ? 1 : 0);
@@ -225,7 +213,6 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   q: c.q || undefined,
   verdict: c.rating || undefined,
   viewed: c.viewed ? c.viewed === "viewed" : undefined,
-  finished: !c.generating || undefined,
   comparison: c.comparison || undefined,
   originals: c.originals || undefined,
   models: c.model,
@@ -250,7 +237,6 @@ export function openView(kind: Kind, view: StoreView) {
     q: f.q ?? "",
     rating: (["star", "neutral", "hide"] as const).find((r) => r === f.verdict) ?? "",
     viewed: f.viewed == null ? "" : f.viewed ? "viewed" : "unviewed",
-    generating: !f.finished,
     comparison: f.comparison === "compared" || f.comparison === "standalone" ? f.comparison : "",
     originals: !!f.originals,
     model: f.models ?? [],

@@ -4,15 +4,12 @@ import { createMemo, createSignal } from "solid-js";
 import { toast } from "solid-sonner";
 
 import type { StoreJobInputInput } from "../../api/types.gen";
-import { cachedJob, finished } from "../../data/core";
-import { queryClient } from "../../queries/client";
 import { checkJob, recordPrompt, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useCloudModels, useCloudUsage, useModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
-import { choose, choices, clearFilters, listsWork, setTransient } from "../gallery/state";
 import { compareProblem, loraMixes, variantCount } from "./compare";
-import { composer, draft, type Draft, type Kind } from "./draft";
+import { composer, draft, type Draft } from "./draft";
 import { faces, named, usePeople } from "./people";
 import { profiles, roleOf, slots, stateOf, type Profile } from "./profile";
 import { busy, previewed } from "./proposal";
@@ -146,32 +143,6 @@ let inFlight = false;
 const [sent, setSent] = createSignal(false);
 export { error, sent };
 
-const QUEUED = "queued";
-let noticed = 0;
-
-/** Queued work the gallery isn't listing offers to show it, clearing what hides it, until the job finishes. */
-function queuedNotice(kind: Kind, jobId: number) {
-  if (listsWork(kind) && choices(kind).generating) return;
-  noticed = jobId;
-  const stop = queryClient.getQueryCache().subscribe(() => {
-    const job = cachedJob(queryClient, jobId);
-    if (!job || !finished(job)) return;
-    stop();
-    if (noticed === jobId) toast.dismiss(QUEUED);
-  });
-  toast("Queued", {
-    id: QUEUED,
-    action: {
-      label: "Show",
-      onClick: () => {
-        clearFilters(kind);
-        setTransient(kind, {});
-        choose(kind, { generating: true, view: "all" });
-      },
-    },
-  });
-}
-
 /** Sends the draft as a run or, for a comparison, after a server check. */
 export function useGenerate() {
   const navigate = useNavigate();
@@ -188,8 +159,7 @@ export function useGenerate() {
   });
   const submitDraft = async () => {
     const d = draft(),
-      body = job(),
-      kind = composer.kind;
+      body = job();
     try {
       if (d.compare) {
         const problems = (await checkJob(body)).problems ?? [];
@@ -228,12 +198,11 @@ export function useGenerate() {
         navigate(`/compare/${id}`);
       } else {
         // Studio checks the request as it admits it, so a refusal comes back as this call's error.
-        const saved = await submit.mutate({
+        await submit.mutate({
           ...body,
           parentId: d.parentId ?? null,
           action: d.parentId ? "recreate" : undefined,
         });
-        queuedNotice(kind, saved.id);
         if (missing()) toast(`${missing()} isn't available, so Studio used ${current()!.name}.`);
       }
       if (d.prompt.trim()) void recordPrompt(d.prompt.trim());
