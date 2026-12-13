@@ -2,6 +2,7 @@ import { Popover } from "@kobalte/core/popover";
 import type { JSX } from "@solidjs/web";
 import { createSignal, merge, Show } from "solid-js";
 
+import { useBack } from "../lib/back";
 import { desktop } from "../lib/viewport";
 import { Sheet } from "./sheet";
 
@@ -24,6 +25,8 @@ export function Popup(props: PopupProps) {
   const [open, setOpen] = createSignal(false);
   let trigger: HTMLElement | undefined;
   const close = () => setOpen(false);
+  // Sheets take their own entry, so only the anchored popover needs one here.
+  useBack(() => open() && (desktop() || !!props.floating), close);
   const footer = () => (typeof props.footer === "function" ? props.footer(close) : props.footer);
   return (
     <Show
