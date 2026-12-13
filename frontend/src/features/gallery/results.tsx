@@ -87,6 +87,7 @@ export function Results(props: {
   const cells = createMemo((): Cell[] => items().map((item) => ({ type: "media" as const, item })));
   const lines = createMemo(() => differences(cells(), models.isSuccess ? models.data : undefined));
   let grid: { scrollToDay: (day: string) => boolean } | undefined;
+  const scrubbing = () => props.days.length > 3 && (c().sort === "newest" || c().sort === "oldest");
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
   };
@@ -174,6 +175,7 @@ export function Results(props: {
         </Show>
         <div
           class={{
+            "md:pr-8": scrubbing(),
             "opacity-60 transition-opacity":
               list.isFetching && !list.isFetchingNextPage && list.isPlaceholderData,
           }}
@@ -210,7 +212,7 @@ export function Results(props: {
           </Empty>
         </Show>
       </Show>
-      <Show when={props.days.length > 3 && (c().sort === "newest" || c().sort === "oldest")}>
+      <Show when={scrubbing()}>
         <Scrubber
           days={c().sort === "oldest" ? [...props.days].reverse() : props.days}
           scroller={props.scroller}
