@@ -268,6 +268,36 @@ func (s *service) pause(w http.ResponseWriter, r *http.Request, a store.Account)
 	})
 }
 
+// ownerState is an administrator's read of, pause of or resume of another account's Dream
+// (Settings › Users); an account's new Dream starts paused.
+func (s *service) ownerState(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if a.Role != store.Administrator {
+		replyError(w, store.ErrForbidden)
+		return
+	}
+	id, ok := plugin.PathID(w, r, "id", "account")
+	if !ok {
+		return
+	}
+	owner, err := s.Store.EnabledAccount(r.Context(), id)
+	if !replyError(w, err) {
+		return
+	}
+	if r.Method == http.MethodGet {
+		var paused bool
+		err = s.Store.Read(r.Context(), func(tx *sql.Tx) error {
+			state, err := s.readState(r.Context(), tx, owner)
+			paused = state.Paused
+			return err
+		})
+		if replyError(w, err) {
+			plugin.JSON(w, 200, map[string]bool{"paused": paused})
+		}
+		return
+	}
+	s.pause(w, r, owner)
+}
+
 func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account, edit func(*sql.Tx, *accountState) error) {
 	ctx := r.Context()
 	var state accountState

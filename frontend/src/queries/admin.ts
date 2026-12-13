@@ -6,6 +6,8 @@ import type {
   StoreGroupInput,
   StoreQueueState,
   StoreWorkDefaultsInput,
+  StoreWorkOverridesInput,
+  TastePreferenceEditInput,
 } from "../api/types.gen";
 import { keys, queries, settingsKeys, settingsQueries } from "../data/core";
 import { cloudQueries } from "../data/plugins/cloud/queries";
@@ -35,6 +37,52 @@ export const useCatchUp = () =>
     mutationFn: () => api.request("POST /api/admin/gallery/descriptions"),
     onSuccess: (status) => queryClient.setQueryData(settingsKeys.descriptions, status),
   }));
+/** A person's Defaults, Taste and Dream, which an administrator reads and sets from People. */
+export function useAccountPreferences(
+  id: () => number,
+  plugins: { taste: boolean; dream: boolean },
+) {
+  const params = () => ({ id: String(id()) });
+  const key = (name: string) => ["admin", "account", id(), name];
+  const work = useQuery(() => ({
+    queryKey: key("work"),
+    queryFn: ({ signal }) =>
+      api.request("GET /api/admin/accounts/{id}/work", { params: params(), signal }),
+  }));
+  const taste = useQuery(() => ({
+    enabled: plugins.taste,
+    queryKey: key("taste"),
+    queryFn: ({ signal }) =>
+      api.request("GET /api/plugins/taste/accounts/{id}/profile", { params: params(), signal }),
+  }));
+  const dream = useQuery(() => ({
+    enabled: plugins.dream,
+    queryKey: key("dream"),
+    queryFn: ({ signal }) =>
+      api.request("GET /api/plugins/dream/accounts/{id}/state", { params: params(), signal }),
+  }));
+  const saveWork = useMutation(() => ({
+    mutationFn: (body: StoreWorkOverridesInput) =>
+      api.request("PATCH /api/admin/accounts/{id}/work", { params: params(), body }),
+    onSuccess: (saved) => queryClient.setQueryData(key("work"), saved),
+  }));
+  const saveTaste = useMutation(() => ({
+    mutationFn: (body: TastePreferenceEditInput) =>
+      api.request("PATCH /api/plugins/taste/accounts/{id}/profile", { params: params(), body }),
+    onSuccess: (saved) => queryClient.setQueryData(key("taste"), saved),
+  }));
+  const setDream = useMutation(() => ({
+    mutationFn: (on: boolean) =>
+      api.request(
+        on
+          ? "POST /api/plugins/dream/accounts/{id}/resume"
+          : "POST /api/plugins/dream/accounts/{id}/pause",
+        { params: params() },
+      ),
+    onSuccess: (state) => queryClient.setQueryData(key("dream"), { paused: state.paused }),
+  }));
+  return { dream, saveTaste, saveWork, setDream, taste, work };
+}
 export const useTextCredits = () => useCloud(cloudQueries.credits, null);
 
 type AccountPatch = {

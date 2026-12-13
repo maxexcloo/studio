@@ -175,3 +175,49 @@ func TestPeopleTurnOffOnlyUncensoredModels(t *testing.T) {
 		t.Fatalf("features after turning off uncensored models: %v", account.Access.Features)
 	}
 }
+
+// An administrator sets another account's Defaults overrides and nothing else of theirs; an
+// ordinary account can't set anyone's.
+func TestAdministratorSetsAccountDefaults(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "")
+	other, err := f.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/admin/accounts/%d/work", other.ID)
+	request(t, f, "PATCH", path, `{"imageModel":"mine","imageCount":4}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", path, `{"imageCount":99}`, nil, 400).Body.Close()
+	got := readJSON[store.WorkOverrides](t, request(t, f, "GET", path, "", nil, 200))
+	if got.ImageModel == nil || *got.ImageModel != "mine" || got.ImageCount == nil || *got.ImageCount != 4 {
+		t.Fatalf("overrides: %+v", got)
+	}
+	if _, err := f.db.PatchAccountWork(t.Context(), other.ID, other.ID, store.WorkOverrides{}); !errors.Is(err, store.ErrForbidden) {
+		t.Fatalf("an ordinary account was not refused: %v", err)
+	}
+}
+
+// An administrator edits another account's Taste and Dream; the account starts with Dream paused.
+func TestAdministratorSetsAccountTasteAndDream(t *testing.T) {
+	t.Parallel()
+	f := dreamFixture(t, "", 4)
+	other, err := f.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := fmt.Sprintf("/api/plugins/taste/accounts/%d/profile", other.ID)
+	request(t, f, "PATCH", base, `{"likes":{"text":"coastlines","refs":[]}}`, nil, 200).Body.Close()
+	if got := readJSON[struct {
+		Preferences struct{ Likes struct{ Text string } }
+	}](t, request(t, f, "GET", base, "", nil, 200)); got.Preferences.Likes.Text != "coastlines" {
+		t.Fatalf("taste: %+v", got)
+	}
+	dream := fmt.Sprintf("/api/plugins/dream/accounts/%d/", other.ID)
+	if got := readJSON[struct{ Paused bool }](t, request(t, f, "GET", dream+"state", "", nil, 200)); !got.Paused {
+		t.Fatal("a new account's Dream is not paused")
+	}
+	request(t, f, "POST", dream+"resume", "", nil, 200).Body.Close()
+	if got := readJSON[struct{ Paused bool }](t, request(t, f, "GET", dream+"state", "", nil, 200)); got.Paused {
+		t.Fatal("Dream did not resume")
+	}
+}

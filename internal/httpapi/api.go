@@ -152,6 +152,8 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/reference-assets/upload", a.authenticated(a.uploadReference))
 	mux.HandleFunc("GET /api/reference-assets/{id}/file", a.authenticated(a.referenceFile))
 	mux.HandleFunc("GET /api/gallery/owners", a.authenticated(a.owners))
+	mux.HandleFunc("GET /api/admin/accounts/{id}/work", a.authenticated(a.accountWork))
+	mux.HandleFunc("PATCH /api/admin/accounts/{id}/work", a.authenticated(a.accountWork))
 	mux.HandleFunc("DELETE /api/admin/accounts/{id}/gallery", a.authenticated(a.deleteGallery))
 	mux.HandleFunc("GET /api/gallery/timeline", a.authenticated(a.timeline))
 	mux.HandleFunc("GET /api/gallery/filters", a.authenticated(a.facets))

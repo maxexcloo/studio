@@ -324,6 +324,14 @@ export interface StudioRoutes {
     response: StoreAdminState;
     transport: "json";
   };
+  "GET /api/admin/accounts/{id}/work": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StoreWorkOverrides;
+    transport: "json";
+  };
   "GET /api/admin/failed": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -756,6 +764,14 @@ export interface StudioRoutes {
     response: CompareRunInput;
     transport: "json";
   };
+  "GET /api/plugins/dream/accounts/{id}/state": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "paused": boolean; };
+    transport: "json";
+  };
   "GET /api/plugins/dream/cards": {
     params: Record<string, never>;
     query: { "cursor"?: string; "kind"?: string; };
@@ -1044,6 +1060,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/plugins/taste/accounts/{id}/profile": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: TasteProfile;
+    transport: "json";
+  };
   "GET /api/plugins/taste/profile": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1252,6 +1276,14 @@ export interface StudioRoutes {
     response: StoreAdminAccount;
     transport: "json";
   };
+  "PATCH /api/admin/accounts/{id}/work": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StoreWorkOverridesInput;
+    response: StoreWorkOverrides;
+    transport: "json";
+  };
   "PATCH /api/jobs/{id}/position": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1290,6 +1322,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "name": string; };
     response: AgentFile;
+    transport: "json";
+  };
+  "PATCH /api/plugins/taste/accounts/{id}/profile": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: TastePreferenceEditInput;
+    response: TasteProfile;
     transport: "json";
   };
   "PATCH /api/plugins/taste/profile": {
@@ -1674,6 +1714,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: CompareSubmission;
+    transport: "json";
+  };
+  "POST /api/plugins/dream/accounts/{id}/pause": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DreamAccountState;
+    transport: "json";
+  };
+  "POST /api/plugins/dream/accounts/{id}/resume": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: DreamAccountState;
     transport: "json";
   };
   "POST /api/plugins/dream/cards/{id}/ask": {
@@ -2821,6 +2877,10 @@ export type StoreView = { "count": number; "filters": JSONValue; "id": string; "
 export type StoreWorkDefaults = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
 export type StoreWorkDefaultsInput = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+
+export type StoreWorkOverrides = { "editModel"?: string; "imageCount"?: number; "imageModel"?: string; "textModel"?: string; "videoModel"?: string; "videoSeconds"?: number; };
+
+export type StoreWorkOverridesInput = { "editModel"?: string | null; "imageCount"?: number | null; "imageModel"?: string | null; "textModel"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
 
 export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"; "method": string; "params"?: JSONValue; };
 
