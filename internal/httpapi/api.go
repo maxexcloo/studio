@@ -322,8 +322,6 @@ func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	plugin.JSON(w, 200, struct {
 		store.Account
 		EnabledPlugins []string `json:"enabledPlugins"`
-		// Similar means the gallery finds similar items.
-		Similar bool   `json:"similar"`
-		Version string `json:"version"`
-	}{session.Account, a.pluginNames, a.Gallery.FindsSimilar(), a.Version})
+		Version        string   `json:"version"`
+	}{session.Account, a.pluginNames, a.Version})
 }
