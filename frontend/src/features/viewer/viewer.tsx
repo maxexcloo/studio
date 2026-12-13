@@ -127,8 +127,8 @@ export default function Viewer() {
       requestAnimationFrame(() => revealTile(m.id));
     });
 
-    // A tap toggles the UI at once; a double tap undoes that, then stars; zoom is the pinch or the wheel. On desktop a click well
-    // beside the media closes; near misses within 32 px are ignored.
+    // A tap toggles the UI at once; a double tap undoes that, then zooms in at the point or back out, as do the pinch and
+    // the wheel. On desktop a click well beside the media closes; near misses within 32 px are ignored.
     let uiBefore = true,
       at = { x: 0, y: 0 };
     viewer.on("pointerUp", ({ originalEvent: e }) => {
@@ -154,7 +154,7 @@ export default function Viewer() {
       },
       onDoubleTap: (x, y) => {
         setUi(uiBefore);
-        star(items[viewer.potentialIndex], x, y);
+        if (viewer.currSlide?.isZoomable()) viewer.currSlide.toggleZoom({ x, y });
       },
       onSwipe: (up) => {
         if (!up) return void setStrip(false);
