@@ -70,10 +70,13 @@ export function Results(props: { chat: string; media: StoreMedia[]; jobs: number
         onClick={(e) => {
           const m = at(e);
           if (held) return void (held = false);
-          if (m) navigate(viewerPath(m, props.chat));
+          if (m) return navigate(viewerPath(m, props.chat));
+          const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
+          if (job) openQueue(Number(job));
         }}
         onKeyDown={(e) => {
-          if ((e.key === "Enter" || e.key === " ") && (e.target as HTMLElement).dataset.id) {
+          const el = e.target as HTMLElement;
+          if ((e.key === "Enter" || e.key === " ") && (el.dataset.id || el.dataset.job)) {
             e.preventDefault();
             (e.target as HTMLElement).click();
           }
@@ -193,31 +196,30 @@ function Pending(props: { job: StoreJob; index: number }) {
     props.job.status === "running" ? previews(props.job.id)[props.index] : undefined;
   return (
     <Slot ratio={ratioOf(props.job.requestSummary?.aspectRatio)}>
-      <button
-        type="button"
+      <div
+        role="button"
+        tabindex="0"
+        data-job={props.job.status === "cancelled" ? undefined : props.job.id}
         aria-label={`${statusLabel(props.job)} · Show in Queue`}
         title="Show in Queue"
-        disabled={props.job.status === "cancelled"}
-        onClick={(e) => {
-          e.stopPropagation();
-          openQueue(props.job.id);
-        }}
-        class="absolute inset-0 overflow-hidden rounded-tile bg-default text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        class="absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <Show when={preview()}>
           {(src) => (
             <img src={src()} alt="" class="size-full scale-110 object-cover opacity-80 blur-md" />
           )}
         </Show>
-        <span class="absolute top-1.5 left-1.5 flex max-w-[calc(100%-0.75rem)] items-center gap-1.5 rounded-full bg-background/70 px-2 py-0.5 font-medium tabular-nums">
-          <Show when={active()}>
-            <Spinner class="size-3!" />
-          </Show>
-          <span class={["truncate", { "text-danger": failed() }]}>{statusLabel(props.job)}</span>
-        </span>
+        <div class="absolute inset-x-1.5 top-1.5 flex">
+          <span class="flex min-w-0 items-center gap-1.5 rounded-full bg-background/70 px-2 py-0.5 font-medium tabular-nums">
+            <Show when={active()}>
+              <Spinner />
+            </Show>
+            <span class={["truncate", { "text-danger": failed() }]}>{statusLabel(props.job)}</span>
+          </span>
+        </div>
         <p
           class={[
-            "absolute inset-x-2 bottom-2 break-words",
+            "absolute inset-x-1.5 bottom-1.5 break-words",
             failed() ? "line-clamp-3 text-foreground" : "line-clamp-2 text-muted",
           ]}
         >
@@ -225,11 +227,11 @@ function Pending(props: { job: StoreJob; index: number }) {
         </p>
         <Show when={active()}>
           <span
-            class="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-brand transition-transform duration-300"
+            class="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-brand transition-transform duration-(--duration-base)"
             style={{ transform: `scaleX(${props.job.progress / 100})` }}
           />
         </Show>
-      </button>
+      </div>
     </Slot>
   );
 }
