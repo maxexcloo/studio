@@ -28,7 +28,7 @@ export type Row = {
 
 // Items without a known size (and odd aspect strings) lay out square.
 const ratioOf = (c: Cell) => Math.min(2.2, Math.max(0.5, c.item.width / c.item.height || 1));
-export const cellKey = (c: Cell) => c.item.id;
+const cellKey = (c: Cell) => c.item.id;
 const dayKey = (t: number) => {
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

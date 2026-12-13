@@ -10,7 +10,7 @@ import { Icon } from "../../ui/icon";
 import { useItemActions } from "./actions";
 import { ContextMenu } from "./context-menu";
 import { useGridInput } from "./grid-input";
-import { BAND, cellKey, HEADING, layout, TARGET, type Cell } from "./layout";
+import { BAND, HEADING, layout, TARGET, type Cell } from "./layout";
 import { registerReveal } from "./reveal";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection } from "./selection-state";
@@ -67,6 +67,15 @@ export function Grid(props: GridProps) {
   );
   const rows = () => built().rows;
   const sizes = createMemo(() => rows().map((r) => r.height));
+  // Tiles render flat by item id, so a row shifting never remounts (and fades in) the tiles it holds.
+  const tiles = createMemo(() =>
+    virtual.items().flatMap((v) => {
+      const row = rows()[v.index];
+      return row
+        ? row.tiles.map((t) => ({ item: t.cell.item, box: { ...t.box, top: row.top + t.box.top } }))
+        : [];
+    }),
+  );
   const order = createMemo(() =>
     props.cells.flatMap((c) => (c.type === "media" ? [c.item.id] : [])),
   );
@@ -218,28 +227,28 @@ export function Grid(props: GridProps) {
                       </h2>
                     )}
                   </For>
-                  <For each={row().tiles} keyed={(t) => cellKey(t.cell)}>
-                    {(t) => (
-                      <Tile
-                        item={t().cell.item}
-                        box={t().box}
-                        captions={props.captions}
-                        detail={props.models ? modelName(props.models, t().cell.item.model) : ""}
-                        byDay={props.days}
-                        selecting={selecting(props.kind)}
-                        selected={selection(props.kind).has(t().cell.item.id)}
-                        eager={row().top + t().box.top < innerHeight}
-                        upscale={props.upscaling.get(t().cell.item.id)}
-                        onStar={actions.star}
-                        onHide={actions.hide}
-                        onStop={(id) => cancel.mutate(id)}
-                      />
-                    )}
-                  </For>
                   <Lines tiles={row().tiles} lines={props.lines} />
                 </div>
               )}
             </Show>
+          )}
+        </For>
+        <For each={tiles()} keyed={(t) => t.item.id}>
+          {(t) => (
+            <Tile
+              item={t().item}
+              box={t().box}
+              captions={props.captions}
+              detail={props.models ? modelName(props.models, t().item.model) : ""}
+              byDay={props.days}
+              selecting={selecting(props.kind)}
+              selected={selection(props.kind).has(t().item.id)}
+              eager={t().box.top < innerHeight}
+              upscale={props.upscaling.get(t().item.id)}
+              onStar={actions.star}
+              onHide={actions.hide}
+              onStop={(id) => cancel.mutate(id)}
+            />
           )}
         </For>
       </div>
