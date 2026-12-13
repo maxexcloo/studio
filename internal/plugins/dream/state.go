@@ -19,13 +19,15 @@ import (
 
 // personal holds an account's own Dream choices.
 type personal struct {
-	Enabled          bool `json:"enabled"`
-	Images           bool `json:"images"`
-	Videos           bool `json:"videos"`
-	PauseAfterUnseen int  `json:"pauseAfterUnseen"`
-	MixNew           int  `json:"mixNew"`
-	MixComparisons   int  `json:"mixComparisons"`
-	MixExisting      int  `json:"mixExisting"`
+	Enabled bool `json:"enabled"`
+	Images  bool `json:"images"`
+	Videos  bool `json:"videos"`
+	// PauseAfterUnseenImages and PauseAfterUnseenVideos are the unseen cards of each kind Dream stops at.
+	PauseAfterUnseenImages int `json:"pauseAfterUnseenImages"`
+	PauseAfterUnseenVideos int `json:"pauseAfterUnseenVideos"`
+	MixNew                 int `json:"mixNew"`
+	MixComparisons         int `json:"mixComparisons"`
+	MixExisting            int `json:"mixExisting"`
 	// ClipContinuations is the percentage of Existing Work clips that extend a kept or liked clip.
 	ClipContinuations int `json:"clipContinuations"`
 	// TargetLength is the length in seconds Dream continues a clip to after each Keep or Like; 0 is off.
@@ -52,7 +54,7 @@ const mixBudget = 100
 
 func (s *service) defaults(state accountState) personal {
 	return personal{
-		Enabled: true, PauseAfterUnseen: 400, MixNew: 40, MixComparisons: 30, MixExisting: 30, ClipContinuations: 35,
+		Enabled: true, PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, ClipContinuations: 35,
 		Images: s.runs("image", state.provider("image")), Videos: s.runs("video", state.provider("video")),
 		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible", UpscaleKept: "2x",
 	}
@@ -65,9 +67,12 @@ func (p personal) makes(kind string) bool {
 	return p.Images
 }
 
-// unseen is the number of waiting cards Dream stops at; 0 never stops.
-func (p personal) unseen(rules policy) int {
-	limit := p.PauseAfterUnseen
+// unseen is the number of waiting cards of kind Dream stops at; 0 never stops.
+func (p personal) unseen(rules policy, kind string) int {
+	limit := p.PauseAfterUnseenImages
+	if kind == "video" {
+		limit = p.PauseAfterUnseenVideos
+	}
 	if limit == 0 || limit > rules.UnseenLimit {
 		limit = rules.UnseenLimit
 	}
@@ -164,7 +169,7 @@ func (p personal) within(rules policy) personal {
 	case "off":
 		p.Enabled = false
 	}
-	p.PauseAfterUnseen = p.unseen(rules)
+	p.PauseAfterUnseenImages, p.PauseAfterUnseenVideos = p.unseen(rules, "image"), p.unseen(rules, "video")
 	return p
 }
 
@@ -250,8 +255,10 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 			return invalid("Choose one of the offered Dream settings")
 		}
 		// A saved Pause After Unseen above a since-lowered limit stays saved; the limit applies when read.
-		if _, ok := patch["pauseAfterUnseen"]; ok && !validUnseen(next.PauseAfterUnseen, rules) {
-			return invalid("Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit))
+		for key, n := range map[string]int{"pauseAfterUnseenImages": next.PauseAfterUnseenImages, "pauseAfterUnseenVideos": next.PauseAfterUnseenVideos} {
+			if _, ok := patch[key]; ok && !validUnseen(n, rules) {
+				return invalid("Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit))
+			}
 		}
 		if problem := s.validSettings(next, *state, patch); problem != "" {
 			return invalid(problem)

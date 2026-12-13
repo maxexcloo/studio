@@ -62,7 +62,7 @@ func (s *service) tools() map[string]plugin.Tool {
 		"set_dream_policy": {Title: "Change Dream Policy", Admin: true, Mutates: true, Call: s.policyTool(true), InputSchema: plugin.Schema(`
 "imageLimit":{"type":"integer","minimum":0,"maximum":10000,"description":"Daily Dream images per account."},
 "videoLimit":{"type":"integer","minimum":0,"maximum":10000,"description":"Daily Dream videos per account."},
-"unseenLimit":{"type":"integer","minimum":0,"maximum":2000,"description":"Pause after this many unseen cards; 0 for none."},
+"unseenLimit":{"type":"integer","minimum":0,"maximum":2000,"description":"Pause each kind after this many unseen cards; 0 for none."},
 "hardCeiling":{"type":"boolean","description":"Stop at the daily limits even when an account resets them."},
 "override":{"enum":["","on","off"],"description":"Force Dream on or off for everyone; empty leaves each account's choice."},
 "imageIdleMinutes":{"type":"integer","minimum":0,"maximum":120,"description":"Idle minutes before Dream makes images."},

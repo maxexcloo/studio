@@ -23,7 +23,7 @@ func TestFailedCardDoesNotHaltAccount(t *testing.T) {
 	db, a := dreamStore(t)
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings)
-			VALUES (?,0,'exploring','{"pauseAfterUnseen":1,"mixComparisons":0}')`, a.ID); err != nil {
+			VALUES (?,0,'exploring','{"pauseAfterUnseenImages":1,"pauseAfterUnseenVideos":1,"mixComparisons":0}')`, a.ID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at)
@@ -144,7 +144,7 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 	}
 	err = db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings)
-			VALUES (?,0,'exploring','{"pauseAfterUnseen":3,"mixComparisons":0}')`, a.ID); err != nil {
+			VALUES (?,0,'exploring','{"pauseAfterUnseenImages":3,"pauseAfterUnseenVideos":3,"mixComparisons":0}')`, a.ID); err != nil {
 			return err
 		}
 		for range 3 {

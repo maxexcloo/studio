@@ -180,8 +180,8 @@ const POLICY: { key: keyof DreamVersionedPolicy; label: string; hint: string; ma
   {
     key: "unseenLimit",
     label: "Pause After Unreviewed",
-    hint: "Dream pauses once this many wait for review.",
-    max: 500,
+    hint: "Most unseen images, and most unseen videos, anyone can pause Dream at.",
+    max: 2000,
   },
 ];
 
