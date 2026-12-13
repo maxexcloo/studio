@@ -404,6 +404,14 @@ export interface StudioRoutes {
     response: Array<StoreCollection> | null;
     transport: "json";
   };
+  "GET /api/gallery/counts": {
+    params: Record<string, never>;
+    query: { "kind"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: StoreGalleryCounts;
+    transport: "json";
+  };
   "GET /api/gallery/export": {
     params: Record<string, never>;
     query: { "aspect"?: string | string[]; "collection"?: string; "comparison"?: string; "from"?: string; "has-video"?: string; "ids"?: string; "kind"?: string; "lora"?: string | string[]; "max-duration"?: string; "min-duration"?: string; "model"?: string | string[]; "origin"?: string | string[]; "origin-ref"?: string; "originals"?: string; "q"?: string; "review"?: string; "seed"?: string; "set"?: string; "size"?: string | string[]; "sort"?: string; "tag"?: string | string[]; "trash"?: string; "until"?: string; "upscaled"?: string; "verdict"?: string; "viewed"?: string; };
@@ -2796,6 +2804,8 @@ export type StoreFacetValue = { "count": number; "value": string; };
 
 export type StoreFeature = { "key": string; "label": string; };
 
+export type StoreGalleryCounts = { "all": number; "review": number; "trash": number; "uploads": number; };
+
 export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "origins": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; };
 
 export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "collection"?: string; "comparison"?: string; "from"?: number | null; "hasVideo"?: boolean | null; "kind"?: string; "loras"?: Array<string> | null; "maxDuration"?: number | null; "minDuration"?: number | null; "models"?: Array<string> | null; "originRef"?: string; "originals"?: boolean; "origins"?: Array<string> | null; "q"?: string; "review"?: string; "seed"?: string; "set"?: number; "sizes"?: Array<string> | null; "sort"?: string; "tags"?: Array<string> | null; "trash"?: boolean; "until"?: number | null; "verdict"?: string; "viewed"?: boolean | null; };
@@ -2832,9 +2842,9 @@ export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
-export type StorePreferences = { "appearance"?: StoreAppearance; "chatRead"?: Record<string, StoreChatRead>; "chatReadFrom"?: number; "editModel"?: string; "enhance"?: string; "imageCount"?: number; "imageModel"?: string; "modifiers"?: Array<string> | null; "promptHistory"?: boolean; "reviewFirst"?: boolean; "textModel"?: string; "tileCaptions"?: boolean; "upscaleEngine"?: string; "upscaleSize"?: string; "videoModel"?: string; "videoSeconds"?: number; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "chatRead"?: Record<string, StoreChatRead>; "chatReadFrom"?: number; "editModel"?: string; "enhance"?: string; "imageCount"?: number; "imageModel"?: string; "modifiers"?: Array<string> | null; "promptHistory"?: boolean; "reviewFirst"?: boolean; "seenImages"?: number; "seenVideos"?: number; "textModel"?: string; "tileCaptions"?: boolean; "upscaleEngine"?: string; "upscaleSize"?: string; "videoModel"?: string; "videoSeconds"?: number; };
 
-export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "editModel"?: string | null; "enhance"?: string; "imageCount"?: number | null; "imageModel"?: string | null; "modifiers"?: Array<string> | null | null; "promptHistory"?: boolean | null; "reviewFirst"?: boolean | null; "textModel"?: string | null; "tileCaptions"?: boolean | null; "upscaleEngine"?: string | null; "upscaleSize"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
+export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "editModel"?: string | null; "enhance"?: string; "imageCount"?: number | null; "imageModel"?: string | null; "modifiers"?: Array<string> | null | null; "promptHistory"?: boolean | null; "reviewFirst"?: boolean | null; "seenImages"?: number | null; "seenVideos"?: number | null; "textModel"?: string | null; "tileCaptions"?: boolean | null; "upscaleEngine"?: string | null; "upscaleSize"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
 
 export type StorePreset = "default" | "lavender" | "sky" | "studio";
 

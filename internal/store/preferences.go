@@ -32,6 +32,10 @@ type Preferences struct {
 	UpscaleSize   *string   `json:"upscaleSize,omitempty"`
 	// PromptHistory records submitted prompts for Recent; unset means on.
 	PromptHistory *bool `json:"promptHistory,omitempty"`
+	// SeenImages and SeenVideos are when the gallery's newest items were last in view, in
+	// milliseconds; later items are unseen.
+	SeenImages *int64 `json:"seenImages,omitempty"`
+	SeenVideos *int64 `json:"seenVideos,omitempty"`
 	// TileCaptions shows captions on gallery tiles; unset means off.
 	// ReviewFirst has the assistant's prompt proposals shown for review before a run; unset means yes.
 	ReviewFirst  *bool `json:"reviewFirst,omitempty"`

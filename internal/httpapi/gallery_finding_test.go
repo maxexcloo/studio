@@ -191,6 +191,11 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	if utc[0] != (store.GalleryPeriod{Period: "2026-01-31", Items: 1}) || utc[len(utc)-1].Period != "undated" {
 		t.Fatalf("days in UTC: %+v", utc)
 	}
+	counts := readJSON[store.GalleryCounts](t, request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	if timeline := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?kind=image", "", nil, 200)); counts.All != sumItems(timeline) {
+		t.Fatalf("image page counts disagree with the timeline: %+v", counts)
+	}
+	request(t, f, "GET", "/api/gallery/counts", "", nil, 400).Body.Close()
 	request(t, f, "GET", "/api/gallery/timeline?sort=starred", "", nil, 400).Body.Close()
 	request(t, f, "GET", "/api/gallery/timeline?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
 
@@ -699,4 +704,11 @@ func mediaIDs(items []struct{ ID int64 }) []int64 {
 		ids[i] = m.ID
 	}
 	return ids
+}
+
+func sumItems(periods []store.GalleryPeriod) (n int) {
+	for _, p := range periods {
+		n += p.Items
+	}
+	return n
 }
