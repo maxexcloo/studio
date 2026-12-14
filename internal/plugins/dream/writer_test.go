@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"io"
@@ -119,6 +120,22 @@ func TestWriteIdeaRewritesARepeatAndKeepsThePerson(t *testing.T) {
 	_ = json.Unmarshal(c.Inputs, &in)
 	if c.Reason != "Exploring a new concept" || in.Model != "video-model" || len(in.Likes) != 1 {
 		t.Errorf("the card should say what the written idea drew on: %q %+v", c.Reason, in)
+	}
+}
+
+func TestWriteIdeaTakesTheCloudOnlyWhileNoChatModelIsResident(t *testing.T) {
+	for _, state := range []string{"resident", "cold"} {
+		s, a, sent := fakeChat(t, state, `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+		var asked int
+		s.Assistant = &radiance.Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+			asked++
+			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
+		}}
+		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
+		written := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
+		if local := state == "resident"; !written || local != (len(*sent) == 1) || local == (asked == 1) {
+			t.Errorf("%s chat model: written %v, local chats %d, cloud asks %d, prompt %q", state, written, len(*sent), asked, c.Prompt)
+		}
 	}
 }
 
