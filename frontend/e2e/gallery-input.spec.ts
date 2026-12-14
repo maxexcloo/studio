@@ -29,14 +29,18 @@ test("A tile tap opens the viewer without waiting for a second tap @shared", asy
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
 });
 
-test("Back after closing the viewer does not reopen it @shared", async ({ page, request }) => {
+test("Back after closing the viewer leaves the page it opened over @shared", async ({
+  page,
+  request,
+}) => {
   const [media] = (await generate(request, { prompt: unique("A closed cove") })).results;
-  await open(page, "/images");
+  await open(page, "/videos");
+  await page.getByRole("tab", { name: "Images", exact: true }).click();
   await tile(page, media!).click();
   await viewerReady(page);
   await closeViewer(page);
   await page.goBack();
-  await expect(page).not.toHaveURL(new RegExp(`/images/${media}$`));
+  await expect(page).toHaveURL(/\/videos$/);
 });
 
 test("A single-choice menu closes on pick @shared", async ({ page, request }) => {
