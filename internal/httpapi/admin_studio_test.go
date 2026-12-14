@@ -187,7 +187,7 @@ func TestAdministratorSetsAccountDefaults(t *testing.T) {
 	}
 	path := fmt.Sprintf("/api/admin/accounts/%d/work", other.ID)
 	request(t, f, "PATCH", path, `{"imageModel":"mine","imageCount":4}`, nil, 200).Body.Close()
-	request(t, f, "PATCH", path, `{"imageCount":99}`, nil, 400).Body.Close()
+	request(t, f, "PATCH", path, fmt.Sprintf(`{"imageCount":%d}`, store.MaxImageCount+1), nil, 400).Body.Close()
 	got := readJSON[store.WorkOverrides](t, request(t, f, "GET", path, "", nil, 200))
 	if got.ImageModel == nil || *got.ImageModel != "mine" || got.ImageCount == nil || *got.ImageCount != 4 {
 		t.Fatalf("overrides: %+v", got)

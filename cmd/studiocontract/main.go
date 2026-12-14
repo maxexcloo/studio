@@ -91,6 +91,9 @@ func generate(root string, check bool) error {
 		return err
 	}
 	fmt.Fprint(&wire, accessors)
+	if err := writeLimits(&wire, pkgs); err != nil {
+		return err
+	}
 
 	for _, name := range sortedKeys(g.named) {
 		fmt.Fprintf(&wire, "\nexport type %s = %s;\n", name, g.named[name])
@@ -186,6 +189,28 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// limits are Go constants the browser offers up to, by their TypeScript names.
+var limits = []struct{ pkg, name, ts string }{{module + "/internal/store", "MaxImageCount", "MAX_IMAGE_COUNT"}}
+
+func writeLimits(wire *bytes.Buffer, pkgs []*packages.Package) error {
+	for _, limit := range limits {
+		var value types.Object
+		packages.Visit(pkgs, nil, func(pkg *packages.Package) {
+			for _, imported := range pkg.Types.Imports() {
+				if imported.Path() == limit.pkg {
+					value = imported.Scope().Lookup(limit.name)
+				}
+			}
+		})
+		c, ok := value.(*types.Const)
+		if !ok {
+			return fmt.Errorf("could not find the constant %s.%s", limit.pkg, limit.name)
+		}
+		fmt.Fprintf(wire, "\nexport const %s = %s;\n", limit.ts, c.Val().ExactString())
+	}
+	return nil
 }
 
 const rpcPackage = "github.com/modelcontextprotocol/go-sdk/internal/jsonrpc2"

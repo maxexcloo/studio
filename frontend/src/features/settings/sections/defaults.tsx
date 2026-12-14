@@ -1,9 +1,10 @@
 import { For, Show } from "solid-js";
 
-import type {
-  DreamVersionedPolicy,
-  StoreProvider,
-  StoreWorkDefaults,
+import {
+  MAX_IMAGE_COUNT,
+  type DreamVersionedPolicy,
+  type StoreProvider,
+  type StoreWorkDefaults,
 } from "../../../api/types.gen";
 import {
   useAdmin,
@@ -26,14 +27,10 @@ const LENGTHS = [0, 5, 8, 10, 15].map((n) => ({
   value: String(n),
   label: n ? `${n} seconds` : "Auto",
 }));
-const COUNTS = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
-  value: String(n),
-  label: n ? String(n) : "Default",
-}));
 /** Choices for a count or length an account may leave to Studio's default (0). */
 export const withStudioDefault = (options: { value: string; label: string }[]) =>
   options.map((o) => (o.value === "0" ? { ...o, label: "Studio Default" } : o));
-export { COUNTS, LENGTHS };
+export { LENGTHS };
 
 /** A model picker over ids, showing their names; unset means `unset`, by default the first ready one. */
 export function ModelSelect(props: {
@@ -94,13 +91,13 @@ export default function Defaults() {
                 onChange={(imageModel) => set({ imageModel })}
               />
             </Row>
-            <Row label="Count" hint="Images a run makes; Default makes one." stack>
-              <Select
-                class="w-40"
+            <Row label="Count" hint="Images a run makes; 0 makes one.">
+              <Stepper
                 label="Image Count"
-                value={String(w().imageCount)}
-                options={COUNTS}
-                onChange={(v) => set({ imageCount: Number(v) })}
+                value={w().imageCount}
+                min={0}
+                max={MAX_IMAGE_COUNT}
+                onChange={(imageCount) => set({ imageCount })}
               />
             </Row>
             <Row label="Edit Model" hint="Edit, Recreate and masks use it." stack>

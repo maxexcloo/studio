@@ -1,11 +1,16 @@
 import { For } from "solid-js";
 
-import type { StoreWorkOverrides, StoreWorkOverridesInput } from "../../../api/types.gen";
+import {
+  MAX_IMAGE_COUNT,
+  type StoreWorkOverrides,
+  type StoreWorkOverridesInput,
+} from "../../../api/types.gen";
 import { useModels } from "../../../queries/models";
 import { Group } from "../../../ui/group";
 import { Select } from "../../../ui/select";
+import { Stepper } from "../../../ui/stepper";
 import { Row } from "../form";
-import { COUNTS, LENGTHS, ModelSelect, withStudioDefault } from "./defaults";
+import { LENGTHS, ModelSelect, withStudioDefault } from "./defaults";
 
 const MODELS = {
   imageModel: { label: "Image", kind: "image", edit: false, hint: undefined },
@@ -45,13 +50,13 @@ export function DefaultsGroup(props: {
           </Row>
         )}
       </For>
-      <Row label="Image Count" stack>
-        <Select
-          class="w-40"
+      <Row label="Image Count" hint="0 keeps Studio's default.">
+        <Stepper
           label="Image Count"
-          value={String(props.value.imageCount ?? 0)}
-          options={withStudioDefault(COUNTS)}
-          onChange={(v) => props.onChange({ imageCount: Number(v) })}
+          value={props.value.imageCount ?? 0}
+          min={0}
+          max={MAX_IMAGE_COUNT}
+          onChange={(imageCount) => props.onChange({ imageCount })}
         />
       </Row>
       <Row label="Video Length" stack>

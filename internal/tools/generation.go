@@ -24,8 +24,6 @@ const (
 	maxToolJobs    = 100
 	maxToolResults = 500
 	maxToolPeople  = 2
-	// maxImagesPerJob is how many images one Radiance request makes; larger counts split.
-	maxImagesPerJob = 8
 )
 
 type loraArgument struct {
@@ -93,7 +91,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "prompt":{"type":"string","description":"A revised finished prompt."},
 "model":{"type":"string","description":"Recreate on another model."},
 "kind":{"enum":["image","video"],"description":"What the other model makes."},
-"count":{"type":"integer","minimum":1,"maximum":8,"description":"Results per item."},
+"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item."},
 "settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}]."},`+enhanceSchema, `"ids"`),
 			Description: "Run gallery items again: with a new seed, the same seed, a revised prompt, on another model, or as a reference image."},
 		"upscale": {Title: "Upscale", Generates: true, Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
@@ -168,10 +166,10 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, err
 		}
 		kind, provider := args.Kind, queue.ReusedProvider(args.Kind, model)
-		// An image job makes up to maxImagesPerJob results; a video job makes one.
+		// An image job makes up to store.MaxImageCount results; a video job makes one.
 		perJob := 1
 		if kind == "image" {
-			perJob = maxImagesPerJob
+			perJob = store.MaxImageCount
 		}
 		for _, prompt := range prompts {
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {

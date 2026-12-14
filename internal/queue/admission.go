@@ -219,6 +219,12 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		}
 		params["n"], _ = json.Marshal(count)
 	}
+	if job.Route() == "image" {
+		var count int
+		if json.Unmarshal(params["n"], &count) != nil || count < 1 || count > store.MaxImageCount {
+			return job, FieldError{"request.n", fmt.Errorf("%w: choose 1 to %d images", ErrInvalidJob, store.MaxImageCount)}
+		}
+	}
 	// Hooks read who asked, such as Chat leaving a prompt Chat wrote unenhanced.
 	if from, ok := ctx.Value(originKey{}).(jobOrigin); ok && job.Origin == "" {
 		job.Origin, job.OriginRef, job.OriginDetail = from.Kind, from.Ref, from.Detail

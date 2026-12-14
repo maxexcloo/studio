@@ -71,14 +71,14 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 		}
 		Gallery string
 	}
-	generate := fmt.Sprintf(`{"prompt":"a gum tree","models":[%q],"count":10,"title":"Gum Trees"}`, radiancefake.ImageModel)
+	generate := fmt.Sprintf(`{"prompt":"a gum tree","models":[%q],"count":%d,"title":"Gum Trees"}`, radiancefake.ImageModel, store.MaxImageCount+2)
 	var first, again queued
 	call("generate", generate, &first)
 	call("generate", generate, &again)
 	if len(first.Jobs) != 2 || first.Gallery != f.url+"/images" || fmt.Sprint(again) != fmt.Sprint(first) {
-		t.Fatalf("ten images should queue as two jobs once: %+v then %+v", first, again)
+		t.Fatalf("two more than a job makes should queue as two jobs once: %+v then %+v", first, again)
 	}
-	if n := string(requestOf(t, f, first.Jobs[0].ID)["n"]) + string(requestOf(t, f, first.Jobs[1].ID)["n"]); n != "82" {
+	if n := string(requestOf(t, f, first.Jobs[0].ID)["n"]) + string(requestOf(t, f, first.Jobs[1].ID)["n"]); n != fmt.Sprintf("%d2", store.MaxImageCount) {
 		t.Fatalf("the jobs make %s images", n)
 	}
 	var listed struct {

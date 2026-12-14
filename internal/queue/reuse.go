@@ -94,7 +94,7 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 // such as uploads with no prompt or model, unless it skips them all. A video run, or a cloud run,
 // makes one result per job, so a count repeats the job.
 func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
-	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > 8 {
+	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > store.MaxImageCount {
 		return nil, nil, ErrInvalidJob
 	}
 	jobs, skipped := []store.Job{}, []int64{}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/maxexcloo/studio/internal/tools"
+	"strconv"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -42,7 +43,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "change":{"type":"string","description":"The change in the user's words, instead of a template."},
 "mode":{"enum":["edit","recreate"],"description":"edit keeps the image as a reference; recreate reruns its prompt with the same seed."},
 "generation_model":{"type":"string","description":"The image model to run the change on; defaults to the default edit model for edit, else the item's model."},
-"count":{"type":"integer","minimum":1,"maximum":8,"description":"Results to make."}`, `"id"`),
+"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results to make."}`, `"id"`),
 			Description: "Change a gallery image with a change template or the user's words: Studio rewrites its prompt and queues the edit."},
 		"more_like_this": {Title: "More Like This", Generates: true, Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,
 "id":{"type":"integer","description":"The gallery item."},
