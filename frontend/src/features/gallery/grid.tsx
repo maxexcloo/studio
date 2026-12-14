@@ -67,6 +67,14 @@ export function Grid(props: GridProps) {
   );
   const rows = () => built().rows;
   const sizes = createMemo(() => rows().map((r) => r.height));
+  const order = createMemo(() =>
+    props.cells.flatMap((c) => (c.type === "media" ? [c.item.id] : [])),
+  );
+  let grid!: HTMLDivElement;
+  const virtual = createVirtualizer(
+    () => props.scroller,
+    () => ({ sizes: sizes(), scrollMargin: margin() }),
+  );
   // Tiles render flat by item id, so a row shifting never remounts (and fades in) the tiles it holds.
   const tiles = createMemo(() =>
     virtual.items().flatMap((v) => {
@@ -75,14 +83,6 @@ export function Grid(props: GridProps) {
         ? row.tiles.map((t) => ({ item: t.cell.item, box: { ...t.box, top: row.top + t.box.top } }))
         : [];
     }),
-  );
-  const order = createMemo(() =>
-    props.cells.flatMap((c) => (c.type === "media" ? [c.item.id] : [])),
-  );
-  let grid!: HTMLDivElement;
-  const virtual = createVirtualizer(
-    () => props.scroller,
-    () => ({ sizes: sizes(), scrollMargin: margin() }),
   );
 
   onSettled(() => {
