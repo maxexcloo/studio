@@ -12,7 +12,7 @@ import { installedIos } from "./viewport";
  * Back closes the top sheet or dialog. Each one open takes a history entry at the same address,
  * which Back pops; closing it any other way takes the entry back off, so history never grows.
  * The router never sees these entries: their pops stop here and return to the address it shows.
- * A route push made from one replaces it rather than stacking above it; a replace keeps it.
+ * A route push made from one steps off it first rather than stacking above it; a replace keeps it.
  * Route-backed overlays already close on Back and take none, and neither does the installed iOS app.
  */
 /** Each open layer's close, by id. */
@@ -33,6 +33,14 @@ let here = address();
 const sync = () => {
   if (address() !== here) history.replaceState(history.state, "", here);
 };
+// A layer's entry outlives its layer across a reload or a step forward: cleared, its address swaps
+// home on close rather than stepping back onto itself.
+const clearStray = () => {
+  const layer = history.state?.layer;
+  if (layer !== undefined && !entries.includes(layer))
+    history.replaceState({ ...history.state, layer: undefined, pushed: false }, "");
+};
+clearStray();
 
 addEventListener(
   "popstate",
@@ -45,7 +53,11 @@ addEventListener(
       return;
     }
     const at = entries.at(-1);
-    if (at === undefined) return void (here = address());
+    if (at === undefined) {
+      clearStray();
+      here = address();
+      return;
+    }
     e.stopImmediatePropagation();
     entries.pop();
     sync();
@@ -86,19 +98,28 @@ export function useBack(on: () => boolean, close: () => void) {
   });
 }
 
-/** Wraps the router's history writes; a write waits for our pending pops. */
+/**
+ * Wraps the router's history writes; a write waits for our pending pops. A push from a layer's
+ * entry first steps off it, so the address beneath is brought up to date before the push.
+ */
 export function routeChange(to: LocationChange, write: (to: LocationChange) => void) {
-  afterPops(() => {
+  afterPops(function run() {
     const layer = entries.length > 0 && history.state?.layer === entries.at(-1);
     const replace = !!to.replace || installedIos;
-    if (layer && !replace) entries.pop();
+    if (layer && !replace) {
+      entries.pop();
+      popping++;
+      history.go(-1);
+      deferred.push(run);
+      return;
+    }
     write({
       ...to,
-      replace: replace || layer,
+      replace,
       state: {
         ...(to.state as object),
         pushed: !installedIos && (!to.replace || !!history.state?.pushed),
-        ...(layer && replace && { layer: history.state.layer }),
+        ...(layer && { layer: history.state.layer }),
       },
     });
     here = address();
@@ -118,6 +139,8 @@ export const pushEntry = (state: object) =>
 export function leave(home: () => void, mark = "pushed") {
   afterPops(() => {
     if (!history.state?.[mark]) return home();
+    // An address takes the layers over it along; layers left open over anything else keep it.
+    if (mark !== "pushed" && entries.length) return;
     const n = entries.length + 1;
     entries.length = 0;
     history.go(-n);

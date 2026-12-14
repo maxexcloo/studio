@@ -156,7 +156,6 @@ export function onSlide(viewer: PhotoSwipe, use: (index: number) => void) {
   viewer.on("moveMainScroll", follow);
 }
 
-/** Our own gestures replace PhotoSwipe's tap actions; `inset` is the details panel's width. */
 /** Whether the pointer last rose well beside the current media, more than 32 px off it. */
 export function besideMedia(viewer: PhotoSwipe) {
   let x = 0,
@@ -170,6 +169,7 @@ export function besideMedia(viewer: PhotoSwipe) {
   };
 }
 
+/** Our own gestures replace PhotoSwipe's tap actions; `inset` is the details panel's width. */
 export const viewerOptions = (
   dataSource: SlideData[],
   index: number,

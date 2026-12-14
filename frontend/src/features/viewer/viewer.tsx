@@ -71,7 +71,6 @@ export default function Viewer() {
     return f && (ready(jobs)?.find((j) => j.id === f.id) ?? f);
   };
   useBack(strip, () => setStrip(false));
-  useBack(wide, () => saveLayout({ panel: false }));
   const actions = useItemActions({
     onJob: (j) => setFollowing(j),
     frameAt: () => video()?.currentTime ?? 0,
