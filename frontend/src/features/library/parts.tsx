@@ -86,7 +86,7 @@ export function Toolbar(props: {
   const bar = () => (
     <>
       <Show when={desktop() && title}>
-        <h2 class="mr-2 shrink-0 text-lg font-medium">{title}</h2>
+        <h2 class="mr-2 shrink-0 pl-4 text-lg font-medium">{title}</h2>
       </Show>
       <Show
         when={field()}
