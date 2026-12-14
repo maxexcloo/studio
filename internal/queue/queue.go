@@ -380,8 +380,9 @@ func (q *Queue) ownWorkRuns() bool {
 	return false
 }
 
-// yieldDream stops Dream's running videos, which can take many minutes, so a person's new work
-// has the GPUs; each goes back to wait as it was. Dream's images are short and finish.
+// yieldDream stops Dream's running videos, which can take many minutes, and its requests Radiance
+// hasn't started, which may load a model, so a person's new work has the GPUs; each goes back to
+// wait as it was. Dream's running images are short and finish.
 func (q *Queue) yieldDream() {
 	q.mu.Lock()
 	var dream []*run
@@ -393,7 +394,7 @@ func (q *Queue) yieldDream() {
 	q.mu.Unlock()
 	for _, active := range dream {
 		active.mu.Lock()
-		if job := active.job; job.Route() == "video" && (job.Status == "queued" || job.Status == "running") && !active.finishing {
+		if job := active.job; (job.Route() == "video" && job.Status == "running" || job.Status == "queued") && !active.finishing {
 			active.requeue = true
 			active.cancel()
 		}
@@ -583,6 +584,12 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 
 	if q.ctx.Err() != nil {
 		return q.ctx.Err()
+	}
+	// Radiance may still hold a request Studio gives up on, such as a video whose model is loading.
+	if err != nil {
+		if err := q.cancelRemote(q.providers[job.Route()], job); err != nil {
+			slog.Warn("stop a failed job at Radiance", "id", job.ID, "error", err)
+		}
 	}
 	q.freeModel(active)
 	upscale := job.UpscaleAfter
