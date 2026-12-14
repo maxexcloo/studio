@@ -104,13 +104,12 @@ export function Composer(props: {
         id = c.id;
         navigate(`/chat/${id}`, { replace: true, scroll: false });
       }
-      const message = {
+      await sendMessage(id, {
         content: body,
         images: items.flatMap((a) => (a.id ? [a.id] : [])),
         model: model(),
         steer: steer || undefined,
-      };
-      await sendMessage(id, message);
+      });
     } catch (e) {
       // A failed send puts the text and attachments back.
       setText(content);
