@@ -40,6 +40,8 @@ export function swipe(
   let parts: Parts | undefined,
     stamps: Partial<Record<Fling, HTMLElement>> = {},
     lights: Partial<Record<Fling, HTMLElement>> = {},
+    // Each verdict's stamp and light start hidden by their classes.
+    shown: Record<Fling, number> = { right: 0, left: 0, up: 0 },
     x = 0,
     y = 0,
     speed = 0;
@@ -54,6 +56,9 @@ export function swipe(
       ["up", -y / FAR],
     ] as const) {
       const p = clamp(amount);
+      // Unchanged, as every one is on a drag down, it writes nothing, leaving only the transform.
+      if (shown[to] === p) continue;
+      shown[to] = p;
       const el = stamps[to];
       // The stamp lands: it comes down from larger as the drag nears a verdict.
       if (el) {
@@ -73,6 +78,7 @@ export function swipe(
     parts = undefined;
     stamps = {};
     lights = {};
+    shown = { right: 0, left: 0, up: 0 };
     x = y = speed = 0;
   };
   drag(stage, {
