@@ -1,6 +1,9 @@
+import { useNavigate } from "@solidjs/router";
 import { ChevronDown } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { useCompareMedia } from "../../queries/compare";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -14,6 +17,9 @@ import { choices, type Kind } from "./state";
 
 type Actions = ReturnType<typeof useItemActions>;
 type Each = (fn: (m: StoreMedia) => void) => () => void;
+/** The most images one comparison holds, as the Compare plugin allows. */
+const MAX_COMPARED = 26;
+
 type Applied = { picked: StoreMedia[]; actions: Actions; keep: (ids: number[]) => void };
 
 /** A ghost menu button with a chevron, as the selection bar's menus use. */
@@ -24,27 +30,33 @@ const trigger = (label: string) => (p: object) => (
   </Button>
 );
 
-/** The first item's choices, each applied to every selected item. */
+/** The item's entry at a menu path, unless it or a parent is unavailable. */
+const at = (items: MenuItem[] | undefined, path: string[]): MenuItem | undefined => {
+  const [label, ...rest] = path;
+  const i = items?.find((x) => x.label === label);
+  return !i || i.disabled ? undefined : rest.length ? at(i.items, rest) : i;
+};
+
+/** The first item's choices, submenus included, each applied to every selected item. */
 const applied = (
   sel: Applied,
   menu: (m: StoreMedia) => MenuItem[],
   keepAsIs: (i: MenuItem) => boolean,
-) =>
-  menu(sel.picked[0]).map((i) =>
+) => {
+  const apply = (i: MenuItem, path: string[]): MenuItem =>
     keepAsIs(i)
       ? i
-      : {
-          ...i,
-          onSelect: () => {
-            sel.picked.forEach((m) =>
-              menu(m)
-                .find((x) => x.label === i.label)
-                ?.onSelect?.(),
-            );
-            sel.keep([]);
-          },
-        },
-  );
+      : i.items
+        ? { ...i, disabled: false, items: i.items.map((x) => apply(x, [...path, x.label])) }
+        : {
+            ...i,
+            onSelect: () => {
+              sel.picked.forEach((m) => at(menu(m), path)?.onSelect?.());
+              sel.keep([]);
+            },
+          };
+  return menu(sel.picked[0]).map((i) => apply(i, [i.label]));
+};
 
 export const animateItems = (sel: Applied): MenuItem[] =>
   applied(
@@ -83,13 +95,35 @@ export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
   { label: "4×", onSelect: each((m) => actions.upscale(m, { scale: 4 })) },
 ];
 
-export const recreateItems = (each: Each, actions: Actions): MenuItem[] => [
-  { label: "Run Again", onSelect: each((m) => m.prompt && actions.again(m)) },
+export const recreateItems = (sel: Applied, each: Each, compare?: MenuItem): MenuItem[] => [
+  { label: "Run Again", onSelect: each((m) => m.prompt && sel.actions.again(m)) },
   {
     label: "Same Seed",
-    onSelect: each((m) => m.prompt && actions.again(m, { seed: m.settings.seed })),
+    onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),
   },
+  ...applied(sel, sel.actions.menus.recreate, () => false).filter((i) => i.label === "Recreate On"),
+  ...(compare ? [compare] : []),
 ];
+
+/** Compare on 2 to 26 selected images, opening the comparison it makes. */
+export function useCompareSelected() {
+  const me = useMe(),
+    compare = useCompareMedia(),
+    navigate = useNavigate();
+  return (sel: Applied): MenuItem | undefined =>
+    hasPlugin(me, "compare") && sel.picked[0]?.kind === "image"
+      ? {
+          divider: true,
+          label: "Compare",
+          disabled: sel.picked.length < 2 || sel.picked.length > MAX_COMPARED,
+          onSelect: () =>
+            void compare.mutate(sel.picked.map((m) => m.id)).then(({ id }) => {
+              sel.keep([]);
+              navigate(`/compare/${id}`);
+            }, noop),
+        }
+      : undefined;
+}
 
 /** The collections to add the ids to, then a new one. */
 export function useCollectionItems(ids: () => number[], kind: () => Kind) {
@@ -154,12 +188,12 @@ export function UpscaleMenu(props: { each: Each; actions: Actions }) {
   );
 }
 
-export function RecreateMenu(props: { each: Each; actions: Actions }) {
+export function RecreateMenu(props: Applied & { each: Each; compare?: MenuItem }) {
   return (
     <Menu
       label="Recreate"
       placement="top-start"
-      items={recreateItems(props.each, props.actions)}
+      items={recreateItems(props, props.each, props.compare)}
       trigger={trigger("Recreate")}
     />
   );

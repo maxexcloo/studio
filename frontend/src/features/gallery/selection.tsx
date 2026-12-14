@@ -23,6 +23,7 @@ import {
   upscaleItems,
   UpscaleMenu,
   useCollectionItems,
+  useCompareSelected,
 } from "./selection-menus";
 import { selection, setSelecting, setSelection } from "./selection-state";
 import { downloadAll, shareItem, ShareSelected } from "./share";
@@ -50,6 +51,8 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[]; trash: bo
     );
   const btn = "shrink-0";
   const collectionItems = useCollectionItems(ids, () => props.kind);
+  const compareSelected = useCompareSelected();
+  const sel = () => ({ picked: picked(), actions, keep });
   const selectItems = (): MenuItem[] => [
     { label: "All", onSelect: () => void selectAll(props.kind) },
     { label: "None", onSelect: () => setSelection(props.kind, []) },
@@ -60,9 +63,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[]; trash: bo
     ...(picked().length
       ? [
           { divider: true, label: "Add to Collection", items: collectionItems() },
-          ...(props.kind === "image"
-            ? [{ label: "Animate", items: animateItems({ picked: picked(), actions, keep }) }]
-            : []),
+          { label: "Animate", items: animateItems(sel()) },
           {
             label: "Download",
             onSelect: () => {
@@ -70,10 +71,8 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[]; trash: bo
               keep([]);
             },
           },
-          ...(props.kind === "image"
-            ? [{ label: "Edit", items: editItems({ picked: picked(), actions, keep }) }]
-            : []),
-          { label: "Recreate", items: recreateItems(each, actions) },
+          ...(props.kind === "image" ? [{ label: "Edit", items: editItems(sel()) }] : []),
+          { label: "Recreate", items: recreateItems(sel(), each, compareSelected(sel())) },
           ...shareItem(picked, keep),
           { label: "Upscale", items: upscaleItems(each, actions) },
         ]
@@ -116,11 +115,11 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[]; trash: bo
               </Button>
               <Show when={desktop()}>
                 <Show when={props.kind === "image"}>
-                  <EditMenu picked={picked()} actions={actions} keep={keep} />
-                  <AnimateMenu picked={picked()} actions={actions} keep={keep} />
+                  <EditMenu {...sel()} />
                 </Show>
+                <AnimateMenu {...sel()} />
                 <UpscaleMenu each={each} actions={actions} />
-                <RecreateMenu each={each} actions={actions} />
+                <RecreateMenu {...sel()} each={each} compare={compareSelected(sel())} />
                 <Button
                   variant="ghost"
                   size="sm"
