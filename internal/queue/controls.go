@@ -37,9 +37,14 @@ func (q *Queue) releaseJobs(ctx context.Context, list func(context.Context) ([]s
 	if err != nil {
 		return err
 	}
+	// Once someone's own work is left waiting, Dream's waits behind it rather than load another model.
+	var ownWaits bool
 	for _, job := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if ownWaits && job.Origin == "dream" {
+			continue
 		}
 		q.creating.Lock()
 		current, err := q.db.JobRequest(ctx, job.AccountID, job.ID)
@@ -55,6 +60,7 @@ func (q *Queue) releaseJobs(ctx context.Context, list func(context.Context) ([]s
 			return err
 		case !held && current.Status == "queued" && q.activeRun(job.ID) == nil && q.providers[current.Route()] != nil:
 			active = q.launch(current, false)
+			ownWaits = ownWaits || active == nil && ownWork(current) && paced(current)
 		}
 		q.creating.Unlock()
 		if active == nil {

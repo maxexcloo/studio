@@ -168,10 +168,15 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 				return reporter.Progress(100 * ((previews+1)*saved + previews*size + completed) / ((previews + 1) * n))
 			})
 			// A request Radiance couldn't take yet goes again, unless some images were already saved or
-			// Radiance has refused it for refusalLimit.
-			delay, again := radiance.Again(err)
+			// Radiance has refused it for refusalLimit; Dream's first goes back to wait instead.
+			delay, again := resend(err)
 			if !again || completed > 0 || time.Since(first) > refusalLimit {
 				break
+			}
+			if saved == 0 {
+				if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
+					return cmp.Or(yerr, err)
+				}
 			}
 			if err := wait(ctx, delay); err != nil {
 				return err
@@ -245,6 +250,16 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 // Radiance takes to load a model; past it the job fails with Radiance's last refusal.
 const refusalLimit = 15 * time.Minute
 
+// resend reports how long to wait before sending a refused request again: only while Radiance is
+// still loading the model or can't be reached. A failed load fails the job at once, as another try
+// only evicts the models in use to fail again.
+func resend(err error) (time.Duration, bool) {
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok && radiance.LoadFailure(response.Code) != "" {
+		return 0, false
+	}
+	return radiance.Again(err)
+}
+
 // submitVideo is a video job's submit, which tries again while Radiance is loading or unreachable.
 func submitVideo(ctx context.Context, reporter *Reporter, start func(context.Context) (radiance.Video, error)) func() (string, error) {
 	return func() (string, error) {
@@ -257,9 +272,12 @@ func submitVideo(ctx context.Context, reporter *Reporter, start func(context.Con
 				}
 				return video.ID, err
 			})
-			delay, again := radiance.Again(err)
+			delay, again := resend(err)
 			if !again || time.Since(first) > refusalLimit {
 				return id, err
+			}
+			if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
+				return id, cmp.Or(yerr, err)
 			}
 			if err := wait(ctx, delay); err != nil {
 				return "", err

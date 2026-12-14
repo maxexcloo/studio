@@ -6,7 +6,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -45,9 +44,10 @@ func TestRadianceBusyAndRestartsAreRetried(t *testing.T) {
 	}
 }
 
-// A load failure that may pass (503, Retry-After) is sent again; one that won't (500) fails the job
-// at once with its short reason.
-func TestRadianceLoadFailuresRetryOnlyWhenTheyMayPass(t *testing.T) {
+// A failed load fails the job at once with its short reason, whether Radiance says it may pass
+// (503) or not (500): sending it again would only evict the models in use to fail again. A 503
+// while the model still loads is sent again (TestRadianceBusyAndRestartsAreRetried).
+func TestRadianceLoadFailuresFailAtOnce(t *testing.T) {
 	t.Parallel()
 	fake := radiancefake.New()
 	var sent atomic.Int32
@@ -60,18 +60,11 @@ func TestRadianceLoadFailuresRetryOnlyWhenTheyMayPass(t *testing.T) {
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
 	events := stream(t, f, "")
-	submit := func(prompt string) {
+	for prompt, reason := range map[string]string{"fixture:unsupported": "Not supported on this machine", "fixture:insufficient-memory": "Not enough memory right now"} {
+		sent.Store(0)
 		request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"`+prompt+`"}}`, nil, 202).Body.Close()
-	}
-	submit("fixture:unsupported")
-	if failed := string(eventOf(t, events, "job.failed").data); !strings.Contains(failed, "Not supported on this machine") || sent.Load() != 1 {
-		t.Fatalf("an unsupported model: %d requests, %s", sent.Load(), failed)
-	}
-	sent.Store(0)
-	submit("fixture:insufficient-memory")
-	for deadline := time.Now().Add(10 * time.Second); sent.Load() < 2; time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("a 503 was sent %d times, want a retry", sent.Load())
+		if failed := string(eventOf(t, events, "job.failed").data); !strings.Contains(failed, reason) || sent.Load() != 1 {
+			t.Fatalf("%s: %d requests, %s", prompt, sent.Load(), failed)
 		}
 	}
 }

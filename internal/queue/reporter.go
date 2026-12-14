@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
@@ -106,6 +107,31 @@ func (r *Reporter) Backlog(ctx context.Context) (bool, error) {
 	}
 	behind, err := r.queue.db.WaitingBehind(ctx, job.Model, job.ID)
 	return behind > 0, err
+}
+
+// Yield sends a Dream run back to wait, reporting true, while someone's own work on Radiance runs or
+// waits, so Dream asks Radiance for nothing again then; the run returns and goes back in the queue.
+func (r *Reporter) Yield(ctx context.Context) (bool, error) {
+	q := r.queue
+	q.mu.Lock()
+	dream, runs := r.run.dream, q.ownWorkRuns()
+	q.mu.Unlock()
+	if !dream {
+		return false, nil
+	}
+	if !runs {
+		waiting, err := q.db.ReleasableAll(ctx)
+		if err != nil {
+			return false, err
+		}
+		runs = slices.ContainsFunc(waiting, ownWork)
+	}
+	if runs {
+		r.run.mu.Lock()
+		r.run.requeue = true
+		r.run.mu.Unlock()
+	}
+	return runs, nil
 }
 
 // Waiting records that Radiance still holds the run in its queue, which the deadline doesn't count.

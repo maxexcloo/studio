@@ -2,6 +2,7 @@ package queue_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -136,6 +137,57 @@ func TestRunWaitingInRadianceOutlivesItsDeadline(t *testing.T) {
 		synctest.Wait()
 		if got, _ := db.Job(ctx, account.ID, job.ID); got.Status != "running" {
 			t.Fatalf("a run Radiance still reports on is %s", got.Status)
+		}
+	})
+}
+
+// abandoned submits upstream, then fails as Studio gives up on it.
+type abandoned struct{ cancelled atomic.Bool }
+
+func (a *abandoned) Run(_ context.Context, _ store.Job, reporter *queue.Reporter) error {
+	if _, err := reporter.Submit(func(context.Context) (string, error) { return "upstream", nil }); err != nil {
+		return err
+	}
+	return errors.New("Radiance stopped answering about this video")
+}
+
+func (a *abandoned) Cancel(context.Context, store.Job) error {
+	a.cancelled.Store(true)
+	return nil
+}
+
+func TestFailedRunIsStoppedAtRadiance(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		dir := t.TempDir()
+		db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		hub := events.New()
+		files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		provider := &abandoned{}
+		q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"video": provider})
+		defer func() {
+			cancel()
+			q.Wait()
+			db.Close()
+		}()
+		account, err := db.Account(ctx, "fixture", "Fixture")
+		if err != nil {
+			t.Fatal(err)
+		}
+		job, err := q.Admit(ctx, account, store.Job{Kind: "video", Model: "clip", Request: []byte(`{"prompt":"a gum tree"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		got, err := db.Job(ctx, account.ID, job.ID)
+		if err != nil || got.Status != "failed" || !provider.cancelled.Load() {
+			t.Fatalf("failed run: %+v %v, cancelled %v", got, err, provider.cancelled.Load())
 		}
 	})
 }
