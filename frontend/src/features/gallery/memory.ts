@@ -1,8 +1,8 @@
 import { createEffect, onSettled } from "solid-js";
 
 import { leave, pushEntry } from "../../lib/back";
+import { onScrollFrame } from "../../lib/scroll-frame";
 import { installedIos } from "../../lib/viewport";
-import { onScrollFrame } from "./scroll-frame";
 import { setTransient, transient, type Kind } from "./state";
 
 const narrowed = (kind: Kind) => {

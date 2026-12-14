@@ -98,18 +98,34 @@ export function useGridInput(
     step(e.deltaY < 0, e.clientX, e.clientY);
   };
   // A press on an image starts reading the viewer's copy ahead of its click; a press that turns
-  // into a scroll or pinch drops it.
+  // into a scroll or pinch drops it. A touch waits to hold still a moment (or lift) first, so the
+  // start of a scroll reads nothing.
   let warming: AbortController | undefined;
-  const cool = () => warming?.abort();
+  let waiting: { timer: number; m: StoreMedia } | undefined;
+  const read = (m: StoreMedia) => {
+    const signal = (warming = new AbortController()).signal;
+    fetch(displayUrl(m), { signal, priority: "high" })
+      .then((r) => r.arrayBuffer())
+      .catch(() => {});
+  };
+  const settle = () => {
+    if (!waiting) return;
+    clearTimeout(waiting.timer);
+    read(waiting.m);
+    waiting = undefined;
+  };
+  const cool = () => {
+    if (waiting) clearTimeout(waiting.timer);
+    waiting = undefined;
+    warming?.abort();
+  };
   const warm = (e: PointerEvent) => {
     cool();
     const m = item(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
     if (!e.isPrimary || e.button !== 0 || e.metaKey || e.ctrlKey || selecting(kind())) return;
     if (m?.kind !== "image") return;
-    const signal = (warming = new AbortController()).signal;
-    fetch(displayUrl(m), { signal, priority: "high" })
-      .then((r) => r.arrayBuffer())
-      .catch(() => {});
+    if (e.pointerType === "mouse") return read(m);
+    waiting = { m, timer: window.setTimeout(settle, 80) };
   };
   const onPointerDown = (e: PointerEvent) => {
     warm(e);
@@ -159,7 +175,10 @@ export function useGridInput(
       onKeyDown,
       onPointerDown,
       onPointerMove,
-      onPointerUp: lift,
+      onPointerUp: (e: PointerEvent) => {
+        lift(e);
+        settle();
+      },
       onPointerCancel: cancel,
       onWheel,
       onContextMenu,

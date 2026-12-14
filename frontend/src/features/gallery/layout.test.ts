@@ -23,3 +23,35 @@ test("compact days share a row and keep their headings", () => {
   expect(new Set(headings.map((h) => h.top)).size).toBe(1);
   expect(compact.height).toBeLessThan(plain.height);
 });
+
+test("a layout carried on from the last matches one made whole", () => {
+  const sizes = [1, 3, 40, 2, 7, 1, 60, 5, 1, 1, 30];
+  const items = sizes.flatMap((n, d) =>
+    day(d, n).map((c, i) => ({ ...c.item, width: 2 + ((i * 7) % 5), height: 3 })),
+  );
+  const whole = (r: ReturnType<typeof layout>) => ({ ...r, resume: undefined });
+  for (const [heading, compact] of [
+    [0, false],
+    [40, false],
+    [40, true],
+  ] as const) {
+    let prev: ReturnType<typeof layout> | undefined;
+    for (let n = 13; n < items.length + 13; n += 13) {
+      // Each page brings new cells, and the cells before it gain lines.
+      const cells = items.slice(0, n).map((item) => ({ type: "media" as const, item }));
+      const lines = new Map(cells.slice(0, -13).map((c) => [c.item.id, "Seed 1"]));
+      const next = layout(cells, 1000, 200, heading, lines, compact, prev);
+      expect(whole(next)).toEqual(whole(layout(cells, 1000, 200, heading, lines, compact)));
+      if (prev && prev.rows.length > 2) expect(next.rows[0]).toBe(prev.rows[0]);
+      prev = next;
+    }
+    // An item changed mid-way lays out again from there.
+    const cells = items.map((item, i) => ({
+      type: "media" as const,
+      item: i === 70 ? { ...item, width: 9 } : item,
+    }));
+    expect(whole(layout(cells, 1000, 200, heading, new Map(), compact, prev))).toEqual(
+      whole(layout(cells, 1000, 200, heading, new Map(), compact)),
+    );
+  }
+});

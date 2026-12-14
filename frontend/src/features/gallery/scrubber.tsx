@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { count, shortDate } from "../../lib/format";
+import { onScrollFrame } from "../../lib/scroll-frame";
 
 type Day = { period: string; items: number };
 const label = (period: string) => shortDate(new Date(`${period}T12:00`));
@@ -37,7 +38,7 @@ export function Scrubber(props: {
     const r = track.getBoundingClientRect();
     return dayOf(Math.max(0, (y - r.top) / r.height));
   };
-  // Scrolling announces on every event; only another day changes the slider's value.
+  // Scrolling announces every frame; only another day changes the slider's value.
   let announced = "";
   const announce = (i: number) => {
     const d = props.days[i];
@@ -48,15 +49,14 @@ export function Scrubber(props: {
   };
   // The thumb and the slider's value follow the scroll position directly, so scrolling never re-renders.
   onSettled(() => {
-    const sync = () => {
+    const sync = (top: number) => {
       const s = props.scroller,
-        at = s.scrollTop / Math.max(1, s.scrollHeight - s.clientHeight);
+        at = top / Math.max(1, s.scrollHeight - s.clientHeight);
       thumb.style.transform = `translateY(${at * (track.clientHeight - thumb.offsetHeight)}px)`;
       if (active() === undefined) announce(dayOf(at));
     };
-    sync();
-    props.scroller.addEventListener("scroll", sync, { passive: true });
-    return () => props.scroller.removeEventListener("scroll", sync);
+    sync(props.scroller.scrollTop);
+    return onScrollFrame(props.scroller, sync);
   });
   const go = (i: number) => {
     const d = props.days[Math.max(0, Math.min(props.days.length - 1, i))];

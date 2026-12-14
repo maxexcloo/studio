@@ -28,16 +28,50 @@ export type Row = {
 
 // Items without a known size (and odd aspect strings) lay out square.
 const ratioOf = (c: Cell) => Math.min(2.2, Math.max(0.5, c.item.width / c.item.height || 1));
-const cellKey = (c: Cell) => c.item.id;
 const dayKey = (t: number) => {
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+type Shared = { top: number; used: number; bottom: number };
+/** The masonry's state before a cell, which a later layout can carry on from. */
+type Mark = {
+  bottom: number;
+  /** The row compact days share. */
+  shared?: Shared;
+  /** The current day's key and first cell, and its lanes while its tiles stack in them. */
+  key?: string;
+  start: number;
+  lanes?: number[];
+  /** How many days had begun. */
+  days: number;
+};
+
+export type Layout = {
+  rows: Row[];
+  height: number;
+  tops: Map<number, number>;
+  days: Map<string, number>;
+  /** What a later layout carries on from. */
+  resume: {
+    params: string;
+    cells: Cell[];
+    lines: ReadonlyMap<number, string>;
+    keys: string[];
+    placed: Placed[];
+    heads: Row["headings"];
+    dayTops: [string, number][];
+    marks: (Mark | undefined)[];
+  };
 };
 
 /**
  * A masonry of lanes: each tile joins the leftmost of the shortest lanes, under a `heading`-tall
  * heading per day unless it is 0. A tile with a line (by item id) leaves room
  * for it. `tops` and `days` give each tile's and each day's place in the whole.
+ *
+ * Given `prev`, an earlier layout at the same size, it keeps what `prev` laid out for the cells the
+ * two share from the start and lays out only the rest, so an appended page costs only itself.
  */
 export function layout(
   cells: Cell[],
@@ -46,92 +80,135 @@ export function layout(
   heading: number,
   lines: ReadonlyMap<number, string> = new Map(),
   compact = false,
-) {
+  prev?: Layout,
+): Layout {
   const columns = Math.max(1, Math.round((width + GAP) / (target + GAP)));
   const lane = (width - GAP * (columns - 1)) / columns;
   const days = heading > 0;
-  const placed: { cell: Cell; box: Box }[] = [];
-  const heads: { top: number; height: number; label: string; left?: number; width?: number }[] = [];
-  const tops = new Map<number, number>();
-  const dayTops = new Map<string, number>();
-  const lineOf = (cell: Cell) => (lane >= LINE_MIN_WIDTH && lines.has(cell.item.id) ? LINE : 0);
-  // Each run of cells from one day (every cell, without day headings).
-  const groups: { key: string; at: number; cells: Cell[] }[] = [];
-  for (const cell of cells) {
-    const at = cell.item.createdAt;
-    const key = days ? dayKey(at) : "";
-    if (groups.at(-1)?.key === key) groups.at(-1)!.cells.push(cell);
-    else groups.push({ key, at, cells: [cell] });
+  const sharing = compact && days;
+  const lined = lane >= LINE_MIN_WIDTH;
+  const lineOf = (cell: Cell) => (lined && lines.has(cell.item.id) ? LINE : 0);
+  const keyOf = (cell: Cell) => (days ? dayKey(cell.item.createdAt) : "");
+  const params = `${width} ${target} ${heading} ${compact}`;
+  const was = prev?.resume.params === params ? prev.resume : undefined;
+  let from = 0;
+  if (was) {
+    const both = Math.min(cells.length, was.cells.length);
+    const same = (c: Cell, w: Cell) =>
+      c.item === w.item && (!lined || lines.has(c.item.id) === was.lines.has(c.item.id));
+    while (from < both && same(cells[from], was.cells[from])) from++;
+    // Back to a cell the masonry can carry on before: one in a day's lanes, or a day's first that
+    // still starts a day.
+    const resumable = (i: number) =>
+      !!was.marks[i] &&
+      (!!was.marks[i]!.lanes || i === cells.length || keyOf(cells[i]) !== was.keys[i - 1]);
+    while (from > 0 && !resumable(from)) from--;
   }
-  let bottom = 0;
-  // Compact days: a day that fits one row shares it with the days after it, each keeping its heading.
-  let shared: { top: number; used: number; bottom: number } | undefined;
-  for (const g of groups) {
-    if (compact && days && g.cells.length <= columns) {
-      if (!shared || shared.used + g.cells.length > columns)
-        shared = { top: bottom, used: 0, bottom };
-      const left = shared.used * (lane + GAP);
-      heads.push({
-        top: shared.top,
-        height: heading,
-        label: dayLabel(g.at),
-        left,
-        width: g.cells.length * (lane + GAP) - GAP,
-      });
-      dayTops.set(g.key, shared.top);
-      for (const cell of g.cells) {
-        const height = lane / ratioOf(cell);
-        const top = shared.top + heading;
-        placed.push({
-          cell,
-          box: { left: shared.used * (lane + GAP), top, width: lane, height },
+  const mark = from ? was!.marks[from] : undefined;
+  const keys = was ? was.keys.slice(0, from) : [];
+  for (let i = from; i < cells.length; i++) keys.push(keyOf(cells[i]));
+  const placed = was ? was.placed.slice(0, from) : [];
+  const marks = was ? was.marks.slice(0, from) : [];
+  const dayTops = was ? was.dayTops.slice(0, mark?.days ?? 0) : [];
+  const heads = was ? was.heads.slice(0, dayTops.length) : [];
+  let bottom = mark?.bottom ?? 0,
+    shared = mark?.shared && { ...mark.shared },
+    key = mark?.key,
+    start = mark?.start ?? 0,
+    lanes = mark?.lanes?.slice();
+  const snap = (): Mark => ({
+    bottom,
+    shared: shared && { ...shared },
+    key,
+    start,
+    lanes: lanes?.slice(),
+    days: dayTops.length,
+  });
+  for (let i = from; i < cells.length; i++) {
+    const cell = cells[i];
+    if (!lanes || keys[i] !== key) {
+      if (lanes) bottom = Math.max(...lanes);
+      lanes = undefined;
+      marks[i] = snap();
+      key = keys[i];
+      start = i;
+      let end = i + 1;
+      while (end < cells.length && keys[end] === key) end++;
+      const at = cell.item.createdAt;
+      // Compact days: a day that fits one row shares it with the days after it, each keeping its heading.
+      if (sharing && end - i <= columns) {
+        if (!shared || shared.used + end - i > columns) shared = { top: bottom, used: 0, bottom };
+        heads.push({
+          top: shared.top,
+          height: heading,
+          label: dayLabel(at),
+          left: shared.used * (lane + GAP),
+          width: (end - i) * (lane + GAP) - GAP,
         });
-        tops.set(cellKey(cell), top);
-        shared.bottom = Math.max(shared.bottom, top + height + lineOf(cell) + GAP);
-        shared.used++;
+        dayTops.push([key, shared.top]);
+        for (const c of cells.slice(i, end)) {
+          const height = lane / ratioOf(c);
+          const top = shared.top + heading;
+          placed.push({
+            cell: c,
+            box: { left: shared.used * (lane + GAP), top, width: lane, height },
+          });
+          shared.bottom = Math.max(shared.bottom, top + height + lineOf(c) + GAP);
+          shared.used++;
+        }
+        bottom = shared.bottom;
+        i = end - 1;
+        continue;
       }
-      bottom = shared.bottom;
-      continue;
+      shared = undefined;
+      if (days) {
+        heads.push({ top: bottom, height: heading, label: dayLabel(at) });
+        dayTops.push([key, bottom]);
+      }
+      lanes = Array(columns).fill(bottom + (days ? heading : 0));
+    } else if (!sharing || i - start > columns) {
+      // Past a row's worth of cells, more of the same day can't make it compact.
+      marks[i] = snap();
     }
-    shared = undefined;
-    if (days) {
-      heads.push({ top: bottom, height: heading, label: dayLabel(g.at) });
-      dayTops.set(g.key, bottom);
-    }
-    const lanes: number[] = Array(columns).fill(bottom + (days ? heading : 0));
-    for (const cell of g.cells) {
-      // Lanes within a gap of the shortest count as level, so a few pixels' difference doesn't
-      // send a tile under the shorter lanes and leave a hole at the left.
-      const shortest = Math.min(...lanes);
-      const at2 = lanes.findIndex((t) => t <= shortest + GAP);
-      const height = lane / ratioOf(cell);
-      placed.push({
-        cell,
-        box: { left: at2 * (lane + GAP), top: lanes[at2], width: lane, height },
-      });
-      tops.set(cellKey(cell), lanes[at2]);
-      lanes[at2] += height + lineOf(cell) + GAP;
-    }
-    bottom = Math.max(...lanes);
+    // Lanes within a gap of the shortest count as level, so a few pixels' difference doesn't
+    // send a tile under the shorter lanes and leave a hole at the left.
+    const shortest = Math.min(...lanes!);
+    const at = lanes!.findIndex((t) => t <= shortest + GAP);
+    const height = lane / ratioOf(cell);
+    placed.push({ cell, box: { left: at * (lane + GAP), top: lanes![at], width: lane, height } });
+    lanes![at] += height + lineOf(cell) + GAP;
   }
+  if (lanes && (!sharing || cells.length - start > columns)) marks[cells.length] = snap();
+  if (lanes) bottom = Math.max(...lanes);
   const height = placed.length ? bottom - GAP : 0;
-  const rows: Row[] = Array.from({ length: Math.ceil(height / BAND) }, (_, i) => ({
-    top: i * BAND,
-    height: Math.min(BAND, height - i * BAND),
-    tiles: [],
-    headings: [],
-  }));
+  // Bands above where this layout carried on hold only kept tiles, so they keep their rows.
+  const kept = Math.floor(
+    (mark ? (mark.lanes ? Math.min(...mark.lanes) : (mark.shared?.top ?? mark.bottom)) : 0) / BAND,
+  );
+  const fresh = new Set<Row>();
+  const rows: Row[] = Array.from({ length: Math.ceil(height / BAND) }, (_, i) => {
+    const h = Math.min(BAND, height - i * BAND);
+    const old = i < kept ? prev?.rows[i] : undefined;
+    if (old?.height === h) return old;
+    const row: Row = { top: i * BAND, height: h, tiles: [], headings: [] };
+    fresh.add(row);
+    return row;
+  });
   const band = (top: number) => rows[Math.min(rows.length - 1, Math.floor(top / BAND))];
   for (const p of placed) {
     const row = band(p.box.top);
-    row.tiles.push({
-      cell: p.cell,
-      box: { ...p.box, top: p.box.top - row.top },
-    });
+    if (fresh.has(row))
+      row.tiles.push({ cell: p.cell, box: { ...p.box, top: p.box.top - row.top } });
   }
   for (const h of heads) {
     const row = band(h.top);
-    row.headings.push({ ...h, top: h.top - row.top });
+    if (fresh.has(row)) row.headings.push({ ...h, top: h.top - row.top });
   }
-  return { rows, height, tops, days: dayTops };
+  return {
+    rows,
+    height,
+    tops: new Map(placed.map((p) => [p.cell.item.id, p.box.top])),
+    days: new Map(dayTops),
+    resume: { params, cells, lines, keys, placed, heads, dayTops, marks },
+  };
 }
