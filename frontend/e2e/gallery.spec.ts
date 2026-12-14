@@ -227,8 +227,6 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   page,
 }) => {
   const name = `${unique("harbour")}.png`;
-  // Identical bytes import as one item, named by whichever upload came first.
-  const colour = [0, 1, 2].map(() => Math.floor(Math.random() * 256));
   await open(page, "/images");
   await page.getByRole("button", { name: "Import & Export", exact: true }).click();
   const chooser = page.waitForEvent("filechooser");
@@ -236,7 +234,7 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   await (
     await chooser
   ).setFiles([
-    { name, mimeType: "image/png", buffer: solidPng(4, 4, colour) },
+    { name, mimeType: "image/png", buffer: solidPng(4, 4) },
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not media") },
   ]);
   await expect(page.getByText("notes.txt couldn't be imported.")).toBeVisible();
