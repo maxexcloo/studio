@@ -83,7 +83,7 @@ Studio's interface conventions. The shared components in `src/ui`, `theme/tokens
 
 ## Tiles
 
-- Tile overlays sit in the corners on `--tile-inset`, each on the scrim: marks and the selection tick top-left, duration and ⋯ top-right, time bottom-left, Like and Dislike bottom-right. With a mouse they fade in on hover; touch shows Like, Dislike, marks and duration but no time, which the day headings and viewer carry.
+- Tile overlays sit in the corners on `--tile-inset`, each on the scrim: marks and the selection tick top-left, the time (after a video's duration) top-right, Like and Dislike bottom-right as round pills, a given Like in orange. Every tile shows its marks, time and verdict; with a mouse, hovering swaps the time for ⋯ and fades in Like and Dislike, which touch always shows.
 - Unseen results off-screen raise `ui/new-pill.tsx` (N New ↑), which scrolls to them; the account's last-seen time advances when the newest results show at the top.
 - A tap on a gallery tile opens the viewer at once and nothing on a tile waits for a second tap, so a tile has no double-tap; liking there is the thumbs buttons. A phone hold opens the item menu after 400 ms.
 

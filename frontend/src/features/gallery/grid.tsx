@@ -243,7 +243,7 @@ export function Grid(props: GridProps) {
                     {(h) => (
                       <h2
                         class={[
-                          "absolute flex items-end pb-1.5 text-sm font-medium md:pb-2",
+                          "absolute flex items-end pb-1.5 text-sm font-bold font-stretch-ultra-expanded md:pb-2",
                           { "inset-x-0": h.left === undefined },
                         ]}
                         style={{

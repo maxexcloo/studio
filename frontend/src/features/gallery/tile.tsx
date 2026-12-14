@@ -4,7 +4,7 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import { displayUrl, fileUrl, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
-import { DISLIKE, LIKE, Icon } from "../../ui/icon";
+import { Icon } from "../../ui/icon";
 import { LINE, LINE_MIN_WIDTH, type Box, type Cell } from "./layout";
 import { TileActions, TileThumbs, TileUpscale } from "./tile-actions";
 
@@ -22,7 +22,7 @@ const ACTION_MARKS: Record<string, typeof Check> = {
 /** The widest, in device pixels, a tile shows the 512 px thumbnail before it is soft. */
 const THUMB_REACH = 640;
 const RETRIES = 3;
-/** A corner mark's circle, matching Like and Dislike's. */
+/** The kind mark's circle in the top-left corner. */
 const MARK = "grid size-6 place-items-center rounded-full bg-scrim";
 /** Tiles narrower than this show only the time, not the day. */
 const DAY_MIN_WIDTH = 240;
@@ -37,7 +37,7 @@ export const place = (box: Box) => ({
   height: `${box.height}px`,
 });
 
-/** A result: thumbnail on its ThumbHash, a caption (pinned, or on hover with a mouse) with its title and star, and small corner marks. */
+/** A result: thumbnail on its ThumbHash, its time top right, a caption (pinned, or on hover with a mouse), its kind top left and its verdict bottom right. */
 export function Tile(props: {
   item: StoreMedia;
   box: Box;
@@ -80,7 +80,6 @@ export function Tile(props: {
       setAttempt(0);
     } else setBroken(true);
   };
-  const starred = () => props.item.verdict === "star";
   const mark = () =>
     ORIGIN_MARKS[props.item.origin] ??
     (props.item.action ? ACTION_MARKS[props.item.action] : undefined);
@@ -144,35 +143,28 @@ export function Tile(props: {
         <span class="truncate font-medium">
           {[props.item.title, props.detail].filter(Boolean).join(" · ")}
         </span>
-        <time
-          datetime={new Date(props.item.createdAt).toISOString()}
-          class="w-fit max-w-full truncate rounded-sm bg-scrim px-1.5 leading-6 tabular-nums opacity-0 transition-opacity duration-(--duration-fast) group-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden"
-        >
-          {timeLabel(props.item.createdAt)}
-          {props.byDay || props.box.width < DAY_MIN_WIDTH
-            ? ""
-            : `, ${dayLabel(props.item.createdAt)}`}
-        </time>
       </div>
-      <Show when={near() && !props.selecting && !props.upscale}>
+      <Show when={(near() || props.item.verdict) && !props.selecting && !props.upscale}>
         <TileThumbs item={props.item} onStar={props.onStar} onHide={props.onHide} />
       </Show>
-      <Show when={props.item.kind === "video"}>
-        <span class="absolute top-(--tile-inset) right-(--tile-inset) rounded-sm bg-scrim px-1.5 text-xs leading-6 font-medium text-white tabular-nums transition-opacity duration-(--duration-fast) group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-100">
-          {duration(props.item.duration)}
-        </span>
-      </Show>
+      <time
+        datetime={new Date(props.item.createdAt).toISOString()}
+        class={[
+          "absolute top-(--tile-inset) right-(--tile-inset) max-w-3/4 truncate rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-white tabular-nums transition-opacity duration-(--duration-fast)",
+          // With a mouse, ⋯ takes its place on hover.
+          {
+            "[@media(hover:hover)]:group-focus-within:opacity-0 [@media(hover:hover)]:group-hover:opacity-0":
+              !props.selecting && !props.upscale,
+          },
+        ]}
+      >
+        {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
+        {timeLabel(props.item.createdAt)}
+        {props.byDay || props.box.width < DAY_MIN_WIDTH
+          ? ""
+          : `, ${dayLabel(props.item.createdAt)}`}
+      </time>
       <div class="absolute top-(--tile-inset) left-(--tile-inset) flex gap-1 text-white [&_svg]:size-3.5">
-        <Show when={starred() && !props.selecting}>
-          <span class={`${MARK} [@media(hover:none)]:hidden`}>
-            <Icon of={LIKE} class="pop fill-star text-star" />
-          </span>
-        </Show>
-        <Show when={props.item.verdict === "hide"}>
-          <span class={MARK}>
-            <Icon of={DISLIKE} />
-          </span>
-        </Show>
         <Show when={!props.selecting && mark()}>
           {(m) => (
             <span class={MARK}>
