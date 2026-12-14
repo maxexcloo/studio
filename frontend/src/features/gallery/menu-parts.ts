@@ -1,18 +1,44 @@
-import { useLibraryItems } from "../../queries/library";
+import type { LibraryStyle } from "../../api/types.gen";
+import type { MenuItem } from "../../ui/menu";
 
 /** Reads a query's data only once it has some, so menus never wait on it. */
 export const ready = <T>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
-/** The Library's enabled styles of one type, as the item menus offer them; modifiers apart from themes. */
-export function useStyleChoices() {
-  const styles = useLibraryItems(() => "styles");
-  return (type: string, modifier = false) =>
-    (ready(styles) ?? []).filter((t) => {
-      const d = t.data as { type?: string; enabled?: boolean; modifier?: boolean };
-      return d.type === type && d.enabled && !!d.modifier === modifier;
-    });
+/** Library styles in submenus by group (General for ungrouped ones), groups and styles A–Z. */
+export function templateGroups(styles: LibraryStyle[], run: (s: LibraryStyle) => void): MenuItem[] {
+  const groups = new Map<string, LibraryStyle[]>();
+  for (const s of [...styles].sort((a, b) => a.name.localeCompare(b.name)))
+    groups.set(s.group ?? "General", [...(groups.get(s.group ?? "General") ?? []), s]);
+  return [...groups]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([label, list]) => ({
+      label,
+      items: list.map((s) => ({ label: s.name, onSelect: () => run(s) })),
+    }));
 }
 
-export const instruction = (t: { data: unknown }) =>
-  (t.data as { instruction: string }).instruction;
+/** A setting's submenu of choices, which stays open as one is picked. */
+export const choice = <T>(
+  label: string,
+  options: { label: string; value: T; disabled?: boolean }[],
+  current: T,
+  set: (value: T) => void,
+): MenuItem => ({
+  label,
+  items: options.map((o) => ({
+    label: o.label,
+    checked: o.value === current,
+    disabled: o.disabled,
+    keepOpen: true,
+    onSelect: () => set(o.value),
+  })),
+});
+
+/** Rows that start a group of their own, after a divider. */
+export const group = (items: MenuItem[]): MenuItem[] =>
+  items.map((x, i) => (i ? x : { ...x, divider: true }));
+
+/** Whether a change template may run for an action; one naming no actions allows both. */
+export const allows = (s: LibraryStyle, action: "edit" | "recreate") =>
+  !s.actions?.length || s.actions.includes(action);

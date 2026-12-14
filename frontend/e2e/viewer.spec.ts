@@ -137,11 +137,15 @@ test("The prompt field runs the viewer's edited prompt @shared", async ({ page, 
 test("Edit's Model is remembered across items", async ({ page, request }) => {
   // The composer behind the viewer has an Edit of its own, so the bar's is found by its menu.
   const edit = page.locator('[data-menu="edit"]');
+  const model = page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true });
   await view(page, request);
   await edit.click();
-  await page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }).click();
+  await pick(page, "Model");
+  // A mouse moving into the submenu reads to Kobalte as leaving the menu, so phones tap.
+  await (isPhone(page) ? model.tap() : model.click());
   await view(page, request);
   await edit.click();
+  await pick(page, "Model");
   await expect(
     page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }),
   ).toBeChecked();

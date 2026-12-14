@@ -21,7 +21,6 @@ import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { pickActions, type useItemActions } from "../gallery/actions";
-import { useNextSteps } from "./next-steps";
 
 type Actions = ReturnType<typeof useItemActions>;
 const NAMED = [
@@ -49,32 +48,28 @@ export function ViewerBar(props: {
   prompting: boolean;
   onPrompt: () => void;
 }) {
-  const suggestions = useNextSteps(
-    () => props.item,
-    () => props.actions,
-  );
   const modes = {
     animate: "motion",
     edit: "edit",
     recreate: "recreate",
   } as const;
+  // A menu's suggestions are asked for as it is about to open.
+  const want = (key: (typeof NAMED)[number][1]) =>
+    key !== "upscale" && props.actions.want(modes[key], props.item);
   const named = () => (
     <>
       <For each={desktop() ? NAMED : NAMED.slice(0, 3)}>
         {([label, key, icon]) => (
           <span
             class="contents"
-            onPointerOver={() => key !== "upscale" && suggestions.want(modes[key])}
-            onFocusIn={() => key !== "upscale" && suggestions.want(modes[key])}
-            onClick={() => key !== "upscale" && suggestions.want(modes[key])}
+            onPointerOver={() => want(key)}
+            onFocusIn={() => want(key)}
+            onClick={() => want(key)}
           >
             <Menu
               label={label}
               placement="top-start"
-              items={[
-                ...props.actions.menus[key](props.item),
-                ...(key === "upscale" ? [] : suggestions.items(modes[key], props.item)),
-              ]}
+              items={props.actions.menus[key](props.item)}
               trigger={(p) => (
                 <NamedAction {...p} data-menu={key} label={label} icon={<Icon of={icon} />} menu />
               )}

@@ -72,8 +72,8 @@ export const usePin = () => {
 export const recordPrompt = (prompt: string) =>
   api.request("POST /api/prompts", { body: { prompt } });
 
-/** Library styles of one kind: the assistant's Improve Prompt styles or its change styles. */
-export const useStyles = (kind: "change" | "improve") =>
+/** Library styles of one kind: the assistant's Improve Prompt styles, Animate themes and modifiers, or change templates. */
+export const useStyles = (kind: "animate" | "change" | "improve") =>
   useQuery(() => ({
     ...libraryQueries.styles(kind),
     select: (r) => r.items ?? [],

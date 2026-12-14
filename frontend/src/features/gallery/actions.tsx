@@ -47,7 +47,7 @@ export const pickActions = (list: ItemAction[], ids: string[]) =>
 export function useItemActions(options: Options = {}) {
   const navigate = useNavigate();
   const jobs = useItemJobs(options);
-  const { menus, change, download } = useItemMenus(options, jobs);
+  const { menus, want, download } = useItemMenus(options, jobs);
   const rating = useRating(),
     del = useDelete();
 
@@ -64,6 +64,7 @@ export function useItemActions(options: Options = {}) {
         label: "Animate",
         icon: icon(Clapperboard),
         items: menus.animate(m),
+        onOpen: () => want("motion", m),
       },
       {
         id: "edit",
@@ -71,6 +72,7 @@ export function useItemActions(options: Options = {}) {
         label: "Edit",
         icon: icon(WandSparkles),
         items: menus.edit(m),
+        onOpen: () => want("edit", m),
       },
       {
         id: "recreate",
@@ -78,6 +80,7 @@ export function useItemActions(options: Options = {}) {
         label: "Recreate",
         icon: icon(RefreshCw),
         items: menus.recreate(m),
+        onOpen: () => want("recreate", m),
       },
       {
         id: "upscale",
@@ -164,7 +167,7 @@ export function useItemActions(options: Options = {}) {
     hide,
     remove,
     again: jobs.again,
-    change,
+    want,
     motion: jobs.motion,
     upscale: jobs.upscale,
     download,

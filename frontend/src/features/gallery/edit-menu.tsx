@@ -1,0 +1,106 @@
+import { ImagePlus, PenLine, Pencil, UserPlus } from "lucide";
+
+import type { LibraryStyle, StoreMedia } from "../../api/types.gen";
+import { useSaveFrame, useVideoEdit } from "../../queries/edits";
+import { modelName, useModels } from "../../queries/models";
+import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
+import type { ChangeAsk } from "../viewer/change";
+import { askText } from "./dialogs";
+import { noop, useItemChoices, type Options } from "./item-jobs";
+import { allows, choice, group, ready, templateGroups } from "./menu-parts";
+import { openSavePerson } from "./save-person";
+import type { useSuggestions } from "./suggestions";
+
+const VIDEO_EDITS = [
+  ["Back & Forth", "boomerang"],
+  ["Reverse", "reverse"],
+  ["Slow Motion", "slow-motion"],
+  ["Smooth Motion", "interpolate"],
+] as const;
+
+/**
+ * An item's Edit menu. An image: Model, the change templates and the assistant's suggestions, Ask
+ * for a Change…, then the composer and Save Person…. A video: its frame, then new versions of it.
+ */
+export function useEditMenu(ctx: {
+  options: Options;
+  suggestions: ReturnType<typeof useSuggestions>;
+  templates: () => LibraryStyle[];
+  writing: () => boolean;
+  change: (m: StoreMedia, ask: ChangeAsk) => void;
+  editInComposer: (m: StoreMedia) => void;
+  referenceInComposer: (m: StoreMedia) => void;
+}) {
+  const choices = useItemChoices(),
+    models = useModels(),
+    videoEdit = useVideoEdit(),
+    saveFrame = useSaveFrame();
+  const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
+  const reference = (m: StoreMedia): MenuItem => ({
+    label: "Reference in Composer",
+    icon: icon(ImagePlus),
+    onSelect: () => ctx.referenceInComposer(m),
+  });
+  const video = (m: StoreMedia): MenuItem[] => [
+    {
+      label: "Save Frame as Image",
+      onSelect: () => saveFrame.mutate({ id: m.id, at: ctx.options.frameAt?.() ?? 0 }).catch(noop),
+    },
+    { ...reference(m), icon: undefined },
+    ...VIDEO_EDITS.map(([label, id], i) => ({
+      divider: i === 0,
+      label,
+      onSelect: () => videoEdit.mutate({ id: m.id, edit: id }).catch(noop),
+    })),
+  ];
+  return (m: StoreMedia, suggest = true): MenuItem[] => {
+    if (m.kind === "video") return video(m);
+    const editors = (ready(models) ?? []).filter((x) => x.capabilities?.edit);
+    const ideas =
+      suggest && ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
+    const groups = ctx.writing()
+      ? templateGroups(
+          ctx.templates().filter((t) => allows(t, "edit")),
+          (t) => ctx.change(m, { template: t.id }),
+        )
+      : [];
+    return [
+      ...(editors.length > 1
+        ? [
+            choice(
+              "Model",
+              editors.map((x) => ({ label: modelName(ready(models), x.id), value: x.id })),
+              choices.editModel(),
+              (id) => id && choices.setEditModel(id),
+            ),
+          ]
+        : []),
+      ...group([...groups, ...ideas.options]),
+      {
+        divider: true,
+        label: "Ask for a Change…",
+        icon: icon(PenLine),
+        onSelect: () =>
+          askText({
+            title: "Ask for a Change",
+            label: "Change",
+            action: "Edit",
+            placeholder: "Make it night, keep the framing",
+            long: true,
+            run: (change) => ctx.change(m, { change }),
+          }),
+      },
+      ...ideas.refresh,
+      {
+        divider: true,
+        label: "Edit in Composer",
+        icon: icon(Pencil),
+        disabled: !editors.length,
+        onSelect: () => ctx.editInComposer(m),
+      },
+      reference(m),
+      { label: "Save Person…", icon: icon(UserPlus), onSelect: () => openSavePerson([m.id]) },
+    ];
+  };
+}

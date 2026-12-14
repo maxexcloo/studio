@@ -61,7 +61,7 @@ export function PromptField(props: {
     if (!writer()) return;
     setAsking(true);
     try {
-      const out = await requestChange(m, change, writer()!, review.first(), text());
+      const out = await requestChange(m, { change }, writer()!, review.first(), text());
       if (!out) return;
       setProposal(out.proposal);
       setText(out.text);

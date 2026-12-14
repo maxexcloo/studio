@@ -17,21 +17,25 @@ export function useReviewFirst() {
 // Each item keeps its edit and proposal while the viewer steps away and back.
 export const drafts = new Map<number, { text: string; proposal?: Proposal }>();
 
+/** A change to ask the assistant for: the person's words or a change template. */
+export type ChangeAsk = { change: string } | { template: string };
+
 /**
  * Asks the assistant for a change to an item's prompt. Resolves to the proposal to review, or
  * undefined when a change on an image was queued at once (Review Prompt off) or couldn't be made.
  */
 export async function requestChange(
   m: StoreMedia,
-  change: string,
+  ask: ChangeAsk,
   writer: string,
   reviewFirst: boolean,
   before = m.prompt,
+  count?: number,
 ) {
   if (!reviewFirst && m.kind === "image") {
     await api
       .request("POST /api/plugins/chat/edit", {
-        body: { change, id: m.id, mode: "recreate", model: writer },
+        body: { ...ask, count, id: m.id, mode: "recreate", model: writer },
       })
       .catch((e: Error) => void toast.error(e.message));
     return;
@@ -42,7 +46,7 @@ export async function requestChange(
     generationModel: m.model,
     mode: "recreate",
     prompt: m.prompt,
-    change,
+    ...("template" in ask ? { templateId: ask.template } : ask),
   });
   const next = out.patch?.prompt;
   if (typeof next !== "string" || !next.trim() || next.trim() === m.prompt.trim())
