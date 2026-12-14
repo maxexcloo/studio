@@ -11,7 +11,7 @@ import { ready } from "./menu-parts";
 /** A long side named as the composer names sizes: 2048 px reads 2K. */
 const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
 
-/** An item's Upscale menu: size and model, then Upscale, its result and Stop. */
+/** An item's Upscale menu: scale or size and model, then Upscale, its result and Stop. */
 export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   const openViewer = useOpenViewer();
   const choices = useItemChoices(),
@@ -27,16 +27,21 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
         j.parentId === m.id &&
         (j.status === "queued" || j.status === "running"),
     );
-  // 2× and 4×, then the engine's long sides for an image.
-  const sizes = (m: StoreMedia): [string, string][] => [
-    ["2x", "2×"],
-    ["4x", "4×"],
-    ...(m.kind === "image"
-      ? (ready(upscalers)?.find((e) => e.id === choices.engine(false))?.targets ?? []).map(
-          (t): [string, string] => [String(t), edgeLabel(t)],
-        )
-      : []),
-  ];
+  // For an image, the long sides the engine reaches, as "To 2K".
+  const targets = (m: StoreMedia): [string, string][] =>
+    m.kind === "image"
+      ? (ready(upscalers)?.find((e) => e.id === choices.engine(false))?.targets ?? []).map((t) => [
+          String(t),
+          `To ${edgeLabel(t)}`,
+        ])
+      : [];
+  const sizeItems = (section: string, sizes: [string, string][]): MenuItem[] =>
+    sizes.map(([key, label], i) => ({
+      section: i ? undefined : section,
+      label,
+      checked: choices.size() === key,
+      onSelect: () => choices.setSize(key),
+    }));
   // Each engine by its Radiance name, A–Z; twins that share one add their ID.
   const engines = () => {
     const named = (ready(upscalers) ?? []).map((e) => ({
@@ -51,12 +56,11 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       .sort((a, b) => a.name.localeCompare(b.name));
   };
   return (m: StoreMedia): MenuItem[] => [
-    ...sizes(m).map(([key, label], i) => ({
-      section: i ? undefined : "Size",
-      label,
-      checked: choices.size() === key,
-      onSelect: () => choices.setSize(key),
-    })),
+    ...sizeItems("Scale", [
+      ["2x", "2×"],
+      ["4x", "4×"],
+    ]),
+    ...sizeItems("Size", targets(m)),
     ...engines().map((e, i) => ({
       section: i ? undefined : "Model",
       label: e.name,
