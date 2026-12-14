@@ -9,7 +9,7 @@ import {
   SquareCheck,
   Trash2,
 } from "lucide";
-import { createSignal, For, Loading, onCleanup, Show } from "solid-js";
+import { createSignal, For, Loading, onCleanup, onSettled, Show } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
@@ -175,12 +175,20 @@ function Rows(props: { q: string }) {
   const isUnread = useIsUnread();
   const model = (id: string) =>
     chatModels.data.find((m) => m.id === id)?.name ?? modelName(models.data, id);
+  // A screenful of rows renders with the list and the rest just after its first frame, so Chat opens at once.
+  const [all, setAll] = createSignal(false, { ownedWrite: true });
+  onSettled(() => {
+    let timer = 0;
+    const frame = requestAnimationFrame(() => (timer = window.setTimeout(() => setAll(true))));
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  });
+  const rows = () => (all() ? chatItems(chats.data) : chatItems(chats.data).slice(0, 15));
   return (
     <>
-      <For
-        each={chatItems(chats.data)}
-        fallback={<Empty>{props.q ? "No matches." : "No chats."}</Empty>}
-      >
+      <For each={rows()} fallback={<Empty>{props.q ? "No matches." : "No chats."}</Empty>}>
         {(c) => (
           <div class="relative">
             <button

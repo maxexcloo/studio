@@ -6,7 +6,7 @@ import { Show } from "solid-js";
 import { Leave } from "../lib/leave";
 import { Button } from "./button";
 import { Icon } from "./icon";
-import { openFocus, useOverlay } from "./overlay";
+import { backdropped, openFocus, useOverlay } from "./overlay";
 
 const CONTROL =
   "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
@@ -63,6 +63,7 @@ export function Modal(props: {
                 props.class,
               ]}
               data-placement="center"
+              {...backdropped}
               onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
               // A field marked autofocus, else the first control, usually Close.
               onOpenAutoFocus={openFocus(

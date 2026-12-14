@@ -9,7 +9,7 @@ import { tapToTop } from "../lib/taps";
 import { SLIDE } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
-import { openFocus, useOverlay } from "./overlay";
+import { backdropped, openFocus, useOverlay } from "./overlay";
 
 type LayerProps = {
   title: JSX.Element;
@@ -60,6 +60,7 @@ export function Layer(props: LayerProps) {
         >
           <Dialog.Content
             aria-label={props.label}
+            {...backdropped}
             onOpenAutoFocus={openFocus()}
             tabindex="-1"
             class="pointer-events-auto flex h-full w-full animate-[rise_var(--duration-sheet)_var(--ease-out)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"

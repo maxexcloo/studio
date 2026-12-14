@@ -11,6 +11,14 @@ export function useOverlay(back: () => boolean, close: () => void) {
   return tapOut(close);
 }
 
+/**
+ * Spread on the `Dialog.Content` of an overlay whose backdrop already takes taps outside it. Kobalte
+ * would otherwise set `pointer-events: none` on the body, an inherited style, so opening and closing
+ * restyled and repainted the whole page beneath, stalling the overlay's first frame. Kobalte
+ * reads the option but doesn't type it.
+ */
+export const backdropped = { disableOutsidePointerEvents: false };
+
 /** Focuses without scrolling anything, the phone pager included, to bring the element into view. */
 export const focus = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });
 
