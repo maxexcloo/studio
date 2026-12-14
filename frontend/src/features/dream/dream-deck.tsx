@@ -1,6 +1,6 @@
 import { createEffect, createMemo, Show } from "solid-js";
 
-import type { DreamCard } from "../../api/types.gen";
+import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { isDecided, mediaOf, prefetchCards, sendVerdict, useCards } from "../../queries/dream";
 import { useProjects } from "../../queries/dream-projects";
@@ -19,21 +19,29 @@ import { Details } from "./details";
 import { useDeckMenus } from "./menus";
 import {
   bringBack,
+  clearMembers,
+  deckId,
   dropJudged,
   isOff,
   lastJudged,
   letGo,
+  membersOf,
   prefs,
   pushJudged,
   revive,
   revivedOf,
+  setMember,
   takeOff,
 } from "./state";
-import { feedback } from "./verdict";
+import { feedback, member } from "./verdict";
+
+/** What the deck deals: a card, or one result of a card with several, which is judged on its own. */
+type Entry = { card: DreamCard; media?: StoreMedia; several: boolean };
 
 /**
- * Dream's deck: its ready cards, judged into Dream's feedback. A verdict takes its card off at once
- * and goes to Studio behind it; the card comes back if Studio refuses.
+ * Dream's deck: its ready cards, judged into Dream's feedback. A card with several results, such as
+ * a comparison, deals them one after another, and the last one's verdict sends them all. A verdict
+ * takes its card off at once and goes to Studio behind it; the card comes back if Studio refuses.
  */
 export function DreamDeck() {
   const cards = useCards(() => prefs.kind);
@@ -46,6 +54,14 @@ export function DreamDeck() {
     showing = dealt.slice(0, DEPTH).map((c) => c.id);
     return dealt;
   });
+  const entries = createMemo(() =>
+    shown().flatMap((card): Entry[] => {
+      const media = mediaOf(card);
+      if (media.length < 2) return [{ card, media: media[0], several: false }];
+      const judged = membersOf(card.id);
+      return media.filter((m) => !judged[m.id]).map((m) => ({ card, media: m, several: true }));
+    }),
+  );
   const models = useModels();
   const projects = useProjects();
   const menus = useDeckMenus();
@@ -61,25 +77,47 @@ export function DreamDeck() {
         mediaOf(card).some((m) => m.id === j.parentId),
     );
   const projectOf = (id?: number) => projects.data.find((p) => p.id === id);
-  const deckCard = (c: DreamCard): DeckCard => ({
-    id: c.id,
-    kind: c.kind,
-    prompt: c.prompt,
-    caption: captionOf(c, models.data, projectOf(c.projectId)?.name),
-    media: mediaOf(c)[0],
-    parent: c.parent,
+  const idOf = (e: Entry) => deckId(e.card, e.several ? e.media?.id : undefined);
+  const deckCard = (e: Entry): DeckCard => ({
+    id: idOf(e),
+    kind: e.card.kind,
+    prompt: e.card.prompt,
+    caption: captionOf(
+      e.card,
+      models.data,
+      projectOf(e.card.projectId)?.name,
+      e.several ? e.media : undefined,
+    ),
+    media: e.media,
+    parent: e.card.parent,
   });
-  const deck = createMemo(() => shown().map(deckCard));
+  const deck = createMemo(() => entries().map(deckCard));
+  const entryOf = (card: DeckCard) => entries().find((e) => idOf(e) === card.id);
   createEffect(() => shown().slice(1, 7), prefetchCards);
+
+  const send = (dream: DreamCard, verdict: DreamFeedbackInput) => {
+    takeOff(dream.id, true);
+    letGo(dream.id);
+    sendVerdict(dream, verdict).catch((error: unknown) => {
+      // Decided elsewhere already, it stays off with nothing to undo.
+      if (!isDecided(error)) {
+        bringBack(dream);
+        takeOff(dream.id, false);
+        reportError(error);
+      }
+      dropJudged(dream);
+      clearMembers(dream.id);
+    });
+  };
   return (
     <Show when={cards.data}>
       <Deck
         cards={deck()}
         empty={<DeckEmpty />}
-        hold={making(shown()[0])}
+        hold={making(entries()[0]?.card)}
         menus={(card, media) => {
-          const dream = shown().find((c) => c.id === card.id);
-          return dream && menus(dream, media);
+          const e = entryOf(card);
+          return e && menus(e.card, media);
         }}
         onShown={(m) => {
           if (m.viewedAt || sent.has(m.id)) return;
@@ -91,30 +129,28 @@ export function DreamDeck() {
         onUndo={undoLast}
         revive={revive}
         onJudge={(card, action, { liked, reason }) => {
-          const dream = shown().find((c) => c.id === card.id);
-          if (!dream) return;
-          takeOff(dream.id, true);
-          letGo(dream.id);
-          pushJudged({ card: dream, liked });
-          sendVerdict(dream, feedback(action, liked, reason)).catch((error: unknown) => {
-            // Decided elsewhere already, it stays off with nothing to undo.
-            if (!isDecided(error)) {
-              bringBack(dream);
-              takeOff(dream.id, false);
-              reportError(error);
-            }
-            dropJudged(dream);
-          });
+          const e = entryOf(card);
+          if (!e) return;
+          if (!e.several || !e.media) {
+            pushJudged({ card: e.card, liked });
+            return send(e.card, feedback(action, liked, reason));
+          }
+          const choice = member(action, liked, reason);
+          const members = { ...membersOf(e.card.id), [e.media.id]: choice };
+          setMember(e.card.id, e.media.id, choice);
+          pushJudged({ card: e.card, liked, media: e.media.id });
+          if (mediaOf(e.card).every((m) => members[m.id]))
+            send(e.card, { action: "members", members });
         }}
         details={(p) => (
-          <Show when={shown().find((c) => c.id === p.card.id)}>
-            {(c) => (
+          <Show when={entryOf(p.card)}>
+            {(e) => (
               <Details
                 open={p.open}
                 onOpenChange={p.onOpenChange}
-                card={c()}
+                card={e().card}
                 media={p.media}
-                project={projectOf(c().projectId)}
+                project={projectOf(e().card.projectId)}
                 onReport={p.onReport}
               />
             )}

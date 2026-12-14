@@ -73,19 +73,15 @@ type cardPage struct {
 	NextCursor string `json:"nextCursor,omitempty"`
 }
 
-// apart holds a card out of the Dream feed for its own queue: a comparison, or any card with more
-// than one result to choose between, such as a series. The feed deals one result per card.
+// apart counts a card apart from the feed's other ready cards, against its own unseen limit: a
+// comparison, or any card with more than one result to judge, such as a series.
 const apart = `(c.source='comparison' OR (SELECT count(*) FROM dream_jobs d JOIN media m ON m.job_id=d.job_id
 	WHERE d.card_id=c.id AND d.active=1 AND m.deleted_at IS NULL)>1)`
 
-// cards is the Dream feed: the ready cards but those apart, which wait in the comparisons queue; the
-// unfinished ones are counted apart.
+// cards is the Dream feed: the ready cards, comparisons and sets among them; the unfinished ones are
+// counted apart.
 func (s *service) cards(w http.ResponseWriter, r *http.Request, a store.Account) {
 	s.cardsView(w, r, a, "active", 0)
-}
-
-func (s *service) comparisons(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.cardsView(w, r, a, "comparisons", 0)
 }
 
 func (s *service) projectResults(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -103,7 +99,7 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	cursor := int64(math.MaxInt64)
-	if view == "active" || view == "comparisons" {
+	if view == "active" {
 		cursor = 0
 	}
 	if text := query.Get("cursor"); text != "" {
@@ -148,10 +144,9 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'aiScore',m.ai_score,'aiNote',m.ai_note) ORDER BY m.media_id)
 		FROM dream_members m WHERE m.card_id=c.id)
 		FROM dream_cards c WHERE c.account_id=?1 AND (?2='' OR c.kind=?2)
-		AND (CASE ?3 WHEN 'active' THEN c.status='ready' AND c.id>?5 AND NOT `+apart+`
-			WHEN 'comparisons' THEN c.id>?5 AND (c.status='ready' AND `+apart+` OR c.status IN ('pending','generating') AND c.source='comparison')
+		AND (CASE ?3 WHEN 'active' THEN c.status='ready' AND c.id>?5
 			WHEN 'project' THEN c.project_id=?4 AND c.status!='withdrawn' AND c.id<?5 END)
-		ORDER BY CASE WHEN ?3='comparisons' THEN c.id ELSE -c.id END LIMIT ?6`, account, kind, view, projectID, cursor, limit)
+		ORDER BY -c.id LIMIT ?6`, account, kind, view, projectID, cursor, limit)
 	if err != nil {
 		return nil, err
 	}

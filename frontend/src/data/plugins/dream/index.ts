@@ -6,7 +6,7 @@ import { cardSeen, dreamKeys, type DreamCards, type DreamState } from "./queries
 
 export default {
   events: {
-    // A card shows in the decks, comparisons, Past and projects; its status also moves the counts,
+    // A card shows in the decks, Past and projects; its status also moves the counts,
     // and a verdict the keep rates. A decided card only leaves the decks, which need no reload for it.
     "dream.card": (card, client) => {
       cardSeen.set(card.id, performance.now());
@@ -24,7 +24,6 @@ export default {
         );
       for (const queryKey of [
         ...(decided ? [] : [dreamKeys.cards]),
-        dreamKeys.comparisons,
         dreamKeys.projects,
         ...(status ? [dreamKeys.count, dreamKeys.state] : []),
         ...(verdict || !status ? [dreamKeys.past] : []),

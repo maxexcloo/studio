@@ -9,3 +9,14 @@ export function feedback(verdict: Verdict, liked: boolean, reason?: Reason): Dre
   if (verdict === "dislike") return { action: "dislike", reason };
   return { action: verdict === "like" || liked ? "like" : "keep" };
 }
+
+export type Member = "dislike" | "keep" | "like" | "pass";
+/**
+ * What a verdict says of one result of a card with several, sent with the others once all are
+ * judged: as `feedback`, but Too Similar and Glitch pass the result without disliking it.
+ */
+export function member(verdict: Verdict, liked: boolean, reason?: Reason): Member {
+  if (verdict === "dislike")
+    return reason === "similar" || reason === "glitch" ? "pass" : "dislike";
+  return verdict === "like" || liked ? "like" : "keep";
+}

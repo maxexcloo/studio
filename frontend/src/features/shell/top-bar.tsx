@@ -105,14 +105,11 @@ function Wordmark() {
   );
 }
 
-/** Dream's cards ready and comparisons waiting, on its tab. */
+/** Dream's cards ready, on its tab. */
 function TabBadge() {
   const counts = useDreamCount();
   const count = () =>
-    (["image", "video"] as const).reduce(
-      (n, k) => n + (counts.data?.[k].ready ?? 0) + (counts.data?.[k].comparisons ?? 0),
-      0,
-    );
+    (["image", "video"] as const).reduce((n, k) => n + (counts.data?.[k].ready ?? 0), 0);
   return (
     <Loading fallback={null}>
       <Show when={count()}>{(n) => <CountBadge count={n()} />}</Show>
