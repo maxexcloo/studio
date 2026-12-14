@@ -53,6 +53,14 @@
   box-shadow: var(--raised-shadow);
   padding: var(--nest-inset);
 }
+/* A page's title; the wordmark is wider still. */
+@utility page-title {
+  font-size: var(--text-xl);
+  font-stretch: 118%;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--text-xl--letter-spacing);
+  line-height: var(--text-xl--line-height);
+}
 @layer components {
   .tabs__list-container {
     --nest-inset: 0.25rem;
@@ -169,7 +177,6 @@ body,
 body {
   background: var(--background);
   color: var(--foreground);
-  font-feature-settings: "cv11", "ss01";
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }

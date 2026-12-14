@@ -19,7 +19,7 @@ const Health = lazy(() => import("./health").then((m) => ({ default: m.Health })
 
 const RING = 2 * Math.PI * 17;
 
-/** The queue button: its count, red once a job fails, a progress ring while one runs, and health when idle. */
+/** The queue button: an orange dot while busy, a red count once a job fails, a progress ring while one runs, and health when idle. */
 function Glyph() {
   const jobs = useQueueJobs(),
     services = useServices();
@@ -65,8 +65,18 @@ function Glyph() {
         of={ListOrdered}
         class={["size-5", { "text-danger": unwell(), "opacity-50": connection() !== "live" }]}
       />
-      <Show when={active() || failed()}>
-        {(n) => <CountBadge count={n()} danger={failed() > 0} />}
+      <Show
+        when={failed()}
+        fallback={
+          <Show when={active()}>
+            <span
+              aria-hidden="true"
+              class="pointer-events-none absolute top-[calc(50%-0.75rem)] right-[calc(50%-0.75rem)] size-2 rounded-full bg-brand ring-2 ring-background"
+            />
+          </Show>
+        }
+      >
+        {(n) => <CountBadge count={n()} danger />}
       </Show>
     </>
   );

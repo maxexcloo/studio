@@ -4,9 +4,9 @@ import { createEffect, createRoot, createSignal } from "solid-js";
 import type { StorePreset } from "../api/types.gen";
 import { persisted } from "../lib/persisted";
 
-/** Studio's monochrome look, then HeroUI's default (blue) and two HeroUI Theme Builder presets. */
+/** Studio's own look (Verdict), then HeroUI's default (blue) and two HeroUI Theme Builder presets. */
 export const PRESETS: { value: StorePreset; label: string; swatch: string }[] = [
-  { value: "studio", label: "Studio", swatch: "linear-gradient(135deg, #000 50%, #fff 50%)" },
+  { value: "studio", label: "Studio", swatch: "linear-gradient(135deg, #17181d 50%, #f7852e 50%)" },
   { value: "default", label: "Blue", swatch: "oklch(0.6204 0.195 253.83)" },
   { value: "sky", label: "Sky", swatch: "#7dd3fc" },
   { value: "lavender", label: "Lavender", swatch: "#c084fc" },

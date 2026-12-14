@@ -1,25 +1,23 @@
 import { useNavigate } from "@solidjs/router";
-import { Keyboard, Layers, LogOut, Settings, Smartphone, Users } from "lucide";
+import { Keyboard, Layers, LogOut, Settings, Smartphone } from "lucide";
 import { Loading } from "solid-js";
 
 import { desktop, standalone } from "../../lib/viewport";
 import { isAdmin, signOut, useDeployment, useMe } from "../../queries/settings";
 import { useSaveTheme } from "../../theme/account";
-import { MODES, PRESETS, theme } from "../../theme/presets";
+import { MODES, theme } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { useBrowseItems } from "../browse/entries";
 import { preloadSettings } from "./preload";
 import { openInstall, openShortcuts } from "./sheets";
 
-/** The avatar's menu: appearance, then Library, People, Settings, the outside browsers, shortcuts, install and sign-out. */
+/** The avatar's menu: colour scheme, then Library and Settings, shortcuts or install, and sign-out. */
 export function AccountMenu(props: { class: string }) {
   const navigate = useNavigate();
   const me = useMe();
   const saveTheme = useSaveTheme();
   const deployment = useDeployment();
-  const browse = useBrowseItems();
   const items = (): MenuItem[] => [
     ...MODES.map((m, i) => ({
       label: m.label,
@@ -28,15 +26,6 @@ export function AccountMenu(props: { class: string }) {
       checked: theme.mode === m.value,
       onSelect: () => saveTheme({ mode: m.value }),
     })),
-    ...PRESETS.map((p, i) => ({
-      label: p.label,
-      section: i === 0 ? "Preset" : undefined,
-      icon: (
-        <span class="size-4 rounded-full border border-border" style={{ background: p.swatch }} />
-      ),
-      checked: theme.preset === p.value,
-      onSelect: () => saveTheme({ preset: p.value }),
-    })),
     {
       label: "Library",
       icon: <Icon of={Layers} />,
@@ -44,16 +33,10 @@ export function AccountMenu(props: { class: string }) {
       onSelect: () => navigate("/library"),
     },
     {
-      label: "People",
-      icon: <Icon of={Users} />,
-      onSelect: () => navigate("/library/people"),
-    },
-    {
       label: "Settings",
       icon: <Icon of={Settings} />,
       onSelect: () => navigate("/settings"),
     },
-    ...browse({ icons: true }),
     ...[
       ...(desktop()
         ? [
@@ -91,7 +74,7 @@ export function AccountMenu(props: { class: string }) {
           onPointerEnter={preloadSettings}
           onFocus={preloadSettings}
         >
-          <span class="grid size-6 place-items-center rounded-full bg-foreground text-xs leading-none font-semibold text-background uppercase">
+          <span class="grid size-8.5 place-items-center rounded-full bg-default text-sm leading-none font-bold text-foreground uppercase ring-[1.5px] ring-brand/85 ring-inset font-stretch-[118%]">
             <Loading fallback="">{me.data?.name.slice(0, 1)}</Loading>
           </span>
         </Button>

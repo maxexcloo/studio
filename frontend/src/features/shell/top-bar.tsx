@@ -9,47 +9,32 @@ import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
 import { Mark } from "../../ui/mark";
+import { Menu } from "../../ui/menu";
 import { dataTrue } from "../../ui/state";
+import { useBrowseItems } from "../browse/entries";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
 import { setIndicator } from "./pager";
 import { page, scrollers, scrollToTop, TABS, usePages } from "./pages";
 import { preload } from "./preload";
 
-/** The owner's top bar: logo, icon-only tabs with a sliding indicator, then the queue and the avatar menu. */
+/** The owner's top bar: the wordmark, icon-only tabs centred in the window, then the queue and the avatar. */
 export function TopBar() {
-  const location = useLocation();
   const navigate = useNavigate();
   const pages = usePages();
   const me = useMe();
-  // The logo goes to Images, or scrolls Images to the top when it is already there.
-  const home = () =>
-    page() === "images" && location.pathname === "/images"
-      ? scrollToTop("images")
-      : navigate("/images");
   return (
     <header
-      class="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-(--page-inset) md:h-14"
+      class="grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 max-[389px]:px-2 md:px-4"
       ref={tapToTop(() => scrollers.get(page()))}
     >
-      <Button
-        variant="ghost"
-        onClick={home}
-        aria-label="Studio"
-        class="pointer-coarse:min-w-11 -ml-2.5 gap-1.5 justify-self-start px-2.5 text-foreground md:-ml-2 md:h-10 md:px-2"
-      >
-        {/* Below 340 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
-        <Mark class="h-5 min-[340px]:hidden" />
-        <span class="hidden text-lg font-semibold tracking-[-0.055em] min-[340px]:inline md:text-xl">
-          Studio<span class="text-brand">.</span>
-        </span>
-      </Button>
+      <Wordmark />
       <Tabs value={page()} onChange={(p) => navigate(`/${p}`)}>
-        <div class={`tabs__list-container ${INSET}`}>
+        <div class={`tabs__list-container ${PILL}`}>
           <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
             <span
               ref={setIndicator}
-              class="tabs__indicator inset-y-(--nest-inset) start-(--nest-inset) h-auto w-11 max-[339px]:w-10 md:w-14"
+              class="tabs__indicator inset-y-(--nest-inset) start-(--nest-inset) h-auto w-12 pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-10"
             />
             <For each={pages()}>
               {(p) => (
@@ -61,7 +46,7 @@ export function TopBar() {
                   onClick={() => page() === p && scrollToTop(p)}
                   onPointerEnter={() => preload(p)}
                   onFocus={() => preload(p)}
-                  class="tabs__tab relative h-8! w-11 px-0 pointer-coarse:h-11! max-[339px]:w-10 md:w-14"
+                  class="tabs__tab relative h-9.5! w-12 px-0 pointer-coarse:h-11! pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-10"
                 >
                   <Icon of={TABS[p].icon} class="size-5" />
                   <Show when={p === "dream" && hasPlugin(me, "dream")}>
@@ -75,7 +60,7 @@ export function TopBar() {
           </Tabs.List>
         </div>
       </Tabs>
-      <div class={`tabs__list-container flex gap-1 justify-self-end p-(--nest-inset) ${INSET}`}>
+      <div class="flex items-center justify-self-end">
         <Queue class={CELL} />
         <AccountMenu class={CELL} />
       </div>
@@ -83,12 +68,42 @@ export function TopBar() {
   );
 }
 
-/** The header pills sit their segments 2px inside on a phone, 4px on desktop. */
-const INSET = "[--nest-inset:--spacing(0.5)] md:[--nest-inset:--spacing(1)]";
+/** The tab pill: round, its segments 3px inside. */
+const PILL = "[--nest-inset:3px] [--nest-radius:9999px]";
 
-/** A control in the header's right-hand pill: a tab's height, with a muted icon like an unselected tab. */
+/** A round header button beside the pill, with a muted icon like an unselected tab. */
 const CELL =
-  "relative h-8 w-10 px-0 pointer-coarse:h-11 pointer-coarse:w-11 text-muted hover:text-foreground aria-expanded:text-foreground";
+  "relative size-10 px-0 [--field-radius:9999px] pointer-coarse:size-11 text-muted hover:text-foreground aria-expanded:text-foreground";
+
+/** "Studio." opens the outside browsers, or goes to Images (scrolling it to the top there) while none runs. */
+function Wordmark() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const browse = useBrowseItems();
+  const home = () =>
+    page() === "images" && location.pathname === "/images"
+      ? scrollToTop("images")
+      : navigate("/images");
+  const button = (props: object) => (
+    <Button
+      {...props}
+      variant="ghost"
+      aria-label="Studio"
+      class="-ml-2 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10"
+    >
+      {/* Below 375 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
+      <Mark class="h-5 min-[375px]:hidden" />
+      <span class="hidden text-[1.4375rem] font-[750] tracking-[-0.03em] font-stretch-[112%] min-[375px]:inline">
+        Studio<span class="text-brand">.</span>
+      </span>
+    </Button>
+  );
+  return (
+    <Show when={browse().length} fallback={button({ onClick: home })}>
+      <Menu label="Browse" placement="bottom-start" trigger={button} items={browse()} />
+    </Show>
+  );
+}
 
 /** Dream's cards ready and comparisons waiting, on its tab. */
 function TabBadge() {

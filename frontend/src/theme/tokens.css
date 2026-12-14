@@ -4,29 +4,38 @@
  * pick those up too, which is how its components land on the same scale.
  */
 
+/* Mona Sans (OFL, see NOTICE): width carries the voice, from 100% for reading to 118% for titles. */
+@font-face {
+  font-display: swap;
+  font-family: "Mona Sans";
+  font-stretch: 75% 125%;
+  font-weight: 200 900;
+  src: url("./mona-sans.woff2") format("woff2");
+}
+
 @theme {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Mona Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   /* A list row: a 40px thumbnail and two lines (min-h-row). */
   --spacing-row: 3.5rem;
 
-  /* Six sizes: caption, body, phone body and inputs (16px keeps iOS from zooming), dialog and section title, page title, display. */
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1rem;
-  --text-sm: 0.875rem;
+  /* Five sizes, 13/15/17/21/34: captions, controls and desktop body, phone body and inputs (over 16px keeps iOS from zooming) with dialog titles, page titles, display. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
   --text-sm--line-height: 1.25rem;
-  --text-base: 1rem;
+  --text-base: 1.0625rem;
   --text-base--line-height: 1.5rem;
-  --text-lg: 1.125rem;
-  --text-lg--line-height: 1.5rem;
-  --text-lg--letter-spacing: -0.015em;
-  --text-xl: 1.25rem;
+  --text-lg: var(--text-base);
+  --text-lg--line-height: var(--text-base--line-height);
+  --text-lg--letter-spacing: -0.01em;
+  --text-xl: 1.3125rem;
   --text-xl--line-height: 1.75rem;
   --text-xl--letter-spacing: -0.015em;
-  --text-2xl: 1.75rem;
-  --text-2xl--line-height: 2.125rem;
-  --text-2xl--letter-spacing: -0.01em;
+  --text-2xl: 2.125rem;
+  --text-2xl--line-height: 2.375rem;
+  --text-2xl--letter-spacing: -0.03em;
   --text-3xl: var(--text-2xl);
   --text-3xl--line-height: var(--text-2xl--line-height);
   --text-3xl--letter-spacing: var(--text-2xl--letter-spacing);
@@ -111,16 +120,16 @@
   --kb: 0px;
   --vvtop: 0px;
   /* Orange is for primary buttons, Generate, stars and progress. */
-  --brand: oklch(0.72 0.18 48);
-  --brand-foreground: #000;
+  --brand: #f7852e;
+  --brand-foreground: #17181d;
   --tooltip-delay: 600ms;
   /* Bars, the composer and banners sit raised; menus, popovers and dialogs float above them. Each is a hairline, a top highlight, a contact shadow and a soft drop. */
   --raised-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(0 0 0 / 0.06),
-    0 8px 26px rgb(0 0 0 / 0.08);
+    0 0 0 1px rgb(23 24 29 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.6),
+    0 1px 2px rgb(23 24 29 / 0.06), 0 8px 26px rgb(23 24 29 / 0.12);
   --overlay-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.6), 0 2px 4px rgb(0 0 0 / 0.06),
-    0 24px 64px rgb(0 0 0 / 0.16);
+    0 0 0 1px rgb(23 24 29 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.6),
+    0 2px 4px rgb(23 24 29 / 0.06), 0 24px 64px rgb(23 24 29 / 0.18);
 }
 [data-theme="dark"] {
   --raised-shadow:
@@ -131,47 +140,51 @@
     0 4px 8px rgb(0 0 0 / 0.5), 0 24px 80px rgb(0 0 0 / 0.7);
 }
 
-/* Studio: monochrome, true black and white. */
+/* Studio (Verdict): Paper, Fog, Line, Ink and Slate around the orange; dark is true black for OLED, its layers stepping lighter. */
 [data-preset="studio"] {
   --background: #fff;
-  --foreground: #0a0a0a;
-  --surface: #f6f6f6;
-  --surface-secondary: #efefef;
-  --surface-tertiary: #e8e8e8;
+  --foreground: #17181d;
+  --surface: #eeeff2;
+  --surface-secondary: #e6e7eb;
+  --surface-tertiary: #dcdee3;
   --overlay: #fff;
-  --default: #ededed;
-  --default-foreground: #0a0a0a;
+  --default: #eeeff2;
+  --default-foreground: #17181d;
+  --fill: #eeeff2;
+  --fill-hover: #e6e7eb;
   --segment: #fff;
-  --field-background: #f3f3f3;
-  --border: rgb(0 0 0 / 0.08);
-  --separator: rgb(0 0 0 / 0.07);
-  --muted: #6e6e6e;
-  --accent: #0a0a0a;
+  --field-background: #eeeff2;
+  --border: #dcdee3;
+  --separator: #dcdee3;
+  --muted: #5c606b;
+  --accent: #17181d;
   --accent-foreground: #fff;
-  --accent-soft: rgb(0 0 0 / 0.06);
-  --accent-soft-foreground: #0a0a0a;
-  --focus: #0a0a0a;
-  --surface-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  --accent-soft: rgb(23 24 29 / 0.06);
+  --accent-soft-foreground: #17181d;
+  --focus: #17181d;
+  --surface-shadow: 0 1px 2px rgb(23 24 29 / 0.06);
 }
 [data-preset="studio"][data-theme="dark"] {
   --background: #000;
-  --foreground: #f4f4f4;
-  --surface: #0f0f0f;
-  --surface-secondary: #171717;
-  --surface-tertiary: #1e1e1e;
-  --overlay: #141414;
-  --default: #1f1f1f;
-  --default-foreground: #f4f4f4;
-  --segment: #333;
-  --field-background: #141414;
-  --border: rgb(255 255 255 / 0.09);
-  --separator: rgb(255 255 255 / 0.07);
-  --muted: #8e8e8e;
-  --accent: #f4f4f4;
+  --foreground: #f5f6f8;
+  --surface: #16171b;
+  --surface-secondary: #1d1e23;
+  --surface-tertiary: #24262b;
+  --overlay: #1a1b20;
+  --default: #1f2126;
+  --default-foreground: #f5f6f8;
+  --fill: #16171b;
+  --fill-hover: #1f2126;
+  --segment: #34373f;
+  --field-background: #16171b;
+  --border: #2a2c32;
+  --separator: #2a2c32;
+  --muted: #aeb2bd;
+  --accent: #f5f6f8;
   --accent-foreground: #000;
   --accent-soft: rgb(255 255 255 / 0.1);
-  --accent-soft-foreground: #f4f4f4;
-  --focus: #d4d4d4;
+  --accent-soft-foreground: #f5f6f8;
+  --focus: #d4d6dc;
   --surface-shadow: none;
 }
 

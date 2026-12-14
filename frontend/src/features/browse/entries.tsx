@@ -1,7 +1,4 @@
-import { Compass } from "lucide";
-
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { openCivitai, setBrowsing } from "./open";
 
@@ -11,7 +8,7 @@ import { openCivitai, setBrowsing } from "./open";
  */
 export function useBrowseItems() {
   const me = useMe();
-  return (opts: { civitai?: string; icons?: boolean; reddit?: boolean } = {}): MenuItem[] =>
+  return (opts: { civitai?: string; reddit?: boolean } = {}): MenuItem[] =>
     (
       [
         hasPlugin(me, "civitai") && { label: "Civitai", onSelect: () => openCivitai(opts.civitai) },
@@ -20,9 +17,5 @@ export function useBrowseItems() {
       ] as (MenuItem | false)[]
     )
       .filter((i): i is MenuItem => !!i)
-      .map((item, i) => ({
-        ...item,
-        section: i === 0 ? "Browse" : undefined,
-        icon: opts.icons ? <Icon of={Compass} /> : undefined,
-      }));
+      .map((item, i) => ({ ...item, section: i === 0 ? "Browse" : undefined }));
 }
